@@ -99,6 +99,68 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertEqual(args[args.index("--cases") + 1:], 
                          ["direct-hosts", "switched-hosts", "missing-route"])
 
+    def test_matrix_requires_new_evidence_inside_requested_output_directory(self):
+        import json
+        from subprocess import CompletedProcess
+        for location in ("old", "outside"):
+            with self.subTest(location=location), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)
+                engine = base / "engine"
+                lib = engine / "inet-4.7.0/src/libINET.so"
+                lib.parent.mkdir(parents=True)
+                lib.write_bytes(b"fixture only")
+                inventory = base / "inventory.json"
+                inventory.write_text(json.dumps({"inet": {"version": "4.7.0"}}))
+                output = base / "matrix"
+                output.mkdir()
+                if location == "old":
+                    run_dir = output / "scenario-direct-hosts-previous"
+                else:
+                    run_dir = base / "external-evidence"
+                run_dir.mkdir()
+                result = CompletedProcess(args=[], returncode=0,
+                                          stdout=json.dumps({"runDirectory": str(run_dir)}), stderr="")
+                with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
+                     mock.patch("tools.run_engine_matrix.subprocess.run", return_value=result), \
+                     mock.patch("tools.run_engine_matrix.verify_evidence") as verifier:
+                    suite = run_matrix(engine, inventory, output, ["direct-hosts"], 5, False, 60)
+                self.assertEqual(suite["status"], "FAIL")
+                self.assertEqual(suite["cases"][0]["status"], "NOT_OBSERVABLE")
+                self.assertIn("nonfresh or out-of-output", suite["cases"][0]["reason"])
+                verifier.assert_not_called()
+
+    def test_new_independently_replayed_evidence_is_the_only_mocked_pass_route(self):
+        import json
+        from subprocess import CompletedProcess
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            engine = base / "engine"
+            lib = engine / "inet-4.7.0/src/libINET.so"
+            lib.parent.mkdir(parents=True)
+            lib.write_bytes(b"fixture only")
+            inventory = base / "inventory.json"
+            inventory.write_text(json.dumps({"inet": {"version": "4.7.0"}}))
+            output = base / "matrix"
+            commit = "a" * 40
+
+            def fake_runner(argv, **kwargs):
+                run_dir = output / "scenario-direct-hosts-fresh"
+                run_dir.mkdir()
+                return CompletedProcess(argv, 0,
+                    stdout=json.dumps({"runDirectory": str(run_dir)}), stderr="")
+
+            with mock.patch("tools.run_engine_matrix._git_commit", return_value=commit), \
+                 mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=fake_runner), \
+                 mock.patch("tools.run_engine_matrix.verify_evidence", return_value={
+                     "status": "SCENARIO_VERIFIED", "commitSha": commit,
+                     "rawFiles": 10, "assertions": 2, "seed": 1,
+                 }) as verifier:
+                suite = run_matrix(engine, inventory, output, ["direct-hosts"], 5, False, 60)
+            self.assertEqual(suite["status"], "PASS")
+            self.assertEqual(suite["verified"], 1)
+            verifier.assert_called_once()
+            # This is explicitly a mocked harness test, not a real engine result.
+
 
 if __name__ == "__main__":
     unittest.main()

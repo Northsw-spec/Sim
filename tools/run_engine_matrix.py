@@ -96,6 +96,10 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
             record.update(status="EXTENSION_BUILD_REQUIRED", reason="run with --allow-extension-build to compile the versioned observer")
             records.append(record)
             continue
+        # A previous successful archive must never be reused as fresh evidence.
+        # The canonical runner creates a new direct child directory per run.
+        existing_run_names = {item.name for item in output.iterdir()
+                              if item.is_dir() and not item.is_symlink()}
         argv = [
             sys.executable, str(ROOT / "tools/run_scenario.py"),
             str(ROOT / scenario["document"]), str(ROOT / scenario["expectations"]),
@@ -107,10 +111,16 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
         try:
             completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=runner_timeout)
             result = json.loads(completed.stdout) if completed.stdout.lstrip().startswith("{") else {}
-            run_dir = Path(result.get("runDirectory", "")) if result.get("runDirectory") else None
+            run_value = result.get("runDirectory")
+            run_dir = Path(run_value) if isinstance(run_value, str) and run_value else None
             if run_dir is not None:
-                record["runDirectory"] = str(run_dir)
-                record["manifestPath"] = str(run_dir / "manifest.json")
+                # The runner response is not a trusted file locator.
+                if (not run_dir.is_absolute() or run_dir.is_symlink() or not run_dir.is_dir()
+                        or run_dir.resolve().parent != output.resolve()
+                        or run_dir.name in existing_run_names):
+                    raise EvidenceVerificationError("runner supplied a nonfresh or out-of-output evidence path")
+                record["runDirectory"] = str(run_dir.resolve())
+                record["manifestPath"] = str(run_dir.resolve() / "manifest.json")
             if completed.returncode:
                 # The runner's stdout is untrusted until independent replay.
                 # A nonzero exit must never label a matrix case SCENARIO_VERIFIED.
