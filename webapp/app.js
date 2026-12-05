@@ -706,6 +706,79 @@ async function pollRun(runId, epoch) {
   } catch (error) { toast(error.message, true); }
 }
 
+
+function archivedRunRow(run, refresh) {
+  const row = document.createElement("div");
+  row.className = "typed-record";
+  const details = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = run.id.slice(0, 10) + " · " + run.status;
+  const subtitle = document.createElement("small");
+  subtitle.textContent = (run.scenarioId || "Eget nätverk") + " · " +
+    (run.evaluationMode || "UNKNOWN") + " · " + (run.createdAt || "Okänd tid");
+  details.append(title, subtitle);
+  const actions = document.createElement("div");
+  actions.className = "record-buttons";
+  const inspect = document.createElement("button");
+  inspect.type = "button";
+  inspect.className = "secondary-button";
+  inspect.textContent = "Inspektera";
+  inspect.addEventListener("click", async () => {
+    try {
+      const result = await api("/api/runs/" + encodeURIComponent(run.id));
+      state.currentRun = result;
+      state.runDocumentSource = null; // Archive view, not evidence for the current workspace.
+      renderRun(result);
+      selectTab("run");
+      closeDialog("run-history-dialog");
+    } catch (error) { $("#run-history-error").textContent = error.message; }
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "secondary-button danger-button";
+  remove.textContent = "Radera bevis";
+  remove.disabled = !terminalStatuses.has(run.status);
+  remove.addEventListener("click", async () => {
+    if (!window.confirm("Radera hela körarkivet för " + run.id + " permanent? Det raderar även motorbevis och kan inte ångras.")) return;
+    remove.disabled = true;
+    try {
+      await api("/api/runs/" + encodeURIComponent(run.id) + "/delete", { method: "POST", body: {} });
+      for (const entry of state.trainingHistory) if (entry.id === run.id) entry.evidenceRemoved = true;
+      if (state.currentRun?.id === run.id) {
+        state.currentRun = null;
+        state.runDocumentSource = null;
+        $("#run-detail").hidden = true;
+        $("#run-empty").hidden = false;
+        $("#run-empty").textContent = "Körbeviset har raderats permanent.";
+      }
+      await refresh();
+      toast("Körbevis permanent raderat på uttrycklig begäran.");
+    } catch (error) {
+      $("#run-history-error").textContent = error.message;
+      remove.disabled = false;
+    }
+  });
+  actions.append(inspect, remove);
+  row.append(details, actions);
+  return row;
+}
+
+async function refreshRunHistory() {
+  $("#run-history-error").textContent = "";
+  const list = $("#run-history-list");
+  list.replaceChildren();
+  try {
+    const result = await api("/api/runs");
+    if (!result.items.length) list.append(makeEmpty("Inga sparade körningar."));
+    for (const record of result.items) list.append(archivedRunRow(record, refreshRunHistory));
+  } catch (error) { $("#run-history-error").textContent = error.message; }
+}
+
+function openRunHistory() {
+  openDialog("run-history-dialog");
+  refreshRunHistory();
+}
+
 function resetTrainingHistory() {
   clearTimeout(state.runPollTimer);
   state.runPollTimer = null;
@@ -1583,6 +1656,8 @@ function bindEvents() {
   $("#export-project").addEventListener("click", exportProject);
   $("#migrate-v2").addEventListener("click", migrateCurrentToV2);
   $("#export-incident-report").addEventListener("click", exportIncidentReport);
+  $("#run-history-open").addEventListener("click", openRunHistory);
+  $("#run-history-refresh").addEventListener("click", refreshRunHistory);
   $("#tab-inspector").addEventListener("click", () => selectTab("inspector"));
   $("#tab-run").addEventListener("click", () => selectTab("run"));
   $("#scenario-load").addEventListener("click", loadScenarioIntoWorkspace);

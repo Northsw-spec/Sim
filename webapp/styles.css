@@ -74,3 +74,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .physical-port { cursor: pointer; stroke: #183143; stroke-width: 1.2; }
 .physical-port:hover, .physical-port:focus { stroke: #d7fff1; stroke-width: 2; outline: none; }
 .physical-port.is-down { fill: #b66368; }
+
+.run-history-dialog { width: min(720px, calc(100vw - 32px)); }
+.run-panel-heading .secondary-button { margin-left: auto; font-size: 9px; }

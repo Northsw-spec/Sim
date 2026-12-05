@@ -99,7 +99,7 @@
         <div id="inspector-detail" hidden></div>
       </section>
       <section id="run-content" class="run-content" aria-labelledby="tab-run" hidden>
-        <div class="run-panel-heading"><span class="eyebrow">SIMULERING</span><h2>Senaste körning</h2></div>
+        <div class="run-panel-heading"><span class="eyebrow">SIMULERING</span><h2>Senaste körning</h2><button id="run-history-open" class="secondary-button" type="button">Körarkiv</button></div>
         <div id="run-empty" class="run-empty"><span class="run-glyph-large">▶</span><p>Starta en simulering för att se OMNeT++/INET:s faktiska status och skalärvärden här.</p></div>
         <div id="run-detail" hidden></div>
         <section class="inspector-section" aria-label="Elevens incidentrapport">
@@ -254,6 +254,22 @@
     <div id="typed-overrides" class="typed-entries"></div>
     <div class="dialog-actions">
       <button class="secondary-button" data-close="typed-dialog" type="button">Stäng</button>
+    </div>
+  </dialog>
+
+  <dialog id="run-history-dialog" class="app-dialog run-history-dialog" aria-labelledby="run-history-title">
+    <div class="dialog-top">
+      <span class="eyebrow">LOKALT KÖRARKIV</span>
+      <button class="dialog-close" data-close="run-history-dialog" type="button" aria-label="Stäng">×</button>
+    </div>
+    <h2 id="run-history-title">Sparade motorkörningar</h2>
+    <p>En körning kan ha misslyckats eller sakna motorbevis. Status skiljs från elevens anteckningar. Bevis tas aldrig bort automatiskt.</p>
+    <p class="micro-note">Permanent radering är ett uttryckligt val och frigör lokalt lagringsutrymme. Exportera råbevis separat innan radering.</p>
+    <p id="run-history-error" class="form-error" role="alert"></p>
+    <div id="run-history-list" class="typed-entries"></div>
+    <div class="dialog-actions">
+      <button id="run-history-refresh" class="secondary-button" type="button">Uppdatera</button>
+      <button class="secondary-button" data-close="run-history-dialog" type="button">Stäng</button>
     </div>
   </dialog>
 

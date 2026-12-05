@@ -100,6 +100,13 @@ def main() -> int:
                         raise AssertionError("incident export falsely reported a successful engine scenario")
                     if incident["studentNotes"]["provenance"] != "UNVERIFIED_STUDENT_NOTES":
                         raise AssertionError("student text was misclassified as engine evidence")
+                    # Confirm the existing failed run is retained in the local archive;
+                    # never auto-delete evidence as a side effect of exercise loading.
+                    page.locator("#run-history-open").click()
+                    expect(page.locator("#run-history-dialog")).to_be_visible(timeout=12000)
+                    expect(page.locator("#run-history-list .typed-record")).to_have_count(1, timeout=12000)
+                    expect(page.locator("#run-history-list")).to_contain_text("ENGINE_ERROR")
+                    page.locator("#run-history-dialog .dialog-close").click()
 
                     # Migrate the current workspace to v2 and make a native typed
                     # VLAN change without pretending the engine can simulate it.
