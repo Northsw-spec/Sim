@@ -5,7 +5,7 @@ Denna status kompletterar den historiska PR #1-granskningen med faktisk verifier
 
 ## Aktuell verifiering — 2026-12-05
 
-- **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; kodrevision vid senaste motorprov `d602b14ad47c25a3053f469dc2def872a78b3f96`. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.
+- **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; den publika evidensbilagans kodrevision är `d602b14ad47c25a3053f469dc2def872a78b3f96`. Exakt SHA och utfall för den senaste PR-HEAD-matrisen hålls i PR #2:s verifieringsavsnitt. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.
 - **Källkod:** `python3 -m unittest discover -s tests -q` passerade 148 tester; Python-kompilering och `node --check` för båda UI-filerna passerade. `git diff --check` passerade.
 - **Browser:** Chromium-smoke passerade 12/12 kontroller med `pageErrors=[]`. Detta är inte Google Chrome; lokal Chrome är inte installerad här.
 - **Återanvänd motor:** `/workspace/Sim-engine/activate.sh`, OMNeT++ 6.4.0 `opp_run` och INET 4.7.0 `libINET.so` finns kvar och deras SHA-256-värden överensstämmer med inventariet. Motormatrisen använde befintlig installation utan upstream-installation eller upstream-ombyggnad.

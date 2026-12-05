@@ -2,9 +2,9 @@
 
 Datum: 2026-12-05. Repository: `Northsw-spec/Sim`. Arbetsbranch: `review/architecture-renovation-2026-12-05`. PR: [#2](https://github.com/Northsw-spec/Sim/pull/2), draft mot `main`.
 
-## Senaste R0/R1-kontroll — kodrevision `d602b14`
+## Publik R0-evidensbilaga — kodrevision `d602b14`
 
-Denna addendum är den aktuella resultatkällan. Historiska observationer längre ned avser uttryckligen äldre commits.
+Denna addendum dokumenterar den offentliga, replaybara 10-fallsmatrisen och verifiering av källkoden `d602b14`. Exakt aktuell PR-HEAD-matris, full SHA och suite-index visas i PR #2:s verifieringsavsnitt. Historiska observationer längre ned avser uttryckligen äldre commits.
 
 - **Git:** `review/architecture-renovation-2026-12-05`, testad kod-HEAD `d602b14ad47c25a3053f469dc2def872a78b3f96`. Befintlig PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts.
 - **Återanvänd motor:** `/workspace/Sim-engine/activate.sh`, OMNeT++ 6.4.0 `opp_run` och INET 4.7.0 `libINET.so` finns kvar och matchar hashpinnarna i `capabilities/inet-4.7.0.json`. `opp_env` är version 0.36.3.261123. Ingen installering eller ombyggnad av OMNeT++/INET gjordes; endast den Sim-ägda RSTP-observatören kompileras.
