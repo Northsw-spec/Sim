@@ -21,6 +21,6 @@ jobs:
       - name: Run source-only tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python sources
-        run: python -m py_compile sim/app.py sim/domain.py sim/semantic.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
+        run: python -m py_compile sim/app.py sim/projects.py sim/import_service.py sim/domain.py sim/semantic.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
       - name: Check browser JavaScript syntax
         run: node --check webapp/app.js

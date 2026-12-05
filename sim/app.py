@@ -35,6 +35,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .compiler import compile_document
+from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
+from .import_service import apply_import
 from .semantic import migrate_v1_to_v2
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
@@ -49,7 +51,6 @@ SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
 # The import API carries files as base64 within one JSON request. Allow the
 # encoded form of its 16 MiB combined raw-file limit plus normal JSON overhead.
 MAX_JSON_BYTES = 24 * 1024 * 1024
-ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 DEVICE_PROFILES = json.loads((ROOT / "capabilities/device_profiles.json").read_text(encoding="utf-8"))["profiles"]
 MODEL_PROFILES = {
@@ -62,36 +63,7 @@ def now_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _finite_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _document_device_ids(document: dict[str, Any]) -> set[str]:
-    key = "devices" if document.get("schemaVersion") == 2 else "modules"
-    return {entry["id"] for entry in document[key]}
-
-
-def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) - {"positions", "zoom"}:
-        raise ValueError("viewLayout must contain only positions and zoom")
-    positions = value.get("positions", {})
-    if not isinstance(positions, dict):
-        raise ValueError("viewLayout.positions must be an object")
-    clean: dict[str, dict[str, float]] = {}
-    for module_id, position in positions.items():
-        if module_id not in module_ids or not isinstance(position, dict) or set(position) != {"x", "y"}:
-            raise ValueError("viewLayout positions must refer to existing modules and contain x/y")
-        x, y = position["x"], position["y"]
-        if not _finite_number(x) or not _finite_number(y) or abs(x) > 100_000 or abs(y) > 100_000:
-            raise ValueError("viewLayout positions must be finite and within ±100000")
-        clean[module_id] = {"x": float(x), "y": float(y)}
-    zoom = value.get("zoom", 1)
-    if not _finite_number(zoom) or zoom < 0.1 or zoom > 5:
-        raise ValueError("viewLayout.zoom must be from 0.1 to 5")
-    return {"positions": clean, "zoom": float(zoom)}
-
-
-class AppState:
+class AppState(ProjectStoreMixin):
     ACTIVE_RUN_STATUSES = {"QUEUED", "PREPARING", "RUNNING"}
     TERMINAL_RUN_STATUSES = {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"}
     MAX_ACTIVE_RUNS = 2
@@ -386,105 +358,6 @@ class AppState:
             records = [item for item in records if needle in item["type"].casefold() or needle in item.get("kind", "").casefold()]
         records.sort(key=lambda item: item["type"])
         return {"total": len(records), "offset": offset, "items": records[offset:offset + limit]}
-
-    def list_projects(self) -> list[dict[str, Any]]:
-        projects = []
-        for path in self.projects_root.glob("*.json"):
-            if path.is_symlink() or not ID_RE.fullmatch(path.stem):
-                continue
-            try:
-                if path.stat().st_size > 4 * 1024 * 1024:
-                    continue
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            projects.append({"id": path.stem, "name": data.get("name", "Untitled"), "revision": data.get("document", {}).get("revision", 0), "updatedAt": data.get("updatedAt")})
-        return sorted(projects, key=lambda item: item.get("updatedAt") or "", reverse=True)
-
-    def load_project(self, project_id: str) -> dict[str, Any]:
-        if not ID_RE.fullmatch(project_id):
-            raise KeyError("invalid project id")
-        directory_fd = os.open(self.projects_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
-        try:
-            project = self._read_project_at(directory_fd, f"{project_id}.json")
-        finally:
-            os.close(directory_fd)
-        document = validate_document(project.get("document"), self.inventory)
-        layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
-        return {"id": project_id, "name": project.get("name", "Untitled"), "document": document, "viewLayout": layout, "updatedAt": project.get("updatedAt")}
-
-    def save_project(self, payload: dict[str, Any]) -> dict[str, Any]:
-        if set(payload) - {"projectId", "baseRevision", "name", "document", "viewLayout"}:
-            raise ValueError("unsupported project fields")
-        document = validate_document(payload.get("document"), self.inventory)
-        name = payload.get("name", "Nytt nätverkslabb")
-        if not isinstance(name, str) or not name.strip() or len(name) > 120 or any(ord(char) < 32 for char in name):
-            raise ValueError("project name must be 1–120 printable characters")
-        layout = _project_layout(payload.get("viewLayout", {}), _document_device_ids(document))
-        project_id = payload.get("projectId")
-        is_new = project_id is None
-        if is_new:
-            project_id = uuid.uuid4().hex
-        elif not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
-            raise ValueError("invalid project id")
-        with self._project_transaction(project_id) as directory_fd:
-            current_revision = 0
-            if not is_new:
-                current = self._read_project_at(directory_fd, f"{project_id}.json")
-                current_revision = current.get("document", {}).get("revision")
-                if payload.get("baseRevision") != current_revision:
-                    raise RuntimeError("project changed on disk; reload it before saving")
-            document = dict(document)
-            document["revision"] = current_revision + 1
-            project = {"schemaVersion": 1, "id": project_id, "name": name.strip(), "document": document, "viewLayout": layout, "updatedAt": now_utc()}
-            rendered = json.dumps(project, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-            temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
-            descriptor = os.open(temporary_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd)
-            try:
-                with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                    stream.write(rendered)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary_name, f"{project_id}.json", src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
-                os.fsync(directory_fd)
-            finally:
-                try:
-                    os.unlink(temporary_name, dir_fd=directory_fd)
-                except FileNotFoundError:
-                    pass
-        return {"id": project_id, "name": project["name"], "revision": document["revision"], "updatedAt": project["updatedAt"], "document": document, "viewLayout": layout}
-
-    @contextmanager
-    def _project_transaction(self, project_id: str):
-        directory_fd = os.open(self.projects_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
-        lock_fd = -1
-        try:
-            lock_fd = os.open(f".{project_id}.lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd)
-            if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
-                raise RuntimeError("project lock is not a regular file")
-            fcntl.flock(lock_fd, fcntl.LOCK_EX)
-            yield directory_fd
-        finally:
-            if lock_fd >= 0:
-                try:
-                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
-                finally:
-                    os.close(lock_fd)
-            os.close(directory_fd)
-
-    @staticmethod
-    def _read_project_at(directory_fd: int, filename: str) -> dict[str, Any]:
-        try:
-            descriptor = os.open(filename, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=directory_fd)
-        except OSError as error:
-            if error.errno in {2, 40}:
-                raise KeyError("project was not found") from error
-            raise
-        with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
-            metadata = os.fstat(stream.fileno())
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 4 * 1024 * 1024:
-                raise KeyError("project was not found")
-            return json.load(stream)
 
     def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
         with self.lock:
@@ -818,127 +691,6 @@ class AppState:
         if isinstance(process, subprocess.Popen) and process_kind in {None, "preparation"}:
             self._terminate_process_group(process, grace=1.0)
         return self.get_run(run_id)
-
-
-def _mapped_value(row: dict[str, Any], index: Any, field: str, required: bool = False) -> tuple[Any, str | None]:
-    if index is None:
-        if required:
-            raise ValueError(f"a source column must be mapped to {field}")
-        return None, None
-    if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= len(row["values"]):
-        raise ValueError(f"invalid source column index for {field}")
-    if index in row.get("formulas", {}):
-        raise ValueError(f"formula cell {row['cells'][index]} was not executed and cannot be applied to {field}")
-    value = row["values"][index]
-    if required and (value is None or value == ""):
-        raise ValueError(f"required value for {field} is empty at {row['cells'][index]}")
-    return value, row["cells"][index]
-
-
-def _json_field(value: Any, field: str, default: dict[str, Any]) -> dict[str, Any]:
-    if value in (None, ""):
-        return default
-    try:
-        result = json.loads(value) if isinstance(value, str) else value
-    except json.JSONDecodeError as error:
-        raise ValueError(f"{field} must contain JSON: {error}") from error
-    if not isinstance(result, dict):
-        raise ValueError(f"{field} must be a JSON object")
-    return result
-
-
-def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
-    if set(payload) != {"document", "files", "mappings"}:
-        raise ValueError("import apply requires document, files, and explicit mappings")
-    document = copy.deepcopy(validate_document(payload["document"], inventory))
-    if document["schemaVersion"] != 1:
-        raise DocumentImportError("IMPORT_V2_NOT_SUPPORTED", "structured import requires a dedicated v2 import plan")
-    files = payload["files"]
-    mappings = payload["mappings"]
-    if not isinstance(files, list) or not files or len(files) > 20 or not isinstance(mappings, list) or not mappings:
-        raise ValueError("select 1–20 files and at least one explicit mapping")
-    inspected: dict[str, dict[str, Any]] = {}
-    total_bytes = 0
-    for item in files:
-        name, raw = decode_upload(item)
-        total_bytes += len(raw)
-        if total_bytes > 16 * 1024 * 1024:
-            raise DocumentImportError("UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB")
-        if name in inspected:
-            raise DocumentImportError("DUPLICATE_FILENAME", f"source file name {name!r} occurs more than once")
-        inspected[name] = inspect_document(name, raw)
-    candidate = copy.deepcopy(document)
-    imported_modules: list[dict[str, Any]] = []
-    imported_links: list[dict[str, Any]] = []
-    receipt_rows: list[dict[str, Any]] = []
-    allowed_device_fields = {"id", "nedType", "nedName", "gateSizes", "parameters"}
-    allowed_link_fields = {"id", "sourceModuleId", "sourceGate", "sourceIndex", "destinationModuleId", "destinationGate", "destinationIndex", "channelType", "channelParameters"}
-    for mapping in mappings:
-        if not isinstance(mapping, dict) or set(mapping) != {"fileName", "tableIndex", "target", "columns"}:
-            raise ValueError("each mapping must contain fileName, tableIndex, target, and columns")
-        report = inspected.get(mapping["fileName"])
-        target = mapping["target"]
-        columns = mapping["columns"]
-        index = mapping["tableIndex"]
-        if report is None or not isinstance(index, int) or index < 0 or index >= len(report["tables"]):
-            raise ValueError("mapping refers to a file or table that was not inspected")
-        if target not in {"devices", "links"} or not isinstance(columns, dict):
-            raise ValueError("mapping target must be devices or links")
-        allowed_fields = allowed_device_fields if target == "devices" else allowed_link_fields
-        if set(columns) - allowed_fields:
-            raise ValueError(f"unsupported {target} mapping fields: {', '.join(sorted(set(columns) - allowed_fields))}")
-        table = report["tables"][index]
-        if not table["headers"]:
-            raise ValueError(f"table {table['name']!r} has no header row")
-        required = {"id", "nedType"} if target == "devices" else {"id", "sourceModuleId", "sourceGate", "sourceIndex", "destinationModuleId", "destinationGate", "destinationIndex"}
-        if required - set(columns):
-            raise ValueError(f"map required columns for {', '.join(sorted(required - set(columns)))}")
-        for row in table["rows"]:
-            record: dict[str, Any] = {}
-            source_cells: dict[str, str] = {}
-            for field, column_index in columns.items():
-                value, source_cell = _mapped_value(row, column_index, field, field in required)
-                if source_cell:
-                    source_cells[field] = source_cell
-                if value is not None:
-                    record[field] = value
-            if target == "devices":
-                module = {"id": str(record["id"]), "nedType": str(record["nedType"]), "gateSizes": _json_field(record.get("gateSizes"), "gateSizes", {}), "parameters": _json_field(record.get("parameters"), "parameters", {})}
-                if record.get("nedName") not in (None, ""):
-                    module["nedName"] = str(record["nedName"])
-                imported_modules.append(module)
-                object_id = module["id"]
-            else:
-                try:
-                    source_index = int(record["sourceIndex"])
-                    destination_index = int(record["destinationIndex"])
-                except (TypeError, ValueError) as error:
-                    raise ValueError("link port indexes must be integers") from error
-                link = {
-                    "id": str(record["id"]),
-                    "source": {"moduleId": str(record["sourceModuleId"]), "gate": str(record["sourceGate"]), "index": source_index},
-                    "destination": {"moduleId": str(record["destinationModuleId"]), "gate": str(record["destinationGate"]), "index": destination_index},
-                }
-                if record.get("channelType"):
-                    link["channelType"] = str(record["channelType"])
-                    link["channelParameters"] = _json_field(record.get("channelParameters"), "channelParameters", {})
-                imported_links.append(link)
-                object_id = link["id"]
-            receipt_rows.append({"target": target, "objectId": object_id, "sourceRow": row["rowNumber"], "sourceCells": source_cells, "fileName": mapping["fileName"], "table": table["name"]})
-    candidate["modules"].extend(imported_modules)
-    candidate["links"].extend(imported_links)
-    provenance = candidate.get("provenance")
-    if not isinstance(provenance, dict):
-        provenance = {"prior": provenance} if provenance is not None else {}
-    receipts = provenance.setdefault("imports", [])
-    if not isinstance(receipts, list):
-        raise ValueError("project provenance.imports must be an array")
-    receipt = {"sourceFiles": [{"fileName": name, "sha256": report["sha256"], "sizeBytes": report["sizeBytes"]} for name, report in inspected.items()], "appliedAt": now_utc(), "objects": receipt_rows}
-    receipts.append(receipt)
-    candidate["provenance"] = provenance
-    candidate = validate_document(candidate, inventory)
-    compile_document(candidate, inventory)
-    return {"document": candidate, "receipt": receipt, "inspection": list(inspected.values()), "added": {"devices": len(imported_modules), "links": len(imported_links)}}
 
 
 class SimRequestHandler(BaseHTTPRequestHandler):
