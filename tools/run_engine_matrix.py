@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.verify_evidence import verify_evidence, EvidenceVerificationError  # noqa: E402
+from sim.runner_protocol import parse_runner_control, read_published_manifest  # noqa: E402
 
 SCENARIOS = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 
@@ -110,26 +111,27 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
             argv.extend(["--extensions", str(extension_manifest)])
         try:
             completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=runner_timeout)
-            result = json.loads(completed.stdout) if completed.stdout.lstrip().startswith("{") else {}
-            run_value = result.get("runDirectory")
-            run_dir = Path(run_value) if isinstance(run_value, str) and run_value else None
-            if run_dir is not None:
-                # The runner response is not a trusted file locator.
-                if (not run_dir.is_absolute() or run_dir.is_symlink() or not run_dir.is_dir()
-                        or run_dir.resolve().parent != output.resolve()
-                        or run_dir.name in existing_run_names):
-                    raise EvidenceVerificationError("runner supplied a nonfresh or out-of-output evidence path")
-                record["runDirectory"] = str(run_dir.resolve())
-                record["manifestPath"] = str(run_dir.resolve() / "manifest.json")
+            control = parse_runner_control(completed.stdout.encode("utf-8"))
+            if control["runnerExitCode"] != completed.returncode:
+                raise EvidenceVerificationError("runner process exit code differs from its control response")
+            run_dir = output / control["runDirectory"]
+            # The control carries only a validated child-directory identifier;
+            # absolute paths from runner stdout are never used as locators.
+            if (run_dir.name in existing_run_names or run_dir.is_symlink() or not run_dir.is_dir()
+                    or run_dir.resolve().parent != output.resolve()):
+                raise EvidenceVerificationError("runner supplied a nonfresh or out-of-output evidence directory")
+            record["runDirectory"] = str(run_dir.resolve())
+            record["manifestPath"] = str(run_dir.resolve() / "manifest.json")
             if completed.returncode:
-                # The runner's stdout is untrusted until independent replay.
-                # A nonzero exit must never label a matrix case SCENARIO_VERIFIED.
-                record.update(status="RUNNER_FAILED", runnerClaim=result.get("status"),
+                record.update(status="RUNNER_FAILED", runnerClaim=control["status"],
                               reason=completed.stderr[-2500:] or "scenario runner rejected the run")
-            elif run_dir is None:
-                record.update(status="NOT_OBSERVABLE", reason="canonical runner returned no evidence path")
             else:
-                verified = verify_evidence(run_dir / "manifest.json", inventory, engine)
+                manifest_path, manifest = read_published_manifest(
+                    output, control["runDirectory"], control["manifestSha256"]
+                )
+                if manifest.get("status") != control["status"]:
+                    raise EvidenceVerificationError("runner control status differs from the published manifest")
+                verified = verify_evidence(manifest_path, inventory, engine)
                 if verified.get("status") != "SCENARIO_VERIFIED" or verified.get("commitSha") != commit:
                     raise RuntimeError("verified scenario does not match the requested clean source")
                 record.update(status="SCENARIO_VERIFIED", verified=True, rawFiles=verified["rawFiles"],

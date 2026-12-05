@@ -24,6 +24,7 @@ using namespace inet;
 class StpResultRecorder : public cSimpleModule
 {
   private:
+    enum class PortObservation { FORWARDING, BLOCKED, NOT_STP, UNKNOWN };
     cMessage *sampleTimer = nullptr;
 
     static NetworkInterface *findInterface(cGate *gate)
@@ -35,18 +36,25 @@ class StpResultRecorder : public cSimpleModule
         NetworkInterface *interface = table->findInterfaceByNodeOutputGateId(gate->getId());
         if (interface == nullptr)
             interface = table->findInterfaceByNodeInputGateId(gate->getId());
-        if (interface == nullptr)
-            throw cRuntimeError("STP observer cannot resolve interface for gate %s", gate->getFullPath().c_str());
         return interface;
     }
 
-    static bool isForwarding(cGate *gate)
+    static PortObservation observePort(cGate *gate)
     {
         NetworkInterface *interface = findInterface(gate);
         if (interface == nullptr)
-            return true;
+            return PortObservation::UNKNOWN;
         const auto *portData = interface->findProtocolData<Ieee8021dInterfaceData>();
-        return portData == nullptr || portData->isForwarding();
+        if (portData == nullptr)
+            return PortObservation::NOT_STP;
+        switch (portData->getState()) {
+            case Ieee8021dInterfaceData::FORWARDING: return PortObservation::FORWARDING;
+            case Ieee8021dInterfaceData::LEARNING:
+            case Ieee8021dInterfaceData::DISCARDING:
+            case Ieee8021dInterfaceData::BLOCKING:
+            case Ieee8021dInterfaceData::LISTENING: return PortObservation::BLOCKED;
+            default: return PortObservation::UNKNOWN;
+        }
     }
 
     void sample()
@@ -62,6 +70,7 @@ class StpResultRecorder : public cSimpleModule
         int forwardingPorts = 0;
         int learningPorts = 0;
         int discardingPorts = 0;
+        bool observationComplete = true;
         for (const auto& entry : nodeIndex) {
             cModule *module = entry.first;
             auto *table = dynamic_cast<IInterfaceTable *>(module->getSubmodule("interfaceTable"));
@@ -79,6 +88,7 @@ class StpResultRecorder : public cSimpleModule
                     case Ieee8021dInterfaceData::DISCARDING:
                     case Ieee8021dInterfaceData::BLOCKING:
                     case Ieee8021dInterfaceData::LISTENING: ++discardingPorts; break;
+                    default: observationComplete = false; break;
                 }
                 const int gateId = interface->getNodeOutputGateId();
                 const cGate *portGate = module->gate(gateId);
@@ -109,7 +119,14 @@ class StpResultRecorder : public cSimpleModule
                 const auto canonical = std::min(direct, reverse);
                 if (!seenLinks.insert(canonical).second)
                     continue;
-                if (!isForwarding(localGate) || !isForwarding(remoteGate))
+                const PortObservation localState = observePort(localGate);
+                const PortObservation remoteState = observePort(remoteGate);
+                if (localState == PortObservation::UNKNOWN || localState == PortObservation::NOT_STP ||
+                    remoteState == PortObservation::UNKNOWN || remoteState == PortObservation::NOT_STP) {
+                    observationComplete = false;
+                    continue;
+                }
+                if (localState != PortObservation::FORWARDING || remoteState != PortObservation::FORWARDING)
                     continue;
                 const int edgeId = activeLinkCount++;
                 adjacency[i].emplace_back(remote->second, edgeId);
@@ -143,13 +160,18 @@ class StpResultRecorder : public cSimpleModule
         recordScalar("stpForwardingPorts", forwardingPorts);
         recordScalar("stpLearningPorts", learningPorts);
         recordScalar("stpDiscardingPorts", discardingPorts);
-        recordScalar("stpForwardingLinkCount", activeLinkCount);
-        recordScalar("stpLoopFree", loopFree ? 1 : 0);
-        recordScalar("stpConnected", connected ? 1 : 0);
-        recordScalar("stpTree", tree ? 1 : 0);
-        EV_INFO << "STP observation: nodes=" << nodeCount << " forwardingPorts=" << forwardingPorts
-                << " discardingPorts=" << discardingPorts << " forwardingLinks=" << activeLinkCount
-                << " loopFree=" << loopFree << " connected=" << connected << endl;
+        recordScalar("stpObservationComplete", observationComplete ? 1 : 0);
+        if (observationComplete) {
+            recordScalar("stpForwardingLinkCount", activeLinkCount);
+            recordScalar("stpLoopFree", loopFree ? 1 : 0);
+            recordScalar("stpConnected", connected ? 1 : 0);
+            recordScalar("stpTree", tree ? 1 : 0);
+            EV_INFO << "STP forwarding-state graph: nodes=" << nodeCount << " forwardingPorts=" << forwardingPorts
+                    << " discardingPorts=" << discardingPorts << " forwardingLinks=" << activeLinkCount
+                    << " loopFree=" << loopFree << " connected=" << connected << endl;
+        }
+        else
+            EV_WARN << "STP forwarding-state graph is incomplete; unknown or non-STP interfaces were not treated as forwarding" << endl;
     }
 
   protected:

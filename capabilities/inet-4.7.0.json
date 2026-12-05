@@ -11509,7 +11509,7 @@
   "productModules": [
     {
       "cppSource": "sim/observers/cpp/StpResultRecorder.cc",
-      "cppSourceSha256": "a6cf622e9b2eb9cdca413ad15a02569ba1aec974a396b2c57b5a0d2abcfa7383",
+      "cppSourceSha256": "aca24b1cd881a085f8c8bc728be6301f57d56ef6fc5bd5623926dcaccc42353f",
       "extension": "SimStpObserver",
       "kind": "simple",
       "nedSource": "sim/observers/StpResultRecorder.ned",

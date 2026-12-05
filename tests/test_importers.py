@@ -23,6 +23,47 @@ def xlsx_fixture(sheet_xml: bytes) -> bytes:
     })
 
 
+def xlsx_sheets(count: int) -> bytes:
+    relationship_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    sheet_tags = "".join(f'<sheet name="S{i}" sheetId="{i}" r:id="rId{i}"/>' for i in range(1, count + 1))
+    workbook = (
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        f'xmlns:r="{relationship_ns}"><sheets>{sheet_tags}</sheets></workbook>'
+    ).encode()
+    relationships = "".join(
+        f'<Relationship Id="rId{i}" Target="worksheets/sheet{i}.xml"/>'
+        for i in range(1, count + 1)
+    )
+    rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'{relationships}</Relationships>'
+    ).encode()
+    files = {"xl/workbook.xml": workbook, "xl/_rels/workbook.xml.rels": rels}
+    for i in range(1, count + 1):
+        files[f"xl/worksheets/sheet{i}.xml"] = (
+            b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c></row></sheetData></worksheet>'
+        )
+    return archive(files)
+
+
+def ods_sheets(count: int) -> bytes:
+    tables = "".join(
+        f'<table:table table:name="S{i}"><table:table-row>'
+        '<table:table-cell office:value-type="string"><text:p>id</text:p></table:table-cell>'
+        '</table:table-row></table:table>'
+        for i in range(1, count + 1)
+    )
+    xml = (
+        '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        f'<office:body><office:spreadsheet>{tables}</office:spreadsheet></office:body>'
+        '</office:document-content>'
+    ).encode()
+    return archive({"content.xml": xml}, compression=zipfile.ZIP_STORED)
+
+
 class ImportInspectionTests(unittest.TestCase):
     def test_csv_inspection_preserves_unicode_and_cell_locations(self):
         data = inspect_document("Réseau.csv", "Device,Adresse\nÉtage-02,192.0.2.4\n".encode())
@@ -84,6 +125,42 @@ class ImportInspectionTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ImportError, "EXTRA_UNMAPPED_COLUMNS"):
             _make_table("Network", rows, "Sheet")
+
+    def test_xlsx_sheet_count_is_exactly_bounded_without_truncation(self):
+        with self.assertRaises(ImportError) as zero:
+            inspect_document("empty.xlsx", xlsx_sheets(0))
+        self.assertEqual(zero.exception.code, "NO_WORKSHEETS")
+        self.assertEqual(len(inspect_document("one.xlsx", xlsx_sheets(1))["tables"]), 1)
+        self.assertEqual(len(inspect_document("twenty.xlsx", xlsx_sheets(20))["tables"]), 20)
+        with self.assertRaises(ImportError) as too_many:
+            inspect_document("twenty-one.xlsx", xlsx_sheets(21))
+        self.assertEqual(too_many.exception.code, "WORKSHEET_LIMIT")
+        self.assertIn("21", too_many.exception.message)
+        self.assertIn("20", too_many.exception.message)
+
+    def test_ods_sheet_count_is_exactly_bounded_without_truncation(self):
+        with self.assertRaises(ImportError) as zero:
+            inspect_document("empty.ods", ods_sheets(0))
+        self.assertEqual(zero.exception.code, "NO_WORKSHEETS")
+        self.assertEqual(len(inspect_document("one.ods", ods_sheets(1))["tables"]), 1)
+        self.assertEqual(len(inspect_document("twenty.ods", ods_sheets(20))["tables"]), 20)
+        with self.assertRaises(ImportError) as too_many:
+            inspect_document("twenty-one.ods", ods_sheets(21))
+        self.assertEqual(too_many.exception.code, "WORKSHEET_LIMIT")
+        self.assertIn("21", too_many.exception.message)
+        self.assertIn("20", too_many.exception.message)
+
+    def test_malformed_workbook_zip_and_xml_have_specific_errors(self):
+        with self.assertRaises(ImportError) as bad_zip:
+            inspect_document("broken.xlsx", b"not a zip archive")
+        self.assertEqual(bad_zip.exception.code, "INVALID_ARCHIVE")
+        bad_xml = archive({
+            "xl/workbook.xml": b"<workbook>",
+            "xl/_rels/workbook.xml.rels": b"<Relationships/>",
+        })
+        with self.assertRaises(ImportError) as xml_error:
+            inspect_document("broken.xlsx", bad_xml)
+        self.assertEqual(xml_error.exception.code, "INVALID_XML")
 
 
 if __name__ == "__main__":

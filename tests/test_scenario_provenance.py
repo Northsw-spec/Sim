@@ -70,9 +70,10 @@ class ScenarioProvenanceTests(unittest.TestCase):
         self.assertEqual(binding["catalogId"], "missing-route")
 
     def test_untrusted_custom_expectations_cannot_claim_scenario_verified(self):
-        self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", None), "ENGINE_TESTED")
+        self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", None), "CUSTOM_ASSERTIONS_PASSED")
         self.assertEqual(bind_verified_status("SCENARIO_REJECTED", None), "SCENARIO_REJECTED")
         self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", {"mode": "REFERENCE"}), "SCENARIO_VERIFIED")
+        self.assertEqual(bind_verified_status("ENGINE_TESTED", None), "ENGINE_TESTED")
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ class SemanticV2Tests(unittest.TestCase):
         fixture = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         return migrate_v1_to_v2(fixture, INVENTORY)
 
-    def test_all_nine_scenarios_roundtrip_byte_semantically_and_compile_equivalent(self):
+    def test_all_scenario_fixtures_roundtrip_byte_semantically_and_compile_equivalent(self):
         for path in FIXTURES:
             if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):
                 continue
@@ -72,6 +72,19 @@ class SemanticV2Tests(unittest.TestCase):
         doc["ipv4Addresses"][0]["address"] = "999.1.1.1"
         with self.assertRaisesRegex(DocumentError, "INVALID_IPV4"):
             validate_document(doc, INVENTORY)
+
+    def test_channel_parameters_require_a_channel_type_in_v1_and_v2(self):
+        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        legacy["links"][0].pop("channelType")
+        legacy["links"][0]["channelParameters"] = {"delay": "1ms"}
+        with self.assertRaisesRegex(DocumentError, "MISSING_CHANNEL_TYPE"):
+            validate_document(legacy, INVENTORY)
+
+        typed = self._v2()
+        typed["links"][0]["binding"].pop("channelType")
+        typed["links"][0]["binding"]["channelParameters"] = {"delay": "1ms"}
+        with self.assertRaisesRegex(DocumentError, "MISSING_CHANNEL_TYPE"):
+            validate_document(typed, INVENTORY)
 
     def test_migration_does_not_mutate_input(self):
         fixture = json.loads((ROOT / "tests/fixtures/g3/rstp-ring.json").read_text(encoding="utf-8"))

@@ -5,6 +5,8 @@
 **Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
+**Aktuell statusreferens:** Den nuvarande R0/R1-inkrementen och fynden F01–F15 dokumenteras i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md). Fortsätt endast på PR #2-branchen där; exakt slut-HEAD kräver ny rå motorverifiering efter varje kod-/kontraktsändring.
+
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
 1. `MASTERPROMPT.md` är **överordnat produkt-, mål- och arkitekturkontrakt**. Detta styrdokument operationaliserar dess krav men får **aldrig** minska produktvisionen, begränsa INET-utrymmet till ett godtyckligt antal protokoll eller godkänna en hårdkodad demonstrationsapp som slutprodukt.

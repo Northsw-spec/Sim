@@ -22,7 +22,12 @@ class OfflineBundleTests(unittest.TestCase):
                 manifest = json.load(archive.extractfile("package-manifest.json"))
                 self.assertFalse(manifest["engineIncluded"])
                 self.assertTrue({"sim/app.py", "sim/semantic.py", "webapp/app.js",
-                                 "tools/run_local.py", "tests/fixtures/g2/direct-hosts.json"}.issubset(manifest["filesSha256"]))
+                                 "tools/run_local.py", "tools/source_only_manifest.json",
+                                 "sim/runner_protocol.py", "tests/fixtures/g2/direct-hosts.json"}.issubset(manifest["filesSha256"]))
+                self.assertEqual(manifest["sourceAllowlistSha256"], manifest["filesSha256"]["tools/source_only_manifest.json"])
+                names = archive.getnames()
+                self.assertFalse(any(name.startswith("docs/evidence/") for name in names))
+                self.assertFalse(any(name.endswith((".tar", ".tar.gz", ".tar.xz", ".so", ".dll", ".dylib")) for name in names))
                 for path, digest in manifest["filesSha256"].items():
                     self.assertEqual(hashlib.sha256(archive.extractfile(path).read()).hexdigest(), digest)
                 self.assertNotIn("inet-4.7.0/src/libINET.so", archive.getnames())

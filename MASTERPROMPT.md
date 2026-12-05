@@ -5,6 +5,8 @@
 **Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
+**Aktuell implementeringsstatus:** De här målen är inte fullbordade. Den bindande statusen för PR #2, exakta testade revisions-SHA:n och blockerarna hålls i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md); historisk rapportering i `docs/verification.md` är inte aktuell motorverifiering.
+
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 
 Målet är **en omfattande, korrekt och utbyggbar nätverkssimulator för Linux**, avsedd för praktisk utbildning och felsökning som nätverkstekniker och nätverkskonsult. Den ska på lång sikt kunna täcka ett mycket stort antal relevanta funktioner i Cisco Packet Tracer och utvidgas bortom dessa där OMNeT++/INET eller sakligt verifierade modellutökningar tillåter det. Packet Tracer är en jämförelse- och kravreferens, inte en licens att påstå funktionsparitet utan tester.

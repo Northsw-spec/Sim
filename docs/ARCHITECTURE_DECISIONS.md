@@ -20,8 +20,11 @@
 | A12 | **Referensscenario är inte ett körbevis** | Hindrar falskt godkända scenarier efter källkodsändringar | Katalogen har `ENGINE_REVALIDATION_REQUIRED` tills en aktuell, råverifierad körning har producerat bevis |
 | A13 | **Preflight före köplacering** | Undviker meningslösa motorförsök och vilseledande status | Källkompilering och rubrikens module-ID-kontroll måste passera före run-ID |
 | A14 | **Råevidens exporterbar, men inte signerad** | Oberoende insyn i experimentet utan att förväxla integritet med autenticitet | Avslutade körningar kan hämtas som tar.gz; verifiera mot aktuell motor och commit, inga statiska katalog-pass |
-| A15 | **Verifierad status binds till katalogens indata och rubric** | En reproducerad falsk positiv tillät egenmodifierade förväntningar efter omhashning | Arkivera källfilerna; verifiera originalhashar mot den committade scenario-/repairrubriken; obundna rubrics får högst `ENGINE_TESTED` |
+| A15 | **Verifierad status binds till katalogens indata och rubric** | En reproducerad falsk positiv tillät egenmodifierade förväntningar efter omhashning | Arkivera källfilerna; verifiera originalhashar mot den committade scenario-/repairrubriken; egna, godkända assertions blir `CUSTOM_ASSERTIONS_PASSED`, aldrig katalogverifiering |
 | A16 | **Råresultat omfattar skalärer, vektorer och index** | En `.sca` ensam kunde lämna paketaktivitet och saknade `.vec/.vci` okontrollerade | Kräv exakt ett validerat `.sca/.vec/.vci`-set; återspela vektorstruktur och index; positiv paketvektor krävs när rubriken påstår trafik |
+| A17 | **Save publicerar endast återöppningsbara projektbytes** | Serialize och Load hade olika gränser och kunde lämna ett sparat projekt som Load avvisade | En namngiven 4 MiB-gräns och samma schema-/referensvaliderare gäller före och efter atomisk publicering; Save misslyckas om verifierande Load misslyckas |
+| A18 | **Runnerns kontrollkanal är liten; manifestet är en fil** | Fulla scalarobservationer på stdout kunde överskrida appens runner-outputbudget | Versionerad kontrollpost innehåller bara körkatalog-ID, status, exitkod och manifesthash; manifestet skrivs atomiskt och öppnas via dirfd utan symlinkföljning |
+| A19 | **Okänt STP-porttillstånd är inte forwarding** | Saknad portdata tolkades som aktiv länk och kunde ge ett påhittat loopfritt träd | Observatören skiljer känd forwarding, blockerat, icke-STP och okänt; loop-/trädskalärer publiceras endast för en komplett observerad forwarding-graf |
 
 ## Modulgränser
 
@@ -30,8 +33,9 @@ NetworkDocument v1/v2
   ├─ sim/domain.py + sim/semantic.py        validering, identitet, invariants
   ├─ sim/compiler.py                       v2 bindning -> versionlåst NED/INI
   ├─ sim/importers.py + sim/import_v2.py   läsbar källdata -> explicit, transaktionell kandidat
-  ├─ sim/projects.py                       atomisk lokal projektpersistens
+  ├─ sim/projects.py                       atomisk, storleksbunden lokal projektpersistens
   └─ sim/app.py                            minimal HTTP/auth och körkoordinator
+        ├─ sim/runner_protocol.py           säkert manifest + litet runnerkontrollsvar
         ├─ tools/run_scenario.py           extern OMNeT++/INET-körning
         ├─ sim/assess.py                   explicit scalar-/loggorakel
         ├─ tools/verify_evidence.py        oberoende evidensreplay
@@ -48,7 +52,7 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 4. VLAN-nummer är unika; accessport får inte samtidigt vara medlem i en annan access/trunk-VLAN. Trunk får förekomma i flera VLAN.
 5. OSPF-interface tillhör rätt enhet och samma ID kan inte förekomma dubbelt i en instans.
 6. Råa excelceller utanför rubrikens dokumenterade bredd får inte tyst tappas bort.
-7. Saknat/duplicerat råskalärvärde, logg-only kontroll och enbart EXIT=0 får aldrig ge `SCENARIO_VERIFIED`.
+7. Saknat/duplicerat råskalärvärde är `NOT_OBSERVABLE`; logg-only kontroll och enbart EXIT=0 får aldrig ge `SCENARIO_VERIFIED`.
 8. Vid en asynkron kollisionssituation får UI inte skriva över senare data med tidigare spar-/valideringssvar.
 9. Varken import eller v2-redigering får tyst reducera dokumentets fält för att passa en v1-editor.
 10. En källcommit utan faktisk engine-evidens är en **source-/browser-verifierad implementation**, inte en bevisat fungerande protokollsimulator.
@@ -63,6 +67,6 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 
 ## Aktuell arkitekturbedömning
 
-**OMFORMA — riktad ändring av evidensgränsen, behåll motorn och repositoryt.** På PR #2:s verifieringsarbete reproducerades en falsk positiv: verifieraren godtog en försvagad expectation efter att manifestets interna hashfält räknats om. Därefter upptäcktes att råresultatsgranskningen inte krävde `.vec/.vci` eller paketvektoraktivitet för rubrics som hävdar trafik. ADR A15–A16 dokumenterar reparationerna. Det är ett konkret fel i runner/verifieringsansvaret, inte bevis för att OMNeT++/INET-motorn eller den neutrala domänmodellen måste ersättas.
+**OMFORMA — riktad ändring av evidensgränsen, behåll motorn och repositoryt.** På PR #2:s verifieringsarbete reproducerades en falsk positiv: verifieraren godtog en försvagad expectation efter att manifestets interna hashfält räknats om. Därefter upptäcktes att råresultatsgranskningen inte krävde `.vec/.vci` eller paketvektoraktivitet för rubrics som hävdar trafik. ADR A15–A16 dokumenterar den tidigare reparationen; A17–A19 dokumenterar den aktuella persistens-, runner- och STP-grinden. Dessa är konkreta fel vid modulgränser, inte bevis för att OMNeT++/INET-motorn eller den neutrala domänmodellen måste ersättas.
 
 Förtroendet för att fortsätta bredda arkitekturen är **lågt tills G3/R3–R4-proven är kompletta**: befintliga scenarier ger verkligt stöd för Ethernet/ARP/IPv4/ICMP, tvåswitchars VLAN/TCP, tvårouter-OSPF och RSTP-observatören, men de täcker inte två statiska-routingtopologier med kausal reparation, tre OSPF-routrar med konvergens/återhämtning eller typad v2→INET-bindning av VLAN/routes/OSPF. Se [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md) för SHA, råbevis och testnivåer. `OMFORMA` gäller den felaktiga evidensgränsen; G3:s generella bindningsarkitektur är ännu **BLOCKED**, inte godkänd.

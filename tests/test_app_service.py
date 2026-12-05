@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import multiprocessing
 import os
 import subprocess
 import sys
+import tarfile
 import threading
 import tempfile
 import time
@@ -15,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from sim.app import AppState, SimHTTPServer, apply_import
+from sim.projects import MAX_PROJECT_BYTES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,6 +94,48 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(loaded["document"]["revision"], 1)
             self.assertEqual(len(loaded["document"]["modules"]), 3)
 
+    def test_project_save_size_boundary_matches_restart_load_contract(self):
+        original_document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            data_root = Path(temporary) / "data"
+            state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            first = state.save_project({"name": "Durable", "document": original_document, "viewLayout": {"positions": {}, "zoom": 1}})
+            path = state.projects_root / f"{first['id']}.json"
+            timestamp = "2026-12-05T00:00:00+00:00"
+
+            def payload_for_size(target_size, next_revision):
+                document = json.loads(json.dumps(original_document))
+                document["revision"] = next_revision
+                document["settings"].append({"scope": "global", "path": "testValue", "value": ""})
+                record = {
+                    "schemaVersion": 1,
+                    "id": first["id"],
+                    "name": "Boundary",
+                    "document": document,
+                    "viewLayout": {"positions": {}, "zoom": 1.0},
+                    "updatedAt": timestamp,
+                }
+                empty_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+                document["settings"][-1]["value"] = "x" * (target_size - empty_size)
+                actual_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+                self.assertEqual(actual_size, target_size)
+                return {"projectId": first["id"], "baseRevision": next_revision - 1, "name": "Boundary", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
+
+            with mock.patch("sim.projects.now_utc", return_value=timestamp):
+                below = state.save_project(payload_for_size(MAX_PROJECT_BYTES - 1, 2))
+                self.assertEqual(path.stat().st_size, MAX_PROJECT_BYTES - 1)
+                exact = state.save_project(payload_for_size(MAX_PROJECT_BYTES, 3))
+                self.assertEqual(path.stat().st_size, MAX_PROJECT_BYTES)
+                original_bytes = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "serialized project exceeds the 4 MiB persistence limit"):
+                    state.save_project(payload_for_size(MAX_PROJECT_BYTES + 1, 4))
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            restarted = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            loaded = restarted.load_project(first["id"])
+            self.assertEqual(loaded["document"]["revision"], exact["revision"])
+            self.assertEqual(exact["revision"], below["revision"] + 1)
+
     def test_concurrent_process_saves_with_same_revision_have_one_winner(self):
         document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         context = multiprocessing.get_context("fork")
@@ -125,6 +170,178 @@ class AppServiceTests(unittest.TestCase):
             with self.assertRaises((OSError, KeyError)):
                 state.save_project({"projectId": project["id"], "baseRevision": 1, "name": "Overwrite", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
             self.assertEqual(target.read_text(encoding="utf-8"), "outside data\n")
+
+    def test_project_save_rolls_back_if_directory_commit_fsync_fails(self):
+        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+            real_fsync = os.fsync
+            fsync_calls = 0
+
+            def fail_after_replace(descriptor):
+                nonlocal fsync_calls
+                fsync_calls += 1
+                if fsync_calls == 4:
+                    raise OSError("injected directory fsync failure")
+                return real_fsync(descriptor)
+
+            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace):
+                with self.assertRaisesRegex(OSError, "injected directory fsync failure"):
+                    state.save_project({
+                        "projectId": project["id"],
+                        "baseRevision": project["revision"],
+                        "name": "Must roll back",
+                        "document": document,
+                        "viewLayout": {},
+                    })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Stable")
+
+    def test_project_save_rolls_back_if_published_file_fails_load_validation(self):
+        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+
+            with mock.patch.object(state, "_read_project_at", side_effect=ValueError("injected Load rejection")):
+                with self.assertRaisesRegex(ValueError, "injected Load rejection"):
+                    state.save_project({
+                        "projectId": project["id"],
+                        "baseRevision": project["revision"],
+                        "name": "Must roll back",
+                        "document": document,
+                        "viewLayout": {},
+                    })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Stable")
+
+    def test_project_listing_skips_corrupt_records_and_symlinks(self):
+        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            valid = state.save_project({"name": "Keep", "document": document, "viewLayout": {}})
+            bad_rows = {
+                "1" * 32: "null\n",
+                "2" * 32: "[]\n",
+                "3" * 32: "{broken\n",
+                "4" * 32: json.dumps({"schemaVersion": 99, "id": "4" * 32}),
+                "7" * 32: json.dumps({"schemaVersion": 1, "id": "7" * 32, "name": "Bad", "document": []}),
+            }
+            valid_record = json.loads((state.projects_root / f"{valid['id']}.json").read_text(encoding="utf-8"))
+            bad_boolean_version = {**valid_record, "schemaVersion": True, "id": "8" * 32}
+            missing_required_field = {**valid_record, "id": "9" * 32}
+            missing_required_field.pop("updatedAt")
+            bad_rows["8" * 32] = json.dumps(bad_boolean_version)
+            bad_rows["9" * 32] = json.dumps(missing_required_field)
+            for project_id, body in bad_rows.items():
+                (state.projects_root / f"{project_id}.json").write_text(body, encoding="utf-8")
+            (state.projects_root / f"{'6' * 32}.json").write_bytes(b" " * (MAX_PROJECT_BYTES + 1))
+            outside = Path(temporary) / "outside.json"
+            outside.write_text((state.projects_root / f"{valid['id']}.json").read_text(encoding="utf-8"), encoding="utf-8")
+            (state.projects_root / f"{'5' * 32}.json").symlink_to(outside)
+
+            restarted = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            listed = restarted.list_projects()
+            self.assertEqual([item["id"] for item in listed], [valid["id"]])
+            self.assertEqual(restarted.load_project(valid["id"])["name"], "Keep")
+
+    def test_project_save_rejects_bad_reference_before_replacing_existing_project(self):
+        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Valid", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+            invalid = json.loads(json.dumps(document))
+            invalid["links"][0]["destination"]["moduleId"] = "missing-device"
+
+            with self.assertRaisesRegex(ValueError, "MISSING_REFERENCE"):
+                state.save_project({
+                    "projectId": project["id"],
+                    "baseRevision": project["revision"],
+                    "name": "Invalid reference",
+                    "document": invalid,
+                    "viewLayout": {},
+                })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Valid")
+
+    def test_evidence_export_does_not_hold_global_run_lock_during_compression(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            run_id = "9" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            (run_root / "raw.txt").write_text("immutable raw evidence", encoding="utf-8")
+            state.runs[run_id] = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(run_root), "createdAt": "test"}
+            state._persist_run(state.runs[run_id])
+            entered = threading.Event()
+            release = threading.Event()
+            listed = threading.Event()
+            export_results = []
+            real_open = tarfile.open
+
+            def slow_archive_open(*args, **kwargs):
+                entered.set()
+                release.wait(timeout=3)
+                return real_open(*args, **kwargs)
+
+            def export():
+                with state.archive_run_evidence(run_id) as archive:
+                    export_results.append(archive.read())
+
+            def list_status():
+                state.list_runs()
+                listed.set()
+
+            deleted = threading.Event()
+            cancelled = threading.Event()
+
+            def delete_run():
+                state.delete_completed_run(run_id)
+                deleted.set()
+
+            def cancel_run():
+                state.cancel_run(run_id)
+                cancelled.set()
+
+            with mock.patch("sim.app.tarfile.open", side_effect=slow_archive_open):
+                exporter = threading.Thread(target=export)
+                exporter.start()
+                self.assertTrue(entered.wait(timeout=2))
+                poller = threading.Thread(target=list_status)
+                deleter = threading.Thread(target=delete_run)
+                canceller = threading.Thread(target=cancel_run)
+                poller.start()
+                deleter.start()
+                canceller.start()
+                try:
+                    self.assertTrue(listed.wait(timeout=0.25), "export compression blocked unrelated run polling")
+                    self.assertTrue(cancelled.wait(timeout=0.25), "export compression blocked run cancellation/status access")
+                    self.assertFalse(deleted.wait(timeout=0.05), "deletion raced the in-progress evidence snapshot")
+                finally:
+                    release.set()
+                    exporter.join(timeout=3)
+                    poller.join(timeout=3)
+                    deleter.join(timeout=3)
+                    canceller.join(timeout=3)
+                self.assertFalse(exporter.is_alive())
+                self.assertFalse(poller.is_alive())
+                self.assertFalse(deleter.is_alive())
+                self.assertFalse(canceller.is_alive())
+                self.assertTrue(export_results)
+                self.assertTrue(deleted.is_set())
+                self.assertFalse(run_root.exists())
+                with tarfile.open(fileobj=io.BytesIO(export_results[0]), mode="r:gz") as archive:
+                    self.assertEqual(archive.extractfile(f"sim-evidence/{run_id}/raw.txt").read(), b"immutable raw evidence")
 
     def test_cancel_during_preparing_terminates_the_process_group(self):
         with tempfile.TemporaryDirectory() as temporary:

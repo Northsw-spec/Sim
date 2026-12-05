@@ -27,11 +27,11 @@ class AssessmentTests(unittest.TestCase):
     def test_duplicate_engine_scalars_do_not_silently_pass(self):
         evaluated = evaluate_assertions(EXPECTED, NAMES, [SCALAR, SCALAR])
         self.assertEqual(evaluated[0]["matches"], 2)
-        self.assertEqual(classify_assertion_result(EXPECTED, evaluated, []), "SCENARIO_REJECTED")
+        self.assertEqual(classify_assertion_result(EXPECTED, evaluated, []), "NOT_OBSERVABLE")
 
     def test_missing_engine_scalar_does_not_pass(self):
         evaluated = evaluate_assertions(EXPECTED, NAMES, [])
-        self.assertEqual(classify_assertion_result(EXPECTED, evaluated, []), "SCENARIO_REJECTED")
+        self.assertEqual(classify_assertion_result(EXPECTED, evaluated, []), "NOT_OBSERVABLE")
 
     def test_nan_and_infinity_never_pass_ordered_comparison(self):
         for value in ("NaN", "Infinity", "-Infinity"):

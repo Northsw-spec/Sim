@@ -91,6 +91,7 @@ def main() -> int:
                         raise AssertionError("an absent engine was falsely reported as successful")
                     if "ENGINE_ERROR" not in run and "NOT_OBSERVABLE" not in run:
                         raise AssertionError(f"unavailable engine was not classified explicitly: {run[:300]}")
+                    unavailable_status = next(status for status in ("ENGINE_ERROR", "NOT_OBSERVABLE") if status in run)
                     page.screenshot(path=str(screenshot_dir / "engine-unavailable.png"), full_page=True)
                     page.locator("#diagnosis-notes").fill("Misstänkt nätverksfel; motorn saknas i testmiljön.")
                     page.locator("#intervention-notes").fill("Ingen reparation verifierades.")
@@ -106,7 +107,7 @@ def main() -> int:
                     page.locator("#run-history-open").click()
                     expect(page.locator("#run-history-dialog")).to_be_visible(timeout=12000)
                     expect(page.locator("#run-history-list .typed-record")).to_have_count(1, timeout=12000)
-                    expect(page.locator("#run-history-list")).to_contain_text("ENGINE_ERROR")
+                    expect(page.locator("#run-history-list")).to_contain_text(unavailable_status)
                     with page.expect_download(timeout=12000) as archive_download:
                         page.locator("#run-history-list .typed-record button").filter(has_text="Hämta råbevis").click()
                     with tarfile.open(Path(archive_download.value.path()), mode="r:gz") as raw_archive:

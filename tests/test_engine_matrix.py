@@ -5,13 +5,21 @@ from pathlib import Path
 from unittest import mock
 
 from tools.run_engine_matrix import run_matrix, _save_json_atomic, SCENARIOS
+from sim.runner_protocol import make_runner_control
+
+
+def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_code: int = 0, digest: str | None = None) -> str:
+    return make_runner_control(directory, digest or "0" * 64, status, exit_code).decode("utf-8")
 
 
 class EngineMatrixTests(unittest.TestCase):
-    def test_scenario_matrix_has_nine_unique_scenarios(self):
+    def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 9)
+        self.assertEqual(len(names), 10)
         self.assertEqual(len(set(names)), len(names))
+        self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
+                         "vlan-two-switch-bad-tag", "ospfv2-path", "ospfv2-area-mismatch",
+                         "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface"}.issubset(names))
 
     def test_missing_engine_refuses_verification(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -38,12 +46,18 @@ class EngineMatrixTests(unittest.TestCase):
             library.write_bytes(b"fixture only, not a simulator")
             inventory = Path(temporary) / "inventory.json"
             inventory.write_text(json.dumps({"inet": {"version": "4.7.0"}}))
-            forged = CompletedProcess(args=[], returncode=1,
-                                     stdout='{"status":"SCENARIO_VERIFIED"}', stderr="runner terminated")
+            run_name = "scenario-direct-hosts-20261205T120000Z"
+            output = Path(temporary) / "out"
+
+            def failed_runner(argv, **kwargs):
+                (output / run_name).mkdir()
+                return CompletedProcess(args=argv, returncode=1,
+                                        stdout=runner_control(run_name, exit_code=1), stderr="runner terminated")
+
             with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
-                 mock.patch("tools.run_engine_matrix.subprocess.run", return_value=forged), \
+                 mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=failed_runner), \
                  mock.patch("tools.run_engine_matrix.verify_evidence") as verifier:
-                result = run_matrix(engine, inventory, Path(temporary) / "out",
+                result = run_matrix(engine, inventory, output,
                                     ["direct-hosts"], 5, False, 60)
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(result["verified"], 0)
@@ -61,7 +75,8 @@ class EngineMatrixTests(unittest.TestCase):
             library.write_bytes(b"fixture only")
             inventory = Path(temporary) / "inventory.json"
             inventory.write_text(json.dumps({"inet": {"version": "4.7.0"}}))
-            stdout = json.dumps({"runDirectory": str(Path(temporary) / "out" / "fake")})
+            run_name = "scenario-direct-hosts-20261205T120000Z"
+            stdout = runner_control(run_name)
             with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
                  mock.patch("tools.run_engine_matrix.subprocess.run",
                             return_value=CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")), \
@@ -114,12 +129,12 @@ class EngineMatrixTests(unittest.TestCase):
                 output = base / "matrix"
                 output.mkdir()
                 if location == "old":
-                    run_dir = output / "scenario-direct-hosts-previous"
+                    run_dir = output / "scenario-direct-hosts-20261205T000000Z"
                 else:
-                    run_dir = base / "external-evidence"
+                    run_dir = base / "scenario-direct-hosts-20261205T000000Z"
                 run_dir.mkdir()
                 result = CompletedProcess(args=[], returncode=0,
-                                          stdout=json.dumps({"runDirectory": str(run_dir)}), stderr="")
+                                          stdout=runner_control(run_dir.name), stderr="")
                 with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
                      mock.patch("tools.run_engine_matrix.subprocess.run", return_value=result), \
                      mock.patch("tools.run_engine_matrix.verify_evidence") as verifier:
@@ -144,10 +159,13 @@ class EngineMatrixTests(unittest.TestCase):
             commit = "a" * 40
 
             def fake_runner(argv, **kwargs):
-                run_dir = output / "scenario-direct-hosts-fresh"
+                run_dir = output / "scenario-direct-hosts-20261205T010000Z"
                 run_dir.mkdir()
+                manifest = run_dir / "manifest.json"
+                manifest.write_text(json.dumps({"status": "SCENARIO_VERIFIED"}), encoding="utf-8")
+                import hashlib
                 return CompletedProcess(argv, 0,
-                    stdout=json.dumps({"runDirectory": str(run_dir)}), stderr="")
+                    stdout=runner_control(run_dir.name, digest=hashlib.sha256(manifest.read_bytes()).hexdigest()), stderr="")
 
             with mock.patch("tools.run_engine_matrix._git_commit", return_value=commit), \
                  mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=fake_runner), \

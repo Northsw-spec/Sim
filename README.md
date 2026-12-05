@@ -23,7 +23,7 @@ No package installation is needed for the app. It uses Python's standard library
 2. Select two devices and explicit gate indexes to create a physical link. Layout and proximity never create links.
 3. Use the inspector for NED parameters and typed INI settings. Unsupported global loader/output settings are rejected.
 4. Save locally, or import/export the `.sim` JSON project format.
-5. Select one of nine defined reference fixtures. The catalog displays `ENGINE_REVALIDATION_REQUIRED` because historical engine evidence does **not** establish correctness at this checkout. Only a fresh run with independently replayable `.sca/.vec/.vci`, input bytes bound to the committed scenario catalogue, and packet-vector activity when the rubric asserts traffic can return `SCENARIO_VERIFIED`. Runs with custom/untrusted expectations are labeled `ENGINE_TESTED`, even if their supplied assertions happen to match.
+5. Select one of ten defined reference fixtures. The catalog displays `ENGINE_REVALIDATION_REQUIRED` because historical engine evidence does **not** establish correctness at this checkout. Only a fresh run with independently replayable `.sca/.vec/.vci`, input bytes bound to the committed scenario catalogue, and packet-vector activity when the rubric asserts traffic can return `SCENARIO_VERIFIED`. Passing custom assertions without a catalogue binding returns `CUSTOM_ASSERTIONS_PASSED`; a run without assertions returns `ENGINE_TESTED`.
 6. Use **Importera CSV / XLSX / ODS** for network documentation. Inspect each workbook, explicitly map source columns, review each candidate row and source cell, then Apply. V1 supports devices/links; v2 additionally supports IPv4 addresses, VLAN memberships, static routes and OSPF instances.
 7. Use **Migrera till v2** to retain existing network facts and legacy INET overrides while enabling stable interface IDs and typed configuration in the browser. The typed editor supports service/traffic/fault metadata but these fields are document-only until verified INET bindings exist.
 8. Use **Körarkiv** to inspect retained local run results and **Hämta råbevis** to download a bounded, authenticated tar.gz containing the exact run files. Terminal engine evidence is never auto-deleted; explicit deletion requires confirmation. A downloadable archive may contain a failed or incomplete run and is not proof of protocol correctness. Its manifest and raw results must still be independently replayed before any claim of verification. Export important raw evidence before deleting it.
@@ -34,7 +34,7 @@ V1 project data contains explicit modules, links and settings. V2 stores explici
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 -m py_compile sim/app.py sim/projects.py sim/import_service.py sim/import_v2.py sim/domain.py sim/semantic.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
+python3 -m py_compile sim/*.py tools/*.py
 node --check webapp/app.js && node --check webapp/typed-editor.js
 ```
 
@@ -49,7 +49,7 @@ python3 tools/run_scenario.py \
   --output work/manual-runs
 ```
 
-Each run gets a new directory and manifest. The runner uses `opp_env ... --no-build`, records versions and hashes, and checks scalars written by OMNeT++/INET. It does not emulate network behavior in Python.
+Each run gets a new directory and an atomically published manifest. Stdout carries only a bounded runner-control response with its directory identifier and manifest SHA-256; large observations stay on disk. The runner uses `opp_env ... --no-build`, records versions and hashes, and checks scalars written by OMNeT++/INET. It does not emulate network behavior in Python.
 
 ## Independent migration and evidence
 
@@ -59,7 +59,7 @@ The source-only CI includes real local HTTP/API integration tests, fail-closed s
 
 ## Real engine gate
 
-From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all nine real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
+From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all ten real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
 
 The archived raw-evidence download is a tar.gz containing a `sim-evidence/<run-id>/` directory. It includes the exact source document and expectation bytes as well as their normalized compiled forms. Extract only in a dedicated directory, locate `manifest.json` under its `engine-evidence/scenario-.../` subtree, and run `python3 tools/verify_evidence.py <path-to-manifest> --engine-root /workspace/Sim-engine`. You need the **same clean source commit** recorded in the manifest and the pinned engine binaries. SHA-256 checks ensure archive consistency with its manifest but do not constitute a digital attestation that the engine produced those bytes.
 

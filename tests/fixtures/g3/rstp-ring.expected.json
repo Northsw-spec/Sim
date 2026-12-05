@@ -3,6 +3,12 @@
   "assertions": [
     {
       "moduleId": "stp-observer",
+      "scalar": "stpObservationComplete",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "stp-observer",
       "scalar": "stpNodeCount",
       "operator": "=",
       "value": 3

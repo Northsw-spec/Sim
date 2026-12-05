@@ -4,7 +4,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const svgNS = "http://www.w3.org/2000/svg";
 const accessKeyName = "sim-local-access-key";
-const terminalStatuses = new Set(["SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
+const terminalStatuses = new Set(["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
 const knownProfiles = {};
 const state = {
   document: freshDocument(),
@@ -523,6 +523,7 @@ async function applyLinkEdit() {
     const channelType = $("#inspect-channel-type").value.trim();
     const channelParameters = JSON.parse($("#inspect-channel-parameters").value);
     if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
+    if (Object.keys(channelParameters).length > 0 && !channelType) throw new Error("Ange en kanaltyp när kanalparametrar används.");
     if (isV2()) {
       await applyV2Mutation((candidate) => {
         const binding = candidate.links.find((item) => item.id === link.id).binding;
@@ -1047,6 +1048,7 @@ async function addLink() {
     if (sourceId === destinationId) throw new Error("Välj två olika enheter.");
     if (!Number.isInteger(sourceIndex) || sourceIndex < 0 || !Number.isInteger(destinationIndex) || destinationIndex < 0) throw new Error("Portindex måste vara positiva heltal.");
     if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
+    if (Object.keys(channelParameters).length > 0 && !channelType) throw new Error("Ange en kanaltyp när kanalparametrar används.");
     const link = {
       id: nextFreeId("link", activeNetwork().links),
       source: { moduleId: sourceId, gate: sourceGate, index: sourceIndex },

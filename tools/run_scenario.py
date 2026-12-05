@@ -31,6 +31,7 @@ if str(ROOT) not in sys.path:
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
+from sim.runner_protocol import make_runner_control, publish_manifest  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -453,9 +454,11 @@ def main() -> int:
         "resultSetError": result_set_error,
         "rawFilesSha256": {str(path.relative_to(run_root)): sha256(path) for path in all_files},
     }
-    (run_root / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"runDirectory": str(run_root), **manifest}, indent=2, ensure_ascii=False))
-    return 130 if cancelled else (0 if status in {"SCENARIO_VERIFIED", "ENGINE_TESTED"} else 1)
+    manifest_sha256 = publish_manifest(run_root, manifest)
+    runner_exit_code = 130 if cancelled else (0 if status in {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "ENGINE_TESTED"} else 1)
+    sys.stdout.buffer.write(make_runner_control(run_root.name, manifest_sha256, status, runner_exit_code))
+    sys.stdout.buffer.flush()
+    return runner_exit_code
 
 
 if __name__ == "__main__":

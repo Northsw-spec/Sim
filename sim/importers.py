@@ -24,6 +24,7 @@ MAX_ARCHIVE_MEMBERS = 80
 MAX_ARCHIVE_UNCOMPRESSED = 32 * 1024 * 1024
 MAX_TABLE_ROWS = 5000
 MAX_TABLE_COLUMNS = 200
+MAX_WORKSHEETS = 20
 MAX_XML_BYTES = 24 * 1024 * 1024
 CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
 
@@ -175,7 +176,10 @@ def _inspect_xlsx(data: bytes) -> list[dict[str, Any]]:
             shared_root = _parse_xml(_member(archive, "xl/sharedStrings.xml"), "xl/sharedStrings.xml")
             shared = ["".join(node.text or "" for node in item.findall(".//{*}t")) for item in shared_root.findall("{*}si")]
         tables = []
-        for sheet in workbook.findall(".//{*}sheet"):
+        sheets = workbook.findall(".//{*}sheet")
+        if len(sheets) > MAX_WORKSHEETS:
+            raise ImportError("WORKSHEET_LIMIT", f"XLSX workbook contains {len(sheets)} worksheets; maximum is {MAX_WORKSHEETS}")
+        for sheet in sheets:
             title = sheet.attrib.get("name", "Sheet")
             relationship_id = next((value for key, value in sheet.attrib.items() if key.endswith("}id")), None)
             target = relationships.get(relationship_id, "")
@@ -195,8 +199,6 @@ def _inspect_xlsx(data: bytes) -> list[dict[str, Any]]:
                     row.append(item)
                 rows.append(row)
             tables.append(_make_table(f"{title}", rows, title))
-            if len(tables) >= 20:
-                break
         if not tables:
             raise ImportError("NO_WORKSHEETS", "XLSX workbook contains no readable worksheets")
         return tables
@@ -229,7 +231,10 @@ def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
     try:
         content = _parse_xml(_member(archive, "content.xml"), "content.xml")
         tables = []
-        for table in content.findall(".//table:table", NS):
+        worksheets = content.findall(".//table:table", NS)
+        if len(worksheets) > MAX_WORKSHEETS:
+            raise ImportError("WORKSHEET_LIMIT", f"ODS workbook contains {len(worksheets)} worksheets; maximum is {MAX_WORKSHEETS}")
+        for table in worksheets:
             sheet_name = table.attrib.get(f"{{{NS['table']}}}name", f"Sheet{len(tables) + 1}")
             rows: list[list[dict[str, Any]]] = []
             row_number = 0
@@ -260,8 +265,6 @@ def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
                     rows.append([{**cell, "rowNumber": current_row, "location": f"{sheet_name}!R{current_row}C{cell['columnIndex'] + 1}"} for cell in cells])
                 row_number += repeat_rows
             tables.append(_make_table(sheet_name, rows, sheet_name))
-            if len(tables) >= 20:
-                break
         if not tables:
             raise ImportError("NO_WORKSHEETS", "ODS workbook contains no readable worksheets")
         return tables

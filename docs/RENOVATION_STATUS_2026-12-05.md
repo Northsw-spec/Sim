@@ -3,6 +3,26 @@
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
 Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. Arbetsbranch: `review/architecture-renovation-2026-12-05`; aktuell kodrevision för motor- och falsifieringsresultaten: `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
 
+## Nytt renoveringsinkrement på PR #2
+
+Denna inkrementella omarbetning har genomförts på samma branch. Den nya koden ska fortfarande få en ny ren 10-scenariers motormatris på exakt den publicerade HEAD:en; den historiska 9/9-matrisen ovan är inte bevis för ändringarna nedan.
+
+| Fynd | Aktuell status före slutlig motorgrind | Implementerad kontroll |
+|---|---|---|
+| F01 | SOURCE-CI PASS | `sim/projects.py` använder 4 MiB för serialiserade byte och samma schema-/referensvaliderare före publicering och vid Load; test av under/på/över gräns, återöppning, fsync-fel och misslyckad post-publicerings-Load |
+| F02 | SOURCE-CI PASS | XLSX/ODS avvisar hela arbetsboken över 20 blad med `WORKSHEET_LIMIT`; 0/1/20/21 och korrupta arkiv/XML testas |
+| F03 | SOURCE-CI PASS | V1/V2 och CSV/XLSX/ODS bevarar explicit kanaldata; ofullständig typ/parametrar avvisas, GUI Add/Edit har samma fail-closed kontroll |
+| F07 | SOURCE-CI PASS | Lista validerar varje JSON-post, schema, typ, id, revision, layout, storlek och symlink isolerat; korrupta poster slår inte ut giltiga |
+| F05/F09 | SOURCE-CI PASS; ENGINE återstår | Gemensam terminalstatusmängd testas mellan runner/backend/frontend; lyckade manifesttyper går genom samma oberoende verifierare; saknad eller duplicerad scalar ger `NOT_OBSERVABLE` |
+| F06 | SOURCE-CI PASS; stora API-körningar återstår | Runner stdout är en liten versionsbunden kontrollpost; manifest skrivs atomiskt och öppnas via dirfd utan symlinkföljning, med digest och storlekskontroll |
+| F08 | PARTIALLY FIXED | Source-only-paket har en committad exakt fil-allowlist och utesluter `docs/evidence` och binärer; separata arkivflöden för råbevis och distribuerbar app återstår |
+| F10 | SOURCE-CI PASS | Export och radering delar per-run-lås; komprimering/radering sker utanför global run-manager-lock och race testas samtidigt med polling/cancel |
+| F14 | ENGINE PROOF PENDING | Saknat/icke-STP/okänt porttillstånd är inte forwarding; tree-/loopskalärer utelämnas när observationsgrafen är ofullständig; två nya negativa fixtures ligger i 10-fallsmatrisen |
+
+Pre-commit source-sviten passerade 148 tester, Python-kompilering och JavaScript-syntaxkontroll. Chromium-röktestet fann en gammal förväntan som krävde `ENGINE_ERROR` när saknad motor nu redovisas som `NOT_OBSERVABLE`; testet justerades till att acceptera någon av dessa två uttryckliga icke-godkända statusar och körs om efter dokumentations- och kodcommit. Detta är inte en Chrome-körning.
+
+F04:s workspace-/dokumentepoch, F11:s kausala reparationskontrakt, F12:s verkliga v2-bindningar, F13:s skiljelinje mellan discovery och support samt F15:s GitHub-skydd är fortfarande separata blockerare/omgranskningspunkter och inte åtgärdade av inkrementet.
+
 ## Aktuell PR #2-verifiering
 
 Den befintliga OMNeT++/INET-miljön återanvändes utan installation eller upstream-ombyggnad. Upstream ARPTest passerade med `opp_run` och laddade `libINET.so`. Sim-matrisen på kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf` verifierade 9/9 scenarier med rå `.sca/.vec/.vci` och oberoende replay. En falsk positiv verifierare accepterade en omhashad, försvagad rubric; källors provenancebindning och resultatsindexkontroll reparerades och 20 manipulerade kopior avvisades. Full rapport: [motorverifiering och arkitekturprov](ENGINE_VERIFICATION_2026-12-05.md).

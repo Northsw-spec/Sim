@@ -119,9 +119,13 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
                     "source": {"moduleId": str(record["sourceModuleId"]), "gate": str(record["sourceGate"]), "index": source_index},
                     "destination": {"moduleId": str(record["destinationModuleId"]), "gate": str(record["destinationGate"]), "index": destination_index},
                 }
-                if record.get("channelType"):
+                if record.get("channelType") not in (None, ""):
                     link["channelType"] = str(record["channelType"])
                     link["channelParameters"] = _json_field(record.get("channelParameters"), "channelParameters", {})
+                elif "channelParameters" in record:
+                    # Preserve the source field so the shared document contract
+                    # can reject nonempty parameters without a channel type.
+                    link["channelParameters"] = _json_field(record["channelParameters"], "channelParameters", {})
                 imported_links.append(link)
                 object_id = link["id"]
             receipt_rows.append({"target": target, "objectId": object_id, "sourceRow": row["rowNumber"], "sourceCells": source_cells, "fileName": mapping["fileName"], "table": table["name"]})

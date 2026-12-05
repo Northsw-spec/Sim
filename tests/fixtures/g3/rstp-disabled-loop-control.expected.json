@@ -15,25 +15,7 @@
     },
     {
       "moduleId": "stp-observer",
-      "scalar": "stpForwardingLinkCount",
-      "operator": "=",
-      "value": 3
-    },
-    {
-      "moduleId": "stp-observer",
-      "scalar": "stpLoopFree",
-      "operator": "=",
-      "value": 0
-    },
-    {
-      "moduleId": "stp-observer",
-      "scalar": "stpConnected",
-      "operator": "=",
-      "value": 1
-    },
-    {
-      "moduleId": "stp-observer",
-      "scalar": "stpTree",
+      "scalar": "stpObservationComplete",
       "operator": "=",
       "value": 0
     }

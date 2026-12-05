@@ -45,6 +45,12 @@ from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
+from .runner_protocol import (
+    MAX_CONTROL_BYTES,
+    SUCCESS_STATUSES,
+    parse_runner_control,
+    read_published_manifest,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,7 +80,7 @@ class AppState(ProjectStoreMixin):
     MAX_RUN_BYTES = 256 * 1024 * 1024
     MAX_RUN_METADATA_BYTES = 128 * 1024
     MAX_TOTAL_RUN_BYTES = 4 * 1024 * 1024 * 1024
-    MAX_RUNNER_OUTPUT_BYTES = 1024 * 1024
+    MAX_RUNNER_OUTPUT_BYTES = MAX_CONTROL_BYTES
 
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
@@ -95,6 +101,8 @@ class AppState(ProjectStoreMixin):
         self.workers: dict[str, threading.Thread] = {}
         self.extensions: dict[str, Path] = {}
         self.lock = threading.RLock()
+        self._run_operation_lock_guard = threading.Lock()
+        self._run_operation_locks: dict[str, dict[str, Any]] = {}
         self.extension_lock = threading.Lock()
         self._shutting_down = threading.Event()
         self._recover_runs()
@@ -200,6 +208,35 @@ class AppState(ProjectStoreMixin):
 
     def _active_run_count(self) -> int:
         return sum(run.get("status") in self.ACTIVE_RUN_STATUSES for run in self.runs.values())
+
+    @contextmanager
+    def _run_operation(self, run_id: str):
+        """Serialize export/delete for one run without holding the manager lock.
+
+        The guarded reference count lets completed locks be reclaimed without a
+        race where a waiter and a new caller end up using different locks.
+        """
+        with self._run_operation_lock_guard:
+            entry = self._run_operation_locks.get(run_id)
+            if entry is None:
+                entry = {"lock": threading.RLock(), "users": 0}
+                self._run_operation_locks[run_id] = entry
+            entry["users"] += 1
+        operation_lock = entry["lock"]
+        acquired = False
+        try:
+            operation_lock.acquire()
+            acquired = True
+            yield
+        finally:
+            try:
+                if acquired:
+                    operation_lock.release()
+            finally:
+                with self._run_operation_lock_guard:
+                    entry["users"] -= 1
+                    if entry["users"] == 0 and self._run_operation_locks.get(run_id) is entry:
+                        del self._run_operation_locks[run_id]
 
     @staticmethod
     def _terminate_process_group(process: subprocess.Popen[Any], grace: float = 2.0) -> None:
@@ -551,47 +588,64 @@ class AppState(ProjectStoreMixin):
                 final_status = "TIMEOUT"
                 final_error = reason
             else:
-                manifests = list((run_root / "engine-evidence").glob("scenario-*/manifest.json"))
-                if len(manifests) != 1:
-                    final_status = "ENGINE_ERROR"
-                    final_error = "expected exactly one immutable engine manifest; " + tail
+                try:
+                    control = parse_runner_control(runner_output.read_bytes())
+                except (OSError, ValueError) as error:
+                    final_status = "NOT_OBSERVABLE"
+                    final_error = "runner did not return a valid versioned control response: " + str(error)
                 else:
-                    manifest_path = manifests[0]
-                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    claimed_status = manifest.get("status")
-                    source_hashes_match = (
-                        manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
-                        and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
-                    )
-                    if not source_hashes_match:
+                    try:
+                        manifest_path, manifest = read_published_manifest(
+                            run_root / "engine-evidence",
+                            control["runDirectory"],
+                            control["manifestSha256"],
+                        )
+                    except (OSError, ValueError) as error:
                         final_status = "NOT_OBSERVABLE"
-                        final_error = "runner inputs do not match the immutable run snapshots"
-                    elif claimed_status in {"SCENARIO_VERIFIED", "ENGINE_TESTED"}:
-                        if process.returncode != 0 or manifest.get("exitCode") != 0:
-                            final_status = "ENGINE_ERROR"
-                            final_error = "runner reported success despite a failed process"
-                        elif claimed_status == "SCENARIO_VERIFIED":
-                            try:
-                                verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
-                            except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
-                                final_status = "NOT_OBSERVABLE"
-                                final_error = "independent raw-evidence verification failed: " + str(error)
-                            else:
-                                final_status = "SCENARIO_VERIFIED" if request.get("scenarioId") else "CUSTOM_ASSERTIONS_PASSED"
-                        else:
-                            final_status = "ENGINE_TESTED"
-                    elif claimed_status in {"SCENARIO_REJECTED", "ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT"}:
-                        final_status = claimed_status
+                        final_error = "runner manifest could not be opened and matched to its control response: " + str(error)
                     else:
-                        final_status = "ENGINE_ERROR"
-                        final_error = "runner supplied an unknown terminal status"
-                    summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
-                    summary["assertions"] = manifest.get("assertions", [])[:200]
-                    summary["assertionCount"] = len(manifest.get("assertions", []))
-                    summary["scalars"] = manifest.get("scalars", [])[:200]
-                    summary["scalarCount"] = len(manifest.get("scalars", []))
-                    summary["runDirectory"] = str(manifest_path.parent)
-                    self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
+                        claimed_status = control["status"]
+                        if control["runnerExitCode"] != process.returncode:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "runner process exit code differs from its control response"
+                        elif manifest.get("status") != claimed_status:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "runner control status differs from the published manifest"
+                        elif manifest.get("runStatus") != claimed_status:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "manifest status aliases disagree"
+                        else:
+                            source_hashes_match = (
+                                manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
+                                and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
+                            )
+                            if not source_hashes_match:
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "runner inputs do not match the immutable run snapshots"
+                            elif claimed_status in SUCCESS_STATUSES:
+                                if process.returncode != 0 or manifest.get("exitCode") != 0:
+                                    final_status = "ENGINE_ERROR"
+                                    final_error = "runner reported success despite a failed process"
+                                else:
+                                    try:
+                                        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                    except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                        final_status = "NOT_OBSERVABLE"
+                                        final_error = "independent raw-evidence verification failed: " + str(error)
+                                    else:
+                                        final_status = verified["status"]
+                            elif claimed_status in {"SCENARIO_REJECTED", "ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
+                                final_status = claimed_status
+                            else:
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "runner supplied an unknown terminal status"
+                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
+                        summary["assertions"] = manifest.get("assertions", [])[:200]
+                        summary["assertionCount"] = len(manifest.get("assertions", []))
+                        summary["scalars"] = manifest.get("scalars", [])[:200]
+                        summary["scalarCount"] = len(manifest.get("scalars", []))
+                        summary["runDirectory"] = str(manifest_path.parent)
+                        self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
             self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, stdoutTail=tail, error=final_error, process=None, processKind=None)
         except InterruptedError as error:
             final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
@@ -704,18 +758,23 @@ class AppState(ProjectStoreMixin):
             raise KeyError("run was not found")
         if not shutil.rmtree.avoids_symlink_attacks:
             raise RuntimeError("secure evidence deletion is not supported on this platform")
-        with self.lock:
-            run = self.runs.get(run_id)
-            if run is None:
-                raise KeyError("run was not found")
-            if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
-                raise RuntimeError("active or finalizing runs cannot be deleted")
-            root = self.runs_root / run_id
-            mode = os.lstat(root).st_mode
-            if not stat.S_ISDIR(mode):
-                raise RuntimeError("run path is not a trusted directory")
+        with self._run_operation(run_id):
+            with self.lock:
+                run = self.runs.get(run_id)
+                if run is None:
+                    raise KeyError("run was not found")
+                if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
+                    raise RuntimeError("active or finalizing runs cannot be deleted")
+                root = self.runs_root / run_id
+                mode = os.lstat(root).st_mode
+                if not stat.S_ISDIR(mode):
+                    raise RuntimeError("run path is not a trusted directory")
+            # Deletion can touch many files. The per-run lock excludes export;
+            # unrelated run polling and workers use the global lock freely.
             shutil.rmtree(root)
-            del self.runs[run_id]
+            with self.lock:
+                if self.runs.get(run_id) is not None:
+                    del self.runs[run_id]
         return {"id": run_id, "deleted": True}
 
 
@@ -727,15 +786,18 @@ class AppState(ProjectStoreMixin):
         """
         if not isinstance(run_id, str) or not ID_RE.fullmatch(run_id):
             raise KeyError("run was not found")
-        with self.lock:
-            run = self.runs.get(run_id)
-            if run is None:
-                raise KeyError("run was not found")
-            if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
-                raise RuntimeError("active or finalizing runs cannot be exported")
-            root = self.runs_root / run_id
-            if root.is_symlink() or not root.is_dir():
-                raise RuntimeError("run archive root is not a trusted directory")
+        with self._run_operation(run_id):
+            with self.lock:
+                run = self.runs.get(run_id)
+                if run is None:
+                    raise KeyError("run was not found")
+                if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
+                    raise RuntimeError("active or finalizing runs cannot be exported")
+                root = self.runs_root / run_id
+                if root.is_symlink() or not root.is_dir():
+                    raise RuntimeError("run archive root is not a trusted directory")
+            # The worker is terminal and deletion uses the same run lock, so
+            # the evidence tree is an immutable snapshot for this operation.
             output = tempfile.TemporaryFile(mode="w+b")
             try:
                 total_bytes = 0

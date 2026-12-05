@@ -99,9 +99,15 @@ def _process_record(doc: dict[str, Any], target: str, row: dict[str, Any]) -> st
         dst = _port(doc, str(row["destinationModuleId"]), str(row["destinationGate"]),
                     _integer(row["destinationIndex"], "destinationIndex", 0, 8191))
         binding: dict[str, Any] = {}
-        if row.get("channelType"):
-            binding["channelType"] = str(row["channelType"])
-            binding["channelParameters"] = _json_field(row.get("channelParameters"), "channelParameters", {})
+        channel_type = row.get("channelType")
+        channel_parameters = _json_field(row.get("channelParameters"), "channelParameters", {})
+        if channel_type not in (None, ""):
+            binding["channelType"] = str(channel_type)
+            binding["channelParameters"] = channel_parameters
+        elif "channelParameters" in row:
+            # Keep mapped source facts intact so semantic validation rejects an
+            # incomplete channel binding instead of silently dropping them.
+            binding["channelParameters"] = channel_parameters
         doc["links"].append({
             "id": str(row["id"]), "sourceInterfaceId": src,
             "destinationInterfaceId": dst, "binding": binding,

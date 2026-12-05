@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+from sim.app import AppState
+from sim.runner_protocol import RUN_STATUSES, SUCCESS_STATUSES
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class RunStatusContractTests(unittest.TestCase):
+    def test_backend_runner_and_frontend_share_terminal_statuses(self):
+        source = (ROOT / "webapp/app.js").read_text(encoding="utf-8")
+        match = re.search(r"const terminalStatuses = new Set\((\[[^\n]+\])\);", source)
+        self.assertIsNotNone(match)
+        frontend_statuses = set(json.loads(match.group(1)))
+        self.assertEqual(frontend_statuses, RUN_STATUSES)
+        self.assertEqual(AppState.TERMINAL_RUN_STATUSES, RUN_STATUSES)
+        self.assertEqual(SUCCESS_STATUSES, {
+            "SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "ENGINE_TESTED",
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()

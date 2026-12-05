@@ -10,6 +10,7 @@ from typing import Any
 
 
 EVIDENCE_SOURCE_FILES = (
+    "capabilities/inet-4.7.0.json",
     "capabilities/scenarios.json",
     "sim/assess.py",
     "sim/compiler.py",
@@ -17,6 +18,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/sca.py",
     "sim/scenario_provenance.py",
     "sim/semantic.py",
+    "sim/runner_protocol.py",
     "tools/run_engine_matrix.py",
     "tools/run_scenario.py",
     "tools/verify_evidence.py",
@@ -128,7 +130,7 @@ def bind_scenario_sources(
 
 
 def bind_verified_status(assertion_status: str, scenario_binding: dict[str, str] | None) -> str:
-    """Only a catalogue-bound oracle may claim scenario verification."""
+    """Keep catalogue, custom assertion, and raw engine outcomes distinct."""
     if assertion_status == "SCENARIO_VERIFIED" and scenario_binding is None:
-        return "ENGINE_TESTED"
+        return "CUSTOM_ASSERTIONS_PASSED"
     return assertion_status

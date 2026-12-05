@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
 import json
 import unittest
+import zipfile
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from sim.domain import DocumentError
 from sim.import_service import apply_import
@@ -16,8 +19,55 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
 
 
-def upload(name: str, csv: str) -> dict[str, str]:
-    return {"fileName": name, "contentBase64": base64.b64encode(csv.encode("utf-8")).decode("ascii")}
+def upload(name: str, content: str | bytes) -> dict[str, str]:
+    raw = content.encode("utf-8") if isinstance(content, str) else content
+    return {"fileName": name, "contentBase64": base64.b64encode(raw).decode("ascii")}
+
+
+def spreadsheet_upload(name: str, rows: list[list[str]]) -> dict[str, str]:
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        if name.endswith(".xlsx"):
+            relationship_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            row_xml = []
+            for row_number, values in enumerate(rows, start=1):
+                cells = "".join(
+                    f'<c r="{chr(65 + column)}{row_number}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
+                    for column, value in enumerate(values)
+                )
+                row_xml.append(f'<row r="{row_number}">{cells}</row>')
+            archive.writestr(
+                "xl/workbook.xml",
+                f'<workbook xmlns="{main_ns}" xmlns:r="{relationship_ns}"><sheets><sheet name="Links" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            )
+            archive.writestr(
+                "xl/_rels/workbook.xml.rels",
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+            )
+            archive.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<worksheet xmlns="{main_ns}"><sheetData>{"".join(row_xml)}</sheetData></worksheet>',
+            )
+        elif name.endswith(".ods"):
+            row_xml = []
+            for values in rows:
+                cells = "".join(
+                    f'<table:table-cell office:value-type="string"><text:p>{escape(value)}</text:p></table:table-cell>'
+                    for value in values
+                )
+                row_xml.append(f"<table:table-row>{cells}</table:table-row>")
+            archive.writestr(
+                "content.xml",
+                '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+                'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+                f'<office:body><office:spreadsheet><table:table table:name="Links">{"".join(row_xml)}'
+                "</table:table></office:spreadsheet></office:body></office:document-content>",
+            )
+        else:
+            raise ValueError(f"unsupported spreadsheet fixture: {name}")
+    return upload(name, raw.getvalue())
 
 
 def mapping(name: str, target: str, names: list[str]) -> dict:
@@ -31,6 +81,109 @@ def new_document() -> dict:
 
 
 class V2ImportTests(unittest.TestCase):
+    def test_v1_import_rejects_channel_parameters_without_channel_type(self):
+        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        legacy["links"] = []
+        csv_text = (
+            "id,sourceModuleId,sourceGate,sourceIndex,destinationModuleId,destinationGate,destinationIndex,channelParameters\n"
+            'link-new,host-a,ethg,0,host-b,ethg,0,"{""delay"":""1ms""}"\n'
+        )
+        with self.assertRaisesRegex(DocumentError, "MISSING_CHANNEL_TYPE"):
+            apply_import({
+                "document": legacy,
+                "files": [upload("Links.csv", csv_text)],
+                "mappings": [mapping("Links.csv", "links", [
+                    "id", "sourceModuleId", "sourceGate", "sourceIndex",
+                    "destinationModuleId", "destinationGate", "destinationIndex", "channelParameters",
+                ])],
+            }, INVENTORY)
+
+    def test_v2_import_rejects_channel_parameters_without_channel_type(self):
+        doc = new_document()
+        doc["links"] = []
+        csv_text = (
+            "id,sourceModuleId,sourceGate,sourceIndex,destinationModuleId,destinationGate,destinationIndex,channelParameters\n"
+            'link-new,host-a,ethg,0,host-b,ethg,0,"{""delay"":""1ms""}"\n'
+        )
+        with self.assertRaisesRegex(DocumentError, "MISSING_CHANNEL_TYPE"):
+            apply_import({
+                "document": doc,
+                "files": [upload("Links.csv", csv_text)],
+                "mappings": [mapping("Links.csv", "links", [
+                    "id", "sourceModuleId", "sourceGate", "sourceIndex",
+                    "destinationModuleId", "destinationGate", "destinationIndex", "channelParameters",
+                ])],
+            }, INVENTORY)
+
+    def test_v1_and_v2_import_preserve_complete_channel_configuration(self):
+        csv_text = (
+            "id,sourceModuleId,sourceGate,sourceIndex,destinationModuleId,destinationGate,destinationIndex,channelType,channelParameters\n"
+            'link-new,host-a,ethg,0,host-b,ethg,0,inet.node.ethernet.Eth100M,"{""delay"":""1ms""}"\n'
+        )
+        plan = mapping("Links.csv", "links", [
+            "id", "sourceModuleId", "sourceGate", "sourceIndex",
+            "destinationModuleId", "destinationGate", "destinationIndex", "channelType", "channelParameters",
+        ])
+
+        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        legacy["links"] = []
+        v1_result = apply_import({"document": legacy, "files": [upload("Links.csv", csv_text)], "mappings": [plan]}, INVENTORY)
+        v1_link = next(item for item in v1_result["document"]["links"] if item["id"] == "link-new")
+        self.assertEqual(v1_link["channelType"], "inet.node.ethernet.Eth100M")
+        self.assertEqual(v1_link["channelParameters"], {"delay": "1ms"})
+
+        typed = new_document()
+        typed["links"] = []
+        v2_result = apply_import({"document": typed, "files": [upload("Links.csv", csv_text)], "mappings": [plan]}, INVENTORY)
+        v2_link = next(item for item in v2_result["document"]["links"] if item["id"] == "link-new")
+        self.assertEqual(v2_link["binding"]["channelType"], "inet.node.ethernet.Eth100M")
+        self.assertEqual(v2_link["binding"]["channelParameters"], {"delay": "1ms"})
+
+    def test_xlsx_and_ods_import_reject_incomplete_and_preserve_complete_channels(self):
+        headers = [
+            "id", "sourceModuleId", "sourceGate", "sourceIndex",
+            "destinationModuleId", "destinationGate", "destinationIndex",
+            "channelType", "channelParameters",
+        ]
+        incomplete = ["link-new", "host-a", "ethg", "0", "host-b", "ethg", "0", "", '{"delay":"1ms"}']
+        complete = [
+            "link-new", "host-a", "ethg", "0", "host-b", "ethg", "0",
+            "inet.node.ethernet.Eth100M", '{"delay":"1ms"}',
+        ]
+        fields = headers
+
+        for extension in ("xlsx", "ods"):
+            file_name = f"Links.{extension}"
+            plan = mapping(file_name, "links", fields)
+            for schema_version in (1, 2):
+                base = (
+                    json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+                    if schema_version == 1 else new_document()
+                )
+                base["links"] = []
+
+                with self.subTest(format=extension, schema=schema_version, case="incomplete"):
+                    with self.assertRaisesRegex(DocumentError, "MISSING_CHANNEL_TYPE"):
+                        apply_import({
+                            "document": base,
+                            "files": [spreadsheet_upload(file_name, [headers, incomplete])],
+                            "mappings": [plan],
+                        }, INVENTORY)
+
+                with self.subTest(format=extension, schema=schema_version, case="complete"):
+                    result = apply_import({
+                        "document": base,
+                        "files": [spreadsheet_upload(file_name, [headers, complete])],
+                        "mappings": [plan],
+                    }, INVENTORY)
+                    link = next(item for item in result["document"]["links"] if item["id"] == "link-new")
+                    if schema_version == 1:
+                        self.assertEqual(link["channelType"], complete[7])
+                        self.assertEqual(link["channelParameters"], {"delay": "1ms"})
+                    else:
+                        self.assertEqual(link["binding"]["channelType"], complete[7])
+                        self.assertEqual(link["binding"]["channelParameters"], {"delay": "1ms"})
+
     def test_explicit_vlan_rows_are_grouped_without_erasing_previous_semantics(self):
         original = new_document()
         ports = [entry["id"] for entry in original["interfaces"] if entry["binding"]["gate"] == "ethg"]

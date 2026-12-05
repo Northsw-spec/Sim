@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -76,6 +77,14 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(fresh["revision"], 2)
         self.assertEqual(self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})[0], 409)
+
+    def test_api_never_reports_success_when_saved_project_fails_load_validation(self):
+        payload = {"name": "Must not be reported saved", "document": self.fixture(), "viewLayout": {}}
+        with mock.patch.object(self.state, "_read_project_at", side_effect=ValueError("injected Load rejection")):
+            status, response = self.call("POST", "/api/projects/save", payload)
+        self.assertEqual(status, 400)
+        self.assertIn("Load rejection", response["error"]["message"])
+        self.assertEqual(self.call("GET", "/api/projects")[1]["items"], [])
 
     def test_schema_v2_migration_roundtrip_save_and_engine_binding(self):
         original = self.fixture()
@@ -189,7 +198,7 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 9)
+        self.assertEqual(len(catalog["items"]), 10)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
         self.assertIn("historiska", catalog["statusNote"].lower())
 

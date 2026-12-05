@@ -127,7 +127,9 @@ def classify_assertion_result(
     if not expectations["assertions"]:
         return "ENGINE_TESTED"
     if len(scalar_results) != len(expectations["assertions"]):
-        return "SCENARIO_REJECTED"
+        return "NOT_OBSERVABLE"
+    if any(item.get("matches") != 1 or item.get("actual") is None for item in scalar_results):
+        return "NOT_OBSERVABLE"
     if all(item.get("passed") for item in scalar_results) and all(item.get("passed") for item in log_results):
         return "SCENARIO_VERIFIED"
     return "SCENARIO_REJECTED"

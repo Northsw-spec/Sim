@@ -99,16 +99,28 @@
     },
     {
       "id": "rstp-disabled-loop-control",
-      "title": "Negativ kontroll utan STP",
+      "title": "Ring utan STP-data är ej observerbar",
       "category": "Layer 2 / RSTP",
       "difficulty": 3,
       "incident": "Samma fysiska switchring körs utan spanning-tree-funktion.",
-      "task": "Bekräfta att observatören hittar den återstående cykeln.",
+      "task": "Bekräfta att observatören inte drar slutsatser om forwarding eller loopfrihet från saknad STP-data.",
       "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/rstp-disabled-loop-control.json",
       "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
       "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+    },
+    {
+      "id": "rstp-mixed-interface",
+      "title": "Blandat STP- och icke-STP-interface",
+      "category": "Layer 2 / RSTP",
+      "difficulty": 3,
+      "incident": "En RSTP-ring har även en länk till en värdinterface som saknar STP-porttillstånd.",
+      "task": "Bekräfta att den ofullständiga observatören markerar NOT_OBSERVABLE och inte antar forwarding.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/rstp-mixed-interface.json",
+      "expectations": "tests/fixtures/g3/rstp-mixed-interface.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
     }
   ],
-  "statusNote": "Nio versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning."
+  "statusNote": "Tio versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning."
 }

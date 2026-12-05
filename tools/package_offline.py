@@ -18,32 +18,49 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_FILES = ("README.md", "MASTERPROMPT.md", "STYRDOKUMENT.md")
-SOURCE_DIRS = ("sim", "tools", "webapp", "capabilities", "docs")
-EXCLUDE_NAMES = {"__pycache__", ".pytest_cache", ".DS_Store", "work"}
-EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".so", ".dll", ".dylib"}
+SOURCE_MANIFEST = ROOT / "tools" / "source_only_manifest.json"
+SOURCE_MANIFEST_FIELDS = {"schemaVersion", "type", "files"}
+FORBIDDEN_SOURCE_SUFFIXES = {
+    ".pyc", ".pyo", ".so", ".dll", ".dylib", ".a", ".o", ".class",
+    ".tar", ".gz", ".xz", ".zip", ".7z",
+}
 
 
 def _source_files() -> list[Path]:
-    paths: list[Path] = []
-    for name in ROOT_FILES:
-        path = ROOT / name
-        if not path.is_file():
-            raise FileNotFoundError(f"mandatory source package file missing: {name}")
-        paths.append(path)
-    for name in SOURCE_DIRS:
-        root = ROOT / name
-        if not root.is_dir():
-            raise FileNotFoundError(f"mandatory source directory missing: {name}")
-        paths.extend(path for path in root.rglob("*") if path.is_file())
-    paths.extend(path for path in (ROOT / "tests" / "fixtures").rglob("*") if path.is_file())
-    result = []
-    for path in paths:
-        relative = path.relative_to(ROOT)
-        if path.is_symlink() or any(part in EXCLUDE_NAMES for part in relative.parts) or path.suffix in EXCLUDE_SUFFIXES:
-            continue
+    manifest_path = SOURCE_MANIFEST
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise FileNotFoundError("the source-only package allowlist is missing or unsafe")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != SOURCE_MANIFEST_FIELDS
+        or type(manifest.get("schemaVersion")) is not int
+        or manifest["schemaVersion"] != 1
+        or manifest["type"] != "sim-offline-source"
+        or not isinstance(manifest["files"], list)
+        or not all(isinstance(item, str) for item in manifest["files"])
+    ):
+        raise ValueError("source-only allowlist has an unsupported schema")
+    names = manifest["files"]
+    if names != sorted(set(names)) or "tools/source_only_manifest.json" not in names:
+        raise ValueError("source-only allowlist must be sorted, unique and include itself")
+
+    result: list[Path] = []
+    for name in names:
+        relative = Path(name)
+        if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:
+            raise ValueError(f"source-only allowlist contains an unsafe path: {name!r}")
+        if name.startswith("docs/evidence/") or relative.suffix.lower() in FORBIDDEN_SOURCE_SUFFIXES:
+            raise ValueError(f"source-only allowlist includes a non-source artifact: {name}")
+        path = ROOT / relative
+        if path.is_symlink() or not path.is_file():
+            raise FileNotFoundError(f"source-only allowlist entry is missing or unsafe: {name}")
+        try:
+            path.resolve(strict=True).relative_to(ROOT.resolve(strict=True))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"source-only allowlist entry escapes the repository: {name}") from error
         result.append(path)
-    return sorted(set(result), key=lambda path: path.relative_to(ROOT).as_posix())
+    return result
 
 
 def _entry(tar: tarfile.TarFile, relative: str, data: bytes) -> None:
@@ -67,6 +84,7 @@ def create_bundle(output: Path, source_commit: str = "unspecified") -> dict[str,
     manifest = {
         "schemaVersion": 1, "type": "sim-offline-source", "sourceCommit": source_commit,
         "engineIncluded": False, "inetIncluded": False, "filesSha256": hashes,
+        "sourceAllowlistSha256": hashes["tools/source_only_manifest.json"],
         "runCommand": "python3 tools/run_local.py --host 127.0.0.1 --port 8765",
         "engineDependency": "existing separately installed OMNeT++ 6.4.0 / INET 4.7.0",
     }

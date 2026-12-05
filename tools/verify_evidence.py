@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
-from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources  # noqa: E402
+from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 
@@ -132,8 +132,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-3":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
-    if manifest.get("status") != "SCENARIO_VERIFIED" or manifest.get("exitCode") != 0:
-        raise EvidenceVerificationError("evidence is not a successful verified scenario")
+    status = manifest.get("status")
+    if not isinstance(status, str) or status not in {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "ENGINE_TESTED"} or manifest.get("exitCode") != 0:
+        raise EvidenceVerificationError("evidence is not a successful, independently verifiable engine result")
     if manifest.get("timedOut") or manifest.get("cancelled") or not manifest.get("workingTreeClean"):
         raise EvidenceVerificationError("run has timeout, cancellation, or dirty-source provenance")
     if not isinstance(manifest.get("commitSha"), str) or len(manifest["commitSha"]) != 40:
@@ -186,8 +187,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         manifest.get("sourceExpectationsSha256"),
         root=ROOT,
     )
-    if scenario_binding is None or manifest.get("scenarioBinding") != scenario_binding:
-        raise EvidenceVerificationError("scenario inputs do not match a trusted catalogue document and rubric")
+    if manifest.get("scenarioBinding") != scenario_binding:
+        raise EvidenceVerificationError("scenario provenance does not match the trusted catalogue binding")
     if document.get("seed") != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
@@ -198,8 +199,12 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if manifest.get("inetSourceCommit") != inventory.get("inet", {}).get("sourceCommit"):
         raise EvidenceVerificationError("INET source revision does not match the inventory")
     validate_expectations(expectations)
-    if not expectations["assertions"]:
-        raise EvidenceVerificationError("scenario verification requires scalar assertions")
+    if manifest["status"] == "SCENARIO_VERIFIED" and (scenario_binding is None or not expectations["assertions"]):
+        raise EvidenceVerificationError("scenario verification requires a catalogue binding and scalar assertions")
+    if manifest["status"] == "CUSTOM_ASSERTIONS_PASSED" and (scenario_binding is not None or not expectations["assertions"]):
+        raise EvidenceVerificationError("custom assertion success requires unbound inputs and explicit assertions")
+    if manifest["status"] == "ENGINE_TESTED" and expectations["assertions"]:
+        raise EvidenceVerificationError("ENGINE_TESTED cannot bypass supplied scalar assertions")
     results_dir = run_root / "results"
     result_paths = {
         suffix: sorted(run_root.rglob(f"*{suffix}"))
@@ -232,8 +237,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
     log = log_path.read_text(encoding="utf-8", errors="replace")
     recomputed_log = evaluate_log_assertions(expectations, log)
-    if recomputed_log != manifest.get("logAssertions") or classify_assertion_result(expectations, recomputed, recomputed_log) != "SCENARIO_VERIFIED":
-        raise EvidenceVerificationError("scenario assertions or log observations are not independently verified")
+    expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)
+    if recomputed_log != manifest.get("logAssertions") or expected_status != manifest["status"]:
+        raise EvidenceVerificationError("engine assertions or observed status do not match independent replay")
     if manifest.get("omnetppVersion") not in log or manifest.get("loadedInetLibrary") not in log:
         raise EvidenceVerificationError("engine log does not identify the pinned runtime and loaded INET library")
     if manifest.get("extensionManifestSha256") is not None:
