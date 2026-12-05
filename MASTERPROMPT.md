@@ -253,7 +253,7 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 ### 8.1 Aktuell renoveringsgrind efter grundarbetet i PR #1 (2026-12-05)
 
-**Aktuell verklighet:** PR #1 (`codex/network-simulator-foundation`) är stängd utan merge. Den aktiva, samlade implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`, baserad på `main`. PR #2 har statiska och browser-baserade GitHub-kontroller; sådana kontroller är inte motorverifiering. Produkten är **inte färdig och PR #2 är inte mergad**. Läs [renoveringsstatus](docs/RENOVATION_STATUS_2026-12-05.md) och [verifieringsrapporten](docs/verification.md) för aktuella respektive historiska testnivåer.
+**Aktuell verklighet:** PR #1 (`codex/network-simulator-foundation`) är stängd utan merge. Den aktiva, samlade implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`, baserad på `main`. Statiska och browser-baserade kontroller bevisar inte motorkorrekthet. Produkten är **inte färdig och PR #2 är inte mergad**. Läs [renoveringsstatus](docs/RENOVATION_STATUS_2026-12-05.md), [aktuell motorverifieringsrapport](docs/ENGINE_VERIFICATION_2026-12-05.md) och [historisk verifiering](docs/verification.md) för testnivåer.
 
 **Bindande beslut: riktad arkitekturrenovering, inte ny repository-omstart och inte fortsatt specialfallsutbyggnad.** Den enda detaljerade åtgärdsplanen finns i [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Utför planens evidensgrindar **R0–R8** utan att ersätta produktvisionen eller reducera kraven här. Alla källkodsbrister A01–A20 ska antingen åtgärdas och testas eller redovisas tydligt som blockerade med påvisbart skäl.
 

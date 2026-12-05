@@ -1,7 +1,13 @@
 # Sim – genomförd renovering och återstående acceptans
 
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
-PR #2 på `review/architecture-renovation-2026-12-05` är den enda aktiva implementations-PR:n. Dess tidiga konsolideringsändringar publicerades via GitHub-kopplingen; den här verifieringsuppdateringen fortsätter på samma branch. PR #1 är stängd utan merge och `main` är inte ändrad.
+Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. Arbetsbranch: `review/architecture-renovation-2026-12-05`; aktuell kodrevision för motor- och falsifieringsresultaten: `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
+
+## Aktuell PR #2-verifiering
+
+Den befintliga OMNeT++/INET-miljön återanvändes utan installation eller upstream-ombyggnad. Upstream ARPTest passerade med `opp_run` och laddade `libINET.so`. Sim-matrisen på kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf` verifierade 9/9 scenarier med rå `.sca/.vec/.vci` och oberoende replay. En falsk positiv verifierare accepterade en omhashad, försvagad rubric; källors provenancebindning och resultatsindexkontroll reparerades och 20 manipulerade kopior avvisades. Full rapport: [motorverifiering och arkitekturprov](ENGINE_VERIFICATION_2026-12-05.md).
+
+Råa scenariobevis finns under den ignorerade lokala `work/`-katalogen, inte i GitHub. Det betyder att lokal motorevidens finns, men en extern PR-granskare saknar just nu åtkomst till råfilerna. Den slutliga rapport-HEAD ska också kontrolleras med en ren 9-scenariomatris; dess lokala index är `work/pr2-engine-matrix-final-head/suite-index.json`.
 
 ## Verifierade förbättringar
 
@@ -13,7 +19,7 @@ PR #2 på `review/architecture-renovation-2026-12-05` är den enda aktiva implem
 | Importens filidentitet | SOURCE-CI PASS | Dubbla filnamn avvisas innan kandidaten skapas |
 | Async projektsparning | BROWSER-CI PASS | Senare frontend-ändringar bevaras; projektbyten skyddas med workspace-epoch; backend har låsta atomiska revisioner |
 | Neutral v2-modell | SOURCE-CI PASS | V1→V2→V1 är ekvivalent för de nio scenarierna; typade interface, IPv4, VLAN, statiska routes, OSPF och dokument-only kontrakt |
-| INET-projektion för IPv4 | SOURCE-CI PASS, ENGINE PENDING | Restriktiv bindning för en IPv4-adress per host på `ethg[0]`, INET 4.7.0; konflikt med rå XML blockeras |
+| INET-projektion för IPv4 | SOURCE-CI PASS; typed-binding ENGINE NOT RUN | Legacy-fixturer använder rå INI/XML och är motorverifierade i matrisen. Typad v2-IPv4 är ännu begränsad till en adress på `ethg[0]` och har inte en egen vertikal motorfixture; konflikt med rå configurator-XML blockeras |
 | Modellprofiler | SOURCE-CI PASS | En gemensam profilkatalog; OSPF-routens felaktiga NED-typ korrigerad |
 | Projekt/import separerade | SOURCE-CI PASS | `sim/projects.py` och `sim/import_service.py` separerar ansvar från HTTP-service |
 | API-integration | SOURCE-CI PASS | Verklig loopback-HTTP med auth, spara/öppna, v2-migrering, v2-import, felaktig import och otillgänglig motor |
@@ -21,19 +27,19 @@ PR #2 på `review/architecture-renovation-2026-12-05` är den enda aktiva implem
 | Source-faithful v2 import | SOURCE-CI + BROWSER-CI PASS | CSV/XLSX/ODS via parser; explicita tabell- och kolumnmappningar av devices, links, IPv4, VLAN, routes, OSPF; inga inferenser, hash och sourceCells i importkvitto |
 | Fysiska portar | BROWSER-CI PASS | SVG-portar kommer från deklarerade NED gate-index/v2 interface-ID:n, inte generiska dekorationer; begränsat antal synliga med explicit +N |
 | Incidentrapport | BROWSER-CI PASS | JSON-export visar elevens hypotes och åtgärd som overifierade anteckningar, separat från körstatus och råbevisreferenser; inget fabricerat motorpass |
-| Chrome-gränssnitt | BROWSER-CI PASS | Verklig Chrome, skapa och länka enheter, spara/öppna, ladda scenario, korrekt negativt motorfall; incidentrapportsnedladdning |
+| Chrome-gränssnitt | Local Chrome `BLOCKED`; Chromium smoke PASS | Google Chrome saknas lokalt (`/opt/google/chrome/chrome`). Samma smoke-flöde passerade i Chromium med `pageErrors=[]`; detta räknas inte som Chrome. GitHub Chrome-körningar gäller endast de commit-SHA som deras jobbloggar anger. |
 | Asynkrona arbetsytor | SOURCE-CI + BROWSER-CI | Gamla pollsvar knyts till en workspace-epoch så att en tidigare körning inte kontaminerar nästa projekts rapport |
 | Körarkiv med säker radering | SOURCE-CI + BROWSER-CI PASS | Ingen automatisk gallring. Användaren kan lista/inspektera och radera explicit avslutade körningar; aktiva och pågående arbetare skyddas, symlänkar följs inte |
 | Katalogens bevisstatus | SOURCE-CI + BROWSER-CI PASS | Nio referensfixturer har nu status `ENGINE_REVALIDATION_REQUIRED`, inte ett oföränderligt `SCENARIO_VERIFIED` på omkörd HEAD |
 | Körkö-preflight | SOURCE-CI PASS | Kompilering av begärt nätverksdokument och granskning av assertions-enhets-ID:n före run-ID, worker och extern motor |
-| Konsoliderad G2-grind | SOURCE-CI PASS, ENGINE PENDING | `verify_g2_engine.py` delegerar till den enda canonical engine-matrisen och verifieraren; status kan inte komma från enbart runnerns stdout |
+| Konsoliderad G2-grind | SOURCE-CI PASS; matris på `aae49cde` PASS | `verify_g2_engine.py` delegerar till den enda kanoniska körmatrisen och verifieraren; status kan inte komma från enbart runnerns stdout |
 | Evidensfärskhet och gränser | SOURCE-CI PASS | Matrisen avvisar återanvända arkiv och paths utanför output; råfil- och scalar-parser har resursgränser |
 | Råevidensexport | SOURCE-CI + BROWSER-CI PASS | Autentiserad tar.gz med run.json och exakt råinnehåll från avslutad körning; explicit export utan att fabricera motorgodkännande; symlink och storleksgränser |
-| Reproducerbar motorcheck | IMPLEMENTED / ENGINE PENDING | `tools/run_engine_matrix.py` kör de nio scenarierna genom en enda runner och oberoende evidensverifierare, bounded time |
+| Reproducerbar motorcheck | ENGINE PASS på `aae49cde`; slutlig rapport-HEAD kontrolleras separat | `tools/run_engine_matrix.py` kör de nio scenarierna genom en enda runner och oberoende evidensverifierare med tidsgräns; se indexvägen ovan |
 
 ## Verkliga återstående blockerare
 
-1. **Riktig engine-evidens på slutlig HEAD.** Den installerade, versionlåsta OMNeT++/INET-motorn finns inte tillgänglig i GitHub hosted CI; kör och publicera alla nio råkörningar med källhashar. Statisk CI/Chrome med avsiktligt frånvarande motor är aldrig ersättning.
+1. **Extern åtkomst till motorevidens.** Nio verkliga scenarier passerade lokalt på `aae49cde`; deras råfiler finns inte i GitHub och hosted CI saknar den versionlåsta motorn. Publicera ett licenssäkert, granskningsbart evidenspaket och återspela det oberoende. Statisk CI/Chrome är inte en ersättning.
 2. **Full v2 GUI och verifierade modeller.** Browsern stöder nu native v2 för huvuddelen av nätverksfakta, stable interface-ID:n och säkra ändringar. Kvarstår: avancerad port-/protokollinspektion, bättre ValueMaps, konsistenta egenskapsformulär för alla typer, massiv topologi-UI och verifierad serverbindning för semantiska funktioner. Native v2 är ännu inte likvärdigt med full CPT-konfiguration.
 3. **Protokollbindningar.** VLAN, static routes, OSPF och tjänster som lagras i v2 är ännu `NOT_SEMANTICALLY_BOUND` och kan inte användas som om de redan hade verifierade INET-bindningar.
 4. **Rikare import till v2.** Implementerad explicit source-faithful import för devices, links, IPv4, VLAN, statiska routes och OSPF. Fortfarande saknas kompletta metadata-/relationstyper (t.ex. tjänster, trafik, fel) samt interaktiv konflikthantering och avancerade ValueMaps.
@@ -44,7 +50,7 @@ PR #2 på `review/architecture-renovation-2026-12-05` är den enda aktiva implem
 
 ## Senaste verifierade koderbjudande
 
-Alla påståenden ovan gäller de koddelar som specificeras och bygger på enhetstester/Chrome-jobb. Inget green CI-resultat utan OMNeT++/INET innebär att protokollbeteende har verifierats. Exakta testantal och commit-SHA för varje körning finns i PR #2:s GitHub Actions-kontroller.
+`128` Python-tester, Python-kompilering och JavaScript-syntaxkontroll passerade på kodinnehållet i `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. Lokal Google Chrome-smoke är `BLOCKED`; motsvarande testflöde i Chromium passerade. Motormatrisen på samma kodinnehåll passerade 9/9. Exakta motor- och falsifieringsresultat samt nivåskillnader finns i [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md). Grönt source-only-resultat utan OMNeT++/INET innebär inte protokollverifiering.
 
 ## Mergepolicy
 

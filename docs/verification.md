@@ -90,3 +90,7 @@ Motoridentiteten kontrolleras mot inventariets SHA-256 för `activate.sh` (`1e87
 | Source-only verifiering | `PASS` | `python -m unittest discover -s tests -v`: 46 tester; `py_compile`, `node --check webapp/app.js` och `git diff --check` passerar. |
 
 Evidenspaketet ligger i denna delade workspace under `work/` och har inte laddats upp till GitHub; en GitHub-granskare utan åtkomst till denna workspace kan därför inte hämta råfilerna direkt från PR:n. PR #1 är stängd utan merge; PR #2 är den aktiva draften och mergas inte automatiskt. Uppgifterna i detta dokument är historiska PR #1-resultat och får inte blandas ihop med PR #2:s motorprov. För varje aktuell omkörning ska exakt commit hämtas ur dess `suite-index.json` och manifest.
+
+## Aktuell verifiering för PR #2
+
+Aktuella R0/R1-resultat, den niofalliga motormatrisen, falsifieringsprov, källkodstester, arkitekturgranskning och uttryckliga blockerare finns i [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md). På kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf` passerade matrisen 9/9 och 128 Python-tester passerade. Råbevisen ligger lokalt och är inte direkt åtkomliga från GitHub. Den slutliga rapport-HEAD-matrisen ska hämtas från `work/pr2-engine-matrix-final-head/suite-index.json`; dess `sourceCommit`, status och verifierat antal är det auktoritativa körutfallet. PR #1-tabellerna ovan är historiska och är inte en ersättning för de aktuella manifesten.
