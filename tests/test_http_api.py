@@ -99,6 +99,12 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["profiles"]["inet.node.inet.StandardHost"]["gates"]["ethg"], 1)
         self.assertGreater(result["discoveredDeclarationCount"], 1000)
+        models_status, models = self.call("GET", "/api/models?q=OspfRouter")
+        self.assertEqual(models_status, 200)
+        available = {model["type"] for model in models["items"]}
+        self.assertIn("inet.node.ospfv2.OspfRouter", available)
+        self.assertIn("inet.node.ospfv2.OspfRouter", result["profiles"])
+        self.assertNotIn("inet.node.inet.OspfRouter", result["profiles"])
 
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
         status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})

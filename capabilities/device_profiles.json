@@ -21,7 +21,7 @@
       "icon": "▦",
       "kind": "switch"
     },
-    "inet.node.inet.OspfRouter": {
+    "inet.node.ospfv2.OspfRouter": {
       "title": "OspfRouter",
       "gates": {
         "ethg": 2
