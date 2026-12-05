@@ -34,6 +34,7 @@ from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
 from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
+from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -274,6 +275,7 @@ def main() -> int:
     log_truncated = False
     log_text = ""
     process_group_written = False
+    memory_series = MemorySeries()
     try:
         launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
         with tempfile.TemporaryFile() as output_stream:
@@ -282,7 +284,11 @@ def main() -> int:
                 _save_process_group(args.process_pgid_file.resolve(), process.pid)
                 process_group_written = True
             started = time.monotonic()
+            next_memory_sample = 0.0
             while process.poll() is None:
+                if time.monotonic() >= next_memory_sample:
+                    memory_series.observe(process.pid)
+                    next_memory_sample = time.monotonic() + 0.5
                 if args.cancel_file and args.cancel_file.exists():
                     cancelled = True
                     _stop_process_group(process)
@@ -434,6 +440,8 @@ def main() -> int:
         "resourceLimited": resource_limited,
         "logTruncated": log_truncated,
         "resourceLimits": {"cpuSeconds": args.timeout + 5, "addressSpaceBytes": MAX_ENGINE_ADDRESS_SPACE_BYTES, "perFileBytes": MAX_ENGINE_FILE_BYTES, "totalRunBytes": MAX_ENGINE_FILE_BYTES, "logBytes": MAX_ENGINE_LOG_BYTES},
+        "memoryDiagnostics": memory_series.report(),
+        "allocationFailureLogged": "std::bad_alloc" in log_text or "ENOMEM" in log_text,
         "exitCode": exit_code,
         "documentSha256": document_sha,
         "expectationsSha256": expectations_sha,

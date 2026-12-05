@@ -18,6 +18,7 @@
     "sim/assess.py",
     "sim/compiler.py",
     "sim/domain.py",
+    "sim/engine_memory.py",
     "sim/import_service.py",
     "sim/import_v2.py",
     "sim/importers.py",
