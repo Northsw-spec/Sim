@@ -61,6 +61,9 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"Sim", html)
         self.assertEqual(self.call("GET", "/app.js", authenticated=False)[0], 200)
+        status, typed_script = self.call("GET", "/typed-editor.js", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"openTypedEditor", typed_script)
 
     def test_project_save_open_and_stale_conflict(self):
         document = self.fixture()
