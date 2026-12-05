@@ -1,0 +1,333 @@
+# MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
+
+**Version:** 1.0  
+**Datum:** 2026-12-05  
+**Status:** Överordnat produkt- och arkitekturkontrakt för ett **nytt, tomt repository**  
+**Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
+
+## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
+
+Målet är **en omfattande, korrekt och utbyggbar nätverkssimulator för Linux**, avsedd för praktisk utbildning och felsökning som nätverkstekniker och nätverkskonsult. Den ska på lång sikt kunna täcka ett mycket stort antal relevanta funktioner i Cisco Packet Tracer och utvidgas bortom dessa där OMNeT++/INET eller sakligt verifierade modellutökningar tillåter det. Packet Tracer är en jämförelse- och kravreferens, inte en licens att påstå funktionsparitet utan tester.
+
+**En prototyp betyder ett bevis för den generella arkitekturens bärkraft, inte en permanent liten simulator.** En prototyp får demonstrera få fall, men dess centrala modeller, körgränser och utbyggnadsmekanismer ska prövas mot väsentligt olika framtida krav innan arkitekturen godkänns.
+
+Ingen AI-agent, chefsarkitekt eller utvecklare får utan användarens uttryckliga beslut omtolka visionen till ”20 protokoll räcker”, ”tre enhetstyper räcker”, ”en routingincident räcker” eller ”en liten träningsapp är slutprodukten”. Inte heller får agenten lova full Packet Tracer-paritet, full standardefterlevnad eller komplett INET-integration innan det är bevisat.
+
+**Beslutsprincip:** Bevara visionen; prioritera leveranser etappvis; representera varje ännu ostödd funktion som just ostödd, aldrig som bortdefinierad ur produktmålet.
+
+## 1. ABSOLUTA TEKNISKA KRAV
+
+1. **Enda nätverkssimuleringsmotor:** OMNeT++-kärnan tillsammans med INET:s faktiska modeller. All simulerad tid, händelseordning, paketförmedling, protokolltillstånd, timers och köer kommer från denna körmiljö. Ingen parallell Python-/JavaScript-motor för Ethernet, ARP, IP, switching, routing, WLAN, TCP eller andra nätverksprotokoll.
+2. **Linux som förstklassig plattform:** riktig användbar desktopapplikation med GUI, installation och underhållbar paketering. En localhost-webbvy får vara ett tekniskt UI-val, men är inte ensam bevis för att Linuxdesktopprodukten är färdig.
+3. **Ingen emulatorkonstruktion:** inga router-VM:ar, virtuella firmwarebilder eller GNS3-liknande apparatinstanser krävs för den ordinarie modellen. Extern emulering kan i framtiden vara en separat, uttryckligen avgränsad integration, aldrig den dolda primära motorn.
+4. **Full INET-räckvidd som arkitekturmål:** appen ska kunna upptäcka, konfigurera, komponera och använda relevanta modeller från **hela den installerade, kompatibla INET-distributionen**, inte bara en i Python hårdkodad lista över tre noder eller ett fåtal protokoll. Detta är ett krav på integrationsarkitekturen och täckningens framtida utveckling — inte ett ogrundat påstående att alla modeller automatiskt fungerar med alla andra.
+5. **Omfattande neutral nätverksmodell:** enheter, moduler, interface, kablar, delade medier, IP-plan, bridge-domäner, logiska kopplingar, routinginstanser, protokollinstanser, applikationer, trafik, timers, fel och observationer kan beskrivas utan UI-koordinater och utan R3-specifika namn.
+6. **Källsanning:** GUI, import, scenario och kodgenerator får aldrig hitta på kabel, port, MAC, IP, gateway, subnet, VLAN, routingtillstånd eller packet count som saknar explicit källa eller verklig motorobservation.
+7. **Verklig verifiering:** positivt och negativt motorbeteende, exakta versioner, korrekt rådata, självständig observationskontroll och reproducerbar körning krävs för påstådd fungerande funktion.
+8. **Ingen arkitekturlåsning vid en demonstrationsincident:** ingen central klass ska behöva känna till `client`, `gateway`, `server`, en speciell `client-route`, enbart `PingApp` eller en viss nätverksgeometri.
+9. **Inget lappverk:** inga växande `if protocol == ...`-kedjor i huvudcontrollern, ingen duplicerad protokollsemantik i olika lager, inga förtida generella pluginramverk utan testfall och inga massproducerade tomma adaptermoduler.
+10. **Oberoende av produktnamn:** produktnamnet deklareras på ett enda ställe i produktkonfigurationen. Applikationens klasser, paket, API:er och grundläggande arkitektur får inte hårdkoda ett historiskt namn.
+
+## 2. VAD ”ANVÄNDA HELA OMNeT++/INET” BETYDER — UTAN HALLUCINATION
+
+**Motor och modellbibliotek har olika roller.** OMNeT++ erbjuder diskret händelsesimulering, simuleringsklocka, NED-komposition, schemaläggning, körmiljö och registrering av resultat. INET erbjuder nätverksmodeller, inklusive men inte begränsat till:
+
+- Ethernet och andra länklagertekniker, switching, bryggning, VLAN och STP/RSTP där installerad modell har verifierats.
+- IPv4, IPv6, ARP/Neighbor Discovery, ICMP, multicast och relaterade funktioner.
+- TCP, UDP, applikationsmodeller, köer, trafikgenerering och kvalitets-/prioriteringsmodeller.
+- Statisk och dynamisk routing som RIP, OSPF och BGP samt andra av installerad version faktiskt tillhandahållna routingmodeller.
+- PPP, trådlösa nät som IEEE 802.11, radiomedier, kanaler, mobilitet, störningar och signalmodeller.
+- MPLS-/DiffServ-/TSN-/MANET- och andra tillgängliga moduler, i den omfattning just den valda källversionen och konfigurationen stöder.
+- INET:s egna observerbara signaler, statistiker, visualiseringsmoduler och exempel.
+
+Detta är en **upptäckts- och utbyggnadsrymd**, inte en verifierad funktionslista i den nyskapade appen.
+
+Skapa ett **versionsbundet kapabilitetsinventarium** genom att undersöka **den faktiska installerade INET-källan, NED-typerna, modulparametrarna, dokumentationen, beroenden, byggflaggorna och exempelscenarierna**. Varje kandidat ska få tydlig status:
+
+- `DISCOVERED_UPSTREAM`: typen finns i den undersökta källan; ännu ingen fungerande Sim-bindning.
+- `BINDING_IMPLEMENTED`: konfigurationsbindning finns men är ännu inte verkligt körverifierad.
+- `MODEL_COMPILES`: NED/INI laddas/byggs utan relevant fel; nätverksutfall är fortfarande obevisat.
+- `ENGINE_TESTED`: faktiska motorobservationer finns, men produktens fulla användarflöde är ännu inte nödvändigtvis verifierat.
+- `SCENARIO_VERIFIED`: specificerat positivt, negativt och orsaksbundet scenario passerar med råbevis på exakt version/revision.
+- `UI_TRAINING_VERIFIED`: verkligt GUI-flöde för åtgärd, omkörning och diagnos passerar.
+- `UNSUPPORTED`, `INCOMPATIBLE`, `UNKNOWN` eller `BLOCKED`: begränsningen är synlig, motiverad och aldrig en tyst fallback.
+
+Modulens existens, en NED-parserträff eller att INET:s hemsida nämner protokollet får **aldrig** upphöjas till `ENGINE_TESTED`. Skillnader mellan protokollversioner, standarddelmängder och distributioner ska redovisas.
+
+**Avancerat läge:** en kunnig användare ska på sikt kunna arbeta med godkänd, explicit NED/INI-konfiguration för ytterligare installerade INET-moduler även innan alla dessa fått ett fullständigt specialiserat formulär. Detta ska vara en tydligt isolerad **expertväg**, med validering, versionsbindning, revisionsspår, säkerhetsgränser och ärlig status. Den får inte kringgå dokumentets sanning eller användas för att dölja brister i normal-UI.
+
+## 3. VERSIONER, BEROENDEN OCH LICENS
+
+**Initial referensbas:** OMNeT++ 6.4.0 och INET 4.7.0, därför att INET 4.7.0 enligt officiell release kräver OMNeT++ 6.4 eller senare. Detta är en **pinnad testbas**, inte en arkitektonisk låsning till just dessa versioner. Uppgraderingar sker genom separat versions-/kompatibilitetsmatris och verkliga regressioner; aldrig genom att anta att en ny minorversion är kompatibel.
+
+Verifiera källrevision och byggidentifiering, faktisk `opp_run`, laddade relevanta bibliotek, NED-sökvägar, byggfunktioner och processens exakta kommandorad. Filhash, versionssträng, Git-källstatus och faktiskt laddat bibliotek är **olika bevis**. En inspelad kommandorad eller två SHA-256-värden är inte självständigt bevis för processens hela binäridentitet.
+
+**Licensgrind:** OMNeT++ Academic Public License begränsar användningen och kräver särskild bedömning/licens vid kommersiell användning, inklusive konsultverksamhet. INET 4.7:s LGPL-licens och licenser för andra komponenter, eventuell Legacy-kod och UI-bibliotek ska kontrolleras per faktisk version. Produkten får aldrig marknadsföras, distribueras eller användas kommersiellt med ett obekräftat licensantagande. Privat lärande är ett mål; eventuell senare yrkesmässig användning kräver separat klartecken.
+
+Officiella uppslagskällor och kontrollpunkter:
+
+- https://inet.omnetpp.org/docs/4.7/users-guide/index.html
+- https://inet.omnetpp.org/docs/4.7/api/index.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-routing.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-ethernet.html
+- https://doc.omnetpp.org/manual/index
+- https://doc.omnetpp.org/manual/ch-embedding
+- https://omnetpp.org/intro/license
+
+## 4. ÖVERGRIPANDE ARKITEKTUR — RIKTNING, INTE TOMMA KLASSNAMN
+
+Följande är bindande **ansvarsgränser**. Exakta modulnamn och processgränser prövas med fungerande kod och dokumenterade arkitekturbeslut (ADR). Ingen får generera tjugo tomma klasser för att checka av diagrammet.
+
+```text
+[Linux Desktop UI / Topology / Inspector / Import / Training]
+                         |
+              [Application Commands]
+                         |
+          [Versioned NetworkDocument] ------ [ViewLayout]
+                         |
+     [Semantic Validator + Capability Resolution]
+                         |
+        [INET Model/Module Binding Registry]
+                         |
+         [NED/INI/Assets Compiler + Audit]
+                         |
+               [Engine Control Boundary]
+                         |
+       [OMNeT++ Simulation Kernel + INET Models]
+                         |
+      [Raw Signals / Events / Tables / Scalars / Vectors]
+                         |
+             [Evidence + Replay/Projection]
+                         |
+              [Incident/Training/Reports]
+```
+
+### 4.1 Domänmodellen: `NetworkDocument`
+
+Enhetlig, versionshanterad och oberoende av GUI och specifika NED-importsträngar. Minst följande koncept måste kunna uttryckas eller få en tydlig utbyggnadsväg: 
+
+- Enheter, kapslade enhetskomponenter, hårdvaruliknande slot-/portrelationer, identiteter och explicita användarval av modellprofiler.
+- Fysiska interface och logiska interface med korrekt ägarskap, föräldrarelationer och källreferenser.
+- Fysiska punkt-till-punkt-förbindelser, delade medier, trådlösa radio-/kanalrelationer och skilda logiska overlay-/tunnelrelationer.
+- L2-domäner, VLAN-medlemskap/taggning, bridging, spanning-tree-konfiguration, samt tydlig skillnad mellan dokumenterad avsikt och faktiskt stöd i INET.
+- IPv4/IPv6-adresser, VRF-/routinginstanser, statiska vägar, dynamiska protokoll, grannar och policyanspråk där avsedd semantik kan fastställas.
+- Applikationer, testtrafik, tidpunkter, felinjektioner, komponenttillstånd och experimentplaner.
+- Okända eller ännu ej stödda egenskaper bevarade som **dokumenterad källa**, aldrig tyst ignorerade exekverbara egenskaper.
+
+Alla referenser ska vara typade och stabila; enbart ett `id` utan ägarscope får inte misstas för ett globalt unikt interface. Schemafel, dubbelidentifierare, felaktiga korsreferenser och inkonsekventa konfigurationer ska ge kontrollerade fel. En validerad dokumentmodell innebär **inte** automatiskt körbar modell.
+
+Kanoniska nätverksfakta får inte innehålla obligatoriska `x/y`, färg, vyzoom eller draggposition. Dokumentets sanningsrevision och dess semantiska hash ska skiljas från visuellt utseende.
+
+### 4.2 `ViewLayout` och presentationslagret
+
+Placering, zoom, grupper, etikettposition, valda paneler och visuell organisering tillhör ett separat dokument. Ändrad vy får inte ändra, härleda eller skapa portar, kablar eller routing. Automatisk layout kan misslyckas utan att själva nätverksdokumentet går förlorat.
+
+### 4.3 Kapabilitetskatalog och modellbindningar
+
+Upptäck verkliga upstream-moduler, deras NED-typ, gränssnitt, parametrar, submodulrelationer, nödvändiga beroenden och eventuell modellspecifik konfiguration. Registrera **typade bindningsbeskrivningar** som kopplar neutral avsikt till verklig INET-konfiguration. En modellprofil får inte vara ett hårdkodat ”host/router/switch”-tak. Profiler är bara testade kompositioner ur en större katalog.
+
+Varje bindning ska ange: versionskrav, källreferens, tillämpliga enhets-/interface-/protokolltyper, obligatoriska beroenden, parameter-/configschema, inkompatibla kombinationer, NED/INI-artefakter, observerbara signaler, begränsningar och verifierade fall. Detta betyder inte att ett allmänt JSON-schema automatiskt förstår NED-modulens semantik; semantiska validerare och verkliga integrationsprov krävs fortfarande.
+
+**Fail closed:** en begärd exekverbar egenskap utan bindning eller ofullständig mapping får `UNSUPPORTED`/`BLOCKED`, inte en tyst avskalad simulering. En valfri dokumentationsuppgift får lagras utan att exekveras, men detta måste synas i UI, kompilatorrapport och körmanifest.
+
+### 4.4 Generell kompilering till NED/INI
+
+Separera **topologikomposition**, **modul-/interface-/gate-mappning**, **adress-/routingkonfiguration**, **protokollspecifik bindning**, **applikationer/trafik** och **mätinstrumentering**. Kompilatorn ansvarar för att översätta explicit, semantiskt validerad avsikt till INET:s förväntade artefakter — **inte** för att simulera vad som händer.
+
+Kompilatorn ska skapa deterministiska, granskbara NED/INI- och externa konfigurationsfiler samt en maskinläsbar `compile-manifest` med källhash, modulbindningar, explicit stöd/ej-stöd, gate-/interfacekarta och verkliga beroenden. Ingen `GeneratedNetwork`-text eller fast gateindex får dölja antaganden om alla framtida enhetstyper; kompositionsstrategin ska styrkas mot konkreta olika upstream-NED-profiler.
+
+Inga strängkonkatenerade användarvärden får kunna injicera NED/INI-syntax obemärkt. Validera, escapa och typkontrollera per kontext. Ändrade INET-versioner ska kunna ha andra bindningar utan att nätverksdokumentets identitet måste förändras.
+
+### 4.5 Motorgräns och verklig tid
+
+En avgränsad process-/runtimekomponent äger **en riktig OMNeT++-session**, dess livscykel, seed, simulerad tid och motorprocessens resurser. Stöd inledningsvis bevisad `run/stop/restart` med isolerade körkataloger. Arkitekturen ska även ge en tydlig väg till `pause`, `step`, `runUntil`, inspektion och kontrollerade konfigurationsändringar **via riktig OMNeT++-styrning** när den specifika tekniken verifierats.
+
+Om interaktiv stegning kräver inbäddning i C++ eller en särskild `cEnvir`-baserad runner ska en smal, separat native engine bridge utvärderas och genomföras med reella tester. En process som bara kör om från början får **inte** beskrivas som pauserad live-simulering. GUI får aldrig äga en konkurrerande simuleringsklocka eller ersätta motorns eventkö.
+
+**Körändringar måste klassificeras:** `LIVE_MUTABLE_VERIFIED`, `REQUIRES_REINITIALIZATION`, `REQUIRES_RECOMPILE`, `UNSUPPORTED`. Statiska eller initieringsbundna INET-parametrar får inte ”ändras live” i GUI utan faktiskt motsvarande motormutation. Ett före-/efter-test med två riktiga omkörningar är tillåtet men benämns inte live stepping.
+
+Processen startas med argumentlista, kontrollerad arbetskatalog, explicit miljö, timeout, minnes-/diskbudget och korrekt processträdshantering. Motorfel, felaktig modell, timeout, avbrott och observerat nätverksfel är separata statusar.
+
+### 4.6 Observerbarhet, inspektörer och källsanning
+
+Utforma en generell **observationsmodell**, inte en parser som antar att all verifiering handlar om `PingApp`. Råa OMNeT++-/INET-signaler, eventlogg, scalar/vector, packet-/drop-spår, routing-/neighbor-/MAC-tabeller och modulspecifika tillstånd ska bevaras med sin faktiska källa, simulerad tid, modulidentitet och begränsning.
+
+Använd i första hand upstream-gränssnitt som är dokumenterade och observerbara i den valda versionen. Textloggparsning är en namngiven, versionsbunden fallback och får inte tyst användas som ett allmänt stabilt API.
+
+Normalisera bara det som går att bevisa. Visningen får göra härledningar, men de märks `DERIVED` och länkas till råobservationer. Okänt resultat är **okänt**, inte ”ingen paketförlust”. Tom routingtabell eller 0/0 är inte framgångsrik kommunikation.
+
+Bygg protokollspecifika **inspektörs-/observationsadaptrar** där det finns verkliga användningsfall: interface-status, MAC-/ARP-/NDP-tabeller, IPv4/IPv6-route, OSPF-neighbor/LSDB, BGP-session/routes, STP-porttillstånd, TCP-sessioner, DHCP-leases osv. Visa endast data som modellen faktiskt exponerar; ingen fabrikerad CLI eller falsk Cisco-/Fortinet-utskrift.
+
+### 4.7 Scenario- och träningssystem
+
+Scenarier ska vara **data och typade operationer**, inte hårdkodade ID:n i en central controller. Ett scenario beskriver: initial giltig konfiguration, incidenttext, relevanta fel/felorsaker, tillåtna elevåtgärder, observerbara effekter, negativa kontroller, acceptansorakel och rapportkrav.
+
+Ett scenario måste kunna gälla helt andra enheter och protokoll än första demonstrationsfallet. En felinjektion ska tillämpas på verklig modellkonfiguration eller på en verifierad runtime-mutator; den får inte ersätta nätverkshändelser med syntetiska facit.
+
+**Två sanningar hålls isär:** vad simulatormotorn faktiskt visade och elevens diagnos. Scenarioacceptans är en separat kontroll av de observerade fakta mot ett testbart orakel, inte en ersättning för rådata.
+
+### 4.8 Projekt, lagring och evidenslivscykel
+
+Separera `NetworkDocument`, valfri `ViewLayout`, användarens åtgärdshistorik, scenarioinstans, körningar och råbevis. Save/Open ska vara atomiska och versionshanterade; öppning ska validera projektet innan aktivt tillstånd ersätts. Ingen tyst förlust av okända dokumentationsfält, historiska projekt eller refererade körningar.
+
+Varje körning får unik identitet, immutable snapshot, manifest, exact-version-bindning, SHA-256, fullständig processstatus och explicita resultat. Lagringstak måste vara **återhämtningsbara**, men ingen körbevisfil får automatiskt raderas utan en kontrollerad policy. Skilj inventering, integritetskontroll, verifierad export, referensanalys och explicit rensning. Arkivering är aldrig bevis för att en simulering var nätverkstekniskt korrekt.
+
+Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återhämtningsväg utan att originalbevis tyst ersätts eller gamla projekt görs oläsbara.
+
+### 4.9 Import av verklig nätverksdokumentation
+
+Stöd **CSV, XLSX och ODS**, både strikta explicita tabeller och flexibel extern dokumentation med flera ark och filer. Kedja: opålitliga bytes → begränsad inspektion → bevarat rad-/cellursprung → användarstyrd kolumnmappning/ValueMaps → typade källanspråk → konflikter → uttryckligt Apply → atomisk ny `NetworkDocument`-revision.
+
+Ingen dokumentationsimport får kräva `x/y`, generera en kabel av grafisk närhet eller gissa gateway eller VLAN. Formler i kalkylblad får inte exekveras. ZIP-/XML-bomber, externa referenser, ogiltiga filer, dubbletter, felaktiga identiteter och stale-revision måste hanteras säkert. Ett korrekt dokument som ännu saknar exekverbar INET-mappning ska kunna öppnas och redigeras som dokumentation **utan att förväxlas med körbar simulatorfunktion**.
+
+Återanvänd vid behov selektiva delar av `YadiLab_legacy`-GUI/importflöden efter separat käll- och licensgranskning. Kopiera aldrig Legacy:s nätverksmotor eller dess gamla positionsberoende nätverksmodell.
+
+### 4.10 Linux-desktop och användarupplevelse
+
+Designmålet är en **fullständig grafisk nätverksarbetsyta** med Legacy-inspirerad visuell identitet: fri topologi, portar, kopplingar, grupper, nodpalett, egenskapsinspektör, konfigurationsdialoger, routing-/switching-/radioinspektörer, scenarioverktyg, körkontroller, simulerad tid, observationer och incidentrapport.
+
+Gränssnittet ska kunna visa enheter utifrån registrerade kapabiliteter i stället för en statisk trepostersmeny. Saknade modellbindningar ska markeras ärligt. Samma enhet får ha flera interface-/protokollkombinationer när INET faktiskt stöder kompositionen. GUI får inte innehålla nätverksprotokollsemantik som borde finnas i validering eller motorbindning.
+
+Visa **äkta** live-tillstånd endast när engine bridge stöder det. Annars erbjuds tidsstämplade observationsfiler och verkliga separata omkörningar med tydlig skillnad. Appen ska fungera på Linux med definierad installation, uppgradering, datahantering, tillgänglighet och grundläggande prestandatest. Implementationsval för Qt, webview eller annan desktop-teknik avgörs genom ett litet faktiskt GUI-prov, inte en teoretisk preferens.
+
+## 5. KVALITET: INGET FALSKT PASS, INGEN FALSK PROTOKOLLKAPACITET
+
+Alla test- och evidenspåståenden ska separera dessa nivåer:
+
+- `SCHEMA_VALID`: struktur och typkrav kontrollerade.
+- `DOMAIN_VALID`: semantiska korsreferenser och explicit avsikt kontrollerade.
+- `SOURCE_BOUND`: exakt upstream-modell identifierad med versionsanknytning.
+- `GENERATED_NOT_RUN`: NED/INI-konfiguration genererad.
+- `MODEL_COMPILED_OR_LOADED`: modellen kan laddas/kompileras — inte nätverksbevis.
+- `ENGINE_EXECUTED`: faktisk kompatibel OMNeT++/INET-process genomförd.
+- `OBSERVATION_INTEGRITY_VALID`: råobservationerna överensstämmer internt och har korrekt koppling till körningen.
+- `SCENARIO_ACCEPTED`: oberoende, specifikt orakel har jämfört rådata, route-/protokolltillstånd och avsedd konfiguration.
+- `TRAINING_ACCEPTED`: relevant faktisk användaråtgärd och rapport har E2E-verifierats.
+
+Parallellt måste ett fel rapporteras med särskild orsak, till exempel `INVALID_INPUT`, `UNSUPPORTED_MODEL`, `ENGINE_UNAVAILABLE`, `ENGINE_ERROR`, `TIMEOUT`, `CANCELLED`, `OBSERVATION_MISSING`, `INTEGRITY_ERROR`, `SCENARIO_REJECTED`, `STALE_REVISION` eller `LICENSE_BLOCKED`. Ett scenario kan vara **förväntat negativt och ändå accepterat** om den faktiska motorn påvisar korrekt orsak.
+
+**Grön GitHub Actions-status betyder exakt vad körningen kontrollerade**, inget mer. Mockprocesser, fixtures, parserunit-tester och AI-text får aldrig användas som ersättning för INET-körning. Kontroller får inte godkänna sin egen förväntade utdata utan ett oberoende, rådatabaserat orakel.
+
+Kräv även adversariella motexempel: korrupta skalärer/vektorer, falska routeutskrifter, fel modul, saknad signal, oförenligt protokoll, felaktig INET-källidentitet, avvikande installerad route, tom trafik, osynliga fallback, felaktig simtid och tamper av lagrade körningar. Resultat ska klassificeras utan att hitta på packet counts eller dölja motorfel.
+
+## 6. ARKITEKTURBEVIS — FÖRE GENERELLT GODKÄNNANDE
+
+**En första lyckad ping räcker inte.** För att godkänna den nya arkitekturen som utbyggbar grund krävs *flera verkligt olika kompositioner genom samma gemensamma domän-/compile-/run-/observe-väg*.
+
+### Obligatoriska arkitekturprover
+
+**A. Ethernet + IPv4 + statisk routing:** minst två olika topologier och både framgång, saknad route, korrekt reparation och irrelevant ändring. Kontrollera faktiska PingApp-/paketspår och installerade route-tabeller.
+
+**B. VLAN + bryggning + STP/RSTP:** flera switchar, separat segmentering och en slinga som bryts av verifierad protokollmekanism. Bekräfta faktisk port-/bridge-state där installerad modell kan exponera den. Redovisa särskilda modellbegränsningar i stället för att hitta på switchkommandon.
+
+**C. OSPF eller annan verkligt dynamisk routing:** minst tre routrar, neighbor-uppbyggnad, routeinstallation, länkfel, konvergens och återhämtning. Både route-/neighbor-observationer och faktiskt trafikutfall krävs. En statisk route som rubriceras OSPF räknas inte.
+
+**D. Breddprobe:** ytterligare en olikartad modellkategori — exempelvis trådlöst 802.11, TCP-applikation eller BGP — för att pröva att kompilatorn och observationerna inte bara passar A–C. Välj kategori baserat på faktiskt tillgänglig upstream-modell och dokumentera beslutet.
+
+A–D ska återanvända samma grundläggande identitetsmodell, projekt-/körgräns och sanningslogik. Varje prov ska vara en faktisk körning på exakt commit och verifierad motorversion. Arkitekturen är **inte godkänd för bred vidarebyggnad** om varje nytt fall kräver kopierad controller, nya inofficiella paketregler eller ombyggnad av den kanoniska nätverksmodellen.
+
+Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med förklarad orsak utan dataförlust. Det är lika viktigt som positiva tester.
+
+## 7. TESTPYRAMID OCH REPRODUCERBARHET
+
+1. **Snabba deterministiska tester:** JSON-schema, semantisk validering, stabila identiteter, tysta antaganden, renderad NED/INI, projektmigrering, isolerade processgränser, fil-/API-säkerhet och UI-modell. Dessa ger `STATIC_ONLY`.
+2. **Upstream-kontraktsprov:** kontrollera faktiska NED-typer, parameter- och gatebindningar, versionskrav och modellkomposition mot ett verifierat INET-källträd. Ingen modellbindning godkänns enbart för att strängen finns i en fil.
+3. **Riktig engine integration:** starta verklig OMNeT++/INET, jämför genererad konfiguration med faktisk modultopologi och inspektera rådata från positiva/negativa prov. Spara exakt SHA, seed, konfiguration, versionsinfo och exitkod.
+4. **Metamorfiska/kausala tester:** ändra en avsedd sak åt gången. En irrelevant ändring får inte reparera ett routingfel; en felaktig gateway får inte godkännas för att ping av någon annan orsak fungerar.
+5. **Verklig GUI-E2E på Linux:** bygg topologi eller importera dokument, konfigurera, starta, observera, diagnostisera, spara, öppna och återköra. En DOM-unit-test är inte en fungerande desktopapp.
+6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, långvariga körningar, avbrott, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
+7. **Säkerhetsgranskning:** hotmodell för fientliga importfiler och projekt, NED/INI-injektion, fil-/ZIP-/XML-sårbarheter, API-åtkomst, symlänkar, processkontroll, rollback och diskfyllnad.
+
+Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten dokumentändring. Ha snabba obligatoriska PR-kontroller och en uttryckligt finansierad/verifierad motorgrind när ändring påverkar motor, bindning eller observationsorakel. Återanvänd kompatibla byggartefakter efter identitetskontroll; kör inte gammal artefakt som om den byggts från ny HEAD.
+
+## 8. STYRNING: AI FÅR INTE BYGGA NYTT LAPPVERK
+
+1. **En aktiv implementations-PR åt gången** i ordinarie utveckling. Innan en ny uppgift startar: inventera även draft-/beroende-PR:er och kontrollera aktuell `origin/main`. Ett nytt experiment i separat branch kräver uttryckligt tidsbundet godkännande.
+2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
+3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
+4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.
+5. **Adversariell granskning före merge:** identifiera hur ändringen skulle kunna ge falsk verifiering, borttappade fakta, inkompatibla INET-moduler, dataförlust, osäkert subprocessanrop eller växande specialfallslogik.
+6. **Ursprungsbevis:** ingen uppgift får hänvisa till påstådd användaravsikt som försvagar detta dokument. Alla oklara krav ska lösas genom att bevara generaliteten och dokumentera öppna arkitekturval; irreversibla avsteg från visionen kräver användarens godkännande.
+7. **Arkitekturbeslut:** små ADR:er beskriver problem, minst två verkliga alternativ, evidens, tradeoffs, val och villkor för omprövning. Dokumentera falsifierbara antaganden, inte självbekräftande bedömningar.
+8. **Sluta vid rött:** när ett fundamentalt integrationsprov misslyckas, bygg inte nästa funktionslager ovanpå det. Lokalisera grundorsaken. Om hela arkitekturen inte bär testfallen ska alternativet omstart bedömas öppet.
+
+## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
+
+### G0 — Säkra den verkliga beställningen
+
+Skapa endast nödvändiga styr- och arkitekturfiler. Dokumentera önskad kapabilitetsbredd, kravmatris mot Packet Tracer som långsiktig målbild, testmiljö, licensrisker och minsta evidenskrav. **Inga funktioner utlovas som levererade.** Kontrollera nuvarande upstream-källor; kopiera inte äldre Sim-kod slentrianmässigt.
+
+**Gate:** Visionen har inte krympts till liten prototyp. Arkitekturval och risker är explicita.
+
+### G1 — Kör verklig installerad OMNeT++/INET, utan app-GUI
+
+Verifiera rätt versioner, source/build/runtime och upstream-referensfall. Kör minst ett officiellt eller upstream-nära positivt/negativt fall; inspektera råresultaten. Bygg inte egen simuleringsmotor.
+
+**Gate:** Bevisad verklig motor och reproducerbara resultat, annars `BLOCKED_ENVIRONMENT`.
+
+### G2 — Neutral modell + första verkliga kompileringskedja
+
+Implementera begränsad **men generell** NetworkDocument-bas, semantiska kontroller, NED/INI-kompilator och separat kör/evidensgräns. Bevisa två topologier, säker felhantering och explicit `UNSUPPORTED`. Inga specifika R3-ID:n i kärnklasser.
+
+**Gate:** Verklig motor kör båda fallen med korrekt källa/tillstånd; modellen är inte bunden till en incident.
+
+### G3 — Falsifiera generaliteten innan plattformsbygget
+
+Genomför arkitekturprover A–D i §6, efterhand och som separata integrerade leveranser. Använd samma gemensamma ansvarsgränser. Revidera arkitekturen om nya protokoll avslöjar felaktiga antaganden. **Skala inte GUI, import eller scenariobibliotek ovanpå en obestyrkt adapter.**
+
+**Gate:** A–D uppfyllda, inklusive negativ unsupported-kontroll. Först här får basarkitekturen bedömas som brett utbyggbar.
+
+### G4 — Desktoparbetsyta och generell träningsmodell
+
+Bygg Linux-GUI, komponentpalett kopplad till verkliga kapabiliteter, noder/portar/länkar, inspektörer, scenario- och observationsflöde. Visa inte syntetiska live-resultat. Verifiera riktiga användaråtgärder och Save/Open i webbläsare eller vald native desktopmiljö.
+
+**Gate:** Minst två väsentligt skilda scenarier kan göras från GUI utan specialkod i huvudcontrollern.
+
+### G5 — Säker, flexibel CSV/XLSX/ODS-import
+
+Inspektion, ValueMaps, konflikter, källproveniens, Cancel och atomisk Apply. Koordinater är alltid frivillig presentation. Dokumentation som saknar motorstöd ska kunna sparas utan falsk runtime-status.
+
+**Gate:** Verkligt import→projekt→kompilering→körning för flera stödda topologier; negativ fil-/konfliktmatris passerar.
+
+### G6 — Bredd, skalning och avancerad runtime
+
+Utöka kapabilitetskatalog och INET-bindningar med väl testade protokollfamiljer; utveckla eventuell C++-runtime bridge för riktig pause/step/inspect. Inför stresstester, bättre protokollinspektörer, säker körbevislivscykel, tillförlitlig paketering och versionsmigrering. Långsiktig Packet Tracer-jämförelse blir en verifierad feature-för-feature-matris, inte en marknadsföringsfras.
+
+**Gate:** Varje ny kategori har versionsbunden faktaverifiering, minst ett negativt prov och användbar träningsnytta.
+
+### Ordning för lagringsstädning (tidigare ”Q4”)
+
+Körbevislagring, återhämtning, export och rensning är **verkliga produktkrav**, men får inte bli den första stora arkitekturleveransen i ett tomt repo. Designa immutabla körbevis och integritetsgränsen tidigt; implementera sedan lagringslivscykeln i små avgränsade PR:er när riktiga körningar och sparade projekt existerar: (1) inventering och kraschåterhämtning, (2) verifierad export, (3) referenssäker, uttryckligt godkänd rensning. Radera aldrig bevis som behövs av sparade projekt utan kontrollerad migration och användarbeslut.
+
+## 10. SLUTLIGA GODKÄNNANDEVILLKOR FÖR PRODUKTVISIONEN
+
+Produkten är **inte** färdig bara för att G0–G3 passerar. Det är arkitekturgrindar. Slutprodukten kräver åtminstone:
+
+- Bredd av verkligt stöd för många centrala konsultprotokoll, inte bara ett fast demonstrationsset.
+- Möjlighet att komponera varierande topologier och flera protokoll i samma motor utan dubbla simuleringsklockor.
+- Pålitlig modellering, rimlig kompatibilitet och tydliga skillnader mot riktig nätverksutrustning.
+- Fungerande klientarbetsflöde för felsökning: felanmälan, inspektion, hypotes, mätning, säker ändring, faktisk omkörning/step när implementerad, verifikation och rapport.
+- Grafiskt tillgänglig Linuxapp och dokumentimport från praktiska arbetsunderlag.
+- Förklarligt saknade funktioner i stället för tysta approximationer.
+- Reproducerbara negativa och positiva regressioner på faktiska INET-moduler och exakta versioner.
+- Säker data-, projekt- och körbevislivscykel; ingen förlust eller falsk evidens.
+- Granskade licensvillkor för avsedd användning och distribution.
+
+**Förbjuden genväg:** att reducera denna vision till ett litet antal hårdkodade profiler eller enbart ett träningsfall för att snabbare kunna kalla projektet färdigt.
+
+## 11. ARKITEKTENS STOPP- OCH OMRÖSTNINGSREGLER
+
+Inför varje stor ny fas måste följande kunna besvaras med källkod och verifierbara resultat:
+
+1. Kan ett nytt protokoll integreras utan att ändra kanoniska identitets- eller tidsmodellen?
+2. Kan en ny enhetstyp använda samma editor, projektpersistens och motorkontroll utan specialfallet `client/router/server`?
+3. Kan en viktig nätverksfakta överleva import→Save/Open→kompilering→observation med bevarad proveniens?
+4. Kan en medvetet felaktig konfiguration **misslyckas korrekt**, utan att UI eller testorakel fabricerar ett utfall?
+5. Går det att isolera det konkreta INET-biblioteket, exakt version och verkligt råbevis?
+6. Skulle ett för användaren synligt ”stöds” fortfarande vara sant efter kontroll av källkod och runtime?
+7. Kan en åtgärd avbrytas, sparas, öppnas och återhämtas utan felaktig projektrevision eller körbevisförlust?
+8. Behöver detta ändra motorns tidslogik, kopiera en controller eller anta en enhetstyp? Om ja: pausa och ompröva arkitekturen.
+
+Om flera väsentligt olika, verkliga INET-scenarier inte kan passera dessa frågor utan specialfallsackumulering ska arkitekturen **underkännas och omformas innan expansion**. Om en ny ren grund är tekniskt bättre ska det sägas uttryckligen och motiveras med reproducerbara motbevis — inte försvaras genom tidigare investerade kodrader.
+
+**Högsta regel:** Ingen agent får påstå att nätverksbeteende fungerar utan verklig motorobservation på rätt version och revision. Ingen agent får ersätta användarens omfattande produktvision med en bekväm liten prototyp. Bygg rätt grund, bevisa att den håller, och väx därefter utan lappverk.
