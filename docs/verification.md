@@ -67,3 +67,23 @@ The INET checkout reports LGPL-3.0 in `LICENSE.md`; the OMNeT++ distribution rep
 - No full installation/package flow is provided. Runtime assumes the existing engine paths or an explicitly configured compatible installation.
 
 **PRODUKTEN ÄR INTE KOMPLETT.**
+
+## R0–R1: omkörning och integritetskontroller på PR #1
+
+Datum: 2026-12-05. Detta tillägg avser den rena PR-head som anges i `index.json` i det genererade evidenspaketet `work/r0-r1-pr1-<commit-sha>.tar.gz`. Körningen använder den redan installerade miljön med `--no-build`; OMNeT++ eller INET installerades eller byggdes inte om.
+
+Motoridentiteten kontrolleras mot inventariets SHA-256 för `activate.sh` (`1e8716da5103f87cc0c2855bd10eda285b88ab0f90d0f8274de8ae6b1de0d215`), `opp_env` (`f729fa4d17ed28227451f39a6df5bd46c444dea5917693aa5e4a3265e166abb2`), `opp_run` (`ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913`) och `libINET.so` (`89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096`). OMNeT++ är 6.4.0, build `260506-2cf25223fe`; INET är 4.7.0 från `dfe270b21f38856874e3ba50ef964bd557e4bb99`.
+
+| Grind / kontroll | Status | Resultat |
+|---|---|---|
+| R0 upstream-referens | `PASS` | INET `examples/ethernet/arptest`, konfiguration `ARPTest`, körd på samma engine-pin; exit 0 och loggen visar det pinnade `libINET.so`. Råresultat och upstream NED/INI/README ingår i paketet. |
+| R0 Sim-scenarier | `PASS` | Alla nio fixtures omkörda på samma rena Sim-commit: direct-hosts, switched-hosts, missing-route, vlan-two-switch, vlan-two-switch-bad-tag, ospfv2-path, ospfv2-area-mismatch, rstp-ring och rstp-disabled-loop-control. Varje scenario verifieras separat från rå `.sca` och dess expectations. |
+| R0 råbevis | `PASS_LOCAL` | Paketet innehåller körmanifest, logg, dokument, expectations, genererad NED/INI, `.sca/.vec/.vci` och relevanta extension-binära filer/källor. Verifieraren kontrollerar att hashlistan täcker alla filer och avslår saknade, ändrade eller extra/symboliska råfiler. Fingeravtrycket kan granskas med en engine-katalog på annan sökväg om binärhasharna är samma. |
+| R0 falsifiering | `PASS` | Tester av falsk `opp_run` på `PATH`, fel/förfalskad INET-hash, ändrad environment-launcher, ändrad råfil och utelämnad råfil. Verifieraren är en hash-/konsistenskontroll; manifestet är inte digitalt signerat. |
+| R0 PR-CI | `STATIC_ONLY` | `.github/workflows/static-ci.yml` kör source-only tester, Python-kompilering och JavaScript-syntax på PR. Den gör inget motoranspråk. GitHub Actions-resultat ska läsas från PR-checken efter push. |
+| R1 projektsparning | `PASS` | Interprocess-lås täcker basrevision och atomiskt filbyte; fil och katalog fsyncas. Multiprocessprov med samma `baseRevision` ger exakt en vinnare och återöppning ger revision 2. Symlinkad projektfil avvisas. |
+| R1 körlivscykel | `PASS` | Persistent `QUEUED/PREPARING/RUNNING/terminal`, återstart återför aktiva körningar till `INTERRUPTED`, max två aktiva körningar, högst 500 journaler, 256 MiB per körning, 4 GiB total evidenslagring och 128 KiB per körjournal. Körning och extension-förberedelse har CPU-, minnes-, filstorleks- och tidsgränser där Linux stöder det. Loggutdata begränsas och ingen automatisk retention raderar bevis. |
+| R1 avbrott / shutdown | `PASS` | Cancel under `PREPARING`, timeout och HTTP-service shutdown avslutar processträd; TERM eskalerar till KILL. Tester omfattar ett barn som ignorerar TERM samt recovery av kvarvarande processgrupp. |
+| Source-only verifiering | `PASS` | `python -m unittest discover -s tests -v`: 46 tester; `py_compile`, `node --check webapp/app.js` och `git diff --check` passerar. |
+
+Evidenspaketet ligger i denna delade workspace under `work/` och länkas i uppdragsrapporten. Det har inte laddats upp till GitHub; en GitHub-granskare utan åtkomst till denna workspace kan därför inte hämta de stora råfilerna direkt från PR:n. PR #1 lämnas som draft och mergas inte. Den tidigare historiska körmatrisen ovan ska inte blandas ihop med den nya omkörningen: använd alltid commit-SHA och manifest i evidenspaketets `index.json`.
