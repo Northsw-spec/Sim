@@ -1,0 +1,57 @@
+# Sim – arkitekturbeslut och accepterade gränser
+
+*Datum: 2026-12-05. Status: renovering på PR #2, inte slutligt färdig produkt.*
+
+## Beslut och ansvar
+
+| ADR | Beslut | Varför | Kontrakt |
+|---|---|---|---|
+| A1 | **En enda diskret händelsemotor**: OMNeT++ 6.4.0 + INET 4.7.0 | Ingen duplicerad protokollsimulator i Python/JS | Endast motorkörningen avgör verkliga protokollobservationer |
+| A2 | **NetworkDocument v2 är domänens sanningskälla** | Säkra stabila ID:n och relationer för interface/protokoll/konfiguration | Renderingsprojektioner till v1-format är read-only; mutera inte dem |
+| A3 | **Legacy v1 bevaras** | Reproducerbara befintliga scenarier och migrerbarhet | Alla nio fixture-dokument måste migrera v1→v2→v1 utan att NED/INI ändras |
+| A4 | **Schema-validitet är inte motorförmåga** | Hindrar att UI visar ett dokument som simulatorstödd protokollfunktion | `/api/projects/validate` ger `engineCompilable` och `engineBlocker`; icke-bundna fakta ger aldrig verifieringsstatus |
+| A5 | **Compiler/runner och verifierare har olika ansvar** | Negativa kontrolltester av bevisens sanningshalt | Oracle använder skalärer, inte enbart loggtext; verifieraren återspelar rådata och NED/INI |
+| A6 | **ViewLayout är presentation** | Drag, zoom och auto-layout får inte ändra nätverksfakta | Endast `viewLayout` får innehålla koordinater |
+| A7 | **Rå INET-overrides är explicit expertläge** | Förhindra tyst överskrivning när typad modell utvecklas | Typad IPv4 + expertkonfigurator-XML får inte ha dubbel auktoritet |
+| A8 | **Import är opt-in, source-faithful och atomisk** | Undvika att kalkylblad formulerar eller fabricerar nätverk | Formler körs inte, länkar/inferenser skapas inte automatiskt, SHA och källcell sparas |
+| A9 | **Körbevis är förstaklassobjekt** | Möjliggöra omprövning och ansvarsfull felsökning | Komplett råartefakt behålls lokalt tills användaren uttryckligen raderar ett färdigt arkiv |
+| A10 | **UI:s dokumentrevision knyts till körningen** | Ett gammalt paketresultat får inte validera ny topologi | Körningen tar snapshot; senare mutation gör aktuell visning obekräftad |
+| A11 | **Offlinepaket bygger endast appkällkod** | Ingen otillåten omskeppning av motorer | Licensgranskning av OMNeT++/INET före kommersiell distribution |
+
+## Modulgränser
+
+```text
+NetworkDocument v1/v2
+  ├─ sim/domain.py + sim/semantic.py        validering, identitet, invariants
+  ├─ sim/compiler.py                       v2 bindning -> versionlåst NED/INI
+  ├─ sim/importers.py + sim/import_v2.py   läsbar källdata -> explicit, transaktionell kandidat
+  ├─ sim/projects.py                       atomisk lokal projektpersistens
+  └─ sim/app.py                            minimal HTTP/auth och körkoordinator
+        ├─ tools/run_scenario.py           extern OMNeT++/INET-körning
+        ├─ sim/assess.py                   explicit scalar-/loggorakel
+        ├─ tools/verify_evidence.py        oberoende evidensreplay
+        └─ tools/run_engine_matrix.py      reproducerbara motorgrindar
+
+webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
+````
+
+## Invarianter som måste behållas
+
+1. Ett `device.id` är stabilt och får inte bytas vid redigering utan en explicit relationstransaktion.
+2. Varje `interface.id` refererar en existerande enhet, unik giltig NED-gate och index. Alla deklarerade gates ska matchas.
+3. En fysisk port får ingå i högst en kabel. Länkar skapas aldrig av position/layout.
+4. VLAN-nummer är unika; accessport får inte samtidigt vara medlem i en annan access/trunk-VLAN. Trunk får förekomma i flera VLAN.
+5. OSPF-interface tillhör rätt enhet och samma ID kan inte förekomma dubbelt i en instans.
+6. Råa excelceller utanför rubrikens dokumenterade bredd får inte tyst tappas bort.
+7. Saknat/duplicerat råskalärvärde, logg-only kontroll och enbart EXIT=0 får aldrig ge `SCENARIO_VERIFIED`.
+8. Vid en asynkron kollisionssituation får UI inte skriva över senare data med tidigare spar-/valideringssvar.
+9. Varken import eller v2-redigering får tyst reducera dokumentets fält för att passa en v1-editor.
+10. En källcommit utan faktisk engine-evidens är en **source-/browser-verifierad implementation**, inte en bevisat fungerande protokollsimulator.
+
+## Slutlig acceptans och blockers
+
+- Real engine: Kör rena versionlåsta 9/9 fixturer med oberoende råbevis på samma commit.
+- Semantisk korrekthet: Individuellt verifierade INET-bindningar för fler protokoll, inte inventariet som ersättning för stöd.
+- Pedagogisk täckning: Tillräckligt många verkliga felsökningsövningar med bevisade felorsaker, reparationsrubrics och negativa kontroller.
+- UI/produktionskvalitet: belastningstest på större topologier, säkerhetstester, installationspaket och upphovsrätts-/licensgranskning.
+- Gate: Fortsätt med Draft-PR tills alla kritiska krav är verifierade.

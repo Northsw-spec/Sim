@@ -1,6 +1,6 @@
 # Sim
 
-Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. It is **not a complete network simulator**. The project includes an API-level, losslessly migratable `NetworkDocument v2` schema with typed interfaces, IPv4 addressing, VLANs, routes and OSPF metadata. The current browser editor still uses v1. Unbound v2 features are explicitly document-only and cannot silently run in INET. The verified scope and its limits are in [docs/verification.md](docs/verification.md).
+Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. It is **not a complete network simulator**. The project includes an API-level, losslessly migratable `NetworkDocument v2` schema with typed interfaces, IPv4 addressing, VLANs, routes and OSPF metadata. The browser now supports both v1 and native v2 projects. The v2 editor preserves typed facts and raw legacy INET overrides, and distinguishes document-valid facts from features that are actually bound to the engine. Unbound v2 features are explicitly document-only and cannot silently run in INET. The prior reported engine runs and their limits are in [docs/verification.md](docs/verification.md); [renovation status](docs/RENOVATION_STATUS_2026-12-05.md) and [architecture decisions](docs/ARCHITECTURE_DECISIONS.md) distinguish code-tested changes from unverified protocol behavior.
 
 ## Run locally
 
@@ -24,16 +24,18 @@ No package installation is needed for the app. It uses Python's standard library
 3. Use the inspector for NED parameters and typed INI settings. Unsupported global loader/output settings are rejected.
 4. Save locally, or import/export the `.sim` JSON project format.
 5. Select one of the nine current engine-verified scenario files, or run the current document. A custom document without assertions is labeled `ENGINE_TESTED`, not `SCENARIO_VERIFIED`.
-6. Use **Importera CSV / XLSX / ODS** for network documentation. Inspect the workbook, map each table to devices or links, review the candidate rows and source cells, then explicitly Apply. Cancel leaves the project unchanged.
+6. Use **Importera CSV / XLSX / ODS** for network documentation. Inspect each workbook, explicitly map source columns, review each candidate row and source cell, then Apply. V1 supports devices/links; v2 additionally supports IPv4 addresses, VLAN memberships, static routes and OSPF instances.
+7. Use **Migrera till v2** to retain existing network facts and legacy INET overrides while enabling stable interface IDs and typed configuration in the browser. The typed editor supports service/traffic/fault metadata but these fields are document-only until verified INET bindings exist.
+8. Use **Körarkiv** to inspect retained local run results. Terminal engine evidence is never auto-deleted; explicit deletion requires confirmation. Export important raw evidence before deleting it.
 
-Project data contains explicit modules, links, settings and import provenance. The separate `viewLayout` stores screen coordinates. Current import does not create IP/interface/route entities or infer them from free-form text.
+V1 project data contains explicit modules, links and settings. V2 stores explicit devices, stable interfaces, physical links and typed IP/VLAN/route/OSPF/services/traffic/fault facts. Import provenance and source cell references are preserved. The separate `viewLayout` stores screen coordinates. Free-form text never creates inferred cables, addresses or routes.
 
 ## Verify the code
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 -m py_compile sim/app.py sim/domain.py sim/importers.py tools/run_local.py tools/run_scenario.py
-node --check webapp/app.js
+python3 -m py_compile sim/app.py sim/projects.py sim/import_service.py sim/import_v2.py sim/domain.py sim/semantic.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
+node --check webapp/app.js && node --check webapp/typed-editor.js
 ```
 
 Run one fixture through the real engine:
@@ -51,9 +53,13 @@ Each run gets a new directory and manifest. The runner uses `opp_env ... --no-bu
 
 ## Independent migration and evidence
 
-Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain a lossless v2 representation. It can be validated or saved through the local API, but the browser editor refuses to open it until an editable v2 UI is ready. `compile_document` accepts v2 only for individually supported INET bindings and rejects unbound semantics with `NOT_SEMANTICALLY_BOUND`.
+Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain a lossless v2 representation, or migrate directly from the browser toolbar. Native v2 editing and save/open work in the browser. `POST /api/projects/validate` returns `engineCompilable` and `engineBlocker` separately from schema validity. `compile_document` accepts v2 only for individually supported INET bindings and rejects unbound semantics with `NOT_SEMANTICALLY_BOUND`. v2 structured imports are transactional and preserve file hashes plus per-cell receipts.
 
-The source-only CI includes real local HTTP/API integration tests; a separate Chrome job runs actual Google Chrome and saves screenshots. Neither job runs the OMNeT++/INET engine. Incident report exports keep student notes separate from engine evidence and include run manifest references. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
+The source-only CI includes real local HTTP/API integration tests, fail-closed semantic/import tests, storage quotas and secure evidence-deletion tests; a separate Chrome job runs actual Google Chrome and saves screenshots, including v2 migration, typed VLAN, v2 spreadsheet import, real port selection and a missing-engine negative case. Neither job runs the OMNeT++/INET engine. Incident report exports keep student notes separate from engine evidence and include run manifest references. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
+
+## Real engine gate
+
+From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all nine real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate.
 
 ## Offline source archive
 
