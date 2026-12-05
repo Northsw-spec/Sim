@@ -25,6 +25,10 @@ class EvidenceVerificationError(ValueError):
     pass
 
 
+MAX_RAW_ARTIFACTS = 5000
+MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -39,11 +43,15 @@ def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
         raise EvidenceVerificationError("raw-file hash manifest is missing")
     resolved_root = run_root.resolve(strict=True)
     actual_files: set[str] = set()
+    total_bytes = 0
     for candidate in run_root.rglob("*"):
         if candidate.is_symlink():
             raise EvidenceVerificationError(f"evidence directory contains a symlink: {candidate.relative_to(run_root)}")
         if candidate.is_file() and candidate.name != "manifest.json":
             actual_files.add(str(candidate.relative_to(run_root)))
+            total_bytes += candidate.stat().st_size
+            if len(actual_files) > MAX_RAW_ARTIFACTS or total_bytes > MAX_EVIDENCE_BYTES:
+                raise EvidenceVerificationError("evidence archive exceeds its file-count or byte limit")
     if actual_files != set(hashes):
         raise EvidenceVerificationError("raw-file hash manifest is incomplete or lists files that are not present")
     for relative, expected in hashes.items():

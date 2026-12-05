@@ -166,6 +166,46 @@ class RunEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
                 verify_raw_artifacts(run_root, manifest)
 
+    def test_scalar_parser_handles_engine_quoting_but_rejects_malformed_and_oversized_input(self):
+        from unittest import mock
+        from sim.sca import parse_scalars
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "one.sca"
+            path.write_text('version 2\nscalar "sim.net.host-a" "sent:count" 12\n', encoding="utf-8")
+            self.assertEqual(parse_scalars(path), [{
+                "module": "sim.net.host-a", "name": "sent:count",
+                "rawValue": "12", "line": 2,
+            }])
+            path.write_text("scalar n sent 1\nscalar n received 2\n")
+            with mock.patch("sim.sca.MAX_SCALAR_RECORDS", 1):
+                with self.assertRaisesRegex(ValueError, "too many scalar"):
+                    parse_scalars(path)
+            path.write_text("scalar n x " + "9" * 100 + "\n")
+            with mock.patch("sim.sca.MAX_SCA_LINE_LENGTH", 60):
+                with self.assertRaisesRegex(ValueError, "line is too long"):
+                    parse_scalars(path)
+            with mock.patch("sim.sca.MAX_SCA_BYTES", 1):
+                with self.assertRaisesRegex(ValueError, "file-size limit"):
+                    parse_scalars(path)
+            path.write_text("scalar n unclosed 'string\n")
+            with self.assertRaises(ValueError):
+                parse_scalars(path)
+
+    def test_raw_evidence_archive_has_bounded_file_count_and_bytes(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "1.sca").write_bytes(b"one")
+            (root / "2.vec").write_bytes(b"two")
+            manifest = {"rawFilesSha256": {"1.sca": sha256(root / "1.sca"), "2.vec": sha256(root / "2.vec")}}
+            with mock.patch("tools.verify_evidence.MAX_RAW_ARTIFACTS", 1):
+                with self.assertRaisesRegex(EvidenceVerificationError, "file-count or byte limit"):
+                    verify_raw_artifacts(root, manifest)
+            with mock.patch("tools.verify_evidence.MAX_EVIDENCE_BYTES", 5):
+                with self.assertRaisesRegex(EvidenceVerificationError, "file-count or byte limit"):
+                    verify_raw_artifacts(root, manifest)
+            verify_raw_artifacts(root, manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
