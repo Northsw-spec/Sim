@@ -186,6 +186,13 @@ class HttpApiTests(unittest.TestCase):
         self.assertTrue(result["deleted"])
         self.assertEqual(self.call("GET", "/api/runs")[1]["items"], [])
         self.assertEqual(self.call("GET", f"/api/runs/{run_id}")[0], 404)
+    def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
+        status, catalog = self.call("GET", "/api/scenarios")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(catalog["items"]), 9)
+        self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
+        self.assertIn("historiska", catalog["statusNote"].lower())
+
 
 
 if __name__ == "__main__":

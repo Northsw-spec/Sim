@@ -8,7 +8,7 @@
       "difficulty": 1,
       "incident": "Två arbetsstationer har dokumenterade IPv4-adresser och är direkt anslutna. Bekräfta om ICMP når fram.",
       "task": "Kontrollera ARP-upplösning och ICMP Echo utan någon gateway.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g2/direct-hosts.json",
       "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
       "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json"
@@ -20,7 +20,7 @@
       "difficulty": 1,
       "incident": "Två arbetsstationer på samma IPv4-nät ska kommunicera via en Ethernet-switch.",
       "task": "Bekräfta switchad kommunikation och mottagna ICMP Echo-svar.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g2/switched-hosts.json",
       "expectations": "tests/fixtures/g2/switched-hosts.expected.json",
       "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
@@ -32,7 +32,7 @@
       "difficulty": 2,
       "incident": "En klient skickar trafik till ett annat nät men har ingen fungerande väg till målet.",
       "task": "Skilj ett observerat route-fel från ett fel i simuleringsmotorn.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g2/missing-route.json",
       "expectations": "tests/fixtures/g2/missing-route.expected.json",
       "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json"
@@ -44,7 +44,7 @@
       "difficulty": 2,
       "incident": "En TCP-tjänst på ett avdelningsnät ska vara nåbar över två trunkade Ethernet-switchar.",
       "task": "Verifiera VLAN-medlemskap och mottagen applikationsdata.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/vlan-two-switch.json",
       "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
       "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
@@ -56,7 +56,7 @@
       "difficulty": 2,
       "incident": "Samma tjänst är avsiktligt konfigurerad med en VLAN-policy som inte accepterar trafiken.",
       "task": "Hitta den verkliga ingressfiltreringen i switchens observationsräknare.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/vlan-two-switch-bad-tag.json",
       "expectations": "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json",
       "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
@@ -68,7 +68,7 @@
       "difficulty": 3,
       "incident": "Två routrar ska utbyta routningsinformation mellan separata accessnät.",
       "task": "Verifiera trafik via OSPF med statisk route-injektion avstängd.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/ospfv2-path.json",
       "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
       "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
@@ -80,7 +80,7 @@
       "difficulty": 4,
       "incident": "Grannroutrar använder olika OSPF-områden och klienttrafiken kommer inte tillbaka.",
       "task": "Separera ett observerat routningsfel från ett fel i motorstart eller adressering.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/ospfv2-area-mismatch.json",
       "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
       "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
@@ -92,7 +92,7 @@
       "difficulty": 3,
       "incident": "Tre switchar är redundansanslutna i en fysisk ring.",
       "task": "Observera porttillstånd och kontrollera att den aktiva grafen blir ett sammanhängande träd.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/rstp-ring.json",
       "expectations": "tests/fixtures/g3/rstp-ring.expected.json",
       "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
@@ -104,11 +104,11 @@
       "difficulty": 3,
       "incident": "Samma fysiska switchring körs utan spanning-tree-funktion.",
       "task": "Bekräfta att observatören hittar den återstående cykeln.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/rstp-disabled-loop-control.json",
       "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
       "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
     }
   ],
-  "statusNote": "Dessa nio scenariofiler är motorverifierade för angiven omfattning. De utgör inte ett färdigt 20-övningars träningsbibliotek eller full standardverifiering."
+  "statusNote": "Nio versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning."
 }

@@ -23,7 +23,7 @@ No package installation is needed for the app. It uses Python's standard library
 2. Select two devices and explicit gate indexes to create a physical link. Layout and proximity never create links.
 3. Use the inspector for NED parameters and typed INI settings. Unsupported global loader/output settings are rejected.
 4. Save locally, or import/export the `.sim` JSON project format.
-5. Select one of the nine current engine-verified scenario files, or run the current document. A custom document without assertions is labeled `ENGINE_TESTED`, not `SCENARIO_VERIFIED`.
+5. Select one of nine defined reference fixtures. The catalog displays `ENGINE_REVALIDATION_REQUIRED` because historical engine evidence does **not** establish correctness at this checkout. Only a fresh run with independently replayable scalar evidence can return `SCENARIO_VERIFIED`. A custom document without assertions is labeled `ENGINE_TESTED`, not `SCENARIO_VERIFIED`.
 6. Use **Importera CSV / XLSX / ODS** for network documentation. Inspect each workbook, explicitly map source columns, review each candidate row and source cell, then Apply. V1 supports devices/links; v2 additionally supports IPv4 addresses, VLAN memberships, static routes and OSPF instances.
 7. Use **Migrera till v2** to retain existing network facts and legacy INET overrides while enabling stable interface IDs and typed configuration in the browser. The typed editor supports service/traffic/fault metadata but these fields are document-only until verified INET bindings exist.
 8. Use **Körarkiv** to inspect retained local run results. Terminal engine evidence is never auto-deleted; explicit deletion requires confirmation. Export important raw evidence before deleting it.
