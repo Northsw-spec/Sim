@@ -453,6 +453,7 @@ function openScenario(id) {
 
 async function loadScenarioIntoWorkspace() {
   if (!state.currentScenario) return;
+  if (state.dirty && !window.confirm("Osparade ändringar ersätts när du laddar scenariot. Fortsätta?")) return;
   try {
     const data = await api(`/api/scenarios/${encodeURIComponent(state.currentScenario.id)}/document`);
     state.document = data.document;
@@ -475,6 +476,7 @@ async function loadScenarioIntoWorkspace() {
 }
 
 async function startRun(request) {
+  const epoch = state.workspaceEpoch;
   if (!request.scenarioId && !state.document.modules.length) {
     toast("Lägg till minst en nätverksenhet innan simulering.", true);
     return;
@@ -486,20 +488,23 @@ async function startRun(request) {
     $("#run-empty").innerHTML = `<span class="run-glyph-large">⟳</span><p>Förbereder verklig OMNeT++/INET-körning…</p>`;
     $("#run-detail").hidden = true;
     const started = await api("/api/runs", { method: "POST", body: request });
+    if (epoch !== state.workspaceEpoch) { toast("Körning startad i föregående arbetsyta. Nuvarande projekt har inte ändrats."); return; }
     state.currentRun = started;
     $("#run-count").textContent = String(++state.lastRunCount);
     if (request.scenarioId) $("#scenario-dialog").close();
-    pollRun(started.id);
+    pollRun(started.id, epoch);
   } catch (error) { toast(error.message, true); }
 }
 
-async function pollRun(runId) {
+async function pollRun(runId, epoch) {
+  if (epoch !== state.workspaceEpoch) return;
   clearTimeout(state.runPollTimer);
   try {
     const result = await api(`/api/runs/${encodeURIComponent(runId)}`);
+    if (epoch !== state.workspaceEpoch) return;
     state.currentRun = result;
     renderRun(result);
-    if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId), 700);
+    if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId, epoch), 700);
     else {
       recordRunEvidence(result);
       if (result.status === "SCENARIO_VERIFIED") toast(result.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk klarade reparationskraven." : "Referensscenario verifierat av OMNeT++/INET.");
@@ -511,6 +516,9 @@ async function pollRun(runId) {
 }
 
 function resetTrainingHistory() {
+  clearTimeout(state.runPollTimer);
+  state.runPollTimer = null;
+  state.currentRun = null;
   state.trainingHistory = [];
   $("#diagnosis-notes").value = "";
   $("#intervention-notes").value = "";
