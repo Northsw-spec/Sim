@@ -9,20 +9,24 @@ from __future__ import annotations
 
 import argparse
 import copy
+import fcntl
 import html
 import json
 import math
 import os
 import re
+import resource
 import secrets
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -79,51 +83,273 @@ def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
 
 
 class AppState:
+    ACTIVE_RUN_STATUSES = {"QUEUED", "PREPARING", "RUNNING"}
+    TERMINAL_RUN_STATUSES = {"SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"}
+    MAX_ACTIVE_RUNS = 2
+    MAX_TOTAL_RUNS = 500
+    MAX_RUN_BYTES = 256 * 1024 * 1024
+    MAX_RUN_METADATA_BYTES = 128 * 1024
+    MAX_TOTAL_RUN_BYTES = 4 * 1024 * 1024 * 1024
+    MAX_RUNNER_OUTPUT_BYTES = 1024 * 1024
+
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
         self.data_root = data_root.resolve()
         self.projects_root = self.data_root / "projects"
         self.runs_root = self.data_root / "runs"
         self.extensions_root = self.data_root / "extensions"
-        self.projects_root.mkdir(parents=True, exist_ok=True)
-        self.runs_root.mkdir(parents=True, exist_ok=True)
-        self.extensions_root.mkdir(parents=True, exist_ok=True)
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        for storage_root in (self.projects_root, self.runs_root, self.extensions_root):
+            if storage_root.is_symlink():
+                raise RuntimeError(f"application storage directory must not be a symlink: {storage_root.name}")
+            storage_root.mkdir(parents=True, exist_ok=True)
         self.access_key = access_key
         self.csrf_token = csrf_token
         self.inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
         self.scenarios = SCENARIO_INDEX["scenarios"]
         self.runs: dict[str, dict[str, Any]] = {}
+        self.workers: dict[str, threading.Thread] = {}
         self.extensions: dict[str, Path] = {}
         self.lock = threading.RLock()
+        self.extension_lock = threading.Lock()
+        self._shutting_down = threading.Event()
+        self._recover_runs()
+
+    def _persist_run(self, run: dict[str, Any]) -> None:
+        run_root = Path(run["runDirectory"])
+        if run_root.is_symlink() or not run_root.is_dir():
+            raise RuntimeError("run directory is unavailable")
+        record = {key: value for key, value in run.items() if key not in {"process"}}
+        rendered = json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+        if len(rendered.encode("utf-8")) > self.MAX_RUN_METADATA_BYTES:
+            raise RuntimeError("run metadata exceeds its storage limit")
+        temporary = run_root / f".run.{secrets.token_hex(8)}.tmp"
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(rendered)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, run_root / "run.json")
+            directory = os.open(run_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def _update_run(self, run_id: str, **updates: Any) -> dict[str, Any]:
+        with self.lock:
+            run = self.runs[run_id]
+            candidate = {**run, **updates, "updatedAt": now_utc()}
+            self._persist_run(candidate)
+            run.clear()
+            run.update(candidate)
+            return {key: value for key, value in run.items() if key != "process"}
+
+    def _recover_runs(self) -> None:
+        for run_root in sorted(self.runs_root.iterdir()):
+            if run_root.is_symlink() or not run_root.is_dir() or not ID_RE.fullmatch(run_root.name):
+                continue
+            record_path = run_root / "run.json"
+            try:
+                if record_path.is_symlink() or not record_path.is_file() or record_path.stat().st_size > 2 * 1024 * 1024:
+                    record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
+                else:
+                    record = json.loads(record_path.read_text(encoding="utf-8"))
+                    if not isinstance(record, dict):
+                        record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
+                    if record.get("id") != run_root.name or record.get("runDirectory") != str(run_root):
+                        continue
+                if record.get("status") in self.ACTIVE_RUN_STATUSES:
+                    process_group = record.get("processGroupId")
+                    if isinstance(process_group, int) and self._owned_sim_process_group(process_group):
+                        self._terminate_group_id(process_group, grace=1.0)
+                    try:
+                        engine_group = int((run_root / "engine-process-group").read_text(encoding="ascii").strip())
+                    except (OSError, ValueError):
+                        engine_group = 0
+                    if engine_group > 1 and self._owned_sim_process_group(engine_group):
+                        self._terminate_group_id(engine_group, grace=1.0)
+                    record.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service restarted while the run was active", "processGroupId": None, "processKind": None})
+                record.pop("process", None)
+                self.runs[run_root.name] = record
+                self._persist_run(record)
+            except (OSError, ValueError, json.JSONDecodeError, RuntimeError):
+                continue
+
+    @staticmethod
+    def _owned_sim_process_group(pgid: int) -> bool:
+        proc_root = Path("/proc")
+        if not proc_root.is_dir():
+            return False
+        markers = ("run_scenario.py", "build_product_extension.py", "opp_env", "/opp_run")
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                stat_text = (entry / "stat").read_text(encoding="ascii")
+                fields = stat_text[stat_text.rfind(")") + 1:].split()
+                if len(fields) < 3 or int(fields[2]) != pgid:
+                    continue
+                command = (entry / "cmdline").read_bytes().decode("utf-8", errors="replace")
+                if any(marker in command for marker in markers):
+                    return True
+            except (OSError, ValueError):
+                continue
+        return False
+
+    def _run_storage_bytes(self, run_root: Path) -> int:
+        total = 0
+        for path in run_root.rglob("*"):
+            try:
+                if path.is_file() and not path.is_symlink():
+                    total += path.stat().st_size
+            except OSError:
+                continue
+        return total
+
+    def _total_run_storage_bytes(self) -> int:
+        run_bytes = sum(self._run_storage_bytes(path) for path in self.runs_root.iterdir() if path.is_dir() and not path.is_symlink())
+        return run_bytes + self._run_storage_bytes(self.extensions_root)
+
+    def _active_run_count(self) -> int:
+        return sum(run.get("status") in self.ACTIVE_RUN_STATUSES for run in self.runs.values())
+
+    @staticmethod
+    def _terminate_process_group(process: subprocess.Popen[Any], grace: float = 2.0) -> None:
+        pgid = process.pid
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            process.wait()
+            return
+        deadline = time.monotonic() + grace
+        group_exists = True
+        while time.monotonic() < deadline:
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError:
+                group_exists = False
+                break
+            time.sleep(0.05)
+        if group_exists:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            process.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+
+    @staticmethod
+    def _set_preparation_process_resources() -> None:
+        resource.setrlimit(resource.RLIMIT_CPU, (185, 186))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_AS, (4 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024))
+
+    @staticmethod
+    def _terminate_group_id(pgid: int, grace: float = 2.0) -> None:
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def shutdown(self, grace: float = 4.0) -> None:
+        if self._shutting_down.is_set():
+            return
+        self._shutting_down.set()
+        with self.lock:
+            active = [dict(run) for run in self.runs.values() if run.get("status") in self.ACTIVE_RUN_STATUSES]
+        for run in active:
+            run_root = Path(run["runDirectory"])
+            try:
+                (run_root / "cancel.request").touch(exist_ok=True)
+            except OSError:
+                pass
+            process = run.get("process")
+            if isinstance(process, subprocess.Popen) and run.get("processKind") == "preparation":
+                self._terminate_process_group(process, grace=1.0)
+        deadline = time.monotonic() + grace
+        for worker in list(self.workers.values()):
+            if worker is not threading.current_thread():
+                worker.join(max(0.0, deadline - time.monotonic()))
+        for run in active:
+            run_root = Path(run["runDirectory"])
+            process = run.get("process")
+            if isinstance(process, subprocess.Popen) and process.poll() is None:
+                self._terminate_process_group(process, grace=1.0)
+            group_file = run_root / "engine-process-group"
+            try:
+                pgid = int(group_file.read_text(encoding="ascii").strip())
+            except (OSError, ValueError):
+                pgid = 0
+            if pgid > 1:
+                self._terminate_group_id(pgid, grace=1.0)
+            with self.lock:
+                current = self.runs.get(run["id"])
+                if current and current.get("status") in self.ACTIVE_RUN_STATUSES:
+                    current.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service shutdown stopped the active run", "process": None})
+                    self._persist_run(current)
 
     def engine_info(self) -> dict[str, Any]:
         inet_root = self.engine_root / "inet-4.7.0"
-        opp_root = self.engine_root / "omnetpp-6.4.0"
-        library = inet_root / "src" / "libINET.so"
-        opp_run = opp_root / "bin" / "opp_run"
-        opp_env = self.engine_root / "opp-env-venv" / "bin" / "opp_env"
+        library = inet_root / self.inventory["inet"]["sharedLibrary"]["path"]
+        pin = self.inventory.get("engineArtifacts", {})
+        opp_run = self.engine_root / pin.get("oppRunPath", "omnetpp-6.4.0/bin/opp_run")
+        opp_env = self.engine_root / pin.get("oppEnvPath", "opp-env-venv/bin/opp_env")
         activation = self.engine_root / "activate.sh"
-        expected = self.inventory.get("inet", {}).get("sharedLibrary", {}).get("sha256")
         import hashlib
 
-        actual = None
-        if library.is_file():
-            digest = hashlib.sha256()
-            with library.open("rb") as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    digest.update(block)
-            actual = digest.hexdigest()
-        available = all(path.is_file() for path in (library, opp_run, opp_env, activation)) and os.access(opp_run, os.X_OK)
+        artifact_specs = {
+            "libINET.so": (library, pin.get("inetLibrarySha256")),
+            "opp_run": (opp_run, pin.get("oppRunSha256")),
+            "opp_env": (opp_env, pin.get("oppEnvSha256")),
+            "activate.sh": (activation, pin.get("activateScriptSha256")),
+        }
+        artifact_hashes: dict[str, str | None] = {}
+        for name, (path, _) in artifact_specs.items():
+            actual_hash = None
+            if path.is_file():
+                digest = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                actual_hash = digest.hexdigest()
+            artifact_hashes[name] = actual_hash
+        actual = artifact_hashes["libINET.so"]
+        artifacts_match = bool(pin) and all(artifact_hashes[name] == expected for name, (_, expected) in artifact_specs.items())
+        library_inventory_hash = self.inventory.get("inet", {}).get("sharedLibrary", {}).get("sha256")
+        available = all(path.is_file() for path, _ in artifact_specs.values()) and os.access(opp_run, os.X_OK)
         return {
             "available": available,
-            "verifiedLibraryHash": actual == expected,
+            "verifiedLibraryHash": actual == library_inventory_hash,
+            "engineArtifactsMatchInventory": artifacts_match and actual == library_inventory_hash,
+            "engineArtifactHashes": artifact_hashes,
             "engineRoot": str(self.engine_root),
             "omnetpp": "6.4.0",
             "inet": self.inventory.get("inet", {}).get("version"),
             "inetVersionMetadata": self.inventory.get("inet", {}).get("versionFile"),
             "inetLibrary": str(library),
             "inetLibrarySha256": actual,
-            "libraryHashMatchesInventory": actual == expected,
+            "libraryHashMatchesInventory": actual == library_inventory_hash,
         }
 
     def capability_summary(self) -> dict[str, Any]:
@@ -168,10 +394,11 @@ class AppState:
     def load_project(self, project_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(project_id):
             raise KeyError("invalid project id")
-        path = self.projects_root / f"{project_id}.json"
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4 * 1024 * 1024:
-            raise KeyError("project was not found")
-        project = json.loads(path.read_text(encoding="utf-8"))
+        directory_fd = os.open(self.projects_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            project = self._read_project_at(directory_fd, f"{project_id}.json")
+        finally:
+            os.close(directory_fd)
         document = validate_document(project.get("document"), self.inventory)
         layout = _project_layout(project.get("viewLayout", {}), {module["id"] for module in document["modules"]})
         return {"id": project_id, "name": project.get("name", "Untitled"), "document": document, "viewLayout": layout, "updatedAt": project.get("updatedAt")}
@@ -185,62 +412,133 @@ class AppState:
             raise ValueError("project name must be 1–120 printable characters")
         layout = _project_layout(payload.get("viewLayout", {}), {module["id"] for module in document["modules"]})
         project_id = payload.get("projectId")
-        if project_id is None:
+        is_new = project_id is None
+        if is_new:
             project_id = uuid.uuid4().hex
+        elif not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
+            raise ValueError("invalid project id")
+        with self._project_transaction(project_id) as directory_fd:
             current_revision = 0
-        else:
-            if not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
-                raise ValueError("invalid project id")
-            path = self.projects_root / f"{project_id}.json"
-            if path.is_symlink() or not path.is_file():
-                raise KeyError("project was not found")
-            current = json.loads(path.read_text(encoding="utf-8"))
-            current_revision = current.get("document", {}).get("revision")
-            if payload.get("baseRevision") != current_revision:
-                raise RuntimeError("project changed on disk; reload it before saving")
-        document = dict(document)
-        document["revision"] = current_revision + 1
-        project = {"schemaVersion": 1, "id": project_id, "name": name.strip(), "document": document, "viewLayout": layout, "updatedAt": now_utc()}
-        rendered = json.dumps(project, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-        path = self.projects_root / f"{project_id}.json"
-        temporary = self.projects_root / f".{project_id}.{secrets.token_hex(8)}.tmp"
-        try:
-            with temporary.open("x", encoding="utf-8") as stream:
-                stream.write(rendered)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            directory = os.open(self.projects_root, os.O_RDONLY)
+            if not is_new:
+                current = self._read_project_at(directory_fd, f"{project_id}.json")
+                current_revision = current.get("document", {}).get("revision")
+                if payload.get("baseRevision") != current_revision:
+                    raise RuntimeError("project changed on disk; reload it before saving")
+            document = dict(document)
+            document["revision"] = current_revision + 1
+            project = {"schemaVersion": 1, "id": project_id, "name": name.strip(), "document": document, "viewLayout": layout, "updatedAt": now_utc()}
+            rendered = json.dumps(project, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+            temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
+            descriptor = os.open(temporary_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd)
             try:
-                os.fsync(directory)
+                with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                    stream.write(rendered)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary_name, f"{project_id}.json", src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+                os.fsync(directory_fd)
             finally:
-                os.close(directory)
-        finally:
-            temporary.unlink(missing_ok=True)
+                try:
+                    os.unlink(temporary_name, dir_fd=directory_fd)
+                except FileNotFoundError:
+                    pass
         return {"id": project_id, "name": project["name"], "revision": document["revision"], "updatedAt": project["updatedAt"], "document": document, "viewLayout": layout}
 
-    def _ensure_extension(self, extension_name: str) -> Path:
+    @contextmanager
+    def _project_transaction(self, project_id: str):
+        directory_fd = os.open(self.projects_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        lock_fd = -1
+        try:
+            lock_fd = os.open(f".{project_id}.lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd)
+            if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+                raise RuntimeError("project lock is not a regular file")
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            yield directory_fd
+        finally:
+            if lock_fd >= 0:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(lock_fd)
+            os.close(directory_fd)
+
+    @staticmethod
+    def _read_project_at(directory_fd: int, filename: str) -> dict[str, Any]:
+        try:
+            descriptor = os.open(filename, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=directory_fd)
+        except OSError as error:
+            if error.errno in {2, 40}:
+                raise KeyError("project was not found") from error
+            raise
+        with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
+            metadata = os.fstat(stream.fileno())
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 4 * 1024 * 1024:
+                raise KeyError("project was not found")
+            return json.load(stream)
+
+    def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
         with self.lock:
             existing = self.extensions.get(extension_name)
+        if existing and existing.is_file():
+            return existing
+        if extension_name != "SimStpObserver":
+            raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
+        while not self.extension_lock.acquire(timeout=0.1):
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while waiting to prepare the product extension")
+        try:
+            with self.lock:
+                existing = self.extensions.get(extension_name)
             if existing and existing.is_file():
                 return existing
-            if extension_name != "SimStpObserver":
-                raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
             command = [sys.executable, str(ROOT / "tools" / "build_product_extension.py"), "--engine-root", str(self.engine_root), "--output", str(self.extensions_root)]
-            result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
-            if result.returncode != 0:
-                raise RuntimeError("product extension build failed: " + (result.stdout + result.stderr)[-3000:])
+            run_root = Path(self.runs[run_id]["runDirectory"])
+            stdout_path = run_root / "extension-builder.stdout"
+            stderr_path = run_root / "extension-builder.stderr"
+            started = time.monotonic()
+            with stdout_path.open("wb") as stdout_stream, stderr_path.open("wb") as stderr_stream:
+                process = subprocess.Popen(command, cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream, start_new_session=True, preexec_fn=self._set_preparation_process_resources)
+                with self.lock:
+                    self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
+                    self._persist_run(self.runs[run_id])
+                while process.poll() is None:
+                    if cancel_file.exists() or self._shutting_down.is_set():
+                        self._terminate_process_group(process, grace=1.0)
+                        raise InterruptedError("run cancelled while preparing the product extension")
+                    if time.monotonic() - started > 180:
+                        self._terminate_process_group(process, grace=1.0)
+                        raise RuntimeError("product extension build timed out")
+                    if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                        self._terminate_process_group(process, grace=1.0)
+                        raise RuntimeError("product extension builder output exceeded its limit")
+                    if self._run_storage_bytes(run_root) + self._run_storage_bytes(self.extensions_root) > self.MAX_RUN_BYTES:
+                        self._terminate_process_group(process, grace=1.0)
+                        raise RuntimeError("run storage quota exceeded during extension preparation")
+                    time.sleep(0.1)
+                with self.lock:
+                    self.runs[run_id].update({"process": None, "processKind": None, "processGroupId": None})
+                    self._persist_run(self.runs[run_id])
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing the product extension")
+            if process.returncode != 0:
+                error = stderr_path.read_bytes()[-3000:].decode("utf-8", errors="replace")
+                raise RuntimeError("product extension build failed: " + error)
+            if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                raise RuntimeError("product extension builder output exceeded its limit")
             try:
-                data = json.loads(result.stdout)
+                data = json.loads(stdout_path.read_text(encoding="utf-8"))
                 path = Path(data["manifest"]).resolve()
             except (json.JSONDecodeError, KeyError, TypeError) as error:
                 raise RuntimeError("product extension builder did not return a valid manifest") from error
             if not path.is_file() or path.parent.parent.resolve() != self.extensions_root.resolve():
                 raise RuntimeError("product extension manifest is outside the configured application work directory")
-            self.extensions[extension_name] = path
+            with self.lock:
+                self.extensions[extension_name] = path
             return path
+        finally:
+            self.extension_lock.release()
 
-    def _extension_manifest_for(self, document: dict[str, Any]) -> Path | None:
+    def _extension_manifest_for(self, document: dict[str, Any], run_id: str, cancel_file: Path) -> Path | None:
         used = {module["nedType"] for module in document["modules"]}
         products = {item["type"]: item for item in self.inventory.get("productModules", [])}
         extensions = {products[model].get("extension") for model in used if model in products}
@@ -248,15 +546,30 @@ class AppState:
             return None
         if len(extensions) != 1:
             raise RuntimeError("one run cannot combine product extensions until their compatibility is explicitly verified")
-        return self._ensure_extension(next(iter(extensions)))
+        return self._ensure_extension(next(iter(extensions)), run_id, cancel_file)
+
+    @staticmethod
+    def _tail_text(path: Path, limit: int = 4000) -> str:
+        try:
+            with path.open("rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                size = stream.tell()
+                stream.seek(max(0, size - limit))
+                return stream.read(limit).decode("utf-8", errors="replace")
+        except OSError:
+            return ""
 
     def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path) -> None:
         cancel_file = run_root / "cancel.request"
+        process: subprocess.Popen[Any] | None = None
+        final_status: str | None = None
+        final_error: str | None = None
+        exit_code: int | None = None
+        runner_output = run_root / "runner-output.log"
         try:
-            with self.lock:
-                run = self.runs[run_id]
-                run["status"] = "PREPARING"
-                run["updatedAt"] = now_utc()
+            self._update_run(run_id, status="PREPARING", process=None, processKind=None, startedAt=now_utc())
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
             if request.get("scenarioId"):
                 scenario = next((item for item in self.scenarios if item["id"] == request["scenarioId"]), None)
                 if scenario is None:
@@ -275,52 +588,137 @@ class AppState:
                 expectations_path.write_text(json.dumps(expectations, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             validate_document(document, self.inventory)
             compile_document(document, self.inventory)
-            if cancel_file.exists():
-                with self.lock:
-                    self.runs[run_id].update({"status": "CANCELLED", "finishedAt": now_utc(), "cancelled": True})
-                return
-            extension_manifest = self._extension_manifest_for(document)
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
+            extension_manifest = self._extension_manifest_for(document, run_id, cancel_file)
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
             run_args = [
                 sys.executable, str(ROOT / "tools" / "run_scenario.py"), str(document_path), str(expectations_path),
                 "--engine-root", str(self.engine_root), "--inventory", str(INVENTORY_PATH),
                 "--output", str(run_root / "engine-evidence"), "--timeout", "180", "--cancel-file", str(cancel_file),
+                "--process-pgid-file", str(run_root / "engine-process-group"),
             ]
             if extension_manifest:
                 run_args.extend(["--extensions", str(extension_manifest)])
-            with self.lock:
-                self.runs[run_id].update({"status": "RUNNING", "updatedAt": now_utc(), "extensionManifest": str(extension_manifest) if extension_manifest else None})
-            process = subprocess.Popen(run_args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            with self.lock:
-                self.runs[run_id]["process"] = process
-            stdout, _ = process.communicate()
-            manifests = sorted((run_root / "engine-evidence").glob("scenario-*/manifest.json"), key=lambda path: path.stat().st_mtime)
-            if manifests:
-                manifest_path = manifests[-1]
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                with self.lock:
-                    self.runs[run_id].update({"status": manifest["status"], "manifest": manifest, "manifestPath": str(manifest_path), "exitCode": process.returncode, "finishedAt": now_utc(), "stdoutTail": stdout[-4000:]})
+            runner_output.parent.mkdir(parents=True, exist_ok=True)
+            reason: str | None = None
+            started = time.monotonic()
+            with runner_output.open("wb") as output_stream:
+                process = subprocess.Popen(run_args, cwd=ROOT, stdout=output_stream, stderr=subprocess.STDOUT, start_new_session=True)
+                self._update_run(run_id, status="RUNNING", updatedAt=now_utc(), process=process, processKind="runner", processGroupId=process.pid, extensionManifest=str(extension_manifest) if extension_manifest else None)
+                cancel_started: float | None = None
+                while process.poll() is None:
+                    if cancel_file.exists() or self._shutting_down.is_set():
+                        reason = "cancelled"
+                        cancel_started = cancel_started or time.monotonic()
+                    elif self._run_storage_bytes(run_root) > self.MAX_RUN_BYTES:
+                        reason = "storage quota exceeded"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                        reason = "runner output limit exceeded"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    elif time.monotonic() - started > 210:
+                        reason = "run exceeded its total time limit"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    if cancel_started is not None and time.monotonic() - cancel_started > 3:
+                        engine_group = run_root / "engine-process-group"
+                        try:
+                            self._terminate_group_id(int(engine_group.read_text(encoding="ascii").strip()), grace=0.5)
+                        except (OSError, ValueError):
+                            pass
+                        self._terminate_process_group(process, grace=0.5)
+                        break
+                    time.sleep(0.1)
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        self._terminate_process_group(process, grace=0.5)
+                exit_code = process.wait()
+            tail = self._tail_text(runner_output)
+            if reason == "cancelled":
+                final_status = "CANCELLED"
+            elif reason in {"storage quota exceeded", "runner output limit exceeded"}:
+                final_status = "RESOURCE_LIMIT"
+                final_error = reason
+            elif reason:
+                final_status = "TIMEOUT"
+                final_error = reason
             else:
-                with self.lock:
-                    status = "CANCELLED" if cancel_file.exists() else "ENGINE_ERROR"
-                    self.runs[run_id].update({"status": status, "exitCode": process.returncode, "finishedAt": now_utc(), "error": stdout[-4000:]})
+                manifests = sorted((run_root / "engine-evidence").glob("scenario-*/manifest.json"), key=lambda path: path.stat().st_mtime)
+                if manifests:
+                    manifest_path = manifests[-1]
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode") if key in manifest}
+                    summary["assertions"] = manifest.get("assertions", [])[:200]
+                    summary["assertionCount"] = len(manifest.get("assertions", []))
+                    summary["scalars"] = manifest.get("scalars", [])[:200]
+                    summary["scalarCount"] = len(manifest.get("scalars", []))
+                    summary["runDirectory"] = str(manifest_path.parent)
+                    final_status = manifest.get("status", "ENGINE_ERROR")
+                    self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
+                else:
+                    final_status = "ENGINE_ERROR"
+                    final_error = tail
+            self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, stdoutTail=tail, error=final_error, process=None, processKind=None)
+        except InterruptedError as error:
+            final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
+            final_error = str(error)
         except (ValueError, KeyError, DocumentError, DocumentImportError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+            final_status = "ENGINE_ERROR" if isinstance(error, RuntimeError) else "INVALID_MODEL"
+            final_error = str(error)
+        except Exception as error:
+            final_status = "ENGINE_ERROR"
+            final_error = f"unexpected run failure: {type(error).__name__}: {error}"
+        finally:
+            if final_status is not None:
+                try:
+                    current = self.runs.get(run_id, {})
+                    if current.get("status") in self.ACTIVE_RUN_STATUSES:
+                        self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, error=final_error, process=None, processKind=None)
+                    elif current.get("process") is not None:
+                        self._update_run(run_id, process=None, processKind=None)
+                except (KeyError, OSError, RuntimeError):
+                    pass
             with self.lock:
-                self.runs[run_id].update({"status": "ENGINE_ERROR" if isinstance(error, RuntimeError) else "INVALID_MODEL", "error": str(error), "finishedAt": now_utc()})
+                self.workers.pop(run_id, None)
 
     def start_run(self, request: dict[str, Any]) -> dict[str, Any]:
         if set(request) - {"scenarioId", "document", "expectations"}:
             raise ValueError("unsupported simulation request fields")
         if bool(request.get("scenarioId")) == bool(request.get("document")):
             raise ValueError("provide exactly one of scenarioId or document")
-        run_id = uuid.uuid4().hex
-        run_root = self.runs_root / run_id
-        run_root.mkdir()
-        record = {"id": run_id, "status": "QUEUED", "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
         with self.lock:
+            if self._shutting_down.is_set():
+                raise RuntimeError("run manager is shutting down")
+            active_count = self._active_run_count()
+            if active_count >= self.MAX_ACTIVE_RUNS:
+                raise RuntimeError("run capacity reached; wait for an active run to finish")
+            if len(self.runs) >= self.MAX_TOTAL_RUNS:
+                raise RuntimeError("run count capacity reached; remove unreferenced evidence before starting another run")
+            if self._total_run_storage_bytes() + (active_count + 1) * self.MAX_RUN_BYTES + self.MAX_RUN_METADATA_BYTES > self.MAX_TOTAL_RUN_BYTES:
+                raise RuntimeError("run storage capacity reached; remove unreferenced evidence before starting another run")
+            run_id = uuid.uuid4().hex
+            run_root = self.runs_root / run_id
+            run_root.mkdir(mode=0o700)
+            record = {"id": run_id, "status": "QUEUED", "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
             self.runs[run_id] = record
-        worker = threading.Thread(target=self._run_worker, args=(run_id, copy.deepcopy(request), run_root), name=f"sim-run-{run_id[:8]}", daemon=True)
-        worker.start()
-        return {key: value for key, value in record.items() if key != "process"}
+            self._persist_run(record)
+            worker = threading.Thread(target=self._run_worker, args=(run_id, copy.deepcopy(request), run_root), name=f"sim-run-{run_id[:8]}", daemon=False)
+            self.workers[run_id] = worker
+            accepted_response = {key: value for key, value in record.items() if key != "process"}
+        try:
+            worker.start()
+        except RuntimeError as error:
+            self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(), error=f"worker could not start: {error}")
+            with self.lock:
+                self.workers.pop(run_id, None)
+            raise
+        return accepted_response
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
@@ -329,7 +727,7 @@ class AppState:
             run = self.runs.get(run_id)
             if run is None:
                 raise KeyError("run was not found")
-            return {key: value for key, value in run.items() if key != "process"}
+            return {key: value for key, value in run.items() if key not in {"process", "processGroupId", "processKind"}}
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
@@ -338,12 +736,18 @@ class AppState:
             run = self.runs.get(run_id)
             if run is None:
                 raise KeyError("run was not found")
-            if run.get("status") in {"SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED"}:
+            if run.get("status") in self.TERMINAL_RUN_STATUSES:
                 return self.get_run(run_id)
-            Path(run["runDirectory"], "cancel.request").touch(exist_ok=True)
+            run_root = Path(run["runDirectory"])
+            (run_root / "cancel.request").touch(exist_ok=True)
             run["cancelRequested"] = True
             run["updatedAt"] = now_utc()
-            return {key: value for key, value in run.items() if key != "process"}
+            process = run.get("process")
+            process_kind = run.get("processKind")
+            self._persist_run(run)
+        if isinstance(process, subprocess.Popen) and process_kind in {None, "preparation"}:
+            self._terminate_process_group(process, grace=1.0)
+        return self.get_run(run_id)
 
 
 def _mapped_value(row: dict[str, Any], index: Any, field: str, required: bool = False) -> tuple[Any, str | None]:
@@ -661,6 +1065,14 @@ class SimHTTPServer(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], state: AppState):
         self.app_state = state
         super().__init__(address, SimRequestHandler)
+
+    def server_close(self) -> None:
+        self.app_state.shutdown()
+        super().server_close()
+
+    def shutdown(self) -> None:
+        super().shutdown()
+        self.app_state.shutdown()
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765, engine_root: Path | None = None, data_root: Path | None = None) -> None:

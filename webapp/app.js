@@ -4,7 +4,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const svgNS = "http://www.w3.org/2000/svg";
 const accessKeyName = "sim-local-access-key";
-const terminalStatuses = new Set(["SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED"]);
+const terminalStatuses = new Set(["SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
 const knownProfiles = {
   "inet.node.inet.StandardHost": { gates: { ethg: 1 }, parameters: {}, icon: "▣", kind: "host" },
   "inet.node.ethernet.EthernetSwitch": { gates: { ethg: 2 }, parameters: { hasStp: false }, icon: "▦", kind: "switch" },
@@ -1096,8 +1096,8 @@ async function updateEngineStatus() {
   try {
     const result = await api("/api/health");
     const engine = result.engine;
-    $("#engine-status").textContent = engine.available ? engine.libraryHashMatchesInventory ? "OMNeT++ / INET tillgängliga · bibliotekshash matchar" : "Motorfiler tillgängliga · bibliotekshash avviker" : "OMNeT++ / INET saknas eller är ofullständiga";
-    $("#engine-status").style.color = engine.available && engine.libraryHashMatchesInventory ? "#93d9c9" : "#e7ae68";
+    $("#engine-status").textContent = engine.available ? engine.engineArtifactsMatchInventory ? "OMNeT++ / INET tillgängliga · motorfiler matchar referenshashar" : "Motorfiler finns men en eller flera referenshashar avviker" : "OMNeT++ / INET saknas eller är ofullständiga";
+    $("#engine-status").style.color = engine.available && engine.engineArtifactsMatchInventory ? "#93d9c9" : "#e7ae68";
     $("#version-label").textContent = `${engine.omnetpp} · INET ${engine.inet}`;
   } catch (error) {
     $("#engine-status").textContent = error.message;
