@@ -17,7 +17,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
-from sim.compiler import compile_document  # noqa: E402
+from sim.compiler import (  # noqa: E402
+    OUTPUT_VECTOR_BUFFER_BYTES,
+    OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
+    compile_document,
+)
+from sim.domain import document_seed  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
@@ -157,6 +162,13 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             raise EvidenceVerificationError(f"source-file hash mismatch: {relative}")
     verify_raw_artifacts(run_root, manifest)
     verify_engine_identity(manifest, inventory, engine_root)
+    resource_limits = manifest.get("resourceLimits")
+    if (
+        not isinstance(resource_limits, dict)
+        or resource_limits.get("outputVectorBufferBytes") != OUTPUT_VECTOR_BUFFER_BYTES
+        or resource_limits.get("outputVectorsMemoryLimitBytes") != OUTPUT_VECTOR_MEMORY_LIMIT_BYTES
+    ):
+        raise EvidenceVerificationError("output-vector memory policy does not match the compiled runner policy")
     raw_names = set(manifest["rawFilesSha256"])
     if not any(name.endswith(".vec") for name in raw_names) or not any(name.endswith(".vci") for name in raw_names):
         raise EvidenceVerificationError("raw vector and index files are missing from the evidence package")
@@ -198,7 +210,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
         except (ValueError, KeyError, TypeError) as error:
             raise EvidenceVerificationError("repair constraints did not replay: " + str(error)) from error
-    if document.get("seed") != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
+    if document_seed(document) != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
         raise EvidenceVerificationError("scenario or source revision aliases disagree")

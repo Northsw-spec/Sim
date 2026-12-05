@@ -61,6 +61,8 @@ def project_v2_network(
     document: dict[str, Any],
     legacy: dict[str, Any],
     inventory: Mapping[str, Any],
+    *,
+    require_engine_bindings: bool = False,
 ) -> dict[str, Any]:
     """Fail closed on any fact lacking an explicit versioned adapter."""
     if any(item["adminState"] != "up" for item in document["interfaces"]):
@@ -71,6 +73,14 @@ def project_v2_network(
     if unbound:
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "no versioned INET adapter owns typed facts: " + ", ".join(sorted(unbound)))
+    has_owned_network_facts = any(document[fact] for item in BINDINGS for fact in item.facts)
+    if require_engine_bindings and not has_owned_network_facts and any(
+        setting["path"] == "config" for setting in legacy["settings"]
+    ):
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "NetworkDocument v2 cannot execute legacy configurator XML; migrate its addresses and routes to typed facts",
+        )
     for item in BINDINGS:
         if any(document[fact] for fact in item.facts):
             if inventory.get("inet", {}).get("version") != item.inet_version:

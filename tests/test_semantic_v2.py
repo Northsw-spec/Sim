@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from sim.compiler import compile_document
-from sim.domain import DocumentError, validate_document
+from sim.domain import DocumentError, document_seed, validate_document
 from sim.semantic import migrate_v1_to_v2, project_v2_to_v1
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +20,7 @@ class SemanticV2Tests(unittest.TestCase):
         fixture = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         return migrate_v1_to_v2(fixture, INVENTORY)
 
-    def test_all_scenario_fixtures_roundtrip_byte_semantically_and_compile_equivalent(self):
+    def test_all_scenario_fixtures_roundtrip_without_executing_unbound_network_overrides(self):
         for path in FIXTURES:
             if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):
                 continue
@@ -28,8 +28,16 @@ class SemanticV2Tests(unittest.TestCase):
                 original = json.loads(path.read_text(encoding="utf-8"))
                 v2 = migrate_v1_to_v2(original, INVENTORY)
                 self.assertEqual(project_v2_to_v1(v2, INVENTORY), original)
-                old, new = compile_document(original, INVENTORY), compile_document(v2, INVENTORY)
-                self.assertEqual((old.ned_source, old.ini_source), (new.ned_source, new.ini_source))
+                old = compile_document(original, INVENTORY)
+                has_legacy_network_override = any(
+                    setting["path"] == "config" for setting in v2["inetOverrides"]["settings"]
+                )
+                if has_legacy_network_override:
+                    with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                        compile_document(v2, INVENTORY)
+                else:
+                    new = compile_document(v2, INVENTORY)
+                    self.assertEqual((old.ned_source, old.ini_source), (new.ned_source, new.ini_source))
 
     def test_migration_produces_typed_port_references_without_layout(self):
         v2 = self._v2()
@@ -38,6 +46,23 @@ class SemanticV2Tests(unittest.TestCase):
         self.assertEqual(len(v2["links"]), 1)
         self.assertIn(v2["links"][0]["sourceInterfaceId"], {i["id"] for i in v2["interfaces"]})
         self.assertNotIn("viewLayout", v2)
+
+    def test_seed_provenance_uses_canonical_field_for_v1_and_v2(self):
+        legacy = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
+        typed = migrate_v1_to_v2(legacy, INVENTORY)
+        self.assertEqual(document_seed(legacy), legacy["seed"])
+        self.assertEqual(document_seed(typed), typed["simulation"]["seed"])
+        typed["simulation"]["seed"] = 43
+        self.assertEqual(document_seed(typed), 43)
+
+    def test_migration_preserves_runner_owned_output_override_but_engine_refuses_it(self):
+        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        legacy["settings"] = [setting for setting in legacy["settings"] if setting["path"] != "config"]
+        legacy["settings"].append({"scope": "global", "path": "vector-buffer", "value": "64KiB"})
+        typed = migrate_v1_to_v2(legacy, INVENTORY)
+        self.assertEqual(project_v2_to_v1(typed, INVENTORY), legacy)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_INI_SETTING"):
+            compile_document(typed, INVENTORY)
 
     def test_ipv4_address_is_projected_from_typed_fact_not_duplicate_raw_ini(self):
         doc = self._v2()

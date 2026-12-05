@@ -10,6 +10,10 @@ from typing import Any, Mapping
 
 from .domain import DocumentError, MODULE_REF_RE, validate_document
 
+OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
+OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
+RUNNER_OWNED_RESULT_PATHS = {"vector-buffer", "output-vectors-memory-limit"}
+
 
 @dataclass(frozen=True)
 class GeneratedModel:
@@ -71,13 +75,26 @@ def _list_literal(value: list[Any]) -> str:
     return "[" + ", ".join(_data_literal(child) for child in value) + "]"
 
 
+def _validate_runner_owned_result_options(document: Mapping[str, Any]) -> None:
+    """Keep archived expert settings readable but refuse them at execution."""
+    for index, setting in enumerate(document["settings"]):
+        parts = {part.casefold() for part in re.split(r"[.\[\]]", setting["path"]) if part}
+        if parts & RUNNER_OWNED_RESULT_PATHS:
+            raise DocumentError(
+                "UNSAFE_INI_SETTING",
+                "per-vector and total output-vector memory budgets are owned by the application runner",
+                f"$.settings[{index}].path",
+            )
+
+
 def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedModel:
     """Compile a neutral document to NED and INI without simulating behavior."""
     if isinstance(document, Mapping) and document.get("schemaVersion") == 2:
-        from .semantic import project_v2_to_v1
-        doc = project_v2_to_v1(document, inventory)
+        from .semantic import project_v2_for_engine
+        doc = project_v2_for_engine(document, inventory)
     else:
         doc = validate_document(document, inventory)
+    _validate_runner_owned_result_options(doc)
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
     modules = sorted(doc["modules"], key=lambda item: item["id"])
@@ -160,6 +177,14 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
         else:
             emitted = _literal(value)
         ini.append(f"{path} = {emitted}")
+    # OMNeT++ reserves each vector's full per-vector buffer on registration.
+    # Its total output-vectors-memory-limit caps samples later, not these
+    # up-front reservations; 1 MiB per vector exhausts virtual memory on
+    # ordinary host topologies with thousands of registered result vectors.
+    ini.extend([
+        f"output-vectors-memory-limit = {OUTPUT_VECTOR_MEMORY_LIMIT_BYTES // (1024 * 1024)}MiB",
+        f"**.vector-buffer = {OUTPUT_VECTOR_BUFFER_BYTES // 1024}KiB",
+    ])
     ini_source = "\n".join(ini) + "\n"
 
     # Keep a last check next to code generation so invalid module/channel kinds

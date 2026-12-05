@@ -339,17 +339,24 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 
 
 def project_v2_to_v1(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
-    """Project only supported v2 facts; reject unsupported facts rather than ignore."""
+    """Project typed facts while preserving raw overrides for explicit migration/export."""
     doc = validate_v2(document, inventory)
     from .binding_registry import project_v2_network
     return project_v2_network(doc, _legacy_projection(doc), inventory)
+
+
+def project_v2_for_engine(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
+    """Compile projection that refuses legacy network XML absent typed facts."""
+    doc = validate_v2(document, inventory)
+    from .binding_registry import project_v2_network
+    return project_v2_network(doc, _legacy_projection(doc), inventory, require_engine_bindings=True)
 
 # Shared readiness result for the browser and the import pipeline. A semantic
 # source-of-truth conflict is a saved-but-unrunnable document, NOT a reason to
 # erase the user's typed facts or secretly prefer legacy INI settings.
 DOCUMENT_ONLY_ENGINE_ERRORS = frozenset({
     "NOT_SEMANTICALLY_BOUND", "MISSING_BINDING",
-    "UNSUPPORTED_BINDING", "DUPLICATE_SEMANTIC_AUTHORITY",
+    "UNSUPPORTED_BINDING", "DUPLICATE_SEMANTIC_AUTHORITY", "UNSAFE_INI_SETTING",
 })
 
 

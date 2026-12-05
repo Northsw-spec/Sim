@@ -29,7 +29,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
-from sim.compiler import compile_document  # noqa: E402
+from sim.compiler import (  # noqa: E402
+    OUTPUT_VECTOR_BUFFER_BYTES,
+    OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
+    compile_document,
+)
+from sim.domain import document_seed  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
 from sim.processes import terminate_process_group  # noqa: E402
@@ -399,7 +404,7 @@ def main() -> int:
             str(path.relative_to(ROOT)): sha256(path)
             for path in (ROOT / relative for relative in EVIDENCE_SOURCE_FILES)
         },
-        "seed": document.get("seed"),
+        "seed": document_seed(document),
         "scenarioId": document.get("id"),
         "scenarioBinding": scenario_binding,
         "documentRevision": document.get("revision"),
@@ -439,7 +444,15 @@ def main() -> int:
         "cancelled": cancelled,
         "resourceLimited": resource_limited,
         "logTruncated": log_truncated,
-        "resourceLimits": {"cpuSeconds": args.timeout + 5, "addressSpaceBytes": MAX_ENGINE_ADDRESS_SPACE_BYTES, "perFileBytes": MAX_ENGINE_FILE_BYTES, "totalRunBytes": MAX_ENGINE_FILE_BYTES, "logBytes": MAX_ENGINE_LOG_BYTES},
+        "resourceLimits": {
+            "cpuSeconds": args.timeout + 5,
+            "addressSpaceBytes": MAX_ENGINE_ADDRESS_SPACE_BYTES,
+            "perFileBytes": MAX_ENGINE_FILE_BYTES,
+            "totalRunBytes": MAX_ENGINE_FILE_BYTES,
+            "logBytes": MAX_ENGINE_LOG_BYTES,
+            "outputVectorBufferBytes": OUTPUT_VECTOR_BUFFER_BYTES,
+            "outputVectorsMemoryLimitBytes": OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
+        },
         "memoryDiagnostics": memory_series.report(),
         "allocationFailureLogged": "std::bad_alloc" in log_text or "ENOMEM" in log_text,
         "exitCode": exit_code,

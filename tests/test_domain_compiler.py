@@ -38,6 +38,8 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertIn("inet.node.ethernet.Eth100M", first.ned_source)
         self.assertIn("inet.node.ethernet.EthernetSwitch", third.ned_source)
         self.assertIn("gates:\n                ethg[2];", third.ned_source)
+        self.assertIn("output-vectors-memory-limit = 16MiB", first.ini_source)
+        self.assertIn("**.vector-buffer = 4KiB", first.ini_source)
         self.assertEqual(first.status, "GENERATED_NOT_RUN")
 
     def test_product_owned_stp_observer_compiles_as_separate_versioned_module(self):
@@ -116,13 +118,30 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertNotIn("**.cmdenv-log-level", compiled.ini_source)
 
     def test_project_ini_cannot_override_engine_owned_loader_or_output_paths(self):
-        for path in ("load-libs", "ned-path", "output-scalar-file", "**.sim-time-limit", "result-dir"):
+        for path in (
+            "load-libs", "ned-path", "output-scalar-file", "**.sim-time-limit", "result-dir",
+        ):
             with self.subTest(path=path):
                 document = load_fixture("direct-hosts.json")
                 document["settings"].append({"scope": "global", "path": path, "value": "outside"})
                 with self.assertRaises(DocumentError) as caught:
                     validate_document(document, INVENTORY)
                 self.assertEqual(caught.exception.code, "UNSAFE_INI_SETTING")
+
+    def test_compiler_owns_output_vector_memory_settings_without_destroying_imported_data(self):
+        for scope, extra in (
+            ("global", {}), ("pattern", {"pattern": "**"}),
+        ):
+            for path in ("vector-buffer", "output-vectors-memory-limit"):
+                with self.subTest(scope=scope, path=path):
+                    document = load_fixture("direct-hosts.json")
+                    document["settings"].append({
+                        "scope": scope, **extra, "path": path, "value": "1GiB",
+                    })
+                    validate_document(document, INVENTORY)
+                    with self.assertRaises(DocumentError) as caught:
+                        compile_document(document, INVENTORY)
+                    self.assertEqual(caught.exception.code, "UNSAFE_INI_SETTING")
 
     def test_invalid_typed_map_fails_closed(self):
         document = load_fixture("direct-hosts.json")

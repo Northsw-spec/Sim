@@ -26,7 +26,9 @@ EVIDENCE_SOURCE_FILES = (
     "sim/semantic.py",
     "sim/runner_protocol.py",
     "tools/run_engine_matrix.py",
+    "tools/run_engine_scale_matrix.py",
     "tools/run_scenario.py",
+    "tools/run_typed_v2_integration.py",
     "tools/verify_evidence.py",
 )
 

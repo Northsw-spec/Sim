@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.semantic import migrate_v1_to_v2
+from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
 from sim.inet_ipv4_binding import BINDING_ID
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +82,30 @@ class InetIpv4BindingTests(unittest.TestCase):
         selected = port(doc, "host-a", 0)["id"]
         doc["ipv4Addresses"].append({"id": "a", "interfaceId": selected, "address": "192.0.2.1", "prefixLength": 24})
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
+    def test_v2_without_typed_addresses_cannot_run_from_migrated_configurator_xml(self):
+        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        doc = migrate_v1_to_v2(legacy, INV)
+        self.assertEqual(doc["ipv4Addresses"], [])
+        self.assertTrue(any(
+            setting["path"] == "config" and "10.0.0.1" in setting["value"]["value"]
+            for setting in doc["inetOverrides"]["settings"]
+        ))
+
+        readiness = engine_binding_readiness(doc, INV)
+        self.assertFalse(readiness["engineCompilable"])
+        self.assertEqual(readiness["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(doc, INV)
+
+    def test_route_output_interface_must_belong_to_route_owner(self):
+        doc = router_document()
+        doc["staticRoutes"].append({
+            "id": "wrong-owner", "deviceId": "router-a", "destination": "10.99.0.0/24",
+            "nextHop": "192.168.60.2", "outgoingInterfaceId": port(doc, "router-b", 0)["id"],
+        })
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
             compile_document(doc, INV)
 
 
