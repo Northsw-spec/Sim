@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .domain import validate_document
+from .json_contract import loads_strict
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 PROJECT_SCHEMA_VERSION = 1
@@ -62,19 +63,6 @@ def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
     return {"positions": clean, "zoom": float(zoom)}
 
 
-def _reject_json_constant(value: str) -> None:
-    raise ValueError(f"non-finite JSON value {value!r} is not permitted")
-
-
-def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON field {key!r}")
-        result[key] = value
-    return result
-
-
 class ProjectStoreMixin:
     """Project persistence boundary used by the local application service."""
 
@@ -105,11 +93,7 @@ class ProjectStoreMixin:
         if len(raw) > MAX_PROJECT_BYTES:
             raise ValueError("serialized project exceeds the 4 MiB persistence limit")
         try:
-            project = json.loads(
-                raw.decode("utf-8"),
-                object_pairs_hook=_unique_json_object,
-                parse_constant=_reject_json_constant,
-            )
+            project = loads_strict(raw)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise ValueError("project file is not valid UTF-8 JSON") from error
         if not isinstance(project, dict):

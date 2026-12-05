@@ -66,6 +66,19 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"openTypedEditor", typed_script)
 
+    def test_http_strict_json_rejects_duplicate_fields_and_nan(self):
+        for raw in (b'{"document":{},"document":{}}',
+                    b'{"value":NaN}', b'{"value":Infinity}'):
+            request = Request(self.root + "/api/projects/validate", data=raw,
+                              headers={"Content-Type": "application/json",
+                                       "X-Sim-CSRF": "test-csrf",
+                                       "X-Sim-Access-Key": "test-key",
+                                       "Origin": self.root}, method="POST")
+            with self.subTest(raw=raw):
+                with self.assertRaises(HTTPError) as rejected:
+                    urlopen(request, timeout=4)
+                self.assertEqual(rejected.exception.code, 400)
+
     def test_project_save_open_and_stale_conflict(self):
         document = self.fixture()
         payload = {"name": "HTTP smoke", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}

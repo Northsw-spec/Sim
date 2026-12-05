@@ -48,6 +48,7 @@ from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
 from .repair import validate_repair_candidate
 from .inet_ipv4_binding import BINDING_ID, ETHERNET_NODE_TYPES, INET_VERSION
+from .json_contract import loads_strict
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
@@ -901,10 +902,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         if size < 1 or size > MAX_JSON_BYTES:
             raise ValueError(f"request body must be from 1 byte to {MAX_JSON_BYTES} bytes")
         raw = self.rfile.read(size)
-        try:
-            result = json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
-            raise ValueError("request body is not valid UTF-8 JSON") from error
+        result = loads_strict(raw)
         if not isinstance(result, dict):
             raise ValueError("request JSON must be an object")
         return result

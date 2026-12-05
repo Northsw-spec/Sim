@@ -10,6 +10,8 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from .json_contract import loads_strict
+
 CONTROL_PROTOCOL = "sim.runner-control"
 CONTROL_SCHEMA_VERSION = 1
 MAX_CONTROL_BYTES = 16 * 1024
@@ -28,19 +30,6 @@ VERIFIABLE_RUN_STATUSES = SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
 CONTROL_FIELDS = frozenset({
     "protocol", "schemaVersion", "runDirectory", "manifestSha256", "status", "runnerExitCode",
 })
-
-
-def _reject_constant(value: str) -> None:
-    raise ValueError(f"non-finite JSON value {value!r} is not permitted")
-
-
-def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON field {key!r}")
-        result[key] = value
-    return result
 
 
 def _validate_directory_name(value: Any) -> str:
@@ -80,11 +69,7 @@ def parse_runner_control(raw: bytes) -> dict[str, Any]:
     if not isinstance(raw, bytes) or len(raw) > MAX_CONTROL_BYTES:
         raise ValueError("runner control response is missing or exceeds its size limit")
     try:
-        record = json.loads(
-            raw.decode("utf-8"),
-            object_pairs_hook=_unique_object,
-            parse_constant=_reject_constant,
-        )
+        record = loads_strict(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("runner control response is not valid UTF-8 JSON") from error
     if not isinstance(record, dict) or set(record) != CONTROL_FIELDS:
@@ -176,11 +161,7 @@ def read_published_manifest(
         if len(raw) > MAX_MANIFEST_BYTES or hashlib.sha256(raw).hexdigest() != expected_sha256:
             raise ValueError("runner manifest is oversized or does not match the control digest")
         try:
-            manifest = json.loads(
-                raw.decode("utf-8"),
-                object_pairs_hook=_unique_object,
-                parse_constant=_reject_constant,
-            )
+            manifest = loads_strict(raw, validate_complexity=False)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise ValueError("runner manifest is not valid UTF-8 JSON") from error
         if not isinstance(manifest, dict):

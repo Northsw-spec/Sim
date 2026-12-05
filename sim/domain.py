@@ -11,6 +11,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from .json_contract import check_json_complexity
+
 
 SCHEMA_VERSION = 1
 # Shared v1/v2 resource budget: large, explicit topologies must fail quickly
@@ -153,6 +155,10 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
     ``inventory`` is the parsed version-bound NED declaration inventory. When
     provided, undeclared module/channel types fail before code generation.
     """
+    try:
+        check_json_complexity(document)
+    except ValueError as error:
+        raise DocumentError("RESOURCE_LIMIT", str(error)) from error
     doc = _object(document, "$")
     if doc.get("schemaVersion") == 2:
         from .semantic import validate_v2
