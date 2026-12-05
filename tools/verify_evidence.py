@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Independently verify one archived Sim real-engine evidence directory."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.sca import parse_scalars  # noqa: E402
+
+
+class EvidenceVerificationError(ValueError):
+    pass
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
+    hashes = manifest.get("rawFilesSha256")
+    if not isinstance(hashes, dict) or not hashes:
+        raise EvidenceVerificationError("raw-file hash manifest is missing")
+    resolved_root = run_root.resolve(strict=True)
+    actual_files: set[str] = set()
+    for candidate in run_root.rglob("*"):
+        if candidate.is_symlink():
+            raise EvidenceVerificationError(f"evidence directory contains a symlink: {candidate.relative_to(run_root)}")
+        if candidate.is_file() and candidate.name != "manifest.json":
+            actual_files.add(str(candidate.relative_to(run_root)))
+    if actual_files != set(hashes):
+        raise EvidenceVerificationError("raw-file hash manifest is incomplete or lists files that are not present")
+    for relative, expected in hashes.items():
+        if not isinstance(relative, str) or not relative or Path(relative).is_absolute() or ".." in Path(relative).parts:
+            raise EvidenceVerificationError("raw-file manifest contains an unsafe path")
+        path = run_root / relative
+        if path.is_symlink() or not path.is_file():
+            raise EvidenceVerificationError(f"raw file is missing or is a symlink: {relative}")
+        try:
+            path.resolve(strict=True).relative_to(resolved_root)
+        except ValueError as error:
+            raise EvidenceVerificationError(f"raw file escapes its evidence directory: {relative}") from error
+        if not isinstance(expected, str) or sha256(path) != expected:
+            raise EvidenceVerificationError(f"raw-file hash mismatch: {relative}")
+
+
+def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], engine_root: Path) -> None:
+    pin = inventory.get("engineArtifacts")
+    if not isinstance(pin, dict):
+        raise EvidenceVerificationError("inventory has no pinned engine artifact identity")
+    root = engine_root.resolve(strict=True)
+    library_relative = Path("inet-4.7.0") / inventory["inet"]["sharedLibrary"]["path"]
+    expected_library = (root / library_relative).resolve(strict=True)
+    expected_opp_run = (root / pin["oppRunPath"]).resolve(strict=True)
+    expected_opp_env = (root / pin["oppEnvPath"]).resolve(strict=True)
+    expected_activate = (root / "activate.sh").resolve(strict=True)
+    declared_root = Path(str(manifest.get("engineRoot", ""))).resolve()
+    declared_library = Path(str(manifest.get("inetLibrary", ""))).resolve()
+    loaded_library = Path(str(manifest.get("loadedInetLibrary", ""))).resolve()
+    declared_opp_run = Path(str(manifest.get("oppRun", ""))).resolve()
+    declared_opp_env = Path(str(manifest.get("oppEnv", ""))).resolve()
+    declared_activate = Path(str(manifest.get("activateScript", ""))).resolve()
+    if declared_library != declared_root / library_relative or loaded_library != declared_library:
+        raise EvidenceVerificationError("loaded INET library path does not match the pinned engine")
+    if declared_opp_run != declared_root / pin["oppRunPath"]:
+        raise EvidenceVerificationError("opp_run path does not match the pinned engine")
+    actual_library_hash = sha256(expected_library)
+    actual_opp_run_hash = sha256(expected_opp_run)
+    expected_library_hash = pin.get("inetLibrarySha256")
+    expected_opp_run_hash = pin.get("oppRunSha256")
+    if (
+        actual_library_hash != expected_library_hash
+        or actual_library_hash != inventory["inet"]["sharedLibrary"]["sha256"]
+        or manifest.get("inetLibrarySha256") != expected_library_hash
+        or manifest.get("loadedInetLibrarySha256") != expected_library_hash
+    ):
+        raise EvidenceVerificationError("INET library hash does not match the pinned INET binary")
+    if actual_opp_run_hash != expected_opp_run_hash or manifest.get("oppRunSha256") != expected_opp_run_hash:
+        raise EvidenceVerificationError("opp_run hash does not match the pinned engine executable")
+    actual_opp_env_hash = sha256(expected_opp_env)
+    actual_activate_hash = sha256(expected_activate)
+    if declared_opp_env != declared_root / pin["oppEnvPath"] or actual_opp_env_hash != pin.get("oppEnvSha256") or manifest.get("oppEnvSha256") != pin.get("oppEnvSha256"):
+        raise EvidenceVerificationError("opp_env launcher does not match the pinned engine setup")
+    if declared_activate != declared_root / "activate.sh" or actual_activate_hash != pin.get("activateScriptSha256") or manifest.get("activateScriptSha256") != pin.get("activateScriptSha256"):
+        raise EvidenceVerificationError("activate.sh does not match the pinned engine setup")
+    if manifest.get("omnetppVersion") != pin.get("omnetppVersion") or manifest.get("omnetppBuild") != pin.get("omnetppBuild"):
+        raise EvidenceVerificationError("OMNeT++ version/build does not match the pinned engine")
+    engine_identity = {
+        "inetLibrarySha256": actual_library_hash,
+        "omnetppBuild": pin.get("omnetppBuild"),
+        "omnetppVersion": pin.get("omnetppVersion"),
+        "oppEnvSha256": actual_opp_env_hash,
+        "oppRunSha256": actual_opp_run_hash,
+        "activateScriptSha256": actual_activate_hash,
+    }
+    expected_identity = hashlib.sha256(json.dumps(engine_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    if manifest.get("engineIdentitySha256") != expected_identity:
+        raise EvidenceVerificationError("engine identity fingerprint does not match the pinned binaries")
+
+
+def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path) -> dict[str, Any]:
+    manifest_path = manifest_path.resolve(strict=True)
+    run_root = manifest_path.parent
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    if manifest.get("schemaVersion") != 1 or manifest.get("verifierVersion") != "r0-1":
+        raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
+    if manifest.get("status") != "SCENARIO_VERIFIED" or manifest.get("exitCode") != 0:
+        raise EvidenceVerificationError("evidence is not a successful verified scenario")
+    if manifest.get("timedOut") or manifest.get("cancelled") or not manifest.get("workingTreeClean"):
+        raise EvidenceVerificationError("run has timeout, cancellation, or dirty-source provenance")
+    if not isinstance(manifest.get("commitSha"), str) or len(manifest["commitSha"]) != 40:
+        raise EvidenceVerificationError("commit SHA is missing or malformed")
+    try:
+        actual_commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+        tree_status = subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        raise EvidenceVerificationError("the source checkout cannot be inspected") from error
+    if actual_commit != manifest["commitSha"] or tree_status:
+        raise EvidenceVerificationError("source checkout does not match the clean archived commit")
+    source_hashes = manifest.get("sourceSha256")
+    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py")
+    if not isinstance(source_hashes, dict) or set(source_hashes) != set(expected_sources):
+        raise EvidenceVerificationError("source-file hash provenance is missing")
+    for relative in expected_sources:
+        source = ROOT / relative
+        if not source.is_file() or sha256(source) != source_hashes[relative]:
+            raise EvidenceVerificationError(f"source-file hash mismatch: {relative}")
+    verify_raw_artifacts(run_root, manifest)
+    verify_engine_identity(manifest, inventory, engine_root)
+    raw_names = set(manifest["rawFilesSha256"])
+    if not any(name.endswith(".vec") for name in raw_names) or not any(name.endswith(".vci") for name in raw_names):
+        raise EvidenceVerificationError("raw vector and index files are missing from the evidence package")
+
+    def checked_file(relative: str, expected_hash: str | None) -> Path:
+        path = run_root / relative
+        if path.is_symlink() or not path.is_file() or path.resolve().parent != run_root.resolve() and run_root.resolve() not in path.resolve().parents:
+            raise EvidenceVerificationError(f"required evidence file is missing or unsafe: {relative}")
+        if expected_hash is None or sha256(path) != expected_hash:
+            raise EvidenceVerificationError(f"evidence file hash does not match its manifest field: {relative}")
+        return path
+
+    document_path = checked_file("document.json", manifest.get("documentSha256"))
+    expectations_path = checked_file("expectations.json", manifest.get("expectationsSha256"))
+    ini_path = checked_file("omnetpp.ini", manifest.get("iniSha256"))
+    ned_paths = [path for path in run_root.rglob("*.ned") if not path.is_symlink() and sha256(path) == manifest.get("nedSha256")]
+    if len(ned_paths) != 1:
+        raise EvidenceVerificationError("generated NED file is missing, duplicated, or changed")
+    document = json.loads(document_path.read_text(encoding="utf-8"))
+    expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
+    if document.get("seed") != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
+        raise EvidenceVerificationError("scenario seed does not match the archived document")
+    if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
+        raise EvidenceVerificationError("scenario or source revision aliases disagree")
+    expected_definition = hashlib.sha256(f"{manifest.get('documentSha256')}:{manifest.get('expectationsSha256')}".encode("ascii")).hexdigest()
+    if manifest.get("scenarioDefinitionSha256") != expected_definition or manifest.get("expectedSha256") != manifest.get("expectationsSha256"):
+        raise EvidenceVerificationError("scenario definition or expected-output hash is inconsistent")
+    if manifest.get("inetSourceCommit") != inventory.get("inet", {}).get("sourceCommit"):
+        raise EvidenceVerificationError("INET source revision does not match the inventory")
+    if manifest.get("assertionResults") != manifest.get("assertions") or not manifest.get("assertions") or not all(item.get("passed") for item in manifest["assertions"]):
+        raise EvidenceVerificationError("scenario assertion results are missing or failing")
+    if any(not item.get("passed") for item in manifest.get("logAssertions", [])):
+        raise EvidenceVerificationError("a required engine-log assertion failed")
+    sca_paths = sorted(run_root.rglob("*.sca"))
+    if len(sca_paths) != 1 or sca_paths[0].is_symlink():
+        raise EvidenceVerificationError("evidence must contain exactly one raw scalar file")
+    scalars = parse_scalars(sca_paths[0])
+    if not scalars or scalars != manifest.get("scalars") or scalars != manifest.get("observations"):
+        raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
+    if manifest.get("networkNedSha256") != manifest.get("nedSha256") or manifest.get("configIniSha256") != manifest.get("iniSha256"):
+        raise EvidenceVerificationError("generated configuration hashes disagree")
+    log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
+    log = log_path.read_text(encoding="utf-8", errors="replace")
+    if manifest.get("omnetppVersion") not in log or manifest.get("loadedInetLibrary") not in log:
+        raise EvidenceVerificationError("engine log does not identify the pinned runtime and loaded INET library")
+    if manifest.get("extensionManifestSha256") is not None:
+        checked_file("extension-manifest.json", manifest["extensionManifestSha256"])
+    products = {item["type"]: item for item in inventory.get("productModules", [])}
+    for extension in manifest.get("productExtensions", []):
+        if not extension.get("loaded"):
+            raise EvidenceVerificationError(f"product extension was not observed as loaded: {extension.get('name')}")
+        library_value = extension.get("library")
+        ned_root_value = extension.get("nedRoot")
+        if not isinstance(library_value, str) or not library_value or not isinstance(ned_root_value, str) or not ned_root_value:
+            raise EvidenceVerificationError("product extension paths are missing")
+        library_relative = Path(library_value)
+        ned_root_relative = Path(ned_root_value)
+        if (
+            library_relative.is_absolute()
+            or not library_relative.parts
+            or ".." in library_relative.parts
+            or ned_root_relative.is_absolute()
+            or (not ned_root_relative.parts and ned_root_value != ".")
+            or ".." in ned_root_relative.parts
+        ):
+            raise EvidenceVerificationError("product extension paths must be safe paths inside the evidence directory")
+        library = run_root / library_relative
+        ned_root = run_root / ned_root_relative
+        try:
+            library.resolve(strict=True).relative_to(run_root.resolve())
+            ned_root.resolve(strict=True).relative_to(run_root.resolve())
+        except (OSError, ValueError) as error:
+            raise EvidenceVerificationError("product extension artifacts are outside the evidence directory") from error
+        if library.is_symlink() or not library.is_file() or sha256(library) != extension.get("librarySha256"):
+            raise EvidenceVerificationError("product extension library hash does not match the evidence manifest")
+        for ned_type in manifest.get("productModules", []):
+            product = products.get(ned_type)
+            if product is None or product.get("extension") != extension.get("name"):
+                continue
+            source_hashes = extension.get("sourceSha256", {})
+            cpp_source = ROOT / product["cppSource"]
+            if not cpp_source.is_file() or sha256(cpp_source) != product.get("cppSourceSha256") or source_hashes.get(cpp_source.name) != product.get("cppSourceSha256"):
+                raise EvidenceVerificationError(f"product extension source hash mismatch: {cpp_source.name}")
+            ned_file = ned_root / (ned_type.replace(".", "/") + ".ned")
+            try:
+                ned_file.resolve(strict=True).relative_to(run_root.resolve())
+            except (OSError, ValueError) as error:
+                raise EvidenceVerificationError("product extension NED source is outside the evidence directory") from error
+            if sha256(ned_file) != product.get("nedSourceSha256") or source_hashes.get(Path(product["nedSource"]).name) != product.get("nedSourceSha256"):
+                raise EvidenceVerificationError(f"product extension NED source hash mismatch: {ned_type}")
+    return {
+        "verified": True,
+        "status": manifest["status"],
+        "commitSha": manifest["commitSha"],
+        "seed": manifest["seed"],
+        "inetLibrarySha256": manifest["inetLibrarySha256"],
+        "oppRunSha256": manifest["oppRunSha256"],
+        "rawFiles": len(manifest["rawFilesSha256"]),
+        "assertions": len(manifest["assertions"]),
+        "generatedIni": str(ini_path.name),
+        "scenario": document.get("id"),
+        "expectationCount": len(expectations.get("assertions", [])),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path, help="scenario run manifest.json")
+    parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities" / "inet-4.7.0.json")
+    parser.add_argument("--engine-root", type=Path, default=Path(os.environ["SIM_ENGINE_ROOT"]) if os.environ.get("SIM_ENGINE_ROOT") else Path("/workspace/Sim-engine"))
+    args = parser.parse_args(argv)
+    try:
+        print(json.dumps(verify_evidence(args.manifest, args.inventory, args.engine_root), indent=2, ensure_ascii=False))
+    except (EvidenceVerificationError, OSError, KeyError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
+        print(f"Evidence rejected: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

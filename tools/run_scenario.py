@@ -12,10 +12,14 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -32,6 +36,10 @@ VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULT
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
 OPERATORS = {"=", "!=", ">", ">=", "<", "<="}
+VERIFIER_VERSION = "r0-1"
+MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
+MAX_ENGINE_FILE_BYTES = 256 * 1024 * 1024
+MAX_ENGINE_ADDRESS_SPACE_BYTES = 4 * 1024 * 1024 * 1024
 
 
 def sha256(path: Path) -> str:
@@ -40,6 +48,53 @@ def sha256(path: Path) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def build_engine_command(
+    engine_root: Path,
+    generated_root: Path,
+    result_root: Path,
+    libraries: list[Path],
+    ned_paths: list[Path],
+) -> str:
+    """Use the pinned executable by absolute path so PATH cannot substitute a fake engine."""
+    opp_run = engine_root / "omnetpp-6.4.0" / "bin" / "opp_run"
+    command = f"cd {shlex.quote(str(generated_root))} && LD_DEBUG=libs {shlex.quote(str(opp_run))} "
+    command += " ".join(f"-l {shlex.quote(str(item))}" for item in libraries)
+    command += f" -n {shlex.quote(':'.join(str(item) for item in ned_paths))} "
+    command += f"-f omnetpp.ini -u Cmdenv --result-dir={shlex.quote(str(result_root))}"
+    return command
+
+
+def git_provenance() -> dict[str, Any]:
+    try:
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+        branch = subprocess.check_output(["git", "-C", str(ROOT), "branch", "--show-current"], text=True, stderr=subprocess.DEVNULL).strip()
+        clean = not subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL).strip()
+        return {"commitSha": commit, "branch": branch, "workingTreeClean": clean}
+    except (OSError, subprocess.SubprocessError):
+        return {"commitSha": None, "branch": None, "workingTreeClean": False}
+
+
+def _set_engine_limits(timeout_seconds: int) -> None:
+    cpu_seconds = max(2, timeout_seconds + 5)
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_ENGINE_FILE_BYTES, MAX_ENGINE_FILE_BYTES))
+    resource.setrlimit(resource.RLIMIT_AS, (MAX_ENGINE_ADDRESS_SPACE_BYTES, MAX_ENGINE_ADDRESS_SPACE_BYTES))
+
+
+def _set_runner_limits(timeout_seconds: int) -> None:
+    cpu_seconds = max(60, timeout_seconds + 30)
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_ENGINE_FILE_BYTES, MAX_ENGINE_FILE_BYTES))
+    resource.setrlimit(resource.RLIMIT_AS, (MAX_ENGINE_ADDRESS_SPACE_BYTES, MAX_ENGINE_ADDRESS_SPACE_BYTES))
+
+
+def _save_process_group(path: Path, pgid: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
+    temporary.write_text(f"{pgid}\n", encoding="ascii")
+    os.replace(temporary, path)
 
 
 def _compare(actual: str, operator: str, expected: Any) -> bool:
@@ -115,11 +170,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "work")
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
+    parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
     if args.engine_root is None:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
     if args.timeout < 1:
         parser.error("--timeout must be positive")
+    _set_runner_limits(args.timeout)
 
     document_path = args.document.resolve()
     expectations_path = args.expectations.resolve()
@@ -132,16 +189,28 @@ def main() -> int:
         parser.error("expectations must use schemaVersion 1 and contain an assertions array")
 
     library = engine_root / "inet-4.7.0" / "src" / "libINET.so"
-    opp_env = engine_root / "opp-env-venv" / "bin" / "opp_env"
+    engine_pin = inventory.get("engineArtifacts", {})
+    opp_run_relative = engine_pin.get("oppRunPath", "omnetpp-6.4.0/bin/opp_run")
+    opp_run = engine_root / opp_run_relative
+    opp_env = engine_root / engine_pin.get("oppEnvPath", "opp-env-venv/bin/opp_env")
     activate_script = engine_root / "activate.sh"
-    if not library.is_file() or not opp_env.is_file() or not activate_script.is_file():
+    if not library.is_file() or not opp_run.is_file() or not opp_env.is_file() or not activate_script.is_file():
         parser.error("the selected OMNeT++/INET installation is incomplete; this command will not install it")
+    if not engine_pin or sha256(library) != engine_pin.get("inetLibrarySha256"):
+        parser.error("the selected INET library does not match the pinned engine artifact")
+    if sha256(opp_run) != engine_pin.get("oppRunSha256"):
+        parser.error("the selected opp_run executable does not match the pinned engine artifact")
+    if sha256(opp_env) != engine_pin.get("oppEnvSha256"):
+        parser.error("the selected opp_env launcher does not match the pinned engine artifact")
+    if sha256(activate_script) != engine_pin.get("activateScriptSha256"):
+        parser.error("the selected activate.sh does not match the pinned engine artifact")
 
     upstream_types = {item["type"] for item in inventory.get("declarations", [])}
     product_modules = {item["type"]: item for item in inventory.get("productModules", [])}
     requested_types = {item.get("nedType") for item in document.get("modules", []) if isinstance(item, dict)}
     required_product_types = requested_types - upstream_types
     extensions: list[dict[str, Any]] = []
+    extension_data: dict[str, Any] | None = None
     if args.extensions:
         extension_path = args.extensions.resolve()
         extension_data = json.loads(extension_path.read_text(encoding="utf-8"))
@@ -199,6 +268,27 @@ def main() -> int:
         run_root = output_root / f"scenario-{label}-{stamp}-{suffix}"
     run_root.mkdir()
 
+    archived_extension_manifest = None
+    if args.extensions:
+        archived_extension_manifest = run_root / "extension-manifest.json"
+        shutil.copyfile(args.extensions.resolve(), archived_extension_manifest)
+    for extension_index, item in enumerate(selected_extensions):
+        archive_root = run_root / "extensions" / f"{extension_index}-{item['name']}"
+        archive_root.mkdir(parents=True, exist_ok=True)
+        archive_ned_root = run_root
+        archived_library = archive_root / Path(item["library"]).name
+        shutil.copyfile(item["library"], archived_library)
+        for ned_type in item["nedTypes"]:
+            relative_ned = Path(ned_type.replace(".", "/") + ".ned")
+            source_ned = Path(item["nedRoot"]) / relative_ned
+            destination_ned = archive_ned_root / relative_ned
+            destination_ned.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_ned, destination_ned)
+        if sha256(archived_library) != item["librarySha256"]:
+            raise RuntimeError(f"archived product extension {item['name']!r} failed its SHA-256 check")
+        item["library"] = str(archived_library.resolve())
+        item["nedRoot"] = str(archive_ned_root.resolve())
+
     ned_file = run_root / generated.ned_path
     ned_file.parent.mkdir(parents=True, exist_ok=True)
     ned_file.write_text(generated.ned_source, encoding="utf-8")
@@ -209,48 +299,62 @@ def main() -> int:
     result_dir = run_root / "results"
     result_dir.mkdir()
 
-    q_generated = shlex.quote(str(run_root))
-    q_results = shlex.quote(str(result_dir))
     libraries = [library, *(Path(item["library"]) for item in selected_extensions)]
     ned_paths = [engine_root / "inet-4.7.0" / "examples", run_root, engine_root / "inet-4.7.0" / "src"]
-    ned_paths.extend(Path(item["nedRoot"]) for item in selected_extensions)
-    command = (
-        f"cd {q_generated} && LD_DEBUG=libs opp_run "
-        + " ".join(f"-l {shlex.quote(str(item))}" for item in libraries)
-        + f" -n {shlex.quote(':'.join(str(item) for item in ned_paths))} "
-        + f"-f omnetpp.ini -u Cmdenv --result-dir={q_results}"
-    )
+    ned_paths.extend(path for path in (Path(item["nedRoot"]) for item in selected_extensions) if path not in ned_paths)
+    command = build_engine_command(engine_root, run_root, result_dir, libraries, ned_paths)
     argv = [
         str(opp_env), "run", "-w", str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
         "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", command,
     ]
     cancelled = False
     timed_out = False
+    resource_limited = False
+    log_truncated = False
+    log_text = ""
+    process_group_written = False
     try:
         launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
-        process = subprocess.Popen(["bash", "-lc", launch], cwd=engine_root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-        started = datetime.now(timezone.utc)
-        while True:
-            if args.cancel_file and args.cancel_file.exists():
-                cancelled = True
+        with tempfile.TemporaryFile() as output_stream:
+            process = subprocess.Popen(["bash", "-lc", launch], cwd=engine_root, stdout=output_stream, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=lambda: _set_engine_limits(args.timeout))
+            if args.process_pgid_file:
+                _save_process_group(args.process_pgid_file.resolve(), process.pid)
+                process_group_written = True
+            started = time.monotonic()
+            while process.poll() is None:
+                if args.cancel_file and args.cancel_file.exists():
+                    cancelled = True
+                    _stop_process_group(process)
+                    break
+                elapsed = time.monotonic() - started
+                remaining = args.timeout - elapsed
+                if remaining <= 0:
+                    timed_out = True
+                    _stop_process_group(process)
+                    break
+                run_bytes = sum(path.stat().st_size for path in run_root.rglob("*") if path.is_file() and not path.is_symlink())
+                if run_bytes > MAX_ENGINE_FILE_BYTES:
+                    resource_limited = True
+                    _stop_process_group(process)
+                    break
+                time.sleep(min(0.1, remaining))
+            if process.poll() is None:
                 _stop_process_group(process)
-                break
-            elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-            remaining = args.timeout - elapsed
-            if remaining <= 0:
-                timed_out = True
-                _stop_process_group(process)
-                break
-            try:
-                log_text, _ = process.communicate(timeout=min(0.5, remaining))
-                break
-            except subprocess.TimeoutExpired:
-                continue
-        if cancelled or timed_out:
-            log_text, _ = process.communicate()
-        exit_code = process.returncode
+            exit_code = process.wait()
+            output_stream.seek(0, os.SEEK_END)
+            output_size = output_stream.tell()
+            if output_size > MAX_ENGINE_LOG_BYTES:
+                log_truncated = True
+                resource_limited = True
+            output_stream.seek(0)
+            log_text = output_stream.read(MAX_ENGINE_LOG_BYTES + 1).decode("utf-8", errors="replace")
+            if log_truncated:
+                log_text = f"[engine log exceeded {MAX_ENGINE_LOG_BYTES} bytes; run rejected]\n" + log_text[:MAX_ENGINE_LOG_BYTES]
     except OSError as error:
         log_text, exit_code, timed_out = str(error), None, False
+    finally:
+        if process_group_written and args.process_pgid_file:
+            args.process_pgid_file.unlink(missing_ok=True)
     log_path = run_root / "run.log"
     log_path.write_text(log_text, encoding="utf-8", errors="replace")
 
@@ -269,49 +373,114 @@ def main() -> int:
     all_files = sorted(path for path in run_root.rglob("*") if path.is_file() and path.name != "manifest.json")
     engine_identity_ok = (
         version_match is not None
+        and version_match.group(1) == engine_pin.get("omnetppVersion")
+        and version_match.group(2).strip() == engine_pin.get("omnetppBuild")
         and library_match is not None and Path(library_match.group(1)).resolve() == library.resolve()
+        and sha256(library) == engine_pin.get("inetLibrarySha256")
+        and sha256(opp_run) == engine_pin.get("oppRunSha256")
+        and sha256(opp_env) == engine_pin.get("oppEnvSha256")
+        and sha256(activate_script) == engine_pin.get("activateScriptSha256")
         and len(loaded_extensions) == len(selected_extensions)
     )
+    provenance = git_provenance()
     has_assertions = bool(assertions) or bool(log_assertions)
     assertions_passed = all(item["passed"] for item in assertions) and all(item["passed"] for item in log_assertions)
     if cancelled:
         status = "CANCELLED"
     elif timed_out:
         status = "TIMEOUT"
+    elif resource_limited:
+        status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
-    elif not engine_identity_ok or len(sca_files) != 1 or not scalars:
+    elif not engine_identity_ok or not provenance["workingTreeClean"] or len(sca_files) != 1 or not scalars:
         status = "NOT_OBSERVABLE"
     elif has_assertions:
         status = "SCENARIO_VERIFIED" if assertions_passed else "SCENARIO_REJECTED"
     else:
         status = "ENGINE_TESTED"
+    archived_document_path = run_root / "document.json"
+    archived_expectations_path = run_root / "expectations.json"
+    document_sha = sha256(archived_document_path)
+    expectations_sha = sha256(archived_expectations_path)
+    scenario_definition_sha = hashlib.sha256(f"{document_sha}:{expectations_sha}".encode("ascii")).hexdigest()
+    engine_identity = {
+        "inetLibrarySha256": sha256(library),
+        "omnetppBuild": engine_pin.get("omnetppBuild"),
+        "omnetppVersion": engine_pin.get("omnetppVersion"),
+        "oppEnvSha256": sha256(opp_env),
+        "oppRunSha256": sha256(opp_run),
+        "activateScriptSha256": sha256(activate_script),
+    }
+    engine_identity_sha = hashlib.sha256(json.dumps(engine_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    timestamp_utc = datetime.now(timezone.utc).isoformat()
     manifest = {
         "schemaVersion": 1,
+        "verifierVersion": VERIFIER_VERSION,
         "status": status,
+        "runStatus": status,
         "verificationLevel": "real-OMNeT++-INET-simulation",
+        **provenance,
+        "simCommit": provenance["commitSha"],
+        "timestampUtc": timestamp_utc,
+        "sourceSha256": {
+            str(path.relative_to(ROOT)): sha256(path)
+            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py")
+        },
+        "seed": document.get("seed"),
+        "scenarioId": document.get("id"),
+        "documentRevision": document.get("revision"),
+        "scenarioDefinitionSha256": scenario_definition_sha,
+        "expectedSha256": expectations_sha,
+        "command": launch,
         "engineRoot": str(engine_root),
+        "engineIdentitySha256": engine_identity_sha,
         "omnetppVersion": version_match.group(1) if version_match else None,
         "omnetppBuild": version_match.group(2).strip() if version_match else None,
         "inetVersionMetadata": inventory.get("inet", {}).get("versionFile"),
+        "inetSourceCommit": inventory.get("inet", {}).get("sourceCommit"),
         "inetLibrary": str(library.resolve()),
         "inetLibrarySha256": sha256(library),
         "loadedInetLibrary": library_match.group(1) if library_match else None,
+        "loadedInetLibrarySha256": sha256(library) if library_match else None,
+        "oppRun": str(opp_run.resolve()),
+        "oppRunSha256": sha256(opp_run),
+        "oppEnv": str(opp_env.resolve()),
+        "oppEnvSha256": sha256(opp_env),
+        "activateScript": str(activate_script.resolve()),
+        "activateScriptSha256": sha256(activate_script),
         "productModules": sorted(required_product_types),
         "productExtensions": [
-            {"name": item["name"], "library": item["library"], "librarySha256": item["librarySha256"], "sourceSha256": item.get("sourceSha256", {}), "nedRoot": item["nedRoot"], "loaded": item in loaded_extensions}
+            {
+                "name": item["name"],
+                "library": str(Path(item["library"]).relative_to(run_root)),
+                "librarySha256": item["librarySha256"],
+                "sourceSha256": item.get("sourceSha256", {}),
+                "nedRoot": str(Path(item["nedRoot"]).relative_to(run_root)),
+                "loaded": item in loaded_extensions,
+            }
             for item in selected_extensions
         ],
+        "extensionManifestSha256": sha256(archived_extension_manifest) if archived_extension_manifest else None,
         "timedOut": timed_out,
         "cancelled": cancelled,
+        "resourceLimited": resource_limited,
+        "logTruncated": log_truncated,
+        "resourceLimits": {"cpuSeconds": args.timeout + 5, "addressSpaceBytes": MAX_ENGINE_ADDRESS_SPACE_BYTES, "perFileBytes": MAX_ENGINE_FILE_BYTES, "totalRunBytes": MAX_ENGINE_FILE_BYTES, "logBytes": MAX_ENGINE_LOG_BYTES},
         "exitCode": exit_code,
-        "documentSha256": sha256(document_path),
-        "expectationsSha256": sha256(expectations_path),
+        "documentSha256": document_sha,
+        "expectationsSha256": expectations_sha,
+        "sourceDocumentSha256": sha256(document_path),
+        "sourceExpectationsSha256": sha256(expectations_path),
         "nedSha256": sha256(ned_file),
+        "networkNedSha256": sha256(ned_file),
         "iniSha256": sha256(ini_file),
+        "configIniSha256": sha256(ini_file),
         "assertions": assertions,
+        "assertionResults": assertions,
         "logAssertions": log_assertions,
         "scalars": scalars,
+        "observations": scalars,
         "rawFilesSha256": {str(path.relative_to(run_root)): sha256(path) for path in all_files},
     }
     (run_root / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
