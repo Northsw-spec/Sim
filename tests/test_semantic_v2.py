@@ -153,6 +153,35 @@ class SemanticV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "V2_RESOURCE_LIMIT|INVALID_GATE"):
             validate_document(doc, INVENTORY)
 
+    def test_typed_fact_budget_refuses_large_documents_before_iterating(self):
+        from unittest import mock
+        doc = self._v2()
+        doc["services"] = [
+            {"id": "svc-" + str(i), "kind": "dhcp-client", "deviceId": "host-a", "configuration": {}}
+            for i in range(3)
+        ]
+        with mock.patch("sim.semantic.MAX_DOCUMENT_TYPED_FACTS", 2):
+            with self.assertRaisesRegex(DocumentError, "V2_RESOURCE_LIMIT"):
+                validate_document(doc, INVENTORY)
+
+    def test_typed_port_kind_cannot_claim_ethernet_for_other_gate(self):
+        doc = self._v2()
+        doc["interfaces"][0]["kind"] = "other" if doc["interfaces"][0]["binding"]["gate"] == "ethg" else "ethernet"
+        with self.assertRaisesRegex(DocumentError, "INTERFACE_KIND_MISMATCH"):
+            validate_document(doc, INVENTORY)
+
+    def test_vlan_membership_budget_counts_all_vlan_rows(self):
+        from unittest import mock
+        doc = self._v2()
+        port = doc["interfaces"][0]["id"]
+        doc["vlans"] = [
+            {"id": "vlan-42", "vlanId": 42, "memberships": [{"interfaceId": port, "mode": "trunk"}]},
+            {"id": "vlan-43", "vlanId": 43, "memberships": [{"interfaceId": port, "mode": "trunk"}]},
+        ]
+        with mock.patch("sim.semantic.MAX_DOCUMENT_MEMBERSHIPS", 1):
+            with self.assertRaisesRegex(DocumentError, "V2_RESOURCE_LIMIT"):
+                validate_document(doc, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

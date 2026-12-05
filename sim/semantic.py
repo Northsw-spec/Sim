@@ -15,6 +15,11 @@ from typing import Any
 
 from .domain import DocumentError, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES, MAX_DOCUMENT_LINKS, validate_document
 
+# Prevent oversized semantic-only documents from exhausting server memory or
+# making browser mutations quadratically expensive before schema validation.
+MAX_DOCUMENT_TYPED_FACTS = 50_000
+MAX_DOCUMENT_MEMBERSHIPS = 50_000
+
 
 def _object(value: Any, path: str) -> dict[str, Any]:
     if not isinstance(value, dict):
@@ -135,6 +140,16 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     _ident(data["id"], "$.id")
     if type(data["revision"]) is not int or data["revision"] < 0:
         raise DocumentError("INVALID_REVISION", "revision must be nonnegative")
+    fact_names = ("ipv4Addresses", "vlans", "staticRoutes", "ospfInstances",
+                  "services", "traffic", "faults")
+    fact_total = 0
+    for name in fact_names:
+        facts = data[name]
+        if not isinstance(facts, list):
+            raise DocumentError("INVALID_V2", "typed facts must be arrays", "$." + name)
+        fact_total += len(facts)
+        if fact_total > MAX_DOCUMENT_TYPED_FACTS:
+            raise DocumentError("V2_RESOURCE_LIMIT", "too many typed network facts", "$." + name)
     devices = _unique(data["devices"], "$.devices")
     interfaces = _unique(data["interfaces"], "$.interfaces")
     links = _unique(data["links"], "$.links")
@@ -174,6 +189,9 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         gate_size = gate_sizes.get(binding["gate"])
         if type(gate_size) is not int or binding["index"] >= gate_size:
             raise DocumentError("UNBOUND_INTERFACE", "interface gate does not exist in the device's NED gateSizes", "$.interfaces")
+        if port["kind"] != ("ethernet" if binding["gate"] == "ethg" else "other"):
+            raise DocumentError("INTERFACE_KIND_MISMATCH",
+                                "interface kind must reflect its explicit NED gate binding", "$.interfaces")
         if key in bindings:
             raise DocumentError("DUPLICATE_BINDING", "two interfaces reference the same engine gate")
         bindings.add(key)
@@ -225,6 +243,7 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     vlans = _unique(data["vlans"], "$.vlans")
     seen_vlan_numbers: set[int] = set()
     port_modes: dict[str, set[str]] = defaultdict(set)
+    membership_count = 0
     for vlan in vlans.values():
         _keys(vlan, {"id", "vlanId", "memberships"}, {"id", "vlanId", "memberships"}, "$.vlans")
         if type(vlan["vlanId"]) is not int or not 1 <= vlan["vlanId"] <= 4094 or not isinstance(vlan["memberships"], list):
@@ -232,6 +251,9 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         if vlan["vlanId"] in seen_vlan_numbers:
             raise DocumentError("DUPLICATE_VLAN_NUMBER", "VLAN numeric ID occurs in more than one entry")
         seen_vlan_numbers.add(vlan["vlanId"])
+        membership_count += len(vlan["memberships"])
+        if membership_count > MAX_DOCUMENT_MEMBERSHIPS:
+            raise DocumentError("V2_RESOURCE_LIMIT", "too many VLAN interface memberships")
         seen_members: set[str] = set()
         for member in vlan["memberships"]:
             _keys(_object(member, "$.vlans.memberships"), {"interfaceId", "mode"}, {"interfaceId", "mode"}, "$.vlans.memberships")
@@ -260,6 +282,7 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         if "metric" in route and (type(route["metric"]) is not int or not 0 <= route["metric"] <= 65535):
             raise DocumentError("INVALID_ROUTE", "invalid static-route metric")
     ospf = _unique(data["ospfInstances"], "$.ospfInstances")
+    ospf_port_count = 0
     for instance in ospf.values():
         _keys(instance, {"id", "deviceId", "routerId", "areaId", "interfaceIds"},
               {"id", "deviceId", "routerId", "areaId", "interfaceIds"}, "$.ospfInstances")
@@ -270,6 +293,9 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             ipaddress.IPv4Address(instance["areaId"])
         except (TypeError, ValueError) as error:
             raise DocumentError("INVALID_OSPF", "invalid router or area ID") from error
+        ospf_port_count += len(instance["interfaceIds"])
+        if ospf_port_count > MAX_DOCUMENT_MEMBERSHIPS:
+            raise DocumentError("V2_RESOURCE_LIMIT", "too many OSPF interface memberships")
         if len(set(instance["interfaceIds"])) != len(instance["interfaceIds"]):
             raise DocumentError("DUPLICATE_OSPF_INTERFACE", "an interface may be listed only once per OSPF instance")
         for port_id in instance["interfaceIds"]:
