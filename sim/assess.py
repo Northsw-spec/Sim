@@ -60,9 +60,13 @@ def _compare(actual: str, operator: str, expected: Any) -> bool:
         if type(expected) in {int, float}:
             try:
                 left, right = Decimal(actual), Decimal(str(expected))
-                equal = left.is_finite() and right.is_finite() and left == right
+                # Reject NaN, infinity and malformed numbers even for "!=":
+                # they are not valid counterexamples proving a network invariant.
+                if not left.is_finite() or not right.is_finite():
+                    return False
+                equal = left == right
             except (InvalidOperation, ValueError):
-                equal = False
+                return False
         else:
             equal = actual == str(expected)
         return equal if operator == "=" else not equal

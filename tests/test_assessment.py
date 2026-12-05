@@ -62,6 +62,18 @@ class AssessmentTests(unittest.TestCase):
         evaluation = evaluate_assertions(expected, NAMES, [{**SCALAR, "rawValue": "10.0"}])
         self.assertEqual(classify_assertion_result(expected, evaluation, []), "SCENARIO_VERIFIED")
 
+    def test_numeric_not_equal_does_not_accept_nan_infinity_or_malformed_scalar(self):
+        expectation = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "packetReceived:count", "operator": "!=", "value": 10}
+        ]}
+        for raw in ("NaN", "nan", "Infinity", "-Infinity", "not-a-number", ""):
+            with self.subTest(raw=raw):
+                result = evaluate_assertions(expectation, NAMES, [{**SCALAR, "rawValue": raw}])
+                self.assertFalse(result[0]["passed"])
+                self.assertEqual(classify_assertion_result(expectation, result, []), "SCENARIO_REJECTED")
+        valid = evaluate_assertions(expectation, NAMES, [{**SCALAR, "rawValue": "11"}])
+        self.assertTrue(valid[0]["passed"])
 
 if __name__ == "__main__":
     unittest.main()
