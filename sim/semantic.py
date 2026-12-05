@@ -60,10 +60,12 @@ def migrate_v1_to_v2(document: Any, inventory: Mapping[str, Any] | None = None) 
     interfaces: list[dict[str, Any]] = []
     port_by_key: dict[tuple[str, str, int], str] = {}
     devices: list[dict[str, Any]] = []
+    port_count = 0
     for module in legacy["modules"]:
         devices.append({"id": module["id"], "binding": {"engine": "inet", **{k: copy.deepcopy(v) for k, v in module.items() if k != "id"}}})
         for gate, count in sorted(module.get("gateSizes", {}).items()):
-            if sum(item["binding"]["index"] >= 0 for item in interfaces) + count > 8192:
+            port_count += count
+            if port_count > 8192:
                 raise DocumentError("V2_RESOURCE_LIMIT", "too many interfaces for lossless migration")
             for number in range(count):
                 interface_id = _port_id(module["id"], gate, number)

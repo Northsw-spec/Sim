@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "profiles": {
+    "inet.node.inet.StandardHost": {
+      "title": "StandardHost",
+      "gates": {
+        "ethg": 1
+      },
+      "parameters": {},
+      "icon": "▣",
+      "kind": "host"
+    },
+    "inet.node.ethernet.EthernetSwitch": {
+      "title": "EthernetSwitch",
+      "gates": {
+        "ethg": 2
+      },
+      "parameters": {
+        "hasStp": false
+      },
+      "icon": "▦",
+      "kind": "switch"
+    },
+    "inet.node.inet.OspfRouter": {
+      "title": "OspfRouter",
+      "gates": {
+        "ethg": 2
+      },
+      "parameters": {},
+      "icon": "◇",
+      "kind": "router"
+    }
+  }
+}

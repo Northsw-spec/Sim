@@ -55,6 +55,13 @@ class AssessmentTests(unittest.TestCase):
         result = evaluate_assertions(EXPECTED, NAMES, [SCALAR])[0]
         self.assertEqual((result["actual"], result["sourceLine"], result["matches"]), ("10", 8, 1))
 
+    def test_numeric_equality_is_not_sensitive_to_scalar_float_format(self):
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": "packetReceived:count", "operator": "=", "value": 10}
+        ]}
+        evaluation = evaluate_assertions(expected, NAMES, [{**SCALAR, "rawValue": "10.0"}])
+        self.assertEqual(classify_assertion_result(expected, evaluation, []), "SCENARIO_VERIFIED")
+
 
 if __name__ == "__main__":
     unittest.main()

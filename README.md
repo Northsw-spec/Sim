@@ -1,6 +1,6 @@
 # Sim
 
-Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. It is **not a complete network simulator**. The verified scope and its limits are in [docs/verification.md](docs/verification.md).
+Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. It is **not a complete network simulator**. The project includes an API-level, losslessly migratable `NetworkDocument v2` schema with typed interfaces, IPv4 addressing, VLANs, routes and OSPF metadata. The current browser editor still uses v1. Unbound v2 features are explicitly document-only and cannot silently run in INET. The verified scope and its limits are in [docs/verification.md](docs/verification.md).
 
 ## Run locally
 
@@ -48,6 +48,12 @@ python3 tools/run_scenario.py \
 ```
 
 Each run gets a new directory and manifest. The runner uses `opp_env ... --no-build`, records versions and hashes, and checks scalars written by OMNeT++/INET. It does not emulate network behavior in Python.
+
+## Independent migration and evidence
+
+Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain a lossless v2 representation. It can be validated or saved through the local API, but the browser editor refuses to open it until an editable v2 UI is ready. `compile_document` accepts v2 only for individually supported INET bindings and rejects unbound semantics with `NOT_SEMANTICALLY_BOUND`.
+
+The source-only CI includes real local HTTP/API integration tests; it **does not** run OMNeT++/INET or full Google Chrome. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
 
 ## Current legal and support limits
 

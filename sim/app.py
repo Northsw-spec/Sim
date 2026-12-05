@@ -51,10 +51,10 @@ SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
 MAX_JSON_BYTES = 24 * 1024 * 1024
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
+DEVICE_PROFILES = json.loads((ROOT / "capabilities/device_profiles.json").read_text(encoding="utf-8"))["profiles"]
 MODEL_PROFILES = {
-    "inet.node.inet.StandardHost": {"title": "StandardHost", "gateSizes": {"ethg": 1}, "parameters": {}},
-    "inet.node.ethernet.EthernetSwitch": {"title": "EthernetSwitch", "gateSizes": {"ethg": 2}, "parameters": {"hasStp": False}},
-    "inet.node.inet.OspfRouter": {"title": "OspfRouter", "gateSizes": {"ethg": 2}, "parameters": {}},
+    name: {"title": profile["title"], "gateSizes": profile["gates"], "parameters": profile["parameters"]}
+    for name, profile in DEVICE_PROFILES.items()
 }
 
 
@@ -366,6 +366,7 @@ class AppState:
             "schemaVersion": self.inventory["schemaVersion"],
             "inet": self.inventory["inet"],
             "discoveredDeclarationCount": self.inventory["inet"]["declarationCount"],
+            "profiles": DEVICE_PROFILES,
             "discoveredDeclarations": len(self.inventory["declarations"]),
             "productModules": self.inventory.get("productModules", []),
             "statusNote": "DISCOVERED_UPSTREAM means a NED declaration exists; it does not mean the model compiles or is scenario verified.",

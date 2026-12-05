@@ -367,7 +367,7 @@ def main() -> int:
         "timestampUtc": timestamp_utc,
         "sourceSha256": {
             str(path.relative_to(ROOT)): sha256(path)
-            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py", ROOT / "sim" / "assess.py")
+            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py", ROOT / "sim" / "assess.py", ROOT / "sim" / "domain.py", ROOT / "sim" / "semantic.py")
         },
         "seed": document.get("seed"),
         "scenarioId": document.get("id"),

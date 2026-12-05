@@ -1,0 +1,119 @@
+"""Real loopback HTTP/API smoke tests with no substitute network engine."""
+from __future__ import annotations
+
+import base64
+import json
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from sim.app import AppState, SimHTTPServer
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class HttpApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.state = AppState(Path(self.temporary.name) / "missing-engine",
+                              Path(self.temporary.name) / "data", "test-key", "test-csrf")
+        self.server = SimHTTPServer(("127.0.0.1", 0), self.state)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        self.thread.start()
+        self.root = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self.temporary.cleanup()
+
+    def call(self, method, path, payload=None, authenticated=True, origin=True):
+        headers = {}
+        if authenticated:
+            headers["X-Sim-Access-Key"] = "test-key"
+        if method == "POST":
+            headers.update({"Content-Type": "application/json", "X-Sim-CSRF": "test-csrf"})
+            if origin:
+                headers["Origin"] = self.root
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = Request(self.root + path, data=body, headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=4) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if response.headers.get_content_type() == "application/json" else raw
+        except HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    @staticmethod
+    def fixture():
+        return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+
+    def test_authentication_cors_and_real_web_assets(self):
+        self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
+        self.assertEqual(self.call("POST", "/api/auth/check", {})[0], 200)
+        self.assertEqual(self.call("POST", "/api/auth/check", {}, origin=False)[0], 403)
+        status, html = self.call("GET", "/", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Sim", html)
+        self.assertEqual(self.call("GET", "/app.js", authenticated=False)[0], 200)
+
+    def test_project_save_open_and_stale_conflict(self):
+        document = self.fixture()
+        payload = {"name": "HTTP smoke", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
+        status, saved = self.call("POST", "/api/projects/save", payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(saved["revision"], 1)
+        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["id"], document["id"])
+        status, fresh = self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})
+        self.assertEqual(status, 200)
+        self.assertEqual(fresh["revision"], 2)
+        self.assertEqual(self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})[0], 409)
+
+    def test_schema_v2_migration_roundtrip_save_and_engine_binding(self):
+        original = self.fixture()
+        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
+        self.assertEqual(status, 200)
+        self.assertEqual(migrated["document"]["schemaVersion"], 2)
+        self.assertTrue(migrated["losslessV1Migration"])
+        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": migrated["document"], "viewLayout": {}}})
+        self.assertEqual(status, 200)
+        self.assertEqual(validated["document"]["schemaVersion"], 2)
+        status, saved = self.call("POST", "/api/projects/save", {"name": "Typed", "document": migrated["document"], "viewLayout": {}})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 2)
+
+    def test_duplicate_import_names_are_rejected(self):
+        contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
+        files = [{"fileName": "Devices.csv", "contentBase64": contents}] * 2
+        status, result = self.call("POST", "/api/import/inspect", {"files": files})
+        self.assertEqual(status, 422)
+        self.assertEqual(result["error"]["code"], "DUPLICATE_FILENAME")
+
+    def test_capability_profiles_have_one_backend_source(self):
+        status, result = self.call("GET", "/api/capabilities")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profiles"]["inet.node.inet.StandardHost"]["gates"]["ethg"], 1)
+        self.assertGreater(result["discoveredDeclarationCount"], 1000)
+
+    def test_missing_engine_cannot_produce_a_verified_scenario(self):
+        status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
+        self.assertEqual(status, 202)
+        self.assertEqual(run["evaluationMode"], "REFERENCE")
+        final_status = None
+        for _ in range(60):
+            status, state = self.call("GET", "/api/runs/" + run["id"])
+            self.assertEqual(status, 200)
+            if state["status"] not in {"QUEUED", "PREPARING", "RUNNING"}:
+                final_status = state["status"]
+                break
+            time.sleep(0.05)
+        self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
+
+
+if __name__ == "__main__":
+    unittest.main()

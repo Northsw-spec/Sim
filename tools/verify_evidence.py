@@ -135,7 +135,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if actual_commit != manifest["commitSha"] or tree_status:
         raise EvidenceVerificationError("source checkout does not match the clean archived commit")
     source_hashes = manifest.get("sourceSha256")
-    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py", "sim/assess.py")
+    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py", "sim/assess.py", "sim/domain.py", "sim/semantic.py")
     if not isinstance(source_hashes, dict) or set(source_hashes) != set(expected_sources):
         raise EvidenceVerificationError("source-file hash provenance is missing")
     for relative in expected_sources:

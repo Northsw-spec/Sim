@@ -5,12 +5,7 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const svgNS = "http://www.w3.org/2000/svg";
 const accessKeyName = "sim-local-access-key";
 const terminalStatuses = new Set(["SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
-const knownProfiles = {
-  "inet.node.inet.StandardHost": { gates: { ethg: 1 }, parameters: {}, icon: "▣", kind: "host" },
-  "inet.node.ethernet.EthernetSwitch": { gates: { ethg: 2 }, parameters: { hasStp: false }, icon: "▦", kind: "switch" },
-  "inet.node.inet.OspfRouter": { gates: { ethg: 2 }, parameters: {}, icon: "◇", kind: "router" },
-};
-
+const knownProfiles = {};
 const state = {
   document: freshDocument(),
   viewLayout: { positions: {}, zoom: 1 },
@@ -592,6 +587,7 @@ function openDialog(id) { const dialog = $(`#${id}`); if (dialog && !dialog.open
 function closeDialog(id) { const dialog = $(`#${id}`); if (dialog?.open) dialog.close(); }
 
 function openAddDeviceDialog() {
+  if (!knownProfiles["inet.node.inet.StandardHost"]) { toast("Enhetsprofiler har ännu inte laddats.", true); return; }
   $("#device-id").value = nextFreeId("node", state.document.modules);
   $("#device-name").value = "";
   $("#device-profile").value = "inet.node.inet.StandardHost";
@@ -1147,6 +1143,7 @@ async function loadStartupData() {
   try {
     const [scenarios, capabilities] = await Promise.all([api("/api/scenarios"), api("/api/capabilities")]);
     state.scenarios = scenarios.items;
+    Object.assign(knownProfiles, capabilities.profiles || {});
     renderScenarioList();
     $("#training-note").textContent = `${state.scenarios.length} verkliga scenariofiler i aktuell omfattning. ${scenarios.statusNote}`;
     $("#capability-count").textContent = `${capabilities.discoveredDeclarationCount.toLocaleString("sv-SE")} upptäckta NED-typer`;

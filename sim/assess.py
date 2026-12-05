@@ -57,7 +57,14 @@ def _compare(actual: str, operator: str, expected: Any) -> bool:
     if operator not in OPERATORS:
         raise ValueError("unsupported scalar comparison operator")
     if operator in {"=", "!="}:
-        equal = actual == str(expected)
+        if type(expected) in {int, float}:
+            try:
+                left, right = Decimal(actual), Decimal(str(expected))
+                equal = left.is_finite() and right.is_finite() and left == right
+            except (InvalidOperation, ValueError):
+                equal = False
+        else:
+            equal = actual == str(expected)
         return equal if operator == "=" else not equal
     try:
         left, right = Decimal(actual), Decimal(str(expected))
