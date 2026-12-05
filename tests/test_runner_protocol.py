@@ -40,6 +40,11 @@ class RunnerProtocolTests(unittest.TestCase):
             "scenario-direct-hosts-20261205T120000Z", "a" * 64, "SCENARIO_VERIFIED", 0
         )
         self.assertEqual(parse_runner_control(valid)["status"], "SCENARIO_VERIFIED")
+        failed_custom = make_runner_control(
+            "scenario-direct-hosts-20261205T120000Z", "b" * 64, "CUSTOM_ASSERTIONS_FAILED", 1
+        )
+        self.assertEqual(parse_runner_control(failed_custom)["runnerExitCode"], 1)
+        self.assertEqual(parse_runner_control(failed_custom)["status"], "CUSTOM_ASSERTIONS_FAILED")
         with self.assertRaisesRegex(ValueError, "duplicate"):
             parse_runner_control(valid.replace(b'"status":"SCENARIO_VERIFIED"', b'"status":"SCENARIO_VERIFIED","status":"ENGINE_TESTED"'))
         with self.assertRaisesRegex(ValueError, "shape"):

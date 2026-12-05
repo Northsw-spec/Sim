@@ -46,7 +46,9 @@ from .importers import ImportError as DocumentImportError, decode_upload, inspec
 from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .runner_protocol import (
+    ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
+    RUN_STATUSES,
     SUCCESS_STATUSES,
     parse_runner_control,
     read_published_manifest,
@@ -74,7 +76,7 @@ def now_utc() -> str:
 
 class AppState(ProjectStoreMixin):
     ACTIVE_RUN_STATUSES = {"QUEUED", "PREPARING", "RUNNING"}
-    TERMINAL_RUN_STATUSES = {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"}
+    TERMINAL_RUN_STATUSES = RUN_STATUSES
     MAX_ACTIVE_RUNS = 2
     MAX_TOTAL_RUNS = 500
     MAX_RUN_BYTES = 256 * 1024 * 1024
@@ -634,8 +636,25 @@ class AppState(ProjectStoreMixin):
                                         final_error = "independent raw-evidence verification failed: " + str(error)
                                     else:
                                         final_status = verified["status"]
-                            elif claimed_status in {"SCENARIO_REJECTED", "ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
-                                final_status = claimed_status
+                            elif claimed_status in ASSERTION_FAILURE_STATUSES | {"ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
+                                if claimed_status in ASSERTION_FAILURE_STATUSES:
+                                    if process.returncode != 1 or manifest.get("exitCode") != 0:
+                                        final_status = "NOT_OBSERVABLE"
+                                        final_error = "assertion failure lacks a successful, complete engine run"
+                                    else:
+                                        try:
+                                            verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                        except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                            final_status = "NOT_OBSERVABLE"
+                                            final_error = "failed assertions could not be independently replayed: " + str(error)
+                                        else:
+                                            if verified["status"] != claimed_status:
+                                                final_status = "NOT_OBSERVABLE"
+                                                final_error = "independent assertion replay disagrees with runner status"
+                                            else:
+                                                final_status = verified["status"]
+                                else:
+                                    final_status = claimed_status
                             else:
                                 final_status = "NOT_OBSERVABLE"
                                 final_error = "runner supplied an unknown terminal status"

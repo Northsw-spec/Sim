@@ -20,6 +20,7 @@ from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_
 from sim.compiler import compile_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
+from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 
 
 class EvidenceVerificationError(ValueError):
@@ -133,8 +134,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-3":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
     status = manifest.get("status")
-    if not isinstance(status, str) or status not in {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "ENGINE_TESTED"} or manifest.get("exitCode") != 0:
-        raise EvidenceVerificationError("evidence is not a successful, independently verifiable engine result")
+    if not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES or manifest.get("exitCode") != 0:
+        raise EvidenceVerificationError("evidence is not an independently verifiable completed engine result")
     if manifest.get("timedOut") or manifest.get("cancelled") or not manifest.get("workingTreeClean"):
         raise EvidenceVerificationError("run has timeout, cancellation, or dirty-source provenance")
     if not isinstance(manifest.get("commitSha"), str) or len(manifest["commitSha"]) != 40:
@@ -203,6 +204,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("scenario verification requires a catalogue binding and scalar assertions")
     if manifest["status"] == "CUSTOM_ASSERTIONS_PASSED" and (scenario_binding is not None or not expectations["assertions"]):
         raise EvidenceVerificationError("custom assertion success requires unbound inputs and explicit assertions")
+    if manifest["status"] == "CUSTOM_ASSERTIONS_FAILED" and (scenario_binding is not None or not expectations["assertions"]):
+        raise EvidenceVerificationError("custom assertion failure requires unbound inputs and explicit assertions")
+    if manifest["status"] == "SCENARIO_REJECTED" and (scenario_binding is None or not expectations["assertions"]):
+        raise EvidenceVerificationError("scenario rejection requires a catalogue binding and scalar assertions")
     if manifest["status"] == "ENGINE_TESTED" and expectations["assertions"]:
         raise EvidenceVerificationError("ENGINE_TESTED cannot bypass supplied scalar assertions")
     results_dir = run_root / "results"

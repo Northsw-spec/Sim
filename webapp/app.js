@@ -4,7 +4,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const svgNS = "http://www.w3.org/2000/svg";
 const accessKeyName = "sim-local-access-key";
-const terminalStatuses = new Set(["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
+const terminalStatuses = new Set(["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "CUSTOM_ASSERTIONS_FAILED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
 const knownProfiles = {};
 const state = {
   document: freshDocument(),
@@ -712,6 +712,7 @@ async function pollRun(runId, epoch) {
       recordRunEvidence(result);
       if (result.status === "SCENARIO_VERIFIED") toast(result.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk klarade reparationskraven." : "Referensscenario verifierat av OMNeT++/INET.");
       else if (result.status === "CUSTOM_ASSERTIONS_PASSED") toast("Användarens assertions passerade, men är inte ett katalogverifierat scenario.");
+      else if (result.status === "CUSTOM_ASSERTIONS_FAILED") toast("Egna assertions misslyckades; motorbeviset har spelats upp oberoende.", true);
       else if (result.status === "ENGINE_TESTED") toast("Motorkörning klar. Inga förväntade resultat angavs.");
       else toast(`Körstatus: ${result.status}`, result.status !== "CANCELLED");
     }
@@ -895,7 +896,7 @@ function renderRun(run) {
   empty.hidden = true;
   detail.hidden = false;
   const manifest = run.manifest || {};
-  const statusClass = ["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED"].includes(run.status) ? "good" : ["SCENARIO_REJECTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT"].includes(run.status) ? "bad" : "neutral";
+  const statusClass = ["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED"].includes(run.status) ? "good" : ["SCENARIO_REJECTED", "CUSTOM_ASSERTIONS_FAILED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT"].includes(run.status) ? "bad" : "neutral";
   const box = document.createElement("div");
   box.className = "run-status";
   box.innerHTML = `<div><strong></strong><small></small></div><span class="status-chip ${statusClass}"></span>`;

@@ -133,4 +133,6 @@ def bind_verified_status(assertion_status: str, scenario_binding: dict[str, str]
     """Keep catalogue, custom assertion, and raw engine outcomes distinct."""
     if assertion_status == "SCENARIO_VERIFIED" and scenario_binding is None:
         return "CUSTOM_ASSERTIONS_PASSED"
+    if assertion_status == "SCENARIO_REJECTED" and scenario_binding is None:
+        return "CUSTOM_ASSERTIONS_FAILED"
     return assertion_status

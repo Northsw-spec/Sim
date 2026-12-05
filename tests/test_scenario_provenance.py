@@ -71,8 +71,9 @@ class ScenarioProvenanceTests(unittest.TestCase):
 
     def test_untrusted_custom_expectations_cannot_claim_scenario_verified(self):
         self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", None), "CUSTOM_ASSERTIONS_PASSED")
-        self.assertEqual(bind_verified_status("SCENARIO_REJECTED", None), "SCENARIO_REJECTED")
+        self.assertEqual(bind_verified_status("SCENARIO_REJECTED", None), "CUSTOM_ASSERTIONS_FAILED")
         self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", {"mode": "REFERENCE"}), "SCENARIO_VERIFIED")
+        self.assertEqual(bind_verified_status("SCENARIO_REJECTED", {"mode": "REFERENCE"}), "SCENARIO_REJECTED")
         self.assertEqual(bind_verified_status("ENGINE_TESTED", None), "ENGINE_TESTED")
 
 
