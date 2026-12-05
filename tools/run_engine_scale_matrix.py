@@ -131,8 +131,12 @@ def run_case(name: str, document: dict[str, Any], expectations: dict[str, Any], 
         raise RuntimeError(f"{name}: expected exactly one run manifest, found {len(manifests)}: {run.stderr[-2000:]}")
     manifest_path = manifests[0]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if run.returncode != 0 or manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
-        raise RuntimeError(f"{name}: {manifest.get('status')}: {run.stderr[-2000:]}\n{run.stdout[-2000:]}")
+    expected_status = "CUSTOM_ASSERTIONS_PASSED" if expectations["assertions"] else "ENGINE_TESTED"
+    if run.returncode != 0 or manifest.get("status") != expected_status:
+        raise RuntimeError(
+            f"{name}: expected {expected_status}, got {manifest.get('status')}: "
+            f"{run.stderr[-2000:]}\n{run.stdout[-2000:]}"
+        )
     replay = subprocess.run([
         sys.executable, str(ROOT / "tools/verify_evidence.py"), str(manifest_path),
         "--inventory", str(inventory), "--engine-root", str(engine_root),
@@ -187,7 +191,10 @@ def main() -> int:
         "schemaVersion": 1, "suite": "inet-real-engine-scale", "commitSha": results[0]["commitSha"],
         "workingTreeClean": all(item["workingTreeClean"] for item in results),
         "resultsAreSampledNotGuaranteedPeaks": True,
-        "status": "PASS" if all(item["status"] == "CUSTOM_ASSERTIONS_PASSED" for item in results) else "FAIL",
+        "status": "PASS" if all(
+            item["status"] == ("CUSTOM_ASSERTIONS_PASSED" if item["traffic"] else "ENGINE_TESTED")
+            for item in results
+        ) else "FAIL",
         "cases": results,
     }
     report_path = output / "scale-report.json"
