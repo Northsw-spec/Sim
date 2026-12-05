@@ -1,9 +1,9 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Datum:** 2026-12-05  
-**Gäller för:** det nystartade, tomma repositoryt `Northsw-spec/Sim`  
-**Status:** bindande arbets- och leveransstyrning; dokumentet innebär **inte** att någon funktion är implementerad.
+**Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #1  
+**Status:** bindande arbets- och leveransstyrning; vissa funktioner är implementerade i draft-PR #1 men ingen renoveringsgrind får antas godkänd utan ny evidens.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -151,18 +151,47 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. VAD DET FÖRSTA CODEX-UPPDRAGET SKA VARA
+## 11. AKTUELL ARBETSORDNING — RENOVERA PR #1 UTAN LAPPVERK
 
-**Börja i G0–G1 — inte med en treenhetsapp.** Efter att detta styrpaket finns i `main` ska Codex:
+### 11.1 Känt läge
 
-1. verifiera att mål, licenser, versioner och kapabilitetskrav i `MASTERPROMPT.md` är möjliga att testa,
-2. inspektera faktisk installerad OMNeT++/INET-källa och skapa en reproducerbar, versionsbunden inventering av upptäckta kapabiliteter,
-3. köra riktiga upstream-referensfall med råa loggar/skalärer/vektorer och dokumenterad käll-/motoridentitet,
-4. dokumentera de viktigaste arkitekturalternativen och hur G2–G3 kan falsifiera dem,
-5. avsluta med ett tydligt `PASS`, `FAIL` eller `BLOCKED_ENVIRONMENT` för G1 utan att hävda att en egen nätverkssimulator redan är byggd.
+Vid källkodsrevision `17f88724c69010b2e41ec1f13e0975bf8e2279ae` finns en verklig draft-implementation på `codex/network-simulator-foundation` (PR #1). Repositoryt är inte längre tomt. De ursprungliga G0–G1-instruktionerna nedan är därför **historisk initial ordning**, inte uppdrag att börja om eller koda en ny pingprototyp.
 
-**Förbjudet första steg:** att skapa ett GUI med tre hårdkodade enheter och därefter kalla integrationsarkitekturen färdig.
+Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Planen dokumenterar A01–A20 och R0–R8, godkännandekriterier och falsifierande prov. Den ersätter inte `MASTERPROMPT.md` utan styr *hur* dess mål nu återupptas.
+
+### 11.2 Prioriterad ordning
+
+1. **R0 — Oberoende körbevis:** exakt HEAD, äkta OMNeT++/INET, råfiler, käll-/library-hash, verifierbar CI och negativa fail-closed-prov.
+2. **R1 — Kritisk persistens/drift:** samtidiga saves, run-kö, processgrupper, cancel/timeout, återstart, kvoter och skyddad evidens.
+3. **R2 — Typad neutral NetworkDocument v2:** interface, IPv4, routes, VLAN, OSPF och explicit v1-migration utan dubbla sanningskällor.
+4. **R3 — Verkliga versionsbundna modellbindningar:** kompatibla gate/parametrar, avsedd INET-modulprojektion, separat supported/discovered.
+5. **R4 — Observations- och orakelkedja:** protokolltillstånd, kausala ändringar, irrelevant kontroll och verifiering av råbevis.
+6. **R5 — Professionell elevfelsökning:** elevens egen ändrade arbetsyta, före/efter, hypotes, rubric och rapport.
+7. **R6 — Full koordinatfri dokumentimport:** typade enheter/interface/IP/VLAN/routes, ValueMaps, konflikter, stale-safe Apply.
+8. **R7 — Legacy-trogen UI:** verkliga interaktiva portar, typade inspektörer, Chrome-E2E och skärmbildsjämförelser.
+9. **R8 — Bredd och färdigställande:** fler standardbaserade INET-protokoll, minst 20 genuint motorverifierade övningar, installation, licens och skalning.
+
+Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, men ingen grind får certifieras utan motsvarande test. **Stoppa protokollbredd och marknadsföringspåståenden vid röd R0–R4.** Det är inte tillåtet att lägga fler INI-specialfall i en controller som substitut för R2–R3.
+
+### 11.3 Granskningsregler innan PR #1 kan mergas
+
+- PR #1 stannar som **draft** tills huvudblockerare och oberoende motorbevis är hanterade; detta styrdokument ger **inte** merge-mandat.
+- Ingen ny konkurrerande implementations-PR så länge PR #1 är aktiv, utan uttryckligt användarbeslut.
+- Varje ändring beskriver rotorsak, test som misslyckades före fix, typad lösning, negativ kontroll, arkitektureffekt och mätbar utkomst.
+- En separat engine-teststatus ska alltid anges. Enhetstester och syntaxkontroller är endast `STATIC_ONLY`.
+- Verifierade scenarier ska knytas till aktuell dokumentrevision och faktisk körning. Historisk katalogstatus ersätter inte elevens bevis.
+- Undvik massrefaktorering, dekorativa klasser, dubbla v1/v2-kompilatorer, ett specialgränssnitt per protokoll och otestade "allt-INET-stöds"-påståenden.
+- Efter varje grind: kontrollera ny PR-HEAD, testa på exakt SHA och rapportera `PASS/FAIL/BLOCKED`. Inget passivt CI-väntande.
+- `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll, samt faktiska required checks enligt repo-konfiguration.
+
+### 11.4 Minimalt nästa Codex-arbetsuppdrag
+
+Starta på PR #1:s senaste HEAD. **Utför R0 först och därefter R1** på samma branch så långt resurser medger. Kör verkliga motorprov med återanvänd `--no-build`-miljö, bygg en oberoende granskningsbar råbeviskedja, försök falsifiera den med manipulerade testartefakter och reparera de bevisade persistens-/processlivscykelfelen. Rapportera konkret saknade verktyg eller åtkomst. Återuppta R2 endast när R0–R1:s stoppvillkor är uppfyllda.
+
+### 11.5 Historik
+
+Första uppdraget för helt tomt repository var G0–G1 och upstream-motorverifiering. Det arbetet har rapporterats genomfört i Codex-miljö, men **råfilerna finns inte i GitHub och ingen oberoende re-exekvering är ännu styrkt av denna granskning**. Därför börjar den aktuella evidensgrinden med R0, inte med påståendet att allt redan är verifierat.
 
 ---
 
-**Överordnad regel:** `MASTERPROMPT.md` definierar **vad** produkten ska bli; `STYRDOKUMENT.md` definierar **hur vi säkert bevisar att vi bygger rätt produkt**. De ska inte reducera eller motsäga varandra.
+**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten. Detta dokument och den refererade åtgärdsplanen förhindrar att fler funktioner byggs på fel datamodell, falsk evidens eller växande specialfall.
