@@ -2,7 +2,55 @@
 
 Datum: 2026-12-05. Repository: `Northsw-spec/Sim`. Arbetsbranch: `review/architecture-renovation-2026-12-05`. PR: [#2](https://github.com/Northsw-spec/Sim/pull/2), draft mot `main`.
 
-## Sammanfattning
+## Senaste R0/R1-kontroll — kodrevision `d602b14`
+
+Denna addendum är den aktuella resultatkällan. Historiska observationer längre ned avser uttryckligen äldre commits.
+
+- **Git:** `review/architecture-renovation-2026-12-05`, testad kod-HEAD `d602b14ad47c25a3053f469dc2def872a78b3f96`. Befintlig PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts.
+- **Återanvänd motor:** `/workspace/Sim-engine/activate.sh`, OMNeT++ 6.4.0 `opp_run` och INET 4.7.0 `libINET.so` finns kvar och matchar hashpinnarna i `capabilities/inet-4.7.0.json`. `opp_env` är version 0.36.3.261123. Ingen installering eller ombyggnad av OMNeT++/INET gjordes; endast den Sim-ägda RSTP-observatören kompileras.
+
+| Artefakt | Version/bygg | SHA-256 |
+|---|---|---|
+| `activate.sh` | befintlig miljö | `1e8716da5103f87cc0c2855bd10eda285b88ab0f90d0f8274de8ae6b1de0d215` |
+| `opp_env` (`opp-env-venv/bin/opp_env`) | befintlig launcher | `f729fa4d17ed28227451f39a6df5bd46c444dea5917693aa5e4a3265e166abb2` |
+| `opp_run` (`omnetpp-6.4.0/bin/opp_run`) | OMNeT++ 6.4.0, build `260506-2cf25223fe` | `ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913` |
+| `inet-4.7.0/src/libINET.so` | INET 4.7.0 | `89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096` |
+
+Motormatrisen kördes på en ren checkout av exakt kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96`:
+
+```bash
+python3 tools/run_engine_matrix.py \
+  --engine-root /workspace/Sim-engine \
+  --inventory capabilities/inet-4.7.0.json \
+  --output work/pr2-engine-matrix-d602b14 \
+  --timeout 45 --max-total-seconds 600 --allow-extension-build
+```
+
+**Utfall: 10/10 `SCENARIO_VERIFIED`, exit PASS.** Varje scenario hade en ny körkatalog, rå `.sca/.vec/.vci`, hashverifiering och oberoende replay. De sju vanliga scenarierna innehåller 10 råfiler vardera; RSTP-scenarierna innehåller 13 vardera inklusive extension-manifest/bibliotek.
+
+| Scenario | Seed | Assertions | Råfiler | Status |
+|---|---:|---:|---:|---|
+| `direct-hosts` | 1 | 4 | 10 | `SCENARIO_VERIFIED` |
+| `switched-hosts` | 7 | 4 | 10 | `SCENARIO_VERIFIED` |
+| `missing-route` | 1 | 4 | 10 | `SCENARIO_VERIFIED` |
+| `vlan-two-switch` | 11 | 2 | 10 | `SCENARIO_VERIFIED` |
+| `vlan-two-switch-bad-tag` | 12 | 3 | 10 | `SCENARIO_VERIFIED` |
+| `ospfv2-path` | 17 | 3 | 10 | `SCENARIO_VERIFIED` |
+| `ospfv2-area-mismatch` | 19 | 4 | 10 | `SCENARIO_VERIFIED` |
+| `rstp-ring` | 13 | 7 | 13 | `SCENARIO_VERIFIED` |
+| `rstp-disabled-loop-control` | 13 | 3 | 13 | `SCENARIO_VERIFIED` |
+| `rstp-mixed-interface` | 13 | 1 | 13 | `SCENARIO_VERIFIED` |
+
+Index: `work/pr2-engine-matrix-d602b14/suite-index.json`. Publict råevidensarkiv: [pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz](evidence/pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz), 2 130 304 byte, SHA-256 `708a6fe1adba47351096ced25cbc6ced25b25f7b9fc17836228f56bae7350bb4`. Paketet innehåller 109 manifest-hashade råfiler, 10 manifest, suite-index, replayinstruktion och `SHA256SUMS`; det innehåller inte OMNeT++/INET-binärer eller källträd. Råfilerna är knutna till den exakta kodrevisionen ovan. SHA-256 ger integritet relativt manifestet, inte signatur eller motorattestering. Oberoende replay av annan aktör återstår.
+
+- **Källkod:** 148 Python-tester passerade; `py_compile sim/*.py tools/*.py`, `node --check webapp/app.js`, `node --check webapp/typed-editor.js` och `git diff --check` passerade.
+- **Browser:** Chromium-smoke passerade 13/13 med `pageErrors=[]`; detta är inte Google Chrome och testet bevisar inte motorkörning genom browsern.
+- **F05/F09 negativ API-körning:** avsiktligt felaktig egen assertion gick genom loopback-API och faktisk motor. Motorn returnerade exit 0; `Pings sent=2` mot förväntat minst 100 gav `CUSTOM_ASSERTIONS_FAILED` efter replay, utan falskt pass. Två andra assertions passerade.
+- **Skalning:** den verkliga API-mätningen passerade 10/25/50 värdar och misslyckades vid 100/200 med motorns `std::bad_alloc`; fullständiga mått och gränser finns i [renoveringsstatusen](RENOVATION_STATUS_2026-12-05.md). Det är ett observerat fel, inte en fastställd generell kapacitetsgräns.
+
+**Slutstatus: `DRAFT — BLOCKED`.** R0:s lokala exact-code engine matrix passerade. R1 och produktgrindarna är inte fullständigt godkända: oberoende host-replay, F04/F11/F12/F13/F15, evidens-/distributionsgräns F08 och motorns skalningsfel kvarstår. Legacy VLAN/routes/OSPF-fixturer bevisar inte v2 typed-binding.
+
+## Historisk sammanfattning före `d602b14`
 
 - **Motor:** PASS lokalt. Den befintliga, versionslåsta OMNeT++/INET-installationen återanvändes. Ingen installation eller upstream-ombyggnad gjordes.
 - **Upstream ARPTest:** PASS med faktisk `opp_run`, laddat `libINET.so`, 10 sekunders simulering och råa `.sca/.vec/.vci`.

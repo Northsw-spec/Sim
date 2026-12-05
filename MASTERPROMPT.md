@@ -5,7 +5,7 @@
 **Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
-**Aktuell implementeringsstatus:** De här målen är inte fullbordade. Den bindande statusen för PR #2, exakta testade revisions-SHA:n och blockerarna hålls i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md); historisk rapportering i `docs/verification.md` är inte aktuell motorverifiering.
+**Aktuell implementeringsstatus:** De här målen är inte fullbordade. På kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` passerade den rena 10-scenariers motormatrisen och 148 källkodstester; API-proven vid 100/200 värdar misslyckades med `std::bad_alloc`. Dessa resultat begränsar påståenden och innebär inte att slutprodukten eller typed v2-bindningarna är klara. Bindande status för PR #2, exakt testade revisions-SHA:n och blockerare hålls i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md); historisk rapportering i `docs/verification.md` är inte aktuell motorverifiering.
 
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 

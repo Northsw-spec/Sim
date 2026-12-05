@@ -1,33 +1,60 @@
 # Sim – genomförd renovering och återstående acceptans
 
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
-Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. Arbetsbranch: `review/architecture-renovation-2026-12-05`; aktuell kodrevision för motor- och falsifieringsresultaten: `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
+Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
 
-## Nytt renoveringsinkrement på PR #2
+## Aktuell verifiering — 2026-12-05
 
-Denna inkrementella omarbetning har genomförts på samma branch. Den nya koden ska fortfarande få en ny ren 10-scenariers motormatris på exakt den publicerade HEAD:en; den historiska 9/9-matrisen ovan är inte bevis för ändringarna nedan.
+- **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; kodrevision vid senaste motorprov `d602b14ad47c25a3053f469dc2def872a78b3f96`. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.
+- **Källkod:** `python3 -m unittest discover -s tests -q` passerade 148 tester; Python-kompilering och `node --check` för båda UI-filerna passerade. `git diff --check` passerade.
+- **Browser:** Chromium-smoke passerade 13/13 kontroller med `pageErrors=[]`. Detta är inte Google Chrome; lokal Chrome är inte installerad här.
+- **Återanvänd motor:** `/workspace/Sim-engine/activate.sh`, OMNeT++ 6.4.0 `opp_run` och INET 4.7.0 `libINET.so` finns kvar och deras SHA-256-värden överensstämmer med inventariet. Motormatrisen använde befintlig installation utan upstream-installation eller upstream-ombyggnad.
+- **Riktig motor:** 10/10 referensscenarier blev `SCENARIO_VERIFIED`, med rå `.sca/.vec/.vci`, hashkontroller och oberoende replay mot kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96`. Index: `work/pr2-engine-matrix-d602b14/suite-index.json`. Scenarier och seeds: `direct-hosts` (1), `switched-hosts` (7), `missing-route` (1), `vlan-two-switch` (11), `vlan-two-switch-bad-tag` (12), `ospfv2-path` (17), `ospfv2-area-mismatch` (19), `rstp-ring` (13), `rstp-disabled-loop-control` (13), `rstp-mixed-interface` (13). RSTP-fallen har 13 råfiler vardera; övriga har 10.
+- **API-körning med avsiktligt felaktig egen assertion:** verklig loopback-API och motor gav `CUSTOM_ASSERTIONS_FAILED`; motorn avslutade med exit 0 och en falsk assertion (`Pings sent: 2`, förväntat minst 100) gav run-exit 1 efter oberoende replay. De andra två assertions passerade. Detta kontrollerar att godkänd motorstatus inte döljer underkända egna assertions.
 
-| Fynd | Aktuell status före slutlig motorgrind | Implementerad kontroll |
+### Avgränsad API-/motorskalning på 2026-12-05
+
+Mätningarna använder den verkliga HTTP API:n, projekt-spara/öppna, kompilering, INET-motor, pollning och separat råbevis. En topologi per storlek kördes; detta är en mätserie, inte kapacitetslöfte.
+
+| Topologinoder | Körstatus | Compile tid / Python peak | API väggtid | Motorprocess väggtid | CPU / max RSS | Råbevis |
+|---:|---|---:|---:|---:|---:|---:|
+| 11 (10 värdar + switch) | `CUSTOM_ASSERTIONS_PASSED`, 3/3 | 8 ms / 45 KB | 2.89 s | 0.91 s | 2.12 s / 89.2 MiB | 1.70 MB |
+| 26 (25 värdar + switch) | `CUSTOM_ASSERTIONS_PASSED`, 3/3 | 27 ms / 64 KB | 3.41 s | 1.11 s | 2.42 s / 97.4 MiB | 3.94 MB |
+| 51 (50 värdar + switch) | `CUSTOM_ASSERTIONS_PASSED`, 3/3 | 21 ms / 95 KB | 4.76 s | 1.32 s | 3.05 s / 110.9 MiB | 7.69 MB |
+| 101 (100 värdar + switch) | `ENGINE_ERROR`, saknade scalars | 40 ms / 159 KB | 2.89 s | 1.42 s | 2.35 s / 116.0 MiB | 2.23 MB, ofullständigt |
+| 201 (200 värdar + switch) | `ENGINE_ERROR`, saknade scalars | 90 ms / 285 KB | 4.34 s | 2.78 s | 3.90 s / 133.9 MiB | 2.44 MB, ofullständigt |
+
+Vid 100 och 200 värdar loggade motorn `std::bad_alloc` och ingen `.sca` med förväntade scalars blev tillgänglig. Detta är ett faktiskt motorfel på dessa prov; den uppmätta RSS-toppen bevisar inte någon generell minnesgräns eller rotorsak. Save/Open låg mellan cirka 14–38 ms respektive 2–12 ms. UI-rendering och interaktion på dessa storlekar mättes inte. Mätfiler finns lokalt i `work/api-scale-d602b14a-10-25-50-100-200.json`; de kan inte ersätta reproduktion eller bredare variation.
+
+**Slutstatus: `DRAFT — BLOCKED`.** R0 återanvände och verifierade installerad motor; den slutna 10-fallsmatrisen passerade på `d602b14`. Detta slutför inte produktmålen. Full F04-epochmodell, F11 kausalt reparationskontrakt, F12 verkliga/breda typade INET-bindningar, F13 separata kapabilitetsstadier, F15 branch protection, F08 separat/evidenspaketdistribution och oberoende host-replay är fortfarande öppna blockerare. VLAN/static routes/OSPF som legacy-motorfixturer passerade; detta är inte bevis för motsvarande typed-v2-bindningar.
+
+Historiken nedan beskriver tidigare kodrevisioner och får inte tolkas som nyare än det uttryckliga resultatet ovan.
+
+## Källkodsinkrementet före slutmatrisen (historisk pre-run-status)
+
+Denna inkrementella omarbetning genomfördes på samma branch. Tabellen beskriver källkodsstatusen före den uppdaterade motormatrisen på `d602b14`; aktuell slutverifiering redovisas högst upp.
+
+| Fynd | Status före slutmatrisen | Implementerad kontroll |
 |---|---|---|
 | F01 | SOURCE-CI PASS | `sim/projects.py` använder 4 MiB för serialiserade byte och samma schema-/referensvaliderare före publicering och vid Load; test av under/på/över gräns, återöppning, fsync-fel och misslyckad post-publicerings-Load |
 | F02 | SOURCE-CI PASS | XLSX/ODS avvisar hela arbetsboken över 20 blad med `WORKSHEET_LIMIT`; 0/1/20/21 och korrupta arkiv/XML testas |
 | F03 | SOURCE-CI PASS | V1/V2 och CSV/XLSX/ODS bevarar explicit kanaldata; ofullständig typ/parametrar avvisas, GUI Add/Edit har samma fail-closed kontroll |
 | F07 | SOURCE-CI PASS | Lista validerar varje JSON-post, schema, typ, id, revision, layout, storlek och symlink isolerat; korrupta poster slår inte ut giltiga |
-| F05/F09 | SOURCE-CI PASS; ENGINE återstår | Gemensam terminalstatusmängd testas mellan runner/backend/frontend; lyckade manifesttyper går genom samma oberoende verifierare; saknad eller duplicerad scalar ger `NOT_OBSERVABLE` |
-| F06 | SOURCE-CI PASS; stora API-körningar återstår | Runner stdout är en liten versionsbunden kontrollpost; manifest skrivs atomiskt och öppnas via dirfd utan symlinkföljning, med digest och storlekskontroll |
-| F08 | PARTIALLY FIXED | Source-only-paket har en committad exakt fil-allowlist och utesluter `docs/evidence` och binärer; separata arkivflöden för råbevis och distribuerbar app återstår |
+| F05/F09 | SOURCE-CI PASS; senare API-engine-prov PASS | Gemensam terminalstatusmängd testas mellan runner/backend/frontend; lyckade manifesttyper går genom samma oberoende verifierare; saknad eller duplicerad scalar ger `NOT_OBSERVABLE`; avsiktligt felaktig egen assertion blir `CUSTOM_ASSERTIONS_FAILED` efter replay |
+| F06 | SOURCE-CI + API-engine-kontrakt PASS; skalningen har kända fel | Runner stdout är en liten versionsbunden kontrollpost; manifest skrivs atomiskt och öppnas via dirfd utan symlinkföljning, med digest och storlekskontroll |
+| F08 | PARTIALLY FIXED | Source-only-paket har en committad exakt fil-allowlist; ett separat offentligt råevidensarkiv finns för d602-matrisen. Distribuerbart appflöde, oberoende replay och licensgranskning återstår |
 | F10 | SOURCE-CI PASS | Export och radering delar per-run-lås; komprimering/radering sker utanför global run-manager-lock och race testas samtidigt med polling/cancel |
-| F14 | ENGINE PROOF PENDING | Saknat/icke-STP/okänt porttillstånd är inte forwarding; tree-/loopskalärer utelämnas när observationsgrafen är ofullständig; två nya negativa fixtures ligger i 10-fallsmatrisen |
+| F14 | ENGINE PASS på 10/10-matrisen | Saknat/icke-STP/okänt porttillstånd är inte forwarding; tree-/loopskalärer utelämnas när observationsgrafen är ofullständig; `rstp-mixed-interface` ingår i aktuell matris |
 
-Pre-commit source-sviten passerade 148 tester, Python-kompilering och JavaScript-syntaxkontroll. Chromium-röktestet fann en gammal förväntan som krävde `ENGINE_ERROR` när saknad motor nu redovisas som `NOT_OBSERVABLE`; testet justerades till att acceptera någon av dessa två uttryckliga icke-godkända statusar och körs om efter dokumentations- och kodcommit. Detta är inte en Chrome-körning.
+Source-sviten passerade 148 tester, Python-kompilering och JavaScript-syntaxkontroll. Det aktuella Chromium-röktestet passerade 13 kontroller med `pageErrors=[]`; detta är inte en Google Chrome-körning.
 
 F04:s workspace-/dokumentepoch, F11:s kausala reparationskontrakt, F12:s verkliga v2-bindningar, F13:s skiljelinje mellan discovery och support samt F15:s GitHub-skydd är fortfarande separata blockerare/omgranskningspunkter och inte åtgärdade av inkrementet.
 
-## Aktuell PR #2-verifiering
+## Historisk PR #2-verifiering före `d602b14`
 
-Den befintliga OMNeT++/INET-miljön återanvändes utan installation eller upstream-ombyggnad. Upstream ARPTest passerade med `opp_run` och laddade `libINET.so`. Sim-matrisen på kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf` verifierade 9/9 scenarier med rå `.sca/.vec/.vci` och oberoende replay. En falsk positiv verifierare accepterade en omhashad, försvagad rubric; källors provenancebindning och resultatsindexkontroll reparerades och 20 manipulerade kopior avvisades. Full rapport: [motorverifiering och arkitekturprov](ENGINE_VERIFICATION_2026-12-05.md).
+Den befintliga OMNeT++/INET-miljön återanvändes utan installation eller upstream-ombyggnad. Upstream ARPTest passerade med `opp_run` och laddade `libINET.so`. Den äldre kodrevisionen `aae49cde33d04d8d73c60e27c55f407f2546bcaf` verifierade 9/9 scenarier. Det äldre falsk-positiv-felet reparerades och 20 manipulerade kopior avvisades. Senare 10/10-matris och aktuell råevidensbilaga står högst upp i denna rapport och i [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md).
 
-Råa scenariobevis för kodcommit A finns som en 3,9 MB evidensbilaga i [docs/evidence](evidence/pr2-engine-evidence-aae49cde33d04d8d73c60e27c55f407f2546bcaf.tar.xz). Den innehåller inte OMNeT++/INET-motorbinärer; en oberoende replay kräver en kompatibel, hashpinnad installation. Den slutliga rapport-HEAD ska också kontrolleras med en ren 9-scenariomatris; dess lokala index är `work/pr2-engine-matrix-final-head/suite-index.json`.
+Råa scenariobevis för kodcommit A finns som en historisk bilaga i [docs/evidence](evidence/pr2-engine-evidence-aae49cde33d04d8d73c60e27c55f407f2546bcaf.tar.xz). Den innehåller inte OMNeT++/INET-motorbinärer. Den senaste publika 10-scenariersbilagan och dess SHA finns i aktuell verifiering ovan. Slutliga råbevis kräver kompatibel, hashpinnad installation för oberoende replay.
 
 ## Verifierade förbättringar
 
@@ -55,11 +82,11 @@ Råa scenariobevis för kodcommit A finns som en 3,9 MB evidensbilaga i [docs/ev
 | Konsoliderad G2-grind | SOURCE-CI PASS; matris på `aae49cde` PASS | `verify_g2_engine.py` delegerar till den enda kanoniska körmatrisen och verifieraren; status kan inte komma från enbart runnerns stdout |
 | Evidensfärskhet och gränser | SOURCE-CI PASS | Matrisen avvisar återanvända arkiv och paths utanför output; råfil- och scalar-parser har resursgränser |
 | Råevidensexport | SOURCE-CI + BROWSER-CI PASS | Autentiserad tar.gz med run.json och exakt råinnehåll från avslutad körning; explicit export utan att fabricera motorgodkännande; symlink och storleksgränser |
-| Reproducerbar motorcheck | ENGINE PASS på `aae49cde`; slutlig rapport-HEAD kontrolleras separat | `tools/run_engine_matrix.py` kör de nio scenarierna genom en enda runner och oberoende evidensverifierare med tidsgräns; se indexvägen ovan |
+| Reproducerbar motorcheck | ENGINE PASS 10/10 på `d602b14` | `tools/run_engine_matrix.py` kör de tio scenarierna genom en enda runner och oberoende evidensverifierare med tidsgräns; se det publika paketet och indexvägen ovan |
 
 ## Verkliga återstående blockerare
 
-1. **Oberoende replaymiljö och slutligt råbevis.** Ett granskningsbart arkiv för kodcommit `aae49cde` finns i PR #2. En extern replay har inte genomförts och kräver samma hashpinnade OMNeT++/INET-installation; hosted CI saknar den. Final-head-matrisens råbevis finns lokalt. Statisk CI/Chrome är inte en ersättning.
+1. **Oberoende replaymiljö.** Ett granskningsbart arkiv för aktuell 10-fallsmatris på kodcommit `d602b14` finns i PR #2. En andra aktör har inte gjort replay; detta kräver samma hashpinnade OMNeT++/INET-installation. Hosted CI saknar motorn. Statisk CI/Chromium är inte en ersättning.
 2. **Full v2 GUI och verifierade modeller.** Browsern stöder nu native v2 för huvuddelen av nätverksfakta, stable interface-ID:n och säkra ändringar. Kvarstår: avancerad port-/protokollinspektion, bättre ValueMaps, konsistenta egenskapsformulär för alla typer, massiv topologi-UI och verifierad serverbindning för semantiska funktioner. Native v2 är ännu inte likvärdigt med full CPT-konfiguration.
 3. **Protokollbindningar.** VLAN, static routes, OSPF och tjänster som lagras i v2 är ännu `NOT_SEMANTICALLY_BOUND` och kan inte användas som om de redan hade verifierade INET-bindningar.
 4. **Rikare import till v2.** Implementerad explicit source-faithful import för devices, links, IPv4, VLAN, statiska routes och OSPF. Fortfarande saknas kompletta metadata-/relationstyper (t.ex. tjänster, trafik, fel) samt interaktiv konflikthantering och avancerade ValueMaps.
@@ -68,9 +95,9 @@ Råa scenariobevis för kodcommit A finns som en 3,9 MB evidensbilaga i [docs/ev
 7. **Distribution och licens.** En reproducerbar, offline källkodsarkivbyggare är implementerad men en verklig Linux-installatör med stöd för motorinstallation/uppgradering saknas. OMNeT++ Academic Public License måste bedömas separat innan kommersiell distribution.
 8. **Mer omfattande säkerhet/skalning och oberoende slutgranskning.** Bounded rendering och explicit arkivradering har införts, men avancerad fuzzing, större topologiprestanda, modell-/parametertäckning, hotmodellgranskning och Legacy UI-pixeljämförelse kvarstår.
 
-## Senaste verifierade koderbjudande
+## Historiskt verifieringssammandrag på kodrevision A
 
-`128` Python-tester, Python-kompilering och JavaScript-syntaxkontroll passerade på kodinnehållet i `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. Lokal Google Chrome-smoke är `BLOCKED`; motsvarande testflöde i Chromium passerade. Motormatrisen på samma kodinnehåll passerade 9/9. Exakta motor- och falsifieringsresultat samt nivåskillnader finns i [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md). Grönt source-only-resultat utan OMNeT++/INET innebär inte protokollverifiering.
+De `128` Python-testerna och 9/9-matrisen avsåg kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf`. Nyare källkod/motorprov och aktuella begränsningar redovisas överst. Grönt source-only-resultat utan OMNeT++/INET innebär inte protokollverifiering.
 
 ## Mergepolicy
 

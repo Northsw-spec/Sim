@@ -59,7 +59,7 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 
 ## Slutlig acceptans och blockers
 
-- Real engine: Kör rena versionlåsta 9/9 fixturer med oberoende råbevis på samma commit.
+- Real engine: Kör rena versionlåsta 10/10 referensfixturer med oberoende råbevis på samma commit. Senaste engine-provet (`d602b14ad47c25a3053f469dc2def872a78b3f96`) passerade; detta gör inte typed v2-bindningarna generellt verifierade.
 - Semantisk korrekthet: Individuellt verifierade INET-bindningar för fler protokoll, inte inventariet som ersättning för stöd.
 - Pedagogisk täckning: Tillräckligt många verkliga felsökningsövningar med bevisade felorsaker, reparationsrubrics och negativa kontroller.
 - UI/produktionskvalitet: belastningstest på större topologier, säkerhetstester, installationspaket och upphovsrätts-/licensgranskning.

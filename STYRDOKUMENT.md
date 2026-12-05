@@ -5,7 +5,7 @@
 **Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
-**Aktuell statusreferens:** Den nuvarande R0/R1-inkrementen och fynden F01–F15 dokumenteras i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md). Fortsätt endast på PR #2-branchen där; exakt slut-HEAD kräver ny rå motorverifiering efter varje kod-/kontraktsändring.
+**Aktuell statusreferens:** Kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` klarade en ren 10/10 motormatris och 148 källkodstester. Verkliga API-körningar vid 100/200 värdar misslyckades med `std::bad_alloc`; full kapacitet är inte godkänd. Fynden F01–F15, råevidensarkivet och blockerarna dokumenteras i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md). Fortsätt endast på PR #2-branchen; varje ny kod-/kontraktsändring kräver en ny rå motorverifiering på exakt HEAD.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -186,9 +186,9 @@ Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, 
 - Efter varje grind: kontrollera ny PR-HEAD, testa på exakt SHA och rapportera `PASS/FAIL/BLOCKED`. Inget passivt CI-väntande.
 - `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll, samt faktiska required checks enligt repo-konfiguration.
 
-### 11.4 Minimalt nästa Codex-arbetsuppdrag
+### 11.4 Aktuell avgränsning efter R0/R1-inkrementet
 
-Starta på PR #2:s senaste HEAD. **Utför R0 först och därefter R1** på samma befintliga branch så långt resurser medger. Återanvänd verifierad `--no-build`-motor, bygg en oberoende granskningsbar råbeviskedja, försök falsifiera den med manipulerade testartefakter och reparera reproducerade brister. Rapportera konkret saknade verktyg eller åtkomst. Återuppta R2 endast när R0–R1:s stoppvillkor är uppfyllda.
+På kodrevision `d602b14` återanvändes den befintliga `--no-build`-motorn; ren 10/10-matris, 148 tester, Chromium-smoke och verkliga API-körningar finns redovisade i statusrapporten. R0-resultatet är positivt för dessa tio referensfall. R1 är inte fullständigt godkänd: extern replay saknas, 100/200-värdsproven gav `std::bad_alloc`, och större UI-/persistenslast är inte täckt. Fortsätt R0/R1-blockerare på samma PR #2-branch; återuppta R2 endast när stoppvillkoren är uppfyllda. Ny kod eller kontraktsändring kräver en ny testad HEAD och rå motorverifiering.
 
 ### 11.5 Historik
 
