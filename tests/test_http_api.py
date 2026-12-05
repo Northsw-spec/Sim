@@ -151,6 +151,22 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertEqual(response["error"]["code"], "UNBOUND_INTERFACE")
 
+    def test_v2_spreadsheet_import_uses_same_authenticated_api_without_false_engine_pass(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        port = next(item["id"] for item in doc["interfaces"] if item["binding"]["gate"] == "ethg")
+        source = f"vlanId,interfaceId,mode\n42,{port},access\n".encode("utf-8")
+        status, response = self.call("POST", "/api/import/apply", {
+            "document": doc,
+            "files": [{"fileName": "VLAN.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
+            "mappings": [{"fileName": "VLAN.csv", "tableIndex": 0, "target": "vlans",
+                          "columns": {"vlanId": 0, "interfaceId": 1, "mode": 2}}],
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(response["document"]["vlans"][0]["vlanId"], 42)
+        self.assertFalse(response["engineCompilable"])
+        self.assertEqual(response["added"]["vlans"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
