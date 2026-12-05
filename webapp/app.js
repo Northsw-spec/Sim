@@ -1349,7 +1349,7 @@ function renderImportCandidate(result) {
     if (object.target === "devices") {
       const module = modules.get(object.objectId);
       row.textContent = `Enhet ${module?.id || object.objectId} · ${module?.nedType || "okänd modell"} · ${object.fileName} · ${source}`;
-    } else {
+    } else if (object.target === "links") {
       const link = importedNetwork.links.find((item) => item.id === object.objectId);
       row.textContent = `Länk ${link?.id || object.objectId} · ${link?.source.moduleId}.${link?.source.gate}[${link?.source.index}] ↔ ${link?.destination.moduleId}.${link?.destination.gate}[${link?.destination.index}] · ${object.fileName} · ${source}`;
     } else {
