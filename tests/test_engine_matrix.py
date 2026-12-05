@@ -161,6 +161,27 @@ class EngineMatrixTests(unittest.TestCase):
             verifier.assert_called_once()
             # This is explicitly a mocked harness test, not a real engine result.
 
+    def test_all_reference_documents_and_both_rubrics_compile_and_target_real_modules(self):
+        # Source-only consistency gate. It cannot prove the engine actually runs
+        # or that an asserted scalar will be emitted by OMNeT++/INET.
+        import json
+        from tools.run_engine_matrix import ROOT
+        from sim.compiler import compile_document
+        from sim.domain import validate_document
+        from sim.assess import validate_expectations
+        inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+        for case in SCENARIOS:
+            with self.subTest(case=case["id"]):
+                source = json.loads((ROOT / case["document"]).read_text(encoding="utf-8"))
+                document = validate_document(source, inventory)
+                compiled = compile_document(document, inventory)
+                for requirement in ("expectations", "repairExpectations"):
+                    target = json.loads((ROOT / case[requirement]).read_text(encoding="utf-8"))
+                    validate_expectations(target)
+                    missing = {item["moduleId"] for item in target["assertions"]} - set(compiled.module_names)
+                    self.assertFalse(missing, f"{case['id']} {requirement}: missing modules {missing}")
+                self.assertEqual(case["status"], "ENGINE_REVALIDATION_REQUIRED")
+
 
 if __name__ == "__main__":
     unittest.main()
