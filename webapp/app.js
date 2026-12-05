@@ -105,11 +105,11 @@ function setProjectTitle() {
 }
 
 function refreshSelectionStyles() {
-  for (const row of $("#device-list .object-row")) {
+  for (const row of $$("#device-list .object-row")) {
     row.classList.toggle("selected",
       state.selected?.kind === "module" && row.dataset.moduleId === state.selected.id);
   }
-  for (const row of $("#link-list .object-row")) {
+  for (const row of $$("#link-list .object-row")) {
     row.classList.toggle("selected",
       state.selected?.kind === "link" && row.dataset.linkId === state.selected.id);
   }
