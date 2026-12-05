@@ -149,6 +149,9 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
     """
     doc = _object(document, "$")
     _fields(doc, {"schemaVersion", "id", "revision", "modules", "links", "settings", "simTimeLimit", "seed", "provenance"}, "$")
+    if doc.get("schemaVersion") == 2:
+        from .semantic import validate_v2
+        return validate_v2(doc, inventory)
     if doc.get("schemaVersion") != SCHEMA_VERSION:
         raise DocumentError("UNSUPPORTED_SCHEMA", f"expected schemaVersion {SCHEMA_VERSION}", "$.schemaVersion")
     _identifier(doc.get("id"), "$.id")

@@ -35,6 +35,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .compiler import compile_document
+from .semantic import migrate_v1_to_v2
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
@@ -63,6 +64,11 @@ def now_utc() -> str:
 
 def _finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _document_device_ids(document: dict[str, Any]) -> set[str]:
+    key = "devices" if document.get("schemaVersion") == 2 else "modules"
+    return {entry["id"] for entry in document[key]}
 
 
 def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
@@ -403,7 +409,7 @@ class AppState:
         finally:
             os.close(directory_fd)
         document = validate_document(project.get("document"), self.inventory)
-        layout = _project_layout(project.get("viewLayout", {}), {module["id"] for module in document["modules"]})
+        layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
         return {"id": project_id, "name": project.get("name", "Untitled"), "document": document, "viewLayout": layout, "updatedAt": project.get("updatedAt")}
 
     def save_project(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -844,6 +850,8 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     if set(payload) != {"document", "files", "mappings"}:
         raise ValueError("import apply requires document, files, and explicit mappings")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
+    if document["schemaVersion"] != 1:
+        raise DocumentImportError("IMPORT_V2_NOT_SUPPORTED", "structured import requires a dedicated v2 import plan")
     files = payload["files"]
     mappings = payload["mappings"]
     if not isinstance(files, list) or not files or len(files) > 20 or not isinstance(mappings, list) or not mappings:
@@ -1080,6 +1088,11 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 layout = _project_layout(project.get("viewLayout", {}), {module["id"] for module in document["modules"]})
                 compile_document(document, self.state.inventory)
                 self._json(HTTPStatus.OK, {"document": document, "viewLayout": layout})
+            elif path == "/api/projects/migrate":
+                if set(payload) != {"document"}:
+                    raise ValueError("migration requires one document")
+                migrated = migrate_v1_to_v2(payload["document"], self.state.inventory)
+                self._json(HTTPStatus.OK, {"document": migrated, "schemaVersion": 2, "losslessV1Migration": True})
             elif path == "/api/projects/save":
                 self._json(HTTPStatus.OK, self.state.save_project(payload))
             elif path == "/api/runs":

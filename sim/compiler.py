@@ -73,7 +73,11 @@ def _list_literal(value: list[Any]) -> str:
 
 def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedModel:
     """Compile a neutral document to NED and INI without simulating behavior."""
-    doc = validate_document(document, inventory)
+    if isinstance(document, Mapping) and document.get("schemaVersion") == 2:
+        from .semantic import project_v2_to_v1
+        doc = project_v2_to_v1(document, inventory)
+    else:
+        doc = validate_document(document, inventory)
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
     modules = sorted(doc["modules"], key=lambda item: item["id"])

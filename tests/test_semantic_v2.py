@@ -1,0 +1,84 @@
+"""Lossless v1 migration and adversarial v2 semantic-network contracts."""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, validate_document
+from sim.semantic import migrate_v1_to_v2, project_v2_to_v1
+
+ROOT = Path(__file__).resolve().parents[1]
+INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+FIXTURES = sorted([*ROOT.glob("tests/fixtures/g2/*.json"), *ROOT.glob("tests/fixtures/g3/*.json")])
+
+
+class SemanticV2Tests(unittest.TestCase):
+    def _v2(self):
+        fixture = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        return migrate_v1_to_v2(fixture, INVENTORY)
+
+    def test_all_nine_scenarios_roundtrip_byte_semantically_and_compile_equivalent(self):
+        for path in FIXTURES:
+            if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):
+                continue
+            with self.subTest(path=path.name):
+                original = json.loads(path.read_text(encoding="utf-8"))
+                v2 = migrate_v1_to_v2(original, INVENTORY)
+                self.assertEqual(project_v2_to_v1(v2, INVENTORY), original)
+                old, new = compile_document(original, INVENTORY), compile_document(v2, INVENTORY)
+                self.assertEqual((old.ned_source, old.ini_source), (new.ned_source, new.ini_source))
+
+    def test_migration_produces_typed_port_references_without_layout(self):
+        v2 = self._v2()
+        self.assertEqual(v2["schemaVersion"], 2)
+        self.assertTrue(v2["interfaces"])
+        self.assertEqual(len(v2["links"]), 1)
+        self.assertIn(v2["links"][0]["sourceInterfaceId"], {i["id"] for i in v2["interfaces"]})
+        self.assertNotIn("viewLayout", v2)
+
+    def test_ipv4_address_is_projected_from_typed_fact_not_duplicate_raw_ini(self):
+        doc = self._v2()
+        doc["inetOverrides"]["settings"] = [s for s in doc["inetOverrides"]["settings"] if s["path"] != "config"]
+        host = next(i for i in doc["interfaces"] if i["deviceId"] == "host-a" and i["binding"]["gate"] == "ethg")
+        doc["ipv4Addresses"].append({"id": "address-host-a", "interfaceId": host["id"], "address": "192.0.2.1", "prefixLength": 24})
+        compiled = compile_document(doc, INVENTORY)
+        self.assertIn("192.0.2.1", compiled.ini_source)
+        self.assertIn("255.255.255.0", compiled.ini_source)
+        self.assertIn("hosts=", compiled.ini_source)
+
+    def test_cannot_have_two_owners_of_same_ipv4_config(self):
+        doc = self._v2()
+        host = next(i for i in doc["interfaces"] if i["deviceId"] == "host-a" and i["binding"]["gate"] == "ethg")
+        doc["ipv4Addresses"].append({"id": "address", "interfaceId": host["id"], "address": "192.0.2.1", "prefixLength": 24})
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INVENTORY)
+
+    def test_unbound_vlan_is_retained_as_document_but_refused_by_engine(self):
+        doc = self._v2()
+        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
+        validate_document(doc, INVENTORY)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(doc, INVENTORY)
+
+    def test_invalid_ipv4_and_unknown_ports_are_rejected(self):
+        doc = self._v2()
+        doc["ipv4Addresses"].append({"id": "bad", "interfaceId": "missing", "address": "192.0.2.8", "prefixLength": 24})
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            validate_document(doc, INVENTORY)
+        doc["ipv4Addresses"][0]["interfaceId"] = doc["interfaces"][0]["id"]
+        doc["ipv4Addresses"][0]["address"] = "999.1.1.1"
+        with self.assertRaisesRegex(DocumentError, "INVALID_IPV4"):
+            validate_document(doc, INVENTORY)
+
+    def test_migration_does_not_mutate_input(self):
+        fixture = json.loads((ROOT / "tests/fixtures/g3/rstp-ring.json").read_text(encoding="utf-8"))
+        original = copy.deepcopy(fixture)
+        _ = migrate_v1_to_v2(fixture, INVENTORY)
+        self.assertEqual(fixture, original)
+
+
+if __name__ == "__main__":
+    unittest.main()

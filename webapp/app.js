@@ -792,6 +792,7 @@ async function confirmOpenProject() {
   if (state.dirty && !window.confirm("Osparade ändringar försvinner om du öppnar ett projekt. Fortsätta?")) return;
   try {
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
+    if (project.document.schemaVersion !== 1) throw new Error("Detta gränssnitt kan ännu inte redigera NetworkDocument v2. Projektet har inte ändrats.");
     state.workspaceEpoch++;
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
@@ -832,6 +833,7 @@ async function importProjectFile(file) {
     const imported = JSON.parse(await file.text());
     if (state.dirty && !window.confirm("Osparade ändringar försvinner om du importerar ett projekt. Fortsätta?")) return;
     const project = imported.document ? imported : { document: imported, viewLayout: {} };
+    if (project.document?.schemaVersion !== 1) throw new Error("Detta gränssnitt stöder ännu enbart v1-projekt. V2 kan migreras och köras via API.");
     const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
     state.workspaceEpoch++;
     state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
