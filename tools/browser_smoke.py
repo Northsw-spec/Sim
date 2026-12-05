@@ -198,12 +198,93 @@ def main() -> int:
                         raise AssertionError("source filename was not retained in the v2 import receipt")
                     if imported_receipt["objects"][0]["sourceCells"]["vlanId"] != "VLAN.csv:R2C1":
                         raise AssertionError("source cell reference was not retained in the v2 import receipt")
+                    # Adversarial asynchronous conflict: the server's validation
+                    # response must not overwrite a newer document revision.
+                    conflict = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        window.fetch = (...args) => {
+                            if (String(args[0]).includes("/api/projects/validate")) {
+                                announce();
+                                return gate.then(() => originalFetch(...args));
+                            }
+                            return originalFetch(...args);
+                        };
+                        let response;
+                        try {
+                            const pending = applyV2Mutation(doc => {
+                                doc.vlans.push({id:"in-flight-superseded",vlanId:99,memberships:[]});
+                            }).then(() => ({success:true}), error => ({error:error.message}));
+                            await intercepted;
+                            const newer = structuredClone(state.document);
+                            newer.provenance = {...(newer.provenance || {}), asyncConflictMarker:true};
+                            state.document = newer;
+                            release();
+                            response = await pending;
+                            if (!response.error || !response.error.includes("valideringen"))
+                                throw new Error("older async validation was accepted: " + JSON.stringify(response));
+                            if (state.document !== newer || !state.document.provenance.asyncConflictMarker)
+                                throw new Error("newer workspace content was overwritten");
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            state.document = originalDocument;
+                            renderAll();
+                        }
+                        return response;
+                    }""")
+                    if not conflict.get("error"):
+                        raise AssertionError("frontend optimistic document conflict detection was skipped")
+
+                    # Presentation-only drag/zoom during validation should survive
+                    # while the validated network document itself is committed.
+                    layout = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        const originalLayout = structuredClone(state.viewLayout);
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        window.fetch = (...args) => {
+                            if (String(args[0]).includes("/api/projects/validate")) {
+                                announce();
+                                return gate.then(() => originalFetch(...args));
+                            }
+                            return originalFetch(...args);
+                        };
+                        try {
+                            const pending = applyV2Mutation(doc => {
+                                doc.vlans.push({id:"in-flight-layout",vlanId:100,memberships:[]});
+                            }).then(() => ({success:true}), error => ({error:error.message}));
+                            await intercepted;
+                            state.viewLayout.positions["host-a"] = {x:250,y:170};
+                            release();
+                            const result = await pending;
+                            if (!result.success) throw new Error("valid edit failed: " + JSON.stringify(result));
+                            const actual = state.viewLayout.positions["host-a"];
+                            if (!actual || actual.x !== 250 || actual.y !== 170)
+                                throw new Error("newer presentation-only position was lost");
+                            return actual;
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            state.document = originalDocument;
+                            state.viewLayout = originalLayout;
+                            renderAll();
+                        }
+                    }""")
+                    if layout != {"x": 250, "y": 170}:
+                        raise AssertionError("new layout coordinates were not preserved")
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
                                       "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
+                                      "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()
