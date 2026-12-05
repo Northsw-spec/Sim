@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
+from sim.compiler import compile_document  # noqa: E402
 from sim.sca import parse_scalars  # noqa: E402
 
 
@@ -133,7 +135,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if actual_commit != manifest["commitSha"] or tree_status:
         raise EvidenceVerificationError("source checkout does not match the clean archived commit")
     source_hashes = manifest.get("sourceSha256")
-    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py")
+    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py", "sim/assess.py")
     if not isinstance(source_hashes, dict) or set(source_hashes) != set(expected_sources):
         raise EvidenceVerificationError("source-file hash provenance is missing")
     for relative in expected_sources:
@@ -171,10 +173,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("scenario definition or expected-output hash is inconsistent")
     if manifest.get("inetSourceCommit") != inventory.get("inet", {}).get("sourceCommit"):
         raise EvidenceVerificationError("INET source revision does not match the inventory")
-    if manifest.get("assertionResults") != manifest.get("assertions") or not manifest.get("assertions") or not all(item.get("passed") for item in manifest["assertions"]):
-        raise EvidenceVerificationError("scenario assertion results are missing or failing")
-    if any(not item.get("passed") for item in manifest.get("logAssertions", [])):
-        raise EvidenceVerificationError("a required engine-log assertion failed")
+    validate_expectations(expectations)
+    if not expectations["assertions"]:
+        raise EvidenceVerificationError("scenario verification requires scalar assertions")
     sca_paths = sorted(run_root.rglob("*.sca"))
     if len(sca_paths) != 1 or sca_paths[0].is_symlink():
         raise EvidenceVerificationError("evidence must contain exactly one raw scalar file")
@@ -183,8 +184,17 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
     if manifest.get("networkNedSha256") != manifest.get("nedSha256") or manifest.get("configIniSha256") != manifest.get("iniSha256"):
         raise EvidenceVerificationError("generated configuration hashes disagree")
+    generated = compile_document(document, inventory)
+    if ned_paths[0].relative_to(run_root).as_posix() != generated.ned_path or ned_paths[0].read_text(encoding="utf-8") != generated.ned_source or ini_path.read_text(encoding="utf-8") != generated.ini_source:
+        raise EvidenceVerificationError("generated model is not reproducible from archived document")
+    recomputed = evaluate_assertions(expectations, generated.module_names, scalars)
+    if recomputed != manifest.get("assertions") or recomputed != manifest.get("assertionResults"):
+        raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
     log = log_path.read_text(encoding="utf-8", errors="replace")
+    recomputed_log = evaluate_log_assertions(expectations, log)
+    if recomputed_log != manifest.get("logAssertions") or classify_assertion_result(expectations, recomputed, recomputed_log) != "SCENARIO_VERIFIED":
+        raise EvidenceVerificationError("scenario assertions or log observations are not independently verified")
     if manifest.get("omnetppVersion") not in log or manifest.get("loadedInetLibrary") not in log:
         raise EvidenceVerificationError("engine log does not identify the pinned runtime and loaded INET library")
     if manifest.get("extensionManifestSha256") is not None:

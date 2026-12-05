@@ -21,7 +21,6 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -29,13 +28,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
 from sim.sca import parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
-OPERATORS = {"=", "!=", ">", ">=", "<", "<="}
 VERIFIER_VERSION = "r0-1"
 MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
 MAX_ENGINE_FILE_BYTES = 256 * 1024 * 1024
@@ -97,57 +96,6 @@ def _save_process_group(path: Path, pgid: int) -> None:
     os.replace(temporary, path)
 
 
-def _compare(actual: str, operator: str, expected: Any) -> bool:
-    if operator not in OPERATORS:
-        raise ValueError(f"unsupported assertion operator: {operator}")
-    if operator in {"=", "!="}:
-        same = actual == str(expected)
-        return same if operator == "=" else not same
-    try:
-        left, right = Decimal(actual), Decimal(str(expected))
-    except InvalidOperation:
-        return False
-    return {
-        ">": left > right,
-        ">=": left >= right,
-        "<": left < right,
-        "<=": left <= right,
-    }[operator]
-
-
-def _assertions(
-    expectations: dict[str, Any], document: dict[str, Any], module_names: dict[str, str], scalars: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    results = []
-    for index, assertion in enumerate(expectations.get("assertions", [])):
-        module_id = assertion.get("moduleId")
-        module_suffix = assertion.get("moduleSuffix", "")
-        scalar_name = assertion.get("scalar")
-        operator = assertion.get("operator")
-        expected = assertion.get("value")
-        if module_id not in module_names or not isinstance(module_suffix, str) or not isinstance(scalar_name, str):
-            raise ValueError(f"invalid assertion shape at index {index}")
-        suffix = f".{module_names[module_id]}" + (f".{module_suffix}" if module_suffix else "")
-        matches = [
-            item for item in scalars
-            if item["module"].endswith(suffix) and item["name"] == scalar_name
-        ]
-        actual = matches[0]["rawValue"] if len(matches) == 1 else None
-        passed = actual is not None and _compare(actual, operator, expected)
-        results.append({
-            "moduleId": module_id,
-            "moduleSuffix": module_suffix,
-            "scalar": scalar_name,
-            "operator": operator,
-            "expected": expected,
-            "actual": actual,
-            "matches": len(matches),
-            "sourceLine": matches[0]["line"] if len(matches) == 1 else None,
-            "passed": passed,
-        })
-    return results
-
-
 def _stop_process_group(process: subprocess.Popen[str]) -> None:
     try:
         os.killpg(process.pid, signal.SIGTERM)
@@ -185,8 +133,10 @@ def main() -> int:
     document = json.loads(document_path.read_text(encoding="utf-8"))
     expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if expectations.get("schemaVersion") != 1 or not isinstance(expectations.get("assertions"), list):
-        parser.error("expectations must use schemaVersion 1 and contain an assertions array")
+    try:
+        validate_expectations(expectations)
+    except ValueError as error:
+        parser.error(str(error))
 
     library = engine_root / "inet-4.7.0" / "src" / "libINET.so"
     engine_pin = inventory.get("engineArtifacts", {})
@@ -360,16 +310,12 @@ def main() -> int:
 
     sca_files = sorted(result_dir.glob("*.sca"))
     scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
-    assertions = _assertions(expectations, document, generated.module_names, scalars) if scalars else []
+    assertions = evaluate_assertions(expectations, generated.module_names, scalars)
     version_match = VERSION_LINE.search(log_text)
     library_match = INET_LIBRARY_LINE.search(log_text)
     initialized_libraries = {str(Path(match).resolve()) for match in LIBRARY_INIT_LINE.findall(log_text)}
     loaded_extensions = [item for item in selected_extensions if str(Path(item["library"]).resolve()) in initialized_libraries]
-    log_assertions = []
-    for fragment in expectations.get("logContains", []):
-        if not isinstance(fragment, str) or not fragment:
-            raise ValueError("logContains entries must be non-empty strings")
-        log_assertions.append({"contains": fragment, "passed": fragment in log_text})
+    log_assertions = evaluate_log_assertions(expectations, log_text)
     all_files = sorted(path for path in run_root.rglob("*") if path.is_file() and path.name != "manifest.json")
     engine_identity_ok = (
         version_match is not None
@@ -383,8 +329,6 @@ def main() -> int:
         and len(loaded_extensions) == len(selected_extensions)
     )
     provenance = git_provenance()
-    has_assertions = bool(assertions) or bool(log_assertions)
-    assertions_passed = all(item["passed"] for item in assertions) and all(item["passed"] for item in log_assertions)
     if cancelled:
         status = "CANCELLED"
     elif timed_out:
@@ -395,10 +339,8 @@ def main() -> int:
         status = "ENGINE_ERROR"
     elif not engine_identity_ok or not provenance["workingTreeClean"] or len(sca_files) != 1 or not scalars:
         status = "NOT_OBSERVABLE"
-    elif has_assertions:
-        status = "SCENARIO_VERIFIED" if assertions_passed else "SCENARIO_REJECTED"
     else:
-        status = "ENGINE_TESTED"
+        status = classify_assertion_result(expectations, assertions, log_assertions)
     archived_document_path = run_root / "document.json"
     archived_expectations_path = run_root / "expectations.json"
     document_sha = sha256(archived_document_path)
@@ -425,7 +367,7 @@ def main() -> int:
         "timestampUtc": timestamp_utc,
         "sourceSha256": {
             str(path.relative_to(ROOT)): sha256(path)
-            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py")
+            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py", ROOT / "sim" / "assess.py")
         },
         "seed": document.get("seed"),
         "scenarioId": document.get("id"),
