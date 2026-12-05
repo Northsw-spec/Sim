@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "id": "g3-ospfv2-path",
+  "revision": 1,
+  "simTimeLimit": "50s",
+  "seed": 17,
+  "modules": [
+    {
+      "id": "host-a",
+      "nedType": "inet.node.inet.StandardHost",
+      "nedName": "H1",
+      "gateSizes": {
+        "ethg": 1
+      },
+      "parameters": {}
+    },
+    {
+      "id": "router-a",
+      "nedType": "inet.node.ospfv2.OspfRouter",
+      "nedName": "R1",
+      "gateSizes": {
+        "ethg": 2
+      },
+      "parameters": {}
+    },
+    {
+      "id": "router-b",
+      "nedType": "inet.node.ospfv2.OspfRouter",
+      "nedName": "R2",
+      "gateSizes": {
+        "ethg": 2
+      },
+      "parameters": {}
+    },
+    {
+      "id": "host-b",
+      "nedType": "inet.node.inet.StandardHost",
+      "nedName": "H2",
+      "gateSizes": {
+        "ethg": 1
+      },
+      "parameters": {}
+    },
+    {
+      "id": "configurator",
+      "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+      "nedName": "configurator",
+      "gateSizes": {},
+      "parameters": {
+        "addStaticRoutes": false,
+        "addDefaultRoutes": false,
+        "addSubnetRoutes": false,
+        "addDirectRoutes": false,
+        "addRemoteRoutes": false,
+        "dumpTopology": true,
+        "dumpLinks": true,
+        "dumpAddresses": true,
+        "dumpRoutes": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "access-a",
+      "source": {
+        "moduleId": "host-a",
+        "gate": "ethg",
+        "index": 0
+      },
+      "destination": {
+        "moduleId": "router-a",
+        "gate": "ethg",
+        "index": 0
+      },
+      "channelType": "inet.node.ethernet.Eth100M",
+      "channelParameters": {}
+    },
+    {
+      "id": "router-core",
+      "source": {
+        "moduleId": "router-a",
+        "gate": "ethg",
+        "index": 1
+      },
+      "destination": {
+        "moduleId": "router-b",
+        "gate": "ethg",
+        "index": 0
+      },
+      "channelType": "inet.node.ethernet.Eth100M",
+      "channelParameters": {}
+    },
+    {
+      "id": "access-b",
+      "source": {
+        "moduleId": "router-b",
+        "gate": "ethg",
+        "index": 1
+      },
+      "destination": {
+        "moduleId": "host-b",
+        "gate": "ethg",
+        "index": 0
+      },
+      "channelType": "inet.node.ethernet.Eth100M",
+      "channelParameters": {}
+    }
+  ],
+  "settings": [
+    {
+      "scope": "module",
+      "moduleId": "configurator",
+      "path": "config",
+      "value": {
+        "type": "xml",
+        "value": "<config><interface hosts='H1' address='192.168.1.1' netmask='255.255.255.0'/><interface hosts='R1' towards='H1' address='192.168.1.2' netmask='255.255.255.0'/><interface hosts='R1' towards='R2' address='192.168.60.1' netmask='255.255.255.0'/><interface hosts='R2' towards='R1' address='192.168.60.2' netmask='255.255.255.0'/><interface hosts='R2' towards='H2' address='192.168.2.1' netmask='255.255.255.0'/><interface hosts='H2' address='192.168.2.2' netmask='255.255.255.0'/><route hosts='H1' destination='*' netmask='0.0.0.0' gateway='192.168.1.2' interface='eth0'/><route hosts='H2' destination='*' netmask='0.0.0.0' gateway='192.168.2.1' interface='eth0'/></config>"
+      }
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "ospf.ospfConfig",
+      "value": {
+        "type": "xml",
+        "value": "<OSPFASConfig><Area id='0.0.0.0'><AddressRange address='192.168.1.0' mask='255.255.255.0'/><AddressRange address='192.168.2.0' mask='255.255.255.0'/><AddressRange address='192.168.60.0' mask='255.255.255.0'/></Area><Router name='R1' RFC1583Compatible='true'><BroadcastInterface ifName='eth0' areaID='0.0.0.0' interfaceOutputCost='1' routerPriority='1'/><PointToPointInterface ifName='eth1' areaID='0.0.0.0' interfaceOutputCost='2'/></Router><Router name='R2' RFC1583Compatible='true'><PointToPointInterface ifName='eth0' areaID='0.0.0.0' interfaceOutputCost='2'/><BroadcastInterface ifName='eth1' areaID='0.0.0.0' interfaceOutputCost='1' routerPriority='2'/></Router></OSPFASConfig>"
+      }
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "numApps",
+      "value": 1
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].typename",
+      "value": "UdpBasicApp"
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].destAddresses",
+      "value": "192.168.2.2"
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].destPort",
+      "value": 1234
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].messageLength",
+      "value": {
+        "type": "quantity",
+        "value": "32B"
+      }
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].sendInterval",
+      "value": {
+        "type": "duration",
+        "value": "1s"
+      }
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].startTime",
+      "value": {
+        "type": "duration",
+        "value": "35s"
+      }
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-a",
+      "path": "app[0].stopTime",
+      "value": {
+        "type": "duration",
+        "value": "45s"
+      }
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-b",
+      "path": "numApps",
+      "value": 1
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-b",
+      "path": "app[0].typename",
+      "value": "UdpEchoApp"
+    },
+    {
+      "scope": "module",
+      "moduleId": "host-b",
+      "path": "app[0].localPort",
+      "value": 1234
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "ospf.cmdenv-log-level",
+      "value": "trace"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "fcsMode",
+      "value": "computed"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "checksumMode",
+      "value": "computed"
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "id": "g3-rstp-disabled-loop-control",
+  "revision": 1,
+  "simTimeLimit": "10s",
+  "seed": 13,
+  "modules": [
+    {
+      "id": "bridge-a",
+      "nedType": "inet.node.ethernet.EthernetSwitch",
+      "nedName": "bridgeA",
+      "gateSizes": {
+        "ethg": 2
+      },
+      "parameters": {}
+    },
+    {
+      "id": "bridge-b",
+      "nedType": "inet.node.ethernet.EthernetSwitch",
+      "nedName": "bridgeB",
+      "gateSizes": {
+        "ethg": 2
+      },
+      "parameters": {}
+    },
+    {
+      "id": "bridge-c",
+      "nedType": "inet.node.ethernet.EthernetSwitch",
+      "nedName": "bridgeC",
+      "gateSizes": {
+        "ethg": 2
+      },
+      "parameters": {}
+    },
+    {
+      "id": "l2-config",
+      "nedType": "inet.linklayer.configurator.common.L2NetworkConfigurator",
+      "nedName": "l2NetworkConfigurator",
+      "gateSizes": {},
+      "parameters": {}
+    },
+    {
+      "id": "stp-observer",
+      "nedType": "sim.observers.StpResultRecorder",
+      "nedName": "stpObserver",
+      "gateSizes": {},
+      "parameters": {}
+    }
+  ],
+  "links": [
+    {
+      "id": "edge-a-b",
+      "source": {
+        "moduleId": "bridge-a",
+        "gate": "ethg",
+        "index": 0
+      },
+      "destination": {
+        "moduleId": "bridge-b",
+        "gate": "ethg",
+        "index": 0
+      },
+      "channelType": "inet.node.ethernet.Eth1G",
+      "channelParameters": {}
+    },
+    {
+      "id": "edge-b-c",
+      "source": {
+        "moduleId": "bridge-b",
+        "gate": "ethg",
+        "index": 1
+      },
+      "destination": {
+        "moduleId": "bridge-c",
+        "gate": "ethg",
+        "index": 0
+      },
+      "channelType": "inet.node.ethernet.Eth1G",
+      "channelParameters": {}
+    },
+    {
+      "id": "edge-c-a",
+      "source": {
+        "moduleId": "bridge-c",
+        "gate": "ethg",
+        "index": 1
+      },
+      "destination": {
+        "moduleId": "bridge-a",
+        "gate": "ethg",
+        "index": 1
+      },
+      "channelType": "inet.node.ethernet.Eth1G",
+      "channelParameters": {}
+    }
+  ],
+  "settings": [
+    {
+      "scope": "module",
+      "moduleId": "stp-observer",
+      "path": "checkTime",
+      "value": {
+        "type": "duration",
+        "value": "3s"
+      }
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "llc.typename",
+      "value": "Ieee8022Llc"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "ethernet.typename",
+      "value": "EthernetLayer"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "eth[*].typename",
+      "value": "LayeredEthernetInterface"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "eth[*].bitrate",
+      "value": {
+        "type": "quantity",
+        "value": "1Gbps"
+      }
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**",
+      "path": "macLayer.server.serveSchedulingPriority",
+      "value": -1
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**.bridgeA.**",
+      "path": "address",
+      "value": "AAAAAA000001"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**.bridgeB.**",
+      "path": "address",
+      "value": "AAAAAA000002"
+    },
+    {
+      "scope": "pattern",
+      "pattern": "**.bridgeC.**",
+      "path": "address",
+      "value": "AAAAAA000003"
+    }
+  ]
+}
