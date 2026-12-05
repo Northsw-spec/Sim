@@ -1528,6 +1528,9 @@ function fitToContent() {
 function bindCanvasDrag() {
   const svg = $("#topology");
   svg.addEventListener("pointerdown", (event) => {
+    // Interactive interface pins must receive their own click, not be replaced by
+    // a pointerdown-driven canvas render before the click event can dispatch.
+    if (event.target.closest?.("[data-interface-id]")) return;
     const node = event.target.closest?.("[data-module-id]");
     if (!node || event.button !== 0) return;
     const id = node.dataset.moduleId;
