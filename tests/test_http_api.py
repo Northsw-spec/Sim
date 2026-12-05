@@ -167,6 +167,26 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_authenticated_run_history_and_explicit_evidence_delete(self):
+        run_id = "a" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        record = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder),
+                  "createdAt": "2026-12-05T00:00:00+00:00", "processGroupId": 123}
+        self.state.runs[run_id] = record
+        self.state._persist_run(record)
+        self.assertEqual(self.call("GET", "/api/runs", authenticated=False)[0], 401)
+        status, history = self.call("GET", "/api/runs")
+        self.assertEqual(status, 200)
+        self.assertEqual(history["items"][0]["id"], run_id)
+        self.assertNotIn("processGroupId", history["items"][0])
+        self.assertNotIn("runDirectory", history["items"][0])
+        status, result = self.call("POST", f"/api/runs/{run_id}/delete", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["deleted"])
+        self.assertEqual(self.call("GET", "/api/runs")[1]["items"], [])
+        self.assertEqual(self.call("GET", f"/api/runs/{run_id}")[0], 404)
+
 
 if __name__ == "__main__":
     unittest.main()

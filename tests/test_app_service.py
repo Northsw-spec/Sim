@@ -404,6 +404,72 @@ class AppServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "catalogue rubrics"):
                 state.start_run({"scenarioId": "direct-hosts", "expectations": {"schemaVersion": 1, "assertions": []}})
 
+    def test_explicit_run_evidence_deletion_restores_capacity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            state.MAX_TOTAL_RUNS = 1
+            run_id = "a" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            evidence = folder / "engine-evidence"
+            evidence.mkdir()
+            (evidence / "manifest.json").write_text('{"status":"ENGINE_TESTED"}')
+            record = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder),
+                      "createdAt": "2026-12-05T00:00:00+00:00"}
+            state.runs[run_id] = record
+            state._persist_run(record)
+            self.assertEqual(len(state.list_runs()), 1)
+            with self.assertRaisesRegex(RuntimeError, "run count capacity"):
+                state.start_run({"scenarioId": "direct-hosts"})
+            result = state.delete_completed_run(run_id)
+            self.assertTrue(result["deleted"])
+            self.assertFalse(folder.exists())
+            self.assertEqual(state.list_runs(), [])
+            release = threading.Event()
+            with mock.patch.object(state, "_run_worker", side_effect=lambda *args: release.wait(timeout=2)):
+                try:
+                    started = state.start_run({"scenarioId": "direct-hosts"})
+                    self.assertEqual(started["status"], "QUEUED")
+                finally:
+                    release.set()
+
+    def test_run_evidence_deletion_rejects_active_or_finishing_runs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            run_id = "b" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            record = {"id": run_id, "status": "RUNNING", "runDirectory": str(folder)}
+            state.runs[run_id] = record
+            with self.assertRaisesRegex(RuntimeError, "active or finalizing"):
+                state.delete_completed_run(run_id)
+            state.runs[run_id]["status"] = "ENGINE_ERROR"
+            state.workers[run_id] = threading.current_thread()
+            with self.assertRaisesRegex(RuntimeError, "active or finalizing"):
+                state.delete_completed_run(run_id)
+            self.assertTrue(folder.exists())
+
+    def test_run_evidence_delete_does_not_follow_symlink_to_external_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = AppState(Path("/workspace/Sim-engine"), root / "data", "test-key", "test-csrf")
+            target = root / "outside-important.json"
+            target.write_text("PRESERVE", encoding="utf-8")
+            run_id = "c" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            (folder / "external").symlink_to(target)
+            state.runs[run_id] = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder)}
+            self.assertTrue(state.delete_completed_run(run_id)["deleted"])
+            self.assertEqual(target.read_text(encoding="utf-8"), "PRESERVE")
+            self.assertFalse(folder.exists())
+            symlink_id = "d" * 32
+            (state.runs_root / symlink_id).symlink_to(root)
+            state.runs[symlink_id] = {"id": symlink_id, "status": "ENGINE_ERROR"}
+            with self.assertRaisesRegex(RuntimeError, "trusted directory"):
+                state.delete_completed_run(symlink_id)
+            self.assertTrue(target.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ import math
 import os
 import re
 import resource
+import shutil
 import secrets
 import shlex
 import signal
@@ -663,6 +664,42 @@ class AppState(ProjectStoreMixin):
             raise
         return accepted_response
 
+
+    def list_runs(self) -> list[dict[str, Any]]:
+        """Return bounded, non-secret summary of retained local evidence."""
+        with self.lock:
+            values = list(self.runs.values())
+        safe_fields = ("id", "status", "scenarioId", "evaluationMode",
+                       "createdAt", "updatedAt", "finishedAt", "error", "exitCode")
+        return sorted(
+            [{key: run[key] for key in safe_fields if key in run} for run in values],
+            key=lambda item: (item.get("createdAt", ""), item.get("id", "")), reverse=True,
+        )[:self.MAX_TOTAL_RUNS]
+
+    def delete_completed_run(self, run_id: str) -> dict[str, Any]:
+        """Explicit deletion only. Never garbage-collect evidence implicitly.
+
+        Reject active/finishing workers. Python's fd-based safe rmtree protects
+        against symlink-substitution attacks on supported Linux platforms.
+        """
+        if not isinstance(run_id, str) or not ID_RE.fullmatch(run_id):
+            raise KeyError("run was not found")
+        if not shutil.rmtree.avoids_symlink_attacks:
+            raise RuntimeError("secure evidence deletion is not supported on this platform")
+        with self.lock:
+            run = self.runs.get(run_id)
+            if run is None:
+                raise KeyError("run was not found")
+            if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
+                raise RuntimeError("active or finalizing runs cannot be deleted")
+            root = self.runs_root / run_id
+            mode = os.lstat(root).st_mode
+            if not stat.S_ISDIR(mode):
+                raise RuntimeError("run path is not a trusted directory")
+            shutil.rmtree(root)
+            del self.runs[run_id]
+        return {"id": run_id, "deleted": True}
+
     def get_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
             raise KeyError("run was not found")
@@ -805,6 +842,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, self.state.model_list(term, offset, limit))
             elif path == "/api/projects":
                 self._json(HTTPStatus.OK, {"items": self.state.list_projects()})
+            elif path == "/api/runs":
+                self._json(HTTPStatus.OK, {"items": self.state.list_runs()})
             elif path.startswith("/api/projects/"):
                 project_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.load_project(project_id))
@@ -885,6 +924,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/runs/") and path.endswith("/cancel"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.ACCEPTED, self.state.cancel_run(run_id))
+            elif path.startswith("/api/runs/") and path.endswith("/delete"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.delete_completed_run(run_id))
             else:
                 self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
         except RuntimeError as error:
