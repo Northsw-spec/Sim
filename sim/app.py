@@ -420,7 +420,7 @@ class AppState:
         name = payload.get("name", "Nytt nätverkslabb")
         if not isinstance(name, str) or not name.strip() or len(name) > 120 or any(ord(char) < 32 for char in name):
             raise ValueError("project name must be 1–120 printable characters")
-        layout = _project_layout(payload.get("viewLayout", {}), {module["id"] for module in document["modules"]})
+        layout = _project_layout(payload.get("viewLayout", {}), _document_device_ids(document))
         project_id = payload.get("projectId")
         is_new = project_id is None
         if is_new:
@@ -1086,7 +1086,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     raise ValueError("project validation requires one project object")
                 project = payload["project"]
                 document = validate_document(project.get("document"), self.state.inventory)
-                layout = _project_layout(project.get("viewLayout", {}), {module["id"] for module in document["modules"]})
+                layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
                 compile_document(document, self.state.inventory)
                 self._json(HTTPStatus.OK, {"document": document, "viewLayout": layout})
             elif path == "/api/projects/migrate":
