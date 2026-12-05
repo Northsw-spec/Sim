@@ -123,7 +123,7 @@ def main() -> int:
                     expect(page.locator("#typed-entries .typed-record")).to_have_count(1, timeout=12000)
                     expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
                     page.screenshot(path=str(screenshot_dir / "typed-v2-vlan.png"), full_page=True)
-                    page.locator("#typed-dialog [data-close='typed-dialog']").click()
+                    page.locator("#typed-dialog .dialog-close").click()
 
                     with page.expect_download(timeout=12000) as v2_export:
                         page.locator("#export-project").click()
@@ -142,7 +142,7 @@ def main() -> int:
                     page.locator("#typed-editor-open").click()
                     expect(page.locator("#typed-entries .typed-record")).to_have_count(1)
                     expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
-                    page.locator("#typed-dialog [data-close='typed-dialog']").click()
+                    page.locator("#typed-dialog .dialog-close").click()
                     page.locator("#run-current").click()
                     expect(page.locator("#toast")).to_contain_text("Endast dokument:", timeout=12000)
                     if page_errors:
