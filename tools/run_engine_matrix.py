@@ -77,6 +77,7 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
     output.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
     started = time.monotonic()
+    deadline = started + max_total_seconds
     extension_manifest: Path | None = None
     needs_extension = any("rstp" in case for case in chosen)
     if needs_extension and allow_extension_build:
@@ -84,10 +85,13 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
     for case in chosen:
         scenario = by_id[case]
         record: dict[str, Any] = {"id": case, "status": "NOT_RUN", "verified": False}
-        if time.monotonic() - started > max_total_seconds:
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
             record.update(status="TIME_BUDGET_EXCEEDED", reason="suite elapsed-time budget was exhausted")
             records.append(record)
             continue
+        engine_timeout = min(timeout, max(1, int(remaining) - 1))
+        runner_timeout = min(remaining, float(engine_timeout + 45))
         if "rstp" in case and extension_manifest is None:
             record.update(status="EXTENSION_BUILD_REQUIRED", reason="run with --allow-extension-build to compile the versioned observer")
             records.append(record)
@@ -96,19 +100,22 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
             sys.executable, str(ROOT / "tools/run_scenario.py"),
             str(ROOT / scenario["document"]), str(ROOT / scenario["expectations"]),
             "--engine-root", str(engine), "--inventory", str(inventory),
-            "--output", str(output), "--timeout", str(timeout),
+            "--output", str(output), "--timeout", str(engine_timeout),
         ]
         if "rstp" in case and extension_manifest is not None:
             argv.extend(["--extensions", str(extension_manifest)])
         try:
-            completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=timeout + 45)
+            completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=runner_timeout)
             result = json.loads(completed.stdout) if completed.stdout.lstrip().startswith("{") else {}
             run_dir = Path(result.get("runDirectory", "")) if result.get("runDirectory") else None
             if run_dir is not None:
                 record["runDirectory"] = str(run_dir)
                 record["manifestPath"] = str(run_dir / "manifest.json")
             if completed.returncode:
-                record.update(status=result.get("status", "ENGINE_ERROR"), reason=completed.stderr[-2500:] or "scenario runner rejected the run")
+                # The runner's stdout is untrusted until independent replay.
+                # A nonzero exit must never label a matrix case SCENARIO_VERIFIED.
+                record.update(status="RUNNER_FAILED", runnerClaim=result.get("status"),
+                              reason=completed.stderr[-2500:] or "scenario runner rejected the run")
             elif run_dir is None:
                 record.update(status="NOT_OBSERVABLE", reason="canonical runner returned no evidence path")
             else:
