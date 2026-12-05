@@ -1,5 +1,7 @@
 # SIM — ARKITEKTURRENOVERING OCH FULLSTÄNDIG ÅTGÄRDSPLAN
 
+**Statusanmärkning 2026-12-05:** A01–A20 nedan dokumenterar brister på PR #1:s ursprungliga HEAD. Den efterföljande oberoende implementeringen i [PR #2](https://github.com/Northsw-spec/Sim/pull/2) har reparerat flera av dessa. [Aktuell åtgärdsstatus](RENOVATION_STATUS_2026-12-05.md) skiljer mellan source-CI, Chrome-CI och ännu otestade verkliga INET-körningar. Tolka inte den historiska fyndlistan som en ny granskning av PR #2.
+
 **Version:** 1.0  
 **Datum:** 2026-12-05  
 **Gäller:** \`Northsw-spec/Sim\`, baserad på källkodsrevision \`17f88724c69010b2e41ec1f13e0975bf8e2279ae\`, draft PR #1.  

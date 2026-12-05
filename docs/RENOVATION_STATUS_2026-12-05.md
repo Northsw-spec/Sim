@@ -18,7 +18,9 @@ Alla ändringar är gjorda direkt via GitHub-kopplingen, utan Codex, i draft-PR 
 | Modellprofiler | SOURCE-CI PASS | En gemensam profilkatalog; OSPF-routens felaktiga NED-typ korrigerad |
 | Projekt/import separerade | SOURCE-CI PASS | `sim/projects.py` och `sim/import_service.py` separerar ansvar från HTTP-service |
 | API-integration | SOURCE-CI PASS | Verklig loopback-HTTP med auth, spara/öppna, v2-migrering, felaktig import och otillgänglig motor |
-| Chrome-gränssnitt | BROWSER-CI PASS | Verklig Chrome, skapa och länka enheter, spara/öppna, ladda scenario, korrekt negativt motorfall |
+| Incidentrapport | BROWSER-CI PASS | JSON-export visar elevens hypotes och åtgärd som overifierade anteckningar, separat från körstatus och råbevisreferenser; inget fabricerat motorpass |
+| Chrome-gränssnitt | BROWSER-CI PASS | Verklig Chrome, skapa och länka enheter, spara/öppna, ladda scenario, korrekt negativt motorfall; incidentrapportsnedladdning |
+| Asynkrona arbetsytor | SOURCE-CI + BROWSER-CI | Gamla pollsvar knyts till en workspace-epoch så att en tidigare körning inte kontaminerar nästa projekts rapport |
 | Reproducerbar motorcheck | IMPLEMENTED / ENGINE PENDING | `tools/run_engine_matrix.py` kör de nio scenarierna genom en enda runner och oberoende evidensverifierare, bounded time |
 
 ## Verkliga återstående blockerare
@@ -27,7 +29,7 @@ Alla ändringar är gjorda direkt via GitHub-kopplingen, utan Codex, i draft-PR 
 2. **Full v2 GUI.** Webbgränssnittet redigerar fortfarande v1; v2 kan migreras, valideras, sparas och för vissa fakta kompileras via API. V2-projekt öppnas inte i v1-editorn för att undvika oavsiktlig dataförlust.
 3. **Protokollbindningar.** VLAN, static routes, OSPF och tjänster som lagras i v2 är ännu `NOT_SEMANTICALLY_BOUND` och kan inte användas som om de redan hade verifierade INET-bindningar.
 4. **Full import till v2.** CSV/XLSX/ODS mappas ännu bara till v1 devices/links; inga fullständiga typed ValueMaps/konfliktbeslut.
-5. **Professionellt undervisningsflöde.** Reparationsrubrics finns, men inga kompletta sessionsrapporter, hypotesloggar, fault injection, historisk elevpoäng, eller 20+ distinkta realistiska övningar.
+5. **Professionellt undervisningsflöde.** Reparationsrubrics och grundläggande JSON-incidentrapport finns, men ingen uthållig elevsessionsdatabas, komplett rubric med hypoteslogg, kontrollerad fault injection, historisk elevpoäng eller 20+ distinkta realistiska övningar.
 6. **Interaktiv körkontroll.** Packet timeline, paus/steg och liveprotokollinspektion har ännu inte verifierad runtime-bridge.
 7. **Distribution och licens.** En reproducerbar, offline källkodsarkivbyggare är implementerad men en verklig Linux-installatör med stöd för motorinstallation/uppgradering saknas. OMNeT++ Academic Public License måste bedömas separat innan kommersiell distribution.
 8. **Mer omfattande säkerhet/skalning och oberoende slutgranskning.** Paketberoenden, negativtestade större topologier, perf, fysiska modellavvikelser och Legacy UI pixeljämförelse kvarstår.

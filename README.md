@@ -53,7 +53,7 @@ Each run gets a new directory and manifest. The runner uses `opp_env ... --no-bu
 
 Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain a lossless v2 representation. It can be validated or saved through the local API, but the browser editor refuses to open it until an editable v2 UI is ready. `compile_document` accepts v2 only for individually supported INET bindings and rejects unbound semantics with `NOT_SEMANTICALLY_BOUND`.
 
-The source-only CI includes real local HTTP/API integration tests; it **does not** run OMNeT++/INET or full Google Chrome. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
+The source-only CI includes real local HTTP/API integration tests; a separate Chrome job runs actual Google Chrome and saves screenshots. Neither job runs the OMNeT++/INET engine. Incident report exports keep student notes separate from engine evidence and include run manifest references. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
 
 ## Offline source archive
 
