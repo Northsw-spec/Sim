@@ -70,3 +70,27 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 **OMFORMA — riktad ändring av evidensgränsen, behåll motorn och repositoryt.** På PR #2:s verifieringsarbete reproducerades en falsk positiv: verifieraren godtog en försvagad expectation efter att manifestets interna hashfält räknats om. Därefter upptäcktes att råresultatsgranskningen inte krävde `.vec/.vci` eller paketvektoraktivitet för rubrics som hävdar trafik. ADR A15–A16 dokumenterar den tidigare reparationen; A17–A19 dokumenterar den aktuella persistens-, runner- och STP-grinden. Dessa är konkreta fel vid modulgränser, inte bevis för att OMNeT++/INET-motorn eller den neutrala domänmodellen måste ersättas.
 
 Förtroendet för att fortsätta bredda arkitekturen är **lågt tills G3/R3–R4-proven är kompletta**: befintliga scenarier ger verkligt stöd för Ethernet/ARP/IPv4/ICMP, tvåswitchars VLAN/TCP, tvårouter-OSPF och RSTP-observatören, men de täcker inte två statiska-routingtopologier med kausal reparation, tre OSPF-routrar med konvergens/återhämtning eller typad v2→INET-bindning av VLAN/routes/OSPF. Se [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md) för SHA, råbevis och testnivåer. `OMFORMA` gäller den felaktiga evidensgränsen; G3:s generella bindningsarkitektur är ännu **BLOCKED**, inte godkänd.
+
+
+## ADR A20–A24: efter historisk R0-motormatriskontroll
+
+A20. **Processer:** en gemensam processgruppslivscykel ansvarar för
+SIGTERM→grace→SIGKILL på samtliga gruppmedlemmar, inte bara Python-leadern.
+
+A21. **Fördröjda körsvar:** ett körresultat är ett bevis för ett immutable
+kör-ID/dokumentsnapshot, inte för den senast renderade topologin.
+
+A22. **Reparationssemantik:** skilj uttryckligt verifierat trafikutfall från
+bevis på en avsedd kausal reparation; strukturella invarianter kan begränsa
+vilka ändringar som är tillåtna men kan inte ensamma bevisa diagnos.
+
+A23. **Adapterregistrering:** endast versionerade, explicit ägda faktatyper får
+projekteras till verklig INET-konfiguration. En insamlad NED-deklaration eller
+källkodskompilering innebär aldrig automatiskt motorstöd. IPv4/static route
+är en första explicit adapter, motortester saknas för den nya vägen.
+
+A24. **Minnesdiagnostik:** logga mätbar process-VMS/RSS och systemets
+commit pressure på Linux; ändra inte RLIMIT_AS eller simuleringens semantik
+innan rotorsaken till 100/200-värdsfelet verifierats.
+
+[Blockerare och aktuell arbetsgräns](ARCHITECTURE_RENOVATION_POST_R0.md).

@@ -3,6 +3,61 @@
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
 Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
 
+## R1+ — arkitekturens fortsatta gränser efter det historiska R0-provet
+
+Källkod efter R0 har byggts om inom **samma PR #2**, inte en ny PR. Den gamla
+motormatrisen med 10/10 avser uttryckligen en tidigare commit; inga av de nya
+bindningarna har ännu samma nivå av faktisk motorverifiering.
+
+- **Processägarskap:** En gemensam `sim/processes.py` stoppar hela avsedda
+  processgruppen, inklusive barn som överlever att föräldraprocessen avslutas.
+  Linux-regressionen kontrollerar detta på riktiga underprocesser.
+- **Körbevis och browser:** `webapp/app.js` binder aktiva körsvar till
+  run-ID, workspace epoch och dokumentfingeravtryck. En försenad HTTP-poll får
+  inte återfästa äldre resultat vid ändrad topologi. SVG-dragning uppdaterar
+  bara berörd nod och dess incidenta länkar.
+- **Elevreparationer:** `REPAIR_OUTCOME_PASSED/FAILED` betyder bara att en
+  katalogbunden rubric passerades/misslyckades. Det är **inte ett bevis för
+  elevens diagnos eller avsedd kausal reparation**. Fyra negativa övningar har
+  begränsade, versionsbundna strukturregler som blockerar ersatta topologier
+  och orelaterade konfigurationsändringar; andra övningar är outcome-only.
+- **Semantiska bindningar:** `sim/binding_registry.py` är enda registret
+  över fact-kind-ägarskap. Den separata `sim/inet_ipv4_binding.py` har en
+  INET 4.7.0-specifik, explicit källa för IPv4 och static routes samt
+  interface-mapping `ethg[n]→ethn`. VLAN, OSPF, tjänster, trafik och faults
+  förblir dokument-only och avvisas vid exekvering; faktisk korrekthet hos
+  den nya IPv4/route-adaptern är **ENGINE_REVALIDATION_REQUIRED**.
+- **API och säkerhet:** `sim/json_contract.py` samlar strikt JSON-parse,
+  duplicerade nycklar, NaN och gränser för djup/antal element. Projektlagring
+  och runner använder samma grundkontrakt. De 1 274 NED-deklarationerna är
+  fortsatt `DISCOVERED_UPSTREAM`, inte 1 274 simulerade produkter.
+- **Skalning:** `sim/engine_memory.py` samplar virtuell/resident minnesstorlek
+  och Linux commit pressure som *diagnostik*, inte som allokeringsbevis.
+  Historiska 100/200-värdsprover med `std::bad_alloc` är **fortsatt olösta**.
+
+### Blockerande verifiering
+
+1. Kör ren 10/10-referensmatris på **den slutliga** HEAD med exakt befintlig,
+   hashpinnad OMNeT++ 6.4.0/INET 4.7.0, inte bara statiska tester.
+2. Verifiera den nya v2-adaptern med verklig INET-exekvering för multi-interface
+   IPv4, minst två route-topologier, positiv/negativ kontroll och bevisad
+   repair-effekt. NED/INI-generering räcker inte.
+3. Isolera `std::bad_alloc` vid 100/200 värdar med process-VMS, commit,
+   allokeringsstack/profil och kontrollerade topologivariationer. Höj inte
+   minnesgränsen utan rotorsaksbevis. Kontrollera samtidigt resursbudget vid
+   två samtidiga motorkörningar.
+4. Genomför oberoende replay på en annan kompatibel host, extern granskning,
+   kommersiell licensbedömning och skydda `main`/PR genom GitHub-inställningar.
+5. Bredda och verifiera typed-v2 VLAN/OSPF/services/traffic/fault, kausala
+   undervisningsflöden och Linux-installation.
+
+**BESLUT: DRAFT — BLOCKED.** Source-only Python/Chrome-testning är en annan
+grind än verklig nätverksmotor. Ingen merge, ingen ny PR och inga påståenden
+om att alla tidigare G3/R1–R4-blockerare har lösts.
+
+
+---
+
 ## Aktuell verifiering — 2026-12-05
 
 - **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; den publika evidensbilagans kodrevision är `d602b14ad47c25a3053f469dc2def872a78b3f96`. Exakt SHA och utfall för den senaste PR-HEAD-matrisen hålls i PR #2:s verifieringsavsnitt. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.

@@ -2,6 +2,12 @@
 
 Datum: 2026-12-05. Repository: `Northsw-spec/Sim`. Arbetsbranch: `review/architecture-renovation-2026-12-05`. PR: [#2](https://github.com/Northsw-spec/Sim/pull/2), draft mot `main`.
 
+**Obs:** De historiska motorresultaten nedan gäller angiven commit, inte de senare
+arkitekturändringarna i PR #2. Se
+[post-R0-arkitekturen](ARCHITECTURE_RENOVATION_POST_R0.md). Ny exakt-HEAD
+motorevidens krävs innan en aktuell referens- eller typed-v2-funktion kan
+rapporteras som motortestad.
+
 ## Publik R0-evidensbilaga — kodrevision `d602b14`
 
 Denna addendum dokumenterar den offentliga, replaybara 10-fallsmatrisen och verifiering av källkoden `d602b14`. Exakt aktuell PR-HEAD-matris, full SHA och suite-index visas i PR #2:s verifieringsavsnitt. Historiska observationer längre ned avser uttryckligen äldre commits.

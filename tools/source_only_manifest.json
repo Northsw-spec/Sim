@@ -10,6 +10,7 @@
     "capabilities/scenarios.json",
     "docs/ARCHITECTURE_DECISIONS.md",
     "docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md",
+    "docs/ARCHITECTURE_RENOVATION_POST_R0.md",
     "docs/ENGINE_VERIFICATION_2026-12-05.md",
     "docs/RENOVATION_STATUS_2026-12-05.md",
     "docs/verification.md",
