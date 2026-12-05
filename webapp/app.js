@@ -100,9 +100,8 @@ function isV2(documentValue = state.document) { return documentValue?.schemaVers
 
 // Read-only v1-compatible view: v2 remains the sole authoritative document.
 // Editing functions must mutate v2 directly, never this projected view.
-function activeNetwork() {
-  const net = state.document;
-  if (!isV2()) return net;
+function activeNetwork(net = state.document) {
+  if (!isV2(net)) return net;
   const byInterface = new Map(net.interfaces.map((port) => [port.id, port]));
   const endpoint = (id) => {
     const port = byInterface.get(id);
@@ -1139,9 +1138,15 @@ function suggestedColumn(headers, candidates) {
 }
 
 function mappingFields(target) {
-  return target === "devices"
-    ? [["id", ["id", "deviceid", "hostname"]], ["nedType", ["nedtype", "modeltype", "model", "type"]], ["nedName", ["nedname", "name", "hostname"]], ["gateSizes", ["gatesizes", "portsjson"]], ["parameters", ["parameters", "parametersjson"]]]
-    : [["id", ["id", "linkid", "cableid"]], ["sourceModuleId", ["sourcemoduleid", "source", "fromdevice"]], ["sourceGate", ["sourcegate", "fromgate"]], ["sourceIndex", ["sourceindex", "sourceport", "fromport"]], ["destinationModuleId", ["destinationmoduleid", "destination", "todevice"]], ["destinationGate", ["destinationgate", "togate"]], ["destinationIndex", ["destinationindex", "destinationport", "toport"]], ["channelType", ["channeltype", "channel"]], ["channelParameters", ["channelparameters", "channelparametersjson"]]];
+  const specs = {
+    devices: [["id", ["id", "deviceid", "hostname"]], ["nedType", ["nedtype", "modeltype", "model", "type"]], ["nedName", ["nedname", "name", "hostname"]], ["gateSizes", ["gatesizes", "portsjson"]], ["parameters", ["parameters", "parametersjson"]]],
+    links: [["id", ["id", "linkid", "cableid"]], ["sourceModuleId", ["sourcemoduleid", "source", "fromdevice"]], ["sourceGate", ["sourcegate", "fromgate"]], ["sourceIndex", ["sourceindex", "sourceport", "fromport"]], ["destinationModuleId", ["destinationmoduleid", "destination", "todevice"]], ["destinationGate", ["destinationgate", "togate"]], ["destinationIndex", ["destinationindex", "destinationport", "toport"]], ["channelType", ["channeltype", "channel"]], ["channelParameters", ["channelparameters", "channelparametersjson"]]],
+    ipv4Addresses: [["id", ["id", "addressid"]], ["interfaceId", ["interfaceid", "portid"]], ["address", ["address", "ipv4", "ipaddress"]], ["prefixLength", ["prefixlength", "prefix", "cidr"]]],
+    vlans: [["id", ["id", "vlanobjectid"]], ["vlanId", ["vlanid", "vlan", "vid"]], ["interfaceId", ["interfaceid", "portid"]], ["mode", ["mode", "portmode", "tagging"]]],
+    staticRoutes: [["id", ["id", "routeid"]], ["deviceId", ["deviceid", "routerid", "host"]], ["destination", ["destination", "network", "prefix"]], ["nextHop", ["nexthop", "gateway"]], ["outgoingInterfaceId", ["outgoinginterfaceid", "outinterface"]], ["metric", ["metric", "cost"]]],
+    ospfInstances: [["id", ["id", "ospfid"]], ["deviceId", ["deviceid", "host", "router"]], ["routerId", ["routerid", "rid"]], ["areaId", ["areaid", "area"]], ["interfaceIds", ["interfaceids", "portsjson"]]],
+  };
+  return specs[target] || [];
 }
 
 function makeColumnSelect(headers, field, candidates) {
@@ -1206,8 +1211,14 @@ function renderImportInspection() {
       const targetSelect = document.createElement("select");
       targetSelect.className = "text-input import-target";
       targetSelect.innerHTML = `<option value="ignore">Ignorera tabell</option><option value="devices">Mappa till Devices</option><option value="links">Mappa till Links</option>`;
+      if (isV2()) for (const [value, label] of Object.entries({ ipv4Addresses: "IPv4-adresser", vlans: "VLAN-medlemskap", staticRoutes: "Statiska routes", ospfInstances: "OSPF-instans" })) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = "Mappa till " + label;
+        targetSelect.append(option);
+      }
       const tableNormalized = normalizedHeader(table.name);
-      targetSelect.value = tableNormalized.includes("device") || tableNormalized.includes("node") ? "devices" : tableNormalized.includes("link") || tableNormalized.includes("cable") ? "links" : "ignore";
+      targetSelect.value = tableNormalized.includes("device") || tableNormalized.includes("node") ? "devices" : tableNormalized.includes("link") || tableNormalized.includes("cable") ? "links" : isV2() && (tableNormalized.includes("vlan")) ? "vlans" : isV2() && (tableNormalized.includes("ipv4") || tableNormalized.includes("address")) ? "ipv4Addresses" : isV2() && (tableNormalized.includes("route")) ? "staticRoutes" : isV2() && tableNormalized.includes("ospf") ? "ospfInstances" : "ignore";
       const mapping = document.createElement("section");
       mapping.className = "mapping-card mapping-row";
       mapping.dataset.fileName = report.fileName;
@@ -1257,25 +1268,28 @@ async function previewOrApplyImport() {
       return;
     }
     state.document = state.pendingImport.document;
+    state.engineReadiness = { compilable: state.pendingImport.engineCompilable, blocker: state.pendingImport.engineBlocker };
     state.selected = null;
     markDirty("Import tillämpad · ej sparad");
     renderAll();
     const added = state.pendingImport.added;
     state.pendingImport = null;
     closeDialog("import-dialog");
-    toast(`Importerade ${added.devices} enheter och ${added.links} länkar atomiskt.`);
+    toast("Importerade " + Object.values(added).reduce((sum, amount) => sum + amount, 0) + " explicita poster atomiskt.");
     return;
   }
   const mappings = currentMappings();
   if (!mappings.length) { $("#import-error").textContent = "Välj minst en tabell och mappa den till Devices eller Links."; return; }
   try {
     $("#import-error").textContent = "Validerar hela importkandidaten…";
-    const result = await api("/api/import/apply", { method: "POST", body: { document: state.document, files: state.encodedImportFiles, mappings } });
-    state.pendingImport = { ...result, baseDocumentFingerprint: JSON.stringify(state.document) };
-    const { devices, links } = result.added;
+    const source = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(source);
+    const result = await api("/api/import/apply", { method: "POST", body: { document: source, files: state.encodedImportFiles, mappings } });
+    if (source !== state.document || epoch !== state.workspaceEpoch || fingerprint !== JSON.stringify(state.document)) throw new Error("Arbetsytan ändrades under inspektionen. Förhandsgranska importen igen.");
+    state.pendingImport = { ...result, baseDocumentFingerprint: fingerprint };
+    const count = Object.values(result.added).reduce((sum, amount) => sum + amount, 0);
     renderImportCandidate(result);
-    $("#import-error").textContent = `Granskad kandidat: ${devices} enheter, ${links} länkar. Inget har ändrats ännu. Bekräfta först efter att varje rad har granskats.`;
-    $("#apply-import").textContent = `Tillämpa ${devices + links} objekt`;
+    $("#import-error").textContent = "Granskad kandidat: " + count + " importerade poster. Inget har ändrats ännu. Granska varje rad och alla portreferenser." + (result.engineCompilable === false ? " INET-bindning saknas för en eller flera poster." : "");
+    $("#apply-import").textContent = "Tillämpa " + count + " poster";
     for (const select of $$(".mapping-select, .import-target", $("#import-mappings"))) select.disabled = true;
     toast("Importkandidat validerad. Granska objekten och källcellerna innan Apply.");
   } catch (error) { $("#import-error").textContent = error.message; }
@@ -1289,9 +1303,10 @@ function renderImportCandidate(result) {
   heading.textContent = "Objekt som kommer att läggas till";
   preview.append(heading);
   const note = document.createElement("p");
-  note.textContent = "Nätverksfakta validerades mot INET-inventariet och källcellernas adresser sparas i importkvittot. Koordinater och automatisk kabeldragning importeras inte.";
+  note.textContent = isV2(result.document) ? "Typade dokumentfakta och explicita referenser validerades; detta är ingen INET-protokollverifiering. Källceller sparas i importkvittot. Ingen automatisk kabeldragning." : "Nätverksfakta validerades mot INET-inventariet och källcellernas adresser sparas i importkvittot. Koordinater och automatisk kabeldragning importeras inte.";
   preview.append(note);
-  const modules = new Map(result.document.modules.map((item) => [item.id, item]));
+  const importedNetwork = activeNetwork(result.document);
+  const modules = new Map(importedNetwork.modules.map((item) => [item.id, item]));
   const list = document.createElement("ul");
   for (const object of result.receipt.objects) {
     const row = document.createElement("li");
@@ -1300,8 +1315,11 @@ function renderImportCandidate(result) {
       const module = modules.get(object.objectId);
       row.textContent = `Enhet ${module?.id || object.objectId} · ${module?.nedType || "okänd modell"} · ${object.fileName} · ${source}`;
     } else {
-      const link = result.document.links.find((item) => item.id === object.objectId);
+      const link = importedNetwork.links.find((item) => item.id === object.objectId);
       row.textContent = `Länk ${link?.id || object.objectId} · ${link?.source.moduleId}.${link?.source.gate}[${link?.source.index}] ↔ ${link?.destination.moduleId}.${link?.destination.gate}[${link?.destination.index}] · ${object.fileName} · ${source}`;
+    } else {
+      const target = result.document[object.target]?.find((item) => item.id === object.objectId);
+      row.textContent = object.target + " · " + object.objectId + " · " + (target ? JSON.stringify(target).slice(0, 130) : "avtaliderad") + " · " + object.fileName + " · " + source;
     }
     list.append(row);
   }
