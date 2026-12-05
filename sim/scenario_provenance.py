@@ -131,6 +131,13 @@ def bind_scenario_sources(
 
 def bind_verified_status(assertion_status: str, scenario_binding: dict[str, str] | None) -> str:
     """Keep catalogue, custom assertion, and raw engine outcomes distinct."""
+    # Passing a repair rubric is evidence of an observed outcome, NOT proof
+    # that the intended fault was diagnosed and causally repaired. This status
+    # remains distinct from reference scenario verification even with an
+    # otherwise trusted catalogue-bound repair rubric.
+    if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
+        return {"SCENARIO_VERIFIED": "REPAIR_OUTCOME_PASSED",
+                "SCENARIO_REJECTED": "REPAIR_OUTCOME_FAILED"}.get(assertion_status, assertion_status)
     if assertion_status == "SCENARIO_VERIFIED" and scenario_binding is None:
         return "CUSTOM_ASSERTIONS_PASSED"
     if assertion_status == "SCENARIO_REJECTED" and scenario_binding is None:

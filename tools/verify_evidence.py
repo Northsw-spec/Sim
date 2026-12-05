@@ -200,14 +200,18 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if manifest.get("inetSourceCommit") != inventory.get("inet", {}).get("sourceCommit"):
         raise EvidenceVerificationError("INET source revision does not match the inventory")
     validate_expectations(expectations)
-    if manifest["status"] == "SCENARIO_VERIFIED" and (scenario_binding is None or not expectations["assertions"]):
+    if manifest["status"] == "SCENARIO_VERIFIED" and (scenario_binding is None or scenario_binding.get("mode") != "REFERENCE" or not expectations["assertions"]):
         raise EvidenceVerificationError("scenario verification requires a catalogue binding and scalar assertions")
     if manifest["status"] == "CUSTOM_ASSERTIONS_PASSED" and (scenario_binding is not None or not expectations["assertions"]):
         raise EvidenceVerificationError("custom assertion success requires unbound inputs and explicit assertions")
     if manifest["status"] == "CUSTOM_ASSERTIONS_FAILED" and (scenario_binding is not None or not expectations["assertions"]):
         raise EvidenceVerificationError("custom assertion failure requires unbound inputs and explicit assertions")
-    if manifest["status"] == "SCENARIO_REJECTED" and (scenario_binding is None or not expectations["assertions"]):
-        raise EvidenceVerificationError("scenario rejection requires a catalogue binding and scalar assertions")
+    if manifest["status"] == "SCENARIO_REJECTED" and (scenario_binding is None or scenario_binding.get("mode") != "REFERENCE" or not expectations["assertions"]):
+        raise EvidenceVerificationError("scenario rejection requires a reference catalogue binding and scalar assertions")
+    if manifest["status"] in {"REPAIR_OUTCOME_PASSED", "REPAIR_OUTCOME_FAILED"} and (
+        scenario_binding is None or scenario_binding.get("mode") != "REPAIR" or not expectations["assertions"]
+    ):
+        raise EvidenceVerificationError("repair outcome requires a catalogue-bound repair rubric and scalar assertions")
     if manifest["status"] == "ENGINE_TESTED" and expectations["assertions"]:
         raise EvidenceVerificationError("ENGINE_TESTED cannot bypass supplied scalar assertions")
     results_dir = run_root / "results"

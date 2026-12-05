@@ -21,7 +21,7 @@ class RunStatusContractTests(unittest.TestCase):
         self.assertEqual(frontend_statuses, RUN_STATUSES)
         self.assertEqual(AppState.TERMINAL_RUN_STATUSES, RUN_STATUSES)
         self.assertEqual(SUCCESS_STATUSES, {
-            "SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "ENGINE_TESTED",
+            "SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "REPAIR_OUTCOME_PASSED", "ENGINE_TESTED",
         })
 
 

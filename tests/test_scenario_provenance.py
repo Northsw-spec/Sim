@@ -75,6 +75,9 @@ class ScenarioProvenanceTests(unittest.TestCase):
         self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", {"mode": "REFERENCE"}), "SCENARIO_VERIFIED")
         self.assertEqual(bind_verified_status("SCENARIO_REJECTED", {"mode": "REFERENCE"}), "SCENARIO_REJECTED")
         self.assertEqual(bind_verified_status("ENGINE_TESTED", None), "ENGINE_TESTED")
+        self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", {"mode": "REPAIR"}), "REPAIR_OUTCOME_PASSED")
+        self.assertEqual(bind_verified_status("SCENARIO_REJECTED", {"mode": "REPAIR"}), "REPAIR_OUTCOME_FAILED")
+        self.assertEqual(bind_verified_status("SCENARIO_VERIFIED", {"mode": "REFERENCE"}), "SCENARIO_VERIFIED")
 
 
 if __name__ == "__main__":
