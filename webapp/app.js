@@ -21,6 +21,8 @@ const state = {
   savePending: false,
   currentRun: null,
   runDocumentSource: null,
+  runContext: null,
+  runStartPending: false,
   trainingHistory: [],
   engineReadiness: null,
   runPollTimer: null,
@@ -71,6 +73,17 @@ function toast(message, error = false) {
   element.classList.add("show");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => element.classList.remove("show"), 3300);
+}
+
+// A run is evidence for one immutable network snapshot, never whatever happens
+// to be visible when a delayed HTTP response arrives. Context object identity
+// also invalidates older polling requests when a new run is selected.
+function activeRunContextMatches(context) {
+  return Boolean(context && state.runContext === context &&
+    state.currentRun?.id === context.runId &&
+    state.workspaceEpoch === context.workspaceEpoch &&
+    (context.documentFingerprint === null ||
+      JSON.stringify(state.document) === context.documentFingerprint));
 }
 
 function markDirty(message = "Osparade ändringar") {
@@ -592,10 +605,11 @@ async function deleteSelection(kind, id) {
 }
 
 function renderAll() {
-  if (state.currentRun && state.runDocumentSource && state.runDocumentSource !== state.document) {
+  if (state.runContext && !activeRunContextMatches(state.runContext)) {
     clearTimeout(state.runPollTimer);
     state.currentRun = null;
     state.runDocumentSource = null;
+    state.runContext = null;
     $("#run-detail").hidden = true;
     $("#run-empty").hidden = false;
     $("#run-empty").textContent = "Nätverket har ändrats efter föregående körning. Testa den nya versionen igen; gamla resultat verifierar inte detta dokument.";
@@ -670,44 +684,64 @@ async function loadScenarioIntoWorkspace() {
 }
 
 async function startRun(request) {
+  if (state.runStartPending) { toast("En körning förbereds redan.", true); return; }
   const epoch = state.workspaceEpoch;
   const sourceDocument = request.document ? state.document : null;
+  const fingerprint = JSON.stringify(state.document);
   const snapshot = request.document ? structuredClone(request.document) : null;
   if (!request.scenarioId && !activeNetwork().modules.length) {
     toast("Lägg till minst en nätverksenhet innan simulering.", true);
     return;
   }
+  state.runStartPending = true;
   try {
     if (snapshot) validateCurrentDocument();
     if (snapshot?.schemaVersion === 2) {
       const checked = await validateCandidate(snapshot);
       if (!checked.engineCompilable) throw new Error("Endast dokument: " + (checked.engineBlocker?.message || "typen saknar verifierad INET-bindning"));
     }
-    if (epoch !== state.workspaceEpoch || (sourceDocument && state.document !== sourceDocument)) throw new Error("Nätverksdokumentet ändrades innan körningen kunde startas.");
+    const currentSnapshotMatches = () =>
+      epoch === state.workspaceEpoch && JSON.stringify(state.document) === fingerprint &&
+      (!sourceDocument || state.document === sourceDocument);
+    if (!currentSnapshotMatches()) throw new Error("Nätverksdokumentet ändrades innan körningen kunde startas.");
     const submitted = snapshot ? { ...request, document: snapshot } : request;
     selectTab("run");
     $("#run-empty").hidden = false;
     $("#run-empty").innerHTML = `<span class="run-glyph-large">⟳</span><p>Förbereder verklig OMNeT++/INET-körning…</p>`;
     $("#run-detail").hidden = true;
     const started = await api("/api/runs", { method: "POST", body: submitted });
-    if (epoch !== state.workspaceEpoch || (sourceDocument && state.document !== sourceDocument)) { toast("Körning startad i en tidigare dokumentversion. Nuvarande arbetsyta är inte verifierad."); return; }
+    if (!currentSnapshotMatches()) {
+      toast("Körning startad i en tidigare dokumentversion. Nuvarande arbetsyta är inte verifierad.");
+      return;
+    }
+    // A reference run is catalogue evidence and is not associated with the
+    // edited workspace. Every student/custom run is bound to the exact content.
+    const context = {
+      runId: started.id, workspaceEpoch: epoch,
+      documentFingerprint: snapshot ? fingerprint : null,
+    };
+    clearTimeout(state.runPollTimer);
     state.currentRun = started;
     state.runDocumentSource = sourceDocument;
+    state.runContext = context;
     $("#run-count").textContent = String(++state.lastRunCount);
     if (request.scenarioId) $("#scenario-dialog").close();
-    pollRun(started.id, epoch);
+    pollRun(started.id, context);
   } catch (error) { toast(error.message, true); }
+  finally { state.runStartPending = false; }
 }
 
-async function pollRun(runId, epoch) {
-  if (epoch !== state.workspaceEpoch) return;
+async function pollRun(runId, context) {
+  if (!activeRunContextMatches(context)) return;
   clearTimeout(state.runPollTimer);
   try {
     const result = await api(`/api/runs/${encodeURIComponent(runId)}`);
-    if (epoch !== state.workspaceEpoch) return;
+    // Must re-check *after* await: an edit, project replacement, or a newer
+    // run can invalidate the request while the HTTP response is in flight.
+    if (!activeRunContextMatches(context)) return;
     state.currentRun = result;
     renderRun(result);
-    if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId, epoch), 700);
+    if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId, context), 700);
     else {
       recordRunEvidence(result);
       if (result.status === "SCENARIO_VERIFIED") toast(result.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk klarade reparationskraven." : "Referensscenario verifierat av OMNeT++/INET.");
@@ -716,9 +750,10 @@ async function pollRun(runId, epoch) {
       else if (result.status === "ENGINE_TESTED") toast("Motorkörning klar. Inga förväntade resultat angavs.");
       else toast(`Körstatus: ${result.status}`, result.status !== "CANCELLED");
     }
-  } catch (error) { toast(error.message, true); }
+  } catch (error) {
+    if (activeRunContextMatches(context)) toast(error.message, true);
+  }
 }
-
 
 async function exportArchivedRunEvidence(runId) {
   const response = await fetch("/api/runs/" + encodeURIComponent(runId) + "/evidence", {
@@ -760,6 +795,7 @@ function archivedRunRow(run, refresh) {
       const result = await api("/api/runs/" + encodeURIComponent(run.id));
       state.currentRun = result;
       state.runDocumentSource = null; // Archive view, not evidence for the current workspace.
+    state.runContext = null;
       renderRun(result);
       selectTab("run");
       closeDialog("run-history-dialog");

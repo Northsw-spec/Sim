@@ -288,6 +288,60 @@ def main() -> int:
                     }""")
                     if layout != {"x": 250, "y": 170}:
                         raise AssertionError("new layout coordinates were not preserved")
+                    # A late run poll must not restore evidence for a newer
+                    # network snapshot, even without changing workspaceEpoch.
+                    stale_run = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        const originalRun = state.currentRun;
+                        const originalContext = state.runContext;
+                        const originalSource = state.runDocumentSource;
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        try {
+                            const history = await api("/api/runs");
+                            if (!history.items.length) throw new Error("missing run for stale poll regression");
+                            const run = history.items[0];
+                            state.currentRun = { ...run };
+                            state.runDocumentSource = state.document;
+                            const context = {
+                                runId: run.id, workspaceEpoch: state.workspaceEpoch,
+                                documentFingerprint: JSON.stringify(state.document),
+                            };
+                            state.runContext = context;
+                            window.fetch = (...args) => {
+                                if (String(args[0]) === "/api/runs/" + run.id) {
+                                    announce();
+                                    return gate.then(() => originalFetch(...args));
+                                }
+                                return originalFetch(...args);
+                            };
+                            const pending = pollRun(run.id, context);
+                            await intercepted;
+                            state.document = structuredClone(state.document);
+                            state.document.provenance = {
+                                ...(state.document.provenance || {}), delayedRunPollProbe: true,
+                            };
+                            renderAll();
+                            release();
+                            await pending;
+                            if (state.currentRun !== null || state.runContext !== null)
+                                throw new Error("stale run response reattached to a newer document");
+                            return "PASS";
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            clearTimeout(state.runPollTimer);
+                            state.document = originalDocument;
+                            state.currentRun = originalRun;
+                            state.runContext = originalContext;
+                            state.runDocumentSource = originalSource;
+                            renderAll();
+                        }
+                    }""")
+                    if stale_run != "PASS":
+                        raise AssertionError("stale run poll was accepted")
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
@@ -296,6 +350,7 @@ def main() -> int:
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
+                                      "staleRunResponseRejected": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()
