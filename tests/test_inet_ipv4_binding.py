@@ -1,0 +1,89 @@
+"""Versioned IPv4/route binding contract tests; these do NOT run OMNeT++."""
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, validate_document
+from sim.semantic import migrate_v1_to_v2
+from sim.inet_ipv4_binding import BINDING_ID
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+def router_document():
+    source = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
+    doc = migrate_v1_to_v2(source, INV)
+    doc["inetOverrides"]["settings"] = [s for s in doc["inetOverrides"]["settings"] if s["path"] != "config"]
+    return doc
+
+
+def port(doc, device_id, index):
+    return next(p for p in doc["interfaces"] if p["deviceId"] == device_id and
+                p["binding"] == {"gate": "ethg", "index": index})
+
+
+class InetIpv4BindingTests(unittest.TestCase):
+    def test_adapter_is_explicitly_versioned_and_deterministic(self):
+        self.assertIn("inet-4.7.0", BINDING_ID)
+        doc = router_document()
+        doc["ipv4Addresses"] = [
+            {"id": "a", "interfaceId": port(doc, "router-a", 0)["id"], "address": "10.1.1.1", "prefixLength": 24},
+            {"id": "b", "interfaceId": port(doc, "router-a", 1)["id"], "address": "10.2.2.1", "prefixLength": 24},
+        ]
+        first = compile_document(doc, INV)
+        second = compile_document(doc, INV)
+        self.assertEqual(first.ini_source, second.ini_source)
+        self.assertIn('names=\\"eth0\\"', first.ini_source)
+        self.assertIn('names=\\"eth1\\"', first.ini_source)
+        self.assertIn("10.2.2.1", first.ini_source)
+        self.assertIn("10.1.1.1", first.ini_source)
+
+    def test_static_route_uses_explicit_owner_output_interface_and_disables_autoroutes(self):
+        doc = router_document()
+        doc["staticRoutes"].append({
+            "id": "r1", "deviceId": "router-a", "destination": "10.99.0.0/24",
+            "nextHop": "192.168.60.2", "outgoingInterfaceId": port(doc, "router-a", 1)["id"], "metric": 5,
+        })
+        result = compile_document(doc, INV)
+        self.assertIn("10.99.0.0", result.ini_source)
+        self.assertIn("192.168.60.2", result.ini_source)
+        self.assertIn("addStaticRoutes = false", result.ini_source)
+        self.assertIn('interface=\\"eth1\\"', result.ini_source)
+
+    def test_duplicate_primary_ip_on_one_port_fails_closed(self):
+        doc = router_document()
+        selected = port(doc, "router-a", 0)["id"]
+        doc["ipv4Addresses"] = [
+            {"id": "a", "interfaceId": selected, "address": "10.1.1.1", "prefixLength": 24},
+            {"id": "b", "interfaceId": selected, "address": "10.1.1.2", "prefixLength": 24},
+        ]
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_ADDRESS"):
+            compile_document(doc, INV)
+
+    def test_unbound_switch_address_is_rejected_without_using_a_generic_guess(self):
+        doc = migrate_v1_to_v2(json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8")), INV)
+        doc["inetOverrides"]["settings"] = [s for s in doc["inetOverrides"]["settings"] if s["path"] != "config"]
+        selected = next(p for p in doc["interfaces"] if
+                        next(d for d in doc["devices"] if d["id"] == p["deviceId"])["binding"]["nedType"] ==
+                        "inet.node.ethernet.EthernetSwitch")
+        doc["ipv4Addresses"].append({
+            "id": "bad", "interfaceId": selected["id"], "address": "10.9.9.1", "prefixLength": 24,
+        })
+        validate_document(doc, INV)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(doc, INV)
+
+    def test_legacy_config_and_typed_ipv4_cannot_compete(self):
+        doc = migrate_v1_to_v2(json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8")), INV)
+        selected = port(doc, "host-a", 0)["id"]
+        doc["ipv4Addresses"].append({"id": "a", "interfaceId": selected, "address": "192.0.2.1", "prefixLength": 24})
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
+
+if __name__ == "__main__":
+    unittest.main()

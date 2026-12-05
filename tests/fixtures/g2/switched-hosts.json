@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "g2-switched-hosts",
+  "revision": 1,
+  "simTimeLimit": "2s",
+  "seed": 7,
+  "modules": [
+    {"id": "endpoint-left", "nedType": "inet.node.inet.StandardHost", "gateSizes": {"ethg": 1}, "parameters": {}},
+    {"id": "endpoint-right", "nedType": "inet.node.inet.StandardHost", "gateSizes": {"ethg": 1}, "parameters": {}},
+    {"id": "bridge-core", "nedType": "inet.node.ethernet.EthernetSwitch", "gateSizes": {"ethg": 2}, "parameters": {}},
+    {"id": "ip-service", "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator", "nedName": "configurator", "gateSizes": {}, "parameters": {}}
+  ],
+  "links": [
+    {"id": "left-access", "source": {"moduleId": "endpoint-left", "gate": "ethg", "index": 0}, "destination": {"moduleId": "bridge-core", "gate": "ethg", "index": 0}, "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {}},
+    {"id": "right-access", "source": {"moduleId": "endpoint-right", "gate": "ethg", "index": 0}, "destination": {"moduleId": "bridge-core", "gate": "ethg", "index": 1}, "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {}}
+  ],
+  "settings": [
+    {"scope": "module", "moduleId": "ip-service", "path": "config", "value": {"type": "xml", "value": "<config><interface hosts='{{module:endpoint-left}}' address='10.20.0.1' netmask='255.255.255.0'/><interface hosts='{{module:endpoint-right}}' address='10.20.0.2' netmask='255.255.255.0'/></config>"}},
+    {"scope": "module", "moduleId": "endpoint-left", "path": "numApps", "value": 1},
+    {"scope": "module", "moduleId": "endpoint-left", "path": "app[0].typename", "value": "PingApp"},
+    {"scope": "module", "moduleId": "endpoint-left", "path": "app[0].destAddr", "value": "10.20.0.2"},
+    {"scope": "module", "moduleId": "endpoint-left", "path": "app[0].startTime", "value": {"type": "duration", "value": "0.2s"}},
+    {"scope": "module", "moduleId": "endpoint-left", "path": "app[0].stopTime", "value": {"type": "duration", "value": "1.5s"}},
+    {"scope": "module", "moduleId": "endpoint-right", "path": "numApps", "value": 0},
+    {"scope": "pattern", "pattern": "**", "path": "fcsMode", "value": "computed"},
+    {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"}
+  ]
+}

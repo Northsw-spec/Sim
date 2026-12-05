@@ -1,9 +1,11 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.0  
-**Datum:** 2026-12-05  
-**Status:** Överordnat produkt- och arkitekturkontrakt för ett **nytt, tomt repository**  
+**Version:** 1.1<br>
+**Datum:** 2026-12-05<br>
+**Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
+
+**Aktuell implementeringsstatus:** De här målen är inte fullbordade. På kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` passerade den rena 10-scenariers motormatrisen och 148 källkodstester; API-proven vid 100/200 värdar misslyckades med `std::bad_alloc`. Dessa resultat begränsar påståenden och innebär inte att slutprodukten eller typed v2-bindningarna är klara. Bindande status för PR #2, exakt testade revisions-SHA:n och blockerare hålls i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md); historisk rapportering i `docs/verification.md` är inte aktuell motorverifiering.
 
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 
@@ -18,7 +20,7 @@ Ingen AI-agent, chefsarkitekt eller utvecklare får utan användarens uttrycklig
 ## 1. ABSOLUTA TEKNISKA KRAV
 
 1. **Enda nätverkssimuleringsmotor:** OMNeT++-kärnan tillsammans med INET:s faktiska modeller. All simulerad tid, händelseordning, paketförmedling, protokolltillstånd, timers och köer kommer från denna körmiljö. Ingen parallell Python-/JavaScript-motor för Ethernet, ARP, IP, switching, routing, WLAN, TCP eller andra nätverksprotokoll.
-2. **Linux som förstklassig plattform:** riktig användbar desktopapplikation med GUI, installation och underhållbar paketering. En localhost-webbvy får vara ett tekniskt UI-val, men är inte ensam bevis för att Linuxdesktopprodukten är färdig.
+2. **Linux som förstklassig plattform:** en lokal webbapplikation med GUI som används i Google Chrome på Linux. Den lokala backendprocessen, projektlagringen och motorintegrationen körs på samma dator; normal användning kräver ingen molntjänst eller internetanslutning. En native desktopbehållare är inte ett leveranskrav. Chrome-arbetsflödet, installationen och den lokala driften ska verifieras som produktfunktion.
 3. **Ingen emulatorkonstruktion:** inga router-VM:ar, virtuella firmwarebilder eller GNS3-liknande apparatinstanser krävs för den ordinarie modellen. Extern emulering kan i framtiden vara en separat, uttryckligen avgränsad integration, aldrig den dolda primära motorn.
 4. **Full INET-räckvidd som arkitekturmål:** appen ska kunna upptäcka, konfigurera, komponera och använda relevanta modeller från **hela den installerade, kompatibla INET-distributionen**, inte bara en i Python hårdkodad lista över tre noder eller ett fåtal protokoll. Detta är ett krav på integrationsarkitekturen och täckningens framtida utveckling — inte ett ogrundat påstående att alla modeller automatiskt fungerar med alla andra.
 5. **Omfattande neutral nätverksmodell:** enheter, moduler, interface, kablar, delade medier, IP-plan, bridge-domäner, logiska kopplingar, routinginstanser, protokollinstanser, applikationer, trafik, timers, fel och observationer kan beskrivas utan UI-koordinater och utan R3-specifika namn.
@@ -79,7 +81,7 @@ Officiella uppslagskällor och kontrollpunkter:
 Följande är bindande **ansvarsgränser**. Exakta modulnamn och processgränser prövas med fungerande kod och dokumenterade arkitekturbeslut (ADR). Ingen får generera tjugo tomma klasser för att checka av diagrammet.
 
 ```text
-[Linux Desktop UI / Topology / Inspector / Import / Training]
+[Local Linux Chrome UI / Topology / Inspector / Import / Training]
                          |
               [Application Commands]
                          |
@@ -182,13 +184,13 @@ Ingen dokumentationsimport får kräva `x/y`, generera en kabel av grafisk närh
 
 Återanvänd vid behov selektiva delar av `YadiLab_legacy`-GUI/importflöden efter separat käll- och licensgranskning. Kopiera aldrig Legacy:s nätverksmotor eller dess gamla positionsberoende nätverksmodell.
 
-### 4.10 Linux-desktop och användarupplevelse
+### 4.10 Lokal Linux-webbapp och användarupplevelse
 
 Designmålet är en **fullständig grafisk nätverksarbetsyta** med Legacy-inspirerad visuell identitet: fri topologi, portar, kopplingar, grupper, nodpalett, egenskapsinspektör, konfigurationsdialoger, routing-/switching-/radioinspektörer, scenarioverktyg, körkontroller, simulerad tid, observationer och incidentrapport.
 
 Gränssnittet ska kunna visa enheter utifrån registrerade kapabiliteter i stället för en statisk trepostersmeny. Saknade modellbindningar ska markeras ärligt. Samma enhet får ha flera interface-/protokollkombinationer när INET faktiskt stöder kompositionen. GUI får inte innehålla nätverksprotokollsemantik som borde finnas i validering eller motorbindning.
 
-Visa **äkta** live-tillstånd endast när engine bridge stöder det. Annars erbjuds tidsstämplade observationsfiler och verkliga separata omkörningar med tydlig skillnad. Appen ska fungera på Linux med definierad installation, uppgradering, datahantering, tillgänglighet och grundläggande prestandatest. Implementationsval för Qt, webview eller annan desktop-teknik avgörs genom ett litet faktiskt GUI-prov, inte en teoretisk preferens.
+Visa **äkta** live-tillstånd endast när engine bridge stöder det. Annars erbjuds tidsstämplade observationsfiler och verkliga separata omkörningar med tydlig skillnad. Appen körs lokalt på Linux och öppnas i Google Chrome via loopback. Backend, projektdata, loggar och motorprocesser förblir lokala. Leveransen ska ha ett definierat installations-, start-, stopp-, uppgraderings- och datahanteringsflöde, tillgänglig UI och grundläggande prestandatest. Native desktoppaketering är inte obligatorisk för denna produktversion.
 
 ## 5. KVALITET: INGET FALSKT PASS, INGEN FALSK PROTOKOLLKAPACITET
 
@@ -234,7 +236,7 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 2. **Upstream-kontraktsprov:** kontrollera faktiska NED-typer, parameter- och gatebindningar, versionskrav och modellkomposition mot ett verifierat INET-källträd. Ingen modellbindning godkänns enbart för att strängen finns i en fil.
 3. **Riktig engine integration:** starta verklig OMNeT++/INET, jämför genererad konfiguration med faktisk modultopologi och inspektera rådata från positiva/negativa prov. Spara exakt SHA, seed, konfiguration, versionsinfo och exitkod.
 4. **Metamorfiska/kausala tester:** ändra en avsedd sak åt gången. En irrelevant ändring får inte reparera ett routingfel; en felaktig gateway får inte godkännas för att ping av någon annan orsak fungerar.
-5. **Verklig GUI-E2E på Linux:** bygg topologi eller importera dokument, konfigurera, starta, observera, diagnostisera, spara, öppna och återköra. En DOM-unit-test är inte en fungerande desktopapp.
+5. **Verklig browser-E2E på Linux:** använd den lokala applikationen i Google Chrome för att bygga topologi eller importera dokument, konfigurera, starta, observera, diagnostisera, spara, öppna och återköra. Chromium är kompletterande; rapportera tydligt om Google Chrome självt inte har testats. En DOM-unit-test är inte ett fungerande produktflöde.
 6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, långvariga körningar, avbrott, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
 7. **Säkerhetsgranskning:** hotmodell för fientliga importfiler och projekt, NED/INI-injektion, fil-/ZIP-/XML-sårbarheter, API-åtkomst, symlänkar, processkontroll, rollback och diskfyllnad.
 
@@ -250,6 +252,20 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 6. **Ursprungsbevis:** ingen uppgift får hänvisa till påstådd användaravsikt som försvagar detta dokument. Alla oklara krav ska lösas genom att bevara generaliteten och dokumentera öppna arkitekturval; irreversibla avsteg från visionen kräver användarens godkännande.
 7. **Arkitekturbeslut:** små ADR:er beskriver problem, minst två verkliga alternativ, evidens, tradeoffs, val och villkor för omprövning. Dokumentera falsifierbara antaganden, inte självbekräftande bedömningar.
 8. **Sluta vid rött:** när ett fundamentalt integrationsprov misslyckas, bygg inte nästa funktionslager ovanpå det. Lokalisera grundorsaken. Om hela arkitekturen inte bär testfallen ska alternativet omstart bedömas öppet.
+
+### 8.1 Aktuell renoveringsgrind efter grundarbetet i PR #1 (2026-12-05)
+
+**Aktuell verklighet:** PR #1 (`codex/network-simulator-foundation`) är stängd utan merge. Den aktiva, samlade implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`, baserad på `main`. Statiska och browser-baserade kontroller bevisar inte motorkorrekthet. Produkten är **inte färdig och PR #2 är inte mergad**. Läs [renoveringsstatus](docs/RENOVATION_STATUS_2026-12-05.md), [aktuell motorverifieringsrapport](docs/ENGINE_VERIFICATION_2026-12-05.md) och [historisk verifiering](docs/verification.md) för testnivåer.
+
+**Bindande beslut: riktad arkitekturrenovering, inte ny repository-omstart och inte fortsatt specialfallsutbyggnad.** Den enda detaljerade åtgärdsplanen finns i [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Utför planens evidensgrindar **R0–R8** utan att ersätta produktvisionen eller reducera kraven här. Alla källkodsbrister A01–A20 ska antingen åtgärdas och testas eller redovisas tydligt som blockerade med påvisbart skäl.
+
+Den viktigaste konstruktionen att införa är **`NetworkDocument v2` med typade nätverksfakta** och en strikt, versionsbunden projektion till INET. Användaren ska inte behöva förstå INI/XML för att konfigurera vanliga IP-adresser, interface, VLAN, statiska routes och dynamiska routinginstanser. Befintlig compiler får återanvändas som deterministisk renderer av validerad modell, men **rå INI och semantiska fakta får aldrig bli två konkurrerande auktoritativa källor**. Ingen protokollspeciallogik tillåts i GUI eller HTTP-controller.
+
+**Hårda stoppvillkor innan vidare bredd eller merge:** bevisbar riktig INET-körning och råfilsproveniens, samtidighetssäker Save/Open, kontrollerad motorprocesslivscykel, semantisk modell/migration, protokollbindningar, kausala positiva/negativa motorprov, åtminstone ett verkligt elev-reparationsflöde, samt koordinatfri import/UI-kedja enligt plan. Läs planens uttryckliga R0–R8-mergekriterier och falsk-positiv-tester. Statisk CI är aldrig likställd med motorkorrekthet. `DISCOVERED_UPSTREAM` är aldrig `SCENARIO_VERIFIED`.
+
+**GitHub:** håll en aktiv implementationskedja. Befintlig draft-PR #2 är aktuell och får inte autogodkännas eller mergas; en plan-/styrdokumentcommitt till samma branch ändrar inte detta. Skapa ingen parallell PR. PR #1 förblir historik och ska inte återöppnas.
+
+**G0–G6 nedan beskriver den ursprungliga utvecklingsordningen från ett tomt repository. De är inte instruktion att radera eller bygga om den existerande implementationen. R0–R8 är nu den operativa reparations- och godkännandeordningen.**
 
 ## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
 
@@ -277,9 +293,9 @@ Genomför arkitekturprover A–D i §6, efterhand och som separata integrerade l
 
 **Gate:** A–D uppfyllda, inklusive negativ unsupported-kontroll. Först här får basarkitekturen bedömas som brett utbyggbar.
 
-### G4 — Desktoparbetsyta och generell träningsmodell
+### G4 — Lokal Chrome-arbetsyta och generell träningsmodell
 
-Bygg Linux-GUI, komponentpalett kopplad till verkliga kapabiliteter, noder/portar/länkar, inspektörer, scenario- och observationsflöde. Visa inte syntetiska live-resultat. Verifiera riktiga användaråtgärder och Save/Open i webbläsare eller vald native desktopmiljö.
+Bygg lokal Linux-webbapp för Google Chrome med komponentpalett kopplad till verkliga kapabiliteter, noder/portar/länkar, inspektörer, scenario- och observationsflöde. Visa inte syntetiska live-resultat. Verifiera riktiga användaråtgärder och Save/Open i webbläsaren. Native desktopmiljö krävs inte.
 
 **Gate:** Minst två väsentligt skilda scenarier kan göras från GUI utan specialkod i huvudcontrollern.
 
@@ -307,7 +323,7 @@ Produkten är **inte** färdig bara för att G0–G3 passerar. Det är arkitektu
 - Möjlighet att komponera varierande topologier och flera protokoll i samma motor utan dubbla simuleringsklockor.
 - Pålitlig modellering, rimlig kompatibilitet och tydliga skillnader mot riktig nätverksutrustning.
 - Fungerande klientarbetsflöde för felsökning: felanmälan, inspektion, hypotes, mätning, säker ändring, faktisk omkörning/step när implementerad, verifikation och rapport.
-- Grafiskt tillgänglig Linuxapp och dokumentimport från praktiska arbetsunderlag.
+- Grafiskt tillgänglig lokal Chrome-app på Linux och dokumentimport från praktiska arbetsunderlag.
 - Förklarligt saknade funktioner i stället för tysta approximationer.
 - Reproducerbara negativa och positiva regressioner på faktiska INET-moduler och exakta versioner.
 - Säker data-, projekt- och körbevislivscykel; ingen förlust eller falsk evidens.

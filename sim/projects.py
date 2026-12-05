@@ -1,0 +1,361 @@
+"""Atomic, versioned project storage; independent from HTTP and network engine.
+
+Project bytes have one bounded persistence contract shared by Save, Load and the
+project list. Writes are serialized by a per-project interprocess lock and are
+published only after the exact bytes pass the same validator used by Load.
+"""
+from __future__ import annotations
+
+import errno
+import fcntl
+import json
+import math
+import os
+import re
+import secrets
+import stat
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .domain import validate_document
+from .json_contract import loads_strict
+
+ID_RE = re.compile(r"^[0-9a-f]{32}$")
+PROJECT_SCHEMA_VERSION = 1
+MAX_PROJECT_BYTES = 4 * 1024 * 1024
+MAX_PROJECT_NAME_LENGTH = 120
+PROJECT_FIELDS = {"schemaVersion", "id", "name", "document", "viewLayout", "updatedAt"}
+
+
+def now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _document_device_ids(document: dict[str, Any]) -> set[str]:
+    key = "devices" if document.get("schemaVersion") == 2 else "modules"
+    return {entry["id"] for entry in document[key]}
+
+
+def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
+    if not isinstance(value, dict) or set(value) - {"positions", "zoom"}:
+        raise ValueError("viewLayout must contain only positions and zoom")
+    positions = value.get("positions", {})
+    if not isinstance(positions, dict):
+        raise ValueError("viewLayout.positions must be an object")
+    clean: dict[str, dict[str, float]] = {}
+    for module_id, position in positions.items():
+        if module_id not in module_ids or not isinstance(position, dict) or set(position) != {"x", "y"}:
+            raise ValueError("viewLayout positions must refer to existing modules and contain x/y")
+        x, y = position["x"], position["y"]
+        if not _finite_number(x) or not _finite_number(y) or abs(x) > 100_000 or abs(y) > 100_000:
+            raise ValueError("viewLayout positions must be finite and within ±100000")
+        clean[module_id] = {"x": float(x), "y": float(y)}
+    zoom = value.get("zoom", 1)
+    if not _finite_number(zoom) or zoom < 0.1 or zoom > 5:
+        raise ValueError("viewLayout.zoom must be from 0.1 to 5")
+    return {"positions": clean, "zoom": float(zoom)}
+
+
+class ProjectStoreMixin:
+    """Project persistence boundary used by the local application service."""
+
+    @staticmethod
+    def _read_project_bytes_at(directory_fd: int, filename: str) -> bytes:
+        try:
+            descriptor = os.open(
+                filename,
+                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+                dir_fd=directory_fd,
+            )
+        except OSError as error:
+            if error.errno in {errno.ENOENT, errno.ELOOP}:
+                raise KeyError("project was not found") from error
+            raise
+        with os.fdopen(descriptor, "rb") as stream:
+            metadata = os.fstat(stream.fileno())
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("project file is not a regular file")
+            if metadata.st_size > MAX_PROJECT_BYTES:
+                raise ValueError("project file exceeds the 4 MiB persistence limit")
+            raw = stream.read(MAX_PROJECT_BYTES + 1)
+            if len(raw) > MAX_PROJECT_BYTES:
+                raise ValueError("project file exceeds the 4 MiB persistence limit")
+            return raw
+
+    def _project_from_bytes(self, raw: bytes, expected_id: str | None = None) -> dict[str, Any]:
+        if len(raw) > MAX_PROJECT_BYTES:
+            raise ValueError("serialized project exceeds the 4 MiB persistence limit")
+        try:
+            project = loads_strict(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError("project file is not valid UTF-8 JSON") from error
+        if not isinstance(project, dict):
+            raise ValueError("project file must contain an object")
+        unknown = set(project) - PROJECT_FIELDS
+        if unknown:
+            raise ValueError(f"project file contains unsupported fields: {', '.join(sorted(unknown))}")
+        missing = PROJECT_FIELDS - set(project)
+        if missing:
+            raise ValueError(f"project file is missing required fields: {', '.join(sorted(missing))}")
+        schema_version = project["schemaVersion"]
+        if type(schema_version) is not int or schema_version != PROJECT_SCHEMA_VERSION:
+            raise ValueError("project file uses an unsupported schema version")
+
+        project_id = project.get("id")
+        if not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
+            raise ValueError("project id is invalid")
+        if expected_id is not None and project_id != expected_id:
+            raise ValueError("project id does not match its stored file name")
+        name = project["name"]
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > MAX_PROJECT_NAME_LENGTH
+            or any(ord(char) < 32 for char in name)
+        ):
+            raise ValueError("project name must be 1–120 printable characters")
+
+        document = validate_document(project.get("document"), self.inventory)
+        revision = document.get("revision")
+        if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
+            raise ValueError("persisted project document revision must be a positive integer")
+        layout = _project_layout(project["viewLayout"], _document_device_ids(document))
+        updated_at = project["updatedAt"]
+        if not isinstance(updated_at, str) or not updated_at or len(updated_at) > 64:
+            raise ValueError("project updatedAt must be a short timestamp string")
+        return {
+            "schemaVersion": PROJECT_SCHEMA_VERSION,
+            "id": project_id,
+            "name": name,
+            "document": document,
+            "viewLayout": layout,
+            "updatedAt": updated_at,
+        }
+
+    def _read_project_at(self, directory_fd: int, filename: str, expected_id: str | None = None) -> dict[str, Any]:
+        return self._project_from_bytes(self._read_project_bytes_at(directory_fd, filename), expected_id)
+
+    def list_projects(self) -> list[dict[str, Any]]:
+        projects = []
+        directory_fd = os.open(
+            self.projects_root,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            for filename in os.listdir(directory_fd):
+                if not filename.endswith(".json"):
+                    continue
+                project_id = filename[:-5]
+                if not ID_RE.fullmatch(project_id):
+                    continue
+                try:
+                    project = self._read_project_at(directory_fd, filename, project_id)
+                except (KeyError, OSError, ValueError):
+                    # A corrupt record is isolated from other valid projects.
+                    # Details stay local to Load; list responses do not leak paths.
+                    continue
+                projects.append({
+                    "id": project_id,
+                    "name": project["name"],
+                    "revision": project["document"]["revision"],
+                    "updatedAt": project["updatedAt"],
+                })
+        finally:
+            os.close(directory_fd)
+        return sorted(projects, key=lambda item: item.get("updatedAt") or "", reverse=True)
+
+    def load_project(self, project_id: str) -> dict[str, Any]:
+        if not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
+            raise KeyError("invalid project id")
+        directory_fd = os.open(
+            self.projects_root,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            project = self._read_project_at(directory_fd, f"{project_id}.json", project_id)
+        finally:
+            os.close(directory_fd)
+        return {
+            "id": project["id"],
+            "name": project["name"],
+            "document": project["document"],
+            "viewLayout": project["viewLayout"],
+            "updatedAt": project["updatedAt"],
+        }
+
+    @staticmethod
+    def _write_at(directory_fd: int, filename: str, raw: bytes) -> None:
+        descriptor = os.open(
+            filename,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+            dir_fd=directory_fd,
+        )
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+
+    def _serialize_project(self, project: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
+        try:
+            raw = (json.dumps(project, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+        except (TypeError, ValueError, UnicodeError) as error:
+            raise ValueError("project cannot be serialized as strict UTF-8 JSON") from error
+        if len(raw) > MAX_PROJECT_BYTES:
+            raise ValueError("serialized project exceeds the 4 MiB persistence limit")
+        # Validate the exact byte representation before it reaches disk.
+        validated = self._project_from_bytes(raw, project.get("id"))
+        return raw, validated
+
+    def _publish_project(self, directory_fd: int, project_id: str, raw: bytes, old_raw: bytes | None) -> dict[str, Any]:
+        filename = f"{project_id}.json"
+        temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
+        backup_name = f".{project_id}.{secrets.token_hex(8)}.bak" if old_raw is not None else None
+        replaced = False
+        preserve_backup = False
+        try:
+            self._write_at(directory_fd, temporary_name, raw)
+            staged = self._read_project_bytes_at(directory_fd, temporary_name)
+            if staged != raw:
+                raise OSError("staged project bytes differ from the validated serialization")
+            self._project_from_bytes(staged, project_id)
+
+            if backup_name is not None and old_raw is not None:
+                self._write_at(directory_fd, backup_name, old_raw)
+                # Make the rollback copy durable before replacing the old name.
+                os.fsync(directory_fd)
+
+            os.replace(temporary_name, filename, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            replaced = True
+            os.fsync(directory_fd)
+            # Validate the published name through the exact Load path before
+            # the caller receives a successful Save response.
+            published = self._read_project_at(directory_fd, filename, project_id)
+        except BaseException as error:
+            if replaced:
+                try:
+                    if backup_name is not None:
+                        os.replace(backup_name, filename, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+                        backup_name = None
+                    else:
+                        os.unlink(filename, dir_fd=directory_fd)
+                    os.fsync(directory_fd)
+                except BaseException as restore_error:
+                    preserve_backup = backup_name is not None
+                    raise RuntimeError("project save failed and the previous project could not be restored") from restore_error
+            if backup_name is not None and not preserve_backup:
+                try:
+                    os.unlink(backup_name, dir_fd=directory_fd)
+                except FileNotFoundError:
+                    pass
+            raise error
+        finally:
+            try:
+                os.unlink(temporary_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+
+        if backup_name is not None:
+            try:
+                os.unlink(backup_name, dir_fd=directory_fd)
+                # The new project was already durably committed above; a
+                # cleanup fsync failure can leave only an ignored backup name.
+                os.fsync(directory_fd)
+            except OSError:
+                pass
+        return published
+
+    def save_project(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValueError("project save requires an object")
+        if set(payload) - {"projectId", "baseRevision", "name", "document", "viewLayout"}:
+            raise ValueError("unsupported project fields")
+        document = validate_document(payload.get("document"), self.inventory)
+        name = payload.get("name", "Nytt nätverkslabb")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > MAX_PROJECT_NAME_LENGTH
+            or any(ord(char) < 32 for char in name)
+        ):
+            raise ValueError("project name must be 1–120 printable characters")
+        layout = _project_layout(payload.get("viewLayout", {}), _document_device_ids(document))
+        project_id = payload.get("projectId")
+        is_new = project_id is None
+        if is_new:
+            project_id = uuid.uuid4().hex
+        elif not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
+            raise ValueError("invalid project id")
+
+        with self._project_transaction(project_id) as directory_fd:
+            filename = f"{project_id}.json"
+            old_raw: bytes | None = None
+            current_revision = 0
+            if not is_new:
+                old_raw = self._read_project_bytes_at(directory_fd, filename)
+                current = self._project_from_bytes(old_raw, project_id)
+                current_revision = current["document"]["revision"]
+                if payload.get("baseRevision") != current_revision:
+                    raise RuntimeError("project changed on disk; reload it before saving")
+            else:
+                try:
+                    os.stat(filename, dir_fd=directory_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise RuntimeError("generated project id already exists")
+
+            document = dict(document)
+            document["revision"] = current_revision + 1
+            record = {
+                "schemaVersion": PROJECT_SCHEMA_VERSION,
+                "id": project_id,
+                "name": name.strip(),
+                "document": document,
+                "viewLayout": layout,
+                "updatedAt": now_utc(),
+            }
+            raw, _validated = self._serialize_project(record)
+            project = self._publish_project(directory_fd, project_id, raw, old_raw)
+
+        return {
+            "id": project["id"],
+            "name": project["name"],
+            "revision": project["document"]["revision"],
+            "updatedAt": project["updatedAt"],
+            "document": project["document"],
+            "viewLayout": project["viewLayout"],
+        }
+
+    @contextmanager
+    def _project_transaction(self, project_id: str):
+        directory_fd = os.open(
+            self.projects_root,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        lock_fd = -1
+        try:
+            lock_fd = os.open(
+                f".{project_id}.lock",
+                os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+                dir_fd=directory_fd,
+            )
+            if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+                raise RuntimeError("project lock is not a regular file")
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            yield directory_fd
+        finally:
+            if lock_fd >= 0:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(lock_fd)
+            os.close(directory_fd)

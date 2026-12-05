@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {"moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "bytesRcvd", "operator": "<", "value": 1048576},
+    {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": "bytesRcvd", "operator": "=", "value": 0},
+    {"moduleId": "switch-b", "moduleSuffix": "bridging.vlanPolicy.inboundFilter", "scalar": "droppedPackets:count", "operator": ">", "value": 0}
+  ]
+}

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a27">
+  <title>Sim · nätverkslabb</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-csrf-token="{{CSRF_TOKEN}}">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Sim startsida">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-copy"><strong>SIM</strong><small>NETWORK LAB</small></span>
+    </a>
+    <div class="project-crumb"><span class="crumb-kicker">WORKSPACE</span><span class="crumb-slash">/</span><strong id="project-name-label">Nytt nätverkslabb</strong><span id="dirty-dot" class="dirty-dot" title="Osparade ändringar"></span></div>
+    <div class="top-actions">
+      <button class="tool-button" id="new-project" type="button" title="Nytt projekt"><span aria-hidden="true">＋</span> Nytt</button>
+      <button class="tool-button" id="open-project" type="button" title="Öppna sparat projekt"><span aria-hidden="true">▱</span> Öppna</button>
+      <button class="tool-button" id="import-project" type="button" title="Importera .sim-projekt"><span aria-hidden="true">↥</span> Import</button>
+      <button class="tool-button" id="export-project" type="button" title="Exportera .sim-projekt"><span aria-hidden="true">↧</span> Export</button>
+      <button class="tool-button" id="migrate-v2" type="button" title="Skapa ett typat NetworkDocument v2 utan att kasta v1-konfiguration">Migrera till v2</button>
+      <button class="tool-button" id="typed-editor-open" type="button" title="Hantera typade IPv4/VLAN/route- och OSPF-fakta" hidden>Typade nätverksfakta</button>
+      <button class="primary-button" id="save-project" type="button"><span aria-hidden="true">▣</span> Spara</button>
+      <span class="toolbar-divider"></span>
+      <button class="run-button" id="run-current" type="button"><span class="run-glyph" aria-hidden="true">▶</span> Kör simulering</button>
+      <input id="project-file" type="file" accept=".sim,.json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="statusbar">
+    <div class="status-left"><span class="live-dot"></span><span>LOKALT LABB</span><span class="status-separator">·</span><span id="engine-status">Kontrollerar OMNeT++ / INET</span></div>
+    <div class="status-right"><span id="save-status">Ej sparat</span><span class="status-separator">·</span><span id="version-label">INET 4.7.0</span></div>
+  </div>
+
+  <main class="workspace">
+    <aside class="left-panel panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">ARBETSOMRÅDE</span><h1>Inventering</h1></div>
+        <button id="add-device" class="square-button accent-square" type="button" title="Lägg till enhet">＋</button>
+      </div>
+      <p class="panel-intro">Beskriv de enheter och länkar som uttryckligen ingår i nätverket.</p>
+      <div class="inventory-stats">
+        <div><strong id="device-count">0</strong><span>enheter</span></div>
+        <div><strong id="link-count">0</strong><span>länkar</span></div>
+        <div><strong id="setting-count">0</strong><span>inställningar</span></div>
+      </div>
+      <div class="section-label"><span>ENHETER</span><span id="device-total">00</span></div>
+      <div id="device-list" class="object-list"></div>
+      <div class="left-actions">
+        <button id="connect-devices" class="secondary-button full-button" type="button"><span>⌁</span> Skapa länk</button>
+        <button id="add-setting" class="secondary-button full-button" type="button"><span>⚙</span> Lägg till inställning</button>
+        <button id="import-inventory" class="secondary-button full-button" type="button"><span>↥</span> Importera CSV / XLSX / ODS</button>
+      </div>
+      <div class="section-label link-section-label"><span>FYSISKA LÄNKAR</span><span id="link-total">00</span></div>
+      <div id="link-list" class="object-list compact-list"></div>
+      <div class="sidebar-bottom">
+        <div class="section-label"><span>TRÄNINGSLABB</span><span id="scenario-total">00</span></div>
+        <div id="scenario-list" class="scenario-list"></div>
+        <p id="training-note" class="micro-note"></p>
+        <button id="browse-models" class="text-action" type="button">Bläddra bland upptäckta INET-modeller <span>→</span></button>
+      </div>
+    </aside>
+
+    <section class="canvas-column" aria-label="Topologiarbetsyta">
+      <div class="canvas-toolbar">
+        <div class="canvas-heading"><span class="canvas-tab-mark"></span><strong>Topologi</strong><span class="muted-slash">/</span><span class="muted-label">NetworkDocument</span></div>
+        <div class="canvas-tools">
+          <span id="canvas-mode" class="mode-pill">REDIGERING</span>
+          <button class="icon-button" id="zoom-out" type="button" title="Zooma ut" aria-label="Zooma ut">−</button>
+          <span id="zoom-label" class="zoom-label">100%</span>
+          <button class="icon-button" id="zoom-in" type="button" title="Zooma in" aria-label="Zooma in">+</button>
+          <button class="text-button" id="zoom-fit" type="button">Anpassa</button>
+          <button class="text-button" id="auto-layout" type="button" title="Ändra endast ViewLayout, aldrig nätverksfakta">Auto-layout</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <svg id="topology" role="img" aria-label="Nätverkstopologi med uttryckligen dokumenterade länkar" tabindex="0"></svg>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-mark" aria-hidden="true"><span></span><i></i><span></span></div>
+          <span class="eyebrow">TOPOLOGY EDITOR</span>
+          <h2>Bygg din nätverkstopologi</h2>
+          <p>Lägg till modeller och välj uttryckligen portarna som ska anslutas. Skärmlayout skapar aldrig en nätverkslänk.</p>
+          <div class="empty-actions"><button id="empty-add-device" class="primary-button" type="button">＋ Lägg till enhet</button><button id="load-first-lesson" class="secondary-button" type="button">Öppna ett verifierat scenario</button></div>
+        </div>
+        <div class="canvas-legend"><span><i class="legend-node"></i> Nätverksenhet</span><span><i class="legend-link"></i> Dokumenterad länk</span><span id="layout-note">POSITIONER ÄR ENDAST PRESENTATION</span></div>
+      </div>
+      <div class="canvas-footer"><span id="canvas-hint">Dra noder för att ändra vy · flyttning ändrar inte nätverksfakta</span><span id="canvas-status">Redo</span></div>
+    </section>
+
+    <aside class="right-panel panel">
+      <div class="inspector-tabs" role="tablist" aria-label="Inspektörspaneler">
+        <button class="inspector-tab active" id="tab-inspector" role="tab" aria-selected="true" type="button">INSPEKTÖR</button>
+        <button class="inspector-tab" id="tab-run" role="tab" aria-selected="false" type="button">KÖRRESULTAT <span id="run-count" class="tiny-count">0</span></button>
+      </div>
+      <section id="inspector-content" class="inspector-content" aria-labelledby="tab-inspector">
+        <div id="inspector-empty" class="inspector-empty"><span class="selection-glyph">⌖</span><h2>Inget valt</h2><p>Välj en enhet eller länk i topologin för att granska dess dokumenterade konfiguration.</p><div class="state-note"><span class="state-dot"></span> Konfiguration och motorobservation visas separat.</div></div>
+        <div id="inspector-detail" hidden></div>
+      </section>
+      <section id="run-content" class="run-content" aria-labelledby="tab-run" hidden>
+        <div class="run-panel-heading"><span class="eyebrow">SIMULERING</span><h2>Senaste körning</h2><button id="run-history-open" class="secondary-button" type="button">Körarkiv</button></div>
+        <div id="run-empty" class="run-empty"><span class="run-glyph-large">▶</span><p>Starta en simulering för att se OMNeT++/INET:s faktiska status och skalärvärden här.</p></div>
+        <div id="run-detail" hidden></div>
+        <section class="inspector-section" aria-label="Elevens incidentrapport">
+          <div class="eyebrow">INCIDENTRAPPORT</div>
+          <label class="field-label" for="diagnosis-notes">Min diagnos och hypotes</label>
+          <textarea id="diagnosis-notes" class="text-input code-input" rows="3" maxlength="4000" placeholder="Vilka nätverksfakta och observationer stöder min hypotes?"></textarea>
+          <label class="field-label" for="intervention-notes">Min åtgärd och slutsats</label>
+          <textarea id="intervention-notes" class="text-input code-input" rows="3" maxlength="4000" placeholder="Vad ändrade jag och hur kontrollerades effekten?"></textarea>
+          <button id="export-incident-report" class="secondary-button full-button" type="button">Exportera incidentrapport med körbevis</button>
+          <p class="micro-note">Rapporten skiljer dina anteckningar från faktiska motorobservationer. Råfilerna finns separat i körarkivet.</p>
+        </section>
+      </section>
+      <div class="right-panel-bottom"><span class="engine-mark"><i></i> OMNeT++ + INET</span><span id="capability-count">1 274 upptäckta NED-typer</span></div>
+    </aside>
+  </main>
+
+  <dialog id="access-dialog" class="app-dialog access-dialog" aria-labelledby="access-title">
+    <div class="dialog-top"><span class="eyebrow">LOKAL API-ÅTKOMST</span><span class="dialog-close-spacer"></span></div>
+    <h2 id="access-title">Lås upp det lokala labbet</h2>
+    <p>Klistra in den tillfälliga åtkomstnyckeln som visas i terminalen där Sim startades. Nyckeln sparas bara i den här webbläsarfliken.</p>
+    <label class="field-label" for="access-key">Åtkomstnyckel</label>
+    <input id="access-key" class="text-input" type="password" autocomplete="off" spellcheck="false">
+    <p id="access-error" class="form-error" role="status" aria-live="polite"></p>
+    <button id="unlock-app" class="primary-button full-button" type="button">Lås upp lokalt API</button>
+  </dialog>
+
+  <dialog id="device-dialog" class="app-dialog" aria-labelledby="device-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">MODELLPROFIL</span><button class="dialog-close" data-close="device-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="device-dialog-title">Lägg till nätverksenhet</h2>
+    <p>Välj en profil eller ange en upptäckt NED-typ i expertläge. Upptäckt betyder inte verifierat modellstöd.</p>
+    <label class="field-label" for="device-profile">Förvald modellprofil (motortest krävs)</label>
+    <select id="device-profile" class="text-input">
+      <option value="inet.node.inet.StandardHost">StandardHost · 1 Ethernet-port</option>
+      <option value="inet.node.ethernet.EthernetSwitch">EthernetSwitch · 2 Ethernet-portar</option>
+      <option value="inet.node.ospfv2.OspfRouter">OspfRouter · 2 Ethernet-portar</option>
+      <option value="expert">Expertläge · NED-typ</option>
+    </select>
+    <div id="expert-model-fields" class="form-stack" hidden>
+      <label class="field-label" for="expert-model-type">Fullständigt NED-typnamn</label>
+      <input id="expert-model-type" class="text-input" type="text" list="model-types" placeholder="inet.node.inet.StandardHost" autocomplete="off">
+      <datalist id="model-types"></datalist>
+      <button id="search-models" class="text-button align-left" type="button">Sök i inventariet</button>
+      <p id="model-search-note" class="micro-note">DISCOVERED_UPSTREAM är endast källinventering.</p>
+    </div>
+    <label class="field-label" for="device-id">Internt enhets-ID</label>
+    <input id="device-id" class="text-input" type="text" maxlength="64" placeholder="switch-a">
+    <label class="field-label" for="device-name">Visningsnamn i genererad NED (valfritt)</label>
+    <input id="device-name" class="text-input" type="text" maxlength="63" placeholder="switchA">
+    <label class="field-label" for="device-gates">Gate-storlekar · JSON</label>
+    <textarea id="device-gates" class="text-input code-input" rows="2">{"ethg":2}</textarea>
+    <label class="field-label" for="device-parameters">NED-parametrar · JSON</label>
+    <textarea id="device-parameters" class="text-input code-input" rows="3">{}</textarea>
+    <p id="device-error" class="form-error" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="device-dialog" type="button">Avbryt</button><button id="confirm-add-device" class="primary-button" type="button">Lägg till enhet</button></div>
+  </dialog>
+
+  <dialog id="link-dialog" class="app-dialog" aria-labelledby="link-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">EXPLICIT KABEL</span><button class="dialog-close" data-close="link-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="link-dialog-title">Skapa fysisk länk</h2>
+    <p>Välj båda ändpunkterna och portindex. Närliggande noder kopplas aldrig automatiskt.</p>
+    <div class="two-column-fields"><div><label class="field-label" for="link-source">Från enhet</label><select id="link-source" class="text-input"></select></div><div><label class="field-label" for="link-source-gate">Gate</label><input id="link-source-gate" class="text-input" value="ethg"></div></div>
+    <div class="two-column-fields"><div><label class="field-label" for="link-source-index">Portindex</label><input id="link-source-index" class="text-input" type="number" min="0" value="0"></div><div><label class="field-label" for="link-destination">Till enhet</label><select id="link-destination" class="text-input"></select></div></div>
+    <div class="two-column-fields"><div><label class="field-label" for="link-destination-gate">Gate</label><input id="link-destination-gate" class="text-input" value="ethg"></div><div><label class="field-label" for="link-destination-index">Portindex</label><input id="link-destination-index" class="text-input" type="number" min="0" value="0"></div></div>
+    <label class="field-label" for="link-channel">Valfri INET-kanaltyp</label><input id="link-channel" class="text-input" value="inet.node.ethernet.Eth1G">
+    <label class="field-label" for="link-channel-parameters">Kanalparametrar · JSON</label><textarea id="link-channel-parameters" class="text-input code-input" rows="2">{}</textarea>
+    <p id="link-error" class="form-error" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="link-dialog" type="button">Avbryt</button><button id="confirm-add-link" class="primary-button" type="button">Skapa explicit länk</button></div>
+  </dialog>
+
+  <dialog id="setting-dialog" class="app-dialog" aria-labelledby="setting-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">GENERELL INI-KONFIGURATION</span><button class="dialog-close" data-close="setting-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="setting-dialog-title">Lägg till inställning</h2>
+    <p>Generella typade INI-inställningar kompileras till den riktiga motorkonfigurationen.</p>
+    <label class="field-label" for="setting-scope">Omfattning</label><select id="setting-scope" class="text-input"><option value="pattern">Modulmönster</option><option value="module">En specifik modul</option><option value="global">Global INI-inställning</option></select>
+    <div id="setting-module-row"><label class="field-label" for="setting-module">Modul</label><select id="setting-module" class="text-input"></select></div>
+    <div id="setting-pattern-row" hidden><label class="field-label" for="setting-pattern">NED-modulmönster</label><input id="setting-pattern" class="text-input" value="**"></div>
+    <label class="field-label" for="setting-path">Parameter eller sökväg</label><input id="setting-path" class="text-input" placeholder="app[0].typename">
+    <label class="field-label" for="setting-value">Typat JSON-värde</label><textarea id="setting-value" class="text-input code-input" rows="3">"PingApp"</textarea>
+    <p id="setting-error" class="form-error" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="setting-dialog" type="button">Avbryt</button><button id="confirm-add-setting" class="primary-button" type="button">Lägg till inställning</button></div>
+  </dialog>
+
+  <dialog id="scenario-dialog" class="app-dialog scenario-dialog" aria-labelledby="scenario-dialog-title">
+    <div class="dialog-top"><span class="eyebrow" id="scenario-category">VERIFIERAT MOTORSCENARIO</span><button class="dialog-close" data-close="scenario-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="scenario-dialog-title">Scenario</h2>
+    <div class="incident-card"><span class="eyebrow">INCIDENT</span><p id="scenario-incident"></p></div>
+    <p id="scenario-task" class="scenario-task"></p>
+    <div class="scenario-meta"><span id="scenario-difficulty"></span><span id="scenario-status"></span></div>
+    <p class="micro-note">Scenario laddas som en kopia i aktuell arbetsyta. Ändringar är lokala och påverkar inte originalfixturen.</p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="scenario-dialog" type="button">Avbryt</button><button id="scenario-load" class="secondary-button" type="button">Ladda i arbetsytan</button><button id="scenario-run" class="run-button" type="button">▶ Kör och observera</button></div>
+  </dialog>
+
+  <dialog id="open-dialog" class="app-dialog" aria-labelledby="open-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">LOKAL PROJEKTLAGRING</span><button class="dialog-close" data-close="open-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="open-dialog-title">Öppna projekt</h2>
+    <label class="field-label" for="saved-projects">Sparade projekt</label><select id="saved-projects" class="text-input"></select>
+    <p id="open-error" class="form-error" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="open-dialog" type="button">Avbryt</button><button id="confirm-open-project" class="primary-button" type="button">Öppna valt projekt</button></div>
+  </dialog>
+
+  <dialog id="import-dialog" class="app-dialog import-dialog" aria-labelledby="import-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">KÄLLTROGEN DOKUMENTIMPORT</span><button class="dialog-close" data-close="import-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="import-dialog-title">Inspektera nätverksdokumentation</h2>
+    <p>CSV, XLSX och ODS läses lokalt. Formler körs inte. Ingen enhet eller kabel skapas förrän du granskat mappning och förhandsvisning.</p>
+    <label class="field-label" for="import-files">Dokument · välj en eller flera</label><input id="import-files" class="file-input" type="file" accept=".csv,.xlsx,.ods" multiple>
+    <button id="inspect-import" class="secondary-button" type="button">Inspektera valda dokument</button>
+    <div id="import-preview" class="import-preview" hidden></div>
+    <div id="import-candidate-preview" class="import-candidate-preview" hidden></div>
+    <div id="import-mappings" class="import-mappings"></div>
+    <p id="import-error" class="form-error" role="status" aria-live="polite"></p>
+    <p id="import-hash-note" class="micro-note"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close="import-dialog" type="button">Avbryt utan ändring</button><button id="apply-import" class="primary-button" type="button" disabled>Förhandsgranska och tillämpa atomiskt</button></div>
+  </dialog>
+
+  <dialog id="models-dialog" class="app-dialog models-dialog" aria-labelledby="models-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">VERSIONSBUNDET INVENTARIUM</span><button class="dialog-close" data-close="models-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="models-dialog-title">INET-modeller</h2>
+    <p>Inventariet innehåller NED-deklarationer. Endast modeller med uttrycklig status och verifiering räknas som Sim-stöd.</p>
+    <input id="model-search" class="text-input" type="search" placeholder="Sök på typnamn…">
+    <div id="model-results" class="model-results"></div>
+    <p id="model-pagination" class="micro-note"></p>
+  </dialog>
+
+  <dialog id="typed-dialog" class="app-dialog typed-dialog" aria-labelledby="typed-dialog-title">
+    <div class="dialog-top">
+      <span class="eyebrow">NETWORKDOCUMENT V2 · TYPAD MODELL</span>
+      <button class="dialog-close" data-close="typed-dialog" type="button" aria-label="Stäng">×</button>
+    </div>
+    <h2 id="typed-dialog-title">Nätverksfakta och interface</h2>
+    <p>Detta är faktiska, validerade fält i dokumentet. Protokollkonfigurationer utan verifierad INET-bindning kan sparas, men inte köras som om de redan fungerade.</p>
+    <p class="micro-note" id="typed-binding-status" role="status"></p>
+    <label class="field-label" for="typed-kind">Typ av nätverksfakta</label>
+    <select id="typed-kind" class="text-input">
+      <option value="ipv4Addresses">IPv4-adress och prefix</option>
+      <option value="vlans">VLAN och första portmedlemskap</option>
+      <option value="vlanMembership">Medlemskap i befintligt VLAN</option>
+      <option value="staticRoutes">Statisk IPv4-route</option>
+      <option value="ospfInstances">OSPF-instans</option>
+      <option value="ospfInterface">Interface i befintlig OSPF-instans</option>
+      <option value="services">Nätverkstjänst (dokument-only)</option>
+      <option value="traffic">Trafikgenerator (dokument-only)</option>
+      <option value="faults">Incident/fel (dokument-only)</option>
+      <option value="interfaceAdmin">Interface adminläge (dokument-only)</option>
+    </select>
+    <div id="typed-fields" class="typed-fields"></div>
+    <p id="typed-error" class="form-error" role="alert"></p>
+    <button id="typed-add-fact" class="primary-button full-button" type="button">Lägg till validerat nätverksfaktum</button>
+    <div class="section-label"><span>SPARADE FAKTA</span><span id="typed-fact-count"></span></div>
+    <div id="typed-entries" class="typed-entries"></div>
+    <div class="section-label"><span>ÄLDRE INET-OVERRIDES</span><span id="typed-override-count"></span></div>
+    <p class="micro-note">Råa INET-inställningar från v1 bevaras vid migrering. Ta bara bort en inställning medvetet när den ersatts med typade fakta.</p>
+    <div id="typed-overrides" class="typed-entries"></div>
+    <div class="dialog-actions">
+      <button class="secondary-button" data-close="typed-dialog" type="button">Stäng</button>
+    </div>
+  </dialog>
+
+  <dialog id="run-history-dialog" class="app-dialog run-history-dialog" aria-labelledby="run-history-title">
+    <div class="dialog-top">
+      <span class="eyebrow">LOKALT KÖRARKIV</span>
+      <button class="dialog-close" data-close="run-history-dialog" type="button" aria-label="Stäng">×</button>
+    </div>
+    <h2 id="run-history-title">Sparade motorkörningar</h2>
+    <p>En körning kan ha misslyckats eller sakna motorbevis. Status skiljs från elevens anteckningar. Bevis tas aldrig bort automatiskt.</p>
+    <p class="micro-note">Permanent radering är ett uttryckligt val och frigör lokalt lagringsutrymme. Exportera råbevis separat innan radering.</p>
+    <p id="run-history-error" class="form-error" role="alert"></p>
+    <div id="run-history-list" class="typed-entries"></div>
+    <div class="dialog-actions">
+      <button id="run-history-refresh" class="secondary-button" type="button">Uppdatera</button>
+      <button class="secondary-button" data-close="run-history-dialog" type="button">Stäng</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="app-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="dialog-top"><span class="eyebrow">BEKRÄFTA ARBETSFLÖDE</span><button class="dialog-close" data-close="confirm-dialog" type="button" aria-label="Stäng">×</button></div>
+    <h2 id="confirm-dialog-title">Bekräfta</h2>
+    <p id="confirm-dialog-message"></p>
+    <div class="dialog-actions"><button id="confirm-cancel" class="secondary-button" type="button">Avbryt</button><button id="confirm-continue" class="primary-button" type="button">Fortsätt</button></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+  <script src="/typed-editor.js" defer></script>
+</body>
+</html>

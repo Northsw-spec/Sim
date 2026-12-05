@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Real Google Chrome end-to-end smoke for the local Sim UI.
+
+This does not simulate network behavior. It tests browser/API interactions with
+a deliberately unavailable engine and rejects any fabricated successful run.
+Run with: python tools/browser_smoke.py
+Requires Playwright for Python and system Google Chrome.
+"""
+from __future__ import annotations
+
+import json
+import tarfile
+import os
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.app import AppState, SimHTTPServer
+
+
+def main() -> int:
+    screenshot_dir = Path(os.environ.get("SIM_BROWSER_EVIDENCE", "work/browser-e2e"))
+    screenshot_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        state = AppState(root / "unavailable-engine", root / "data", "browser-test-key", "browser-test-csrf")
+        server = SimHTTPServer(("127.0.0.1", 0), state)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        page_errors: list[str] = []
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="chrome", headless=True, args=["--no-sandbox"])
+                try:
+                    page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+                    page.on("pageerror", lambda error: page_errors.append(str(error)))
+                    page.goto(origin, wait_until="domcontentloaded", timeout=20000)
+                    expect(page.locator("#access-dialog")).to_be_visible()
+                    page.locator("#access-key").fill("browser-test-key")
+                    page.locator("#unlock-app").click()
+                    expect(page.locator("#access-dialog")).to_be_hidden(timeout=12000)
+                    expect(page.locator("#capability-count")).to_contain_text("upptäckta", timeout=12000)
+
+                    for node_id in ("host-a", "host-b"):
+                        page.locator("#add-device").click()
+                        expect(page.locator("#device-dialog")).to_be_visible()
+                        page.locator("#device-id").fill(node_id)
+                        page.locator("#confirm-add-device").click()
+                        expect(page.locator("#device-dialog")).to_be_hidden(timeout=12000)
+                    expect(page.locator("#device-list .object-row")).to_have_count(2)
+
+                    page.locator("#connect-devices").click()
+                    expect(page.locator("#link-dialog")).to_be_visible()
+                    page.locator("#confirm-add-link").click()
+                    expect(page.locator("#link-dialog")).to_be_hidden(timeout=12000)
+                    expect(page.locator("#link-list .object-row")).to_have_count(1)
+
+                    page.locator("#save-project").click()
+                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    page.locator("#open-project").click()
+                    expect(page.locator("#open-dialog")).to_be_visible()
+                    page.locator("#confirm-open-project").click()
+                    expect(page.locator("#open-dialog")).to_be_hidden(timeout=12000)
+                    expect(page.locator("#device-list .object-row")).to_have_count(2)
+
+                    page.screenshot(path=str(screenshot_dir / "topology-1440x900.png"), full_page=True)
+                    page.set_viewport_size({"width": 800, "height": 800})
+                    page.screenshot(path=str(screenshot_dir / "topology-800x800.png"), full_page=True)
+
+                    page.locator("#scenario-list .scenario-row").first.click()
+                    expect(page.locator("#scenario-dialog")).to_be_visible()
+                    page.locator("#scenario-load").click()
+                    expect(page.locator("#scenario-dialog")).to_be_hidden(timeout=12000)
+                    expect(page.locator("#device-list .object-row")).to_have_count(3)
+
+                    # Intentional negative control: no engine binaries are installed.
+                    # The UI must report an error, never a successful scenario.
+                    page.locator("#run-current").click()
+                    expect(page.locator("#run-detail")).to_be_visible(timeout=20000)
+                    run = page.locator("#run-detail").inner_text()
+                    if "SCENARIO_VERIFIED" in run or "CUSTOM_ASSERTIONS_PASSED" in run:
+                        raise AssertionError("an absent engine was falsely reported as successful")
+                    if "ENGINE_ERROR" not in run and "NOT_OBSERVABLE" not in run:
+                        raise AssertionError(f"unavailable engine was not classified explicitly: {run[:300]}")
+                    unavailable_status = next(status for status in ("ENGINE_ERROR", "NOT_OBSERVABLE") if status in run)
+                    page.screenshot(path=str(screenshot_dir / "engine-unavailable.png"), full_page=True)
+                    page.locator("#diagnosis-notes").fill("Misstänkt nätverksfel; motorn saknas i testmiljön.")
+                    page.locator("#intervention-notes").fill("Ingen reparation verifierades.")
+                    with page.expect_download(timeout=12000) as report_download:
+                        page.locator("#export-incident-report").click()
+                    incident = json.loads(Path(report_download.value.path()).read_text(encoding="utf-8"))
+                    if not incident["evidence"] or incident["evidence"][-1]["status"] == "SCENARIO_VERIFIED":
+                        raise AssertionError("incident export falsely reported a successful engine scenario")
+                    if incident["studentNotes"]["provenance"] != "UNVERIFIED_STUDENT_NOTES":
+                        raise AssertionError("student text was misclassified as engine evidence")
+                    # Confirm the existing failed run is retained in the local archive;
+                    # never auto-delete evidence as a side effect of exercise loading.
+                    page.locator("#run-history-open").click()
+                    expect(page.locator("#run-history-dialog")).to_be_visible(timeout=12000)
+                    expect(page.locator("#run-history-list .typed-record")).to_have_count(1, timeout=12000)
+                    expect(page.locator("#run-history-list")).to_contain_text(unavailable_status)
+                    with page.expect_download(timeout=12000) as archive_download:
+                        page.locator("#run-history-list .typed-record button").filter(has_text="Hämta råbevis").click()
+                    with tarfile.open(Path(archive_download.value.path()), mode="r:gz") as raw_archive:
+                        paths = raw_archive.getnames()
+                        if not any(path.endswith("/run.json") for path in paths):
+                            raise AssertionError("raw evidence export omitted the run provenance")
+                        if any(path.startswith("/") or ".." in path.split("/") for path in paths):
+                            raise AssertionError("raw evidence export contains an unsafe archive path")
+                    page.locator("#run-history-dialog .dialog-close").click()
+
+                    # Migrate the current workspace to v2 and make a native typed
+                    # VLAN change without pretending the engine can simulate it.
+                    page.once("dialog", lambda dialog: dialog.accept())
+                    page.locator("#migrate-v2").click()
+                    try:
+                        expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    except AssertionError:
+                        print("V2 migration diagnostics:", json.dumps({
+                            "toast": page.locator("#toast").inner_text(),
+                            "schema": page.evaluate("() => state.document.schemaVersion"),
+                            "errors": page_errors,
+                            "typedDialog": page.locator("#typed-dialog").count(),
+                        }, ensure_ascii=False), flush=True)
+                        page.screenshot(path=str(screenshot_dir / "typed-migration-failure.png"), full_page=True)
+                        raise
+                    expect(page.locator("#typed-editor-open")).to_be_visible()
+                    page.locator("#typed-kind").select_option("vlans")
+                    page.locator("#typed-field-vlanId").fill("42")
+                    page.locator("#typed-add-fact").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(1, timeout=12000)
+                    expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
+                    page.screenshot(path=str(screenshot_dir / "typed-v2-vlan.png"), full_page=True)
+                    page.locator("#typed-dialog .dialog-close").click()
+
+                    with page.expect_download(timeout=12000) as v2_export:
+                        page.locator("#export-project").click()
+                    original_v2 = json.loads(Path(v2_export.value.path()).read_text(encoding="utf-8"))
+                    if original_v2["document"]["schemaVersion"] != 2 or original_v2["document"]["vlans"][0]["vlanId"] != 42:
+                        raise AssertionError("typed VLAN was not included in the exported authoritative v2 document")
+                    if original_v2["document"]["inetOverrides"]["settings"] is None:
+                        raise AssertionError("migration discarded original expert INET settings")
+                    page.locator("#save-project").click()
+                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    saved_v2_id = page.evaluate("() => state.projectId")
+                    page.locator("#open-project").click()
+                    page.locator("#saved-projects").select_option(saved_v2_id)
+                    page.locator("#confirm-open-project").click()
+                    expect(page.locator("#open-dialog")).to_be_hidden(timeout=12000)
+                    page.locator("#typed-editor-open").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(1)
+                    expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
+                    page.locator("#typed-dialog .dialog-close").click()
+                    page.locator("#run-current").click()
+                    expect(page.locator("#toast")).to_contain_text("Endast dokument:", timeout=12000)
+
+                    # Graphical ports are real interface records, not decorative dots.
+                    expect(page.locator("circle[data-interface-id]")).to_have_count(2)
+                    first_port = original_v2["document"]["interfaces"][0]["id"]
+                    second_port = original_v2["document"]["interfaces"][1]["id"]
+                    page.locator("circle[data-interface-id]").first.click()
+                    try:
+                        expect(page.locator("#typed-dialog")).to_be_visible(timeout=3000)
+                    except AssertionError:
+                        diagnostic = page.evaluate("""() => {
+                            const circle = document.querySelector("circle[data-interface-id]");
+                            const box = circle.getBoundingClientRect();
+                            const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                            const under = document.elementFromPoint(x,y);
+                            return {
+                                selected: state.selected, dialogOpen: document.querySelector("#typed-dialog").open,
+                                circleOuter: circle.outerHTML.slice(0,600),
+                                targetAtCenter: under?.outerHTML?.slice(0,600),
+                                targetDataset: under?.dataset?.interfaceId,
+                                circleHit: under === circle,
+                                events: {pointerEvent: typeof PointerEvent},
+                                popupCount: [...document.querySelectorAll("dialog[open]")].map(x=>x.id),
+                            };
+                        }""")
+                        print("PHYSICAL PORT DEBUG", json.dumps(diagnostic,ensure_ascii=False), "PAGE ERRORS", page_errors,flush=True)
+                        raise
+                    self_selected_port = page.locator("#typed-field-interfaceId").input_value()
+                    if self_selected_port != first_port:
+                        raise AssertionError("visual interface icon did not bind to its stable typed interface ID")
+                    page.locator("#typed-dialog .dialog-close").click()
+
+                    # Import another VLAN from a real uploaded CSV with explicit
+                    # column mapping and a reviewed, non-mutating preview.
+                    second_source = ("vlanId,interfaceId,mode\n43," + second_port + ",access\n").encode("utf-8")
+                    page.locator("#import-inventory").click()
+                    expect(page.locator("#import-dialog")).to_be_visible()
+                    page.locator("#import-files").set_input_files({
+                        "name": "VLAN.csv", "mimeType": "text/csv", "buffer": second_source,
+                    })
+                    page.locator("#inspect-import").click()
+                    expect(page.locator("#import-mappings .import-target")).to_have_value("vlans", timeout=12000)
+                    for name, value in (("vlanId", "0"), ("interfaceId", "1"), ("mode", "2")):
+                        if page.locator("#import-mappings .mapping-select[data-field='" + name + "']").input_value() != value:
+                            raise AssertionError("mapping did not select the explicit source column " + name)
+                    page.locator("#apply-import").click()
+                    expect(page.locator("#import-candidate-preview")).to_be_visible(timeout=12000)
+                    expect(page.locator("#apply-import")).to_contain_text("Tillämpa 1 poster")
+                    page.screenshot(path=str(screenshot_dir / "typed-v2-import-preview.png"), full_page=True)
+                    page.locator("#apply-import").click()
+                    expect(page.locator("#import-dialog")).to_be_hidden(timeout=12000)
+                    page.locator("#typed-editor-open").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(2)
+                    page.locator("#typed-dialog .dialog-close").click()
+                    page.locator("#save-project").click()
+                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    with page.expect_download(timeout=12000) as imported_export:
+                        page.locator("#export-project").click()
+                    after_import = json.loads(Path(imported_export.value.path()).read_text(encoding="utf-8"))
+                    if {entry["vlanId"] for entry in after_import["document"]["vlans"]} != {42, 43}:
+                        raise AssertionError("v2 tabular import lost existing or newly imported VLANs")
+                    imported_receipt = after_import["document"]["provenance"]["imports"][-1]
+                    if imported_receipt["sourceFiles"][0]["fileName"] != "VLAN.csv":
+                        raise AssertionError("source filename was not retained in the v2 import receipt")
+                    if imported_receipt["objects"][0]["sourceCells"]["vlanId"] != "VLAN.csv:R2C1":
+                        raise AssertionError("source cell reference was not retained in the v2 import receipt")
+                    # Adversarial asynchronous conflict: the server's validation
+                    # response must not overwrite a newer document revision.
+                    conflict = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        window.fetch = (...args) => {
+                            if (String(args[0]).includes("/api/projects/validate")) {
+                                announce();
+                                return gate.then(() => originalFetch(...args));
+                            }
+                            return originalFetch(...args);
+                        };
+                        let response;
+                        try {
+                            const pending = applyV2Mutation(doc => {
+                                doc.vlans.push({id:"in-flight-superseded",vlanId:99,memberships:[]});
+                            }).then(() => ({success:true}), error => ({error:error.message}));
+                            await intercepted;
+                            const newer = structuredClone(state.document);
+                            newer.provenance = {...(newer.provenance || {}), asyncConflictMarker:true};
+                            state.document = newer;
+                            release();
+                            response = await pending;
+                            if (!response.error || !response.error.includes("valideringen"))
+                                throw new Error("older async validation was accepted: " + JSON.stringify(response));
+                            if (state.document !== newer || !state.document.provenance.asyncConflictMarker)
+                                throw new Error("newer workspace content was overwritten");
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            state.document = originalDocument;
+                            renderAll();
+                        }
+                        return response;
+                    }""")
+                    if not conflict.get("error"):
+                        raise AssertionError("frontend optimistic document conflict detection was skipped")
+
+                    # Presentation-only drag/zoom during validation should survive
+                    # while the validated network document itself is committed.
+                    layout = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        const originalLayout = structuredClone(state.viewLayout);
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        window.fetch = (...args) => {
+                            if (String(args[0]).includes("/api/projects/validate")) {
+                                announce();
+                                return gate.then(() => originalFetch(...args));
+                            }
+                            return originalFetch(...args);
+                        };
+                        try {
+                            const pending = applyV2Mutation(doc => {
+                                doc.vlans.push({id:"in-flight-layout",vlanId:100,memberships:[]});
+                            }).then(() => ({success:true}), error => ({error:error.message}));
+                            await intercepted;
+                            state.viewLayout.positions["host-a"] = {x:250,y:170};
+                            release();
+                            const result = await pending;
+                            if (!result.success) throw new Error("valid edit failed: " + JSON.stringify(result));
+                            const actual = state.viewLayout.positions["host-a"];
+                            if (!actual || actual.x !== 250 || actual.y !== 170)
+                                throw new Error("newer presentation-only position was lost");
+                            return actual;
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            state.document = originalDocument;
+                            state.viewLayout = originalLayout;
+                            renderAll();
+                        }
+                    }""")
+                    if layout != {"x": 250, "y": 170}:
+                        raise AssertionError("new layout coordinates were not preserved")
+                    # A late run poll must not restore evidence for a newer
+                    # network snapshot, even without changing workspaceEpoch.
+                    stale_run = page.evaluate("""async () => {
+                        const originalFetch = window.fetch;
+                        const originalDocument = state.document;
+                        const originalRun = state.currentRun;
+                        const originalContext = state.runContext;
+                        const originalSource = state.runDocumentSource;
+                        let announce, release;
+                        const intercepted = new Promise(resolve => announce = resolve);
+                        const gate = new Promise(resolve => release = resolve);
+                        try {
+                            const history = await api("/api/runs");
+                            if (!history.items.length) throw new Error("missing run for stale poll regression");
+                            const run = history.items[0];
+                            state.currentRun = { ...run };
+                            state.runDocumentSource = state.document;
+                            const context = {
+                                runId: run.id, workspaceEpoch: state.workspaceEpoch,
+                                documentFingerprint: JSON.stringify(state.document),
+                            };
+                            state.runContext = context;
+                            window.fetch = (...args) => {
+                                if (String(args[0]) === "/api/runs/" + run.id) {
+                                    announce();
+                                    return gate.then(() => originalFetch(...args));
+                                }
+                                return originalFetch(...args);
+                            };
+                            const pending = pollRun(run.id, context);
+                            await intercepted;
+                            state.document = structuredClone(state.document);
+                            state.document.provenance = {
+                                ...(state.document.provenance || {}), delayedRunPollProbe: true,
+                            };
+                            renderAll();
+                            release();
+                            await pending;
+                            if (state.currentRun !== null || state.runContext !== null)
+                                throw new Error("stale run response reattached to a newer document");
+                            return "PASS";
+                        } finally {
+                            release?.();
+                            window.fetch = originalFetch;
+                            clearTimeout(state.runPollTimer);
+                            state.document = originalDocument;
+                            state.currentRun = originalRun;
+                            state.runContext = originalContext;
+                            state.runDocumentSource = originalSource;
+                            renderAll();
+                        }
+                    }""")
+                    if stale_run != "PASS":
+                        raise AssertionError("stale run poll was accepted")
+                    # 200-node source-only canvas stress: selection and dragging
+                    # must preserve existing node elements, not rebuild the SVG.
+                    canvas_scale = page.evaluate("""() => {
+                        const previous = state.document;
+                        const layout = structuredClone(state.viewLayout);
+                        const selected = state.selected;
+                        const t0 = performance.now();
+                        try {
+                            const candidate = structuredClone(state.document);
+                            if (candidate.schemaVersion !== 2) throw new Error("expected v2 canvas");
+                            for (let i = 0; i < 200; i++) {
+                                const id = "canvas-stress-" + i;
+                                candidate.devices.push({id, binding:{
+                                    engine:"inet", nedType:"inet.node.inet.StandardHost",
+                                    gateSizes:{}, parameters:{},
+                                }});
+                            }
+                            state.document = candidate;
+                            renderAll();
+                            const count = state.canvasNodeElements.size;
+                            if (count < 200) throw new Error("200-node canvas was truncated");
+                            const before = state.canvasNodeElements.get("canvas-stress-180");
+                            selectItem("module", "canvas-stress-180");
+                            if (state.canvasNodeElements.get("canvas-stress-180") !== before)
+                                throw new Error("selection rebuilt the entire canvas");
+                            state.viewLayout.positions["canvas-stress-180"] = {x: 777, y: 440};
+                            updateDraggedDevicePosition("canvas-stress-180");
+                            if (state.canvasNodeElements.get("canvas-stress-180") !== before ||
+                                before.getAttribute("transform") !== "translate(777 440)")
+                                throw new Error("drag rebuilt or failed to move the selected node");
+                            const elapsedMs = performance.now() - t0;
+                            if (elapsedMs > 5000) throw new Error("200-node canvas took more than 5 seconds");
+                            return {count, elapsedMs};
+                        } finally {
+                            state.document = previous;
+                            state.viewLayout = layout;
+                            state.selected = selected;
+                            renderAll();
+                        }
+                    }""")
+                    if canvas_scale["count"] < 200:
+                        raise AssertionError("200-node canvas was not rendered")
+
+                    if page_errors:
+                        raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
+                    print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
+                                      "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
+                                      "rawEvidenceDownload": "PASS",
+                                      "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
+                                      "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
+                                      "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
+                                      "staleRunResponseRejected": "PASS", "twoHundredNodeCanvas": "PASS",
+                                      "pageErrors": page_errors}, indent=2))
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

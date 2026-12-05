@@ -1,0 +1,318 @@
+"""Real loopback HTTP/API smoke tests with no substitute network engine."""
+from __future__ import annotations
+
+import base64
+import json
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from sim.app import AppState, SimHTTPServer
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class HttpApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.state = AppState(Path(self.temporary.name) / "missing-engine",
+                              Path(self.temporary.name) / "data", "test-key", "test-csrf")
+        self.server = SimHTTPServer(("127.0.0.1", 0), self.state)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        self.thread.start()
+        self.root = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self.temporary.cleanup()
+
+    def call(self, method, path, payload=None, authenticated=True, origin=True):
+        headers = {}
+        if authenticated:
+            headers["X-Sim-Access-Key"] = "test-key"
+        if method == "POST":
+            headers.update({"Content-Type": "application/json", "X-Sim-CSRF": "test-csrf"})
+            if origin:
+                headers["Origin"] = self.root
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = Request(self.root + path, data=body, headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=4) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if response.headers.get_content_type() == "application/json" else raw
+        except HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    @staticmethod
+    def fixture():
+        return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+
+    def test_authentication_cors_and_real_web_assets(self):
+        self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
+        self.assertEqual(self.call("POST", "/api/auth/check", {})[0], 200)
+        self.assertEqual(self.call("POST", "/api/auth/check", {}, origin=False)[0], 403)
+        status, html = self.call("GET", "/", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Sim", html)
+        self.assertEqual(self.call("GET", "/app.js", authenticated=False)[0], 200)
+        status, typed_script = self.call("GET", "/typed-editor.js", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"openTypedEditor", typed_script)
+
+    def test_http_strict_json_rejects_duplicate_fields_and_nan(self):
+        for raw in (b'{"document":{},"document":{}}',
+                    b'{"value":NaN}', b'{"value":Infinity}'):
+            request = Request(self.root + "/api/projects/validate", data=raw,
+                              headers={"Content-Type": "application/json",
+                                       "X-Sim-CSRF": "test-csrf",
+                                       "X-Sim-Access-Key": "test-key",
+                                       "Origin": self.root}, method="POST")
+            with self.subTest(raw=raw):
+                with self.assertRaises(HTTPError) as rejected:
+                    urlopen(request, timeout=4)
+                self.assertEqual(rejected.exception.code, 400)
+
+    def test_project_save_open_and_stale_conflict(self):
+        document = self.fixture()
+        payload = {"name": "HTTP smoke", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
+        status, saved = self.call("POST", "/api/projects/save", payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(saved["revision"], 1)
+        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["id"], document["id"])
+        status, fresh = self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})
+        self.assertEqual(status, 200)
+        self.assertEqual(fresh["revision"], 2)
+        self.assertEqual(self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})[0], 409)
+
+    def test_api_never_reports_success_when_saved_project_fails_load_validation(self):
+        payload = {"name": "Must not be reported saved", "document": self.fixture(), "viewLayout": {}}
+        with mock.patch.object(self.state, "_read_project_at", side_effect=ValueError("injected Load rejection")):
+            status, response = self.call("POST", "/api/projects/save", payload)
+        self.assertEqual(status, 400)
+        self.assertIn("Load rejection", response["error"]["message"])
+        self.assertEqual(self.call("GET", "/api/projects")[1]["items"], [])
+
+    def test_schema_v2_migration_roundtrip_save_and_engine_binding(self):
+        original = self.fixture()
+        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
+        self.assertEqual(status, 200)
+        self.assertEqual(migrated["document"]["schemaVersion"], 2)
+        self.assertTrue(migrated["losslessV1Migration"])
+        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": migrated["document"], "viewLayout": {}}})
+        self.assertEqual(status, 200)
+        self.assertEqual(validated["document"]["schemaVersion"], 2)
+        status, saved = self.call("POST", "/api/projects/save", {"name": "Typed", "document": migrated["document"], "viewLayout": {}})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 2)
+
+    def test_duplicate_import_names_are_rejected(self):
+        contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
+        files = [{"fileName": "Devices.csv", "contentBase64": contents}] * 2
+        status, result = self.call("POST", "/api/import/inspect", {"files": files})
+        self.assertEqual(status, 422)
+        self.assertEqual(result["error"]["code"], "DUPLICATE_FILENAME")
+
+    def test_capability_profiles_have_one_backend_source(self):
+        status, result = self.call("GET", "/api/capabilities")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["profiles"]["inet.node.inet.StandardHost"]["gates"]["ethg"], 1)
+        self.assertGreater(result["discoveredDeclarationCount"], 1000)
+        models_status, models = self.call("GET", "/api/models?q=OspfRouter")
+        self.assertEqual(models_status, 200)
+        available = {model["type"] for model in models["items"]}
+        self.assertIn("inet.node.ospfv2.OspfRouter", available)
+        self.assertIn("inet.node.ospfv2.OspfRouter", result["profiles"])
+        self.assertNotIn("inet.node.inet.OspfRouter", result["profiles"])
+
+    def test_capability_catalog_separates_declared_types_from_bound_protocols(self):
+        status, response = self.call("GET", "/api/capabilities")
+        self.assertEqual(status, 200)
+        self.assertEqual(response["discoveredDeclarationCount"], 1274)
+        bindings = response["typedBindingContracts"]
+        self.assertEqual(len(bindings), 1)
+        self.assertEqual(bindings[0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
+        self.assertIn("staticRoutes", bindings[0]["facts"])
+        self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
+
+    def test_missing_engine_cannot_produce_a_verified_scenario(self):
+        status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
+        self.assertEqual(status, 202)
+        self.assertEqual(run["evaluationMode"], "REFERENCE")
+        final_status = None
+        for _ in range(60):
+            status, state = self.call("GET", "/api/runs/" + run["id"])
+            self.assertEqual(status, 200)
+            if state["status"] not in {"QUEUED", "PREPARING", "RUNNING"}:
+                final_status = state["status"]
+                break
+            time.sleep(0.05)
+        self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
+
+    def test_v2_unbound_typed_facts_validate_and_save_without_claiming_engine_support(self):
+        original = self.fixture()
+        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
+        self.assertEqual(status, 200)
+        doc = migrated["document"]
+        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
+        status, validation = self.call("POST", "/api/projects/validate", {
+            "project": {"document": doc, "viewLayout": {}}})
+        self.assertEqual(status, 200)
+        self.assertFalse(validation["engineCompilable"])
+        self.assertEqual(validation["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
+        self.assertEqual(validation["document"]["vlans"], doc["vlans"])
+        status, saved = self.call("POST", "/api/projects/save", {
+            "name": "Typed document-only", "document": doc, "viewLayout": {}})
+        self.assertEqual(status, 200)
+        status, reopened = self.call("GET", f"/api/projects/{saved['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened["document"]["vlans"], doc["vlans"])
+
+    def test_v2_broken_interface_reference_is_rejected_by_real_http(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        doc["interfaces"][0]["binding"]["index"] = 100
+        status, response = self.call("POST", "/api/projects/validate", {
+            "project": {"document": doc, "viewLayout": {}}})
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "UNBOUND_INTERFACE")
+
+    def test_v2_spreadsheet_import_uses_same_authenticated_api_without_false_engine_pass(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        port = next(item["id"] for item in doc["interfaces"] if item["binding"]["gate"] == "ethg")
+        source = f"vlanId,interfaceId,mode\n42,{port},access\n".encode("utf-8")
+        status, response = self.call("POST", "/api/import/apply", {
+            "document": doc,
+            "files": [{"fileName": "VLAN.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
+            "mappings": [{"fileName": "VLAN.csv", "tableIndex": 0, "target": "vlans",
+                          "columns": {"vlanId": 0, "interfaceId": 1, "mode": 2}}],
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(response["document"]["vlans"][0]["vlanId"], 42)
+        self.assertFalse(response["engineCompilable"])
+        self.assertEqual(response["added"]["vlans"], 1)
+
+    def test_authenticated_run_history_and_explicit_evidence_delete(self):
+        run_id = "a" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        record = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder),
+                  "createdAt": "2026-12-05T00:00:00+00:00", "processGroupId": 123}
+        self.state.runs[run_id] = record
+        self.state._persist_run(record)
+        self.assertEqual(self.call("GET", "/api/runs", authenticated=False)[0], 401)
+        status, history = self.call("GET", "/api/runs")
+        self.assertEqual(status, 200)
+        self.assertEqual(history["items"][0]["id"], run_id)
+        self.assertNotIn("processGroupId", history["items"][0])
+        self.assertNotIn("runDirectory", history["items"][0])
+        status, result = self.call("POST", f"/api/runs/{run_id}/delete", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(result["deleted"])
+        self.assertEqual(self.call("GET", "/api/runs")[1]["items"], [])
+        self.assertEqual(self.call("GET", f"/api/runs/{run_id}")[0], 404)
+    def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
+        status, catalog = self.call("GET", "/api/scenarios")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(catalog["items"]), 10)
+        self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
+        self.assertIn("historiska", catalog["statusNote"].lower())
+
+
+    def test_v2_unbound_network_facts_refused_before_any_run_is_enqueued(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
+        before = len(self.state.runs)
+        status, response = self.call("POST", "/api/runs", {"document": doc})
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "NOT_SEMANTICALLY_BOUND")
+        self.assertEqual(len(self.state.runs), before)
+        self.assertFalse(any(self.state.runs_root.iterdir()))
+
+    def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
+        doc = self.fixture()
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "nonexistent-device", "scalar": "packetReceived:count",
+             "operator": "=", "value": 1}
+        ]}
+        status, response = self.call("POST", "/api/runs", {
+            "document": doc, "expectations": expected,
+        })
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
+        self.assertEqual(self.state.list_runs(), [])
+
+    def test_student_repair_with_changed_device_ids_refuses_bad_catalogue_rubric(self):
+        doc = self.fixture()
+        reference_device = doc["modules"][0]["id"]
+        doc["modules"][0]["id"] = "student-renamed-device"
+        for link in doc["links"]:
+            for name in ("source", "destination"):
+                if link[name]["moduleId"] == reference_device:
+                    link[name]["moduleId"] = "student-renamed-device"
+        for setting in doc["settings"]:
+            if setting.get("moduleId") == reference_device:
+                setting["moduleId"] = "student-renamed-device"
+            value = setting.get("value", {})
+            if isinstance(value, dict) and isinstance(value.get("value"), str):
+                value["value"] = value["value"].replace(
+                    "{{module:" + reference_device + "}}", "{{module:student-renamed-device}}"
+                )
+        status, response = self.call("POST", "/api/runs", {
+            "scenarioId": "direct-hosts", "document": doc
+        })
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
+        self.assertEqual(self.state.list_runs(), [])
+
+    def test_completed_run_raw_evidence_can_be_exported_without_implicit_verification(self):
+        import io
+        import tarfile
+        run_id = "e" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        (folder / "engine-evidence").mkdir()
+        (folder / "engine-evidence" / "manifest.json").write_text('{"status":"ENGINE_ERROR"}', encoding="utf-8")
+        (folder / "run.json").write_text('{"status":"ENGINE_ERROR"}', encoding="utf-8")
+        self.state.runs[run_id] = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder)}
+        self.assertEqual(self.call("GET", f"/api/runs/{run_id}/evidence", authenticated=False)[0], 401)
+        status, content = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 200)
+        with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
+            names = archive.getnames()
+            self.assertIn(f"sim-evidence/{run_id}/run.json", names)
+            self.assertIn(f"sim-evidence/{run_id}/engine-evidence/manifest.json", names)
+            self.assertEqual(
+                archive.extractfile(f"sim-evidence/{run_id}/engine-evidence/manifest.json").read(),
+                b'{"status":"ENGINE_ERROR"}',
+            )
+            self.assertFalse(any(name.startswith("/") or ".." in name.split("/") for name in names))
+
+    def test_active_run_export_and_external_symlinks_are_rejected(self):
+        run_id = "f" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        self.state.runs[run_id] = {"id": run_id, "status": "RUNNING", "runDirectory": str(folder)}
+        status, error = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 409)
+        self.assertEqual(error["error"]["code"], "EVIDENCE_UNAVAILABLE")
+        self.state.runs[run_id]["status"] = "ENGINE_ERROR"
+        external = Path(self.temporary.name) / "secret.txt"
+        external.write_text("private", encoding="utf-8")
+        (folder / "unsafe").symlink_to(external)
+        status, error = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 409)
+        self.assertIn("symlink", error["error"]["message"])
+        self.assertEqual(external.read_text(encoding="utf-8"), "private")
+
+
+if __name__ == "__main__":
+    unittest.main()

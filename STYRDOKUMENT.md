@@ -1,9 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.0  
-**Datum:** 2026-12-05  
-**Gäller för:** det nystartade, tomma repositoryt `Northsw-spec/Sim`  
-**Status:** bindande arbets- och leveransstyrning; dokumentet innebär **inte** att någon funktion är implementerad.
+**Version:** 1.1
+**Datum:** 2026-12-05
+**Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
+**Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
+
+**Aktuell statusreferens:** Kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` klarade en ren 10/10 motormatris och 148 källkodstester. Verkliga API-körningar vid 100/200 värdar misslyckades med `std::bad_alloc`; full kapacitet är inte godkänd. Fynden F01–F15, råevidensarkivet och blockerarna dokumenteras i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md). Fortsätt endast på PR #2-branchen; varje ny kod-/kontraktsändring kräver en ny rå motorverifiering på exakt HEAD.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -15,7 +17,7 @@
 
 ## 2. UPPDRAG OCH SLUTMÅL — FÅR INTE KRYMPAS
 
-Bygg en högkvalitativ, praktiskt användbar **Linux-nätverkssimulator för utbildning och felsökning**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+Bygg en högkvalitativ, praktiskt användbar **lokal Linux-webbapplikation för nätverkssimulering i Google Chrome**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Backend, projektfiler och motor körs lokalt; native desktoppaketering är inte ett krav för denna leverans. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
 
 **Princip:** `funktion beskriven` ≠ `modul finns upstream` ≠ `kompilatorbindning finns` ≠ `riktig körning fungerar` ≠ `hela GUI-arbetsflödet fungerar`.
 
@@ -88,7 +90,7 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 2. Kompilatortester: NED/INI-semantik, determinism, faktisk möjlighet att ladda/skapa modellen, varierande identiteter och godtycklig giltig topologi inom deklarerat scope.
 3. Verkliga OMNeT++/INET-prov: positivt och avsiktligt negativt beteende, observationer, routing/protokolltillstånd och en irrelevant kontrolländring när orsaksanspråk görs.
 4. Evidens-/felvägstester: saknade/korrupta/duplicerade/trunkerade resultat, inkonsekventa räknare, fel version, fel SHA, stale revision, exitkod, timeout och dataförlust.
-5. Verkliga Linux-GUI-E2E: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta.
+5. Verkliga Linux-browser-E2E i Google Chrome: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Chromium är kompletterande och får inte rapporteras som Google Chrome.
 6. Säkerhetsprov: fientlig filimport, filvägar, symlänkar, ZIP/XML, minnesgränser, processavbrott och kontroll av lokala API-/filoperationer.
 
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
@@ -107,7 +109,7 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G1 | Reell kompatibel OMNeT++/INET-miljö, upstream-referensfall, råresultat, exakt identitet | Motor saknas, används med fel version eller resultat fabriceras |
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
-| G4 | Linux-GUI, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
+| G4 | Lokal Chrome-app på Linux, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
 | G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, konflikter, atomisk Apply, verklig e2e | Saker gissas fram, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
@@ -151,18 +153,47 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. VAD DET FÖRSTA CODEX-UPPDRAGET SKA VARA
+## 11. AKTUELL ARBETSORDNING — FORTSÄTT PR #2 UTAN LAPPVERK
 
-**Börja i G0–G1 — inte med en treenhetsapp.** Efter att detta styrpaket finns i `main` ska Codex:
+### 11.1 Känt läge
 
-1. verifiera att mål, licenser, versioner och kapabilitetskrav i `MASTERPROMPT.md` är möjliga att testa,
-2. inspektera faktisk installerad OMNeT++/INET-källa och skapa en reproducerbar, versionsbunden inventering av upptäckta kapabiliteter,
-3. köra riktiga upstream-referensfall med råa loggar/skalärer/vektorer och dokumenterad käll-/motoridentitet,
-4. dokumentera de viktigaste arkitekturalternativen och hur G2–G3 kan falsifiera dem,
-5. avsluta med ett tydligt `PASS`, `FAIL` eller `BLOCKED_ENVIRONMENT` för G1 utan att hävda att en egen nätverkssimulator redan är byggd.
+Källkodsrevisionen `17f88724c69010b2e41ec1f13e0975bf8e2279ae` och `codex/network-simulator-foundation` beskriver det historiska PR #1-grundarbetet. PR #1 är stängd utan merge. Den aktiva konsoliderade draft-implementationen är PR #2 på `review/architecture-renovation-2026-12-05`, riktad mot `main`. Repositoryt är inte tomt. De ursprungliga G0–G1-instruktionerna nedan är därför **historisk initial ordning**, inte uppdrag att börja om eller koda en ny pingprototyp.
 
-**Förbjudet första steg:** att skapa ett GUI med tre hårdkodade enheter och därefter kalla integrationsarkitekturen färdig.
+Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Planen dokumenterar A01–A20 och R0–R8, godkännandekriterier och falsifierande prov. Den ersätter inte `MASTERPROMPT.md` utan styr *hur* dess mål nu återupptas.
+
+### 11.2 Prioriterad ordning
+
+1. **R0 — Oberoende körbevis:** exakt HEAD, äkta OMNeT++/INET, råfiler, käll-/library-hash, verifierbar CI och negativa fail-closed-prov.
+2. **R1 — Kritisk persistens/drift:** samtidiga saves, run-kö, processgrupper, cancel/timeout, återstart, kvoter och skyddad evidens.
+3. **R2 — Typad neutral NetworkDocument v2:** interface, IPv4, routes, VLAN, OSPF och explicit v1-migration utan dubbla sanningskällor.
+4. **R3 — Verkliga versionsbundna modellbindningar:** kompatibla gate/parametrar, avsedd INET-modulprojektion, separat supported/discovered.
+5. **R4 — Observations- och orakelkedja:** protokolltillstånd, kausala ändringar, irrelevant kontroll och verifiering av råbevis.
+6. **R5 — Professionell elevfelsökning:** elevens egen ändrade arbetsyta, före/efter, hypotes, rubric och rapport.
+7. **R6 — Full koordinatfri dokumentimport:** typade enheter/interface/IP/VLAN/routes, ValueMaps, konflikter, stale-safe Apply.
+8. **R7 — Legacy-trogen UI:** verkliga interaktiva portar, typade inspektörer, Chrome-E2E och skärmbildsjämförelser.
+9. **R8 — Bredd och färdigställande:** fler standardbaserade INET-protokoll, minst 20 genuint motorverifierade övningar, installation, licens och skalning.
+
+Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, men ingen grind får certifieras utan motsvarande test. **Stoppa protokollbredd och marknadsföringspåståenden vid röd R0–R4.** Det är inte tillåtet att lägga fler INI-specialfall i en controller som substitut för R2–R3.
+
+### 11.3 Granskningsregler medan PR #2 är öppen
+
+- PR #2 stannar som **draft** tills huvudblockerare och oberoende motorbevis är hanterade; detta styrdokument ger **inte** merge-mandat.
+- Ingen ny konkurrerande implementations-PR så länge PR #2 är aktiv, utan uttryckligt användarbeslut.
+- Varje ändring beskriver rotorsak, test som misslyckades före fix, typad lösning, negativ kontroll, arkitektureffekt och mätbar utkomst.
+- En separat engine-teststatus ska alltid anges. Enhetstester och syntaxkontroller är endast `STATIC_ONLY`.
+- Verifierade scenarier ska knytas till aktuell dokumentrevision och faktisk körning. Historisk katalogstatus ersätter inte elevens bevis.
+- Undvik massrefaktorering, dekorativa klasser, dubbla v1/v2-kompilatorer, ett specialgränssnitt per protokoll och otestade "allt-INET-stöds"-påståenden.
+- Efter varje grind: kontrollera ny PR-HEAD, testa på exakt SHA och rapportera `PASS/FAIL/BLOCKED`. Inget passivt CI-väntande.
+- `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll, samt faktiska required checks enligt repo-konfiguration.
+
+### 11.4 Aktuell avgränsning efter R0/R1-inkrementet
+
+På kodrevision `d602b14` återanvändes den befintliga `--no-build`-motorn; ren 10/10-matris, 148 tester, Chromium-smoke och verkliga API-körningar finns redovisade i statusrapporten. R0-resultatet är positivt för dessa tio referensfall. R1 är inte fullständigt godkänd: extern replay saknas, 100/200-värdsproven gav `std::bad_alloc`, och större UI-/persistenslast är inte täckt. Fortsätt R0/R1-blockerare på samma PR #2-branch; återuppta R2 endast när stoppvillkoren är uppfyllda. Ny kod eller kontraktsändring kräver en ny testad HEAD och rå motorverifiering.
+
+### 11.5 Historik
+
+Första uppdraget i det tomma repositoryt var G0–G1 och upstream-motorverifiering. PR #1:s historiska R0–R1-evidens finns i den lokala workspace-historiken, inte i GitHub. Den ersätter inte en ny körning av PR #2:s aktuella HEAD; varje verifieringsrapport måste ange exakt testad commit och var råfilerna kan hämtas.
 
 ---
 
-**Överordnad regel:** `MASTERPROMPT.md` definierar **vad** produkten ska bli; `STYRDOKUMENT.md` definierar **hur vi säkert bevisar att vi bygger rätt produkt**. De ska inte reducera eller motsäga varandra.
+**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten. Detta dokument och den refererade åtgärdsplanen förhindrar att fler funktioner byggs på fel datamodell, falsk evidens eller växande specialfall.

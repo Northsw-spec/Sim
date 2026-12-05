@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {
+      "id": "direct-hosts",
+      "title": "Två värdar på samma Ethernet-länk",
+      "category": "Ethernet / IPv4",
+      "difficulty": 1,
+      "incident": "Två arbetsstationer har dokumenterade IPv4-adresser och är direkt anslutna. Bekräfta om ICMP når fram.",
+      "task": "Kontrollera ARP-upplösning och ICMP Echo utan någon gateway.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g2/direct-hosts.json",
+      "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
+      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json"
+    },
+    {
+      "id": "switched-hosts",
+      "title": "Värdar genom en Ethernet-switch",
+      "category": "Ethernet switching / IPv4",
+      "difficulty": 1,
+      "incident": "Två arbetsstationer på samma IPv4-nät ska kommunicera via en Ethernet-switch.",
+      "task": "Bekräfta switchad kommunikation och mottagna ICMP Echo-svar.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g2/switched-hosts.json",
+      "expectations": "tests/fixtures/g2/switched-hosts.expected.json",
+      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
+    },
+    {
+      "id": "missing-route",
+      "title": "Saknad väg till målet",
+      "category": "IPv4 routing",
+      "difficulty": 2,
+      "incident": "En klient skickar trafik till ett annat nät men har ingen fungerande väg till målet.",
+      "task": "Skilj ett observerat route-fel från ett fel i simuleringsmotorn.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g2/missing-route.json",
+      "expectations": "tests/fixtures/g2/missing-route.expected.json",
+      "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "module",
+            "target": "configuration-node",
+            "path": "config"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": {
+          "kind": "ipv4-interfaces-fixed",
+          "setting": [
+            "module",
+            "configuration-node",
+            "config"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vlan-two-switch",
+      "title": "TCP mellan två switchar på VLAN 42",
+      "category": "VLAN / TCP",
+      "difficulty": 2,
+      "incident": "En TCP-tjänst på ett avdelningsnät ska vara nåbar över två trunkade Ethernet-switchar.",
+      "task": "Verifiera VLAN-medlemskap och mottagen applikationsdata.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/vlan-two-switch.json",
+      "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
+    },
+    {
+      "id": "vlan-two-switch-bad-tag",
+      "title": "Felaktig VLAN-tagg",
+      "category": "VLAN / TCP",
+      "difficulty": 2,
+      "incident": "Samma tjänst är avsiktligt konfigurerad med en VLAN-policy som inte accepterar trafiken.",
+      "task": "Hitta den verkliga ingressfiltreringen i switchens observationsräknare.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/vlan-two-switch-bad-tag.json",
+      "expectations": "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "module",
+            "target": "host-b",
+            "path": "bridging.vlanPolicy.outboundMapper.mappedVlanIds"
+          },
+          {
+            "scope": "module",
+            "target": "host-b",
+            "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": null
+      }
+    },
+    {
+      "id": "ospfv2-path",
+      "title": "OSPFv2 över två routrar",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 3,
+      "incident": "Två routrar ska utbyta routningsinformation mellan separata accessnät.",
+      "task": "Verifiera trafik via OSPF med statisk route-injektion avstängd.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/ospfv2-path.json",
+      "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+    },
+    {
+      "id": "ospfv2-area-mismatch",
+      "title": "OSPFv2 med områdeskonflikt",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 4,
+      "incident": "Grannroutrar använder olika OSPF-områden och klienttrafiken kommer inte tillbaka.",
+      "task": "Separera ett observerat routningsfel från ett fel i motorstart eller adressering.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/ospfv2-area-mismatch.json",
+      "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "pattern",
+            "target": "**",
+            "path": "ospf.ospfConfig"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": {
+          "kind": "ospf-area-only",
+          "setting": [
+            "pattern",
+            "**",
+            "ospf.ospfConfig"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rstp-ring",
+      "title": "RSTP tar bort loopen i en ring",
+      "category": "Layer 2 / RSTP",
+      "difficulty": 3,
+      "incident": "Tre switchar är redundansanslutna i en fysisk ring.",
+      "task": "Observera porttillstånd och kontrollera att den aktiva grafen blir ett sammanhängande träd.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/rstp-ring.json",
+      "expectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+    },
+    {
+      "id": "rstp-disabled-loop-control",
+      "title": "Ring utan STP-data är ej observerbar",
+      "category": "Layer 2 / RSTP",
+      "difficulty": 3,
+      "incident": "Samma fysiska switchring körs utan spanning-tree-funktion.",
+      "task": "Bekräfta att observatören inte drar slutsatser om forwarding eller loopfrihet från saknad STP-data.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/rstp-disabled-loop-control.json",
+      "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [],
+        "allowedModuleParameters": {
+          "bridge-a": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ],
+          "bridge-b": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ],
+          "bridge-c": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ]
+        },
+        "xmlGuard": null
+      }
+    },
+    {
+      "id": "rstp-mixed-interface",
+      "title": "Blandat STP- och icke-STP-interface",
+      "category": "Layer 2 / RSTP",
+      "difficulty": 3,
+      "incident": "En RSTP-ring har även en länk till en värdinterface som saknar STP-porttillstånd.",
+      "task": "Bekräfta att den ofullständiga observatören markerar NOT_OBSERVABLE och inte antar forwarding.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/g3/rstp-mixed-interface.json",
+      "expectations": "tests/fixtures/g3/rstp-mixed-interface.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+    }
+  ],
+  "statusNote": "Tio versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning."
+}
