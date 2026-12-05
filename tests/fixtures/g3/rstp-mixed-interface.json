@@ -10,7 +10,7 @@
       "nedType": "inet.node.ethernet.EthernetSwitch",
       "nedName": "bridgeA",
       "gateSizes": {
-        "ethg": 3
+        "ethg": 2
       },
       "parameters": {
         "hasStp": true,
@@ -45,6 +45,15 @@
       "id": "observation-host",
       "nedType": "inet.node.inet.StandardHost",
       "nedName": "observationHost",
+      "gateSizes": {
+        "ethg": 1
+      },
+      "parameters": {}
+    },
+    {
+      "id": "non-stp-edge",
+      "nedType": "inet.node.ethernet.EthernetSwitch",
+      "nedName": "nonStpEdge",
       "gateSizes": {
         "ethg": 1
       },
@@ -114,9 +123,9 @@
     {
       "id": "host-edge",
       "source": {
-        "moduleId": "bridge-a",
+        "moduleId": "non-stp-edge",
         "gate": "ethg",
-        "index": 2
+        "index": 0
       },
       "destination": {
         "moduleId": "observation-host",
