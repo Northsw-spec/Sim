@@ -629,12 +629,28 @@ class AppState(ProjectStoreMixin):
                 raise ValueError("catalogue rubrics cannot be supplied by a client")
             if has_document and not scenario.get("repairExpectations"):
                 raise ValueError("scenario lacks a validated repair rubric")
+        # Reject malformed models and unbound v2 protocol facts BEFORE allocating
+        # run storage, starting a worker, or launching an expensive external engine.
+        # This source-only compilation is not evidence that the protocol works.
         if has_document:
-            validate_document(request["document"], self.inventory)
+            requested_document = validate_document(request["document"], self.inventory)
         elif "expectations" in request:
             raise ValueError("custom expectations require a document")
-        if not has_scenario:
-            validate_expectations(request.get("expectations", {"schemaVersion": 1, "assertions": []}))
+        else:
+            requested_document = validate_document(
+                json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
+            )
+        generated = compile_document(requested_document, self.inventory)
+        if has_scenario:
+            rubric = scenario["repairExpectations"] if has_document else scenario["expectations"]
+            expected = json.loads((ROOT / rubric).read_text(encoding="utf-8"))
+        else:
+            expected = request.get("expectations", {"schemaVersion": 1, "assertions": []})
+        validate_expectations(expected)
+        unknown = {item["moduleId"] for item in expected["assertions"]} - set(generated.module_names)
+        if unknown:
+            raise DocumentError("INVALID_ASSERTION_TARGET",
+                                f"rubric references absent device IDs: {sorted(unknown)}")
         evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "EXPLORATION"
         with self.lock:
             if self._shutting_down.is_set():

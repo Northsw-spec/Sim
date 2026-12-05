@@ -194,6 +194,53 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("historiska", catalog["statusNote"].lower())
 
 
+    def test_v2_unbound_network_facts_refused_before_any_run_is_enqueued(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
+        before = len(self.state.runs)
+        status, response = self.call("POST", "/api/runs", {"document": doc})
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "NOT_SEMANTICALLY_BOUND")
+        self.assertEqual(len(self.state.runs), before)
+        self.assertFalse(any(self.state.runs_root.iterdir()))
+
+    def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
+        doc = self.fixture()
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "nonexistent-device", "scalar": "packetReceived:count",
+             "operator": "=", "value": 1}
+        ]}
+        status, response = self.call("POST", "/api/runs", {
+            "document": doc, "expectations": expected,
+        })
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
+        self.assertEqual(self.state.list_runs(), [])
+
+    def test_student_repair_with_changed_device_ids_refuses_bad_catalogue_rubric(self):
+        doc = self.fixture()
+        reference_device = doc["modules"][0]["id"]
+        doc["modules"][0]["id"] = "student-renamed-device"
+        for link in doc["links"]:
+            for name in ("source", "destination"):
+                if link[name]["moduleId"] == reference_device:
+                    link[name]["moduleId"] = "student-renamed-device"
+        for setting in doc["settings"]:
+            if setting.get("moduleId") == reference_device:
+                setting["moduleId"] = "student-renamed-device"
+            value = setting.get("value", {})
+            if isinstance(value, dict) and isinstance(value.get("value"), str):
+                value["value"] = value["value"].replace(
+                    "{{module:" + reference_device + "}}", "{{module:student-renamed-device}}"
+                )
+        status, response = self.call("POST", "/api/runs", {
+            "scenarioId": "direct-hosts", "document": doc
+        })
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
+        self.assertEqual(self.state.list_runs(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
