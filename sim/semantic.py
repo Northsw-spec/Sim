@@ -341,13 +341,8 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 def project_v2_to_v1(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
     """Project only supported v2 facts; reject unsupported facts rather than ignore."""
     doc = validate_v2(document, inventory)
-    if any(doc[key] for key in ("vlans", "ospfInstances", "services", "traffic", "faults")):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "typed VLAN, OSPF, service, traffic and fault facts are document-only until tested INET bindings exist")
-    if any(port["adminState"] != "up" for port in doc["interfaces"]):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "administratively down interfaces need an explicit engine binding")
-    from .inet_ipv4_binding import project_ipv4_to_inet
-    return project_ipv4_to_inet(doc, _legacy_projection(doc), inventory)
+    from .binding_registry import project_v2_network
+    return project_v2_network(doc, _legacy_projection(doc), inventory)
 
 # Shared readiness result for the browser and the import pipeline. A semantic
 # source-of-truth conflict is a saved-but-unrunnable document, NOT a reason to

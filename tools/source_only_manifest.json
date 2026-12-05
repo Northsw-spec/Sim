@@ -16,6 +16,7 @@
     "sim/__init__.py",
     "sim/app.py",
     "sim/assess.py",
+    "sim/binding_registry.py",
     "sim/compiler.py",
     "sim/domain.py",
     "sim/engine_memory.py",
