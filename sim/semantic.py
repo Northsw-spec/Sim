@@ -174,6 +174,8 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     _keys(overrides, {"settings", "status"}, {"settings", "status"}, "$.inetOverrides")
     if not isinstance(overrides["settings"], list) or overrides["status"] not in {"NOT_SEMANTICALLY_BOUND", "NO_OVERRIDES"}:
         raise DocumentError("INVALID_OVERRIDE", "invalid legacy override contract")
+    if overrides["status"] == "NO_OVERRIDES" and overrides["settings"]:
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain raw INET settings")
     ipv4 = _unique(data["ipv4Addresses"], "$.ipv4Addresses")
     seen_addrs = set()
     for address in ipv4.values():
@@ -230,11 +232,34 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         for port_id in instance["interfaceIds"]:
             if port_id not in interfaces or interfaces[port_id]["deviceId"] != instance["deviceId"]:
                 raise DocumentError("INVALID_OSPF", "OSPF interface is not owned by router")
-    for key in ("services", "traffic", "faults"):
-        records = _unique(data[key], "$." + key)
-        for record in records.values():
-            if not isinstance(record.get("kind"), str) or not record["kind"]:
-                raise DocumentError("INVALID_V2", f"{key} entries require a non-empty kind")
+    services = _unique(data["services"], "$.services")
+    for service in services.values():
+        _keys(service, {"id", "kind", "deviceId", "configuration"},
+              {"id", "kind", "deviceId", "configuration"}, "$.services")
+        if service["deviceId"] not in devices or service["kind"] not in {
+            "dhcp-server", "dhcp-client", "dns-server", "ntp-server"
+        } or not isinstance(service["configuration"], dict):
+            raise DocumentError("INVALID_SERVICE", "unsupported service kind, owner, or configuration")
+    traffic = _unique(data["traffic"], "$.traffic")
+    for application in traffic.values():
+        _keys(application, {"id", "kind", "sourceDeviceId", "destinationDeviceId", "parameters"},
+              {"id", "kind", "sourceDeviceId", "destinationDeviceId", "parameters"}, "$.traffic")
+        if application["kind"] not in {"icmp", "tcp", "udp"} or not isinstance(application["parameters"], dict):
+            raise DocumentError("INVALID_TRAFFIC", "unsupported traffic kind or parameters")
+        if application["sourceDeviceId"] not in devices or application["destinationDeviceId"] not in devices:
+            raise DocumentError("MISSING_REFERENCE", "traffic references missing source or destination")
+    faults = _unique(data["faults"], "$.faults")
+    target_collections = {"device": devices, "interface": interfaces, "link": links}
+    for fault in faults.values():
+        _keys(fault, {"id", "kind", "target", "parameters"},
+              {"id", "kind", "target", "parameters"}, "$.faults")
+        if fault["kind"] not in {"interface-down", "link-down", "wrong-ipv4", "wrong-vlan",
+                                  "ospf-area-mismatch", "route-missing"} or not isinstance(fault["parameters"], dict):
+            raise DocumentError("INVALID_FAULT", "unsupported fault kind or parameters")
+        target = _object(fault["target"], "$.faults.target")
+        _keys(target, {"entity", "id"}, {"entity", "id"}, "$.faults.target")
+        if target["entity"] not in target_collections or target["id"] not in target_collections[target["entity"]]:
+            raise DocumentError("MISSING_REFERENCE", "fault target does not exist")
     # The v1 bridge is used strictly to check engine-specific NED/INI fields, never to
     # claim protocol correctness. Semantic fields remain separate and explicit.
     validate_document(_legacy_projection(data), inventory)

@@ -29,7 +29,7 @@ Alla ändringar är gjorda direkt via GitHub-kopplingen, utan Codex, i draft-PR 
 4. **Full import till v2.** CSV/XLSX/ODS mappas ännu bara till v1 devices/links; inga fullständiga typed ValueMaps/konfliktbeslut.
 5. **Professionellt undervisningsflöde.** Reparationsrubrics finns, men inga kompletta sessionsrapporter, hypotesloggar, fault injection, historisk elevpoäng, eller 20+ distinkta realistiska övningar.
 6. **Interaktiv körkontroll.** Packet timeline, paus/steg och liveprotokollinspektion har ännu inte verifierad runtime-bridge.
-7. **Distribution och licens.** Linux/offlineinstallatör saknas och OMNeT++ Academic Public License måste bedömas separat innan kommersiell distribution.
+7. **Distribution och licens.** En reproducerbar, offline källkodsarkivbyggare är implementerad men en verklig Linux-installatör med stöd för motorinstallation/uppgradering saknas. OMNeT++ Academic Public License måste bedömas separat innan kommersiell distribution.
 8. **Mer omfattande säkerhet/skalning och oberoende slutgranskning.** Paketberoenden, negativtestade större topologier, perf, fysiska modellavvikelser och Legacy UI pixeljämförelse kvarstår.
 
 ## Mergepolicy

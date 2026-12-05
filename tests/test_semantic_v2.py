@@ -79,6 +79,28 @@ class SemanticV2Tests(unittest.TestCase):
         _ = migrate_v1_to_v2(fixture, INVENTORY)
         self.assertEqual(fixture, original)
 
+    def test_document_only_service_traffic_and_fault_have_typed_relationships(self):
+        doc = self._v2()
+        doc["services"] = [{"id": "dhcp", "kind": "dhcp-server", "deviceId": "missing", "configuration": {}}]
+        with self.assertRaisesRegex(DocumentError, "INVALID_SERVICE"):
+            validate_document(doc, INVENTORY)
+        doc["services"] = []
+        doc["traffic"] = [{"id": "ping-1", "kind": "icmp", "sourceDeviceId": "host-a",
+                           "destinationDeviceId": "missing", "parameters": {}}]
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            validate_document(doc, INVENTORY)
+        doc["traffic"] = []
+        doc["faults"] = [{"id": "port-cut", "kind": "interface-down",
+                          "target": {"entity": "interface", "id": "missing"}, "parameters": {}}]
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            validate_document(doc, INVENTORY)
+
+    def test_no_overrides_flag_cannot_coexist_with_engine_override(self):
+        doc = self._v2()
+        doc["inetOverrides"]["status"] = "NO_OVERRIDES"
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            validate_document(doc, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

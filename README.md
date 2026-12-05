@@ -55,6 +55,10 @@ Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain 
 
 The source-only CI includes real local HTTP/API integration tests; it **does not** run OMNeT++/INET or full Google Chrome. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
 
+## Offline source archive
+
+Run `python3 tools/package_offline.py --output work/releases/Sim-source.tar.gz` from a clean checkout. This creates a deterministic, SHA-256-indexed tarball containing the local app, UI, scenarios and validation tools. It **does not** include OMNeT++/INET or install a simulation engine. Extract on Linux and run `python3 tools/run_local.py`; set `SIM_ENGINE_ROOT` to a separately installed, pinned compatible engine for actual simulation.
+
 ## Current legal and support limits
 
 OMNeT++ 6.4.0 in the provided installation carries the Academic Public License 1.1, which restricts use to noncommercial settings unless separately licensed. INET 4.7.0 carries LGPL-3.0. Review those licenses for the intended use before distributing or using Sim commercially.
