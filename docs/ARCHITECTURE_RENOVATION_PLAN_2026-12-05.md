@@ -237,7 +237,7 @@ Minst: \`commitSha\`, \`workingTreeClean\`, \`documentSha256\`, \`documentRevisi
 | \`scenario\` | baseline, mutationer, rubric, sessionsrevisioner | direkta referenser till statiska UI-knappar och falska resultat |
 | \`import\` | untrusted-källa→typed plan, semantiska konflikter | auto-gissa kablar eller förbigå validering |
 | \`project\` | serialiserbart Save/Open, versioner, evidensreferenser | processer och INET-modulsemantik |
-| \`web\` | UI, state, visning och typade kommandon | paketsimulering, raw-INl som primär utbildningsmodell |
+| \`web\` | UI, state, visning och typade kommandon | paketsimulering, rå INI som primär utbildningsmodell |
 
 **Kodgranskning efter varje vertikal:** visa vilka gamla grenar/funktioner som togs bort, vilka ägargränser som infördes, vilka nya specialfall som *inte* infördes och ett nytt adversariellt scenario som går via samma kedja. Kräv förenklad dependency graph före/efter när nya servicegränser skapas.
 
