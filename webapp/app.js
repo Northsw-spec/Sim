@@ -21,6 +21,9 @@ const state = {
   selected: null,
   scenarios: [],
   currentScenario: null,
+  trainingScenarioId: null,
+  workspaceEpoch: 0,
+  savePending: false,
   currentRun: null,
   runPollTimer: null,
   inspectedFiles: [],
@@ -32,6 +35,13 @@ const state = {
   viewHeight: 0,
   lastRunCount: 0,
 };
+
+function nextFreeId(prefix, items) {
+  const ids = new Set(items.map((item) => item.id));
+  let index = 1;
+  while (ids.has(`${prefix}-${index}`)) index++;
+  return `${prefix}-${index}`;
+}
 
 function freshDocument() {
   return { schemaVersion: 1, id: `network-${Math.random().toString(36).slice(2, 9)}`, revision: 0, simTimeLimit: "10s", seed: 1, modules: [], links: [], settings: [] };
@@ -441,6 +451,7 @@ function openScenario(id) {
   $("#scenario-task").textContent = scenario.task;
   $("#scenario-difficulty").textContent = `Nivå ${scenario.difficulty}`;
   $("#scenario-status").textContent = scenario.status;
+  $("#scenario-run").textContent = state.trainingScenarioId === scenario.id ? "Testa min åtgärd" : "Kör referensscenario";
   $("#scenario-dialog").showModal();
 }
 
@@ -449,6 +460,9 @@ async function loadScenarioIntoWorkspace() {
   try {
     const data = await api(`/api/scenarios/${encodeURIComponent(state.currentScenario.id)}/document`);
     state.document = data.document;
+    state.trainingScenarioId = state.currentScenario.id;
+    state.document.provenance = { ...(state.document.provenance && !Array.isArray(state.document.provenance) ? state.document.provenance : {}), trainingScenarioId: state.trainingScenarioId };
+    state.workspaceEpoch++;
     state.viewLayout = { positions: {}, zoom: 1 };
     state.projectName = state.currentScenario.title;
     state.projectId = null;
@@ -469,7 +483,7 @@ async function startRun(request) {
     return;
   }
   try {
-    if (!request.scenarioId) validateCurrentDocument();
+    if (request.document) validateCurrentDocument();
     selectTab("run");
     $("#run-empty").hidden = false;
     $("#run-empty").innerHTML = `<span class="run-glyph-large">⟳</span><p>Förbereder verklig OMNeT++/INET-körning…</p>`;
@@ -490,7 +504,8 @@ async function pollRun(runId) {
     renderRun(result);
     if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId), 700);
     else {
-      if (result.status === "SCENARIO_VERIFIED") toast("Scenario verifierat av verklig OMNeT++/INET-körning.");
+      if (result.status === "SCENARIO_VERIFIED") toast(result.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk klarade reparationskraven." : "Referensscenario verifierat av OMNeT++/INET.");
+      else if (result.status === "CUSTOM_ASSERTIONS_PASSED") toast("Användarens assertions passerade, men är inte ett katalogverifierat scenario.");
       else if (result.status === "ENGINE_TESTED") toast("Motorkörning klar. Inga förväntade resultat angavs.");
       else toast(`Körstatus: ${result.status}`, result.status !== "CANCELLED");
     }
@@ -512,7 +527,7 @@ function renderRun(run) {
   empty.hidden = true;
   detail.hidden = false;
   const manifest = run.manifest || {};
-  const statusClass = run.status === "SCENARIO_VERIFIED" ? "good" : ["SCENARIO_REJECTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT"].includes(run.status) ? "bad" : "neutral";
+  const statusClass = ["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED"].includes(run.status) ? "good" : ["SCENARIO_REJECTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT"].includes(run.status) ? "bad" : "neutral";
   const box = document.createElement("div");
   box.className = "run-status";
   box.innerHTML = `<div><strong></strong><small></small></div><span class="status-chip ${statusClass}"></span>`;
@@ -520,6 +535,7 @@ function renderRun(run) {
   $("small", box).textContent = `${manifest.omnetppVersion || "OMNeT++"} · ${manifest.inetVersionMetadata || "INET 4.7.0"} · exit ${manifest.exitCode ?? run.exitCode ?? "?"}`;
   $(".status-chip", box).textContent = run.status;
   detail.append(box);
+  if (run.evaluationMode) appendResultRow(detail, "Körningstyp", run.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk" : run.evaluationMode === "REFERENCE" ? "Referensfixtur" : "Eget nätverk");
 
   if (manifest.loadedInetLibrary) appendResultRow(detail, "Laddat INET-bibliotek", manifest.loadedInetLibrary.split("/").slice(-3).join("/"));
   if (manifest.productExtensions?.length) appendResultRow(detail, "Produktobservatör", manifest.productExtensions.map((item) => item.loaded ? `${item.name} · laddad` : `${item.name} · ej laddad`).join(", "));
@@ -576,8 +592,7 @@ function openDialog(id) { const dialog = $(`#${id}`); if (dialog && !dialog.open
 function closeDialog(id) { const dialog = $(`#${id}`); if (dialog?.open) dialog.close(); }
 
 function openAddDeviceDialog() {
-  const count = state.document.modules.length + 1;
-  $("#device-id").value = `node-${count}`;
+  $("#device-id").value = nextFreeId("node", state.document.modules);
   $("#device-name").value = "";
   $("#device-profile").value = "inet.node.inet.StandardHost";
   $("#device-gates").value = JSON.stringify(knownProfiles["inet.node.inet.StandardHost"].gates, null, 2);
@@ -660,7 +675,7 @@ async function addLink() {
     if (!Number.isInteger(sourceIndex) || sourceIndex < 0 || !Number.isInteger(destinationIndex) || destinationIndex < 0) throw new Error("Portindex måste vara positiva heltal.");
     if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
     const link = {
-      id: `link-${state.document.links.length + 1}`,
+      id: nextFreeId("link", state.document.links),
       source: { moduleId: sourceId, gate: sourceGate, index: sourceIndex },
       destination: { moduleId: destinationId, gate: destinationGate, index: destinationIndex },
     };
@@ -720,18 +735,33 @@ async function addSetting() {
 }
 
 async function saveProject() {
+  if (state.savePending) { toast("En sparning pågår redan.", true); return; }
+  const epoch = state.workspaceEpoch;
+  const snapshot = JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName });
+  const body = { name: state.projectName, document: structuredClone(state.document), viewLayout: structuredClone(state.viewLayout) };
+  if (state.projectId) { body.projectId = state.projectId; body.baseRevision = state.baseRevision; }
+  state.savePending = true;
   try {
-    const body = { name: state.projectName, document: state.document, viewLayout: state.viewLayout };
-    if (state.projectId) { body.projectId = state.projectId; body.baseRevision = state.baseRevision; }
     const result = await api("/api/projects/save", { method: "POST", body });
+    if (state.workspaceEpoch !== epoch) {
+      toast("Ett tidigare projekt sparades, men arbetsytan har bytts. Aktuellt projekt är oförändrat.");
+      return;
+    }
     state.projectId = result.id;
     state.baseRevision = result.revision;
-    state.document = result.document;
-    state.viewLayout = result.viewLayout;
-    markSaved();
+    if (JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName }) === snapshot) {
+      state.document = result.document;
+      state.viewLayout = result.viewLayout;
+      markSaved();
+      toast("Projektet sparat atomiskt på den här datorn.");
+    } else {
+      state.document.revision = result.revision;
+      markDirty("Nya ändringar efter senaste sparning är inte sparade");
+      toast("En äldre revision sparades. Senare ändringar finns kvar och måste sparas igen.");
+    }
     setProjectTitle();
-    toast("Projektet sparat atomiskt på den här datorn.");
   } catch (error) { toast(error.message, true); }
+  finally { state.savePending = false; }
 }
 
 async function showOpenProject() {
@@ -762,6 +792,8 @@ async function confirmOpenProject() {
   if (state.dirty && !window.confirm("Osparade ändringar försvinner om du öppnar ett projekt. Fortsätta?")) return;
   try {
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
+    state.workspaceEpoch++;
+    state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
     state.baseRevision = project.document.revision;
     state.document = project.document;
@@ -801,6 +833,8 @@ async function importProjectFile(file) {
     if (state.dirty && !window.confirm("Osparade ändringar försvinner om du importerar ett projekt. Fortsätta?")) return;
     const project = imported.document ? imported : { document: imported, viewLayout: {} };
     const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
+    state.workspaceEpoch++;
+    state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
     state.document = validated.document;
     state.viewLayout = validated.viewLayout;
     state.projectId = null;
@@ -815,6 +849,8 @@ async function importProjectFile(file) {
 
 function resetProject() {
   if (state.dirty && !window.confirm("Osparade ändringar försvinner när du skapar ett nytt projekt. Fortsätta?")) return;
+  state.workspaceEpoch++;
+  state.trainingScenarioId = null;
   state.document = freshDocument();
   state.viewLayout = { positions: {}, zoom: 1 };
   state.projectId = null;
@@ -1211,7 +1247,7 @@ function bindEvents() {
   $("#device-profile").addEventListener("change", updateProfileForm);
   $("#setting-scope").addEventListener("change", updateSettingForm);
   $("#search-models").addEventListener("click", fillModelDatalist);
-  $("#run-current").addEventListener("click", () => startRun({ document: state.document }));
+  $("#run-current").addEventListener("click", () => startRun(state.trainingScenarioId ? { scenarioId: state.trainingScenarioId, document: state.document } : { document: state.document }));
   $("#save-project").addEventListener("click", saveProject);
   $("#open-project").addEventListener("click", showOpenProject);
   $("#confirm-open-project").addEventListener("click", confirmOpenProject);
@@ -1221,7 +1257,11 @@ function bindEvents() {
   $("#tab-inspector").addEventListener("click", () => selectTab("inspector"));
   $("#tab-run").addEventListener("click", () => selectTab("run"));
   $("#scenario-load").addEventListener("click", loadScenarioIntoWorkspace);
-  $("#scenario-run").addEventListener("click", () => { if (state.currentScenario) startRun({ scenarioId: state.currentScenario.id }); });
+  $("#scenario-run").addEventListener("click", () => {
+    if (!state.currentScenario) return;
+    const id = state.currentScenario.id;
+    startRun(state.trainingScenarioId === id ? { scenarioId: id, document: state.document } : { scenarioId: id });
+  });
   $("#browse-models").addEventListener("click", openModelsDialog);
   $("#load-first-lesson").addEventListener("click", () => state.scenarios.length && openScenario(state.scenarios[0].id));
   $("#inspect-import").addEventListener("click", inspectUpload);

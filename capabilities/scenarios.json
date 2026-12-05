@@ -10,7 +10,8 @@
       "task": "Kontrollera ARP-upplösning och ICMP Echo utan någon gateway.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g2/direct-hosts.json",
-      "expectations": "tests/fixtures/g2/direct-hosts.expected.json"
+      "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
+      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json"
     },
     {
       "id": "switched-hosts",
@@ -21,7 +22,8 @@
       "task": "Bekräfta switchad kommunikation och mottagna ICMP Echo-svar.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g2/switched-hosts.json",
-      "expectations": "tests/fixtures/g2/switched-hosts.expected.json"
+      "expectations": "tests/fixtures/g2/switched-hosts.expected.json",
+      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
     },
     {
       "id": "missing-route",
@@ -32,7 +34,8 @@
       "task": "Skilj ett observerat route-fel från ett fel i simuleringsmotorn.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g2/missing-route.json",
-      "expectations": "tests/fixtures/g2/missing-route.expected.json"
+      "expectations": "tests/fixtures/g2/missing-route.expected.json",
+      "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json"
     },
     {
       "id": "vlan-two-switch",
@@ -43,7 +46,8 @@
       "task": "Verifiera VLAN-medlemskap och mottagen applikationsdata.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/vlan-two-switch.json",
-      "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
+      "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
     },
     {
       "id": "vlan-two-switch-bad-tag",
@@ -54,7 +58,8 @@
       "task": "Hitta den verkliga ingressfiltreringen i switchens observationsräknare.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/vlan-two-switch-bad-tag.json",
-      "expectations": "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json"
+      "expectations": "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
     },
     {
       "id": "ospfv2-path",
@@ -65,7 +70,8 @@
       "task": "Verifiera trafik via OSPF med statisk route-injektion avstängd.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/ospfv2-path.json",
-      "expectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+      "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
     },
     {
       "id": "ospfv2-area-mismatch",
@@ -76,7 +82,8 @@
       "task": "Separera ett observerat routningsfel från ett fel i motorstart eller adressering.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/ospfv2-area-mismatch.json",
-      "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json"
+      "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
     },
     {
       "id": "rstp-ring",
@@ -87,7 +94,8 @@
       "task": "Observera porttillstånd och kontrollera att den aktiva grafen blir ett sammanhängande träd.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/rstp-ring.json",
-      "expectations": "tests/fixtures/g3/rstp-ring.expected.json"
+      "expectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
     },
     {
       "id": "rstp-disabled-loop-control",
@@ -98,7 +106,8 @@
       "task": "Bekräfta att observatören hittar den återstående cykeln.",
       "status": "SCENARIO_VERIFIED",
       "document": "tests/fixtures/g3/rstp-disabled-loop-control.json",
-      "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json"
+      "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
     }
   ],
   "statusNote": "Dessa nio scenariofiler är motorverifierade för angiven omfattning. De utgör inte ett färdigt 20-övningars träningsbibliotek eller full standardverifiering."

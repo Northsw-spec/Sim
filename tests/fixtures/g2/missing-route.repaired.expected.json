@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "source-node",
+      "moduleSuffix": "app[0]",
+      "scalar": "Pings sent",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "source-node",
+      "moduleSuffix": "app[0]",
+      "scalar": "ping loss rate (%)",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "source-node",
+      "moduleSuffix": "app[0]",
+      "scalar": "pingRxSeq:count",
+      "operator": ">",
+      "value": 0
+    }
+  ]
+}

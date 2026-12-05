@@ -343,6 +343,67 @@ class AppServiceTests(unittest.TestCase):
         self.assertEqual(receipt["sourceCells"]["id"], "Devices.csv:R2C1")
         self.assertEqual(len(result["document"]["provenance"]["imports"]), 1)
 
+    def test_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
+        document = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
+        document["seed"] = 123456
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            root = Path(temporary) / "inputs"
+            root.mkdir()
+            result, doc_path, expected_path = state._materialize_run_inputs(
+                {"scenarioId": "vlan-two-switch-bad-tag", "document": document}, root
+            )
+            self.assertEqual(result["seed"], 123456)
+            self.assertEqual(json.loads(doc_path.read_text())["seed"], 123456)
+            self.assertEqual(
+                json.loads(expected_path.read_text())["assertions"],
+                json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.expected.json").read_text())["assertions"],
+            )
+            self.assertNotEqual(
+                json.loads(expected_path.read_text())["assertions"],
+                json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json").read_text())["assertions"],
+            )
+
+    def test_reference_scenario_still_uses_original_fixture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            root = Path(temporary) / "inputs"
+            root.mkdir()
+            result, _doc, expected = state._materialize_run_inputs({"scenarioId": "direct-hosts"}, root)
+            self.assertEqual(result["id"], "g2-direct-hosts")
+            self.assertTrue(json.loads(expected.read_text())["assertions"])
+
+    def test_duplicate_import_names_are_rejected_without_overwriting_sources(self):
+        source = b"id,nedType\nhost-a,inet.node.inet.StandardHost\n"
+        uploaded = {"fileName": "Devices.csv", "contentBase64": base64.b64encode(source).decode("ascii")}
+        doc = {"schemaVersion": 1, "id": "empty", "revision": 0, "simTimeLimit": "2s", "seed": 1, "modules": [], "links": [], "settings": []}
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_FILENAME"):
+            apply_import({
+                "document": doc, "files": [uploaded, uploaded],
+                "mappings": [{"fileName": "Devices.csv", "tableIndex": 0, "target": "devices",
+                              "columns": {"id": 0, "nedType": 1}}],
+            }, INVENTORY)
+
+    def test_repair_request_and_reference_mode_are_distinct(self):
+        document = json.loads((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            release = threading.Event()
+            with mock.patch.object(state, "_run_worker", side_effect=lambda *args: release.wait(timeout=5)):
+                try:
+                    repair = state.start_run({"scenarioId": "ospfv2-area-mismatch", "document": document})
+                    reference = state.start_run({"scenarioId": "ospfv2-area-mismatch"})
+                    self.assertEqual(repair["evaluationMode"], "REPAIR")
+                    self.assertEqual(reference["evaluationMode"], "REFERENCE")
+                finally:
+                    release.set()
+
+    def test_client_cannot_replace_trusted_catalogue_assertions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            with self.assertRaisesRegex(ValueError, "catalogue rubrics"):
+                state.start_run({"scenarioId": "direct-hosts", "expectations": {"schemaVersion": 1, "assertions": []}})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import copy
 import fcntl
+import hashlib
 import html
 import json
 import math
@@ -36,6 +37,8 @@ from urllib.parse import parse_qs, urlsplit
 from .compiler import compile_document
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .assess import validate_expectations
+from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +87,7 @@ def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
 
 class AppState:
     ACTIVE_RUN_STATUSES = {"QUEUED", "PREPARING", "RUNNING"}
-    TERMINAL_RUN_STATUSES = {"SCENARIO_VERIFIED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"}
+    TERMINAL_RUN_STATUSES = {"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "SCENARIO_REJECTED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"}
     MAX_ACTIVE_RUNS = 2
     MAX_TOTAL_RUNS = 500
     MAX_RUN_BYTES = 256 * 1024 * 1024
@@ -559,6 +562,38 @@ class AppState:
         except OSError:
             return ""
 
+    def _materialize_run_inputs(self, request: dict[str, Any], run_root: Path) -> tuple[dict[str, Any], Path, Path]:
+        """Snapshot the *actual* workspace and trusted rubric before launching the engine.
+
+        Reference runs use the immutable catalogue fixture. Student runs compile
+        their modified document and compare against a separate repair rubric.
+        """
+        scenario_id = request.get("scenarioId")
+        if scenario_id:
+            scenario = next((entry for entry in self.scenarios if entry["id"] == scenario_id), None)
+            if scenario is None:
+                raise ValueError("unknown training scenario")
+            repair = "document" in request
+            if repair and not scenario.get("repairExpectations"):
+                raise ValueError("this scenario does not have a supported repair rubric")
+            expected_name = scenario["repairExpectations"] if repair else scenario["expectations"]
+            expectations = json.loads((ROOT / expected_name).read_text(encoding="utf-8"))
+            source_document = request["document"] if repair else json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8"))
+        else:
+            source_document = request["document"]
+            expectations = request.get("expectations", {"schemaVersion": 1, "assertions": []})
+        document = validate_document(source_document, self.inventory)
+        validate_expectations(expectations)
+        document_path = run_root / "document.json"
+        expectations_path = run_root / "expectations.json"
+        with document_path.open("x", encoding="utf-8") as output:
+            json.dump(document, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        with expectations_path.open("x", encoding="utf-8") as output:
+            json.dump(expectations, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        return document, document_path, expectations_path
+
     def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path) -> None:
         cancel_file = run_root / "cancel.request"
         process: subprocess.Popen[Any] | None = None
@@ -570,23 +605,7 @@ class AppState:
             self._update_run(run_id, status="PREPARING", process=None, processKind=None, startedAt=now_utc())
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
-            if request.get("scenarioId"):
-                scenario = next((item for item in self.scenarios if item["id"] == request["scenarioId"]), None)
-                if scenario is None:
-                    raise ValueError("unknown training scenario")
-                document_path = ROOT / scenario["document"]
-                expectations_path = ROOT / scenario["expectations"]
-                document = json.loads(document_path.read_text(encoding="utf-8"))
-            else:
-                document = validate_document(request.get("document"), self.inventory)
-                document_path = run_root / "document.json"
-                document_path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-                expectations = request.get("expectations", {"schemaVersion": 1, "assertions": []})
-                if not isinstance(expectations, dict) or set(expectations) - {"schemaVersion", "assertions", "logContains"} or expectations.get("schemaVersion") != 1:
-                    raise ValueError("expectations must use the safe schemaVersion 1 shape")
-                expectations_path = run_root / "expectations.json"
-                expectations_path.write_text(json.dumps(expectations, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            validate_document(document, self.inventory)
+            document, document_path, expectations_path = self._materialize_run_inputs(request, run_root)
             compile_document(document, self.inventory)
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
@@ -649,21 +668,47 @@ class AppState:
                 final_status = "TIMEOUT"
                 final_error = reason
             else:
-                manifests = sorted((run_root / "engine-evidence").glob("scenario-*/manifest.json"), key=lambda path: path.stat().st_mtime)
-                if manifests:
-                    manifest_path = manifests[-1]
+                manifests = list((run_root / "engine-evidence").glob("scenario-*/manifest.json"))
+                if len(manifests) != 1:
+                    final_status = "ENGINE_ERROR"
+                    final_error = "expected exactly one immutable engine manifest; " + tail
+                else:
+                    manifest_path = manifests[0]
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode") if key in manifest}
+                    claimed_status = manifest.get("status")
+                    source_hashes_match = (
+                        manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
+                        and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
+                    )
+                    if not source_hashes_match:
+                        final_status = "NOT_OBSERVABLE"
+                        final_error = "runner inputs do not match the immutable run snapshots"
+                    elif claimed_status in {"SCENARIO_VERIFIED", "ENGINE_TESTED"}:
+                        if process.returncode != 0 or manifest.get("exitCode") != 0:
+                            final_status = "ENGINE_ERROR"
+                            final_error = "runner reported success despite a failed process"
+                        elif claimed_status == "SCENARIO_VERIFIED":
+                            try:
+                                verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                            except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "independent raw-evidence verification failed: " + str(error)
+                            else:
+                                final_status = "SCENARIO_VERIFIED" if request.get("scenarioId") else "CUSTOM_ASSERTIONS_PASSED"
+                        else:
+                            final_status = "ENGINE_TESTED"
+                    elif claimed_status in {"SCENARIO_REJECTED", "ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT"}:
+                        final_status = claimed_status
+                    else:
+                        final_status = "ENGINE_ERROR"
+                        final_error = "runner supplied an unknown terminal status"
+                    summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
                     summary["assertions"] = manifest.get("assertions", [])[:200]
                     summary["assertionCount"] = len(manifest.get("assertions", []))
                     summary["scalars"] = manifest.get("scalars", [])[:200]
                     summary["scalarCount"] = len(manifest.get("scalars", []))
                     summary["runDirectory"] = str(manifest_path.parent)
-                    final_status = manifest.get("status", "ENGINE_ERROR")
                     self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
-                else:
-                    final_status = "ENGINE_ERROR"
-                    final_error = tail
             self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, stdoutTail=tail, error=final_error, process=None, processKind=None)
         except InterruptedError as error:
             final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
@@ -688,10 +733,28 @@ class AppState:
                 self.workers.pop(run_id, None)
 
     def start_run(self, request: dict[str, Any]) -> dict[str, Any]:
-        if set(request) - {"scenarioId", "document", "expectations"}:
+        if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
             raise ValueError("unsupported simulation request fields")
-        if bool(request.get("scenarioId")) == bool(request.get("document")):
-            raise ValueError("provide exactly one of scenarioId or document")
+        has_scenario, has_document = "scenarioId" in request, "document" in request
+        if not (has_scenario or has_document):
+            raise ValueError("provide scenarioId, a document, or both for a repair")
+        if has_scenario:
+            if not isinstance(request["scenarioId"], str):
+                raise ValueError("scenarioId must be a string")
+            scenario = next((item for item in self.scenarios if item["id"] == request["scenarioId"]), None)
+            if scenario is None:
+                raise ValueError("unknown training scenario")
+            if "expectations" in request:
+                raise ValueError("catalogue rubrics cannot be supplied by a client")
+            if has_document and not scenario.get("repairExpectations"):
+                raise ValueError("scenario lacks a validated repair rubric")
+        if has_document:
+            validate_document(request["document"], self.inventory)
+        elif "expectations" in request:
+            raise ValueError("custom expectations require a document")
+        if not has_scenario:
+            validate_expectations(request.get("expectations", {"schemaVersion": 1, "assertions": []}))
+        evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "EXPLORATION"
         with self.lock:
             if self._shutting_down.is_set():
                 raise RuntimeError("run manager is shutting down")
@@ -705,7 +768,7 @@ class AppState:
             run_id = uuid.uuid4().hex
             run_root = self.runs_root / run_id
             run_root.mkdir(mode=0o700)
-            record = {"id": run_id, "status": "QUEUED", "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
+            record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
             self.runs[run_id] = record
             self._persist_run(record)
             worker = threading.Thread(target=self._run_worker, args=(run_id, copy.deepcopy(request), run_root), name=f"sim-run-{run_id[:8]}", daemon=False)
@@ -792,6 +855,8 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
         total_bytes += len(raw)
         if total_bytes > 16 * 1024 * 1024:
             raise DocumentImportError("UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB")
+        if name in inspected:
+            raise DocumentImportError("DUPLICATE_FILENAME", f"source file name {name!r} occurs more than once")
         inspected[name] = inspect_document(name, raw)
     candidate = copy.deepcopy(document)
     imported_modules: list[dict[str, Any]] = []
@@ -1026,9 +1091,13 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 if not isinstance(files, list) or not files or len(files) > 20:
                     raise ValueError("select 1–20 source files")
                 reports = []
+                names: set[str] = set()
                 total = 0
                 for item in files:
                     name, raw = decode_upload(item)
+                    if name in names:
+                        raise DocumentImportError("DUPLICATE_FILENAME", f"source file name {name!r} occurs more than once")
+                    names.add(name)
                     total += len(raw)
                     if total > 16 * 1024 * 1024:
                         raise DocumentImportError("UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB")
