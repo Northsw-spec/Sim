@@ -342,6 +342,49 @@ def main() -> int:
                     }""")
                     if stale_run != "PASS":
                         raise AssertionError("stale run poll was accepted")
+                    # 200-node source-only canvas stress: selection and dragging
+                    # must preserve existing node elements, not rebuild the SVG.
+                    canvas_scale = page.evaluate("""() => {
+                        const previous = state.document;
+                        const layout = structuredClone(state.viewLayout);
+                        const selected = state.selected;
+                        const t0 = performance.now();
+                        try {
+                            const candidate = structuredClone(state.document);
+                            if (candidate.schemaVersion !== 2) throw new Error("expected v2 canvas");
+                            for (let i = 0; i < 200; i++) {
+                                const id = "canvas-stress-" + i;
+                                candidate.devices.push({id, binding:{
+                                    engine:"inet", nedType:"inet.node.inet.StandardHost",
+                                    gateSizes:{}, parameters:{},
+                                }});
+                            }
+                            state.document = candidate;
+                            renderAll();
+                            const count = state.canvasNodeElements.size;
+                            if (count < 200) throw new Error("200-node canvas was truncated");
+                            const before = state.canvasNodeElements.get("canvas-stress-180");
+                            selectItem("module", "canvas-stress-180");
+                            if (state.canvasNodeElements.get("canvas-stress-180") !== before)
+                                throw new Error("selection rebuilt the entire canvas");
+                            state.viewLayout.positions["canvas-stress-180"] = {x: 777, y: 440};
+                            updateDraggedDevicePosition("canvas-stress-180");
+                            if (state.canvasNodeElements.get("canvas-stress-180") !== before ||
+                                before.getAttribute("transform") !== "translate(777 440)")
+                                throw new Error("drag rebuilt or failed to move the selected node");
+                            const elapsedMs = performance.now() - t0;
+                            if (elapsedMs > 5000) throw new Error("200-node canvas took more than 5 seconds");
+                            return {count, elapsedMs};
+                        } finally {
+                            state.document = previous;
+                            state.viewLayout = layout;
+                            state.selected = selected;
+                            renderAll();
+                        }
+                    }""")
+                    if canvas_scale["count"] < 200:
+                        raise AssertionError("200-node canvas was not rendered")
+
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
@@ -350,7 +393,7 @@ def main() -> int:
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
-                                      "staleRunResponseRejected": "PASS",
+                                      "staleRunResponseRejected": "PASS", "twoHundredNodeCanvas": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()

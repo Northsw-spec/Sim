@@ -31,6 +31,8 @@ const state = {
   pendingImport: null,
   suppressClick: false,
   drag: null,
+  canvasNodeElements: new Map(),
+  canvasLinkElements: new Map(),
   viewWidth: 0,
   viewHeight: 0,
   lastRunCount: 0,
@@ -102,10 +104,24 @@ function setProjectTitle() {
   $("#project-name-label").textContent = state.projectName;
 }
 
+function refreshSelectionStyles() {
+  for (const row of $("#device-list .object-row")) {
+    row.classList.toggle("selected",
+      state.selected?.kind === "module" && row.dataset.moduleId === state.selected.id);
+  }
+  for (const row of $("#link-list .object-row")) {
+    row.classList.toggle("selected",
+      state.selected?.kind === "link" && row.dataset.linkId === state.selected.id);
+  }
+  for (const [id, node] of state.canvasNodeElements)
+    node.classList.toggle("selected", state.selected?.kind === "module" && state.selected.id === id);
+  for (const [id, elements] of state.canvasLinkElements)
+    elements.line.classList.toggle("selected", state.selected?.kind === "link" && state.selected.id === id);
+}
+
 function selectItem(kind, id) {
   state.selected = { kind, id };
-  renderInventory();
-  renderCanvas();
+  refreshSelectionStyles();
   renderInspector();
 }
 
@@ -229,6 +245,7 @@ function renderInventory() {
     const profile = knownProfiles[module.nedType];
     const row = document.createElement("button");
     row.type = "button";
+    row.dataset.moduleId = module.id;
     row.className = `object-row ${state.selected?.kind === "module" && state.selected.id === module.id ? "selected" : ""}`;
     row.innerHTML = `<span class="object-icon ${type === "switch" ? "switch" : ""}"></span><span class="object-copy"><strong></strong><small></small></span><i class="row-status ${profile ? "supported" : "discovered"}" title="${profile ? "Profil förvald" : "NED-typ upptäckt; produktbindning ej verifierad"}"></i>`;
     $(".object-icon", row).textContent = profile?.icon || "◇";
@@ -244,6 +261,7 @@ function renderInventory() {
   for (const link of links) {
     const row = document.createElement("button");
     row.type = "button";
+    row.dataset.linkId = link.id;
     row.className = `object-row ${state.selected?.kind === "link" && state.selected.id === link.id ? "selected" : ""}`;
     row.innerHTML = `<span class="object-icon">⌁</span><span class="object-copy"><strong></strong><small></small></span>`;
     $(".object-copy strong", row).textContent = link.id;
@@ -300,6 +318,39 @@ function updateViewBox() {
   $("#zoom-label").textContent = `${Math.round(zoom * 100)}%`;
 }
 
+function linkGeometry(link, moduleById) {
+  const source = moduleById.get(link.source.moduleId);
+  const destination = moduleById.get(link.destination.moduleId);
+  if (!source || !destination) return null;
+  const sourcePosition = state.viewLayout.positions[source.id];
+  const destinationPosition = state.viewLayout.positions[destination.id];
+  const leftToRight = destinationPosition.x >= sourcePosition.x;
+  const start = pointFor(source, link.source, leftToRight ? "right" : "left");
+  const end = pointFor(destination, link.destination, leftToRight ? "left" : "right");
+  const midX = (start.x + end.x) / 2;
+  return { path: `M ${start.x} ${start.y} C ${midX} ${start.y}, ${midX} ${end.y}, ${end.x} ${end.y}`,
+           x: midX, y: (start.y + end.y) / 2 - 7 };
+}
+
+// Pointer moves update only the dragged node and incident links. Rebuilding
+// 200+ SVG nodes during every mouse event is unnecessary and drops focus.
+function updateDraggedDevicePosition(deviceId) {
+  const node = state.canvasNodeElements.get(deviceId);
+  const position = state.viewLayout.positions[deviceId];
+  if (!node || !position) return;
+  node.setAttribute("transform", `translate(${position.x} ${position.y})`);
+  const moduleById = new Map(activeNetwork().modules.map((item) => [item.id, item]));
+  for (const elements of state.canvasLinkElements.values()) {
+    if (elements.link.source.moduleId !== deviceId && elements.link.destination.moduleId !== deviceId) continue;
+    const geometry = linkGeometry(elements.link, moduleById);
+    if (!geometry) continue;
+    elements.hit.setAttribute("d", geometry.path);
+    elements.line.setAttribute("d", geometry.path);
+    elements.label.setAttribute("x", geometry.x);
+    elements.label.setAttribute("y", geometry.y);
+  }
+}
+
 function renderCanvas() {
   const svg = $("#topology");
   if (!svg) return;
@@ -313,28 +364,23 @@ function renderCanvas() {
   }
   modules.forEach((module, index) => ensurePosition(module, index));
   svg.replaceChildren();
+  state.canvasNodeElements = new Map();
+  state.canvasLinkElements = new Map();
   $("#empty-state").hidden = modules.length > 0;
 
   const linkGroup = svgElement("g", { class: "links-layer" });
   for (const link of links) {
-    const source = moduleById.get(link.source.moduleId);
-    const destination = moduleById.get(link.destination.moduleId);
-    if (!source || !destination) continue;
-    const sourcePosition = state.viewLayout.positions[source.id];
-    const destinationPosition = state.viewLayout.positions[destination.id];
-    const leftToRight = destinationPosition.x >= sourcePosition.x;
-    const start = pointFor(source, link.source, leftToRight ? "right" : "left");
-    const end = pointFor(destination, link.destination, leftToRight ? "left" : "right");
-    const midX = (start.x + end.x) / 2;
-    const path = `M ${start.x} ${start.y} C ${midX} ${start.y}, ${midX} ${end.y}, ${end.x} ${end.y}`;
+    const geometry = linkGeometry(link, moduleById);
+    if (!geometry) continue;
     const selected = state.selected?.kind === "link" && state.selected.id === link.id;
-    const hit = svgElement("path", { d: path, class: "link-hit", fill: "none", stroke: "transparent", "stroke-width": "14", "data-link-id": link.id });
+    const hit = svgElement("path", { d: geometry.path, class: "link-hit", fill: "none", stroke: "transparent", "stroke-width": "14", "data-link-id": link.id });
     hit.style.cursor = "pointer";
     hit.addEventListener("click", (event) => { event.stopPropagation(); if (!state.suppressClick) selectItem("link", link.id); });
-    const line = svgElement("path", { d: path, class: `link-line ${selected ? "selected" : ""}`, "pointer-events": "none" });
-    const label = svgElement("text", { x: midX, y: (start.y + end.y) / 2 - 7, class: "link-label", "text-anchor": "middle" });
+    const line = svgElement("path", { d: geometry.path, class: `link-line ${selected ? "selected" : ""}`, "pointer-events": "none" });
+    const label = svgElement("text", { x: geometry.x, y: geometry.y, class: "link-label", "text-anchor": "middle" });
     label.textContent = `${shortType(link.channelType || "wire")} · ${link.source.index}↔${link.destination.index}`;
     linkGroup.append(hit, line, label);
+    state.canvasLinkElements.set(link.id, { link, hit, line, label });
   }
   svg.append(linkGroup);
 
@@ -414,6 +460,7 @@ function renderCanvas() {
     group.addEventListener("click", (event) => { event.stopPropagation(); if (!state.suppressClick) selectItem("module", module.id); });
     group.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectItem("module", module.id); } });
     nodesGroup.append(group);
+    state.canvasNodeElements.set(module.id, group);
   });
   svg.append(nodesGroup);
 }
@@ -1664,7 +1711,7 @@ function autoLayout() {
 function zoom(delta) {
   state.viewLayout.zoom = Math.max(0.4, Math.min(2.4, Number((state.viewLayout.zoom + delta).toFixed(2))));
   markDirty("Vy ändrad · nätverksfakta oförändrade");
-  renderCanvas();
+  updateViewBox();
 }
 
 function fitToContent() {
@@ -1678,7 +1725,7 @@ function fitToContent() {
   const height = Math.max(240, $("#topology").clientHeight || 580);
   state.viewLayout.zoom = Math.max(0.4, Math.min(2.1, Math.min(width / (maxX - minX + 220), height / (maxY - minY + 180))));
   markDirty("Vy ändrad · nätverksfakta oförändrade");
-  renderCanvas();
+  updateViewBox();
 }
 
 function bindCanvasDrag() {
@@ -1705,7 +1752,7 @@ function bindCanvasDrag() {
     if (!state.drag.moved) return;
     state.viewLayout.positions[state.drag.id] = { x: state.drag.x + dx, y: state.drag.y + dy };
     state.suppressClick = true;
-    renderCanvas();
+    updateDraggedDevicePosition(state.drag.id);
   });
   svg.addEventListener("pointerup", (event) => {
     if (!state.drag || state.drag.pointerId !== event.pointerId) return;
@@ -1714,7 +1761,7 @@ function bindCanvasDrag() {
     setTimeout(() => { state.suppressClick = false; }, 0);
   });
   svg.addEventListener("pointercancel", () => { state.drag = null; state.suppressClick = false; });
-  svg.addEventListener("click", (event) => { if (event.target === svg) { state.selected = null; renderInventory(); renderInspector(); renderCanvas(); } });
+  svg.addEventListener("click", (event) => { if (event.target === svg) { state.selected = null; refreshSelectionStyles(); renderInspector(); } });
 }
 
 function bindEvents() {
