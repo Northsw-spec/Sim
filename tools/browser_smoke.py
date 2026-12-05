@@ -145,11 +145,58 @@ def main() -> int:
                     page.locator("#typed-dialog .dialog-close").click()
                     page.locator("#run-current").click()
                     expect(page.locator("#toast")).to_contain_text("Endast dokument:", timeout=12000)
+
+                    # Graphical ports are real interface records, not decorative dots.
+                    expect(page.locator("circle[data-interface-id]")).to_have_count(2)
+                    first_port = original_v2["document"]["interfaces"][0]["id"]
+                    second_port = original_v2["document"]["interfaces"][1]["id"]
+                    page.locator("circle[data-interface-id]").first.click()
+                    expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    self_selected_port = page.locator("#typed-field-interfaceId").input_value()
+                    if self_selected_port != first_port:
+                        raise AssertionError("visual interface icon did not bind to its stable typed interface ID")
+                    page.locator("#typed-dialog .dialog-close").click()
+
+                    # Import another VLAN from a real uploaded CSV with explicit
+                    # column mapping and a reviewed, non-mutating preview.
+                    second_source = ("vlanId,interfaceId,mode\n43," + second_port + ",access\n").encode("utf-8")
+                    page.locator("#import-inventory").click()
+                    expect(page.locator("#import-dialog")).to_be_visible()
+                    page.locator("#import-files").set_input_files({
+                        "name": "VLAN.csv", "mimeType": "text/csv", "buffer": second_source,
+                    })
+                    page.locator("#inspect-import").click()
+                    expect(page.locator("#import-mappings .import-target")).to_have_value("vlans", timeout=12000)
+                    for name, value in (("vlanId", "0"), ("interfaceId", "1"), ("mode", "2")):
+                        if page.locator("#import-mappings .mapping-select[data-field='" + name + "']").input_value() != value:
+                            raise AssertionError("mapping did not select the explicit source column " + name)
+                    page.locator("#apply-import").click()
+                    expect(page.locator("#import-candidate-preview")).to_be_visible(timeout=12000)
+                    expect(page.locator("#apply-import")).to_contain_text("Tillämpa 1 poster")
+                    page.screenshot(path=str(screenshot_dir / "typed-v2-import-preview.png"), full_page=True)
+                    page.locator("#apply-import").click()
+                    expect(page.locator("#import-dialog")).to_be_hidden(timeout=12000)
+                    page.locator("#typed-editor-open").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(2)
+                    page.locator("#typed-dialog .dialog-close").click()
+                    page.locator("#save-project").click()
+                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    with page.expect_download(timeout=12000) as imported_export:
+                        page.locator("#export-project").click()
+                    after_import = json.loads(Path(imported_export.value.path()).read_text(encoding="utf-8"))
+                    if {entry["vlanId"] for entry in after_import["document"]["vlans"]} != {42, 43}:
+                        raise AssertionError("v2 tabular import lost existing or newly imported VLANs")
+                    imported_receipt = after_import["document"]["provenance"]["imports"][-1]
+                    if imported_receipt["sourceFiles"][0]["fileName"] != "VLAN.csv":
+                        raise AssertionError("source filename was not retained in the v2 import receipt")
+                    if imported_receipt["objects"][0]["sourceCells"]["vlanId"] != "VLAN.csv:R2C1":
+                        raise AssertionError("source cell reference was not retained in the v2 import receipt")
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
                                       "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
+                                      "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()
