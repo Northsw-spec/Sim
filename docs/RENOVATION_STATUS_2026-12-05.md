@@ -25,6 +25,11 @@ Alla ändringar är gjorda direkt via GitHub-kopplingen, utan Codex, i draft-PR 
 | Chrome-gränssnitt | BROWSER-CI PASS | Verklig Chrome, skapa och länka enheter, spara/öppna, ladda scenario, korrekt negativt motorfall; incidentrapportsnedladdning |
 | Asynkrona arbetsytor | SOURCE-CI + BROWSER-CI | Gamla pollsvar knyts till en workspace-epoch så att en tidigare körning inte kontaminerar nästa projekts rapport |
 | Körarkiv med säker radering | SOURCE-CI + BROWSER-CI PASS | Ingen automatisk gallring. Användaren kan lista/inspektera och radera explicit avslutade körningar; aktiva och pågående arbetare skyddas, symlänkar följs inte |
+| Katalogens bevisstatus | SOURCE-CI + BROWSER-CI PASS | Nio referensfixturer har nu status `ENGINE_REVALIDATION_REQUIRED`, inte ett oföränderligt `SCENARIO_VERIFIED` på omkörd HEAD |
+| Körkö-preflight | SOURCE-CI PASS | Kompilering av begärt nätverksdokument och granskning av assertions-enhets-ID:n före run-ID, worker och extern motor |
+| Konsoliderad G2-grind | SOURCE-CI PASS, ENGINE PENDING | `verify_g2_engine.py` delegerar till den enda canonical engine-matrisen och verifieraren; status kan inte komma från enbart runnerns stdout |
+| Evidensfärskhet och gränser | SOURCE-CI PASS | Matrisen avvisar återanvända arkiv och paths utanför output; råfil- och scalar-parser har resursgränser |
+| Råevidensexport | SOURCE-CI + BROWSER-CI PASS | Autentiserad tar.gz med run.json och exakt råinnehåll från avslutad körning; explicit export utan att fabricera motorgodkännande; symlink och storleksgränser |
 | Reproducerbar motorcheck | IMPLEMENTED / ENGINE PENDING | `tools/run_engine_matrix.py` kör de nio scenarierna genom en enda runner och oberoende evidensverifierare, bounded time |
 
 ## Verkliga återstående blockerare
@@ -59,3 +64,12 @@ python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine \
 Kommandot installerar inte OMNeT++/INET, använder inte Python för att
 simulera nätverkstrafik, vägrar orent källträd, begränsar exekveringstid,
 och ger status FAIL om ett scenario saknar råbevis eller oberoende verifiering.
+
+## Samlad PR och bevisgräns
+
+Sedan 2026-12-05 är PR #1 stängd **utan merge** och PR #2 är den enda öppna PR:n, riktad direkt mot `main`. Koden i PR #2 innehåller hela tidigare grunden plus denna renovering. En stängd PR #1 innebär alltså inte att källkod kastats.
+
+Alla statusfält i katalogen är numera `ENGINE_REVALIDATION_REQUIRED` i stället för en statisk `SCENARIO_VERIFIED`-etikett. Historiska körresultat i `docs/verification.md` saknar tillgängliga råbevis i själva repot och får inte citeras som aktuell testgrind.
+
+Evidensverifiering är kontroll av källcommit, INET/OMNeT++ binärpinnar, filhashar och återskapade NED/INI/scalar-assertions. **En SHA-256-hash bevisar integritet relativt manifestet, inte kryptografiskt att motorn faktiskt producerade filen.** Ingen digital signatur eller hårdvaruattestering är implementerad. Oberoende granskare ska kräva att slutliga råkörningar går att hämta och själva återspela verifieringen.
+

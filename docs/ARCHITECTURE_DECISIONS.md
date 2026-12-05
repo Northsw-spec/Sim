@@ -17,6 +17,9 @@
 | A9 | **Körbevis är förstaklassobjekt** | Möjliggöra omprövning och ansvarsfull felsökning | Komplett råartefakt behålls lokalt tills användaren uttryckligen raderar ett färdigt arkiv |
 | A10 | **UI:s dokumentrevision knyts till körningen** | Ett gammalt paketresultat får inte validera ny topologi | Körningen tar snapshot; senare mutation gör aktuell visning obekräftad |
 | A11 | **Offlinepaket bygger endast appkällkod** | Ingen otillåten omskeppning av motorer | Licensgranskning av OMNeT++/INET före kommersiell distribution |
+| A12 | **Referensscenario är inte ett körbevis** | Hindrar falskt godkända scenarier efter källkodsändringar | Katalogen har `ENGINE_REVALIDATION_REQUIRED` tills en aktuell, råverifierad körning har producerat bevis |
+| A13 | **Preflight före köplacering** | Undviker meningslösa motorförsök och vilseledande status | Källkompilering och rubrikens module-ID-kontroll måste passera före run-ID |
+| A14 | **Råevidens exporterbar, men inte signerad** | Oberoende insyn i experimentet utan att förväxla integritet med autenticitet | Avslutade körningar kan hämtas som tar.gz; verifiera mot aktuell motor och commit, inga statiska katalog-pass |
 
 ## Modulgränser
 

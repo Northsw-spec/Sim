@@ -59,7 +59,9 @@ The source-only CI includes real local HTTP/API integration tests, fail-closed s
 
 ## Real engine gate
 
-From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all nine real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate.
+From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all nine real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
+
+The archived raw-evidence download is a tar.gz containing a `sim-evidence/<run-id>/` directory. Extract only in a dedicated directory, locate `manifest.json` under its `engine-evidence/scenario-.../` subtree, and run `python3 tools/verify_evidence.py <path-to-manifest> --engine-root /workspace/Sim-engine`. You need the **same clean source commit** recorded in the manifest and the pinned engine binaries. SHA-256 checks ensure archive consistency with its manifest but do not constitute a digital attestation that the engine produced those bytes.
 
 ## Offline source archive
 

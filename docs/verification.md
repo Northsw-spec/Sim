@@ -1,4 +1,7 @@
-# Verifieringsrapport
+# Historisk verifieringsrapport – PR #1
+
+> **VIKTIGT:** Denna rapport beskriver historiska observationer i arbetsytan för PR #1, inte en motorkörning av den aktuella renoverings-HEAD i PR #2. Refererade `work/`-filer och tar-paket finns inte i GitHub-repot, så en extern granskare kan inte oberoende reproducera dem utan att få de ursprungliga råfilerna. Aktuell katalogstatus är därför `ENGINE_REVALIDATION_REQUIRED`. Värden nedan är historiska rapporterade mätningar, inte nya verifierade resultat för PR #2. Se [aktuell renoveringsstatus](RENOVATION_STATUS_2026-12-05.md) för begränsningar och [arkitekturbeslut](ARCHITECTURE_DECISIONS.md) för godkännandegrindar.
+
 
 Datum: 2026-12-05. Workspace-branch: `codex/network-simulator-foundation`. OMNeT++: 6.4.0, build `260506-2cf25223fe`. INET: source metadata `inet-4.7.0-dfe270b21f`, upstream commit `dfe270b21f38856874e3ba50ef964bd557e4bb99`. Bibliotek: `/workspace/Sim-engine/inet-4.7.0/src/libINET.so`, SHA-256 `89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096`.
 
@@ -32,7 +35,7 @@ Layout was checked at 1440×900, 1920×1080 and 800×800 in Chromium. Each size 
 
 `python3 -m py_compile sim/app.py sim/domain.py sim/importers.py tools/run_local.py tools/run_scenario.py` and `node --check webapp/app.js` passed.
 
-## Capability matrix
+## Historisk kapacitetsmatris för PR #1 (inte aktuell produktstatus)
 
 | Capability | Current truthful status | Limit |
 |---|---|---|
@@ -56,7 +59,7 @@ The visual reference is pinned to YadiLab Legacy commit `aac82926ced3dbf4cac0924
 
 The INET checkout reports LGPL-3.0 in `LICENSE.md`; the OMNeT++ distribution reports Academic Public License 1.1. This matters for commercial use and distribution.
 
-## Material gaps
+## Historiska produktbrister vid PR #1
 
 - The requested first release target of at least 20 useful exercises is not met.
 - The current topology model is not a full neutral network schema: interface state, IP/IPv6 addressing, VLAN membership, routes and services are mostly represented through model-specific INI/XML parameters rather than typed domain entities.
@@ -68,7 +71,7 @@ The INET checkout reports LGPL-3.0 in `LICENSE.md`; the OMNeT++ distribution rep
 
 **PRODUKTEN ÄR INTE KOMPLETT.**
 
-## R0–R1: omkörning och integritetskontroller på PR #1
+## Historisk R0–R1-omkörning och integritetskontroller på PR #1
 
 Datum: 2026-12-05. Detta tillägg avser den rena PR-head som anges i `index.json` i det genererade evidenspaketet `work/r0-r1-pr1-<commit-sha>.tar.gz`. Körningen använder den redan installerade miljön med `--no-build`; OMNeT++ eller INET installerades eller byggdes inte om.
 
