@@ -90,6 +90,10 @@ def validate_repair_candidate(
         raise DocumentError("INVALID_REPAIR_POLICY", "catalogue repair policy uses an unsupported schema")
     allowed_settings = policy["allowedSettings"]
     allowed_params = policy["allowedModuleParameters"]
+    guard = policy["xmlGuard"]
+    if guard is not None and (not isinstance(guard, dict) or set(guard) != {"kind", "setting"} or
+                              not isinstance(guard["setting"], list) or len(guard["setting"]) != 3):
+        raise DocumentError("INVALID_REPAIR_POLICY", "XML guard definition is malformed")
     if not isinstance(allowed_settings, list) or not isinstance(allowed_params, dict):
         raise DocumentError("INVALID_REPAIR_POLICY", "invalid allowed-change lists")
     allowed_setting_keys = set()
@@ -135,10 +139,6 @@ def validate_repair_candidate(
                 raise DocumentError("REPAIR_XML_CHANGED", "guarded XML setting must be retained")
             _xml_guard(guard["kind"], before, after)
         changed.append("setting:" + ":".join(key))
-    guard = policy["xmlGuard"]
-    if guard is not None and (not isinstance(guard, dict) or set(guard) != {"kind", "setting"} or
-                              not isinstance(guard["setting"], list) or len(guard["setting"]) != 3):
-        raise DocumentError("INVALID_REPAIR_POLICY", "XML guard definition is malformed")
     if not changed:
         raise DocumentError("REPAIR_NOT_APPLIED", "candidate has no permitted network repair change")
     return {"policy": "STRUCTURAL_CONSTRAINTS_CHECKED", "constraintsChecked": True, "changed": sorted(changed)}

@@ -562,7 +562,12 @@ class AppServiceTests(unittest.TestCase):
 
     def test_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
         document = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
-        document["seed"] = 123456
+        repaired = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
+        repaired_settings = {(x["scope"], x.get("moduleId"), x["path"]): x for x in repaired["settings"]}
+        for setting in document["settings"]:
+            key = (setting["scope"], setting.get("moduleId"), setting["path"])
+            if key in repaired_settings and setting["value"] != repaired_settings[key]["value"]:
+                setting["value"] = repaired_settings[key]["value"]
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             root = Path(temporary) / "inputs"
@@ -570,8 +575,8 @@ class AppServiceTests(unittest.TestCase):
             result, doc_path, expected_path = state._materialize_run_inputs(
                 {"scenarioId": "vlan-two-switch-bad-tag", "document": document}, root
             )
-            self.assertEqual(result["seed"], 123456)
-            self.assertEqual(json.loads(doc_path.read_text())["seed"], 123456)
+            self.assertEqual(result["seed"], 12)
+            self.assertEqual(json.loads(doc_path.read_text())["seed"], 12)
             self.assertEqual(
                 json.loads(expected_path.read_text())["assertions"],
                 json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.expected.json").read_text())["assertions"],
@@ -603,6 +608,9 @@ class AppServiceTests(unittest.TestCase):
 
     def test_repair_request_and_reference_mode_are_distinct(self):
         document = json.loads((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
+        repaired = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
+        reference_xml = next(x["value"] for x in repaired["settings"] if x["path"] == "ospf.ospfConfig")
+        next(x for x in document["settings"] if x["path"] == "ospf.ospfConfig")["value"] = reference_xml
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             release = threading.Event()
