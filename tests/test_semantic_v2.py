@@ -101,6 +101,25 @@ class SemanticV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             validate_document(doc, INVENTORY)
 
+    def test_v2_rejects_missing_or_out_of_range_engine_gates(self):
+        doc = self._v2()
+        port = doc["interfaces"][0]
+        port["binding"]["index"] = 99
+        with self.assertRaisesRegex(DocumentError, "UNBOUND_INTERFACE"):
+            validate_document(doc, INVENTORY)
+        doc = self._v2()
+        doc["interfaces"].pop()
+        with self.assertRaisesRegex(DocumentError, "UNBOUND_INTERFACE"):
+            validate_document(doc, INVENTORY)
+
+    def test_v2_rejects_duplicate_physical_port_in_two_links(self):
+        doc = self._v2()
+        duplicated = copy.deepcopy(doc["links"][0])
+        duplicated["id"] = "duplicate-link"
+        doc["links"].append(duplicated)
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_INTERFACE_LINK"):
+            validate_document(doc, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

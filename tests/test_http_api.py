@@ -120,6 +120,34 @@ class HttpApiTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
 
+    def test_v2_unbound_typed_facts_validate_and_save_without_claiming_engine_support(self):
+        original = self.fixture()
+        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
+        self.assertEqual(status, 200)
+        doc = migrated["document"]
+        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
+        status, validation = self.call("POST", "/api/projects/validate", {
+            "project": {"document": doc, "viewLayout": {}}})
+        self.assertEqual(status, 200)
+        self.assertFalse(validation["engineCompilable"])
+        self.assertEqual(validation["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
+        self.assertEqual(validation["document"]["vlans"], doc["vlans"])
+        status, saved = self.call("POST", "/api/projects/save", {
+            "name": "Typed document-only", "document": doc, "viewLayout": {}})
+        self.assertEqual(status, 200)
+        status, reopened = self.call("GET", f"/api/projects/{saved['id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(reopened["document"]["vlans"], doc["vlans"])
+
+    def test_v2_broken_interface_reference_is_rejected_by_real_http(self):
+        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
+        doc = migrated["document"]
+        doc["interfaces"][0]["binding"]["index"] = 100
+        status, response = self.call("POST", "/api/projects/validate", {
+            "project": {"document": doc, "viewLayout": {}}})
+        self.assertEqual(status, 422)
+        self.assertEqual(response["error"]["code"], "UNBOUND_INTERFACE")
+
 
 if __name__ == "__main__":
     unittest.main()

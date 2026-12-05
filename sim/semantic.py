@@ -159,14 +159,32 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         if not isinstance(binding["gate"], str) or type(binding["index"]) is not int or binding["index"] < 0:
             raise DocumentError("INVALID_GATE", "invalid gate binding")
         key = (port["deviceId"], binding["gate"], binding["index"])
+        gate_sizes = devices[port["deviceId"]]["binding"].get("gateSizes", {})
+        gate_size = gate_sizes.get(binding["gate"])
+        if type(gate_size) is not int or binding["index"] >= gate_size:
+            raise DocumentError("UNBOUND_INTERFACE", "interface gate does not exist in the device's NED gateSizes", "$.interfaces")
         if key in bindings:
             raise DocumentError("DUPLICATE_BINDING", "two interfaces reference the same engine gate")
         bindings.add(key)
+    expected_bindings = {
+        (device_id, gate, index)
+        for device_id, device in devices.items()
+        for gate, count in device["binding"].get("gateSizes", {}).items()
+        for index in range(count)
+    }
+    if bindings != expected_bindings:
+        raise DocumentError("UNBOUND_INTERFACE", "interface collection must match all declared engine gates exactly", "$.interfaces")
+    occupied_interfaces: set[str] = set()
     for link in links.values():
         _keys(link, {"id", "sourceInterfaceId", "destinationInterfaceId", "binding"},
               {"id", "sourceInterfaceId", "destinationInterfaceId", "binding"}, "$.links")
         if link["sourceInterfaceId"] not in interfaces or link["destinationInterfaceId"] not in interfaces:
             raise DocumentError("MISSING_REFERENCE", "link endpoint references an unknown interface")
+        if link["sourceInterfaceId"] == link["destinationInterfaceId"]:
+            raise DocumentError("INVALID_LINK", "link may not connect an interface to itself")
+        if link["sourceInterfaceId"] in occupied_interfaces or link["destinationInterfaceId"] in occupied_interfaces:
+            raise DocumentError("DUPLICATE_INTERFACE_LINK", "physical interface is already connected to a link")
+        occupied_interfaces.update((link["sourceInterfaceId"], link["destinationInterfaceId"]))
         _object(link["binding"], "$.links.binding")
     simulation = _object(data["simulation"], "$.simulation")
     _keys(simulation, {"simTimeLimit", "seed"}, {"simTimeLimit", "seed"}, "$.simulation")

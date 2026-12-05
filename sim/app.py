@@ -839,8 +839,19 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 project = payload["project"]
                 document = validate_document(project.get("document"), self.state.inventory)
                 layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
-                compile_document(document, self.state.inventory)
-                self._json(HTTPStatus.OK, {"document": document, "viewLayout": layout})
+                engine_compilable = True
+                engine_blocker = None
+                try:
+                    compile_document(document, self.state.inventory)
+                except DocumentError as error:
+                    if document["schemaVersion"] != 2 or error.code not in {"NOT_SEMANTICALLY_BOUND", "MISSING_BINDING"}:
+                        raise
+                    engine_compilable = False
+                    engine_blocker = {"code": error.code, "message": error.message}
+                self._json(HTTPStatus.OK, {
+                    "document": document, "viewLayout": layout,
+                    "engineCompilable": engine_compilable, "engineBlocker": engine_blocker,
+                })
             elif path == "/api/projects/migrate":
                 if set(payload) != {"document"}:
                     raise ValueError("migration requires one document")
