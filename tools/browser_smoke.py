@@ -100,10 +100,46 @@ def main() -> int:
                         raise AssertionError("incident export falsely reported a successful engine scenario")
                     if incident["studentNotes"]["provenance"] != "UNVERIFIED_STUDENT_NOTES":
                         raise AssertionError("student text was misclassified as engine evidence")
+
+                    # Migrate the current workspace to v2 and make a native typed
+                    # VLAN change without pretending the engine can simulate it.
+                    page.once("dialog", lambda dialog: dialog.accept())
+                    page.locator("#migrate-v2").click()
+                    expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    expect(page.locator("#typed-editor-open")).to_be_visible()
+                    page.locator("#typed-kind").select_option("vlans")
+                    page.locator("#typed-field-vlanId").fill("42")
+                    page.locator("#typed-add-fact").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(1, timeout=12000)
+                    expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
+                    page.screenshot(path=str(screenshot_dir / "typed-v2-vlan.png"), full_page=True)
+                    page.locator("#typed-dialog [data-close='typed-dialog']").click()
+
+                    with page.expect_download(timeout=12000) as v2_export:
+                        page.locator("#export-project").click()
+                    original_v2 = json.loads(Path(v2_export.value.path()).read_text(encoding="utf-8"))
+                    if original_v2["document"]["schemaVersion"] != 2 or original_v2["document"]["vlans"][0]["vlanId"] != 42:
+                        raise AssertionError("typed VLAN was not included in the exported authoritative v2 document")
+                    if original_v2["document"]["inetOverrides"]["settings"] is None:
+                        raise AssertionError("migration discarded original expert INET settings")
+                    page.locator("#save-project").click()
+                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    saved_v2_id = page.evaluate("() => state.projectId")
+                    page.locator("#open-project").click()
+                    page.locator("#saved-projects").select_option(saved_v2_id)
+                    page.locator("#confirm-open-project").click()
+                    expect(page.locator("#open-dialog")).to_be_hidden(timeout=12000)
+                    page.locator("#typed-editor-open").click()
+                    expect(page.locator("#typed-entries .typed-record")).to_have_count(1)
+                    expect(page.locator("#typed-binding-status")).to_contain_text("DOKUMENT-ONLY")
+                    page.locator("#typed-dialog [data-close='typed-dialog']").click()
+                    page.locator("#run-current").click()
+                    expect(page.locator("#toast")).to_contain_text("Endast dokument:", timeout=12000)
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
                                       "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
+                                      "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()

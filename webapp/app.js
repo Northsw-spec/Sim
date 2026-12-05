@@ -579,6 +579,7 @@ async function loadScenarioIntoWorkspace() {
   try {
     const data = await api(`/api/scenarios/${encodeURIComponent(state.currentScenario.id)}/document`);
     state.document = data.document;
+    state.engineReadiness = null;
     state.trainingScenarioId = state.currentScenario.id;
     state.document.provenance = { ...(state.document.provenance && !Array.isArray(state.document.provenance) ? state.document.provenance : {}), trainingScenarioId: state.trainingScenarioId };
     state.workspaceEpoch++;
@@ -999,13 +1000,15 @@ async function confirmOpenProject() {
   try {
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
     if (![1, 2].includes(project.document.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
+    const checked = await validateCandidate(project.document, project.viewLayout);
     state.workspaceEpoch++;
     resetTrainingHistory();
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
     state.baseRevision = project.document.revision;
-    state.document = project.document;
-    state.viewLayout = project.viewLayout;
+    state.document = checked.document;
+    state.viewLayout = checked.viewLayout;
+    state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
     state.projectName = project.name;
     state.selected = null;
     markSaved();
@@ -1047,6 +1050,7 @@ async function importProjectFile(file) {
     state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
     state.document = validated.document;
     state.viewLayout = validated.viewLayout;
+    state.engineReadiness = { compilable: validated.engineCompilable, blocker: validated.engineBlocker };
     state.projectId = null;
     state.baseRevision = null;
     state.projectName = project.name || file.name.replace(/\.(sim|json)$/i, "");
@@ -1071,7 +1075,6 @@ async function migrateCurrentToV2() {
     state.viewLayout = checked.viewLayout;
     state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
     state.workspaceEpoch++;
-    state.trainingScenarioId = null;
     resetTrainingHistory();
     state.selected = null;
     markDirty("Migrerad till v2 · inte sparad");
@@ -1087,6 +1090,7 @@ function resetProject() {
   resetTrainingHistory();
   state.trainingScenarioId = null;
   state.document = freshDocument();
+  state.engineReadiness = null;
   state.viewLayout = { positions: {}, zoom: 1 };
   state.projectId = null;
   state.baseRevision = null;
