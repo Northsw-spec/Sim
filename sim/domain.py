@@ -13,6 +13,12 @@ from typing import Any
 
 
 SCHEMA_VERSION = 1
+# Shared v1/v2 resource budget: large, explicit topologies must fail quickly
+# rather than allocate unbounded gate arrays from a malformed upload.
+MAX_DOCUMENT_DEVICES = 4096
+MAX_DOCUMENT_INTERFACES = 8192
+MAX_DOCUMENT_LINKS = 8192
+MAX_DOCUMENT_SETTINGS = 50_000
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 NED_TYPE_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 PARAMETER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -180,7 +186,10 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
         except (KeyError, TypeError) as error:
             raise DocumentError("INVALID_INVENTORY", "NED inventory does not have the expected declaration structure") from error
 
+    if len(doc["modules"]) > MAX_DOCUMENT_DEVICES or len(doc["links"]) > MAX_DOCUMENT_LINKS or len(doc["settings"]) > MAX_DOCUMENT_SETTINGS:
+        raise DocumentError("RESOURCE_LIMIT", "document exceeds the configured module, link or setting limits", "$")
     modules: dict[str, Mapping[str, Any]] = {}
+    total_gates = 0
     for index, raw in enumerate(doc["modules"]):
         path = f"$.modules[{index}]"
         module = _object(raw, path)
@@ -205,6 +214,9 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
                 raise DocumentError("INVALID_GATE", f"invalid NED gate name {gate!r}", f"{path}.gateSizes")
             if not isinstance(count, int) or isinstance(count, bool) or count < 1:
                 raise DocumentError("INVALID_GATE_SIZE", "gate size must be a positive integer", f"{path}.gateSizes.{gate}")
+            total_gates += count
+            if total_gates > MAX_DOCUMENT_INTERFACES:
+                raise DocumentError("RESOURCE_LIMIT", "total NED gates exceed the supported interface budget", f"{path}.gateSizes.{gate}")
         parameters = _object(module.get("parameters", {}), f"{path}.parameters")
         for name, value in parameters.items():
             if not isinstance(name, str) or not PARAMETER_RE.fullmatch(name):

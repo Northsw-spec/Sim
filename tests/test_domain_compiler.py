@@ -142,6 +142,13 @@ class DomainAndCompilerTests(unittest.TestCase):
             validate_document(document, INVENTORY)
         self.assertEqual(caught.exception.code, "UNKNOWN_FIELD")
 
+    def test_gate_size_billion_fails_fast_in_source_domain(self):
+        from sim.domain import validate_document, DocumentError
+        original = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        original["modules"][0]["gateSizes"]["ethg"] = 10 ** 12
+        with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
+            validate_document(original, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

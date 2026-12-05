@@ -13,7 +13,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 
-from .domain import DocumentError, validate_document
+from .domain import DocumentError, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES, MAX_DOCUMENT_LINKS, validate_document
 
 
 def _object(value: Any, path: str) -> dict[str, Any]:
@@ -138,7 +138,7 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     devices = _unique(data["devices"], "$.devices")
     interfaces = _unique(data["interfaces"], "$.interfaces")
     links = _unique(data["links"], "$.links")
-    if len(interfaces) > 8192 or len(devices) > 4096 or len(links) > 8192:
+    if len(interfaces) > MAX_DOCUMENT_INTERFACES or len(devices) > MAX_DOCUMENT_DEVICES or len(links) > MAX_DOCUMENT_LINKS:
         raise DocumentError("V2_RESOURCE_LIMIT", "document exceeds supported limits")
     for device in devices.values():
         _keys(device, {"id", "binding"}, {"id", "binding"}, "$.devices")
@@ -146,6 +146,17 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _keys(binding, {"engine", "nedType", "nedName", "gateSizes", "parameters"}, {"engine", "nedType"}, "$.devices.binding")
         if binding["engine"] != "inet":
             raise DocumentError("UNSUPPORTED_BINDING", "only version-pinned INET bindings are supported")
+    declared_total = 0
+    for device in devices.values():
+        sizes = device["binding"].get("gateSizes", {})
+        if not isinstance(sizes, dict):
+            raise DocumentError("INVALID_GATE", "gateSizes must be an object")
+        for gate, count in sizes.items():
+            if not isinstance(gate, str) or type(count) is not int or count < 1 or count > MAX_DOCUMENT_INTERFACES:
+                raise DocumentError("INVALID_GATE", "invalid gate count or name", "$.devices.binding.gateSizes")
+            declared_total += count
+            if declared_total > MAX_DOCUMENT_INTERFACES:
+                raise DocumentError("V2_RESOURCE_LIMIT", "declared gates exceed the global interface budget")
     bindings: set[tuple[str, str, int]] = set()
     for port in interfaces.values():
         _keys(port, {"id", "deviceId", "kind", "adminState", "binding"}, {"id", "deviceId", "kind", "adminState", "binding"}, "$.interfaces")

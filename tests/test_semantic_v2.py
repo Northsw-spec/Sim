@@ -147,6 +147,12 @@ class SemanticV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_TARGET"):
             validate_document(doc, INVENTORY)
 
+    def test_huge_gate_count_is_rejected_without_allocation(self):
+        doc = self._v2()
+        doc["devices"][0]["binding"]["gateSizes"]["ethg"] = 10 ** 12
+        with self.assertRaisesRegex(DocumentError, "V2_RESOURCE_LIMIT|INVALID_GATE"):
+            validate_document(doc, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()
