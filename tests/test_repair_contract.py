@@ -41,7 +41,7 @@ class RepairConstraintsTests(unittest.TestCase):
 
     def test_topology_replacement_is_rejected(self):
         candidate = baseline("vlan-two-switch-bad-tag")
-        candidate["modules"][0]["nedType"] = "inet.node.inet.StandardHost"
+        candidate["modules"][0]["nedName"] = "replacementNode"
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("vlan-two-switch-bad-tag", candidate)
 
@@ -61,7 +61,7 @@ class RepairConstraintsTests(unittest.TestCase):
         good_value = next(s["value"] for s in good["settings"] if s["path"] == "ospf.ospfConfig")
         next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")["value"] = good_value
         self.assertTrue(check("ospfv2-area-mismatch", candidate)["constraintsChecked"])
-        candidate["modules"].pop()
+        candidate["modules"][0]["nedName"] = "replacementNode"
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("ospfv2-area-mismatch", candidate)
 
