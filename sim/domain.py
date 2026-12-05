@@ -58,6 +58,20 @@ class DocumentError(ValueError):
         self.message = message
 
 
+def document_seed(document: Mapping[str, Any]) -> int:
+    """Return the canonical seed from either NetworkDocument version."""
+    if document.get("schemaVersion") == 2:
+        simulation = document.get("simulation")
+        if not isinstance(simulation, Mapping):
+            raise DocumentError("INVALID_SEED", "v2 simulation settings are missing", "$.simulation")
+        seed = simulation.get("seed")
+    else:
+        seed = document.get("seed")
+    if type(seed) is not int or seed < 0:
+        raise DocumentError("INVALID_SEED", "simulation seed must be a nonnegative integer")
+    return seed
+
+
 def _object(value: Any, path: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise DocumentError("INVALID_TYPE", "expected an object", path)
