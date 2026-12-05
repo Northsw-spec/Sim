@@ -44,7 +44,7 @@ python3 tools/run_engine_matrix.py \
 Index: `work/pr2-engine-matrix-d602b14/suite-index.json`. Publict råevidensarkiv: [pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz](evidence/pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz), 2 130 304 byte, SHA-256 `708a6fe1adba47351096ced25cbc6ced25b25f7b9fc17836228f56bae7350bb4`. Paketet innehåller 109 manifest-hashade råfiler, 10 manifest, suite-index, replayinstruktion och `SHA256SUMS`; det innehåller inte OMNeT++/INET-binärer eller källträd. Råfilerna är knutna till den exakta kodrevisionen ovan. SHA-256 ger integritet relativt manifestet, inte signatur eller motorattestering. Oberoende replay av annan aktör återstår.
 
 - **Källkod:** 148 Python-tester passerade; `py_compile sim/*.py tools/*.py`, `node --check webapp/app.js`, `node --check webapp/typed-editor.js` och `git diff --check` passerade.
-- **Browser:** Chromium-smoke passerade 13/13 med `pageErrors=[]`; detta är inte Google Chrome och testet bevisar inte motorkörning genom browsern.
+- **Browser:** Chromium-smoke passerade 12/12 med `pageErrors=[]`; detta är inte Google Chrome och testet bevisar inte motorkörning genom browsern.
 - **F05/F09 negativ API-körning:** avsiktligt felaktig egen assertion gick genom loopback-API och faktisk motor. Motorn returnerade exit 0; `Pings sent=2` mot förväntat minst 100 gav `CUSTOM_ASSERTIONS_FAILED` efter replay, utan falskt pass. Två andra assertions passerade.
 - **Skalning:** den verkliga API-mätningen passerade 10/25/50 värdar och misslyckades vid 100/200 med motorns `std::bad_alloc`; fullständiga mått och gränser finns i [renoveringsstatusen](RENOVATION_STATUS_2026-12-05.md). Det är ett observerat fel, inte en fastställd generell kapacitetsgräns.
 

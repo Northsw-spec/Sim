@@ -7,7 +7,7 @@ Denna status kompletterar den historiska PR #1-granskningen med faktisk verifier
 
 - **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; kodrevision vid senaste motorprov `d602b14ad47c25a3053f469dc2def872a78b3f96`. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.
 - **Källkod:** `python3 -m unittest discover -s tests -q` passerade 148 tester; Python-kompilering och `node --check` för båda UI-filerna passerade. `git diff --check` passerade.
-- **Browser:** Chromium-smoke passerade 13/13 kontroller med `pageErrors=[]`. Detta är inte Google Chrome; lokal Chrome är inte installerad här.
+- **Browser:** Chromium-smoke passerade 12/12 kontroller med `pageErrors=[]`. Detta är inte Google Chrome; lokal Chrome är inte installerad här.
 - **Återanvänd motor:** `/workspace/Sim-engine/activate.sh`, OMNeT++ 6.4.0 `opp_run` och INET 4.7.0 `libINET.so` finns kvar och deras SHA-256-värden överensstämmer med inventariet. Motormatrisen använde befintlig installation utan upstream-installation eller upstream-ombyggnad.
 - **Riktig motor:** 10/10 referensscenarier blev `SCENARIO_VERIFIED`, med rå `.sca/.vec/.vci`, hashkontroller och oberoende replay mot kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96`. Index: `work/pr2-engine-matrix-d602b14/suite-index.json`. Scenarier och seeds: `direct-hosts` (1), `switched-hosts` (7), `missing-route` (1), `vlan-two-switch` (11), `vlan-two-switch-bad-tag` (12), `ospfv2-path` (17), `ospfv2-area-mismatch` (19), `rstp-ring` (13), `rstp-disabled-loop-control` (13), `rstp-mixed-interface` (13). RSTP-fallen har 13 råfiler vardera; övriga har 10.
 - **API-körning med avsiktligt felaktig egen assertion:** verklig loopback-API och motor gav `CUSTOM_ASSERTIONS_FAILED`; motorn avslutade med exit 0 och en falsk assertion (`Pings sent: 2`, förväntat minst 100) gav run-exit 1 efter oberoende replay. De andra två assertions passerade. Detta kontrollerar att godkänd motorstatus inte döljer underkända egna assertions.
@@ -46,7 +46,7 @@ Denna inkrementella omarbetning genomfördes på samma branch. Tabellen beskrive
 | F10 | SOURCE-CI PASS | Export och radering delar per-run-lås; komprimering/radering sker utanför global run-manager-lock och race testas samtidigt med polling/cancel |
 | F14 | ENGINE PASS på 10/10-matrisen | Saknat/icke-STP/okänt porttillstånd är inte forwarding; tree-/loopskalärer utelämnas när observationsgrafen är ofullständig; `rstp-mixed-interface` ingår i aktuell matris |
 
-Source-sviten passerade 148 tester, Python-kompilering och JavaScript-syntaxkontroll. Det aktuella Chromium-röktestet passerade 13 kontroller med `pageErrors=[]`; detta är inte en Google Chrome-körning.
+Source-sviten passerade 148 tester, Python-kompilering och JavaScript-syntaxkontroll. Det aktuella Chromium-röktestet passerade 12 kontroller med `pageErrors=[]`; detta är inte en Google Chrome-körning.
 
 F04:s workspace-/dokumentepoch, F11:s kausala reparationskontrakt, F12:s verkliga v2-bindningar, F13:s skiljelinje mellan discovery och support samt F15:s GitHub-skydd är fortfarande separata blockerare/omgranskningspunkter och inte åtgärdade av inkrementet.
 
