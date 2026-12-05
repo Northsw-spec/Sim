@@ -223,6 +223,40 @@
     <p id="model-pagination" class="micro-note"></p>
   </dialog>
 
+  <dialog id="typed-dialog" class="app-dialog typed-dialog" aria-labelledby="typed-dialog-title">
+    <div class="dialog-top">
+      <span class="eyebrow">NETWORKDOCUMENT V2 · TYPAD MODELL</span>
+      <button class="dialog-close" data-close="typed-dialog" type="button" aria-label="Stäng">×</button>
+    </div>
+    <h2 id="typed-dialog-title">Nätverksfakta och interface</h2>
+    <p>Detta är faktiska, validerade fält i dokumentet. Protokollkonfigurationer utan verifierad INET-bindning kan sparas, men inte köras som om de redan fungerade.</p>
+    <p class="micro-note" id="typed-binding-status" role="status"></p>
+    <label class="field-label" for="typed-kind">Typ av nätverksfakta</label>
+    <select id="typed-kind" class="text-input">
+      <option value="ipv4Addresses">IPv4-adress och prefix</option>
+      <option value="vlans">VLAN och första portmedlemskap</option>
+      <option value="vlanMembership">Medlemskap i befintligt VLAN</option>
+      <option value="staticRoutes">Statisk IPv4-route</option>
+      <option value="ospfInstances">OSPF-instans</option>
+      <option value="ospfInterface">Interface i befintlig OSPF-instans</option>
+      <option value="services">Nätverkstjänst (dokument-only)</option>
+      <option value="traffic">Trafikgenerator (dokument-only)</option>
+      <option value="faults">Incident/fel (dokument-only)</option>
+      <option value="interfaceAdmin">Interface adminläge (dokument-only)</option>
+    </select>
+    <div id="typed-fields" class="typed-fields"></div>
+    <p id="typed-error" class="form-error" role="alert"></p>
+    <button id="typed-add-fact" class="primary-button full-button" type="button">Lägg till validerat nätverksfaktum</button>
+    <div class="section-label"><span>SPARADE FAKTA</span><span id="typed-fact-count"></span></div>
+    <div id="typed-entries" class="typed-entries"></div>
+    <div class="section-label"><span>ÄLDRE INET-OVERRIDES</span><span id="typed-override-count"></span></div>
+    <p class="micro-note">Råa INET-inställningar från v1 bevaras vid migrering. Ta bara bort en inställning medvetet när den ersatts med typade fakta.</p>
+    <div id="typed-overrides" class="typed-entries"></div>
+    <div class="dialog-actions">
+      <button class="secondary-button" data-close="typed-dialog" type="button">Stäng</button>
+    </div>
+  </dialog>
+
   <dialog id="confirm-dialog" class="app-dialog" aria-labelledby="confirm-dialog-title">
     <div class="dialog-top"><span class="eyebrow">BEKRÄFTA ARBETSFLÖDE</span><button class="dialog-close" data-close="confirm-dialog" type="button" aria-label="Stäng">×</button></div>
     <h2 id="confirm-dialog-title">Bekräfta</h2>
@@ -232,5 +266,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js" defer></script>
+  <script src="/typed-editor.js" defer></script>
 </body>
 </html>

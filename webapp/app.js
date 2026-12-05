@@ -1077,6 +1077,7 @@ async function migrateCurrentToV2() {
     markDirty("Migrerad till v2 · inte sparad");
     renderAll();
     toast("NetworkDocument v2 skapat. Ursprungliga INET-inställningar finns kvar.");
+    openTypedEditor();
   } catch (error) { toast(error.message, true); }
 }
 
