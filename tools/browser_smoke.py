@@ -91,6 +91,15 @@ def main() -> int:
                     if "ENGINE_ERROR" not in run and "NOT_OBSERVABLE" not in run:
                         raise AssertionError(f"unavailable engine was not classified explicitly: {run[:300]}")
                     page.screenshot(path=str(screenshot_dir / "engine-unavailable.png"), full_page=True)
+                    page.locator("#diagnosis-notes").fill("Misstänkt nätverksfel; motorn saknas i testmiljön.")
+                    page.locator("#intervention-notes").fill("Ingen reparation verifierades.")
+                    with page.expect_download(timeout=12000) as report_download:
+                        page.locator("#export-incident-report").click()
+                    incident = json.loads(Path(report_download.value.path()).read_text(encoding="utf-8"))
+                    if not incident["evidence"] or incident["evidence"][-1]["status"] == "SCENARIO_VERIFIED":
+                        raise AssertionError("incident export falsely reported a successful engine scenario")
+                    if incident["studentNotes"]["provenance"] != "UNVERIFIED_STUDENT_NOTES":
+                        raise AssertionError("student text was misclassified as engine evidence")
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",

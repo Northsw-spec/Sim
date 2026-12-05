@@ -20,6 +20,7 @@ const state = {
   workspaceEpoch: 0,
   savePending: false,
   currentRun: null,
+  trainingHistory: [],
   runPollTimer: null,
   inspectedFiles: [],
   encodedImportFiles: [],
@@ -458,6 +459,7 @@ async function loadScenarioIntoWorkspace() {
     state.trainingScenarioId = state.currentScenario.id;
     state.document.provenance = { ...(state.document.provenance && !Array.isArray(state.document.provenance) ? state.document.provenance : {}), trainingScenarioId: state.trainingScenarioId };
     state.workspaceEpoch++;
+    resetTrainingHistory();
     state.viewLayout = { positions: {}, zoom: 1 };
     state.projectName = state.currentScenario.title;
     state.projectId = null;
@@ -499,12 +501,65 @@ async function pollRun(runId) {
     renderRun(result);
     if (!terminalStatuses.has(result.status)) state.runPollTimer = setTimeout(() => pollRun(runId), 700);
     else {
+      recordRunEvidence(result);
       if (result.status === "SCENARIO_VERIFIED") toast(result.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk klarade reparationskraven." : "Referensscenario verifierat av OMNeT++/INET.");
       else if (result.status === "CUSTOM_ASSERTIONS_PASSED") toast("Användarens assertions passerade, men är inte ett katalogverifierat scenario.");
       else if (result.status === "ENGINE_TESTED") toast("Motorkörning klar. Inga förväntade resultat angavs.");
       else toast(`Körstatus: ${result.status}`, result.status !== "CANCELLED");
     }
   } catch (error) { toast(error.message, true); }
+}
+
+function resetTrainingHistory() {
+  state.trainingHistory = [];
+  $("#diagnosis-notes").value = "";
+  $("#intervention-notes").value = "";
+}
+
+function recordRunEvidence(run) {
+  if (state.trainingHistory.some((entry) => entry.id === run.id)) return;
+  const manifest = run.manifest || {};
+  state.trainingHistory.push({
+    id: run.id,
+    status: run.status,
+    evaluationMode: run.evaluationMode || "UNKNOWN",
+    scenarioId: run.scenarioId || null,
+    documentSha256: manifest.documentSha256 || null,
+    expectationsSha256: manifest.expectationsSha256 || null,
+    sourceCommit: manifest.commitSha || null,
+    seed: manifest.seed ?? null,
+    assertionResults: manifest.assertions || [],
+    assertionCount: manifest.assertionCount ?? 0,
+    scalarCount: manifest.scalarCount ?? 0,
+    engineVersion: manifest.omnetppVersion || null,
+    manifestPath: run.manifestPath || null,
+    finishedAt: run.finishedAt || null,
+    error: run.error || null,
+  });
+  if (state.trainingHistory.length > 50) state.trainingHistory.shift();
+}
+
+function exportIncidentReport() {
+  if (!state.trainingHistory.length) {
+    toast("Kör minst ett nätverkstest innan du exporterar en incidentrapport.", true);
+    return;
+  }
+  const report = {
+    schemaVersion: 1,
+    kind: "sim-incident-training-report",
+    exportedAt: new Date().toISOString(),
+    project: { id: state.projectId, name: state.projectName, revision: state.document.revision },
+    trainingScenarioId: state.trainingScenarioId,
+    studentNotes: {
+      diagnosis: $("#diagnosis-notes").value.slice(0, 4000),
+      intervention: $("#intervention-notes").value.slice(0, 4000),
+      provenance: "UNVERIFIED_STUDENT_NOTES",
+    },
+    evidence: state.trainingHistory,
+    evidenceNotice: "Run statuses describe recorded observations; raw OMNeT++/INET evidence is retained separately and must be independently verified. An absent engine or failed assertion is not a successful repair.",
+  };
+  downloadFile("incident-report-" + slug(state.projectName) + ".json", JSON.stringify(report, null, 2), "application/json");
+  toast("Incidentrapport exporterad med separata elevanteckningar och körreferenser.");
 }
 
 function renderRun(run) {
@@ -790,6 +845,7 @@ async function confirmOpenProject() {
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
     if (project.document.schemaVersion !== 1) throw new Error("Detta gränssnitt kan ännu inte redigera NetworkDocument v2. Projektet har inte ändrats.");
     state.workspaceEpoch++;
+    resetTrainingHistory();
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
     state.baseRevision = project.document.revision;
@@ -832,6 +888,7 @@ async function importProjectFile(file) {
     if (project.document?.schemaVersion !== 1) throw new Error("Detta gränssnitt stöder ännu enbart v1-projekt. V2 kan migreras och köras via API.");
     const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
     state.workspaceEpoch++;
+    resetTrainingHistory();
     state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
     state.document = validated.document;
     state.viewLayout = validated.viewLayout;
@@ -848,6 +905,7 @@ async function importProjectFile(file) {
 function resetProject() {
   if (state.dirty && !window.confirm("Osparade ändringar försvinner när du skapar ett nytt projekt. Fortsätta?")) return;
   state.workspaceEpoch++;
+  resetTrainingHistory();
   state.trainingScenarioId = null;
   state.document = freshDocument();
   state.viewLayout = { positions: {}, zoom: 1 };
@@ -1253,6 +1311,7 @@ function bindEvents() {
   $("#import-project").addEventListener("click", () => $("#project-file").click());
   $("#project-file").addEventListener("change", (event) => { const file = event.target.files?.[0]; if (file) importProjectFile(file); event.target.value = ""; });
   $("#export-project").addEventListener("click", exportProject);
+  $("#export-incident-report").addEventListener("click", exportIncidentReport);
   $("#tab-inspector").addEventListener("click", () => selectTab("inspector"));
   $("#tab-run").addEventListener("click", () => selectTab("run"));
   $("#scenario-load").addEventListener("click", loadScenarioIntoWorkspace);

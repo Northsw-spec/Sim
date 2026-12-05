@@ -100,6 +100,15 @@
         <div class="run-panel-heading"><span class="eyebrow">SIMULERING</span><h2>Senaste körning</h2></div>
         <div id="run-empty" class="run-empty"><span class="run-glyph-large">▶</span><p>Starta en simulering för att se OMNeT++/INET:s faktiska status och skalärvärden här.</p></div>
         <div id="run-detail" hidden></div>
+        <section class="inspector-section" aria-label="Elevens incidentrapport">
+          <div class="eyebrow">INCIDENTRAPPORT</div>
+          <label class="field-label" for="diagnosis-notes">Min diagnos och hypotes</label>
+          <textarea id="diagnosis-notes" class="text-input code-input" rows="3" maxlength="4000" placeholder="Vilka nätverksfakta och observationer stöder min hypotes?"></textarea>
+          <label class="field-label" for="intervention-notes">Min åtgärd och slutsats</label>
+          <textarea id="intervention-notes" class="text-input code-input" rows="3" maxlength="4000" placeholder="Vad ändrade jag och hur kontrollerades effekten?"></textarea>
+          <button id="export-incident-report" class="secondary-button full-button" type="button">Exportera incidentrapport med körbevis</button>
+          <p class="micro-note">Rapporten skiljer dina anteckningar från faktiska motorobservationer. Råfilerna finns separat i körarkivet.</p>
+        </section>
       </section>
       <div class="right-panel-bottom"><span class="engine-mark"><i></i> OMNeT++ + INET</span><span id="capability-count">1 274 upptäckta NED-typer</span></div>
     </aside>
@@ -119,7 +128,7 @@
     <div class="dialog-top"><span class="eyebrow">MODELLPROFIL</span><button class="dialog-close" data-close="device-dialog" type="button" aria-label="Stäng">×</button></div>
     <h2 id="device-dialog-title">Lägg till nätverksenhet</h2>
     <p>Välj en profil eller ange en upptäckt NED-typ i expertläge. Upptäckt betyder inte verifierat modellstöd.</p>
-    <label class="field-label" for="device-profile">Verifierad användarprofil</label>
+    <label class="field-label" for="device-profile">Förvald modellprofil (motortest krävs)</label>
     <select id="device-profile" class="text-input">
       <option value="inet.node.inet.StandardHost">StandardHost · 1 Ethernet-port</option>
       <option value="inet.node.ethernet.EthernetSwitch">EthernetSwitch · 2 Ethernet-portar</option>
