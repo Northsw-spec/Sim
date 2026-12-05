@@ -25,6 +25,7 @@ class TypedV2IntegrationSuiteTests(unittest.TestCase):
         self.assertEqual(len(document["staticRoutes"]), 4)
         self.assertTrue(all(not setting["path"] == "config" for setting in document["inetOverrides"]["settings"]))
         self.assertFalse(document["devices"][-1]["binding"]["parameters"]["addStaticRoutes"])
+        self.assertEqual(document["devices"][-1]["binding"]["nedName"], "cfgConfigurator")
 
     def test_three_router_topology_exercises_router_ethg_index_two(self):
         document = integration._base_three_router(destination="10.2.0.2")
@@ -53,6 +54,7 @@ class TypedV2IntegrationSuiteTests(unittest.TestCase):
                 "bad-address-mask": "INVALID_IPV4",
                 "wrong-owner-egress": "MISSING_REFERENCE",
                 "competing-configurator-override": "DUPLICATE_SEMANTIC_AUTHORITY",
+                "competing-node-configurator-binding": "DUPLICATE_SEMANTIC_AUTHORITY",
             },
         )
         typed = integration._base_two_router("typed-v2-resource-override")

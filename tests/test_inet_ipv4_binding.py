@@ -54,6 +54,33 @@ class InetIpv4BindingTests(unittest.TestCase):
         self.assertIn("addStaticRoutes = false", result.ini_source)
         self.assertIn('interface=\\"eth1\\"', result.ini_source)
 
+    def test_nodes_resolve_a_nonstandard_global_configurator_name(self):
+        doc = router_document()
+        configurator = next(item for item in doc["devices"]
+                            if item["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
+        configurator["binding"]["nedName"] = "cfgConfigurator"
+        doc["ipv4Addresses"].append({
+            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
+            "address": "192.0.2.1", "prefixLength": 24,
+        })
+
+        result = compile_document(doc, INV)
+
+        self.assertIn('*.R1.ipv4.configurator.networkConfiguratorModule = "cfgConfigurator"', result.ini_source)
+
+    def test_network_configurator_module_override_cannot_shadow_typed_binding(self):
+        doc = router_document()
+        doc["ipv4Addresses"].append({
+            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
+            "address": "192.0.2.1", "prefixLength": 24,
+        })
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**", "path": "ipv4.configurator.networkConfiguratorModule",
+            "value": "wrongConfigurator",
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
     def test_duplicate_primary_ip_on_one_port_fails_closed(self):
         doc = router_document()
         selected = port(doc, "router-a", 0)["id"]

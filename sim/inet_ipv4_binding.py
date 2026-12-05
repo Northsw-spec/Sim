@@ -7,6 +7,7 @@ A compiled NED/INI is NOT evidence that an engine run has passed.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
@@ -58,13 +59,28 @@ def project_ipv4_to_inet(
     if len(configurators) != 1:
         raise DocumentError("MISSING_BINDING", "typed IPv4 requires exactly one Ipv4NetworkConfigurator")
     config_id = configurators[0]["id"]
+    config_name = configurators[0].get("nedName") or (
+        "m_" + hashlib.sha256(config_id.encode("utf-8")).hexdigest()[:12]
+    )
     for setting in legacy["settings"]:
         if setting["path"] == "config":
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                                 "typed IPv4/route facts cannot coexist with an expert configurator config override")
+        if setting["path"].casefold().endswith("networkconfiguratormodule"):
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "typed IPv4 owns the node-to-network configurator binding")
 
     devices = {item["id"]: item for item in document["devices"]}
     ports = {item["id"]: item for item in document["interfaces"]}
+    node_devices = {
+        ports[address["interfaceId"]]["deviceId"] for address in addresses
+    } | {route["deviceId"] for route in routes}
+    for device_id in sorted(node_devices):
+        legacy["settings"].append({
+            "scope": "module", "moduleId": device_id,
+            "path": "ipv4.configurator.networkConfiguratorModule", "value": config_name,
+        })
+
     root = ET.Element("config")
     assigned_ports: set[str] = set()
     for entry in sorted(addresses, key=lambda a: a["id"]):

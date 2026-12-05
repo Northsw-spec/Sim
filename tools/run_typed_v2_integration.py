@@ -297,6 +297,13 @@ def _source_negative_checks(inventory: dict[str, Any]) -> list[dict[str, str]]:
         "value": {"type": "xml", "value": '<config><interface hosts="H1" address="192.168.9.9"/></config>'},
     })
     checks.append(("competing-configurator-override", duplicate_authority, "DUPLICATE_SEMANTIC_AUTHORITY"))
+    competing_node_binding = _base_two_router("typed-v2-competing-node-configurator")
+    competing_node_binding["inetOverrides"]["settings"].append({
+        "scope": "pattern", "pattern": "**", "path": "ipv4.configurator.networkConfiguratorModule",
+        "value": "wrongConfigurator",
+    })
+    checks.append(("competing-node-configurator-binding", competing_node_binding,
+                   "DUPLICATE_SEMANTIC_AUTHORITY"))
     results = []
     for label, document, expected_code in checks:
         try:
