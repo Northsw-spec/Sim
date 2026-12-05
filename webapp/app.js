@@ -21,6 +21,7 @@ const state = {
   savePending: false,
   currentRun: null,
   trainingHistory: [],
+  engineReadiness: null,
   runPollTimer: null,
   inspectedFiles: [],
   encodedImportFiles: [],
@@ -94,18 +95,99 @@ function selectItem(kind, id) {
   renderInspector();
 }
 
-function getModule(id) { return state.document.modules.find((item) => item.id === id); }
-function getLink(id) { return state.document.links.find((item) => item.id === id); }
+
+function isV2(documentValue = state.document) { return documentValue?.schemaVersion === 2; }
+
+// Read-only v1-compatible view: v2 remains the sole authoritative document.
+// Editing functions must mutate v2 directly, never this projected view.
+function activeNetwork() {
+  const net = state.document;
+  if (!isV2()) return net;
+  const byInterface = new Map(net.interfaces.map((port) => [port.id, port]));
+  const endpoint = (id) => {
+    const port = byInterface.get(id);
+    if (!port) throw new Error("Nätverksdokumentet innehåller en okänd interface-referens.");
+    return { moduleId: port.deviceId, gate: port.binding.gate, index: port.binding.index };
+  };
+  return {
+    modules: net.devices.map((device) => ({ id: device.id, ...device.binding })),
+    links: net.links.map((link) => ({
+      id: link.id, source: endpoint(link.sourceInterfaceId),
+      destination: endpoint(link.destinationInterfaceId), ...link.binding,
+    })),
+    settings: net.inetOverrides.settings,
+  };
+}
+
+function moduleWithoutId(module) { const { id, ...binding } = module; return binding; }
+
+function getV2Interface(documentValue, deviceId, gate, index) {
+  return documentValue.interfaces.find((port) =>
+    port.deviceId === deviceId && port.binding.gate === gate && port.binding.index === index);
+}
+
+function reconcileInterfaces(candidate, deviceId, gateSizes) {
+  const existing = candidate.interfaces.filter((port) => port.deviceId === deviceId);
+  const desired = new Set();
+  for (const [gate, count] of Object.entries(gateSizes)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(gate) || !Number.isInteger(count) || count < 0 || count > 8192) {
+      throw new Error("Gate-storlekar måste bestå av giltiga NED-gates med heltalsstorlek.");
+    }
+    for (let index = 0; index < count; index++) desired.add(gate + ":" + index);
+  }
+  for (const port of existing) {
+    if (desired.has(port.binding.gate + ":" + port.binding.index)) continue;
+    const occupied = candidate.links.some((link) => link.sourceInterfaceId === port.id || link.destinationInterfaceId === port.id);
+    const typed = candidate.ipv4Addresses.some((item) => item.interfaceId === port.id) ||
+      candidate.vlans.some((vlan) => vlan.memberships.some((member) => member.interfaceId === port.id)) ||
+      candidate.staticRoutes.some((route) => route.outgoingInterfaceId === port.id) ||
+      candidate.ospfInstances.some((instance) => instance.interfaceIds.includes(port.id)) ||
+      candidate.faults.some((fault) => fault.target.entity === "interface" && fault.target.id === port.id);
+    if (occupied || typed) throw new Error("Port " + port.id + " används av nätverksfakta. Koppla bort och ta bort referenserna innan gate-storleken ändras.");
+  }
+  candidate.interfaces = candidate.interfaces.filter((port) =>
+    port.deviceId !== deviceId || desired.has(port.binding.gate + ":" + port.binding.index));
+  for (const [gate, count] of Object.entries(gateSizes)) for (let index = 0; index < count; index++) {
+    if (getV2Interface(candidate, deviceId, gate, index)) continue;
+    candidate.interfaces.push({
+      id: nextFreeId("if", candidate.interfaces),
+      deviceId, kind: gate === "ethg" ? "ethernet" : "other",
+      adminState: "up", binding: { gate, index },
+    });
+  }
+}
+
+async function applyV2Mutation(change, successMessage) {
+  if (!isV2()) throw new Error("Den här åtgärden kräver NetworkDocument v2.");
+  const source = state.document;
+  const epoch = state.workspaceEpoch;
+  const candidate = structuredClone(source);
+  change(candidate);
+  const checked = await validateCandidate(candidate);
+  if (state.workspaceEpoch !== epoch || state.document !== source) {
+    throw new Error("En annan ändring har skett under valideringen. Försök igen så att inget skrivs över.");
+  }
+  state.document = checked.document;
+  state.viewLayout = checked.viewLayout;
+  state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
+  markDirty();
+  renderAll();
+  if (successMessage) toast(successMessage);
+}
+
+function getModule(id) { return activeNetwork().modules.find((item) => item.id === id); }
+function getLink(id) { return activeNetwork().links.find((item) => item.id === id); }
 function typeTitle(type) { return knownProfiles[type]?.kind || (type.toLowerCase().includes("switch") ? "switch" : type.toLowerCase().includes("router") ? "router" : "host"); }
 function shortType(type) { return String(type || "").split(".").at(-1) || "Model"; }
 function twoDigits(value) { return String(value).padStart(2, "0"); }
 
 function renderInventory() {
-  const modules = state.document.modules;
-  const links = state.document.links;
+  const network = activeNetwork();
+  const modules = network.modules;
+  const links = network.links;
   $("#device-count").textContent = modules.length;
   $("#link-count").textContent = links.length;
-  $("#setting-count").textContent = state.document.settings.length;
+  $("#setting-count").textContent = network.settings.length + (isV2() ? ["ipv4Addresses", "vlans", "staticRoutes", "ospfInstances", "services", "traffic", "faults"].reduce((count, key) => count + state.document[key].length, 0) : 0);
   $("#device-total").textContent = twoDigits(modules.length);
   $("#link-total").textContent = twoDigits(links.length);
   $("#link-count").textContent = links.length;
@@ -193,8 +275,7 @@ function renderCanvas() {
   const svg = $("#topology");
   if (!svg) return;
   updateViewBox();
-  const modules = state.document.modules;
-  const links = state.document.links;
+  const { modules, links } = activeNetwork();
   modules.forEach((module, index) => ensurePosition(module, index));
   svg.replaceChildren();
   $("#empty-state").hidden = modules.length > 0;
@@ -305,7 +386,7 @@ function renderInspector() {
     $("#apply-link-edit", content).addEventListener("click", applyLinkEdit);
     $("#delete-selected", content).addEventListener("click", () => deleteSelection("link", link.id));
   } else {
-    const setting = state.document.settings[Number(selection.id)];
+    const setting = activeNetwork().settings[Number(selection.id)];
     if (!setting) { state.selected = null; renderInspector(); return; }
     title = setting.path;
     subtitle = setting.scope === "module" ? `Modul · ${setting.moduleId}` : setting.scope === "pattern" ? `Mönster · ${setting.pattern}` : "Global INI";
@@ -329,27 +410,38 @@ function renderInspector() {
 }
 
 async function validateCandidate(document, viewLayout = state.viewLayout) {
-  const moduleIds = new Set(document.modules.map((module) => module.id));
+  const moduleIds = new Set((isV2(document) ? document.devices : document.modules).map((module) => module.id));
   const positions = Object.fromEntries(Object.entries(viewLayout.positions || {}).filter(([id]) => moduleIds.has(id)));
   return api("/api/projects/validate", { method: "POST", body: { project: { document, viewLayout: { positions, zoom: viewLayout.zoom || 1 } } } });
 }
 
 async function applyModuleEdit() {
-  const module = state.document.modules.find((item) => item.id === state.selected?.id);
+  const module = getModule(state.selected?.id);
   if (!module) return;
   try {
     const gates = JSON.parse($("#inspect-module-gates").value);
     const parameters = JSON.parse($("#inspect-module-parameters").value);
     if (!gates || Array.isArray(gates) || typeof gates !== "object" || !parameters || Array.isArray(parameters) || typeof parameters !== "object") throw new Error("Gate-storlekar och parametrar måste vara JSON-objekt.");
-    const candidate = structuredClone(state.document);
-    const edited = candidate.modules.find((item) => item.id === module.id);
-    edited.gateSizes = gates;
-    edited.parameters = parameters;
-    const name = $("#inspect-module-name").value.trim();
-    if (name) edited.nedName = name; else delete edited.nedName;
-    const validated = await validateCandidate(candidate);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
+    if (isV2()) {
+      await applyV2Mutation((candidate) => {
+        const binding = candidate.devices.find((item) => item.id === module.id).binding;
+        binding.gateSizes = gates;
+        binding.parameters = parameters;
+        const name = $("#inspect-module-name").value.trim();
+        if (name) binding.nedName = name; else delete binding.nedName;
+        reconcileInterfaces(candidate, module.id, gates);
+      });
+    } else {
+      const candidate = structuredClone(state.document);
+      const edited = candidate.modules.find((item) => item.id === module.id);
+      edited.gateSizes = gates;
+      edited.parameters = parameters;
+      const name = $("#inspect-module-name").value.trim();
+      if (name) edited.nedName = name; else delete edited.nedName;
+      const validated = await validateCandidate(candidate);
+      state.document = validated.document;
+      state.viewLayout = validated.viewLayout;
+    }
     markDirty();
     renderAll();
     selectItem("module", module.id);
@@ -360,19 +452,27 @@ async function applyModuleEdit() {
 }
 
 async function applyLinkEdit() {
-  const link = state.document.links.find((item) => item.id === state.selected?.id);
+  const link = getLink(state.selected?.id);
   if (!link) return;
   try {
     const channelType = $("#inspect-channel-type").value.trim();
     const channelParameters = JSON.parse($("#inspect-channel-parameters").value);
     if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
-    const candidate = structuredClone(state.document);
-    const edited = candidate.links.find((item) => item.id === link.id);
-    if (channelType) edited.channelType = channelType; else delete edited.channelType;
-    edited.channelParameters = channelParameters;
-    const validated = await validateCandidate(candidate);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
+    if (isV2()) {
+      await applyV2Mutation((candidate) => {
+        const binding = candidate.links.find((item) => item.id === link.id).binding;
+        if (channelType) binding.channelType = channelType; else delete binding.channelType;
+        binding.channelParameters = channelParameters;
+      });
+    } else {
+      const candidate = structuredClone(state.document);
+      const edited = candidate.links.find((item) => item.id === link.id);
+      if (channelType) edited.channelType = channelType; else delete edited.channelType;
+      edited.channelParameters = channelParameters;
+      const validated = await validateCandidate(candidate);
+      state.document = validated.document;
+      state.viewLayout = validated.viewLayout;
+    }
     markDirty();
     renderAll();
     selectItem("link", link.id);
@@ -381,8 +481,8 @@ async function applyLinkEdit() {
 }
 
 function validateCurrentDocument() {
-  if (!state.document || state.document.schemaVersion !== 1) throw new Error("Projektets NetworkDocument är ogiltigt.");
-  for (const module of state.document.modules) {
+  if (!state.document || ![1, 2].includes(state.document.schemaVersion)) throw new Error("Projektets NetworkDocument är ogiltigt.");
+  for (const module of activeNetwork().modules) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(module.id)) throw new Error(`Ogiltigt enhets-ID ${module.id}.`);
     if (!/^(?:[A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(module.nedType)) throw new Error(`Ogiltig NED-typ ${module.nedType}.`);
   }
@@ -392,8 +492,24 @@ async function deleteSelection(kind, id) {
   try {
     const candidate = structuredClone(state.document);
     const layout = structuredClone(state.viewLayout);
-    if (kind === "module") {
-      const referenced = candidate.settings.some((setting) => setting.moduleId === id || (typeof setting.value?.value === "string" && setting.value.value.includes(`{{module:${id}}}`)));
+    if (isV2()) {
+      if (kind === "module") {
+        const affected = new Set(candidate.interfaces.filter((port) => port.deviceId === id).map((port) => port.id));
+        const settings = candidate.inetOverrides.settings;
+        if (settings.some((setting) => setting.moduleId === id || JSON.stringify(setting).includes("{{module:" + id + "}}"))) {
+          throw new Error("Enheten används av ett INET-override. Ta först bort referensen.");
+        }
+        candidate.devices = candidate.devices.filter((item) => item.id !== id);
+        candidate.interfaces = candidate.interfaces.filter((port) => port.deviceId !== id);
+        candidate.links = candidate.links.filter((item) => !affected.has(item.sourceInterfaceId) && !affected.has(item.destinationInterfaceId));
+        delete layout.positions[id];
+      } else if (kind === "link") {
+        candidate.links = candidate.links.filter((item) => item.id !== id);
+      } else if (kind === "setting") {
+        candidate.inetOverrides.settings.splice(Number(id), 1);
+      }
+    } else if (kind === "module") {
+      const referenced = candidate.settings.some((setting) => setting.moduleId === id || (typeof setting.value?.value === "string" && setting.value.value.includes("{{module:" + id + "}}")));
       if (referenced) throw new Error("Enheten används av en INI-inställning. Ta bort eller ändra den referensen först.");
       candidate.modules = candidate.modules.filter((item) => item.id !== id);
       candidate.links = candidate.links.filter((item) => item.source.moduleId !== id && item.destination.moduleId !== id);
@@ -406,6 +522,7 @@ async function deleteSelection(kind, id) {
     const validated = await validateCandidate(candidate, layout);
     state.document = validated.document;
     state.viewLayout = validated.viewLayout;
+    if (isV2()) state.engineReadiness = { compilable: validated.engineCompilable, blocker: validated.engineBlocker };
     state.selected = null;
     markDirty();
     renderAll();
@@ -415,6 +532,11 @@ async function deleteSelection(kind, id) {
 
 function renderAll() {
   setProjectTitle();
+  const typed = isV2();
+  $("#migrate-v2").hidden = typed;
+  $("#typed-editor-open").hidden = !typed;
+  $("#canvas-mode").textContent = typed ? "NETWORKDOCUMENT V2" : "REDIGERING · V1";
+  $("#layout-note").textContent = typed ? "TYPAT DOKUMENT · PORTREFERENSER ÄR EXPLICITA" : "POSITIONER ÄR ENDAST PRESENTATION";
   renderInventory();
   renderCanvas();
   renderInspector();
@@ -477,12 +599,16 @@ async function loadScenarioIntoWorkspace() {
 
 async function startRun(request) {
   const epoch = state.workspaceEpoch;
-  if (!request.scenarioId && !state.document.modules.length) {
+  if (!request.scenarioId && !activeNetwork().modules.length) {
     toast("Lägg till minst en nätverksenhet innan simulering.", true);
     return;
   }
   try {
     if (request.document) validateCurrentDocument();
+    if (request.document?.schemaVersion === 2) {
+      const checked = await validateCandidate(request.document);
+      if (!checked.engineCompilable) throw new Error("Endast dokument: " + (checked.engineBlocker?.message || "typen saknar verifierad INET-bindning"));
+    }
     selectTab("run");
     $("#run-empty").hidden = false;
     $("#run-empty").innerHTML = `<span class="run-glyph-large">⟳</span><p>Förbereder verklig OMNeT++/INET-körning…</p>`;
@@ -651,7 +777,7 @@ function closeDialog(id) { const dialog = $(`#${id}`); if (dialog?.open) dialog.
 
 function openAddDeviceDialog() {
   if (!knownProfiles["inet.node.inet.StandardHost"]) { toast("Enhetsprofiler har ännu inte laddats.", true); return; }
-  $("#device-id").value = nextFreeId("node", state.document.modules);
+  $("#device-id").value = nextFreeId("node", activeNetwork().modules);
   $("#device-name").value = "";
   $("#device-profile").value = "inet.node.inet.StandardHost";
   $("#device-gates").value = JSON.stringify(knownProfiles["inet.node.inet.StandardHost"].gates, null, 2);
@@ -678,18 +804,25 @@ async function addDevice() {
     const gates = JSON.parse($("#device-gates").value);
     const parameters = JSON.parse($("#device-parameters").value);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("ID får innehålla ASCII-bokstäver, siffror, _ och -.");
-    if (state.document.modules.some((module) => module.id === id)) throw new Error(`ID ${id} finns redan.`);
+    if (activeNetwork().modules.some((module) => module.id === id)) throw new Error(`ID ${id} finns redan.`);
     if (!/^(?:[A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(type)) throw new Error("Ange ett fullständigt INET NED-typnamn.");
     if (!gates || Array.isArray(gates) || typeof gates !== "object" || !parameters || Array.isArray(parameters) || typeof parameters !== "object") throw new Error("Gate-storlekar och parametrar måste vara JSON-objekt.");
     const module = { id, nedType: type, gateSizes: gates, parameters };
     const nedName = $("#device-name").value.trim();
     if (nedName) module.nedName = nedName;
-    const candidate = structuredClone(state.document);
-    candidate.modules.push(module);
-    const validated = await validateCandidate(candidate);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
-    ensurePosition(module, state.document.modules.length - 1);
+    if (isV2()) {
+      await applyV2Mutation((candidate) => {
+        candidate.devices.push({ id, binding: { engine: "inet", ...moduleWithoutId(module) } });
+        reconcileInterfaces(candidate, id, gates);
+      });
+    } else {
+      const candidate = structuredClone(state.document);
+      candidate.modules.push(module);
+      const validated = await validateCandidate(candidate);
+      state.document = validated.document;
+      state.viewLayout = validated.viewLayout;
+    }
+    ensurePosition(module, activeNetwork().modules.length - 1);
     state.selected = { kind: "module", id };
     markDirty();
     renderAll();
@@ -701,7 +834,7 @@ async function addDevice() {
 function fillModuleSelect(selector) {
   const select = $(selector);
   select.replaceChildren();
-  for (const module of state.document.modules) {
+  for (const module of activeNetwork().modules) {
     const option = document.createElement("option");
     option.value = module.id;
     option.textContent = `${module.nedName || module.id} · ${shortType(module.nedType)}`;
@@ -710,10 +843,10 @@ function fillModuleSelect(selector) {
 }
 
 function openLinkDialog() {
-  if (state.document.modules.length < 2) { toast("Skapa minst två enheter först.", true); return; }
+  if (activeNetwork().modules.length < 2) { toast("Skapa minst två enheter först.", true); return; }
   fillModuleSelect("#link-source");
   fillModuleSelect("#link-destination");
-  if (state.document.modules.length > 1) $("#link-destination").selectedIndex = 1;
+  if (activeNetwork().modules.length > 1) $("#link-destination").selectedIndex = 1;
   $("#link-source-index").value = "0";
   $("#link-destination-index").value = "0";
   $("#link-error").textContent = "";
@@ -734,18 +867,28 @@ async function addLink() {
     if (!Number.isInteger(sourceIndex) || sourceIndex < 0 || !Number.isInteger(destinationIndex) || destinationIndex < 0) throw new Error("Portindex måste vara positiva heltal.");
     if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
     const link = {
-      id: nextFreeId("link", state.document.links),
+      id: nextFreeId("link", activeNetwork().links),
       source: { moduleId: sourceId, gate: sourceGate, index: sourceIndex },
       destination: { moduleId: destinationId, gate: destinationGate, index: destinationIndex },
     };
     if (channelType) { link.channelType = channelType; link.channelParameters = channelParameters; }
-    const occupied = state.document.links.some((item) => [[item.source.moduleId, item.source.gate, item.source.index], [item.destination.moduleId, item.destination.gate, item.destination.index]].some(([moduleId, gate, port]) => (moduleId === sourceId && gate === sourceGate && port === sourceIndex) || (moduleId === destinationId && gate === destinationGate && port === destinationIndex)));
+    const occupied = activeNetwork().links.some((item) => [[item.source.moduleId, item.source.gate, item.source.index], [item.destination.moduleId, item.destination.gate, item.destination.index]].some(([moduleId, gate, port]) => (moduleId === sourceId && gate === sourceGate && port === sourceIndex) || (moduleId === destinationId && gate === destinationGate && port === destinationIndex)));
     if (occupied) throw new Error("En vald port är redan ansluten. Kontrollera portindex.");
-    const candidate = structuredClone(state.document);
-    candidate.links.push(link);
-    const validated = await validateCandidate(candidate);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
+    if (isV2()) {
+      await applyV2Mutation((candidate) => {
+        const source = getV2Interface(candidate, sourceId, sourceGate, sourceIndex);
+        const destination = getV2Interface(candidate, destinationId, destinationGate, destinationIndex);
+        if (!source || !destination) throw new Error("Den valda fysiska porten finns inte. Kontrollera gate och portindex.");
+        const { id, source: ignoredSource, destination: ignoredDestination, ...binding } = link;
+        candidate.links.push({ id, sourceInterfaceId: source.id, destinationInterfaceId: destination.id, binding });
+      });
+    } else {
+      const candidate = structuredClone(state.document);
+      candidate.links.push(link);
+      const validated = await validateCandidate(candidate);
+      state.document = validated.document;
+      state.viewLayout = validated.viewLayout;
+    }
     state.selected = { kind: "link", id: link.id };
     markDirty();
     renderAll();
@@ -780,12 +923,16 @@ async function addSetting() {
     if (scope === "module") setting.moduleId = $("#setting-module").value;
     else if (scope === "pattern") setting.pattern = $("#setting-pattern").value.trim();
     if (scope === "global") setting.scope = "global";
-    const candidate = structuredClone(state.document);
-    candidate.settings.push(setting);
-    const validated = await validateCandidate(candidate);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
-    state.selected = { kind: "setting", id: String(state.document.settings.length - 1) };
+    if (isV2()) {
+      await applyV2Mutation((candidate) => { candidate.inetOverrides.settings.push(setting); });
+    } else {
+      const candidate = structuredClone(state.document);
+      candidate.settings.push(setting);
+      const validated = await validateCandidate(candidate);
+      state.document = validated.document;
+      state.viewLayout = validated.viewLayout;
+    }
+    state.selected = { kind: "setting", id: String(activeNetwork().settings.length - 1) };
     markDirty();
     renderAll();
     closeDialog("setting-dialog");
@@ -851,7 +998,7 @@ async function confirmOpenProject() {
   if (state.dirty && !window.confirm("Osparade ändringar försvinner om du öppnar ett projekt. Fortsätta?")) return;
   try {
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
-    if (project.document.schemaVersion !== 1) throw new Error("Detta gränssnitt kan ännu inte redigera NetworkDocument v2. Projektet har inte ändrats.");
+    if (![1, 2].includes(project.document.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
     state.workspaceEpoch++;
     resetTrainingHistory();
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
@@ -893,7 +1040,7 @@ async function importProjectFile(file) {
     const imported = JSON.parse(await file.text());
     if (state.dirty && !window.confirm("Osparade ändringar försvinner om du importerar ett projekt. Fortsätta?")) return;
     const project = imported.document ? imported : { document: imported, viewLayout: {} };
-    if (project.document?.schemaVersion !== 1) throw new Error("Detta gränssnitt stöder ännu enbart v1-projekt. V2 kan migreras och köras via API.");
+    if (![1, 2].includes(project.document?.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
     const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
     state.workspaceEpoch++;
     resetTrainingHistory();
@@ -907,6 +1054,29 @@ async function importProjectFile(file) {
     markDirty("Importerad · ej sparat lokalt");
     renderAll();
     toast("Projektfil validerad och öppnad.");
+  } catch (error) { toast(error.message, true); }
+}
+
+
+async function migrateCurrentToV2() {
+  if (isV2()) return;
+  if (!window.confirm("Migrera nätverksdokumentet till v2? Råa INET-inställningar bevaras oförändrade, och projektet kan exporteras före sparning.")) return;
+  const source = state.document, epoch = state.workspaceEpoch;
+  try {
+    const migrated = await api("/api/projects/migrate", { method: "POST", body: { document: source } });
+    if (state.document !== source || state.workspaceEpoch !== epoch) throw new Error("Nätverket ändrades under migreringen. Inget har skrivits över.");
+    const checked = await validateCandidate(migrated.document);
+    if (state.document !== source || state.workspaceEpoch !== epoch) throw new Error("Nätverket ändrades under valideringen. Inget har skrivits över.");
+    state.document = checked.document;
+    state.viewLayout = checked.viewLayout;
+    state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
+    state.workspaceEpoch++;
+    state.trainingScenarioId = null;
+    resetTrainingHistory();
+    state.selected = null;
+    markDirty("Migrerad till v2 · inte sparad");
+    renderAll();
+    toast("NetworkDocument v2 skapat. Ursprungliga INET-inställningar finns kvar.");
   } catch (error) { toast(error.message, true); }
 }
 
@@ -1235,7 +1405,7 @@ async function unlock() {
 function autoLayout() {
   const width = Math.max(580, $("#topology").clientWidth || 820);
   const columns = Math.max(1, Math.floor((width - 80) / 180));
-  const modules = state.document.modules;
+  const modules = activeNetwork().modules;
   modules.forEach((module, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
@@ -1253,8 +1423,8 @@ function zoom(delta) {
 }
 
 function fitToContent() {
-  if (!state.document.modules.length) { state.viewLayout.zoom = 1; renderCanvas(); return; }
-  const positions = state.document.modules.map((module, index) => ensurePosition(module, index));
+  if (!activeNetwork().modules.length) { state.viewLayout.zoom = 1; renderCanvas(); return; }
+  const positions = activeNetwork().modules.map((module, index) => ensurePosition(module, index));
   const minX = Math.min(...positions.map((point) => point.x));
   const maxX = Math.max(...positions.map((point) => point.x));
   const minY = Math.min(...positions.map((point) => point.y));
@@ -1319,6 +1489,7 @@ function bindEvents() {
   $("#import-project").addEventListener("click", () => $("#project-file").click());
   $("#project-file").addEventListener("change", (event) => { const file = event.target.files?.[0]; if (file) importProjectFile(file); event.target.value = ""; });
   $("#export-project").addEventListener("click", exportProject);
+  $("#migrate-v2").addEventListener("click", migrateCurrentToV2);
   $("#export-incident-report").addEventListener("click", exportIncidentReport);
   $("#tab-inspector").addEventListener("click", () => selectTab("inspector"));
   $("#tab-run").addEventListener("click", () => selectTab("run"));
