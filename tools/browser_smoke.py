@@ -105,7 +105,17 @@ def main() -> int:
                     # VLAN change without pretending the engine can simulate it.
                     page.once("dialog", lambda dialog: dialog.accept())
                     page.locator("#migrate-v2").click()
-                    expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    try:
+                        expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    except AssertionError:
+                        print("V2 migration diagnostics:", json.dumps({
+                            "toast": page.locator("#toast").inner_text(),
+                            "schema": page.evaluate("() => state.document.schemaVersion"),
+                            "errors": page_errors,
+                            "typedDialog": page.locator("#typed-dialog").count(),
+                        }, ensure_ascii=False), flush=True)
+                        page.screenshot(path=str(screenshot_dir / "typed-migration-failure.png"), full_page=True)
+                        raise
                     expect(page.locator("#typed-editor-open")).to_be_visible()
                     page.locator("#typed-kind").select_option("vlans")
                     page.locator("#typed-field-vlanId").fill("42")
