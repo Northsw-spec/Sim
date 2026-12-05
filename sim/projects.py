@@ -157,4 +157,3 @@ class ProjectStoreMixin:
             if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 4 * 1024 * 1024:
                 raise KeyError("project was not found")
             return json.load(stream)
-

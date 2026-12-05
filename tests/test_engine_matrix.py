@@ -96,7 +96,7 @@ class EngineMatrixTests(unittest.TestCase):
             result = main(["--engine-root", "/tmp/does-not-need-to-exist-for-delegation"])
         self.assertEqual(result, 1)
         args = canonical.call_args.args[0]
-        self.assertEqual(args[args.index("--cases") + 1:], 
+        self.assertEqual(args[args.index("--cases") + 1:],
                          ["direct-hosts", "switched-hosts", "missing-route"])
 
     def test_matrix_requires_new_evidence_inside_requested_output_directory(self):

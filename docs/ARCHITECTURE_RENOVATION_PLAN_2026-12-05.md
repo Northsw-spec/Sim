@@ -267,4 +267,3 @@ Ingen "massrefaktorering" utan bevis. Föredra extraktion som direkt testas och 
 
 ---
 **Ändringshantering:** denna plan får revideras när ett konkret testresultat ändrar bedömningen, men då med datum, bevis, exakt ändrat krav och motivering. Den får inte bytas ut av en "grön" AI-sammanfattning utan underbyggda råtester.
-

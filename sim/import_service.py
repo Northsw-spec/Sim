@@ -139,5 +139,3 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     candidate = validate_document(candidate, inventory)
     compile_document(candidate, inventory)
     return {"document": candidate, "receipt": receipt, "inspection": list(inspected.values()), "added": {"devices": len(imported_modules), "links": len(imported_links)}}
-
-
