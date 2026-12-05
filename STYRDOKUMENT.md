@@ -15,7 +15,7 @@
 
 ## 2. UPPDRAG OCH SLUTMÅL — FÅR INTE KRYMPAS
 
-Bygg en högkvalitativ, praktiskt användbar **Linux-nätverkssimulator för utbildning och felsökning**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+Bygg en högkvalitativ, praktiskt användbar **lokal Linux-webbapplikation för nätverkssimulering i Google Chrome**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Backend, projektfiler och motor körs lokalt; native desktoppaketering är inte ett krav för denna leverans. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
 
 **Princip:** `funktion beskriven` ≠ `modul finns upstream` ≠ `kompilatorbindning finns` ≠ `riktig körning fungerar` ≠ `hela GUI-arbetsflödet fungerar`.
 
@@ -88,7 +88,7 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 2. Kompilatortester: NED/INI-semantik, determinism, faktisk möjlighet att ladda/skapa modellen, varierande identiteter och godtycklig giltig topologi inom deklarerat scope.
 3. Verkliga OMNeT++/INET-prov: positivt och avsiktligt negativt beteende, observationer, routing/protokolltillstånd och en irrelevant kontrolländring när orsaksanspråk görs.
 4. Evidens-/felvägstester: saknade/korrupta/duplicerade/trunkerade resultat, inkonsekventa räknare, fel version, fel SHA, stale revision, exitkod, timeout och dataförlust.
-5. Verkliga Linux-GUI-E2E: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta.
+5. Verkliga Linux-browser-E2E i Google Chrome: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Chromium är kompletterande och får inte rapporteras som Google Chrome.
 6. Säkerhetsprov: fientlig filimport, filvägar, symlänkar, ZIP/XML, minnesgränser, processavbrott och kontroll av lokala API-/filoperationer.
 
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
@@ -107,7 +107,7 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G1 | Reell kompatibel OMNeT++/INET-miljö, upstream-referensfall, råresultat, exakt identitet | Motor saknas, används med fel version eller resultat fabriceras |
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
-| G4 | Linux-GUI, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
+| G4 | Lokal Chrome-app på Linux, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
 | G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, konflikter, atomisk Apply, verklig e2e | Saker gissas fram, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
