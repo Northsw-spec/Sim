@@ -21,6 +21,7 @@
     "sim/import_service.py",
     "sim/import_v2.py",
     "sim/importers.py",
+    "sim/inet_ipv4_binding.py",
     "sim/observers/StpResultRecorder.ned",
     "sim/observers/cpp/StpResultRecorder.cc",
     "sim/processes.py",

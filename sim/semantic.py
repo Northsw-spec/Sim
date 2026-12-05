@@ -341,34 +341,10 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 def project_v2_to_v1(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
     """Project only supported v2 facts; reject unsupported facts rather than ignore."""
     doc = validate_v2(document, inventory)
-    if any(doc[key] for key in ("vlans", "staticRoutes", "ospfInstances", "services", "traffic", "faults")):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "one or more typed facts are document-only until a real INET binding is verified")
+    if any(doc[key] for key in ("vlans", "ospfInstances", "services", "traffic", "faults")):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "typed VLAN, OSPF, service, traffic and fault facts are document-only until tested INET bindings exist")
     if any(port["adminState"] != "up" for port in doc["interfaces"]):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "administratively down interfaces need an explicit engine binding")
-    legacy = _legacy_projection(doc)
-    if not doc["ipv4Addresses"]:
-        return validate_document(legacy, inventory)
-    if inventory.get("inet", {}).get("version") != "4.7.0":
-        raise DocumentError("UNSUPPORTED_BINDING", "typed IPv4 configurator requires verified INET 4.7.0")
-    configurators = [m for m in legacy["modules"] if m["nedType"] == "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"]
-    if len(configurators) != 1:
-        raise DocumentError("MISSING_BINDING", "typed IPv4 requires exactly one Ipv4NetworkConfigurator")
-    if any(setting["path"] == "config" for setting in legacy["settings"]):
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "typed IPv4 cannot coexist with an expert configurator config override")
-    by_port = {p["id"]: p for p in doc["interfaces"]}
-    host_count: dict[str, int] = defaultdict(int)
-    xml = ["<config>"]
-    for entry in sorted(doc["ipv4Addresses"], key=lambda item: item["id"]):
-        port = by_port[entry["interfaceId"]]
-        owner = port["deviceId"]
-        binding = port["binding"]
-        host_count[owner] += 1
-        if host_count[owner] > 1 or binding != {"gate": "ethg", "index": 0}:
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "typed IPv4 currently supports one ethg[0] address per device only")
-        address = str(ipaddress.IPv4Address(entry["address"]))
-        mask = str(ipaddress.IPv4Network(f"0.0.0.0/{entry['prefixLength']}").netmask)
-        xml.append(f"<interface hosts='{{{{module:{owner}}}}}' address='{address}' netmask='{mask}'/>")
-    xml.append("</config>")
-    legacy["settings"].append({"scope": "module", "moduleId": configurators[0]["id"],
-                               "path": "config", "value": {"type": "xml", "value": "".join(xml)}})
-    return validate_document(legacy, inventory)
+    from .inet_ipv4_binding import project_ipv4_to_inet
+    return project_ipv4_to_inet(doc, _legacy_projection(doc), inventory)

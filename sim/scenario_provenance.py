@@ -15,6 +15,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/assess.py",
     "sim/compiler.py",
     "sim/domain.py",
+    "sim/inet_ipv4_binding.py",
     "sim/processes.py",
     "sim/repair.py",
     "sim/sca.py",

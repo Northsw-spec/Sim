@@ -1,0 +1,124 @@
+"""Version-pinned typed IPv4 and static-route projection for INET 4.7.0.
+
+This is a compiler adapter, not an IPv4 simulator. INET's Ipv4NetworkConfigurator
+owns address assignment and routes. The mapping is explicit per physical
+ethg[index] <-> registered eth{index} interface and per supported NED family.
+A compiled NED/INI is NOT evidence that an engine run has passed.
+"""
+from __future__ import annotations
+
+import ipaddress
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
+from typing import Any
+
+from .domain import DocumentError, validate_document
+
+INET_VERSION = "4.7.0"
+CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
+# Deliberately narrow: a discovered NED type is not proof of an interface
+# mapping. Each additional node/gate family needs its own motor test.
+ETHERNET_NODE_TYPES = frozenset({
+    "inet.node.inet.StandardHost",
+    "inet.node.inet.Router",
+    "inet.node.ospfv2.OspfRouter",
+})
+BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
+
+
+def _interface_name(port: dict[str, Any], devices: dict[str, dict[str, Any]]) -> str:
+    node = devices[port["deviceId"]]
+    if node["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "this NED node family has no typed IPv4 Ethernet binding")
+    if port["kind"] != "ethernet" or port["binding"]["gate"] != "ethg":
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "only explicit ethg Ethernet ports have an IPv4 binding")
+    index = port["binding"]["index"]
+    if type(index) is not int or index < 0:
+        raise DocumentError("INVALID_INTERFACE", "invalid Ethernet interface index")
+    return "eth" + str(index)
+
+
+def project_ipv4_to_inet(
+    document: dict[str, Any],
+    legacy: dict[str, Any],
+    inventory: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Project only supported, explicitly mapped IPv4/route facts.
+
+    All other protocol facts remain blocked by the semantic compiler boundary.
+    The returned legacy model is validated through the canonical v1 validator.
+    """
+    addresses = document["ipv4Addresses"]
+    routes = document["staticRoutes"]
+    if not addresses and not routes:
+        return validate_document(legacy, inventory)
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", "typed IPv4 requires exactly INET 4.7.0")
+    configurators = [m for m in legacy["modules"] if m["nedType"] == CONFIGURATOR]
+    if len(configurators) != 1:
+        raise DocumentError("MISSING_BINDING", "typed IPv4 requires exactly one Ipv4NetworkConfigurator")
+    config_id = configurators[0]["id"]
+    for setting in legacy["settings"]:
+        if setting["path"] == "config":
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "typed IPv4/route facts cannot coexist with an expert configurator config override")
+
+    devices = {item["id"]: item for item in document["devices"]}
+    ports = {item["id"]: item for item in document["interfaces"]}
+    root = ET.Element("config")
+    assigned_ports: set[str] = set()
+    for entry in sorted(addresses, key=lambda a: a["id"]):
+        port_id = entry["interfaceId"]
+        if port_id in assigned_ports:
+            raise DocumentError("DUPLICATE_ADDRESS", "multiple primary IPv4 addresses per INET interface are not bound")
+        assigned_ports.add(port_id)
+        port = ports[port_id]
+        address = str(ipaddress.IPv4Address(entry["address"]))
+        mask = str(ipaddress.IPv4Network("0.0.0.0/" + str(entry["prefixLength"])).netmask)
+        ET.SubElement(root, "interface", {
+            "hosts": "{{module:" + port["deviceId"] + "}}",
+            "names": _interface_name(port, devices),
+            "address": address,
+            "netmask": mask,
+        })
+
+    for route in sorted(routes, key=lambda r: r["id"]):
+        owner = devices[route["deviceId"]]
+        if owner["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "this node family cannot own a typed IPv4 route")
+        target = ipaddress.IPv4Network(route["destination"], strict=True)
+        args = {
+            "hosts": "{{module:" + route["deviceId"] + "}}",
+            "destination": str(target.network_address),
+            "netmask": str(target.netmask),
+            "gateway": str(ipaddress.IPv4Address(route["nextHop"])),
+        }
+        outgoing = route.get("outgoingInterfaceId")
+        if outgoing is not None:
+            port = ports[outgoing]
+            if port["deviceId"] != route["deviceId"]:
+                raise DocumentError("MISSING_REFERENCE", "route output interface is not owned by route device")
+            args["interface"] = _interface_name(port, devices)
+        if "metric" in route:
+            args["metric"] = str(route["metric"])
+        ET.SubElement(root, "route", args)
+
+    # Explicit manual routing must not silently coexist with autogenerated
+    # shortest-path routes, which could make a negative route case pass.
+    if routes:
+        existing = [s for s in legacy["settings"]
+                    if s["scope"] == "module" and s.get("moduleId") == config_id and s["path"] == "addStaticRoutes"]
+        if existing:
+            if len(existing) != 1 or existing[0]["value"] is not False:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "typed static routes require configurator.addStaticRoutes=false")
+        else:
+            legacy["settings"].append({"scope": "module", "moduleId": config_id,
+                                       "path": "addStaticRoutes", "value": False})
+
+    xml = ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    legacy["settings"].append({
+        "scope": "module", "moduleId": config_id, "path": "config",
+        "value": {"type": "xml", "value": xml},
+    })
+    return validate_document(legacy, inventory)
