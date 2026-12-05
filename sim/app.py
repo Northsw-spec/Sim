@@ -47,6 +47,7 @@ from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
 from .repair import validate_repair_candidate
+from .inet_ipv4_binding import BINDING_ID, ETHERNET_NODE_TYPES, INET_VERSION
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
@@ -342,7 +343,16 @@ class AppState(ProjectStoreMixin):
             "profiles": DEVICE_PROFILES,
             "discoveredDeclarations": len(self.inventory["declarations"]),
             "productModules": self.inventory.get("productModules", []),
-            "statusNote": "DISCOVERED_UPSTREAM means a NED declaration exists; it does not mean the model compiles or is scenario verified.",
+            "typedBindingContracts": [{
+                "id": BINDING_ID, "inetVersion": INET_VERSION,
+                "facts": ["ipv4Addresses", "staticRoutes"],
+                "nodeTypes": sorted(ETHERNET_NODE_TYPES),
+                "gateFamily": "ethg[index] -> eth{index}",
+                "sourceStatus": "BINDING_IMPLEMENTED",
+                "engineStatus": "ENGINE_REVALIDATION_REQUIRED",
+                "statusNote": "The binding compiles source but has not passed the current commit's real engine regression matrix.",
+            }],
+            "statusNote": "Upstream NED discovery, implemented source bindings and real-engine verification are different claims. Historical evidence does not certify this HEAD.",
         }
 
     def scenarios_list(self) -> list[dict[str, Any]]:

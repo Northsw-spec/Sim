@@ -118,6 +118,16 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("inet.node.ospfv2.OspfRouter", result["profiles"])
         self.assertNotIn("inet.node.inet.OspfRouter", result["profiles"])
 
+    def test_capability_catalog_separates_declared_types_from_bound_protocols(self):
+        status, response = self.call("GET", "/api/capabilities")
+        self.assertEqual(status, 200)
+        self.assertEqual(response["discoveredDeclarationCount"], 1274)
+        bindings = response["typedBindingContracts"]
+        self.assertEqual(len(bindings), 1)
+        self.assertEqual(bindings[0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
+        self.assertIn("staticRoutes", bindings[0]["facts"])
+        self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
+
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
         status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
         self.assertEqual(status, 202)

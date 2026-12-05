@@ -11515,7 +11515,7 @@
       "nedSource": "sim/observers/StpResultRecorder.ned",
       "nedSourceSha256": "57d15f66c616fd3d797db3d38d18dec32d61a7b191f262976f439e10295a333f",
       "scope": "Read-only RSTP interface-port and forwarding-graph observation at a configured simulation time.",
-      "status": "SCENARIO_VERIFIED",
+      "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.StpResultRecorder",
       "verification": {
         "limit": "INET 4.7.0 RSTP ring behavior only; this does not establish full IEEE conformance.",
@@ -11524,11 +11524,14 @@
         "observerSampleTime": "8s",
         "positiveExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
         "positiveScenario": "tests/fixtures/g3/rstp-ring.json"
-      }
+      },
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,
   "statusSemantics": {
-    "DISCOVERED_UPSTREAM": "A NED declaration was found in the inspected source tree. No Sim binding or working behavior is implied."
+    "DISCOVERED_UPSTREAM": "A NED declaration was found in the inspected source tree. No Sim binding or working behavior is implied.",
+    "BINDING_IMPLEMENTED": "A Sim-owned extension binding exists in source; this is not current-commit runtime verification.",
+    "ENGINE_REVALIDATION_REQUIRED": "Historic motor evidence may exist, but no real-engine proof is implied for the current source revision."
   }
 }

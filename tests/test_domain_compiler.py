@@ -24,7 +24,8 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertTrue(all(entry["status"] == "DISCOVERED_UPSTREAM" for entry in INVENTORY["declarations"]))
         self.assertTrue(all(entry["productBinding"] is None for entry in INVENTORY["declarations"]))
         self.assertEqual([entry["type"] for entry in INVENTORY["productModules"]], ["sim.observers.StpResultRecorder"])
-        self.assertEqual(INVENTORY["productModules"][0]["status"], "SCENARIO_VERIFIED")
+        self.assertEqual(INVENTORY["productModules"][0]["status"], "BINDING_IMPLEMENTED")
+        self.assertEqual(INVENTORY["productModules"][0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
 
     def test_two_different_topologies_compile_deterministically(self):
         direct = load_fixture("direct-hosts.json")
