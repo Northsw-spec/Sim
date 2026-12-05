@@ -9,6 +9,7 @@ Requires Playwright for Python and system Google Chrome.
 from __future__ import annotations
 
 import json
+import tarfile
 import os
 import sys
 import tempfile
@@ -106,6 +107,14 @@ def main() -> int:
                     expect(page.locator("#run-history-dialog")).to_be_visible(timeout=12000)
                     expect(page.locator("#run-history-list .typed-record")).to_have_count(1, timeout=12000)
                     expect(page.locator("#run-history-list")).to_contain_text("ENGINE_ERROR")
+                    with page.expect_download(timeout=12000) as archive_download:
+                        page.locator("#run-history-list .typed-record button").filter(has_text="Hämta råbevis").click()
+                    with tarfile.open(Path(archive_download.value.path()), mode="r:gz") as raw_archive:
+                        paths = raw_archive.getnames()
+                        if not any(path.endswith("/run.json") for path in paths):
+                            raise AssertionError("raw evidence export omitted the run provenance")
+                        if any(path.startswith("/") or ".." in path.split("/") for path in paths):
+                            raise AssertionError("raw evidence export contains an unsafe archive path")
                     page.locator("#run-history-dialog .dialog-close").click()
 
                     # Migrate the current workspace to v2 and make a native typed
@@ -282,6 +291,7 @@ def main() -> int:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
                                       "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
+                                      "rawEvidenceDownload": "PASS",
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",

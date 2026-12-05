@@ -718,6 +718,25 @@ async function pollRun(runId, epoch) {
 }
 
 
+async function exportArchivedRunEvidence(runId) {
+  const response = await fetch("/api/runs/" + encodeURIComponent(runId) + "/evidence", {
+    headers: { "X-Sim-Access-Key": accessKey() }, cache: "no-store",
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error?.message || "Det gick inte att exportera råbeviset.");
+  }
+  const bytes = await response.blob();
+  const url = URL.createObjectURL(bytes);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "sim-evidence-" + runId + ".tar.gz";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function archivedRunRow(run, refresh) {
   const row = document.createElement("div");
   row.className = "typed-record";
@@ -744,6 +763,20 @@ function archivedRunRow(run, refresh) {
       closeDialog("run-history-dialog");
     } catch (error) { $("#run-history-error").textContent = error.message; }
   });
+  const exportEvidence = document.createElement("button");
+  exportEvidence.type = "button";
+  exportEvidence.className = "secondary-button";
+  exportEvidence.textContent = "Hämta råbevis";
+  exportEvidence.disabled = !terminalStatuses.has(run.status);
+  exportEvidence.addEventListener("click", async () => {
+    exportEvidence.disabled = true;
+    try {
+      await exportArchivedRunEvidence(run.id);
+      toast("Körarkiv exporterat för oberoende granskning. Statusen är oförändrad.");
+    } catch (error) {
+      $("#run-history-error").textContent = error.message;
+    } finally { exportEvidence.disabled = false; }
+  });
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "secondary-button danger-button";
@@ -769,7 +802,7 @@ function archivedRunRow(run, refresh) {
       remove.disabled = false;
     }
   });
-  actions.append(inspect, remove);
+  actions.append(inspect, exportEvidence, remove);
   row.append(details, actions);
   return row;
 }
