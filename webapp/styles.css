@@ -70,3 +70,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .typed-record .record-buttons { display: flex; flex: 0 0 auto; gap: 5px; }
 .typed-record .record-buttons button { min-height: 28px; }
 .typed-editor-status { border-left: 2px solid #8da99e; padding-left: 8px; margin: 12px 0; }
+
+.physical-port { cursor: pointer; stroke: #183143; stroke-width: 1.2; }
+.physical-port:hover, .physical-port:focus { stroke: #d7fff1; stroke-width: 2; outline: none; }
+.physical-port.is-down { fill: #b66368; }

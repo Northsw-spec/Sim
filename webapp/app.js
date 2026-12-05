@@ -318,14 +318,49 @@ function renderCanvas() {
     type.textContent = shortType(module.nedType);
     const status = svgElement("circle", { cx: 53, cy: -22, r: 3, class: profile ? "node-status" : "node-status discovered" });
     group.append(icon, title, type, status);
-    const counts = Object.values(module.gateSizes || {}).reduce((sum, size) => sum + Number(size || 0), 0);
-    for (let port = 0; port < Math.min(4, Math.max(1, counts)); port++) {
-      const circle = svgElement("circle", { cx: -67 + port * 8, cy: 19, r: 2, class: "node-port" });
+    // Real configured gates, never generic decorative "ports".
+    const configured = isV2() ?
+      state.document.interfaces.filter((port) => port.deviceId === module.id).map((port) => ({
+        id: port.id, gate: port.binding.gate, index: port.binding.index, adminState: port.adminState,
+      })) :
+      Object.entries(module.gateSizes || {}).flatMap(([gate, size]) =>
+        Array.from({ length: Math.min(Number(size) || 0, 8192) }, (_, index) => ({ gate, index })));
+    configured.sort((a, b) => a.gate.localeCompare(b.gate) || a.index - b.index);
+    const visiblePorts = configured.slice(0, 14);
+    visiblePorts.forEach((port, index) => {
+      const position = visiblePorts.length === 1 ? 0 : -51 + index * 102 / (visiblePorts.length - 1);
+      const attrs = { cx: position, cy: 26, r: 3.2,
+        class: "node-port physical-port" + (port.adminState === "down" ? " is-down" : ""),
+        "aria-label": module.id + " · " + port.gate + "[" + port.index + "]" +
+          (port.adminState === "down" ? " (administrativt down)" : ""),
+        tabindex: "0", role: "button" };
+      if (port.id) attrs["data-interface-id"] = port.id;
+      const circle = svgElement("circle", attrs);
+      const details = svgElement("title");
+      details.textContent = module.id + "." + port.gate + "[" + port.index + "]" +
+        (port.id ? " · interface " + port.id : " · konfigurerad NED-gate") +
+        (port.adminState === "down" ? " · DOWN" : "");
+      circle.append(details);
+      if (port.id) {
+        const inspectPort = (event) => {
+          event.stopPropagation();
+          selectItem("module", module.id);
+          openTypedEditor();
+          $("#typed-kind").value = "interfaceAdmin";
+          renderTypedFields();
+          $("#typed-field-interfaceId").value = port.id;
+        };
+        circle.addEventListener("click", inspectPort);
+        circle.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); inspectPort(event); }
+        });
+      }
       group.append(circle);
-    }
-    for (let port = 0; port < Math.min(4, Math.max(1, counts)); port++) {
-      const circle = svgElement("circle", { cx: 67 - port * 8, cy: 19, r: 2, class: "node-port" });
-      group.append(circle);
+    });
+    if (configured.length > visiblePorts.length) {
+      const extra = svgElement("text", { x: 52, y: 29, class: "node-type" });
+      extra.textContent = "+" + (configured.length - visiblePorts.length);
+      group.append(extra);
     }
     const titleNode = svgElement("title");
     titleNode.textContent = `${module.nedType} · ${JSON.stringify(module.gateSizes || {})}`;
