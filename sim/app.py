@@ -45,6 +45,7 @@ from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
+from .processes import terminate_group_id, terminate_process_group
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
@@ -240,36 +241,9 @@ class AppState(ProjectStoreMixin):
                     if entry["users"] == 0 and self._run_operation_locks.get(run_id) is entry:
                         del self._run_operation_locks[run_id]
 
-    @staticmethod
-    def _terminate_process_group(process: subprocess.Popen[Any], grace: float = 2.0) -> None:
-        pgid = process.pid
-        try:
-            os.killpg(pgid, signal.SIGTERM)
-        except ProcessLookupError:
-            process.wait()
-            return
-        deadline = time.monotonic() + grace
-        group_exists = True
-        while time.monotonic() < deadline:
-            try:
-                os.killpg(pgid, 0)
-            except ProcessLookupError:
-                group_exists = False
-                break
-            time.sleep(0.05)
-        if group_exists:
-            try:
-                os.killpg(pgid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        try:
-            process.wait(timeout=grace)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(pgid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
+    # Retain this API for existing callers while keeping exactly one process
+    # shutdown algorithm shared by preparation, engine and service recovery.
+    _terminate_process_group = staticmethod(terminate_process_group)
 
     @staticmethod
     def _set_preparation_process_resources() -> None:
@@ -277,23 +251,7 @@ class AppState(ProjectStoreMixin):
         resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_AS, (4 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024))
 
-    @staticmethod
-    def _terminate_group_id(pgid: int, grace: float = 2.0) -> None:
-        try:
-            os.killpg(pgid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-        deadline = time.monotonic() + grace
-        while time.monotonic() < deadline:
-            try:
-                os.killpg(pgid, 0)
-            except ProcessLookupError:
-                return
-            time.sleep(0.05)
-        try:
-            os.killpg(pgid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+    _terminate_group_id = staticmethod(terminate_group_id)
 
     def shutdown(self, grace: float = 4.0) -> None:
         if self._shutting_down.is_set():

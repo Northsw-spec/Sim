@@ -32,6 +32,7 @@ from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_
 from sim.compiler import compile_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
+from sim.processes import terminate_process_group  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -99,15 +100,7 @@ def _save_process_group(path: Path, pgid: int) -> None:
 
 
 def _stop_process_group(process: subprocess.Popen[str]) -> None:
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=5)
-    except (ProcessLookupError, subprocess.TimeoutExpired):
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait()
+    terminate_process_group(process, grace=5.0)
 
 
 def main() -> int:

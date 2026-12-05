@@ -413,12 +413,12 @@ class AppServiceTests(unittest.TestCase):
                     try:
                         child_stat = (Path("/proc") / str(child_pid) / "stat").read_text(encoding="ascii")
                         child_state = child_stat[child_stat.rfind(")") + 1:].split()[0]
-                        if child_state == "Z":
+                        if child_state in {"Z", "X", "x"}:
                             break
                     except FileNotFoundError:
                         break
                     time.sleep(0.02)
-                self.assertIn(child_state if "child_state" in locals() else "gone", {"Z", "gone"})
+                self.assertIn(child_state if "child_state" in locals() else "gone", {"Z", "X", "x", "gone"})
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, 9)
