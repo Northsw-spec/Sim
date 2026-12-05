@@ -75,6 +75,16 @@ class ImportInspectionTests(unittest.TestCase):
             inspect_document("large.ods", payload)
         self.assertIn(caught.exception.code, {"ARCHIVE_RATIO_LIMIT", "ARCHIVE_SIZE_LIMIT"})
 
+    def test_nonempty_cells_beyond_header_width_are_not_silently_discarded(self):
+        from sim.importers import _make_table, ImportError
+        rows = [
+            [{"columnIndex": 0, "rowNumber": 1, "value": "id", "location": "Sheet!A1"}],
+            [{"columnIndex": 0, "rowNumber": 2, "value": "node-a", "location": "Sheet!A2"},
+             {"columnIndex": 2, "rowNumber": 2, "value": "unexpected", "location": "Sheet!C2"}],
+        ]
+        with self.assertRaisesRegex(ImportError, "EXTRA_UNMAPPED_COLUMNS"):
+            _make_table("Network", rows, "Sheet")
+
 
 if __name__ == "__main__":
     unittest.main()

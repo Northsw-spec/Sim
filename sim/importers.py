@@ -151,6 +151,8 @@ def _make_table(name: str, rows: list[list[dict[str, Any]]], source_sheet: str) 
         for cell in row:
             index = cell["columnIndex"]
             if index >= width:
+                if cell.get("value") not in (None, "") or cell.get("formula") is not None:
+                    raise ImportError("EXTRA_UNMAPPED_COLUMNS", f"{name}: data at {cell.get('location') or 'unknown cell'} extends beyond the table header")
                 continue
             values[index] = cell.get("value")
             cells[index] = cell.get("location")

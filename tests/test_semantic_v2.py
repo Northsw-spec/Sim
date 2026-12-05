@@ -120,6 +120,33 @@ class SemanticV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_INTERFACE_LINK"):
             validate_document(doc, INVENTORY)
 
+    def test_numeric_vlan_id_is_unique_and_access_memberships_do_not_conflict(self):
+        doc = self._v2()
+        port = doc["interfaces"][0]["id"]
+        doc["vlans"] = [{"id": "vlan-a", "vlanId": 20, "memberships": [{"interfaceId": port, "mode": "access"}]},
+                        {"id": "vlan-b", "vlanId": 20, "memberships": []}]
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_VLAN_NUMBER"):
+            validate_document(doc, INVENTORY)
+        doc["vlans"][1]["vlanId"] = 30
+        doc["vlans"][1]["memberships"] = [{"interfaceId": port, "mode": "access"}]
+        with self.assertRaisesRegex(DocumentError, "CONFLICTING_VLAN_MODE"):
+            validate_document(doc, INVENTORY)
+
+    def test_vlan_trunk_can_belong_to_multiple_vlans(self):
+        doc = self._v2()
+        port = doc["interfaces"][0]["id"]
+        doc["vlans"] = [{"id": "vlan-a", "vlanId": 20, "memberships": [{"interfaceId": port, "mode": "trunk"}]},
+                        {"id": "vlan-b", "vlanId": 30, "memberships": [{"interfaceId": port, "mode": "trunk"}]}]
+        self.assertEqual(len(validate_document(doc, INVENTORY)["vlans"]), 2)
+
+    def test_wrong_fault_target_kind_rejected_before_engine(self):
+        doc = self._v2()
+        doc["faults"] = [{"id": "f1", "kind": "interface-down",
+                          "target": {"entity": "device", "id": doc["devices"][0]["id"]},
+                          "parameters": {}}]
+        with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_TARGET"):
+            validate_document(doc, INVENTORY)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -212,14 +212,26 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             raise DocumentError("DUPLICATE_ADDRESS", "duplicate IPv4 address on interface")
         seen_addrs.add(identity)
     vlans = _unique(data["vlans"], "$.vlans")
+    seen_vlan_numbers: set[int] = set()
+    port_modes: dict[str, set[str]] = defaultdict(set)
     for vlan in vlans.values():
         _keys(vlan, {"id", "vlanId", "memberships"}, {"id", "vlanId", "memberships"}, "$.vlans")
         if type(vlan["vlanId"]) is not int or not 1 <= vlan["vlanId"] <= 4094 or not isinstance(vlan["memberships"], list):
             raise DocumentError("INVALID_VLAN", "invalid VLAN ID or memberships")
+        if vlan["vlanId"] in seen_vlan_numbers:
+            raise DocumentError("DUPLICATE_VLAN_NUMBER", "VLAN numeric ID occurs in more than one entry")
+        seen_vlan_numbers.add(vlan["vlanId"])
+        seen_members: set[str] = set()
         for member in vlan["memberships"]:
             _keys(_object(member, "$.vlans.memberships"), {"interfaceId", "mode"}, {"interfaceId", "mode"}, "$.vlans.memberships")
             if member["interfaceId"] not in interfaces or member["mode"] not in {"access", "trunk"}:
                 raise DocumentError("INVALID_VLAN", "VLAN membership references invalid interface or mode")
+            if member["interfaceId"] in seen_members:
+                raise DocumentError("DUPLICATE_VLAN_MEMBER", "interface occurs twice in one VLAN")
+            seen_members.add(member["interfaceId"])
+            if member["mode"] == "access" and port_modes[member["interfaceId"]] or "access" in port_modes[member["interfaceId"]]:
+                raise DocumentError("CONFLICTING_VLAN_MODE", "access port cannot be assigned to more than one VLAN or combined with trunk mode")
+            port_modes[member["interfaceId"]].add(member["mode"])
     routes = _unique(data["staticRoutes"], "$.staticRoutes")
     for route in routes.values():
         _keys(route, {"id", "deviceId", "destination", "nextHop", "outgoingInterfaceId", "metric"},
@@ -227,7 +239,7 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         if route["deviceId"] not in devices:
             raise DocumentError("MISSING_REFERENCE", "static route device missing")
         try:
-            ipaddress.IPv4Network(route["destination"], strict=False)
+            ipaddress.IPv4Network(route["destination"], strict=True)
             ipaddress.IPv4Address(route["nextHop"])
         except (ValueError, TypeError) as error:
             raise DocumentError("INVALID_ROUTE", "invalid IPv4 destination or next hop") from error
@@ -247,6 +259,8 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             ipaddress.IPv4Address(instance["areaId"])
         except (TypeError, ValueError) as error:
             raise DocumentError("INVALID_OSPF", "invalid router or area ID") from error
+        if len(set(instance["interfaceIds"])) != len(instance["interfaceIds"]):
+            raise DocumentError("DUPLICATE_OSPF_INTERFACE", "an interface may be listed only once per OSPF instance")
         for port_id in instance["interfaceIds"]:
             if port_id not in interfaces or interfaces[port_id]["deviceId"] != instance["deviceId"]:
                 raise DocumentError("INVALID_OSPF", "OSPF interface is not owned by router")
@@ -278,6 +292,9 @@ def validate_v2(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _keys(target, {"entity", "id"}, {"entity", "id"}, "$.faults.target")
         if target["entity"] not in target_collections or target["id"] not in target_collections[target["entity"]]:
             raise DocumentError("MISSING_REFERENCE", "fault target does not exist")
+        intended_entity = "link" if fault["kind"] == "link-down" else "device" if fault["kind"] in {"ospf-area-mismatch", "route-missing"} else "interface"
+        if target["entity"] != intended_entity:
+            raise DocumentError("INVALID_FAULT_TARGET", "fault kind must match its target entity kind")
     # The v1 bridge is used strictly to check engine-specific NED/INI fields, never to
     # claim protocol correctness. Semantic fields remain separate and explicit.
     validate_document(_legacy_projection(data), inventory)
