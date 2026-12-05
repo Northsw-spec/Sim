@@ -157,19 +157,35 @@ function reconcileInterfaces(candidate, deviceId, gateSizes) {
   }
 }
 
+async function commitDocumentCandidate(candidate, intendedLayout = state.viewLayout) {
+  const original = state.document;
+  const epoch = state.workspaceEpoch;
+  const sourceFingerprint = JSON.stringify(original);
+  const beforeLayout = JSON.stringify(state.viewLayout);
+  const verified = await validateCandidate(candidate, intendedLayout);
+  if (state.workspaceEpoch !== epoch || original !== state.document ||
+      JSON.stringify(state.document) !== sourceFingerprint) {
+    throw new Error("Projektet eller nätverket ändrades medan valideringen pågick. Uppdateringen har inte tillämpats.");
+  }
+  state.document = verified.document;
+  // Preserve presentation-only drag/zoom that happened during network validation.
+  if (JSON.stringify(state.viewLayout) === beforeLayout) {
+    state.viewLayout = verified.viewLayout;
+  } else {
+    const ids = new Set((isV2(verified.document) ? verified.document.devices : verified.document.modules).map((item) => item.id));
+    const positions = Object.fromEntries(
+      Object.entries(state.viewLayout.positions || {}).filter(([id]) => ids.has(id)));
+    state.viewLayout = { positions, zoom: state.viewLayout.zoom };
+  }
+  state.engineReadiness = { compilable: verified.engineCompilable, blocker: verified.engineBlocker };
+  return verified;
+}
+
 async function applyV2Mutation(change, successMessage) {
   if (!isV2()) throw new Error("Den här åtgärden kräver NetworkDocument v2.");
-  const source = state.document;
-  const epoch = state.workspaceEpoch;
-  const candidate = structuredClone(source);
+  const candidate = structuredClone(state.document);
   change(candidate);
-  const checked = await validateCandidate(candidate);
-  if (state.workspaceEpoch !== epoch || state.document !== source) {
-    throw new Error("En annan ändring har skett under valideringen. Försök igen så att inget skrivs över.");
-  }
-  state.document = checked.document;
-  state.viewLayout = checked.viewLayout;
-  state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
+  await commitDocumentCandidate(candidate);
   markDirty();
   renderAll();
   if (successMessage) toast(successMessage);
@@ -489,9 +505,7 @@ async function applyModuleEdit() {
       edited.parameters = parameters;
       const name = $("#inspect-module-name").value.trim();
       if (name) edited.nedName = name; else delete edited.nedName;
-      const validated = await validateCandidate(candidate);
-      state.document = validated.document;
-      state.viewLayout = validated.viewLayout;
+      await commitDocumentCandidate(candidate);
     }
     markDirty();
     renderAll();
@@ -520,9 +534,7 @@ async function applyLinkEdit() {
       const edited = candidate.links.find((item) => item.id === link.id);
       if (channelType) edited.channelType = channelType; else delete edited.channelType;
       edited.channelParameters = channelParameters;
-      const validated = await validateCandidate(candidate);
-      state.document = validated.document;
-      state.viewLayout = validated.viewLayout;
+      await commitDocumentCandidate(candidate);
     }
     markDirty();
     renderAll();
@@ -570,10 +582,7 @@ async function deleteSelection(kind, id) {
     } else if (kind === "setting") {
       candidate.settings.splice(Number(id), 1);
     }
-    const validated = await validateCandidate(candidate, layout);
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
-    if (isV2()) state.engineReadiness = { compilable: validated.engineCompilable, blocker: validated.engineBlocker };
+    await commitDocumentCandidate(candidate, layout);
     state.selected = null;
     markDirty();
     renderAll();
@@ -636,7 +645,9 @@ async function loadScenarioIntoWorkspace() {
   if (!state.currentScenario) return;
   if (state.dirty && !window.confirm("Osparade ändringar ersätts när du laddar scenariot. Fortsätta?")) return;
   try {
+    const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
     const data = await api(`/api/scenarios/${encodeURIComponent(state.currentScenario.id)}/document`);
+    if (state.document !== prior || state.workspaceEpoch !== epoch || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under hämtningen. Ingen information skrevs över.");
     state.document = data.document;
     state.engineReadiness = null;
     state.trainingScenarioId = state.currentScenario.id;
@@ -957,9 +968,7 @@ async function addDevice() {
     } else {
       const candidate = structuredClone(state.document);
       candidate.modules.push(module);
-      const validated = await validateCandidate(candidate);
-      state.document = validated.document;
-      state.viewLayout = validated.viewLayout;
+      await commitDocumentCandidate(candidate);
     }
     ensurePosition(module, activeNetwork().modules.length - 1);
     state.selected = { kind: "module", id };
@@ -1024,9 +1033,7 @@ async function addLink() {
     } else {
       const candidate = structuredClone(state.document);
       candidate.links.push(link);
-      const validated = await validateCandidate(candidate);
-      state.document = validated.document;
-      state.viewLayout = validated.viewLayout;
+      await commitDocumentCandidate(candidate);
     }
     state.selected = { kind: "link", id: link.id };
     markDirty();
@@ -1067,9 +1074,7 @@ async function addSetting() {
     } else {
       const candidate = structuredClone(state.document);
       candidate.settings.push(setting);
-      const validated = await validateCandidate(candidate);
-      state.document = validated.document;
-      state.viewLayout = validated.viewLayout;
+      await commitDocumentCandidate(candidate);
     }
     state.selected = { kind: "setting", id: String(activeNetwork().settings.length - 1) };
     markDirty();
@@ -1136,9 +1141,11 @@ async function confirmOpenProject() {
   if (!id) { $("#open-error").textContent = "Välj ett sparat projekt."; return; }
   if (state.dirty && !window.confirm("Osparade ändringar försvinner om du öppnar ett projekt. Fortsätta?")) return;
   try {
+    const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
     if (![1, 2].includes(project.document.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
     const checked = await validateCandidate(project.document, project.viewLayout);
+    if (state.workspaceEpoch !== epoch || state.document !== prior || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under projektöppningen. Inga ändringar skrevs över.");
     state.workspaceEpoch++;
     resetTrainingHistory();
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
@@ -1177,12 +1184,14 @@ function downloadFile(name, content, mimeType) {
 }
 
 async function importProjectFile(file) {
+  const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
   try {
     const imported = JSON.parse(await file.text());
     if (state.dirty && !window.confirm("Osparade ändringar försvinner om du importerar ett projekt. Fortsätta?")) return;
     const project = imported.document ? imported : { document: imported, viewLayout: {} };
     if (![1, 2].includes(project.document?.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
     const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
+    if (state.workspaceEpoch !== epoch || state.document !== prior || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under filimporten. Ingen information skrevs över.");
     state.workspaceEpoch++;
     resetTrainingHistory();
     state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
