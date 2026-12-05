@@ -50,8 +50,9 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     if set(payload) != {"document", "files", "mappings"}:
         raise ValueError("import apply requires document, files, and explicit mappings")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
-    if document["schemaVersion"] != 1:
-        raise DocumentImportError("IMPORT_V2_NOT_SUPPORTED", "structured import requires a dedicated v2 import plan")
+    if document["schemaVersion"] == 2:
+        from .import_v2 import apply_import_v2
+        return apply_import_v2(payload, inventory)
     files = payload["files"]
     mappings = payload["mappings"]
     if not isinstance(files, list) or not files or len(files) > 20 or not isinstance(mappings, list) or not mappings:
