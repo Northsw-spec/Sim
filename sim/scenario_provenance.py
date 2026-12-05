@@ -15,6 +15,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/assess.py",
     "sim/compiler.py",
     "sim/domain.py",
+    "sim/processes.py",
+    "sim/repair.py",
     "sim/sca.py",
     "sim/scenario_provenance.py",
     "sim/semantic.py",

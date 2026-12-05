@@ -21,6 +21,7 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
+from sim.repair import validate_repair_candidate  # noqa: E402
 
 
 class EvidenceVerificationError(ValueError):
@@ -190,6 +191,13 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     )
     if manifest.get("scenarioBinding") != scenario_binding:
         raise EvidenceVerificationError("scenario provenance does not match the trusted catalogue binding")
+    if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
+        catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
+        definition = next(s for s in catalogue["scenarios"] if s["id"] == scenario_binding["catalogId"])
+        try:
+            validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
+        except (ValueError, KeyError, TypeError) as error:
+            raise EvidenceVerificationError("repair constraints did not replay: " + str(error)) from error
     if document.get("seed") != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):

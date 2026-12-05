@@ -35,7 +35,26 @@
       "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g2/missing-route.json",
       "expectations": "tests/fixtures/g2/missing-route.expected.json",
-      "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json"
+      "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "module",
+            "target": "configuration-node",
+            "path": "config"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": {
+          "kind": "ipv4-interfaces-fixed",
+          "setting": [
+            "module",
+            "configuration-node",
+            "config"
+          ]
+        }
+      }
     },
     {
       "id": "vlan-two-switch",
@@ -59,7 +78,24 @@
       "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/vlan-two-switch-bad-tag.json",
       "expectations": "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json",
-      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "module",
+            "target": "host-b",
+            "path": "bridging.vlanPolicy.outboundMapper.mappedVlanIds"
+          },
+          {
+            "scope": "module",
+            "target": "host-b",
+            "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": null
+      }
     },
     {
       "id": "ospfv2-path",
@@ -83,7 +119,26 @@
       "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/ospfv2-area-mismatch.json",
       "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [
+          {
+            "scope": "pattern",
+            "target": "**",
+            "path": "ospf.ospfConfig"
+          }
+        ],
+        "allowedModuleParameters": {},
+        "xmlGuard": {
+          "kind": "ospf-area-only",
+          "setting": [
+            "pattern",
+            "**",
+            "ospf.ospfConfig"
+          ]
+        }
+      }
     },
     {
       "id": "rstp-ring",
@@ -107,7 +162,26 @@
       "status": "ENGINE_REVALIDATION_REQUIRED",
       "document": "tests/fixtures/g3/rstp-disabled-loop-control.json",
       "expectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
-      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 1,
+        "allowedSettings": [],
+        "allowedModuleParameters": {
+          "bridge-a": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ],
+          "bridge-b": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ],
+          "bridge-c": [
+            "hasStp",
+            "spanningTreeProtocol"
+          ]
+        },
+        "xmlGuard": null
+      }
     },
     {
       "id": "rstp-mixed-interface",

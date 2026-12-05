@@ -33,6 +33,7 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
 from sim.processes import terminate_process_group  # noqa: E402
+from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -135,6 +136,10 @@ def main() -> int:
         document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
     )
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
+        catalog = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
+        definition = next(s for s in catalog["scenarios"] if s["id"] == scenario_binding["catalogId"])
+        validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
     try:
         validate_expectations(expectations)
     except ValueError as error:

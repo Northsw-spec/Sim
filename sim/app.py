@@ -46,6 +46,7 @@ from .importers import ImportError as DocumentImportError, decode_upload, inspec
 from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
+from .repair import validate_repair_candidate
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
@@ -463,6 +464,8 @@ class AppState(ProjectStoreMixin):
             source_document = request["document"]
             expectations = request.get("expectations", {"schemaVersion": 1, "assertions": []})
         document = validate_document(source_document, self.inventory)
+        if scenario_id and repair:
+            validate_repair_candidate(scenario, document, root=ROOT, inventory=self.inventory)
         validate_expectations(expectations)
         document_path = run_root / "document.json"
         expectations_path = run_root / "expectations.json"
@@ -674,6 +677,8 @@ class AppState(ProjectStoreMixin):
                 json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
             )
         generated = compile_document(requested_document, self.inventory)
+        if has_scenario and has_document:
+            validate_repair_candidate(scenario, requested_document, root=ROOT, inventory=self.inventory)
         if has_scenario:
             rubric = scenario["repairExpectations"] if has_document else scenario["expectations"]
             expected = json.loads((ROOT / rubric).read_text(encoding="utf-8"))
