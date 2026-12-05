@@ -241,6 +241,46 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
         self.assertEqual(self.state.list_runs(), [])
 
+    def test_completed_run_raw_evidence_can_be_exported_without_implicit_verification(self):
+        import io
+        import tarfile
+        run_id = "e" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        (folder / "engine-evidence").mkdir()
+        (folder / "engine-evidence" / "manifest.json").write_text('{"status":"ENGINE_ERROR"}', encoding="utf-8")
+        (folder / "run.json").write_text('{"status":"ENGINE_ERROR"}', encoding="utf-8")
+        self.state.runs[run_id] = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(folder)}
+        self.assertEqual(self.call("GET", f"/api/runs/{run_id}/evidence", authenticated=False)[0], 401)
+        status, content = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 200)
+        with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
+            names = archive.getnames()
+            self.assertIn(f"sim-evidence/{run_id}/run.json", names)
+            self.assertIn(f"sim-evidence/{run_id}/engine-evidence/manifest.json", names)
+            self.assertEqual(
+                archive.extractfile(f"sim-evidence/{run_id}/engine-evidence/manifest.json").read(),
+                b'{"status":"ENGINE_ERROR"}',
+            )
+            self.assertFalse(any(name.startswith("/") or ".." in name.split("/") for name in names))
+
+    def test_active_run_export_and_external_symlinks_are_rejected(self):
+        run_id = "f" * 32
+        folder = self.state.runs_root / run_id
+        folder.mkdir()
+        self.state.runs[run_id] = {"id": run_id, "status": "RUNNING", "runDirectory": str(folder)}
+        status, error = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 409)
+        self.assertEqual(error["error"]["code"], "EVIDENCE_UNAVAILABLE")
+        self.state.runs[run_id]["status"] = "ENGINE_ERROR"
+        external = Path(self.temporary.name) / "secret.txt"
+        external.write_text("private", encoding="utf-8")
+        (folder / "unsafe").symlink_to(external)
+        status, error = self.call("GET", f"/api/runs/{run_id}/evidence")
+        self.assertEqual(status, 409)
+        self.assertIn("symlink", error["error"]["message"])
+        self.assertEqual(external.read_text(encoding="utf-8"), "private")
+
 
 if __name__ == "__main__":
     unittest.main()

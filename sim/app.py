@@ -19,10 +19,13 @@ import re
 import resource
 import shutil
 import secrets
+import shutil
 import shlex
 import signal
 import stat
 import subprocess
+import tarfile
+import tempfile
 import sys
 import threading
 import time
@@ -716,6 +719,57 @@ class AppState(ProjectStoreMixin):
             del self.runs[run_id]
         return {"id": run_id, "deleted": True}
 
+
+    def archive_run_evidence(self, run_id: str):
+        """Create a bounded, authenticated raw-evidence export in a temporary file.
+
+        Files are copied verbatim; tar paths are relative and never contain
+        filesystem links. Exporting does not certify that a simulator ran.
+        """
+        if not isinstance(run_id, str) or not ID_RE.fullmatch(run_id):
+            raise KeyError("run was not found")
+        with self.lock:
+            run = self.runs.get(run_id)
+            if run is None:
+                raise KeyError("run was not found")
+            if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
+                raise RuntimeError("active or finalizing runs cannot be exported")
+            root = self.runs_root / run_id
+            if root.is_symlink() or not root.is_dir():
+                raise RuntimeError("run archive root is not a trusted directory")
+            output = tempfile.TemporaryFile(mode="w+b")
+            try:
+                total_bytes = 0
+                file_count = 0
+                with tarfile.open(fileobj=output, mode="w:gz", compresslevel=1) as archive:
+                    for candidate in sorted(root.rglob("*")):
+                        info = candidate.lstat()
+                        if stat.S_ISLNK(info.st_mode):
+                            raise RuntimeError("run archive contains a symlink")
+                        if stat.S_ISDIR(info.st_mode):
+                            continue
+                        if not stat.S_ISREG(info.st_mode):
+                            raise RuntimeError("run archive contains a nonregular file")
+                        file_count += 1
+                        total_bytes += info.st_size
+                        if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
+                            raise RuntimeError("run archive exceeds export limits")
+                        relative = candidate.relative_to(root)
+                        with os.fdopen(os.open(candidate, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as stream:
+                            fd_info = os.fstat(stream.fileno())
+                            if not stat.S_ISREG(fd_info.st_mode) or fd_info.st_size != info.st_size:
+                                raise RuntimeError("run evidence changed while being archived")
+                            item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
+                            item.size = fd_info.st_size
+                            item.mode = 0o600
+                            item.mtime = 0
+                            archive.addfile(item, fileobj=stream)
+                output.seek(0)
+                return output
+            except BaseException:
+                output.close()
+                raise
+
     def get_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
             raise KeyError("run was not found")
@@ -863,6 +917,19 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/projects/"):
                 project_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.load_project(project_id))
+            elif path.startswith("/api/runs/") and path.endswith("/evidence"):
+                run_id = path.split("/")[-2]
+                with self.state.archive_run_evidence(run_id) as archive:
+                    archive.seek(0, os.SEEK_END)
+                    byte_count = archive.tell()
+                    archive.seek(0)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/gzip")
+                    self.send_header("Content-Disposition", f'attachment; filename="sim-evidence-{run_id}.tar.gz"')
+                    self.send_header("Content-Length", str(byte_count))
+                    self._headers()
+                    self.end_headers()
+                    shutil.copyfileobj(archive, self.wfile, length=65536)
             elif path.startswith("/api/runs/"):
                 run_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.get_run(run_id))
@@ -870,6 +937,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
         except KeyError as error:
             self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", str(error))
+        except RuntimeError as error:
+            self._error(HTTPStatus.CONFLICT, "EVIDENCE_UNAVAILABLE", str(error))
         except (ValueError, DocumentError) as error:
             self._error(HTTPStatus.BAD_REQUEST, getattr(error, "code", "INVALID_REQUEST"), str(error))
 
