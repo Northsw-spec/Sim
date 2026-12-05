@@ -168,7 +168,26 @@ def main() -> int:
                     first_port = original_v2["document"]["interfaces"][0]["id"]
                     second_port = original_v2["document"]["interfaces"][1]["id"]
                     page.locator("circle[data-interface-id]").first.click()
-                    expect(page.locator("#typed-dialog")).to_be_visible(timeout=12000)
+                    try:
+                        expect(page.locator("#typed-dialog")).to_be_visible(timeout=3000)
+                    except AssertionError:
+                        diagnostic = page.evaluate("""() => {
+                            const circle = document.querySelector("circle[data-interface-id]");
+                            const box = circle.getBoundingClientRect();
+                            const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                            const under = document.elementFromPoint(x,y);
+                            return {
+                                selected: state.selected, dialogOpen: document.querySelector("#typed-dialog").open,
+                                circleOuter: circle.outerHTML.slice(0,600),
+                                targetAtCenter: under?.outerHTML?.slice(0,600),
+                                targetDataset: under?.dataset?.interfaceId,
+                                circleHit: under === circle,
+                                events: {pointerEvent: typeof PointerEvent},
+                                popupCount: [...document.querySelectorAll("dialog[open]")].map(x=>x.id),
+                            };
+                        }""")
+                        print("PHYSICAL PORT DEBUG", json.dumps(diagnostic,ensure_ascii=False), "PAGE ERRORS", page_errors,flush=True)
+                        raise
                     self_selected_port = page.locator("#typed-field-interfaceId").input_value()
                     if self_selected_port != first_port:
                         raise AssertionError("visual interface icon did not bind to its stable typed interface ID")
