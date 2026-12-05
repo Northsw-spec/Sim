@@ -20,6 +20,7 @@ const state = {
   workspaceEpoch: 0,
   savePending: false,
   currentRun: null,
+  runDocumentSource: null,
   trainingHistory: [],
   engineReadiness: null,
   runPollTimer: null,
@@ -275,14 +276,20 @@ function renderCanvas() {
   if (!svg) return;
   updateViewBox();
   const { modules, links } = activeNetwork();
+  const moduleById = new Map(modules.map((module) => [module.id, module]));
+  const typedPortsByDevice = new Map();
+  if (isV2()) for (const port of state.document.interfaces) {
+    if (!typedPortsByDevice.has(port.deviceId)) typedPortsByDevice.set(port.deviceId, []);
+    typedPortsByDevice.get(port.deviceId).push(port);
+  }
   modules.forEach((module, index) => ensurePosition(module, index));
   svg.replaceChildren();
   $("#empty-state").hidden = modules.length > 0;
 
   const linkGroup = svgElement("g", { class: "links-layer" });
   for (const link of links) {
-    const source = getModule(link.source.moduleId);
-    const destination = getModule(link.destination.moduleId);
+    const source = moduleById.get(link.source.moduleId);
+    const destination = moduleById.get(link.destination.moduleId);
     if (!source || !destination) continue;
     const sourcePosition = state.viewLayout.positions[source.id];
     const destinationPosition = state.viewLayout.positions[destination.id];
@@ -319,12 +326,22 @@ function renderCanvas() {
     const status = svgElement("circle", { cx: 53, cy: -22, r: 3, class: profile ? "node-status" : "node-status discovered" });
     group.append(icon, title, type, status);
     // Real configured gates, never generic decorative "ports".
-    const configured = isV2() ?
-      state.document.interfaces.filter((port) => port.deviceId === module.id).map((port) => ({
+    const v2Ports = typedPortsByDevice.get(module.id) || [];
+    const configured = [];
+    let configuredCount = 0;
+    if (isV2()) {
+      configuredCount = v2Ports.length;
+      for (const port of v2Ports) configured.push({
         id: port.id, gate: port.binding.gate, index: port.binding.index, adminState: port.adminState,
-      })) :
-      Object.entries(module.gateSizes || {}).flatMap(([gate, size]) =>
-        Array.from({ length: Math.min(Number(size) || 0, 8192) }, (_, index) => ({ gate, index })));
+      });
+    } else {
+      for (const [gate, size] of Object.entries(module.gateSizes || {})) {
+        const count = Number(size) || 0;
+        configuredCount += count;
+        for (let index = 0; index < count && configured.length < 14; index++)
+          configured.push({ gate, index });
+      }
+    }
     configured.sort((a, b) => a.gate.localeCompare(b.gate) || a.index - b.index);
     const visiblePorts = configured.slice(0, 14);
     visiblePorts.forEach((port, index) => {
@@ -357,9 +374,9 @@ function renderCanvas() {
       }
       group.append(circle);
     });
-    if (configured.length > visiblePorts.length) {
+    if (configuredCount > visiblePorts.length) {
       const extra = svgElement("text", { x: 52, y: 29, class: "node-type" });
-      extra.textContent = "+" + (configured.length - visiblePorts.length);
+      extra.textContent = "+" + (configuredCount - visiblePorts.length);
       group.append(extra);
     }
     const titleNode = svgElement("title");
@@ -565,6 +582,14 @@ async function deleteSelection(kind, id) {
 }
 
 function renderAll() {
+  if (state.currentRun && state.runDocumentSource && state.runDocumentSource !== state.document) {
+    clearTimeout(state.runPollTimer);
+    state.currentRun = null;
+    state.runDocumentSource = null;
+    $("#run-detail").hidden = true;
+    $("#run-empty").hidden = false;
+    $("#run-empty").textContent = "Nätverket har ändrats efter föregående körning. Testa den nya versionen igen; gamla resultat verifierar inte detta dokument.";
+  }
   setProjectTitle();
   const typed = isV2();
   $("#migrate-v2").hidden = typed;
@@ -634,23 +659,28 @@ async function loadScenarioIntoWorkspace() {
 
 async function startRun(request) {
   const epoch = state.workspaceEpoch;
+  const sourceDocument = request.document ? state.document : null;
+  const snapshot = request.document ? structuredClone(request.document) : null;
   if (!request.scenarioId && !activeNetwork().modules.length) {
     toast("Lägg till minst en nätverksenhet innan simulering.", true);
     return;
   }
   try {
-    if (request.document) validateCurrentDocument();
-    if (request.document?.schemaVersion === 2) {
-      const checked = await validateCandidate(request.document);
+    if (snapshot) validateCurrentDocument();
+    if (snapshot?.schemaVersion === 2) {
+      const checked = await validateCandidate(snapshot);
       if (!checked.engineCompilable) throw new Error("Endast dokument: " + (checked.engineBlocker?.message || "typen saknar verifierad INET-bindning"));
     }
+    if (epoch !== state.workspaceEpoch || (sourceDocument && state.document !== sourceDocument)) throw new Error("Nätverksdokumentet ändrades innan körningen kunde startas.");
+    const submitted = snapshot ? { ...request, document: snapshot } : request;
     selectTab("run");
     $("#run-empty").hidden = false;
     $("#run-empty").innerHTML = `<span class="run-glyph-large">⟳</span><p>Förbereder verklig OMNeT++/INET-körning…</p>`;
     $("#run-detail").hidden = true;
-    const started = await api("/api/runs", { method: "POST", body: request });
-    if (epoch !== state.workspaceEpoch) { toast("Körning startad i föregående arbetsyta. Nuvarande projekt har inte ändrats."); return; }
+    const started = await api("/api/runs", { method: "POST", body: submitted });
+    if (epoch !== state.workspaceEpoch || (sourceDocument && state.document !== sourceDocument)) { toast("Körning startad i en tidigare dokumentversion. Nuvarande arbetsyta är inte verifierad."); return; }
     state.currentRun = started;
+    state.runDocumentSource = sourceDocument;
     $("#run-count").textContent = String(++state.lastRunCount);
     if (request.scenarioId) $("#scenario-dialog").close();
     pollRun(started.id, epoch);
@@ -680,6 +710,7 @@ function resetTrainingHistory() {
   clearTimeout(state.runPollTimer);
   state.runPollTimer = null;
   state.currentRun = null;
+  state.runDocumentSource = null;
   state.trainingHistory = [];
   $("#diagnosis-notes").value = "";
   $("#intervention-notes").value = "";
