@@ -14,6 +14,7 @@ from typing import Any
 
 from .compiler import compile_document
 from .domain import DocumentError, validate_document
+from .semantic import engine_binding_readiness
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .import_service import _json_field, _mapped_value
 
@@ -242,16 +243,8 @@ def apply_import_v2(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
     imports.append(receipt)
     candidate["provenance"] = provenance
     candidate = validate_document(candidate, inventory)
-    engine_compilable = True
-    engine_blocker = None
-    try:
-        compile_document(candidate, inventory)
-    except DocumentError as error:
-        if error.code not in {"NOT_SEMANTICALLY_BOUND", "MISSING_BINDING"}:
-            raise
-        engine_compilable = False
-        engine_blocker = {"code": error.code, "message": error.message}
+    readiness = engine_binding_readiness(candidate, inventory)
     return {
         "document": candidate, "receipt": receipt, "inspection": list(inspected.values()),
-        "added": added, "engineCompilable": engine_compilable, "engineBlocker": engine_blocker,
+        "added": added, **readiness,
     }

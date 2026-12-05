@@ -348,3 +348,23 @@ def project_v2_to_v1(document: Any, inventory: Mapping[str, Any]) -> dict[str, A
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "administratively down interfaces need an explicit engine binding")
     from .inet_ipv4_binding import project_ipv4_to_inet
     return project_ipv4_to_inet(doc, _legacy_projection(doc), inventory)
+
+# Shared readiness result for the browser and the import pipeline. A semantic
+# source-of-truth conflict is a saved-but-unrunnable document, NOT a reason to
+# erase the user's typed facts or secretly prefer legacy INI settings.
+DOCUMENT_ONLY_ENGINE_ERRORS = frozenset({
+    "NOT_SEMANTICALLY_BOUND", "MISSING_BINDING",
+    "UNSUPPORTED_BINDING", "DUPLICATE_SEMANTIC_AUTHORITY",
+})
+
+
+def engine_binding_readiness(document: dict[str, Any], inventory: Mapping[str, Any]) -> dict[str, Any]:
+    from .compiler import compile_document
+    try:
+        compile_document(document, inventory)
+    except DocumentError as error:
+        if document.get("schemaVersion") != 2 or error.code not in DOCUMENT_ONLY_ENGINE_ERRORS:
+            raise
+        return {"engineCompilable": False,
+                "engineBlocker": {"code": error.code, "message": error.message}}
+    return {"engineCompilable": True, "engineBlocker": None}

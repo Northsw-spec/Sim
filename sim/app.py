@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, urlsplit
 from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
-from .semantic import migrate_v1_to_v2
+from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
@@ -1006,18 +1006,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 project = payload["project"]
                 document = validate_document(project.get("document"), self.state.inventory)
                 layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
-                engine_compilable = True
-                engine_blocker = None
-                try:
-                    compile_document(document, self.state.inventory)
-                except DocumentError as error:
-                    if document["schemaVersion"] != 2 or error.code not in {"NOT_SEMANTICALLY_BOUND", "MISSING_BINDING"}:
-                        raise
-                    engine_compilable = False
-                    engine_blocker = {"code": error.code, "message": error.message}
+                readiness = engine_binding_readiness(document, self.state.inventory)
                 self._json(HTTPStatus.OK, {
-                    "document": document, "viewLayout": layout,
-                    "engineCompilable": engine_compilable, "engineBlocker": engine_blocker,
+                    "document": document, "viewLayout": layout, **readiness,
                 })
             elif path == "/api/projects/migrate":
                 if set(payload) != {"document"}:
