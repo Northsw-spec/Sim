@@ -1,9 +1,9 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.1  
-**Datum:** 2026-12-05  
-**Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #1  
-**Status:** bindande arbets- och leveransstyrning; vissa funktioner är implementerade i draft-PR #1 men ingen renoveringsgrind får antas godkänd utan ny evidens.
+**Version:** 1.1
+**Datum:** 2026-12-05
+**Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
+**Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -151,11 +151,11 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. AKTUELL ARBETSORDNING — RENOVERA PR #1 UTAN LAPPVERK
+## 11. AKTUELL ARBETSORDNING — FORTSÄTT PR #2 UTAN LAPPVERK
 
 ### 11.1 Känt läge
 
-Vid källkodsrevision `17f88724c69010b2e41ec1f13e0975bf8e2279ae` finns en verklig draft-implementation på `codex/network-simulator-foundation` (PR #1). Repositoryt är inte längre tomt. De ursprungliga G0–G1-instruktionerna nedan är därför **historisk initial ordning**, inte uppdrag att börja om eller koda en ny pingprototyp.
+Källkodsrevisionen `17f88724c69010b2e41ec1f13e0975bf8e2279ae` och `codex/network-simulator-foundation` beskriver det historiska PR #1-grundarbetet. PR #1 är stängd utan merge. Den aktiva konsoliderade draft-implementationen är PR #2 på `review/architecture-renovation-2026-12-05`, riktad mot `main`. Repositoryt är inte tomt. De ursprungliga G0–G1-instruktionerna nedan är därför **historisk initial ordning**, inte uppdrag att börja om eller koda en ny pingprototyp.
 
 Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Planen dokumenterar A01–A20 och R0–R8, godkännandekriterier och falsifierande prov. Den ersätter inte `MASTERPROMPT.md` utan styr *hur* dess mål nu återupptas.
 
@@ -173,10 +173,10 @@ Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATIO
 
 Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, men ingen grind får certifieras utan motsvarande test. **Stoppa protokollbredd och marknadsföringspåståenden vid röd R0–R4.** Det är inte tillåtet att lägga fler INI-specialfall i en controller som substitut för R2–R3.
 
-### 11.3 Granskningsregler innan PR #1 kan mergas
+### 11.3 Granskningsregler medan PR #2 är öppen
 
-- PR #1 stannar som **draft** tills huvudblockerare och oberoende motorbevis är hanterade; detta styrdokument ger **inte** merge-mandat.
-- Ingen ny konkurrerande implementations-PR så länge PR #1 är aktiv, utan uttryckligt användarbeslut.
+- PR #2 stannar som **draft** tills huvudblockerare och oberoende motorbevis är hanterade; detta styrdokument ger **inte** merge-mandat.
+- Ingen ny konkurrerande implementations-PR så länge PR #2 är aktiv, utan uttryckligt användarbeslut.
 - Varje ändring beskriver rotorsak, test som misslyckades före fix, typad lösning, negativ kontroll, arkitektureffekt och mätbar utkomst.
 - En separat engine-teststatus ska alltid anges. Enhetstester och syntaxkontroller är endast `STATIC_ONLY`.
 - Verifierade scenarier ska knytas till aktuell dokumentrevision och faktisk körning. Historisk katalogstatus ersätter inte elevens bevis.
@@ -186,11 +186,11 @@ Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, 
 
 ### 11.4 Minimalt nästa Codex-arbetsuppdrag
 
-Starta på PR #1:s senaste HEAD. **Utför R0 först och därefter R1** på samma branch så långt resurser medger. Kör verkliga motorprov med återanvänd `--no-build`-miljö, bygg en oberoende granskningsbar råbeviskedja, försök falsifiera den med manipulerade testartefakter och reparera de bevisade persistens-/processlivscykelfelen. Rapportera konkret saknade verktyg eller åtkomst. Återuppta R2 endast när R0–R1:s stoppvillkor är uppfyllda.
+Starta på PR #2:s senaste HEAD. **Utför R0 först och därefter R1** på samma befintliga branch så långt resurser medger. Återanvänd verifierad `--no-build`-motor, bygg en oberoende granskningsbar råbeviskedja, försök falsifiera den med manipulerade testartefakter och reparera reproducerade brister. Rapportera konkret saknade verktyg eller åtkomst. Återuppta R2 endast när R0–R1:s stoppvillkor är uppfyllda.
 
 ### 11.5 Historik
 
-Första uppdraget för helt tomt repository var G0–G1 och upstream-motorverifiering. Det arbetet har rapporterats genomfört i Codex-miljö, men **råfilerna finns inte i GitHub och ingen oberoende re-exekvering är ännu styrkt av denna granskning**. Därför börjar den aktuella evidensgrinden med R0, inte med påståendet att allt redan är verifierat.
+Första uppdraget i det tomma repositoryt var G0–G1 och upstream-motorverifiering. PR #1:s historiska R0–R1-evidens finns i den lokala workspace-historiken, inte i GitHub. Den ersätter inte en ny körning av PR #2:s aktuella HEAD; varje verifieringsrapport måste ange exakt testad commit och var råfilerna kan hämtas.
 
 ---
 

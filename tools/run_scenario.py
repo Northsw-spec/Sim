@@ -30,12 +30,13 @@ if str(ROOT) not in sys.path:
 
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
-from sim.sca import parse_scalars  # noqa: E402
+from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
+from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
-VERIFIER_VERSION = "r0-1"
+VERIFIER_VERSION = "r0-3"
 MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
 MAX_ENGINE_FILE_BYTES = 256 * 1024 * 1024
 MAX_ENGINE_ADDRESS_SPACE_BYTES = 4 * 1024 * 1024 * 1024
@@ -130,8 +131,15 @@ def main() -> int:
     expectations_path = args.expectations.resolve()
     inventory_path = args.inventory.resolve()
     engine_root = args.engine_root.resolve()
-    document = json.loads(document_path.read_text(encoding="utf-8"))
-    expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
+    source_document_bytes = document_path.read_bytes()
+    source_expectations_bytes = expectations_path.read_bytes()
+    document = json.loads(source_document_bytes.decode("utf-8"))
+    expectations = json.loads(source_expectations_bytes.decode("utf-8"))
+    source_document_sha = hashlib.sha256(source_document_bytes).hexdigest()
+    source_expectations_sha = hashlib.sha256(source_expectations_bytes).hexdigest()
+    scenario_binding = bind_scenario_sources(
+        document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
+    )
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     try:
         validate_expectations(expectations)
@@ -217,6 +225,10 @@ def main() -> int:
         suffix += 1
         run_root = output_root / f"scenario-{label}-{stamp}-{suffix}"
     run_root.mkdir()
+    source_document_archive = run_root / "source-document.json"
+    source_expectations_archive = run_root / "source-expectations.json"
+    source_document_archive.write_bytes(source_document_bytes)
+    source_expectations_archive.write_bytes(source_expectations_bytes)
 
     archived_extension_manifest = None
     if args.extensions:
@@ -310,6 +322,17 @@ def main() -> int:
 
     sca_files = sorted(result_dir.glob("*.sca"))
     scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
+    vector_observation = None
+    result_set_error = None
+    try:
+        scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(result_dir)
+        if scalar_path != sca_files[0]:
+            raise ValueError("scalar result path does not match the validated result set")
+        if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
+            raise ValueError("scenario rubric requires traffic but vector output has no packet activity")
+    except (OSError, ValueError, UnicodeError) as error:
+        vector_observation = None
+        result_set_error = str(error)
     assertions = evaluate_assertions(expectations, generated.module_names, scalars)
     version_match = VERSION_LINE.search(log_text)
     library_match = INET_LIBRARY_LINE.search(log_text)
@@ -337,10 +360,12 @@ def main() -> int:
         status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
-    elif not engine_identity_ok or not provenance["workingTreeClean"] or len(sca_files) != 1 or not scalars:
+    elif not engine_identity_ok or not provenance["workingTreeClean"] or len(sca_files) != 1 or not scalars or vector_observation is None:
         status = "NOT_OBSERVABLE"
     else:
-        status = classify_assertion_result(expectations, assertions, log_assertions)
+        status = bind_verified_status(
+            classify_assertion_result(expectations, assertions, log_assertions), scenario_binding
+        )
     archived_document_path = run_root / "document.json"
     archived_expectations_path = run_root / "expectations.json"
     document_sha = sha256(archived_document_path)
@@ -357,7 +382,7 @@ def main() -> int:
     engine_identity_sha = hashlib.sha256(json.dumps(engine_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     timestamp_utc = datetime.now(timezone.utc).isoformat()
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "verifierVersion": VERIFIER_VERSION,
         "status": status,
         "runStatus": status,
@@ -367,10 +392,11 @@ def main() -> int:
         "timestampUtc": timestamp_utc,
         "sourceSha256": {
             str(path.relative_to(ROOT)): sha256(path)
-            for path in (ROOT / "tools" / "run_scenario.py", ROOT / "sim" / "compiler.py", ROOT / "sim" / "sca.py", ROOT / "sim" / "assess.py", ROOT / "sim" / "domain.py", ROOT / "sim" / "semantic.py")
+            for path in (ROOT / relative for relative in EVIDENCE_SOURCE_FILES)
         },
         "seed": document.get("seed"),
         "scenarioId": document.get("id"),
+        "scenarioBinding": scenario_binding,
         "documentRevision": document.get("revision"),
         "scenarioDefinitionSha256": scenario_definition_sha,
         "expectedSha256": expectations_sha,
@@ -412,8 +438,8 @@ def main() -> int:
         "exitCode": exit_code,
         "documentSha256": document_sha,
         "expectationsSha256": expectations_sha,
-        "sourceDocumentSha256": sha256(document_path),
-        "sourceExpectationsSha256": sha256(expectations_path),
+        "sourceDocumentSha256": sha256(source_document_archive),
+        "sourceExpectationsSha256": sha256(source_expectations_archive),
         "nedSha256": sha256(ned_file),
         "networkNedSha256": sha256(ned_file),
         "iniSha256": sha256(ini_file),
@@ -423,6 +449,8 @@ def main() -> int:
         "logAssertions": log_assertions,
         "scalars": scalars,
         "observations": scalars,
+        "vectorObservation": vector_observation,
+        "resultSetError": result_set_error,
         "rawFilesSha256": {str(path.relative_to(run_root)): sha256(path) for path in all_files},
     }
     (run_root / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from sim.sca import expectations_require_packet_activity, inspect_result_set, inspect_vector_results
 from tools.run_scenario import build_engine_command
 from tools.verify_evidence import EvidenceVerificationError, verify_engine_identity, verify_raw_artifacts
 
@@ -16,6 +17,16 @@ INVENTORY_TEMPLATE = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_tex
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_vci(path: Path, vector_path: Path, *, vector_id: int, module: str, name: str,
+              value: int, sample_count: int = 1) -> None:
+    text = (
+        f"file {vector_path.stat().st_size} 1\nversion 3\n"
+        f"vector {vector_id} {module} {name} ETV\n"
+        f"{vector_id}\t0\t1\t0\t0\t0.1\t0.1\t{sample_count}\t{value}\t{value}\t{value * sample_count}\t{value * value * sample_count}\n"
+    )
+    path.write_text(text, encoding="utf-8")
 
 
 def make_engine_fixture(engine_root: Path) -> dict:
@@ -166,6 +177,18 @@ class RunEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
                 verify_raw_artifacts(run_root, manifest)
 
+    def test_external_symlink_in_raw_evidence_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external = root / "outside.sca"
+            external.write_text("raw data\n", encoding="utf-8")
+            run_root = root / "run"
+            run_root.mkdir()
+            (run_root / "result.sca").symlink_to(external)
+            manifest = {"rawFilesSha256": {"result.sca": sha256(external)}}
+            with self.assertRaisesRegex(EvidenceVerificationError, "symlink"):
+                verify_raw_artifacts(run_root, manifest)
+
     def test_scalar_parser_handles_engine_quoting_but_rejects_malformed_and_oversized_input(self):
         from unittest import mock
         from sim.sca import parse_scalars
@@ -205,6 +228,95 @@ class RunEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(EvidenceVerificationError, "file-count or byte limit"):
                     verify_raw_artifacts(root, manifest)
             verify_raw_artifacts(root, manifest)
+
+    def test_engine_result_set_requires_scalar_vector_and_matching_index_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            results = Path(temporary)
+            (results / "run.sca").write_text("version 3\n", encoding="utf-8")
+            vector = results / "run.vec"
+            vector.write_text(
+                "version 3\nvector 4 net.host.eth txPk:vector(packetBytes) ETV\n"
+                "4\t0\t0.1\t64\n",
+                encoding="utf-8",
+            )
+            index = results / "run.vci"
+            write_vci(index, vector, vector_id=4, module="net.host.eth",
+                      name="txPk:vector(packetBytes)", value=64)
+
+            scalar, parsed_vector, parsed_index, observation = inspect_result_set(results)
+
+            self.assertEqual((scalar.name, parsed_vector.name, parsed_index.name), ("run.sca", "run.vec", "run.vci"))
+            self.assertEqual(observation["positivePacketSamples"], 1)
+            index.unlink()
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                inspect_result_set(results)
+
+    def test_packet_rubric_cannot_use_an_empty_or_zero_vector_as_traffic(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vector = root / "run.vec"
+            vector.write_text(
+                "version 3\nvector 4 net.host.app[0] pingTxSeq:vector ETV\n"
+                "4\t0\t0.1\t0\n",
+                encoding="utf-8",
+            )
+            index = root / "run.vci"
+            write_vci(index, vector, vector_id=4, module="net.host.app[0]",
+                      name="pingTxSeq:vector", value=0)
+            observation = inspect_vector_results(vector, index)
+            expectations = {"assertions": [{"scalar": "Pings sent", "operator": ">=", "value": 1}]}
+
+            self.assertTrue(expectations_require_packet_activity(expectations))
+            self.assertEqual(observation["positivePacketSamples"], 0)
+            vector.write_text(
+                "version 3\nvector 4 net.host.app[0] pingTxSeq:vector ETV\n"
+                "4\t0\t0.1\tNaN\n",
+                encoding="utf-8",
+            )
+            write_vci(index, vector, vector_id=4, module="net.host.app[0]",
+                      name="pingTxSeq:vector", value=0)
+            with self.assertRaisesRegex(ValueError, "not finite"):
+                inspect_vector_results(vector, index)
+
+    def test_vector_index_cannot_be_paired_with_another_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vector = root / "run.vec"
+            vector.write_text(
+                "version 3\nvector 1 host.eth txPk:vector(packetBytes) ETV\n"
+                "1\t0\t0.1\t64\n",
+                encoding="utf-8",
+            )
+            index = root / "run.vci"
+            index.write_text(
+                "file 999 1\nversion 3\n"
+                "vector 1 host.eth txPk:vector(packetBytes) ETV\n"
+                "1\t0\t1\t0\t0\t0.1\t0.1\t1\t64\t64\t64\t4096\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                inspect_vector_results(vector, index)
+
+    def test_changed_vector_samples_cannot_reuse_old_index_aggregates(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vector = root / "run.vec"
+            vector.write_text(
+                "version 3\nvector 1 host.eth txPk:vector(packetBytes) ETV\n"
+                "1\t0\t0.1\t64\n",
+                encoding="utf-8",
+            )
+            index = root / "run.vci"
+            write_vci(index, vector, vector_id=1, module="host.eth",
+                      name="txPk:vector(packetBytes)", value=64)
+            vector.write_text(
+                "version 3\nvector 1 host.eth txPk:vector(packetBytes) ETV\n"
+                "1\t0\t0.1\t00\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(vector.stat().st_size, int(index.read_text().split()[1]))
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                inspect_vector_results(vector, index)
 
 
 if __name__ == "__main__":

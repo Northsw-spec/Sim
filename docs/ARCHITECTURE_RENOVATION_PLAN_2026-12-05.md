@@ -1,11 +1,11 @@
 # SIM — ARKITEKTURRENOVERING OCH FULLSTÄNDIG ÅTGÄRDSPLAN
 
-**Statusanmärkning 2026-12-05:** A01–A20 nedan dokumenterar brister på PR #1:s ursprungliga HEAD. Den efterföljande oberoende implementeringen i [PR #2](https://github.com/Northsw-spec/Sim/pull/2) har reparerat flera av dessa. [Aktuell åtgärdsstatus](RENOVATION_STATUS_2026-12-05.md) skiljer mellan source-CI, Chrome-CI och ännu otestade verkliga INET-körningar. Tolka inte den historiska fyndlistan som en ny granskning av PR #2.
+**Statusanmärkning 2026-12-05:** A01–A20 nedan dokumenterar brister på PR #1:s ursprungliga HEAD. Den efterföljande implementeringen i [PR #2](https://github.com/Northsw-spec/Sim/pull/2) har reparerat flera av dessa. Fyndlistan är historisk, inte en ny granskning av PR #2. Motorstatusen är alltid knuten till exakt commit; se [aktuell åtgärdsstatus](RENOVATION_STATUS_2026-12-05.md) och [verifieringsrapport](verification.md) för nivå och tillgänglighet för råbevis.
 
-**Version:** 1.0  
-**Datum:** 2026-12-05  
-**Gäller:** \`Northsw-spec/Sim\`, baserad på källkodsrevision \`17f88724c69010b2e41ec1f13e0975bf8e2279ae\`, draft PR #1.  
-**Status:** Bindande åtgärds- och acceptansplan. **Inget här är ett påstående att bristerna är åtgärdade.**  
+**Version:** 1.0
+**Datum:** 2026-12-05
+**Gäller:** \`Northsw-spec/Sim\`. A01–A20 beskriver den historiska basrevisionen \`17f88724c69010b2e41ec1f13e0975bf8e2279ae\` från PR #1; den aktiva fortsättningen är PR #2.
+**Status:** Bindande åtgärds- och acceptansplan. **Inget här är ett påstående att bristerna är åtgärdade.**
 **Överordnad auktoritet:** \`MASTERPROMPT.md\` anger produktmål och invarianten OMNeT++/INET som enda motor. \`STYRDOKUMENT.md\` anger arbets- och bevisregler. Denna fil är den enda detaljerade åtgärdsbackloggen för denna revision; duplicera inte planen i andra dokument.
 
 ## 0. BESLUT OCH RÄCKVIDD
@@ -195,7 +195,7 @@ Grindarna är *tekniska beroenden*, inte en order om att bygga en ny pingprototy
 | R7 | Chrome/Legacy-kontroll, portinteraktion och integration genom UI | Ja |
 | R8 | Bredd + minst 20 verkliga övningar + installation/licens/scale | Produktbedömning kan göras |
 
-**Ingen automatisk merge av PR #1.** Vid granskad SHA är \`main\` endast styrdokument och PR #1 en draft med ingen GitHub-CI. Efter nästa commit ska bevis knytas till **nya** exakta HEAD. PR:n får bli "Ready for review" först när det finns en *ärlig avgränsad acceptansbas*: minst R0–R4 och en omedelbart användbar vertikal användarresa enligt R5–R7, eller efter uttryckligt användarbeslut om en mindre intermediär merge. Ingen agent får påstå hela produktvisionen är klar när R8 återstår.
+**Ingen automatisk merge av PR #2.** PR #1 är stängd utan merge; PR #2 är den aktiva draften mot \`main\`. Efter varje commit ska bevis knytas till **den nya exakta HEAD**. PR #2 får bli "Ready for review" först när det finns en *ärlig avgränsad acceptansbas*: minst R0–R4 och en omedelbart användbar vertikal användarresa enligt R5–R7, eller efter uttryckligt användarbeslut om en mindre intermediär merge. Ingen agent får påstå hela produktvisionen är klar när R8 återstår.
 
 **Ingen konstlad PR-storlek:** den befintliga draft-PR:n är ett integrerbart arbete. Vid fortsatt lång utveckling gör små atomära commits på samma branch tills det finns en logisk granskbar mergepunkt. Om storleken försvårar review, gör uttrycklig plan för kontrollerad uppdelning *först efter* att användaren godkänt den; skapa inte parallella PR:er utan uppdrag.
 

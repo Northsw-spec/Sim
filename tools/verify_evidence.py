@@ -18,7 +18,8 @@ if str(ROOT) not in sys.path:
 
 from sim.assess import classify_assertion_result, evaluate_assertions, evaluate_log_assertions, validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
-from sim.sca import parse_scalars  # noqa: E402
+from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources  # noqa: E402
+from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 
 class EvidenceVerificationError(ValueError):
@@ -123,11 +124,13 @@ def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], 
 
 
 def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path) -> dict[str, Any]:
+    if manifest_path.is_symlink():
+        raise EvidenceVerificationError("evidence manifest cannot be a symlink")
     manifest_path = manifest_path.resolve(strict=True)
     run_root = manifest_path.parent
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if manifest.get("schemaVersion") != 1 or manifest.get("verifierVersion") != "r0-1":
+    if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-3":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
     if manifest.get("status") != "SCENARIO_VERIFIED" or manifest.get("exitCode") != 0:
         raise EvidenceVerificationError("evidence is not a successful verified scenario")
@@ -143,10 +146,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if actual_commit != manifest["commitSha"] or tree_status:
         raise EvidenceVerificationError("source checkout does not match the clean archived commit")
     source_hashes = manifest.get("sourceSha256")
-    expected_sources = ("tools/run_scenario.py", "sim/compiler.py", "sim/sca.py", "sim/assess.py", "sim/domain.py", "sim/semantic.py")
-    if not isinstance(source_hashes, dict) or set(source_hashes) != set(expected_sources):
+    if not isinstance(source_hashes, dict) or set(source_hashes) != set(EVIDENCE_SOURCE_FILES):
         raise EvidenceVerificationError("source-file hash provenance is missing")
-    for relative in expected_sources:
+    for relative in EVIDENCE_SOURCE_FILES:
         source = ROOT / relative
         if not source.is_file() or sha256(source) != source_hashes[relative]:
             raise EvidenceVerificationError(f"source-file hash mismatch: {relative}")
@@ -166,12 +168,26 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
 
     document_path = checked_file("document.json", manifest.get("documentSha256"))
     expectations_path = checked_file("expectations.json", manifest.get("expectationsSha256"))
+    source_document_path = checked_file("source-document.json", manifest.get("sourceDocumentSha256"))
+    source_expectations_path = checked_file("source-expectations.json", manifest.get("sourceExpectationsSha256"))
     ini_path = checked_file("omnetpp.ini", manifest.get("iniSha256"))
     ned_paths = [path for path in run_root.rglob("*.ned") if not path.is_symlink() and sha256(path) == manifest.get("nedSha256")]
     if len(ned_paths) != 1:
         raise EvidenceVerificationError("generated NED file is missing, duplicated, or changed")
     document = json.loads(document_path.read_text(encoding="utf-8"))
     expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
+    source_document = json.loads(source_document_path.read_text(encoding="utf-8"))
+    source_expectations = json.loads(source_expectations_path.read_text(encoding="utf-8"))
+    if source_document != document or source_expectations != expectations:
+        raise EvidenceVerificationError("archived input files do not match the compiled document and expectations")
+    scenario_binding = bind_scenario_sources(
+        document.get("id"),
+        manifest.get("sourceDocumentSha256"),
+        manifest.get("sourceExpectationsSha256"),
+        root=ROOT,
+    )
+    if scenario_binding is None or manifest.get("scenarioBinding") != scenario_binding:
+        raise EvidenceVerificationError("scenario inputs do not match a trusted catalogue document and rubric")
     if document.get("seed") != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
@@ -184,9 +200,24 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     validate_expectations(expectations)
     if not expectations["assertions"]:
         raise EvidenceVerificationError("scenario verification requires scalar assertions")
-    sca_paths = sorted(run_root.rglob("*.sca"))
-    if len(sca_paths) != 1 or sca_paths[0].is_symlink():
-        raise EvidenceVerificationError("evidence must contain exactly one raw scalar file")
+    results_dir = run_root / "results"
+    result_paths = {
+        suffix: sorted(run_root.rglob(f"*{suffix}"))
+        for suffix in (".sca", ".vec", ".vci")
+    }
+    if any(len(paths) != 1 or paths[0].parent != results_dir for paths in result_paths.values()):
+        raise EvidenceVerificationError("evidence must contain exactly one .sca, .vec, and .vci under results/")
+    if manifest.get("resultSetError") is not None:
+        raise EvidenceVerificationError("runner reported incomplete or invalid engine result files")
+    try:
+        scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(results_dir)
+    except (OSError, ValueError, UnicodeError) as error:
+        raise EvidenceVerificationError(f"engine result set is invalid: {error}") from error
+    if scalar_path != result_paths[".sca"][0] or vector_observation != manifest.get("vectorObservation"):
+        raise EvidenceVerificationError("vector activity replay differs from the evidence manifest")
+    if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
+        raise EvidenceVerificationError("scenario rubric requires traffic but vector output has no packet activity")
+    sca_paths = result_paths[".sca"]
     scalars = parse_scalars(sca_paths[0])
     if not scalars or scalars != manifest.get("scalars") or scalars != manifest.get("observations"):
         raise EvidenceVerificationError("parsed scalar observations do not match the manifest")

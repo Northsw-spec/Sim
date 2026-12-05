@@ -2,7 +2,7 @@
 
 **Version:** 1.1  
 **Datum:** 2026-12-05  
-**Status:** Överordnat produkt- och arkitekturkontrakt; aktuell implementation finns som draft-PR #1, och åtgärdsplanen är bindande men ännu inte genomförd  
+**Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
@@ -251,9 +251,9 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 7. **Arkitekturbeslut:** små ADR:er beskriver problem, minst två verkliga alternativ, evidens, tradeoffs, val och villkor för omprövning. Dokumentera falsifierbara antaganden, inte självbekräftande bedömningar.
 8. **Sluta vid rött:** när ett fundamentalt integrationsprov misslyckas, bygg inte nästa funktionslager ovanpå det. Lokalisera grundorsaken. Om hela arkitekturen inte bär testfallen ska alternativet omstart bedömas öppet.
 
-### 8.1 Aktuell renoveringsgrind efter PR #1 (2026-12-05)
+### 8.1 Aktuell renoveringsgrind efter grundarbetet i PR #1 (2026-12-05)
 
-**Aktuell verklighet:** Sim har nu en draft-implementation på `codex/network-simulator-foundation`, källkodsgranskad vid `17f88724c69010b2e41ec1f13e0975bf8e2279ae`. Den är **inte färdig, inte mergad och inte verifierad i GitHub CI**. Kodbasen har en generell NED/INI-kedja och rapporterade INET-prover, men saknar fullständig semantisk nätverksmodell, elevreparation, omfattande import och produktverifiering.
+**Aktuell verklighet:** PR #1 (`codex/network-simulator-foundation`) är stängd utan merge. Den aktiva, samlade implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`, baserad på `main`. PR #2 har statiska och browser-baserade GitHub-kontroller; sådana kontroller är inte motorverifiering. Produkten är **inte färdig och PR #2 är inte mergad**. Läs [renoveringsstatus](docs/RENOVATION_STATUS_2026-12-05.md) och [verifieringsrapporten](docs/verification.md) för aktuella respektive historiska testnivåer.
 
 **Bindande beslut: riktad arkitekturrenovering, inte ny repository-omstart och inte fortsatt specialfallsutbyggnad.** Den enda detaljerade åtgärdsplanen finns i [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Utför planens evidensgrindar **R0–R8** utan att ersätta produktvisionen eller reducera kraven här. Alla källkodsbrister A01–A20 ska antingen åtgärdas och testas eller redovisas tydligt som blockerade med påvisbart skäl.
 
@@ -261,7 +261,7 @@ Den viktigaste konstruktionen att införa är **`NetworkDocument v2` med typade 
 
 **Hårda stoppvillkor innan vidare bredd eller merge:** bevisbar riktig INET-körning och råfilsproveniens, samtidighetssäker Save/Open, kontrollerad motorprocesslivscykel, semantisk modell/migration, protokollbindningar, kausala positiva/negativa motorprov, åtminstone ett verkligt elev-reparationsflöde, samt koordinatfri import/UI-kedja enligt plan. Läs planens uttryckliga R0–R8-mergekriterier och falsk-positiv-tester. Statisk CI är aldrig likställd med motorkorrekthet. `DISCOVERED_UPSTREAM` är aldrig `SCENARIO_VERIFIED`.
 
-**GitHub:** håll en aktiv implementationskedja. Den befintliga draft-PR #1 är aktuell och får inte autogodkännas eller mergas; en plan-/styrdokumentcommitt till samma branch ändrar inte detta. Om ett separat dokument-PR eller en ombasering är nödvändig krävs uttryckligt användarbeslut.
+**GitHub:** håll en aktiv implementationskedja. Befintlig draft-PR #2 är aktuell och får inte autogodkännas eller mergas; en plan-/styrdokumentcommitt till samma branch ändrar inte detta. Skapa ingen parallell PR. PR #1 förblir historik och ska inte återöppnas.
 
 **G0–G6 nedan beskriver den ursprungliga utvecklingsordningen från ett tomt repository. De är inte instruktion att radera eller bygga om den existerande implementationen. R0–R8 är nu den operativa reparations- och godkännandeordningen.**
 

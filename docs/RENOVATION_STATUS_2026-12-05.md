@@ -1,8 +1,7 @@
 # Sim – genomförd renovering och återstående acceptans
 
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
-Alla ändringar är gjorda direkt via GitHub-kopplingen, utan Codex, i draft-PR #2
-`review/architecture-renovation-2026-12-05`. PR #1 och `main` är inte mergade.
+PR #2 på `review/architecture-renovation-2026-12-05` är den enda aktiva implementations-PR:n. Dess tidiga konsolideringsändringar publicerades via GitHub-kopplingen; den här verifieringsuppdateringen fortsätter på samma branch. PR #1 är stängd utan merge och `main` är inte ändrad.
 
 ## Verifierade förbättringar
 
@@ -49,7 +48,7 @@ Alla påståenden ovan gäller de koddelar som specificeras och bygger på enhet
 
 ## Mergepolicy
 
-Håll PR #2 och PR #1 som draft tills de blockerande slutgrindarna är verifierade.
+Håll PR #2 som draft tills de blockerande slutgrindarna är verifierade. PR #1 är stängd utan merge och ska inte återöppnas.
 Godkända source-only och Chrome-checks räcker för dessa delmängder, men
 **inte** som bevis för färdig simulator eller tillförlitligt nätverksprotokollstöd.
 

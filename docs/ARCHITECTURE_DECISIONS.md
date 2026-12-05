@@ -20,6 +20,8 @@
 | A12 | **Referensscenario är inte ett körbevis** | Hindrar falskt godkända scenarier efter källkodsändringar | Katalogen har `ENGINE_REVALIDATION_REQUIRED` tills en aktuell, råverifierad körning har producerat bevis |
 | A13 | **Preflight före köplacering** | Undviker meningslösa motorförsök och vilseledande status | Källkompilering och rubrikens module-ID-kontroll måste passera före run-ID |
 | A14 | **Råevidens exporterbar, men inte signerad** | Oberoende insyn i experimentet utan att förväxla integritet med autenticitet | Avslutade körningar kan hämtas som tar.gz; verifiera mot aktuell motor och commit, inga statiska katalog-pass |
+| A15 | **Verifierad status binds till katalogens indata och rubric** | En reproducerad falsk positiv tillät egenmodifierade förväntningar efter omhashning | Arkivera källfilerna; verifiera originalhashar mot den committade scenario-/repairrubriken; obundna rubrics får högst `ENGINE_TESTED` |
+| A16 | **Råresultat omfattar skalärer, vektorer och index** | En `.sca` ensam kunde lämna paketaktivitet och saknade `.vec/.vci` okontrollerade | Kräv exakt ett validerat `.sca/.vec/.vci`-set; återspela vektorstruktur och index; positiv paketvektor krävs när rubriken påstår trafik |
 
 ## Modulgränser
 
@@ -58,3 +60,9 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 - Pedagogisk täckning: Tillräckligt många verkliga felsökningsövningar med bevisade felorsaker, reparationsrubrics och negativa kontroller.
 - UI/produktionskvalitet: belastningstest på större topologier, säkerhetstester, installationspaket och upphovsrätts-/licensgranskning.
 - Gate: Fortsätt med Draft-PR tills alla kritiska krav är verifierade.
+
+## Aktuell arkitekturbedömning
+
+**OMFORMA — riktad ändring av evidensgränsen, behåll motorn och repositoryt.** På PR #2:s verifieringsarbete reproducerades en falsk positiv: verifieraren godtog en försvagad expectation efter att manifestets interna hashfält räknats om. Därefter upptäcktes att råresultatsgranskningen inte krävde `.vec/.vci` eller paketvektoraktivitet för rubrics som hävdar trafik. ADR A15–A16 dokumenterar reparationerna. Det är ett konkret fel i runner/verifieringsansvaret, inte bevis för att OMNeT++/INET-motorn eller den neutrala domänmodellen måste ersättas.
+
+Förtroendet för att fortsätta bredda arkitekturen är **lågt tills G3/R3–R4-proven är kompletta**: befintliga scenarier ger verkligt stöd för Ethernet/ARP/IPv4/ICMP, tvåswitchars VLAN/TCP, tvårouter-OSPF och RSTP-observatören, men de täcker inte två statiska-routingtopologier med kausal reparation, tre OSPF-routrar med konvergens/återhämtning eller typad v2→INET-bindning av VLAN/routes/OSPF. Se [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md) för SHA, råbevis och testnivåer. `OMFORMA` gäller den felaktiga evidensgränsen; G3:s generella bindningsarkitektur är ännu **BLOCKED**, inte godkänd.

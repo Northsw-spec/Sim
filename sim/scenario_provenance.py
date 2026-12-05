@@ -1,0 +1,134 @@
+"""Bind verified scenario evidence to the committed scenario catalogue."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+
+EVIDENCE_SOURCE_FILES = (
+    "capabilities/scenarios.json",
+    "sim/assess.py",
+    "sim/compiler.py",
+    "sim/domain.py",
+    "sim/sca.py",
+    "sim/scenario_provenance.py",
+    "sim/semantic.py",
+    "tools/run_engine_matrix.py",
+    "tools/run_scenario.py",
+    "tools/verify_evidence.py",
+)
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _catalog_file(root: Path, relative: Any) -> tuple[str, Path] | None:
+    if not isinstance(relative, str) or not relative:
+        return None
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts:
+        return None
+    try:
+        resolved_root = root.resolve(strict=True)
+        resolved_path = (root / path).resolve(strict=True)
+        resolved_path.relative_to(resolved_root)
+    except (OSError, ValueError):
+        return None
+    if not resolved_path.is_file():
+        return None
+    return path.as_posix(), resolved_path
+
+
+def bind_scenario_sources(
+    document_id: Any,
+    source_document_sha256: Any,
+    source_expectations_sha256: Any,
+    *,
+    root: Path,
+) -> dict[str, str] | None:
+    """Return the trusted reference/repair catalogue binding for these input bytes.
+
+    A reference run must use the exact committed document and expectation files.
+    A repair run may use a changed document with the same stable document ID, but
+    its expectation bytes must match the catalogue's committed repair rubric.
+    """
+    if (
+        not isinstance(document_id, str)
+        or not document_id
+        or not isinstance(source_document_sha256, str)
+        or not _SHA256_RE.fullmatch(source_document_sha256)
+        or not isinstance(source_expectations_sha256, str)
+        or not _SHA256_RE.fullmatch(source_expectations_sha256)
+    ):
+        return None
+
+    catalog_path = root / "capabilities" / "scenarios.json"
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    scenarios = catalog.get("scenarios") if isinstance(catalog, dict) else None
+    if not isinstance(scenarios, list):
+        return None
+
+    matches: list[dict[str, str]] = []
+    for scenario in scenarios:
+        if not isinstance(scenario, dict) or not isinstance(scenario.get("id"), str):
+            continue
+        document_file = _catalog_file(root, scenario.get("document"))
+        expectation_file = _catalog_file(root, scenario.get("expectations"))
+        if document_file is None or expectation_file is None:
+            continue
+        document_name, document_path = document_file
+        expectation_name, expectation_path = expectation_file
+        try:
+            baseline = json.loads(document_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(baseline, dict) or baseline.get("id") != document_id:
+            continue
+
+        if (
+            source_document_sha256 == sha256_file(document_path)
+            and source_expectations_sha256 == sha256_file(expectation_path)
+        ):
+            matches.append({
+                "catalogId": scenario["id"],
+                "document": document_name,
+                "expectations": expectation_name,
+                "mode": "REFERENCE",
+            })
+            continue
+
+        repair_file = _catalog_file(root, scenario.get("repairExpectations"))
+        if repair_file is not None:
+            repair_name, repair_path = repair_file
+            if source_expectations_sha256 == sha256_file(repair_path):
+                matches.append({
+                    "catalogId": scenario["id"],
+                    "document": document_name,
+                    "expectations": repair_name,
+                    "mode": "REPAIR",
+                })
+
+    if len(matches) != 1:
+        return None
+    return matches[0]
+
+
+def bind_verified_status(assertion_status: str, scenario_binding: dict[str, str] | None) -> str:
+    """Only a catalogue-bound oracle may claim scenario verification."""
+    if assertion_status == "SCENARIO_VERIFIED" and scenario_binding is None:
+        return "ENGINE_TESTED"
+    return assertion_status
