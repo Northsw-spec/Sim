@@ -7,7 +7,7 @@ Denna status kompletterar den historiska PR #1-granskningen med faktisk verifier
 
 Den befintliga OMNeT++/INET-miljön återanvändes utan installation eller upstream-ombyggnad. Upstream ARPTest passerade med `opp_run` och laddade `libINET.so`. Sim-matrisen på kodrevision `aae49cde33d04d8d73c60e27c55f407f2546bcaf` verifierade 9/9 scenarier med rå `.sca/.vec/.vci` och oberoende replay. En falsk positiv verifierare accepterade en omhashad, försvagad rubric; källors provenancebindning och resultatsindexkontroll reparerades och 20 manipulerade kopior avvisades. Full rapport: [motorverifiering och arkitekturprov](ENGINE_VERIFICATION_2026-12-05.md).
 
-Råa scenariobevis finns under den ignorerade lokala `work/`-katalogen, inte i GitHub. Det betyder att lokal motorevidens finns, men en extern PR-granskare saknar just nu åtkomst till råfilerna. Den slutliga rapport-HEAD ska också kontrolleras med en ren 9-scenariomatris; dess lokala index är `work/pr2-engine-matrix-final-head/suite-index.json`.
+Råa scenariobevis för kodcommit A finns som en 3,9 MB evidensbilaga i [docs/evidence](evidence/pr2-engine-evidence-aae49cde33d04d8d73c60e27c55f407f2546bcaf.tar.xz). Den innehåller inte OMNeT++/INET-motorbinärer; en oberoende replay kräver en kompatibel, hashpinnad installation. Den slutliga rapport-HEAD ska också kontrolleras med en ren 9-scenariomatris; dess lokala index är `work/pr2-engine-matrix-final-head/suite-index.json`.
 
 ## Verifierade förbättringar
 
@@ -39,7 +39,7 @@ Råa scenariobevis finns under den ignorerade lokala `work/`-katalogen, inte i G
 
 ## Verkliga återstående blockerare
 
-1. **Extern åtkomst till motorevidens.** Nio verkliga scenarier passerade lokalt på `aae49cde`; deras råfiler finns inte i GitHub och hosted CI saknar den versionlåsta motorn. Publicera ett licenssäkert, granskningsbart evidenspaket och återspela det oberoende. Statisk CI/Chrome är inte en ersättning.
+1. **Oberoende replaymiljö och slutligt råbevis.** Ett granskningsbart arkiv för kodcommit `aae49cde` finns i PR #2. En extern replay har inte genomförts och kräver samma hashpinnade OMNeT++/INET-installation; hosted CI saknar den. Final-head-matrisens råbevis finns lokalt. Statisk CI/Chrome är inte en ersättning.
 2. **Full v2 GUI och verifierade modeller.** Browsern stöder nu native v2 för huvuddelen av nätverksfakta, stable interface-ID:n och säkra ändringar. Kvarstår: avancerad port-/protokollinspektion, bättre ValueMaps, konsistenta egenskapsformulär för alla typer, massiv topologi-UI och verifierad serverbindning för semantiska funktioner. Native v2 är ännu inte likvärdigt med full CPT-konfiguration.
 3. **Protokollbindningar.** VLAN, static routes, OSPF och tjänster som lagras i v2 är ännu `NOT_SEMANTICALLY_BOUND` och kan inte användas som om de redan hade verifierade INET-bindningar.
 4. **Rikare import till v2.** Implementerad explicit source-faithful import för devices, links, IPv4, VLAN, statiska routes och OSPF. Fortfarande saknas kompletta metadata-/relationstyper (t.ex. tjänster, trafik, fel) samt interaktiv konflikthantering och avancerade ValueMaps.
