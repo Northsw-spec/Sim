@@ -39,6 +39,22 @@ def _interface_name(port: dict[str, Any], devices: dict[str, dict[str, Any]]) ->
     return "eth" + str(index)
 
 
+def has_legacy_configurator_config(legacy: dict[str, Any], config_id: str) -> bool:
+    """Detect only config values that can control the pinned IPv4 configurator.
+
+    A module-scoped parameter called 'config' on a different module must not
+    block typed IPv4. Pattern/global settings may reach the configurator and
+    therefore remain fail-closed until their actual scope is proven.
+    """
+    return (
+        any(module["id"] == config_id and "config" in module.get("parameters", {})
+            for module in legacy["modules"])
+        or any(setting["path"] == "config" and (
+            setting["scope"] != "module" or setting.get("moduleId") == config_id
+        ) for setting in legacy["settings"])
+    )
+
+
 def project_ipv4_to_inet(
     document: dict[str, Any],
     legacy: dict[str, Any],
@@ -62,19 +78,22 @@ def project_ipv4_to_inet(
     config_name = configurators[0].get("nedName") or (
         "m_" + hashlib.sha256(config_id.encode("utf-8")).hexdigest()[:12]
     )
-    for setting in legacy["settings"]:
-        if setting["path"] == "config":
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "typed IPv4/route facts cannot coexist with an expert configurator config override")
-        if setting["path"].casefold().endswith("networkconfiguratormodule"):
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "typed IPv4 owns the node-to-network configurator binding")
-
     devices = {item["id"]: item for item in document["devices"]}
     ports = {item["id"]: item for item in document["interfaces"]}
     node_devices = {
         ports[address["interfaceId"]]["deviceId"] for address in addresses
     } | {route["deviceId"] for route in routes}
+    if has_legacy_configurator_config(legacy, config_id):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                            "typed IPv4/route facts cannot coexist with a configurator config override")
+    for setting in legacy["settings"]:
+        if setting["path"].casefold().endswith("networkconfiguratormodule") and (
+            setting["scope"] != "module" or setting.get("moduleId") in node_devices
+        ):
+            # Wildcard/pattern scope is conservatively considered conflicting;
+            # a module-scoped override on an unrelated device is not.
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "typed IPv4 owns the affected node-to-network configurator binding")
     for device_id in sorted(node_devices):
         legacy["settings"].append({
             "scope": "module", "moduleId": device_id,

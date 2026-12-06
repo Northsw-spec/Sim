@@ -7,6 +7,7 @@ for exercises that have a curated structural repair policy.
 from __future__ import annotations
 
 import copy
+from collections import Counter
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -42,30 +43,71 @@ def _xml_guard(kind: str, original: dict[str, Any], edited: dict[str, Any]) -> N
     if kind == "ipv4-interfaces-fixed":
         if base.tag != "config" or changed.tag != "config":
             raise DocumentError("REPAIR_XML_CHANGED", "IPv4 repair must retain configurator root")
-        baseline_interfaces = [ET.tostring(item) for item in base if item.tag == "interface"]
-        edited_interfaces = [ET.tostring(item) for item in changed if item.tag == "interface"]
+        canonical = lambda element: ET.canonicalize(ET.tostring(element, encoding="unicode"), strip_text=True)
+        if base.attrib != changed.attrib or (base.text or "").strip() != (changed.text or "").strip():
+            raise DocumentError("REPAIR_XML_CHANGED", "IPv4 configurator root attributes and content must remain unchanged")
+        if any(item.tag not in {"interface", "route"} for item in base) or any(
+            item.tag not in {"interface", "route"} for item in changed
+        ):
+            raise DocumentError("REPAIR_XML_CHANGED", "IPv4 repair may contain only interface and route entries")
+        baseline_interfaces = [canonical(item) for item in base if item.tag == "interface"]
+        edited_interfaces = [canonical(item) for item in changed if item.tag == "interface"]
         if baseline_interfaces != edited_interfaces:
             raise DocumentError("REPAIR_XML_CHANGED", "existing IP interfaces and addresses must remain unchanged")
-        if any(item.tag not in {"interface", "route"} for item in changed):
-            raise DocumentError("REPAIR_XML_CHANGED", "IPv4 repair may add route entries but not other configuration")
-        if not any(item.tag == "route" for item in changed):
-            raise DocumentError("REPAIR_NOT_APPLIED", "a missing-route repair needs an explicit route")
+        old_routes = Counter(canonical(item) for item in base if item.tag == "route")
+        new_routes = Counter(canonical(item) for item in changed if item.tag == "route")
+        if any(new_routes[item] < count for item, count in old_routes.items()):
+            raise DocumentError("REPAIR_XML_CHANGED", "IPv4 repair cannot remove or change existing routes")
+        if not new_routes or new_routes == old_routes:
+            raise DocumentError("REPAIR_NOT_APPLIED", "a missing-route repair needs an additional explicit route")
     elif kind == "ospf-area-only":
         if base.tag != "OSPFASConfig" or changed.tag != "OSPFASConfig":
             raise DocumentError("REPAIR_XML_CHANGED", "OSPF repair must retain its OSPFASConfig root")
-        # Strip only area declarations and areaID attributes before comparing.
-        # All routers, interfaces, costs and their other attributes must survive.
-        def skeleton(source: ET.Element) -> bytes:
+
+        def invariants(source: ET.Element) -> tuple[str, Counter[str]]:
+            """Normalize only allowed area memberships, never Area payloads.
+
+            Redundant AddressRange declarations in multiple original areas may
+            disappear when a misconfigured area is removed, but no address
+            range or other Area payload may change or be invented.
+            """
             root = copy.deepcopy(source)
-            for child in list(root):
-                if child.tag == "Area":
-                    root.remove(child)
-            for item in root.iter():
-                if "areaID" in item.attrib:
-                    item.attrib["areaID"] = "__area__"
-            return ET.tostring(root, encoding="utf-8")
-        if skeleton(base) != skeleton(changed):
-            raise DocumentError("REPAIR_XML_CHANGED", "OSPF repair changed router interfaces or non-area settings")
+            area_contents: Counter[str] = Counter()
+            ids: set[str] = set()
+            for area in list(root):
+                if area.tag != "Area":
+                    continue
+                area_id = area.attrib.get("id")
+                if (set(area.attrib) != {"id"} or not area_id or area_id in ids or
+                    (area.text or "").strip() or (area.tail or "").strip()):
+                    raise DocumentError("REPAIR_XML_CHANGED", "OSPF area declarations must have unique ids and unchanged payload structure")
+                ids.add(area_id)
+                for child in area:
+                    if (child.tail or "").strip():
+                        raise DocumentError("REPAIR_XML_CHANGED", "OSPF Area has unexpected text content")
+                    serialized = ET.tostring(child, encoding="unicode")
+                    area_contents[ET.canonicalize(serialized, strip_text=True)] += 1
+                root.remove(area)
+
+            # The only non-Area setting that can change is an actual Router
+            # interface's areaID. Router identity, interface type, cost, timer,
+            # authentication and all other attributes remain untouched.
+            interface_tags = {
+                "BroadcastInterface", "PointToPointInterface", "NBMAInterface",
+                "PointToMultipointInterface", "LoopbackInterface", "VirtualLink",
+            }
+            for router in root.findall("Router"):
+                for interface in router:
+                    if interface.tag in interface_tags and "areaID" in interface.attrib:
+                        interface.attrib["areaID"] = "__allowed_area__"
+            return ET.canonicalize(ET.tostring(root, encoding="unicode"), strip_text=True), area_contents
+
+        baseline_structure, baseline_area_contents = invariants(base)
+        edited_structure, edited_area_contents = invariants(changed)
+        if (baseline_structure != edited_structure or
+            set(baseline_area_contents) != set(edited_area_contents) or
+            any(edited_area_contents[item] > count for item, count in baseline_area_contents.items())):
+            raise DocumentError("REPAIR_XML_CHANGED", "OSPF repair changed AddressRange, router/interface settings or non-area configuration")
     else:
         raise DocumentError("INVALID_REPAIR_POLICY", "unknown XML invariance rule")
 

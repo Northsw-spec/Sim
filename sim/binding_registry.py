@@ -12,8 +12,8 @@ from typing import Any, Callable, Mapping
 from .domain import DocumentError, validate_document
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
-    ETHERNET_NODE_TYPES, INET_VERSION,
-    project_ipv4_to_inet,
+    ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
+    has_legacy_configurator_config, project_ipv4_to_inet,
 )
 
 FACT_KINDS = (
@@ -75,7 +75,8 @@ def project_v2_network(
                             "no versioned INET adapter owns typed facts: " + ", ".join(sorted(unbound)))
     has_owned_network_facts = any(document[fact] for item in BINDINGS for fact in item.facts)
     if require_engine_bindings and not has_owned_network_facts and any(
-        setting["path"] == "config" for setting in legacy["settings"]
+        has_legacy_configurator_config(legacy, item["id"])
+        for item in legacy["modules"] if item["nedType"] == CONFIGURATOR
     ):
         raise DocumentError(
             "NOT_SEMANTICALLY_BOUND",

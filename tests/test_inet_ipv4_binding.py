@@ -111,6 +111,47 @@ class InetIpv4BindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 
+    def test_unrelated_module_config_parameter_does_not_shadow_global_ipv4(self):
+        doc = router_document()
+        doc["ipv4Addresses"].append({
+            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
+            "address": "192.0.2.1", "prefixLength": 24,
+        })
+        doc["inetOverrides"]["settings"].append({
+            "scope": "module", "moduleId": "router-b", "path": "config",
+            "value": "opaque non-IPv4 configuration",
+        })
+        compiled = compile_document(doc, INV)  # Source contract, not engine proof.
+        self.assertIn("192.0.2.1", compiled.ini_source)
+        self.assertIn('config = "opaque non-IPv4 configuration"', compiled.ini_source)
+
+    def test_actual_configurator_module_config_remains_blocked(self):
+        doc = router_document()
+        doc["ipv4Addresses"].append({
+            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
+            "address": "192.0.2.1", "prefixLength": 24,
+        })
+        configurator = next(item for item in doc["devices"] if
+                            item["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
+        configurator["binding"]["parameters"]["config"] = {
+            "type": "xml", "value": "<config/>",
+        }
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
+    def test_wildcard_config_is_still_fail_closed(self):
+        doc = router_document()
+        doc["ipv4Addresses"].append({
+            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
+            "address": "192.0.2.1", "prefixLength": 24,
+        })
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**", "path": "config",
+            "value": {"type": "xml", "value": "<config/>"},
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
     def test_v2_without_typed_addresses_cannot_run_from_migrated_configurator_xml(self):
         legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         doc = migrate_v1_to_v2(legacy, INV)

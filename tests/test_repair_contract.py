@@ -92,6 +92,50 @@ class RepairConstraintsTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
             check("missing-route", candidate)
 
+    def test_ospf_repair_rejects_modified_address_ranges(self):
+        candidate = baseline("ospfv2-area-mismatch")
+        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
+        setting["value"]["value"] = setting["value"]["value"].replace(
+            "address='192.168.1.0'", "address='0.0.0.0'", 1
+        )
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("ospfv2-area-mismatch", candidate)
+
+    def test_ospf_repair_rejects_added_range_and_root_modification(self):
+        candidate = baseline("ospfv2-area-mismatch")
+        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
+        xml = setting["value"]["value"]
+        setting["value"]["value"] = xml.replace(
+            "</Area>", "<AddressRange address='203.0.113.0' mask='255.255.255.0'/></Area>", 1
+        )
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("ospfv2-area-mismatch", candidate)
+        setting["value"]["value"] = xml.replace("<OSPFASConfig>", "<OSPFASConfig dangerous='yes'>", 1)
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("ospfv2-area-mismatch", candidate)
+
+    def test_ospf_repair_rejects_duplicated_area_and_changed_router_identity(self):
+        candidate = baseline("ospfv2-area-mismatch")
+        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
+        xml = setting["value"]["value"]
+        setting["value"]["value"] = xml.replace("<Area id='0.0.0.1'>", "<Area id='0.0.0.0'>", 1)
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("ospfv2-area-mismatch", candidate)
+        setting["value"]["value"] = xml.replace("<Router name='R1'", "<Router name='R999'", 1)
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("ospfv2-area-mismatch", candidate)
+
+    def test_ipv4_repair_rejects_modified_root_even_with_added_route(self):
+        candidate = baseline("missing-route")
+        setting = next(s for s in candidate["settings"] if s["path"] == "config")
+        xml = setting["value"]["value"]
+        setting["value"]["value"] = xml.replace(
+            "</config>", "<route hosts='{{module:source-node}}' destination='10.40.0.2' "
+            "netmask='255.255.255.255' gateway='10.40.0.2'/></config>", 1
+        ).replace("<config>", "<config unexpected='true'>", 1)
+        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
+            check("missing-route", candidate)
+
     def test_positive_reference_has_no_causal_repair_policy(self):
         self.assertFalse(check("direct-hosts", baseline("direct-hosts"))["constraintsChecked"])
 
