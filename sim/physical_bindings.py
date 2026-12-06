@@ -21,6 +21,7 @@ class DirectedGateContract:
     module_type: str
     gate: str
     direction: str
+    vector: bool = False
 
 
 # Declarative pinned INET gate signatures, not a per-protocol compiler branch.
@@ -34,13 +35,22 @@ DIRECTED_GATES: tuple[DirectedGateContract, ...] = (
         "inet-4.7.0-passive-packet-sink-in-v1", INET_VERSION,
         "inet.queueing.sink.PassivePacketSink", "in", "input",
     ),
+    DirectedGateContract(
+        "inet-4.7.0-packet-multiplexer-in-vector-v1", INET_VERSION,
+        "inet.queueing.common.PacketMultiplexer", "in", "input", True,
+    ),
+    DirectedGateContract(
+        "inet-4.7.0-packet-multiplexer-out-scalar-v1", INET_VERSION,
+        "inet.queueing.common.PacketMultiplexer", "out", "output",
+    ),
 )
 
 
 def resolve_directed_gate(
     module_type: str, gate: str, direction: str,
     inventory: Mapping[str, Any],
-    *, contracts: Sequence[DirectedGateContract] = DIRECTED_GATES,
+    *, indexed: bool = False,
+    contracts: Sequence[DirectedGateContract] = DIRECTED_GATES,
 ) -> DirectedGateContract:
     keys = [(item.module_type, item.gate, item.direction) for item in contracts]
     if len(keys) != len(set(keys)) or any(not item.id for item in contracts):
@@ -55,6 +65,9 @@ def resolve_directed_gate(
                             "unverified directed NED gate: " + module_type + " " + gate + " " + direction)
     if inventory.get("inet", {}).get("version") != matches[0].inet_version:
         raise DocumentError("UNSUPPORTED_BINDING", "directed gate requires pinned INET version")
+    if matches[0].vector != indexed:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "declared scalar/vector port shape contradicts versioned INET NED gate")
     return matches[0]
 
 
@@ -152,8 +165,17 @@ def validate_physical_execution(
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "scalar gate needs an explicit parent module and NED gate")
             resolve_directed_gate(
-                parent_binding["nedType"], binding["gate"], props["direction"], inventory,
+                parent_binding["nedType"], binding["gate"], props["direction"],
+                inventory, indexed="index" in binding,
             )
+            if "index" in binding:
+                size = parent_binding.get("gateSizes", {}).get(binding["gate"])
+                if type(size) is not int or not 0 <= binding["index"] < size:
+                    raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                        "indexed functional gate is not declared by the module")
+            elif binding["gate"] in parent_binding.get("gateSizes", {}):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "scalar gate cannot masquerade as an indexed vector")
             scalar.add(item["id"])
             continue
         if item["kind"] != "network.interface":

@@ -21,8 +21,9 @@ class EngineNode:
     parameters: Mapping[str, Any]
     gate_sizes_present: bool = False
     parameters_present: bool = False
-    # Verbatim scalar NED gates from versioned graph bindings. This metadata
-    # never declares new gates: the pinned INET type must define them.
+    # Direction of each explicitly version-bound functional NED gate name,
+    # scalar or vector. gate_sizes carries vector length; a missing gate_sizes
+    # entry is scalar. Only the pinned INET model itself declares the gate.
     scalar_gates: Mapping[str, str] = None
 
     @classmethod
@@ -187,7 +188,7 @@ class EngineIR:
                 port = elements[port_id]
                 binding = port["properties"]["binding"]
                 return EngineEndpoint(port["parentId"], binding["gate"],
-                                      None if directed else binding["index"])
+                                      binding.get("index") if directed else binding["index"])
             props = relation["properties"]
             connections.append(EngineConnection(
                 relation["id"], endpoint(relation["sourceId"]), endpoint(relation["targetId"]),
@@ -311,8 +312,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("INVALID_GATE", "scalar gates must be a mapping", path)
             for gate, direction in node.scalar_gates.items():
                 if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
-                        or gate in node.gate_sizes or direction not in {"input", "output"}):
-                    raise DocumentError("INVALID_GATE", "invalid scalar NED gate/direction", path)
+                        or direction not in {"input", "output"}):
+                    raise DocumentError("INVALID_GATE", "invalid functional NED gate/direction", path)
         nodes[node.identity] = node
 
     occupied: set[tuple[str, str, int | None]] = set()
@@ -339,11 +340,18 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             if not GATE_RE.fullmatch(endpoint.gate):
                 raise DocumentError("INVALID_GATE", "link gate is invalid", path)
             if link.direction == "directed":
-                if (endpoint.index is not None or
-                        not node.scalar_gates or
+                if (not node.scalar_gates or
                         node.scalar_gates.get(endpoint.gate) != expected_direction):
                     raise DocumentError("INVALID_GATE_DIRECTION",
-                                        "directed connection requires a registered scalar output -> input gate", path)
+                                        "directed connection requires a registered output -> input gate", path)
+                if endpoint.gate in node.gate_sizes:
+                    if (type(endpoint.index) is not int or endpoint.index < 0
+                            or endpoint.index >= node.gate_sizes[endpoint.gate]):
+                        raise DocumentError("GATE_OUT_OF_RANGE",
+                                            "directed gate vector index is out of declared bounds", path)
+                elif endpoint.index is not None:
+                    raise DocumentError("INVALID_GATE_DIRECTION",
+                                        "scalar directed NED gate must not have a vector index", path)
             elif (type(endpoint.index) is not int or endpoint.index < 0 or
                   endpoint.gate not in node.gate_sizes or
                   endpoint.index >= node.gate_sizes[endpoint.gate]):

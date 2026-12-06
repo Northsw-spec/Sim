@@ -306,10 +306,13 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     parents: dict[str, str] = {}
     bindings: set[tuple[str, str, int]] = set()
     gate_expectations: set[tuple[str, str, int]] = set()
+    functional_vector_expectations: set[tuple[str, str, int]] = set()
     total_bound_gates = 0
     physical_ports: set[str] = set()
     scalar_ports: set[str] = set()
-    scalar_gate_bindings: set[tuple[str, str]] = set()
+    scalar_gate_bindings: set[tuple[str, str, int | None]] = set()
+    functional_vector_bindings: set[tuple[str, str, int]] = set()
+    functional_gate_directions: dict[tuple[str, str], str] = {}
     for element in elements.values():
         _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
@@ -340,7 +343,12 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 total_bound_gates += count
                 if total_bound_gates > MAX_DOCUMENT_INTERFACES:
                     _error("RESOURCE_LIMIT", "physical gate budget exceeded")
-                gate_expectations.update((element["id"], gate, i) for i in range(count))
+                # A device gate vector represents an INET physical interface;
+                # a functional module vector represents index-addressed NED
+                # input/output gates. Do not equate these two domains.
+                expected = (gate_expectations if kind == "network.device"
+                            else functional_vector_expectations)
+                expected.update((element["id"], gate, i) for i in range(count))
         if kind == "network.gate":
             if parent is None or elements[parent]["kind"] != "network.module":
                 _error("INVALID_GATE", "scalar NED gates must belong to a functional network.module")
@@ -349,14 +357,26 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             direction = properties["direction"]
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
             from .domain import GATE_RE
-            if (direction not in {"input", "output"} or set(binding) != {"gate"}
+            if (direction not in {"input", "output"}
+                    or set(binding) not in ({"gate"}, {"gate", "index"})
                     or not isinstance(binding["gate"], str)
                     or not GATE_RE.fullmatch(binding["gate"])):
-                _error("INVALID_GATE", "invalid source-annotated scalar NED gate")
-            key = (parent, binding["gate"])
+                _error("INVALID_GATE", "invalid explicit NED gate binding")
+            has_index = "index" in binding
+            index = binding.get("index")
+            if has_index and (type(index) is not int or index < 0):
+                _error("INVALID_GATE", "NED vector gate index must be a nonnegative integer")
+            key = (parent, binding["gate"], index)
             if key in scalar_gate_bindings:
-                _error("DUPLICATE_BINDING", "same functional module gate bound twice")
+                _error("DUPLICATE_BINDING", "same functional module gate/index bound twice")
             scalar_gate_bindings.add(key)
+            if has_index:
+                functional_vector_bindings.add((parent, binding["gate"], index))
+            name_key = (parent, binding["gate"])
+            previous_direction = functional_gate_directions.get(name_key)
+            if previous_direction is not None and previous_direction != direction:
+                _error("INVALID_GATE_DIRECTION", "a NED gate vector has one declared direction")
+            functional_gate_directions[name_key] = direction
             scalar_ports.add(element["id"])
         if kind == "network.interface":
             if parent is None or elements[parent]["kind"] != "network.device":
@@ -378,9 +398,12 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 physical_ports.add(element["id"])
 
     if bindings != gate_expectations:
-        # A document may describe non-INET logical resources alongside fully
-        # materialized physical INET ports; it may not omit or fabricate gates.
-        _error("UNBOUND_INTERFACE", "INET gate objects must match declared gates exactly")
+        # Physical ports must exactly materialize the explicit INET gate vector.
+        _error("UNBOUND_INTERFACE", "INET physical gate objects must match declared gates exactly")
+    if functional_vector_bindings != functional_vector_expectations:
+        # An index cannot be fabricated or silently skipped: the vector's
+        # declared size and individual source graph gate IDs agree exactly.
+        _error("UNBOUND_INTERFACE", "functional NED vector gates must match declared indices exactly")
     occupied: set[str] = set()
     for relation in relations.values():
         _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, {"sourceIdentity"}, "$.relations")
