@@ -15,7 +15,9 @@ are inferred. All source rows are assembled into an isolated copy before
 not mutate the document; successful candidates include source-file SHA-256,
 row/cell receipts and explicitly count additions.
 
-This is a low-level, lossless API. The browser's v3 table-import editor must
-still expose source-table inspection, column mapping and previews; otherwise
-its absence remains a separate UI acceptance gap. A `.sim` project import is
-already supported in the v3 browser.
+This is also exposed in the v3 workbench: select CSV/XLSX/ODS source files,
+inspect each table, choose the v3 target array and explicitly map columns.
+The candidate preview reports source cells and readiness without mutating
+the project. A separate confirmation atomically applies the validated graph.
+A browser smoke test exercises the complete CSV mapping/preview/apply flow.
+A `.sim` project import remains available independently.

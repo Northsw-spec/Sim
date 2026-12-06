@@ -470,6 +470,31 @@ def main(argv: list[str] | None = None) -> int:
                     expect(graph_page.locator("#facts-list .v3-record")).to_have_count(1)
                     expect(graph_page.locator("#readiness")).to_contain_text("motorblockerat")
                     expect(graph_page.locator("#run")).to_be_disabled()
+                    # Explicit v3 CSV import: inspect -> map -> review ->
+                    # apply. No protocol inference and no conversion to v2.
+                    graph_page.locator("#table-import").click()
+                    graph_page.locator("#table-files").set_input_files({
+                        "name": "facts.csv", "mimeType": "text/csv",
+                        "buffer": b"id,kind,kindVersion,data,references\\n"
+                                  b"bgp-csv,network.routing.bgp,1,{},[]\\n",
+                    })
+                    graph_page.locator("#table-inspect").click()
+                    expect(graph_page.locator("#table-mapping")).to_be_visible(timeout=12000)
+                    for field, column in (
+                        ("id", "0"), ("kind", "1"), ("kindVersion", "2"),
+                        ("data", "3"), ("references", "4"),
+                    ):
+                        graph_page.locator("#table-map-" + field).select_option(column)
+                    graph_page.locator("#table-preview").click()
+                    expect(graph_page.locator("#table-receipt")).to_contain_text(
+                        '"previewOnly": true', timeout=12000)
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(1)
+                    graph_page.locator("#table-apply").click()
+                    expect(graph_page.locator("#table-dialog")).to_be_hidden(timeout=12000)
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(2)
+                    expect(graph_page.locator("#run")).to_be_disabled()
+                    expect(graph_page.locator("#status")).to_contain_text(
+                        "Källtroget v3-importkvitto",timeout=12000)
                     graph_page.screenshot(path=str(screenshot_dir / "v3-native-workbench.png"))
                     graph_page.close()
 
