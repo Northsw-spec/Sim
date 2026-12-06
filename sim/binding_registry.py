@@ -6,6 +6,7 @@ upstream NED declarations never grants an executable protocol binding.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
@@ -277,7 +278,11 @@ def project_v3_network(
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
             raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
-        next_plan = item.renderer(document, plan, inventory)
-        _assert_adapter_effects(item, plan, next_plan)
+        # Frozen dataclasses are not deeply immutable: node parameters and
+        # INI values are JSON-like mappings. Isolate input and output so an
+        # adapter cannot disguise an in-place mutation of another owner.
+        before = deepcopy(plan)
+        next_plan = item.renderer(deepcopy(document), deepcopy(plan), inventory)
+        _assert_adapter_effects(item, before, next_plan)
         plan = next_plan
     return validate_engine_ir(plan, inventory)

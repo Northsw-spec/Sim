@@ -16,6 +16,7 @@ BINDING_ID = "inet-4.7.0-stp-switch-configuration-v1"
 KIND = "network.layer2.stp.instance"
 VERSION = 1
 SWITCH_TYPE = "inet.node.ethernet.EthernetSwitch"
+L2_CONFIGURATOR = "inet.linklayer.configurator.common.L2NetworkConfigurator"
 
 
 def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
@@ -26,6 +27,16 @@ def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
         return plan
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", "STP adapter requires pinned INET 4.7.0")
+    # INET's RSTP node-level L2NodeConfigurator relies on a named
+    # network-level L2NetworkConfigurator. The official RSTP ring reference
+    # declares it explicitly. A VLAN-only network must add it before RSTP.
+    configurators = [n for n in plan.nodes if n.ned_type == L2_CONFIGURATOR]
+    if (len(configurators) != 1
+            or configurators[0].ned_name != "l2NetworkConfigurator"):
+        raise DocumentError(
+            "MISSING_BINDING",
+            "RSTP requires one explicit named L2NetworkConfigurator",
+        )
     declared: set[str] = set()
     for setting in plan.settings:
         if setting.path.casefold() in {"hasstp", "spanningtreeprotocol"}:

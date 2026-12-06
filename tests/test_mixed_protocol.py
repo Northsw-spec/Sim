@@ -40,6 +40,12 @@ class MixedProtocolContracts(unittest.TestCase):
                 schedule = plan_graph_bindings(doc)
                 self.assertEqual(len(schedule), 4)
                 model = compile_document(doc, INV)
+                configs = [e for e in doc["elements"] if e["kind"] == "network.device"
+                           and e["properties"]["binding"]["nedType"]
+                           == "inet.linklayer.configurator.common.L2NetworkConfigurator"]
+                self.assertEqual(len(configs), 1)
+                self.assertEqual(configs[0]["properties"]["binding"]["nedName"],
+                                 "l2NetworkConfigurator")
                 self.assertIn("VlanPolicyLayer", model.ini_source)
                 self.assertIn("PingApp", model.ini_source)
                 self.assertIn("spanningTreeProtocol = ", model.ned_source)

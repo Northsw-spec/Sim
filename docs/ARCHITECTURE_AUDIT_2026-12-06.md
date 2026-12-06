@@ -148,3 +148,28 @@ aldrig marknadsföras som bevis för Cisco IOS, NX-OS eller FortiOS.
 `capabilities/vendor-execution-matrix-v1.json` skiljer verkligt registrerade
 kontrakt från framtida funktionsfamiljer. Denna matris är **inventering**,
 inte något intyg på Packet Tracer-ekvivalens.
+
+## Felsäker multiprotokollsamverkan – granskning av faktiskt fel
+
+De första OSPF+ICMP-körningarna klarade positivt och negativt motorprov.
+Kombinerad VLAN+RSTP+ICMP rapporterade däremot `ENGINE_ERROR`.
+Separata gröna tester bevisar alltså inte att adapterkombinationen är körbar.
+
+En möjlig orsak identifierades genom jämförelse med referensfixturen:
+den självständigt beprövade RSTP-ringen deklarerar ett globalt
+`L2NetworkConfigurator`, medan äldre VLAN-fixturen saknade det.
+V3-RSTP-adaptern kräver nu att denna modul uttryckligen finns med sitt
+pinnade NED-namn, och mixfixturen deklarerar den själv.
+Negativa source-prov kräver att saknad eller felbenämnd modul avslås.
+
+De första CI-uppladdningarna saknade råa loggar för flera motortestsviter.
+Arbetsflödet har därför ändrats till ett gemensamt suite-mönster för
+JSON, logg, NED, INI, SCA, VEC och VCI; testharness kan nu vid verkligt
+motorfel lyfta relevanta felrader ur `run.log` och spara en bounded
+`failure-summary.json`. En grön source-CI ger fortfarande inget
+motor-PASS på nya HEAD.
+
+Ytterligare isolering: eftersom typad `EngineIR` innehåller muterbara
+parameterkartor körs varje adapter mot en djupkopierad, separat v3-graf
+och IR. Den tidigare planen snapshot-kopieras före körningen; även
+in-place-ändringar av främmande ägarskap blir därmed upptäckbara.

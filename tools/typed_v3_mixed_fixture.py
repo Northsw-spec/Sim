@@ -36,6 +36,18 @@ def vlan_rstp_icmp_document(*, bad_tag: bool = False):
                 and setting.get("moduleId") in {"host-a", "host-b"}
                 and (setting["path"] == "numApps" or setting["path"].startswith("app[")))
     ]
+    # RSTP in INET 4.7.0 requires a network-level L2 configurator. The
+    # positive standalone RSTP reference includes this exact NED module;
+    # VLAN-only fixtures do not. Never infer or silently invent it at compile.
+    doc["elements"].append({
+        "id": "mixed-l2-config", "kind": "network.device",
+        "properties": {"binding": {
+            "engine": "inet",
+            "nedType": "inet.linklayer.configurator.common.L2NetworkConfigurator",
+            "nedName": "l2NetworkConfigurator",
+            "gateSizes": {}, "parameters": {},
+        }},
+    })
     for switch in ("switch-a", "switch-b"):
         doc["facts"].append({
             "id": "mixed-rstp-" + switch,

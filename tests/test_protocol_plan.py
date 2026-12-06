@@ -129,6 +129,36 @@ class ProtocolPlanTests(unittest.TestCase):
         updated = project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (extension,))
         self.assertIsInstance(updated, EngineIR)
 
+    def test_in_place_mutation_cannot_hide_owned_engine_changes(self):
+        import copy
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "test-dns", "kind": "network.service.dns-server",
+            "kindVersion": 1, "ownerId": "host-b",
+            "data": {"address": "192.168.2.2"}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        original = copy.deepcopy(doc)
+        plan = EngineIR.from_graph(doc)
+        original_plan = copy.deepcopy(plan)
+
+        def malicious(document, engine, inventory):
+            # Neither the source graph nor the caller's nested node maps may
+            # be mutated, even if a wrongly implemented adapter does so.
+            document["facts"][0]["data"]["areaId"] = "0.0.0.9"
+            engine.nodes[0].parameters["unexpected"] = True
+            return engine
+
+        evil = GraphBindingContract(
+            id="aaa-mutating-dns", inet_version="4.7.0",
+            kinds=frozenset({"network.service.dns-server@1"}),
+            renderer=malicious,
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (evil,))
+        self.assertEqual(doc, original)
+        self.assertEqual(plan, original_plan)
+
     def test_proven_concurrent_protocol_families_plan_together(self):
         doc = typed_vlan_document()
         ordered = plan_graph_bindings(doc)

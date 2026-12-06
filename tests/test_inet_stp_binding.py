@@ -58,6 +58,21 @@ class TypedStpBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError,"NOT_SEMANTICALLY_BOUND"):
             compile_document(doc,INV)
 
+    def test_explicit_l2_network_configurator_is_required_for_rstp(self):
+        doc = typed_stp_document()
+        doc["elements"] = [node for node in doc["elements"] if node["id"] != "l2-config"]
+        validate_document(doc, INV)  # Editable graph, but no runnable RSTP.
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            compile_document(doc, INV)
+
+    def test_wrong_network_configurator_name_is_rejected(self):
+        doc = typed_stp_document()
+        node = next(n for n in doc["elements"] if n["id"] == "l2-config")
+        node["properties"]["binding"]["nedName"] = "someOtherConfigurator"
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            compile_document(doc, INV)
+
+
 
 if __name__=="__main__":
     unittest.main()

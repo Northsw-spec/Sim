@@ -54,11 +54,34 @@ def _verified_case(
         # OMNeT++ writes its engine diagnostics into a dedicated run.log,
         # not to the Python wrapper's stdout/stderr. Never hide those errors.
         engine_log_path = path.parent / "run.log"
-        engine_error = (engine_log_path.read_text(encoding="utf-8", errors="replace")[-7000:]
-                        if engine_log_path.is_file() else "<engine run.log unavailable>")
+        if engine_log_path.is_file():
+            engine_lines = engine_log_path.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+            # LD_DEBUG=libs may produce thousands of ELF loader messages.
+            # Collect significant diagnostics from the entire engine log,
+            # rather than returning an unhelpful tail of "calling fini".
+            markers = ("error", "exception", "cannot", "failed", "not found",
+                       "unknown", "l2networkconfigurator", "invalid", "fatal")
+            suspicious = [
+                line[:450] for line in engine_lines
+                if any(marker in line.casefold() for marker in markers)
+            ]
+            engine_error = (
+                "ENGINE LOG MATCHES:\n" + "\n".join(suspicious[-45:])[-7000:]
+                + "\nENGINE LOG FIRST LINES:\n"
+                + "\n".join(engine_lines[:28])[-1800:]
+            )
+        else:
+            engine_error = "<engine run.log unavailable>"
+        (run / "failure-summary.json").write_text(json.dumps({
+            "status": manifest.get("status"), "case": label,
+            "resultSetError": manifest.get("resultSetError"),
+            "engineDiagnostics": engine_error[:8500],
+        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         raise RuntimeError(label + ": INET observations contradict the rubric: "
                            + str(manifest.get("status")) + "\n"
-                           + "ENGINE LOG:\n" + engine_error + "\n"
+                           + engine_error + "\n"
                            + execute.stderr[-1500:] + "\n" + execute.stdout[-1500:])
     verify = subprocess.run([
         sys.executable, str(ROOT / "tools/verify_evidence.py"), str(path),

@@ -15,3 +15,20 @@ Exekvering: `python3 tools/run_v3_mixed_integration.py --engine-root /path/to/en
 ### Begränsningar
 
 INET:s EthernetSwitch och StandardHost/OSPF-router används, inte Cisco IOS eller FortiOS. BGP, MPLS, IPv6, trådlöst, säkerhetsfunktioner och simultana fel saknar fortfarande motsvarande verkliga motorbevis. Kontrollfall som misslyckas skall stoppa CI, aldrig tolkas som support.
+
+## Upptäckt negativt motorfall
+
+I initiala integrationen misslyckades VLAN+RSTP+ICMP-kombinationen med
+`ENGINE_ERROR`, trots att respektive protokoll klarade separata fall.
+Det första testskriptet återgav inte `run.log` och artefaktsamlingen
+utelämnade flera suites: det får inte döljas med ett positivt påstående.
+Felet bedömdes som att VLAN-fixturen saknade det globala
+`L2NetworkConfigurator` som finns uttryckligt i RSTP-referensnätet.
+Nu kräver RSTP-adaptern **exakt en** namngiven konfiguratormodul och
+det kombinerade testet deklarerar den själv. Det är en hypotestyrd
+arkitektur- och fixturkorrigering tills exakt ny pinned motor-CI
+har passerat. Testet avvisar fortsatt felaktig faktisk observation.
+
+Vid misslyckat motorfall läses begränsad ända av motorns `run.log`
+direkt i CI-felet; uppladdning av råvektorer, scalars och loggar
+gäller alla suites och används för separat diagnostik.
