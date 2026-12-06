@@ -120,6 +120,18 @@ jobs:
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
 
+      - name: Regression test real engine restore inside Linux path with spaces and ampersand
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${GITHUB_SHA:0:12}"
+          nested="$RUNNER_TEMP/Documents & Files/IT/Dan proj"
+          mkdir -p "$nested"
+          cp -a "$app" "$nested/Sim"
+          "$nested/Sim/Sim" --prepare-engine
+          test -x "$nested/Sim/engine/opp-env-venv/bin/opp_env"
+          echo "PASS: full pinned runtime restores from a path with spaces and ampersand."
+
       - name: Save executable Linux bundle and checksum
         uses: actions/upload-artifact@v4
         with:

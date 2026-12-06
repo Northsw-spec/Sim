@@ -53,3 +53,8 @@ OMNeT++ omfattas av Academic Public License 1.1 och villkor för icke-
 kommersiell användning. INET och opp_env omfattas av LGPLv3. Licenser,
 upphovsrättsnotiser och motsvarande källträd medföljer motorarkivet;
 se third_party/sim_engine_linux_x86_64/licenses/.
+
+SÖKVÄGAR MED MELLANSLAG
+----------------------
+Appens motorkontroll stöder Linux-sökvägar med mellanslag och &; detta testas
+med en riktig binär motorinstallation i CI på Debian 13.

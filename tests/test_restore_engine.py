@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+from subprocess import CompletedProcess
+from unittest.mock import patch
 from pathlib import Path
 
 from third_party.sim_engine_linux_x86_64 import restore_engine
@@ -70,6 +72,38 @@ class RestoreEngineArchiveTests(unittest.TestCase):
                 restore_engine.safe_relative(value, "test path")
         with self.assertRaisesRegex(restore_engine.RestoreError, "escapes engine root"):
             restore_engine.normalize_link(restore_engine.PurePosixPath("root/link"), "../../../outside")
+
+    def test_dependency_resolution_with_spaces_and_ampersand_in_engine_path(self):
+        # Reproduces Parrot/Linux path: /home/daniel/Documents & Files/IT/Dan proj/...
+        root = self.package / "Documents & Files" / "IT" / "Dan proj" / "Sim"
+        library = root / "omnetpp-6.4.0" / "lib" / "liboppcmdenv.so"
+        library.parent.mkdir(parents=True)
+        library.write_bytes(b"stub dependency path")
+        ldd_output = f"liboppcmdenv.so => {library} (0x00007f0123456789)\\n"
+        fake = CompletedProcess(args=["ldd"], returncode=0, stdout=ldd_output, stderr="")
+        with patch.object(restore_engine.subprocess, "run", return_value=fake) as run:
+            report = restore_engine.check_dependencies(root)
+        self.assertEqual(len(report), 3)
+        self.assertEqual(run.call_count, 3)
+
+    def test_dependency_resolution_rejects_external_path_with_similar_prefix(self):
+        root = self.package / "Documents & Files" / "Sim"
+        external = root.with_name("Sim-sibling") / "liboppcmdenv.so"
+        external.parent.mkdir(parents=True)
+        external.write_bytes(b"external")
+        fake = CompletedProcess(args=["ldd"], returncode=0,
+                                stdout=f"liboppcmdenv.so => {external} (0x00007777)\\n", stderr="")
+        with patch.object(restore_engine.subprocess, "run", return_value=fake):
+            with self.assertRaisesRegex(restore_engine.RestoreError, "resolved outside"):
+                restore_engine.check_dependencies(root)
+
+    def test_dependency_resolution_rejects_unstructured_ldd_output(self):
+        root = self.package / "Documents & Files" / "Sim"
+        fake = CompletedProcess(args=["ldd"], returncode=0,
+                                stdout=f"liboppcmdenv.so => {root}/liboppcmdenv.so garbage\\n", stderr="")
+        with patch.object(restore_engine.subprocess, "run", return_value=fake):
+            with self.assertRaisesRegex(restore_engine.RestoreError, "unrecognized ldd"):
+                restore_engine.check_dependencies(root)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -350,10 +351,15 @@ def check_dependencies(engine_root: Path) -> list[dict[str, Any]]:
             if "=>" not in line:
                 continue
             soname, resolution = (part.strip() for part in line.split("=>", 1))
-            resolved_path = resolution.split(" ", 1)[0]
             if soname.startswith(("libopp", "libINET", "libpython3.12")):
-                expected_prefix = str(engine_root.resolve()) + os.sep
-                if not resolved_path.startswith(expected_prefix):
+                # ldd prints 'absolute path (0xADDR)'. Never split on the first
+                # space: Linux paths can contain spaces and ampersands.
+                # Parse the address suffix from the RIGHT and fail closed.
+                match = re.fullmatch(r"(?P<path>/.+)\\s+\\(0x[0-9a-fA-F]+\\)", resolution)
+                if match is None:
+                    raise RestoreError(f"unrecognized ldd resolution for {soname}: {resolution}")
+                resolved_path = Path(match.group("path")).resolve()
+                if not resolved_path.is_relative_to(engine_root.resolve()):
                     raise RestoreError(f"{soname} resolved outside restored engine: {resolved_path}")
     return report
 
