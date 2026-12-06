@@ -11,7 +11,7 @@ from sim.binding_registry import GRAPH_BINDINGS, _assert_adapter_effects
 from sim.engine_ir import EngineIR, EngineSetting
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from tools.typed_v3_fault_fixture import timed_link_failure_document
+from tools.typed_v3_fault_fixture import timed_link_failure_document, parallel_link_document, parallel_link_expectations
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -144,6 +144,44 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         # Reusing already-bound gates is illegal, so first the graph rejects
         # that resource collision rather than allowing a ScenarioManager guess.
         with self.assertRaises(DocumentError):
+            self._render(doc)
+
+    def test_parallel_cables_compile_with_exact_source_gate_not_module_pair(self):
+        doc = parallel_link_document(recovered=True)
+        self.assertEqual(len([r for r in doc["relations"]
+                              if r["kind"] == "network.physical-link"]), 2)
+        output = self._render(doc)
+        import re
+        self.assertRegex(output.ini_source, r'disconnect[^>]*src-gate')
+        self.assertIn("ethg[1]", output.ini_source)
+        self.assertIn("connect", output.ini_source)
+        self.assertIn("ethg[0]", output.ned_source)
+        self.assertNotIn("{{module:", output.ini_source)
+
+    def test_parallel_failing_link_does_not_change_other_cable_in_source(self):
+        baseline = parallel_link_document(broken=False)
+        broken = parallel_link_document(broken=True)
+        restored = parallel_link_document(recovered=True)
+        for key in ("elements", "relations", "simulation"):
+            self.assertEqual(baseline[key], broken[key])
+            self.assertEqual(broken[key], restored[key])
+        self.assertEqual(baseline["facts"], broken["facts"][:-1])
+        self.assertEqual(broken["facts"], restored["facts"][:-1])
+        self.assertEqual(broken["facts"][-1]["ownerId"], "secondary-cable")
+        check = parallel_link_expectations(recovered=True)
+        self.assertTrue(any(x["moduleSuffix"] == "app[0]"
+                            and x["scalar"] == "ping loss rate (%)"
+                            and x["operator"] == "=" for x in check["assertions"]))
+        self.assertTrue(any(x["moduleSuffix"] == "app[1]"
+                            and x["scalar"] == "pingRxSeq:count"
+                            and x["operator"] == ">="
+                            and x["value"] == 20 for x in check["assertions"]))
+
+    def test_duplicate_physical_gate_remains_fail_closed_in_parallel_graph(self):
+        doc = parallel_link_document(recovered=True)
+        second = next(r for r in doc["relations"] if r["id"] == "secondary-cable")
+        second["sourceId"] = "if-host-a-eth0"
+        with self.assertRaisesRegex(DocumentError, "GATE_ALREADY_CONNECTED"):
             self._render(doc)
 
     def test_document_only_legacy_link_fault_is_not_marked_executable(self):

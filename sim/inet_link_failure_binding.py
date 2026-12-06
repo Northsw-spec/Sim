@@ -1,4 +1,4 @@
-"""Typed, time-ordered physical link failures in real pinned INET ScenarioManager.
+"""Typed, gate-addressed physical link transitions in pinned INET ScenarioManager.
 
 This is *not* a Python network simulator. The adapter only projects explicit
 v3 relation-owned events into the genuine OMNeT++/INET 4.7.0 ScenarioManager
@@ -52,20 +52,23 @@ def project_v3_link_failure_to_ir(
     if set(links) != set(engine_links):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "timed faults require the source physical link map to match engine IR")
-    # src-module+dest-module addressing is unambiguous in INET's
-    # ScenarioManager only if there is exactly one connection between the
-    # two source modules; never guess when parallel links are present.
-    seen_pairs: dict[frozenset[str], int] = {}
-    endpoints: dict[str, tuple[str, str]] = {}
-    for link in links.values():
-        src = elements[link["sourceId"]].get("parentId")
-        dst = elements[link["targetId"]].get("parentId")
-        if not src or not dst or src == dst:
+    # The source gate uniquely identifies a link even when two devices have
+    # multiple parallel cables. Refuse any discrepancy with the typed IR.
+    for link_id, link in links.items():
+        connection = engine_links[link_id]
+        source_port = elements[link["sourceId"]]
+        target_port = elements[link["targetId"]]
+        for port, endpoint in ((source_port, connection.source),
+                               (target_port, connection.target)):
+            binding = port["properties"]["binding"]
+            if (port.get("parentId") != endpoint.node_id
+                    or binding["gate"] != endpoint.gate
+                    or binding["index"] != endpoint.index):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "source port and physical EngineIR gate disagree")
+        if connection.source.node_id == connection.target.node_id:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                "timed link faults require distinct physical device endpoints")
-        endpoints[link["id"]] = src, dst
-        pair = frozenset((src, dst))
-        seen_pairs[pair] = seen_pairs.get(pair, 0) + 1
+                                "link events require distinct physical devices")
 
     # One deterministic event timeline, state transitions owned by the cable.
     ordered = []
@@ -75,10 +78,6 @@ def project_v3_link_failure_to_ir(
         if link_id not in links:
             raise DocumentError("INVALID_FACT_OWNER",
                                 "link event must own a physical-link relation")
-        src, dst = endpoints[link_id]
-        if seen_pairs[frozenset((src, dst))] != 1:
-            raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING",
-                                "parallel cables require gate-addressed disconnect")
         at = fact["data"]["at"]
         when = _seconds(at)
         if not 0 < when < time_limit:
@@ -100,10 +99,14 @@ def project_v3_link_failure_to_ir(
             if previous != "up":
                 raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                                     "link is already disconnected")
-            src, dst = endpoints[link_id]
+            # INET 4.7.0 ScenarioManager resolves the inout gate's two
+            # directions from a single explicit source gate. Module-pair
+            # addressing would ambiguously select a cable in a parallel pair.
+            connection = engine_links[link_id]
             ET.SubElement(root, "disconnect", {
-                "t": at, "src-module": "{{module:" + src + "}}",
-                "dest-module": "{{module:" + dst + "}}",
+                "t": at,
+                "src-module": "{{module:" + connection.source.node_id + "}}",
+                "src-gate": connection.source.gate + "[" + str(connection.source.index) + "]",
             })
             states[link_id] = "down"
             continue

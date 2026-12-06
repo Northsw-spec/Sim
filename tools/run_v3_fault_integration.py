@@ -22,6 +22,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_fault_fixture import (  # noqa: E402
     timed_link_failure_document, timed_link_failure_expectations,
     direct_link_document, direct_link_expectations,
+    parallel_link_document, parallel_link_expectations,
 )
 
 
@@ -43,11 +44,21 @@ def main() -> int:
     direct_base = direct_link_document(broken=False)
     direct_down = direct_link_document(broken=True)
     direct_up = direct_link_document(recovered=True)
+    parallel_base = parallel_link_document(broken=False)
+    parallel_down = parallel_link_document(broken=True)
+    parallel_up = parallel_link_document(recovered=True)
     for name in ("elements", "relations", "simulation"):
         if ospf_base[name] != ospf_down[name]:
             raise RuntimeError("OSPF control changed topology, seed or time axis")
         if direct_base[name] != direct_down[name] or direct_base[name] != direct_up[name]:
             raise RuntimeError("direct-link controls changed topology, seed or time axis")
+    for name in ("elements", "relations", "simulation"):
+        if (parallel_base[name] != parallel_down[name]
+                or parallel_base[name] != parallel_up[name]):
+            raise RuntimeError("parallel-link controls changed topology, seed or time axis")
+    if (parallel_base["facts"] != parallel_down["facts"][:-1]
+            or parallel_down["facts"] != parallel_up["facts"][:-1]):
+        raise RuntimeError("parallel-link controls differ in more than fault events")
     if ospf_base["facts"] != ospf_down["facts"][:-1]:
         raise RuntimeError("OSPF controls differ in more than the disconnect")
     if (direct_base["facts"] != direct_down["facts"][:-1]
@@ -61,6 +72,9 @@ def main() -> int:
         ("direct-link-intact-baseline", direct_base, direct_link_expectations(broken=False), False, False),
         ("direct-link-down-at-39s", direct_down, direct_link_expectations(broken=True), True, False),
         ("link-up-direct-at-41s", direct_up, direct_link_expectations(recovered=True), True, True),
+        ("parallel-intact-baseline", parallel_base, parallel_link_expectations(broken=False), False, False),
+        ("parallel-secondary-down-at-39s", parallel_down, parallel_link_expectations(broken=True), True, False),
+        ("parallel-secondary-up-at-41s", parallel_up, parallel_link_expectations(recovered=True), True, True),
     )
     for label, raw, expected, breaking, restoring in cases:
         document = validate_document(raw, inventory)
@@ -73,6 +87,9 @@ def main() -> int:
                     raise RuntimeError("missing executed cable transition binding: " + marker)
         elif 'scenarioManager.script' in output_model.ini_source:
             raise RuntimeError("intact control contains unexpected fault script")
+        if label.startswith("parallel-") and breaking:
+            if "ethg[1]" not in output_model.ini_source:
+                raise RuntimeError("secondary cable was not gate-addressed")
         if restoring:
             for marker in ('connect', '41s', 'src-gate', 'dest-gate',
                            'inet.node.ethernet.Eth100M'):
@@ -96,7 +113,7 @@ def main() -> int:
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "OSPF no-break/down control plus matched direct IPv4/ICMP down/up physical recovery",
+        "scope": "OSPF controls, direct IPv4 recovery, and independent dual-cable gate-specific faults",
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

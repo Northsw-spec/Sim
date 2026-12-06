@@ -4,7 +4,7 @@ Datum: 2026-12-06. Draft PR #3. En INET-motor, en gemensam diskret händelsetids
 
 ## Versionsstyrd domänsemantik
 
-`network.fault.link-down@2` och `network.fault.link-up@1` är fakta ägda av en explicit fysisk länkrelation, med `data.at` som simuleringstid. Samma INET 4.7.0-adapter emitterar ScenarioManager-kommandon. Återanslutning använder kabelns ursprungliga EngineIR-källport, målport och NED-kanaltyp, inte ett gissat modulpar. Tillståndet måste gå up -> down -> up. Parallella kablar utan gate-specifik disconnect och egna återanslutningskanalparametrar avvisas innan körning. Legacy `link-down@1` är dokument-only.
+`network.fault.link-down@2` och `network.fault.link-up@1` är fakta ägda av en explicit fysisk länkrelation, med `data.at` som simuleringstid. Samma INET 4.7.0-adapter emitterar ScenarioManager-kommandon. Återanslutning använder kabelns ursprungliga EngineIR-källport, målport och NED-kanaltyp, inte ett gissat modulpar. Tillståndet måste gå up -> down -> up. Parallella kablar binds nu per unik fysisk EngineIR-port: ScenarioManager använder explicit `src-gate` för `disconnect` och exakta båda portarna för `connect`. Två kablar mellan samma modulpar kan alltså hanteras oberoende utan att gissa en anslutning. Dubbla allokeringar av samma gate avvisas fortfarande. Egna återanslutningskanalparametrar avvisas innan körning. Legacy `link-down@1` är dokument-only.
 
 ## Oberoende fysiskt återanslutningsbevis
 
@@ -15,3 +15,9 @@ De två tidigare INET-experimenten för OSPF/ICMP (på `0f086a0` och `5a28972`) 
 Den nya femfallsmatrisen är ett acceptanskrav, **inte motorgodkänd förrän pinned real-OMNeT++/INET-jobbet och dess oberoende SHA-verifierade råevidensreplay passerar på exakt ny HEAD**.
 
 Stöd för nodkrasch, återstart, kanaldegradering, parametriserade kanaler, explicit OSPF-konvergenstid och parallella kablar återstår. Referens: https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html
+
+## Ny tvåkabelacceptans – 2026-12-06
+
+En ny verklig INET-matris med **tre extra kontroller** kräver två fysiska Ethernetkablar mellan samma två värdar (`ethg[0]`/192.168.42.0/24 och `ethg[1]`/192.168.43.0/24), med varsin ICMP-prob. `network.fault.link-down@2` bryter endast sekundär kabel vid 39s; `network.fault.link-up@1` återansluter samma kabel vid 41s. Primär kabel måste fortsatt leverera minst 50 ping utan förlust i samtliga tre fall. Sekundär kabel ska visa förlust under avbrottet och minst 20 mottagna ping efter återanslutningen. Samtliga tre körningar har identisk seed, topologi, tid och protokollfakta med endast de uttryckliga felhändelserna som skillnad. 
+
+Detta är en **acceptansspecifikation**. En ny commit är inte motorgodkänd förrän verkligt INET-jobb samt oberoende råevidensreplay passerar på exakt samma HEAD. Källstöd för portspecifik `disconnect` finns i [ScenarioManager.cc](https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/common/scenario/ScenarioManager.cc).

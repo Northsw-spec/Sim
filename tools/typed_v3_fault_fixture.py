@@ -165,3 +165,96 @@ def direct_link_expectations(*, broken: bool = True, recovered: bool = False):
             "scalar": "ping loss rate (%)", "operator": "<", "value": 100,
         })
     return {"schemaVersion": 1, "assertions": assertions}
+
+
+def parallel_link_document(*, broken: bool = True, recovered: bool = False):
+    """Two *actual* independent Ethernet cables between the same two hosts.
+
+    IPv4 /24 per cable, with one PingApp per destination subnet, gives
+    independent observable packet paths. Only ethg[1] is faulted; ethg[0]
+    must retain delivery throughout.
+    """
+    if recovered and not broken:
+        raise ValueError("parallel recovery requires a preceding cable break")
+    doc = direct_link_document(broken=False)
+    doc["id"] = "typed-v3-parallel-" + (
+        "recovered" if recovered else ("broken" if broken else "baseline")
+    )
+    for element in doc["elements"]:
+        if element["id"] in {"host-a", "host-b"}:
+            binding = element["properties"]["binding"]
+            if binding["gateSizes"].get("ethg") != 1:
+                raise ValueError("unexpected base host gate size")
+            binding["gateSizes"]["ethg"] = 2
+    for host, ip in (("host-a", "192.168.43.1"), ("host-b", "192.168.43.2")):
+        port_id = "if-" + host + "-eth1"
+        doc["elements"].append({
+            "id": port_id, "kind": "network.interface", "parentId": host,
+            "properties": {"adminState": "up", "mediaKind": "network.ethernet",
+                           "binding": {"gate": "ethg", "index": 1}},
+        })
+        doc["facts"].append({
+            "id": "ip-" + host + "-eth1",
+            "kind": "network.ipv4.address", "kindVersion": 1,
+            "ownerId": port_id, "data": {"address": ip, "prefixLength": 24},
+            "references": [],
+        })
+    doc["relations"].append({
+        "id": "secondary-cable", "kind": "network.physical-link",
+        "sourceId": "if-host-a-eth1", "targetId": "if-host-b-eth1",
+        "properties": {"channelType": "inet.node.ethernet.Eth100M",
+                       "channelParameters": {}},
+    })
+    doc["facts"].append({
+        "id": "parallel-secondary-ping", "kind": "network.traffic.icmp",
+        "kindVersion": 2, "ownerId": "host-a",
+        "data": {"destinationAddress": "192.168.43.2",
+                 "startTime": "35s", "stopTime": "95s"},
+        "references": [{"role": "destination", "targetId": "host-b"}],
+    })
+    if broken:
+        doc["facts"].append({
+            "id": "parallel-secondary-break-at-39s",
+            "kind": "network.fault.link-down", "kindVersion": 2,
+            "ownerId": "secondary-cable",
+            "data": {"at": "39s"}, "references": [],
+        })
+    if recovered:
+        doc["facts"].append({
+            "id": "parallel-secondary-reconnect-at-41s",
+            "kind": "network.fault.link-up", "kindVersion": 1,
+            "ownerId": "secondary-cable",
+            "data": {"at": "41s"}, "references": [],
+        })
+    return doc
+
+
+def parallel_link_expectations(*, broken: bool = True, recovered: bool = False):
+    if recovered and not broken:
+        raise ValueError("parallel recovery requires a preceding cable break")
+    assertions = []
+    for index in (0, 1):
+        suffix = "app[" + str(index) + "]"
+        assertions.extend((
+            {"moduleId": "host-a", "moduleSuffix": suffix,
+             "scalar": "Pings sent", "operator": ">=", "value": 50},
+            {"moduleId": "host-a", "moduleSuffix": suffix,
+             "scalar": "ping loss rate (%)", "operator": "=" if index == 0 or not broken else ">",
+             "value": 0},
+        ))
+    assertions.append({
+        "moduleId": "host-a", "moduleSuffix": "app[0]",
+        "scalar": "pingRxSeq:count", "operator": ">=", "value": 50,
+    })
+    assertions.append({
+        "moduleId": "host-a", "moduleSuffix": "app[1]",
+        "scalar": "pingRxSeq:count",
+        "operator": ">=" if recovered else (">=" if not broken else "<"),
+        "value": 20 if recovered else (50 if not broken else 20),
+    })
+    if broken:
+        assertions.append({
+            "moduleId": "host-a", "moduleSuffix": "app[1]",
+            "scalar": "ping loss rate (%)", "operator": "<", "value": 100,
+        })
+    return {"schemaVersion": 1, "assertions": assertions}
