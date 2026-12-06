@@ -87,7 +87,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             | tee "$RUNNER_TEMP/dist/SHA256SUMS"
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
-            | grep -q "Sim-Linux-x86_64-$version/Sim"
+            | grep -F "Sim-Linux-x86_64-$version/Sim" >/dev/null
 
       - name: Launch actual extracted distribution with compiled engine
         shell: bash
