@@ -294,3 +294,28 @@ Sedan 2026-12-05 är PR #1 stängd **utan merge** och PR #2 är den enda öppna 
 Alla statusfält i katalogen är numera `ENGINE_REVALIDATION_REQUIRED` i stället för en statisk `SCENARIO_VERIFIED`-etikett. Historiska körresultat i `docs/verification.md` saknar tillgängliga råbevis i själva repot och får inte citeras som aktuell testgrind.
 
 Evidensverifiering är kontroll av källcommit, INET/OMNeT++ binärpinnar, filhashar och återskapade NED/INI/scalar-assertions. **En SHA-256-hash bevisar integritet relativt manifestet, inte kryptografiskt att motorn faktiskt producerade filen.** Ingen digital signatur eller hårdvaruattestering är implementerad. Oberoende granskare ska kräva att slutliga råkörningar går att hämta och själva återspela verifieringen.
+
+## 2026-12-06 — oberoende motorgranskning och portabel CLI-evidens
+
+En extern Debian 13-container återställde det Git-spårade 231 383 240-byte-arkivet
+från PR #2. Samtliga sex SHA-256-delkoder, arkivets SHA-256 och 35 437
+inventeringsposter verifierades. Den återställda OMNeT++ 6.4.0/INET 4.7.0
+passerade 10/10 verkliga referensfall, 8/8 typed-v2 IPv4/static-route-fall,
+11/11 skaltestfall (upp till 200 värdar) och två samtidiga kontrollfall med
+oberoende replay på samma host. Både en ombyggd och en paketerad Sim RSTP
+C++-observatör gav giltiga motorresultat. Detta är inte bevis för andra värdar,
+full standardefterlevnad eller typade VLAN/OSPF-bindningar. GUI-E2E lokalt
+blockerades av containeradministratörens webbläsarpolicy på även data-URL;
+Google Chrome-E2E i GitHub Actions var godkänt tidigare.
+
+Granskningen upptäckte dessutom att `tools/run_typed_v2_integration.py` och
+`tools/run_engine_scale_matrix.py` felaktigt antog att `--output` låg under
+repository-roten. Båda använder nu en gemensam, strikt verifierad relativ
+evidenssökväg mot den *valda output-roten*. Rapporterna anger
+`evidencePathBase=output-root`. Typed-v2-rapporten härleder branch från
+verkligt motor-run-manifest i stället för en hårdkodad branch. Ett adversariellt
+unit-test täcker godkända externa output-kataloger och blockerar path escape.
+
+Rå evidens från denna externa körmiljö är separat från GitHub och ska inte
+förväxlas med historiska Codex-rapporter eller påstås verifiera nya commits
+som tillkom efter testkörningen. **PR #2 förblir Draft; ingen merge.**

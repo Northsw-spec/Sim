@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sim.runner_protocol import evidence_directory_relative_to_output  # noqa: E402
+
 
 def build_topology(host_count: int, *, topology: str, traffic: bool, label: str) -> tuple[dict[str, Any], dict[str, Any]]:
     if type(host_count) is not int or host_count < 2 or host_count > 200:
@@ -162,7 +164,7 @@ def run_case(name: str, document: dict[str, Any], expectations: dict[str, Any], 
         "outputVectorBufferBytes": manifest["resourceLimits"]["outputVectorBufferBytes"],
         "outputVectorsMemoryLimitBytes": manifest["resourceLimits"]["outputVectorsMemoryLimitBytes"],
         "outputVectorCount": vector_count, "memoryDiagnostics": manifest["memoryDiagnostics"],
-        "evidenceDirectory": str(manifest_path.parent.relative_to(ROOT)),
+        "evidenceDirectory": evidence_directory_relative_to_output(manifest_path, output),
         "manifestSha256": _sha(manifest_path), "rawFilesSha256": manifest["rawFilesSha256"],
         "independentReplay": json.loads(replay.stdout),
     }
@@ -196,6 +198,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "inet-real-engine-scale", "commitSha": results[0]["commitSha"],
         "workingTreeClean": all(item["workingTreeClean"] for item in results),
         "resultsAreSampledNotGuaranteedPeaks": True,
+        "evidencePathBase": "output-root",
         "workloadScope": "At most one PingApp source per topology; this is a bounded topology/ICMP probe, not a simultaneous 200-client or mixed-protocol stress test.",
         "status": "PASS" if all(
             item["status"] == ("CUSTOM_ASSERTIONS_PASSED" if item["traffic"] else "ENGINE_TESTED")

@@ -86,6 +86,30 @@ def parse_runner_control(raw: bytes) -> dict[str, Any]:
     return record
 
 
+def evidence_directory_relative_to_output(manifest_path: Path, output_root: Path) -> str:
+    """Record a verified run directory relative to the selected --output root.
+
+    CLI callers may choose an absolute output folder *outside* the repository.
+    Never assume that raw evidence lives below the source checkout. The report
+    path is portable with the report directory and cannot traverse outside the
+    selected output root.
+    """
+    if manifest_path.is_symlink() or manifest_path.name != "manifest.json":
+        raise ValueError("evidence manifest must be a regular manifest.json")
+    resolved_manifest = manifest_path.resolve(strict=True)
+    if not resolved_manifest.is_file():
+        raise ValueError("evidence manifest must be a file")
+    root = output_root.resolve(strict=True)
+    try:
+        relative = resolved_manifest.parent.relative_to(root)
+    except ValueError as error:
+        raise ValueError("evidence directory is outside requested output root") from error
+    if (len(relative.parts) != 3 or relative.parts[0] != "runs"
+            or not RUN_DIRECTORY_RE.fullmatch(relative.parts[-1])):
+        raise ValueError("unexpected evidence directory layout")
+    return relative.as_posix()
+
+
 def publish_manifest(run_directory: Path, manifest: dict[str, Any]) -> str:
     """Atomically publish a bounded manifest and return its exact byte digest."""
     if not isinstance(manifest, dict):

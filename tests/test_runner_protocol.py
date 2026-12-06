@@ -9,6 +9,7 @@ from unittest import mock
 
 from sim.runner_protocol import (
     MAX_CONTROL_BYTES,
+    evidence_directory_relative_to_output,
     make_runner_control,
     parse_runner_control,
     publish_manifest,
@@ -34,6 +35,28 @@ class RunnerProtocolTests(unittest.TestCase):
             self.assertLess(len(control_bytes), MAX_CONTROL_BYTES)
             self.assertGreater(manifest_path.stat().st_size, 1024 * 1024)
             self.assertEqual(loaded, manifest)
+
+    def test_evidence_directory_supports_output_outside_checkout_without_escaping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "external-output"
+            run = output / "runs" / "trial" / "scenario-direct-hosts-20261205T120000Z"
+            run.mkdir(parents=True)
+            manifest = run / "manifest.json"
+            manifest.write_text('{"status":"ENGINE_TESTED"}', encoding="utf-8")
+            self.assertEqual(
+                evidence_directory_relative_to_output(manifest, output),
+                "runs/trial/scenario-direct-hosts-20261205T120000Z",
+            )
+            unrelated = Path(temporary) / "unrelated-output"
+            unrelated.mkdir()
+            with self.assertRaisesRegex(ValueError, "outside requested output root"):
+                evidence_directory_relative_to_output(manifest, unrelated)
+            with self.assertRaisesRegex(ValueError, "unexpected evidence directory layout"):
+                evidence_directory_relative_to_output(manifest, output / "runs")
+            manifest.unlink()
+            manifest.symlink_to(run / "missing.json")
+            with self.assertRaisesRegex(ValueError, "regular manifest.json"):
+                evidence_directory_relative_to_output(manifest, output)
 
     def test_control_rejects_duplicate_fields_unknown_fields_and_path_traversal(self):
         valid = make_runner_control(

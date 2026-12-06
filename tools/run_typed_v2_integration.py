@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import DocumentError, validate_document  # noqa: E402
+from sim.runner_protocol import evidence_directory_relative_to_output  # noqa: E402
 
 
 def _device(identity: str, kind: str, gates: int, parameters: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -276,7 +277,8 @@ def _run_case(name: str, document: dict[str, Any], reachable: bool, *, engine_ro
         "workingTreeClean": manifest["workingTreeClean"], "seed": manifest["seed"],
         "engine": {"omnetppVersion": manifest["omnetppVersion"], "omnetppBuild": manifest["omnetppBuild"],
                    "inetLibrarySha256": manifest["inetLibrarySha256"], "oppRunSha256": manifest["oppRunSha256"]},
-        "evidenceDirectory": str(manifest_path.parent.relative_to(ROOT)),
+        "evidenceDirectory": evidence_directory_relative_to_output(manifest_path, output_root),
+        "branch": manifest["branch"],
         "manifestSha256": _sha256(manifest_path), "independentReplay": replay_json,
         "rawFilesSha256": manifest["rawFilesSha256"], **config_observations,
         "assertions": manifest["assertions"], "memoryDiagnostics": manifest["memoryDiagnostics"],
@@ -384,7 +386,8 @@ def main() -> int:
         raise RuntimeError("causal repair did not change observed ping loss from 100% to 0%")
     report = {
         "schemaVersion": 1, "suite": "typed-v2-ipv4-static-routes", "commitSha": results[0]["commitSha"],
-        "branch": "review/architecture-renovation-2026-12-05", "workingTreeClean": results[0]["workingTreeClean"],
+        "branch": results[0]["branch"], "evidencePathBase": "output-root",
+        "workingTreeClean": results[0]["workingTreeClean"],
         "status": "PASS" if all(item["status"] == "CUSTOM_ASSERTIONS_PASSED" for item in results) else "FAIL",
         "trafficBinding": "NOT_TESTED; test traffic is explicitly injected through INET PingApp overrides",
         "causalRepair": {

@@ -52,36 +52,3 @@ jobs:
           path: work/browser-e2e/*.png
           if-no-files-found: warn
           retention-days: 7
-
-  independent-audit-transfer:
-    name: Export PR2's Git contents for external engine audit
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 2
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Fetch complete Git history and packaged engine on PR #2
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Build verifiable Git bundle with the actual PR head
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          git cat-file -e "${PR_HEAD}^{commit}"
-          git branch --force audit-pr2-head "$PR_HEAD"
-          mkdir -p work/audit-export
-          git bundle create work/audit-export/sim-pr2.bundle --all
-          git bundle verify work/audit-export/sim-pr2.bundle
-          git bundle list-heads work/audit-export/sim-pr2.bundle | grep -F "$PR_HEAD"
-          sha256sum work/audit-export/sim-pr2.bundle | tee work/audit-export/SHA256SUMS
-          du -h work/audit-export/sim-pr2.bundle
-      - name: Transport complete repository Git bundle to independent audit container
-        uses: actions/upload-artifact@v4
-        with:
-          name: sim-pr2-independent-audit-git-bundle
-          path: work/audit-export/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
