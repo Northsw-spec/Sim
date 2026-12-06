@@ -97,9 +97,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-${GITHUB_SHA:0:12}.tar.gz" \
             -C "$RUNNER_TEMP/extracted"
           app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${GITHUB_SHA:0:12}"
+          export SIM_ENGINE_ROOT="$RUNNER_TEMP/sim-native-engine-first"
           "$app/Sim" --verify-package
           "$app/Sim" --prepare-engine
-          test -x "$app/engine/opp-env-venv/bin/opp_env"
+          test -x "$SIM_ENGINE_ROOT/opp-env-venv/bin/opp_env"
           "$app/Sim" --port 18765 > "$RUNNER_TEMP/sim-launch.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -120,7 +121,7 @@ jobs:
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
 
-      - name: Regression test real engine restore inside Linux path with spaces and ampersand
+      - name: Regression test app in spaced Linux path with native engine in safe user data folder
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -128,13 +129,32 @@ jobs:
           nested="$RUNNER_TEMP/Documents & Files/IT/Dan proj"
           mkdir -p "$nested"
           cp -a "$app" "$nested/Sim"
-          # The first smoke already restored app/engine. Remove that copied
-          # tree so this step MUST restore again at the actual spaced path.
-          test -d "$nested/Sim/engine"
-          rm -rf -- "$nested/Sim/engine"
+          export HOME="$RUNNER_TEMP/home-spaced-app-test"
+          mkdir -p "$HOME"
+          unset SIM_ENGINE_ROOT XDG_DATA_HOME
           "$nested/Sim/Sim" --prepare-engine
-          test -x "$nested/Sim/engine/opp-env-venv/bin/opp_env"
-          echo "PASS: full pinned runtime restores from a path with spaces and ampersand."
+          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-976591ff"
+          test -x "$engine/opp-env-venv/bin/opp_env"
+          test ! -e "$nested/Sim/engine"
+          "$nested/Sim/Sim" --port 18766 > "$RUNNER_TEMP/spaced-app-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ok=0
+          for i in $(seq 1 25); do
+            if curl --fail --silent --show-error --max-time 2 \
+              http://127.0.0.1:18766/v3 -o "$RUNNER_TEMP/spaced-v3.html" 2>/dev/null; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [[ "$ok" != 1 ]]; then
+            cat "$RUNNER_TEMP/spaced-app-launch.log"
+            exit 1
+          fi
+          grep -q -i 'v3' "$RUNNER_TEMP/spaced-v3.html"
+          echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
 
       - name: Save executable Linux bundle and checksum
         uses: actions/upload-artifact@v4

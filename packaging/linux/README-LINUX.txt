@@ -30,8 +30,12 @@ Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.
   ./Sim                      # startar Linux-appen
 
 ./Sim återställer motorn automatiskt första gången om --prepare-engine
-inte körts. Restore kontrollerar arkivets SHA-256, bibliotek och opp_run
-och flyttar inga filer utanför installationsmappen.
+inte körts. Restore kontrollerar arkivets SHA-256, bibliotek och opp_run.
+Den kompilerade motorn installeras separat från appkatalogen, normalt i
+~/.local/share/Sim-engine-omnetpp6.4-inet4.7-976591ff/.
+Motorns installationskatalog måste sakna mellanslag och & eftersom den
+medföljande opp_env-startkedjan annars inte klarar den sökvägen.
+Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.
 Appen använder http://127.0.0.1:8765/v3; öppna i Firefox/Chromium.
 Engångsnyckeln skrivs ut i terminalen. Stoppa med Ctrl+C.
 
@@ -56,5 +60,8 @@ se third_party/sim_engine_linux_x86_64/licenses/.
 
 SÖKVÄGAR MED MELLANSLAG
 ----------------------
-Appens motorkontroll stöder Linux-sökvägar med mellanslag och &; detta testas
-med en riktig binär motorinstallation i CI på Debian 13.
+Appen kan ligga i exempelvis "Documents & Files/IT/Dan proj".
+Motorn installeras i en separat säker sökväg (se ovan). Upstream
+opp_env stöder inte tillförlitligt mellanslag i motorns egen sökväg.
+Bygget regressionstestar att appen kan köras från den namngivna mappen
+med separat motorplacering och körbart HTTP-v3-gränssnitt.

@@ -10,11 +10,19 @@ if ! command -v python3 >/dev/null 2>&1 ||
    [[ "$(python3 -c 'import sys; print(sys.version_info >= (3, 12))')" != "True" ]]; then
   printf '%s\n' "Sim requires host Python >=3.12." >&2; exit 2
 fi
-ENGINE="$HERE/engine"
+# The upstream opp_env shell cannot reliably run when the ENGINE root path
+# contains whitespace or '&'. Keep native binaries in a stable app-independent
+# data folder, so the extracted app itself may live in 'Documents & Files'.
+ENGINE="${SIM_ENGINE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/Sim-engine-omnetpp6.4-inet4.7-976591ff}"
 PAYLOAD="$HERE/third_party/sim_engine_linux_x86_64"
 test -f "$HERE/package-manifest.json" || { echo "Missing Sim source manifest" >&2; exit 2; }
 
 prepare_engine() {
+  if [[ "$ENGINE" != /* || "$ENGINE" == *[[:space:]]* || "$ENGINE" == *'&'* ]]; then
+    echo "Engine root must be an absolute path without whitespace or &: $ENGINE" >&2
+    echo "Set SIM_ENGINE_ROOT to a writable directory without those characters." >&2
+    exit 2
+  fi
   if [[ -f "$ENGINE/activate.sh" && -x "$ENGINE/opp-env-venv/bin/opp_env" ]]; then
     return 0
   fi
@@ -22,11 +30,8 @@ prepare_engine() {
     echo "Engine directory exists but is incomplete; move it before retrying: $ENGINE" >&2
     exit 3
   fi
-  if [[ ! -w "$HERE" ]]; then
-    echo "First launch requires a writable extracted directory: $HERE" >&2
-    exit 3
-  fi
-  echo "Restoring the precompiled OMNeT++ 6.4.0 / INET 4.7.0 runtime..."
+  mkdir -p -- "$(dirname -- "$ENGINE")"
+  echo "Restoring the precompiled OMNeT++ 6.4.0 / INET 4.7.0 runtime into $ENGINE..."
   python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE"
 }
 
