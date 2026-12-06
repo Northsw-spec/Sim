@@ -112,17 +112,29 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
 
     used_types = {module.ned_type for module in modules}
     used_types.update(link.channel_type for link in links if link.channel_type)
-    basenames: dict[str, str] = {}
-    for full_name in sorted(used_types):
+    # NED accepts fully qualified module and channel type references. INET
+    # contains distinct packages with identical short names (e.g. two
+    # TokenBucketMeter types). Refusing them would arbitrarily restrict the
+    # common model compiler; importing both would also make a short reference
+    # ambiguous. Use qualified references only for colliding short names.
+    # Unambiguous types retain the legacy NED text/hash unchanged.
+    by_short_name: dict[str, set[str]] = {}
+    for full_name in used_types:
+        by_short_name.setdefault(full_name.rsplit(".", 1)[-1], set()).add(full_name)
+    colliding_names = {
+        short for short, qualified in by_short_name.items() if len(qualified) > 1
+    }
+
+    def type_reference(full_name: str) -> str:
         short = full_name.rsplit(".", 1)[-1]
-        previous = basenames.get(short)
-        if previous is not None and previous != full_name:
-            raise DocumentError("AMBIGUOUS_TYPE_NAME", f"NED types {previous!r} and {full_name!r} share the name {short!r}")
-        basenames[short] = full_name
+        return full_name if short in colliding_names else short
 
     canonical = _canonical_json(plan.stable_fingerprint())
     network_name = "SimNetwork_" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
-    imports = "\n".join(f"import {name};" for name in sorted(used_types))
+    imports = "\n".join(
+        f"import {name};" for name in sorted(used_types)
+        if name.rsplit(".", 1)[-1] not in colliding_names
+    )
     lines = ["package sim.generated;", "", imports, "", f"network {network_name}", "{"]
     if modules:
         lines.append("    submodules:")
@@ -130,8 +142,8 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
             if index:
                 lines.append("")
             local_name = module_names[module.identity]
-            short_type = module.ned_type.rsplit(".", 1)[-1]
-            lines.append(f"        {local_name}: {short_type} {{")
+            ned_type = type_reference(module.ned_type)
+            lines.append(f"        {local_name}: {ned_type} {{")
             parameters = module.parameters
             if parameters:
                 lines.append("            parameters:")
@@ -152,7 +164,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
             right = f"{module_names[destination.node_id]}.{destination.gate}[{destination.index}]"
             channel_type = link.channel_type
             if channel_type:
-                channel = channel_type.rsplit(".", 1)[-1]
+                channel = type_reference(channel_type)
                 parameters = link.channel_parameters
                 if parameters:
                     channel += " { " + "; ".join(f"{name} = {_literal(value)}" for name, value in sorted(parameters.items())) + "; }"

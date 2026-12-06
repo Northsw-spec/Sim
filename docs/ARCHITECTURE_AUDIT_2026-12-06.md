@@ -411,3 +411,29 @@ appomfattande matrisen med motorstyrning, evidens, multiapp, UI och skalning.
 Varken denna kontroll, dokumentimport eller andra produktfunktioner får
 godkännas av enbart source-only CI.
 
+
+
+## Appomfattande kompilatorgeneralitet – fullständiga NED-typnamn (2026-12-06)
+
+Det fanns en verklig breddbegränsning i den gemensamma NED-renderaren:
+`compile_document` avvisade två olika INET-modul- eller kanaltyper om de
+delade kortnamn, trots att de har skilda fullständiga NED-namn. Den
+versionspinnade INET 4.7.0-deklarationslistan innehåller exempelvis
+`inet.networklayer.diffserv.TokenBucketMeter` och
+`inet.queueing.meter.TokenBucketMeter`; båda har samma kortnamn, men är
+olika legitima typer. Även andra namnkollisioner finns i katalogen.
+
+**Rättelse:** använd fortfarande den tidigare importerade kortformen för
+entydiga namn, så att etablerad NED-text och äldre migreringsbevis inte
+ändras. Använd **fullständigt kvalificerad** modul-/kanaltyp i genererad
+NED och avstå från en tvetydig import endast vid kollision. NED stödjer
+kvalificerade typreferenser enligt OMNeT++-manualens Type Name Resolution:
+https://doc.omnetpp.org/manual/appendix-ned-ref .
+
+**Evidensgräns:** källkodstester använder två verkliga, deklarerade INET
+4.7.0-modultyper och både schema v1 och kanoniska v3. Detta bevisar endast
+att kompilatorn genererar entydig NED-text utan att ändra källgrafen.
+Det bevisar **inte** att dessa token-bucket-moduler kan exekveras utan
+sina obligatoriska gates/parametrar, att godtyckliga paket går igenom
+dem eller att hierarkiskt/trådlöst NED redan stöds. Eventuella sådana
+förmågor kräver separata versionspinnade, verkliga motortester.

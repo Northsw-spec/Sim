@@ -168,6 +168,80 @@ class EngineIRBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "GATE_OUT_OF_RANGE"):
             validate_engine_ir(replace(ir, connections=(invalid_connection,)), INVENTORY)
 
+
+    def test_distinct_pinned_inet_types_with_same_short_name_compile_without_aliasing(self):
+        """NED fully qualified names resolve cross-package collisions.
+
+        The verified INET inventory contains both of these simple modules.
+        This is a compiler contract, not evidence that these module types can
+        be usefully simulated without their own interface/parameter bindings.
+        """
+        from sim.domain import validate_document
+
+        types = (
+            "inet.networklayer.diffserv.TokenBucketMeter",
+            "inet.queueing.meter.TokenBucketMeter",
+        )
+        self.assertTrue(all(
+            any(d["type"] == name and d["kind"] == "simple"
+                for d in INVENTORY["declarations"])
+            for name in types
+        ))
+        source = {
+            "schemaVersion": 1, "id": "ned-qualified-types",
+            "revision": 0, "seed": 1, "simTimeLimit": "1s",
+            "modules": [
+                {"id": f"meter-{index}", "nedType": name,
+                 "gateSizes": {}, "parameters": {}}
+                for index, name in enumerate(types)
+            ],
+            "links": [], "settings": [],
+        }
+        original = json.loads(json.dumps(source))
+        self.assertEqual(validate_document(source, INVENTORY), original)
+        legacy = compile_document(source, INVENTORY)
+        for name in types:
+            self.assertIn(f": {name} {{", legacy.ned_source)
+            self.assertNotIn(f"import {name};", legacy.ned_source)
+        self.assertEqual(source, original)
+
+        native = {
+            "schemaVersion": 3, "id": "ned-qualified-types",
+            "revision": 0,
+            "elements": [
+                {"id": f"meter-{index}", "kind": "network.device",
+                 "properties": {"binding": {
+                     "engine": "inet", "nedType": name,
+                     "gateSizes": {}, "parameters": {},
+                 }}}
+                for index, name in enumerate(types)
+            ],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+        }
+        native_original = json.loads(json.dumps(native))
+        self.assertEqual(validate_document(native, INVENTORY), native_original)
+        model = compile_document(native, INVENTORY)
+        self.assertEqual(legacy.ned_source.split("    submodules:")[1],
+                         model.ned_source.split("    submodules:")[1])
+        self.assertEqual(model.ned_source.count("TokenBucketMeter {"), 2)
+        self.assertEqual(native, native_original)
+
+    def test_single_ned_type_keeps_previous_short_import_contract(self):
+        source = {
+            "schemaVersion": 1, "id": "ned-no-collision",
+            "revision": 0, "seed": 1, "simTimeLimit": "1s",
+            "modules": [{"id": "meter-a",
+                         "nedType": "inet.queueing.meter.TokenBucketMeter",
+                         "gateSizes": {}, "parameters": {}}],
+            "links": [], "settings": [],
+        }
+        model = compile_document(source, INVENTORY)
+        self.assertIn("import inet.queueing.meter.TokenBucketMeter;", model.ned_source)
+        self.assertIn(": TokenBucketMeter {", model.ned_source)
+        self.assertNotIn(": inet.queueing.meter.TokenBucketMeter {", model.ned_source)
+
     def test_runner_owns_vector_memory_options_in_v3(self):
         graph = self._executable_graph()
         graph["inetOverrides"]["settings"].append(
