@@ -1,0 +1,53 @@
+name: One-time source and engine transfer
+
+on:
+  push:
+    branches:
+      - feature/protocol-neutral-domain-v3
+
+permissions:
+  contents: read
+
+jobs:
+  transfer:
+    if: github.event.head_commit.message == 'temp: transfer packaged simulator to review environment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all six committed engine pieces
+        run: |
+          cd third_party/sim_engine_linux_x86_64
+          sha256sum --check SHA256SUMS
+      - name: Prepare source-only snapshot and motor metadata
+        run: |
+          tar -czf sim-source-and-metadata.tar.gz \
+            sim tests tools capabilities webapp README.md MASTERPROMPT.md STYRDOKUMENT.md \
+            third_party/sim_engine_linux_x86_64/manifest.json \
+            third_party/sim_engine_linux_x86_64/SHA256SUMS \
+            third_party/sim_engine_linux_x86_64/restore_engine.py \
+            third_party/sim_engine_linux_x86_64/README.md \
+            third_party/sim_engine_linux_x86_64/licenses
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-source-and-metadata
+          path: sim-source-and-metadata.tar.gz
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-engine-parts-000-002
+          path: |
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part000
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part001
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part002
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-engine-parts-003-005
+          path: |
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part003
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part004
+            third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part005
+          compression-level: 0
+          retention-days: 1
