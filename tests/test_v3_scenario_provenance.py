@@ -38,11 +38,15 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "capabilities/fact-model-v3.json", "sim/semantic_v3.py", "sim/engine_ir.py",
             "sim/inet_icmp_traffic_binding.py", "sim/inet_ospfv2_binding.py",
             "sim/inet_stp_binding.py", "sim/inet_vlan_binding.py",
+            "sim/runtime_interactions.py",
         )
         self.assertEqual(len(EVIDENCE_SOURCE_FILES), len(set(EVIDENCE_SOURCE_FILES)))
         self.assertTrue(all((ROOT / item).is_file() for item in EVIDENCE_SOURCE_FILES))
         for filename in required:
             self.assertIn(filename, EVIDENCE_SOURCE_FILES)
+        offline = json.loads((ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("sim/runtime_interactions.py", offline["files"])
+        self.assertEqual(offline["files"].count("sim/runtime_interactions.py"), 1)
 
 
 if __name__ == "__main__":
