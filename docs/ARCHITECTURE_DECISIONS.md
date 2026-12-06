@@ -1,14 +1,14 @@
 # Sim – arkitekturbeslut och accepterade gränser
 
-*Datum: 2026-12-05. Status: renovering på PR #2, inte slutligt färdig produkt.*
+*Ursprung: 2026-12-05. Uppdaterad: 2026-12-06. Aktuell arkitekturkandidat finns i Draft PR #3. Äldre R0/R2-bevis är historiska och är inte merge-acceptans.*
 
 ## Beslut och ansvar
 
 | ADR | Beslut | Varför | Kontrakt |
 |---|---|---|---|
 | A1 | **En enda diskret händelsemotor**: OMNeT++ 6.4.0 + INET 4.7.0 | Ingen duplicerad protokollsimulator i Python/JS | Endast motorkörningen avgör verkliga protokollobservationer |
-| A2 | **NetworkDocument v2 är domänens sanningskälla** | Säkra stabila ID:n och relationer för interface/protokoll/konfiguration | Renderingsprojektioner till v1-format är read-only; mutera inte dem |
-| A3 | **Legacy v1 bevaras** | Reproducerbara befintliga scenarier och migrerbarhet | Alla nio fixture-dokument måste migrera v1→v2→v1 utan att NED/INI ändras |
+| A2 | **NetworkDocument v3 är kanonisk domängraf** | En versionerad uppsättning resurser, relationer och fakta med global identitet kan omfatta skilda protokollfamiljer | v1/v2 är import-/migrationsformat, aldrig v3:s kompilator-IR; ett okänt fakta-schema får bevaras men aldrig köras |
+| A3 | **Legacy v1/v2 bevaras som kompatibilitetsportar** | Befintliga scenarier och migrationshistorik får inte förloras | Regressioner testar källtrohet, identiteter och NED/INI; stödda v3-fakta får inte återgå via en v1-formad fysisk compiler-IR |
 | A4 | **Schema-validitet är inte motorförmåga** | Hindrar att UI visar ett dokument som simulatorstödd protokollfunktion | `/api/projects/validate` ger `engineCompilable` och `engineBlocker`; icke-bundna fakta ger aldrig verifieringsstatus |
 | A5 | **Compiler/runner och verifierare har olika ansvar** | Negativa kontrolltester av bevisens sanningshalt | Oracle använder skalärer, inte enbart loggtext; verifieraren återspelar rådata och NED/INI |
 | A6 | **ViewLayout är presentation** | Drag, zoom och auto-layout får inte ändra nätverksfakta | Endast `viewLayout` får innehålla koordinater |
@@ -25,24 +25,26 @@
 | A17 | **Save publicerar endast återöppningsbara projektbytes** | Serialize och Load hade olika gränser och kunde lämna ett sparat projekt som Load avvisade | En namngiven 4 MiB-gräns och samma schema-/referensvaliderare gäller före och efter atomisk publicering; Save misslyckas om verifierande Load misslyckas |
 | A18 | **Runnerns kontrollkanal är liten; manifestet är en fil** | Fulla scalarobservationer på stdout kunde överskrida appens runner-outputbudget | Versionerad kontrollpost innehåller bara körkatalog-ID, status, exitkod och manifesthash; manifestet skrivs atomiskt och öppnas via dirfd utan symlinkföljning |
 | A19 | **Okänt STP-porttillstånd är inte forwarding** | Saknad portdata tolkades som aktiv länk och kunde ge ett påhittat loopfritt träd | Observatören skiljer känd forwarding, blockerat, icke-STP och okänt; loop-/trädskalärer publiceras endast för en komplett observerad forwarding-graf |
+| A20 | **En typad, protokollneutral EngineIR** | V3 får inte bero på v1-strukturen för validering, kompilering eller protokollbindning | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; v1/v2 går via sin enda kompatibilitetsport; äldre format finns endast i ett kompatibilitetsfingeravtryck och explicita migrationsregressioner |
+| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar varken användarredigering eller stöd för andra protokoll | PR #3 stannar Draft tills en genuint v3-native redigerare och verkliga INET-grindar för VLAN/STP, OSPF och annan protokollfamilj finns |
 
-## Modulgränser
+## Modulgränser (aktuell PR #3-kandidat)
 
 ```text
-NetworkDocument v1/v2
-  ├─ sim/domain.py + sim/semantic.py        validering, identitet, invariants
-  ├─ sim/compiler.py                       v2 bindning -> versionlåst NED/INI
-  ├─ sim/importers.py + sim/import_v2.py   läsbar källdata -> explicit, transaktionell kandidat
-  ├─ sim/projects.py                       atomisk, storleksbunden lokal projektpersistens
-  └─ sim/app.py                            minimal HTTP/auth och körkoordinator
-        ├─ sim/runner_protocol.py           säkert manifest + litet runnerkontrollsvar
-        ├─ tools/run_scenario.py           extern OMNeT++/INET-körning
-        ├─ sim/assess.py                   explicit scalar-/loggorakel
-        ├─ tools/verify_evidence.py        oberoende evidensreplay
-        └─ tools/run_engine_matrix.py      reproducerbara motorgrindar
+NetworkDocument v3 (kanonisk graf)
+  ├─ sim/domain.py + sim/semantic_v3.py    generisk schemavalidering
+  ├─ sim/engine_ir.py                       typad fysisk IR och säkerhetsvalidering
+  ├─ sim/binding_registry.py                explicit fail-closed adapterägarskap
+  │     └─ sim/inet_ipv4_binding.py          gemensam IPv4→INET-lowering
+  └─ sim/compiler.py                        en NED/INI-renderare från EngineIR
+         └─ tools/run_scenario.py           verklig OMNeT++/INET-körning och evidens
 
-webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
-````
+Legacy v1/v2 → sim/domain.py + sim/semantic.py → EngineIR (kompatibilitetsingång)
+Projektsave/load → sim/projects.py           validerad, atomisk persistens
+HTTP/runner → sim/app.py                     autentisering, snapshot, run-status
+Evidens → tools/verify_evidence.py           separat verifiering av råresultat
+Webbredigering → webapp/app.js               **v1/v2-UI; v3-native saknas**
+```
 
 ## Invarianter som måste behållas
 

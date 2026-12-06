@@ -167,7 +167,7 @@ Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATIO
 
 1. **R0 — Oberoende körbevis:** exakt HEAD, äkta OMNeT++/INET, råfiler, käll-/library-hash, verifierbar CI och negativa fail-closed-prov.
 2. **R1 — Kritisk persistens/drift:** samtidiga saves, run-kö, processgrupper, cancel/timeout, återstart, kvoter och skyddad evidens.
-3. **R2 — Typad neutral NetworkDocument v2:** interface, IPv4, routes, VLAN, OSPF och explicit v1-migration utan dubbla sanningskällor.
+3. **R2 — Historisk milstolpe: NetworkDocument v2:** interface, IPv4, routes, VLAN, OSPF och explicit v1-migration. **Inte längre kanonisk arkitektur.** Aktuellt designbeslut är v3-graf med typad `EngineIR` och v1/v2 endast i kompatibilitetsgräns; se `docs/ARCHITECTURE_DECISIONS.md`.
 4. **R3 — Verkliga versionsbundna modellbindningar:** kompatibla gate/parametrar, avsedd INET-modulprojektion, separat supported/discovered.
 5. **R4 — Observations- och orakelkedja:** protokolltillstånd, kausala ändringar, irrelevant kontroll och verifiering av råbevis.
 6. **R5 — Professionell elevfelsökning:** elevens egen ändrade arbetsyta, före/efter, hypotes, rubric och rapport.
