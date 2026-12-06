@@ -99,7 +99,7 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
             self._render(doc)
 
     def test_event_outside_time_limit_fails_closed(self):
-        for at in ("0s", "50s", "51s"):
+        for at in ("0s", "110s", "111s"):
             with self.subTest(at=at):
                 doc = timed_link_failure_document()
                 doc["facts"][-1]["data"]["at"] = at
@@ -153,6 +153,19 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             self._render(doc)
 
+
+    def test_extended_window_requires_post_reconnection_packet_delivery(self):
+        baseline = timed_link_failure_document(broken=False)
+        recovered = timed_link_failure_document(recovered=True)
+        self.assertEqual(baseline["simulation"]["simTimeLimit"], "110s")
+        self.assertEqual(baseline["simulation"], recovered["simulation"])
+        ping = next(f for f in recovered["facts"]
+                    if f["kind"] == "network.traffic.icmp" and f["kindVersion"] == 2)
+        self.assertEqual(ping["data"]["stopTime"], "95s")
+        from tools.typed_v3_fault_fixture import timed_link_failure_expectations
+        expected = timed_link_failure_expectations(recovered=True)
+        self.assertTrue(any(x["scalar"] == "pingRxSeq:count" and x["operator"] == ">"
+                            and x["value"] == 4 for x in expected["assertions"]))
 
     def test_explicit_recovery_compiles_gate_and_channel_specific_connect(self):
         result = self._render(timed_link_failure_document(recovered=True))

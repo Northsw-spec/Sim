@@ -15,6 +15,15 @@ def timed_link_failure_document(*, broken: bool = True, recovered: bool = False)
     if recovered and not broken:
         raise ValueError('recovery requires a preceding break')
     doc = ospf_icmp_document(area_mismatch=False)
+    # OSPF control-plane withdrawal and re-advertisement need time beyond
+    # the physical reconnection. Observe restored *delivery*, not connect XML.
+    doc["simulation"]["simTimeLimit"] = "110s"
+    probes = [fact for fact in doc["facts"]
+              if fact["kind"] == "network.traffic.icmp"
+              and fact["kindVersion"] == 2 and fact["ownerId"] == "host-a"]
+    if len(probes) != 1 or probes[0]["data"]["startTime"] != "35s":
+        raise ValueError("unexpected timed fault source ping workload")
+    probes[0]["data"]["stopTime"] = "95s"
     doc["id"] = "typed-v3-timed-link-down-" + ("recovered" if recovered else ("broken" if broken else "baseline"))
     doc["elements"].append({
         "id": "scenario-manager", "kind": "network.device",
@@ -55,9 +64,9 @@ def timed_link_failure_expectations(*, broken: bool = True, recovered: bool = Fa
         raise ValueError("recovery requires a preceding break")
     assertions = [
         {"moduleId": "host-a", "moduleSuffix": "app[0]",
-         "scalar": "Pings sent", "operator": ">=", "value": 5},
+         "scalar": "Pings sent", "operator": ">=", "value": 50},
         {"moduleId": "host-a", "moduleSuffix": "app[0]",
-         "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
+         "scalar": "pingRxSeq:count", "operator": ">", "value": 4 if recovered else 0},
         {"moduleId": "host-a", "moduleSuffix": "app[0]",
          "scalar": "ping loss rate (%)", "operator": ">" if broken else "=",
          "value": 0},
@@ -65,6 +74,6 @@ def timed_link_failure_expectations(*, broken: bool = True, recovered: bool = Fa
     if broken:
         assertions.append({
             "moduleId": "host-a", "moduleSuffix": "app[0]",
-            "scalar": "ping loss rate (%)", "operator": "<", "value": 60 if recovered else 100,
+            "scalar": "ping loss rate (%)", "operator": "<", "value": 100,
         })
     return {"schemaVersion": 1, "assertions": assertions}
