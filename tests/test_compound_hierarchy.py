@@ -114,7 +114,7 @@ class CompoundHierarchyTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             validate_document(doc, INV)
         doc = cross_pod_document()
-        doc["relations"][1]["properties"]["scopeGroupId"] = "west-pod"
+        doc["relations"][1]["properties"]["scopeGroupId"] = "east-pod"
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             validate_document(doc, INV)
         doc = cross_pod_document()
