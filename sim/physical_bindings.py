@@ -165,11 +165,31 @@ def validate_physical_execution(
                 # than claims about an arbitrary INET model's port inventory.
                 # EngineIR validates the declared gate's shape, side, scope
                 # and complete inside/outside connection pair.
-                if (not isinstance(binding, dict) or set(binding) != {"gate"}
-                        or props.get("direction") not in {"input", "output"}):
+                direction = props.get("direction")
+                if not isinstance(binding, dict):
+                    raise DocumentError("INVALID_BOUNDARY_GATE", "generated group gate missing binding")
+                if direction == "inout":
+                    if (set(binding) != {"gate", "mediaKind"}
+                            or binding["mediaKind"] not in {"network.ethernet", "network.ppp"}):
+                        raise DocumentError("INVALID_BOUNDARY_GATE",
+                                            "generated physical gate must declare a supported medium")
+                    family = [contract for contract in contracts
+                              if contract.media_kind == binding["mediaKind"]
+                              and contract.inet_version == inventory.get("inet", {}).get("version")]
+                    # All registered adapters for one physical medium must
+                    # agree on their channel requirements; do not infer a
+                    # contract from a neighboring host's model.
+                    policies = {(c.channel_types, c.required_channel_parameters) for c in family}
+                    if len(policies) != 1:
+                        raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING",
+                                            "no unique pinned boundary media policy")
+                    media[item["id"]] = binding["mediaKind"]
+                    resolved_ports[item["id"]] = family[0]
+                elif set(binding) == {"gate"} and direction in {"input", "output"}:
+                    scalar.add(item["id"])
+                else:
                     raise DocumentError("INVALID_BOUNDARY_GATE",
                                         "unbound generated compound gate")
-                scalar.add(item["id"])
                 continue
             parent_binding = owner["properties"].get("binding")
             if not isinstance(binding, dict) or not isinstance(parent_binding, dict):

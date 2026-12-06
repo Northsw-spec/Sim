@@ -41,7 +41,8 @@ connection. Direct cross-group links without explicit source-declared
 boundary gates **still fail** with `HIERARCHY_BOUNDARY`.
 
 The new `network.gate` on a generated `network.group` declares a
-*scalar*, NED `input` or `output` **compound boundary** port.
+*scalar*, NED `input`, `output` or physically-typed `inout`
+**compound boundary** port.
 Every directed `network.directed-connection` touching a group gate must
 declare `properties.scopeGroupId` (group ID, or null for root).
 Exactly one inside and one outside arc must connect each boundary port.
@@ -50,10 +51,19 @@ to OMNeT++ NED semantics. A group gate can **never** silently become an
 Ethernet/PPP port, have an index, synthesize a channel or skip an owning
 compound level. Both source schema and post-adapter EngineIR enforce this.
 
-Group boundaries with explicit directed functional gates are supported;
-physical Ethernet/PPP inout cross-group gates still require a separately
-proven physical-media binding. Nested placement inside arbitrary existing
-INET device types remains blocked.
+Generated physical `inout` boundary gates carry exactly one
+`properties.binding.mediaKind` from the pinned physical port family
+registry (`network.ppp` or `network.ethernet`); they cannot be used as
+functional input/output gates. Each same-media physical segment owns its
+own explicit channel and parameters. This is **not** a synthetic cable
+through hierarchy: the three source-authored local cables are present in
+the NED at the west, site and east levels respectively. Missing or
+duplicate gate-side connections, unverified media and cross-level
+shortcuts are rejected. Only physical ports actually exercised in
+same-SHA motor evidence may be called ENGINE_TESTED. Timed fault events
+on generated physical boundary cables stay fail-closed until ScenarioManager
+is independently verified for this port shape. Nested placement inside
+arbitrary existing INET device types remains blocked.
 
 Group parent/ownership cycles, invalid owners, fabricated INET types in
 group metadata and modifications of hierarchy by protocol adapters are
@@ -63,7 +73,7 @@ be extended.
 ## Same-SHA pinned engine test
 
 `tools/run_v3_compound_integration.py` executes two source-driven
-real OMNeT++ 6.4.0/INET 4.7.0 cases (six after directed boundary increment):
+real OMNeT++ 6.4.0/INET 4.7.0 cases (nine after physical inout increment):
 
 - `compound-two-pods-positive`: a generated site compound containing
   nested *west* and *east* compound modules. Both contain an independently
@@ -79,6 +89,13 @@ real OMNeT++ 6.4.0/INET 4.7.0 cases (six after directed boundary increment):
   each source-declared connection scoped at its correct NED compound.
 - `compound-cross-pod-slow-control`: same source topology with an explicitly
   slower west source; independent packet observations must change.
+- `compound-cross-ppp-positive`: cross-group real INET PPP host-to-host ping,
+  via three separately authored `Cable` channels at exactly their owning NED scopes.
+- `compound-cross-mixed-positive`: real INET Ethernet-router-PPP ping, with
+  the routed PPP leg passing through two generated inout group boundaries.
+- `compound-cross-mixed-missing-route`: identical explicit mixed-media
+  hierarchy but an absent static route; negative L3 observations must fail
+  rather than silently autoconfigure connectivity.
 
 All cases must have independent raw replay, positive scalar assertions against
 the full nested module paths, identical engine binaries and clean SHA.

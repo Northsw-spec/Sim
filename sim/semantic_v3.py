@@ -365,11 +365,20 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             direction = properties["direction"]
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
             from .domain import GATE_RE
-            if (direction not in {"input", "output"}
-                    or set(binding) not in ({"gate"}, {"gate", "index"})
-                    or not isinstance(binding["gate"], str)
+            if (direction not in ({"input", "output", "inout"} if group_boundary
+                                   else {"input", "output"})
+                    or not isinstance(binding.get("gate"), str)
                     or not GATE_RE.fullmatch(binding["gate"])):
                 _error("INVALID_GATE", "invalid explicit NED gate binding")
+            if group_boundary and direction == "inout":
+                # NED inout is a matched pair of physical input/output halves.
+                # Media is explicitly authored; no guessed Ethernet or PPP.
+                if (set(binding) != {"gate", "mediaKind"}
+                        or binding["mediaKind"] not in {"network.ethernet", "network.ppp"}):
+                    _error("INVALID_BOUNDARY_GATE",
+                           "inout compound gate requires an explicit verified media family")
+            elif set(binding) not in ({"gate"}, {"gate", "index"}):
+                _error("INVALID_GATE", "functional NED gate cannot claim a physical media family")
             has_index = "index" in binding
             index = binding.get("index")
             if has_index and (type(index) is not int or index < 0):
@@ -387,7 +396,10 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if previous_direction is not None and previous_direction != direction:
                 _error("INVALID_GATE_DIRECTION", "a NED gate vector has one declared direction")
             functional_gate_directions[name_key] = direction
-            scalar_ports.add(element["id"])
+            if group_boundary and direction == "inout":
+                physical_ports.add(element["id"])
+            else:
+                scalar_ports.add(element["id"])
         if kind == "network.interface":
             if parent is None or elements[parent]["kind"] != "network.device":
                 _error("INVALID_INTERFACE", "network interfaces must belong to a device")
@@ -433,7 +445,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             ]
             if "scopeGroupId" in props:
                 scope = props["scopeGroupId"]
-                if (kind != "network.directed-connection" or not boundary_endpoints
+                if (not boundary_endpoints
                         or (scope is not None and
                             (not isinstance(scope, str) or scope not in elements
                              or elements[scope]["kind"] != "network.group"))):

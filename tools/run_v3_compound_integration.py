@@ -16,7 +16,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_compound_fixture import (  # noqa: E402
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
-    cross_pod_document, cross_pod_expectations,
+    cross_pod_document, cross_pod_expectations, cross_pod_physical_document,
 )
 from tools.typed_v3_ppp_fixture import ppp_expectations  # noqa: E402
 
@@ -102,6 +102,35 @@ def main() -> int:
         print(json.dumps({"id": identity, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Each real PPP cable is scoped to its direct NED compound owner.
+    # INET runs must demonstrate complete ICMP delivery across the two
+    # physical inout boundaries and a route-dependent negative control.
+    for identity, mixed, missing_route in (
+        ("compound-cross-ppp-positive", False, False),
+        ("compound-cross-mixed-positive", True, False),
+        ("compound-cross-mixed-missing-route", True, True),
+    ):
+        doc = validate_document(cross_pod_physical_document(
+            mixed=mixed, missing_route=missing_route), inventory)
+        model = compile_document(doc, inventory)
+        for node in ("host-a", "host-b"):
+            if model.module_names[node].count(".") != 2:
+                raise RuntimeError(identity + ": lost nested physical INET host path")
+        if (model.ned_source.count("module SimGroup_") != 3
+                or "inout outsidePpp;" not in model.ned_source
+                or "inout insidePpp;" not in model.ned_source
+                or model.ned_source.count("Cable { datarate = 100Mbps; delay = 1ms; }") != 3
+                or (mixed and "ethg[0]" not in model.ned_source)):
+            raise RuntimeError(identity + ": physical INET cross-compound links were not bound")
+        report = _verified_case(
+            identity, doc, ppp_expectations(missing_route=missing_route),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"id": identity, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in results}) != 1 or len({r["seed"] for r in results}) != 1:
         raise RuntimeError("compound test source provenance mismatch")
     if not all(r["workingTreeClean"] for r in results):
@@ -111,7 +140,7 @@ def main() -> int:
         "suite": "v3-real-nested-ned-compound",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "scope": "nested functional/physical INET groups plus explicit source-declared directed cross-group boundary gate chains",
+        "scope": "nested functional/physical INET groups, directed port chains and explicit real PPP inout cross-compound cables with routed negative control",
         "results": results,
     }
     (output / "suite-report.json").write_text(

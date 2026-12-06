@@ -13,7 +13,7 @@ from sim.engine_ir import EngineIR, EngineGroup, validate_engine_ir
 from sim.semantic import engine_binding_readiness
 from tools.typed_v3_compound_fixture import (
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
-    cross_pod_document, cross_pod_expectations,
+    cross_pod_document, cross_pod_expectations, cross_pod_physical_document,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +145,76 @@ class CompoundHierarchyTests(unittest.TestCase):
     def test_physical_cables_cannot_use_unverified_directed_group_gate(self):
         doc = cross_pod_document()
         doc["relations"][1]["kind"] = "network.physical-link"
+        with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
+            validate_document(doc, INV)
+
+    def test_explicit_physical_inout_compound_gates_and_routes(self):
+        for mixed, missing_route in ((False, False), (True, False), (True, True)):
+            with self.subTest(mixed=mixed, missing_route=missing_route):
+                doc = cross_pod_physical_document(
+                    mixed=mixed, missing_route=missing_route)
+                original = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), original)
+                model = compile_document(doc, INV)
+                self.assertEqual(model.ned_source.count("module SimGroup_"), 3)
+                west = model.module_names["host-a"].split(".")[-2]
+                east = model.module_names["host-b"].split(".")[-2]
+                self.assertIn(f"{west}.outsidePpp <--> Cable", model.ned_source)
+                self.assertIn(f"{east}.insidePpp;", model.ned_source)
+                self.assertIn("inout outsidePpp;", model.ned_source)
+                self.assertIn("inout insidePpp;", model.ned_source)
+                self.assertEqual(model.ned_source.count(
+                    "Cable { datarate = 100Mbps; delay = 1ms; }"), 3)
+                self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
+                self.assertEqual(doc, original)
+        doc = cross_pod_physical_document(mixed=True)
+        shuffled = copy.deepcopy(doc)
+        shuffled["elements"].reverse()
+        shuffled["relations"].reverse()
+        a, b = compile_document(doc, INV), compile_document(shuffled, INV)
+        self.assertEqual((a.network_type, a.ned_source, a.ini_source),
+                         (b.network_type, b.ned_source, b.ini_source))
+
+    def test_physical_inout_boundaries_fail_closed_on_malformed_wiring(self):
+        doc = cross_pod_physical_document()
+        resource(doc, "east-ppp-boundary")["properties"]["binding"]["mediaKind"] = "network.ethernet"
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        resource(doc, "west-ppp-boundary")["properties"]["binding"]["mediaKind"] = "network.radio"
+        with self.assertRaisesRegex(DocumentError, "INVALID_BOUNDARY_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        resource(doc, "west-ppp-boundary")["properties"]["binding"].pop("mediaKind")
+        with self.assertRaisesRegex(DocumentError, "INVALID_BOUNDARY_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        resource(doc, "west-ppp-boundary")["properties"]["direction"] = "output"
+        with self.assertRaisesRegex(DocumentError, "INVALID_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        doc["relations"][1]["properties"].pop("scopeGroupId")
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        cable = next(x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable")
+        cable["properties"]["scopeGroupId"] = "west-pod"
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        doc["relations"] = [
+            x for x in doc["relations"] if x["id"] != "east-ppp-cable"]
+        with self.assertRaisesRegex(DocumentError, "UNBOUND_BOUNDARY_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        repeated = copy.deepcopy(next(
+            x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable"))
+        repeated["id"] = "duplicate-cross-ppp"
+        doc["relations"].append(repeated)
+        with self.assertRaisesRegex(DocumentError, "GATE_ALREADY_CONNECTED"):
+            validate_document(doc, INV)
+        doc = cross_pod_physical_document()
+        next(x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable")["kind"] = "network.directed-connection"
         with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
             validate_document(doc, INV)
 

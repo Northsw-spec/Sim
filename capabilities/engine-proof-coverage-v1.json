@@ -168,16 +168,19 @@
       "id": "v3-compound-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 6,
+      "expectedCases": 9,
       "requiredCaseIds": [
         "compound-two-pods-positive",
         "compound-ppp-direct-positive",
         "compound-ethernet-ppp-positive",
-        "compound-cross-pod-positive"
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive"
       ],
       "requiredNegativeIds": [
         "compound-east-slow-control",
-        "compound-cross-pod-slow-control"
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route"
       ]
     }
   ]

@@ -49,6 +49,15 @@ def project_v3_link_failure_to_ir(
     links = {item["id"]: item for item in document["relations"]
              if item["kind"] == "network.physical-link"}
     engine_links = {item.identity: item for item in plan.connections}
+    if any(elements[port]["kind"] == "network.gate"
+           for link in links.values()
+           for port in (link["sourceId"], link["targetId"])):
+        # ScenarioManager's src-module/src-gate script addresses a device
+        # and a vector index. A generated scalar inout group boundary
+        # requires a separate, engine-tested event adapter and cannot be
+        # mistaken for a device's indexed physical port.
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "timed link faults on compound boundary cables are not verified")
     if set(links) != set(engine_links):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "timed faults require the source physical link map to match engine IR")

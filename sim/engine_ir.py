@@ -59,11 +59,16 @@ class EngineGroup:
     # Explicit, user-declared NED scalar ports, oriented from the OUTSIDE.
     # An output is an input on the inside, and vice versa.
     scalar_gates: Mapping[str, str] | None = None
+    # Only inout gates carry an explicitly bound physical medium. This is
+    # separate from directional functional input/output boundary gates.
+    physical_gate_media: Mapping[str, str] | None = None
 
     def stable_fingerprint(self) -> dict[str, Any]:
         record: dict[str, Any] = {"id": self.identity, "parentGroup": self.parent_group}
         if self.scalar_gates:
             record["scalarGates"] = dict(sorted(self.scalar_gates.items()))
+        if self.physical_gate_media:
+            record["physicalGateMedia"] = dict(sorted(self.physical_gate_media.items()))
         return record
 
 
@@ -225,6 +230,13 @@ class EngineIR:
                     for part in document["elements"]
                     if part["kind"] == "network.gate"
                     and part.get("parentId") == item["id"]
+                }, {
+                    part["properties"]["binding"]["gate"]:
+                        part["properties"]["binding"]["mediaKind"]
+                    for part in document["elements"]
+                    if part["kind"] == "network.gate"
+                    and part.get("parentId") == item["id"]
+                    and part["properties"]["direction"] == "inout"
                 },
             )
             for item in document["elements"] if item["kind"] == "network.group"
@@ -237,8 +249,10 @@ class EngineIR:
             def endpoint(port_id: str) -> EngineEndpoint:
                 port = elements[port_id]
                 binding = port["properties"]["binding"]
+                # A physical INET interface uses an indexed inout vector;
+                # a generated compound boundary gate is a scalar inout pair.
                 return EngineEndpoint(port["parentId"], binding["gate"],
-                                      binding.get("index") if directed else binding["index"])
+                                      binding.get("index"))
             props = relation["properties"]
             connections.append(EngineConnection(
                 relation["id"], endpoint(relation["sourceId"]), endpoint(relation["targetId"]),
@@ -369,9 +383,18 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("INVALID_BOUNDARY_GATE", "group gates must be a mapping")
             for gate, direction in group.scalar_gates.items():
                 if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
-                        or direction not in {"input", "output"}):
+                        or direction not in {"input", "output", "inout"}):
                     raise DocumentError("INVALID_BOUNDARY_GATE",
-                                        "only explicit input/output scalar group gates are supported")
+                                        "only explicit scalar input/output/inout group gates are supported")
+        if group.physical_gate_media is not None and not isinstance(group.physical_gate_media, Mapping):
+            raise DocumentError("INVALID_BOUNDARY_GATE", "physical boundary media must be a mapping")
+        media = group.physical_gate_media or {}
+        if (set(media) != {gate for gate, direction in (group.scalar_gates or {}).items()
+                           if direction == "inout"}
+                or any(kind not in {"network.ethernet", "network.ppp"}
+                       for kind in media.values())):
+            raise DocumentError("INVALID_BOUNDARY_GATE",
+                                "each physical inout boundary needs one verified media family")
         visited: set[str] = set()
         current: str | None = group.identity
         while current is not None:
@@ -464,11 +487,11 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         # BOTH endpoints. Boundary gates have one inside and one outside
         # resource and must use an explicit scopeGroupId, even for root.
         group_endpoint = left.node_id in groups or right.node_id in groups
-        if group_endpoint and (link.direction != "directed" or not link.scope_declared):
+        if group_endpoint and not link.scope_declared:
             raise DocumentError("HIERARCHY_BOUNDARY",
-                                "group boundary arcs need explicit directed scopeGroupId", path)
+                                "group boundary links require explicit scopeGroupId", path)
         if link.scope_declared:
-            if (not group_endpoint or link.direction != "directed"
+            if (not group_endpoint
                     or (link.scope_group is not None and link.scope_group not in groups)):
                 raise DocumentError("INVALID_LINK_SCOPE", "unexpected or unknown NED link scope", path)
             scope = link.scope_group
@@ -498,6 +521,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 else:
                     raise DocumentError("HIERARCHY_BOUNDARY",
                                         "NED connection would skip an owning compound", path)
+                if link.direction == "bidirectional":
+                    required = "inout"
                 if (not group.scalar_gates or group.scalar_gates.get(endpoint.gate) != required
                         or endpoint.index is not None):
                     raise DocumentError("INVALID_GATE_DIRECTION",
@@ -528,6 +553,16 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             if key in occupied:
                 raise DocumentError("GATE_ALREADY_CONNECTED", "NED gate side already connected", path)
             occupied.add(key)
+        if link.direction == "bidirectional" and group_endpoint:
+            # Source v3 and the physical adapter also validate individual
+            # device interfaces; here IR directly rejects mismatched media
+            # whenever both endpoints are generated inout group gates.
+            left_group, right_group = groups.get(left.node_id), groups.get(right.node_id)
+            if (left_group is not None and right_group is not None
+                    and left_group.physical_gate_media[left.gate]
+                        != right_group.physical_gate_media[right.gate]):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "compound physical boundary media mismatch", path)
         if link.channel_type is not None:
             if not isinstance(link.channel_type, str) or not NED_TYPE_RE.fullmatch(link.channel_type):
                 raise DocumentError("INVALID_CHANNEL_TYPE", "invalid NED channel type", path)

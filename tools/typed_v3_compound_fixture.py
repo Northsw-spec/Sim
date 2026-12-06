@@ -143,3 +143,66 @@ def cross_pod_expectations(*, slow: bool = False) -> dict:
         {"moduleId": "east-sink", "scalar": "packets:count",
          "operator": "=" if slow else ">=", "value": 1 if slow else 3},
     ]}
+
+
+def cross_pod_physical_document(*, mixed: bool = False,
+                                missing_route: bool = False) -> dict:
+    """Three source-authored PPP cables cross real inout NED group gates.
+
+    All three channel datarates/delays are explicit; no physical media or
+    cross-level cable is inferred. A mixed case exercises Ethernet inside
+    west-pod and PPP across west/east. The negative control removes one
+    independently authored L3 route without altering physical connectivity.
+    """
+    if missing_route and not mixed:
+        raise ValueError("the missing-route control requires the mixed router")
+    doc = (ethernet_ppp_document(missing_route=missing_route) if mixed
+           else ppp_direct_document())
+    suffix = "mixed-missing-route" if missing_route else ("mixed" if mixed else "ppp")
+    doc["id"] = "v3-ned-physical-cross-pod-" + suffix
+    doc["simulation"]["seed"] = 17
+    doc["elements"] = [
+        {"id": "site", "kind": "network.group", "properties": {}},
+        {"id": "west-pod", "kind": "network.group", "parentId": "site",
+         "properties": {}},
+        {"id": "east-pod", "kind": "network.group", "parentId": "site",
+         "properties": {}},
+    ] + doc["elements"]
+    for element in doc["elements"]:
+        if element["kind"] == "network.device":
+            element["parentId"] = ("site" if element["id"] == "ip-config"
+                                   else "east-pod" if element["id"] == "host-b"
+                                   else "west-pod")
+    doc["elements"].extend([
+        {"id": "west-ppp-boundary", "kind": "network.gate",
+         "parentId": "west-pod", "properties": {
+             "direction": "inout",
+             "binding": {"gate": "outsidePpp", "mediaKind": "network.ppp"},
+         }},
+        {"id": "east-ppp-boundary", "kind": "network.gate",
+         "parentId": "east-pod", "properties": {
+             "direction": "inout",
+             "binding": {"gate": "insidePpp", "mediaKind": "network.ppp"},
+         }},
+    ])
+    original = next(relation for relation in doc["relations"]
+                    if relation["id"] == "ppp-cable")
+    doc["relations"] = [
+        relation for relation in doc["relations"] if relation["id"] != "ppp-cable"
+    ]
+    import copy
+    doc["relations"].extend([
+        {"id": "west-ppp-cable", "kind": "network.physical-link",
+         "sourceId": original["sourceId"], "targetId": "west-ppp-boundary",
+         "properties": {**copy.deepcopy(original["properties"]),
+                        "scopeGroupId": "west-pod"}},
+        {"id": "cross-pod-ppp-cable", "kind": "network.physical-link",
+         "sourceId": "west-ppp-boundary", "targetId": "east-ppp-boundary",
+         "properties": {**copy.deepcopy(original["properties"]),
+                        "scopeGroupId": "site"}},
+        {"id": "east-ppp-cable", "kind": "network.physical-link",
+         "sourceId": "east-ppp-boundary", "targetId": original["targetId"],
+         "properties": {**copy.deepcopy(original["properties"]),
+                        "scopeGroupId": "east-pod"}},
+    ])
+    return doc
