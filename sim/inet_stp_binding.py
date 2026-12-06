@@ -49,6 +49,7 @@ def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
             "RSTP requires one explicit **.llc.typename = Ieee8022Llc service",
         )
     declared: set[str] = set()
+    for setting in plan.settings:
         if setting.path.casefold() in {"hasstp", "spanningtreeprotocol"}:
             if setting.scope != "module" or any(
                 setting.module_id == f.get("ownerId") for f in facts

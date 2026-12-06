@@ -60,10 +60,11 @@ class TypedStpBindingTests(unittest.TestCase):
 
     def test_explicit_llc_disable_is_incompatible_with_rstp(self):
         doc = typed_stp_document()
-        doc["inetOverrides"]["settings"].append({
-            "scope": "pattern", "pattern": "**",
-            "path": "llc.typename", "value": "",
-        })
+        llc = [setting for setting in doc["inetOverrides"]["settings"]
+               if setting["path"] == "llc.typename"]
+        self.assertEqual(len(llc), 1)
+        self.assertEqual(llc[0]["value"], "Ieee8022Llc")
+        llc[0]["value"] = ""
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
             compile_document(doc, INV)
 
