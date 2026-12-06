@@ -1,6 +1,6 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.2<br>
+**Version:** 1.3<br>
 **Datum:** 2026-12-06<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
@@ -24,7 +24,7 @@ Ingen AI-agent, chefsarkitekt eller utvecklare får utan användarens uttrycklig
 3. **Ingen emulatorkonstruktion:** inga router-VM:ar, virtuella firmwarebilder eller GNS3-liknande apparatinstanser krävs för den ordinarie modellen. Extern emulering kan i framtiden vara en separat, uttryckligen avgränsad integration, aldrig den dolda primära motorn.
 4. **Full INET-räckvidd som arkitekturmål:** appen ska kunna upptäcka, konfigurera, komponera och använda relevanta modeller från **hela den installerade, kompatibla INET-distributionen**, inte bara en i Python hårdkodad lista över tre noder eller ett fåtal protokoll. Detta är ett krav på integrationsarkitekturen och täckningens framtida utveckling — inte ett ogrundat påstående att alla modeller automatiskt fungerar med alla andra.
 5. **Omfattande neutral nätverksmodell:** enheter, moduler, interface, kablar, delade medier, IP-plan, bridge-domäner, logiska kopplingar, routinginstanser, protokollinstanser, applikationer, trafik, timers, fel och observationer kan beskrivas utan UI-koordinater och utan R3-specifika namn.
-6. **Källsanning:** GUI, import, scenario och kodgenerator får aldrig hitta på kabel, port, MAC, IP, gateway, subnet, VLAN, routingtillstånd eller packet count som saknar explicit källa eller verklig motorobservation.
+6. **Källsanning och absolut gissningsförbud:** GUI, import, AI/Codex, scenario, kompilator och kodgenerator får aldrig gissa, fabricera, extrapolera eller automatiskt komplettera saknade nätverksfakta. Förbudet omfattar bl.a. enheter, interface, fysiska/logiska portar och portindex, kabel-/länkändpunkter, MAC, IP, subnet/prefix, gateway, VLAN/taggning, routing, protokollinstanser, kanalparametrar och paketutfall. Varje nätverksfaktum kräver spårbar uttrycklig källa eller en verklig, identifierad motorobservation i rätt observationskontext; se bindande §1.2.
 7. **Verklig verifiering:** positivt och negativt motorbeteende, exakta versioner, korrekt rådata, självständig observationskontroll och reproducerbar körning krävs för påstådd fungerande funktion.
 8. **Ingen arkitekturlåsning vid en demonstrationsincident:** ingen central klass ska behöva känna till `client`, `gateway`, `server`, en speciell `client-route`, enbart `PingApp` eller en viss nätverksgeometri.
 9. **Inget lappverk:** inga växande `if protocol == ...`-kedjor i huvudcontrollern, ingen duplicerad protokollsemantik i olika lager, inga förtida generella pluginramverk utan testfall och inga massproducerade tomma adaptermoduler.
@@ -41,6 +41,18 @@ Ingen AI-agent, chefsarkitekt eller utvecklare får utan användarens uttrycklig
 **Rapportering och bevisgräns:** Ange faktisk webbläsare, version, testsuite, commit-SHA, antal PASS/FAIL/SKIP, eventuella skärmbilder/loggar och vad som faktiskt prövades. **Ett PASS i en webbläsare godkänner den gemensamma lokala E2E-grinden, men bevisar inte automatiskt att de två andra fungerar.** För slutligt tre-webbläsarstöd krävs separat representativ kompatibilitetsverifiering över alla tre när respektive miljö är tillgänglig. DOM-unit-/syntaxkontroll ersätter aldrig webbläsar-E2E, och webbläsar-E2E ersätter aldrig riktiga OMNeT++/INET-prov.
 
 **BLOCKED endast efter faktisk tillgänglighetskontroll:** Endast om ingen av de tre webbläsarna kan köras, eller om ingen användbar testdrivrutin kan fås att fungera efter rimliga åtgärder, får den lokala webbläsargrinden rapporteras som `BLOCKED_ENVIRONMENT`, med exakt orsak och undersökta alternativ. Saknad Chrome **ensamt** är aldrig blockerare. Gör inte onödiga installationer av ytterligare browsers enbart för att få Chrome-specifikt namn på ett redan godkänt lokalt prov.
+
+### 1.2 ABSOLUT OCH PERMANENT FÖRBUD MOT GISSADE NÄTVERKSFAKTA (användarbeslut 2026-12-06)
+
+**INGA GISSNINGAR FÅR SKE.** Detta är ett överordnat, bindande och permanent produkt-, import-, arkitektur- och Codex-krav. **Automatisk nätverkskonstruktion genom gissningar är förbjuden utan undantag.** Förbudet gäller import och migrering från alla format, GUI, AI-/LLM-förslag, kodgeneratorer, adapter-/modellbindningar, automatisk layout, scenarioverktyg, konfiguration, kompilering och exekveringsförberedelse. Inte ens hög statistisk säkerhet, namnlikhet, närhet i ett diagram, en nätverkskonvention eller ett plausibelt standardvärde räknas som källa.
+
+1. **Förbjudet:** hitta på eller härleda saknade enheter, interface, portar/portindex, kablar, kabeländpunkter, anslutningssätt, MAC-/IP-adresser, prefix, gateways, VLAN, routes, routinggrannar, protokollkonfiguration, ACL/NAT, radio-/kanalinställningar eller andra tekniska nätverksfakta ur gissningar. En importerad rad som visar `A — B` belägger endast den relation som uttryckligen står där, **inte** vilka portar, ledningar, medier eller INET-gates som används.
+2. **Källkrav:** Varje skapat eller förändrat kanoniskt nätverksfaktum måste kunna spåras till en uttryckligt angiven originaluppgift (filhash och källplats när sådan finns), ett uttryckligt registrerat användarbeslut eller en **dokumenterad, deterministisk, entydig transformation** som följer av dessa uppgifter utan nya antaganden. Saknas belägg får faktumet inte skapas, ens i en "smart" importförhandsgranskning. En AI-genererad sannolikhetsbedömning är aldrig belägg.
+3. **Ofullständiga eller motstridiga underlag:** Markera `UNKNOWN`, `MISSING_SOURCE` eller `CONFLICT` i dokumentation/förhandsgranskning, visa exakt vilket underlag som saknas och begär uttryckligt besked. Ingen tyst komplettering, gissad standardkonfiguration, fabricerad port eller tyst bortfiltrering av blockerande rader. Tillåt dokumentationsvy för bekräftade uppgifter; **blockera import till körbar fysisk/teknisk nätverksmodell** där nödvändig faktakälla saknas. Ingen delvis konstruerad topologi får felaktigt framställas som komplett.
+4. **Automatiskt är inte detsamma som gissat:** Automatisk igenkänning av **entydigt** deklarerade fält, säker normalisering, validering och koordinatfri graf-/ELK-layout är tillåtna om källfakta bevaras. Automatisk layout får endast placera redan bekräftade objekt och visuellt representera faktiskt dokumenterade relationer; den får aldrig skapa portar, kablar, adresser eller protokollfakta. Tvetydig kolumnmappning eller motstridiga identifierare kräver användarens explicita beslut.
+5. **Körmotorns beteende:** Verkliga OMNeT++/INET-observationer (t.ex. dynamiskt inlärda MAC-adresser eller DHCP-tilldelningar) får redovisas som **motorobservationer**, inte påstådda källdokumentfakta. Tekniskt dokumenterade förval i en **uttryckligen vald** motorprofil får bara behandlas som identifierade motorstandardvärden, aldrig som påstått dokumenterade nätverksuppgifter; får inte dölja en saknad obligatorisk användar-/källkonfiguration.
+6. **Grind för import, Save/Open och exekvering:** Separat förhandsgranskning, källspårning, explicit användargodkännande, atomisk tillämpning och negativtester är obligatoriska. Testa saknad fysisk port, saknad kabelände, okänd gateway, tvetydiga tabeller, motsägande källuppgifter och koordinatfri import. Varje fall måste bevara original/arbetsyta och stoppa berörd nätverkskonstruktion utan gissning; dokumentation som inte kan köras ska märkas `DOCUMENT_ONLY` eller `BLOCKED`.
+7. **Styrningsregel:** Ingen agent, Codex-körning, designplan, refaktorering, PR, AI-modell eller senare automatisk funktion får tolka om, kringgå, göra undantag från eller försvaga detta förbud. Ändring kräver ett **nytt uttryckligt beslut från användaren**; tyst godkännande, grön CI, teknisk bekvämlighet eller existerande kod räcker aldrig.
 
 ## 2. VAD ”ANVÄNDA HELA OMNeT++/INET” BETYDER — UTAN HALLUCINATION
 
@@ -192,7 +204,7 @@ Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återh�
 
 Stöd **CSV, XLSX och ODS**, både strikta explicita tabeller och flexibel extern dokumentation med flera ark och filer. Kedja: opålitliga bytes → begränsad inspektion → bevarat rad-/cellursprung → användarstyrd kolumnmappning/ValueMaps → typade källanspråk → konflikter → uttryckligt Apply → atomisk ny `NetworkDocument`-revision.
 
-Ingen dokumentationsimport får kräva `x/y`, generera en kabel av grafisk närhet eller gissa gateway eller VLAN. Formler i kalkylblad får inte exekveras. ZIP-/XML-bomber, externa referenser, ogiltiga filer, dubbletter, felaktiga identiteter och stale-revision måste hanteras säkert. Ett korrekt dokument som ännu saknar exekverbar INET-mappning ska kunna öppnas och redigeras som dokumentation **utan att förväxlas med körbar simulatorfunktion**.
+Ingen dokumentationsimport får kräva `x/y` eller gissa någon saknad nätverksuppgift. **Alla automatiska nätverksgissningar, inklusive saknade kablar, portar och inställningar, är permanent förbjudna enligt §1.2.** Formler i kalkylblad får inte exekveras. ZIP-/XML-bomber, externa referenser, ogiltiga filer, dubbletter, felaktiga identiteter och stale-revision måste hanteras säkert. Ett korrekt dokument som ännu saknar exekverbar INET-mappning ska kunna öppnas och redigeras som dokumentation **utan att förväxlas med körbar simulatorfunktion**.
 
 Återanvänd vid behov selektiva delar av `YadiLab_legacy`-GUI/importflöden efter separat käll- och licensgranskning. Kopiera aldrig Legacy:s nätverksmotor eller dess gamla positionsberoende nätverksmodell.
 
@@ -315,7 +327,7 @@ Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med ko
 
 Inspektion, ValueMaps, konflikter, källproveniens, Cancel och atomisk Apply. Koordinater är alltid frivillig presentation. Dokumentation som saknar motorstöd ska kunna sparas utan falsk runtime-status.
 
-**Gate:** Verkligt import→projekt→kompilering→körning för flera stödda topologier; negativ fil-/konfliktmatris passerar.
+**Gate:** Verkligt import→projekt→kompilering→körning för flera stödda topologier; negativ fil-/konfliktmatris passerar. **Underkänn alltid** import som gissar saknade portar/kablar/inställningar, lägger till ogrundade nätverksfakta eller presenterar en dokumentationsrelation som verifierad fysisk INET-kabel; se §1.2.
 
 ### G6 — Bredd, skalning och avancerad runtime
 

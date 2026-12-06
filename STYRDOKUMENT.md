@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.2
+**Version:** 1.3
 **Datum:** 2026-12-06
 **Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
@@ -14,6 +14,8 @@
 3. Gamla Sim-/YadiLab-repositories, gamla PR:er, gamla promptar och äldre styrdokument är **inte arkitektoniska auktoriteter**. De får endast användas som tydligt identifierade, licenskontrollerade inspirations- eller referenskällor; ingen tidigare kod är implicit godkänd för migration.
 4. Dokumentation, tester och diagram är inte bevis för levererad funktion. Endast faktisk kod, kontrollerad integration och rätt slags reproducerbara tester kan styrka respektive nivå.
 5. Agenten ska vid osäkerhet formulera tekniska alternativ, evidensbrist och konsekvenser. Den får inte fylla luckor med hallucinerade INET-parametrar, påstådd licensrätt, falska kördata eller ogrundade löften.
+
+**Permanenta, absoluta förbudet mot gissningar:** `MASTERPROMPT.md` §1.2 gäller utan undantag i varje arbetsuppgift, även om en agent bedömer en automatisk konstruktion som "sannolik", "rimlig", "smart" eller "praktisk". Ingen agent får skapa, föreslå som faktum, lägga till eller dölja saknade kablar, portar, portindex, kabeländpunkter, MAC-/IP-adresser, gateways, VLAN, routes, protokoll- eller andra nätverksinställningar. **INGA GISSNINGAR FÅR SKE.** Saknad/otydlig källa innebär `UNKNOWN`/`MISSING_SOURCE`/`CONFLICT` och blockering för den berörda konstruktionen. Ett uttryckligt användarbeslut eller en entydig källstyrkt transformation är inte en gissning, men måste journalföras och valideras. Automatisk layout får endast förändra presentationsgeometri för dokumenterade objekt.
 
 ## 2. UPPDRAG OCH SLUTMÅL — FÅR INTE KRYMPAS
 
@@ -46,7 +48,7 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 
 - `NetworkDocument` är neutral, versionerad, typad och koordinatfri. Nätverksfakta, källa/proveniens och användarens layout är separata ansvarsområden.
 - Objektidentitet, ägande, interfacehierarki, relationsgraf, routinginstans, protokollinstans, application/traffic configuration och mediarelationer ska kunna representeras utan att vara bunden till en viss demonstrationsövning.
-- Validering får aldrig skapa saknade kablar, IP-adresser, VLAN, routes, protokollinstanser eller nätverkstillstånd. Dokument utan exekverbart INET-stöd ska fortfarande kunna sparas som dokumentation med synlig begränsning.
+- Validering, import, AI, automatisk mappning, layout, migrering och kompilering får aldrig gissa eller skapa saknade kablar, portar, gränssnitt, IP-adresser, gateways, VLAN, routes, protokollinstanser eller nätverkstillstånd. Detta är ett **absolut och permanent förbud**, inte en justerbar heuristik. Ofullständig information ska synliggöras, inte tyst kompletteras. Dokument utan fullständigt INET-stöd ska fortfarande kunna sparas som tydligt märkt dokumentation med synlig begränsning.
 - Schema och semantik utvecklas tillsammans med migrations- och bakåtkompatibilitetstester. Nya fält motiveras av verkliga fall, inte en lista med tomma framtidsord.
 
 **4.2 Kapabilitetsupptäckt och bindningar**
@@ -95,6 +97,8 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 5. Verkliga Linux-browser-E2E i valfri tillgänglig Google Chrome, Chromium eller Mozilla Firefox: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Ett (1) PASS i någon av de tre uppfyller den gemensamma lokala webbläsargrinden. Välj miljöns tillgängliga webbläsare och byt till Chromium/Firefox om Chrome saknas; logga den faktiskt testade webbläsaren. Blanda inte ihop PASS i en med verifierat stöd i alla tre.
 6. Säkerhetsprov: fientlig filimport, filvägar, symlänkar, ZIP/XML, minnesgränser, processavbrott och kontroll av lokala API-/filoperationer.
 
+**Obligatorisk negativ import- och konstruktionstestmatris:** G5 och varje ändring i import/automatisk mappning/layout/migrering/kompilering måste visa att saknade portändpunkter, saknade kablar, okänd gateway/VLAN, tvetydiga kolumner och motstridiga originalrader **inte** genererar eller antyder nya nätverksfakta. Kontrollera source SHA, blad/rad/cell, dokumentstatus `DOCUMENT_ONLY`/`BLOCKED`, oförändrad aktiv arbetsyta vid avslag, atomisk Apply och att endast bekräftade objekt läggs ut visuellt. Negativa kontroller ska underkänna gissning även när resultatet ser rimligt ut. Påstå inte att testmatrisen är implementerad innan relevant kod och CI har verifierats.
+
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
 
 **Falsifieringskrav:** minst ett medvetet negativt prov ska underkännas av *rätt anledning*. En ping som fungerar under felaktig routing kan innebära att testscenariot inte isolerar orsaken. Kör om och undersök rotorsak; ändra inte testet till grönt utan teknisk motivering.
@@ -112,7 +116,7 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
 | G4 | Lokal Linux-app för Chrome/Chromium/Firefox, flera verkliga scenarier, inspektörer, Save/Open, ett godkänt E2E i valfri tillgänglig stödd webbläsare | GUI visar syntetiska effekter som verkligt motorutfall |
-| G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, konflikter, atomisk Apply, verklig e2e | Saker gissas fram, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
+| G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, uttrycklig källspårning, obligatoriska negativa gissningsprov enligt §6, konflikter, atomisk Apply och verklig E2E | **Omedelbart FAIL** om någon saknad kabel, port, portindex, IP, gateway, VLAN, route eller annan nätverksinställning gissas, dold default fyller en källa, en icke verifierad fysisk länk framställs som komplett, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
 **G3 är den centrala antidoten mot förra misstaget:** en enkel pingkedja godkänner **inte** framtidsarkitekturen. Arkitektur ska testas även mot switching/VLAN/STP, dynamisk routing och en ytterligare annorlunda INET-familj enligt masterpromptens exakta villkor. Om en vald INET-modul inte finns eller inte stöder tänkt funktion ska det upptäckas och redovisas, inte ersättas med en egenskriven låtsasmodell.
@@ -140,6 +144,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 - **Inga otestade kompatibilitetslöften.** Stöd måste vara versionsbundet, negativt testat och observerat.
 - **Inga handskrivna bevis.** Råresultat och verifiering ska kunna återskapas eller granskas; tyst interpolation, syntetiska paketantal eller raderade fel är förbjudna.
 - **Ingen oavsiktlig dataförlust.** Save/Open, import, uppgraderingar, kraschåterhämtning och körarkiv ska ha negativtestad integritet.
+- **Absolut gissningsförbud.** Stoppa berörd funktion och underkänn PR/grind om någon automatisk eller AI-baserad nätverkskonstruktion uppfinner, antar eller fyller i saknade kablar, portar eller nätverksinställningar. Ingen bekvämlighetsfallback tillåts. Se `MASTERPROMPT.md` §1.2.
 - **Ingen licensgissning.** Rättigheter för OMNeT++, INET och andra komponenter utreds mot exakt version och tänkt användning före distribution.
 - **Inga ogrundade betyg.** Skilj källkodsgående granskning, faktisk exekvering, verkliga INET-prov och produktacceptans; betygsätt inte oprövad funktion som verifierad.
 
@@ -197,5 +202,7 @@ På kodrevision `d602b14` återanvändes den befintliga `--no-build`-motorn; ren
 Första uppdraget i det tomma repositoryt var G0–G1 och upstream-motorverifiering. PR #1:s historiska R0–R1-evidens finns i den lokala workspace-historiken, inte i GitHub. Den ersätter inte en ny körning av PR #2:s aktuella HEAD; varje verifieringsrapport måste ange exakt testad commit och var råfilerna kan hämtas.
 
 ---
+
+**Permanent säkerhets- och sanningsgräns:** Inga nätverksfakta får gissas, vare sig av programmet, AI, importlogik eller Codex. Endast användarens nya uttryckliga beslut kan ompröva detta förbud.
 
 **Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten. Detta dokument och den refererade åtgärdsplanen förhindrar att fler funktioner byggs på fel datamodell, falsk evidens eller växande specialfall.
