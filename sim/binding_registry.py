@@ -7,7 +7,7 @@ upstream NED declarations never grants an executable protocol binding.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError, validate_document
 from .engine_ir import EngineIR, validate_engine_ir
@@ -103,56 +103,156 @@ from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to
 
 @dataclass(frozen=True)
 class GraphBindingContract:
+    """Versioned, owned effects of one trusted, source-controlled adapter.
+
+    Registration is source-controlled. User-provided or downloaded Python
+    plug-ins are never executed by the graph compiler.
+    """
     id: str
     inet_version: str
     kinds: frozenset[str]
     renderer: Callable[[dict[str, Any], EngineIR, Mapping[str, Any]], EngineIR]
+    requires: frozenset[str] = frozenset()
+    setting_claims: frozenset[str] = frozenset()
+    setting_prefixes: frozenset[str] = frozenset()
+    node_parameter_claims: frozenset[str] = frozenset()
 
 
 GRAPH_BINDINGS = (
     GraphBindingContract(
-        id=IPV4_BINDING_ID,
-        inet_version=INET_VERSION,
+        id=IPV4_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
         renderer=project_v3_ipv4_to_ir,
+        setting_claims=frozenset({"config", "addStaticRoutes",
+                                  "ipv4.configurator.networkConfiguratorModule"}),
     ),
     GraphBindingContract(
-        id=ICMP_BINDING_ID,
-        inet_version=INET_VERSION,
+        id=ICMP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.traffic.icmp@2"}),
         renderer=project_v3_icmp_to_ir,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}),
     ),
     GraphBindingContract(
-        id=OSPF_BINDING_ID,
-        inet_version=INET_VERSION,
-        kinds=OSPF_KINDS,
-        renderer=project_v3_ospfv2_to_ir,
+        id=OSPF_BINDING_ID, inet_version=INET_VERSION,
+        kinds=OSPF_KINDS, renderer=project_v3_ospfv2_to_ir,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"ospf.ospfConfig"}),
     ),
     GraphBindingContract(
-        id=STP_BINDING_ID,
-        inet_version=INET_VERSION,
+        id=STP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.layer2.stp.instance@1"}),
         renderer=project_v3_stp_to_ir,
+        node_parameter_claims=frozenset({"hasStp", "spanningTreeProtocol"}),
     ),
     GraphBindingContract(
-        id=VLAN_BINDING_ID,
-        inet_version=INET_VERSION,
+        id=VLAN_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.layer2.vlan.policy@1"}),
         renderer=project_v3_vlan_to_ir,
+        setting_prefixes=frozenset({"bridging.vlanPolicy."}),
     ),
 )
-all_graph_kinds = [kind for binding in GRAPH_BINDINGS for kind in binding.kinds]
-if len(all_graph_kinds) != len(set(all_graph_kinds)):
-    raise RuntimeError("graph binding registry has ambiguous fact ownership")
+
+
+def plan_graph_bindings(
+    document: Mapping[str, Any],
+    bindings: Sequence[GraphBindingContract] = GRAPH_BINDINGS,
+) -> tuple[GraphBindingContract, ...]:
+    """Deterministic dependency DAG; never infer protocol enablement.
+
+    Dependencies and declared effects travel with independently registered
+    adapters, not with the canonical graph schema or runner.
+    """
+    registrations = tuple(bindings)
+    ids = [item.id for item in registrations]
+    kinds = [kind for item in registrations for kind in item.kinds]
+    if (len(ids) != len(set(ids)) or len(kinds) != len(set(kinds))
+            or any(not item.id or not item.kinds for item in registrations)):
+        raise DocumentError("INVALID_BINDING_REGISTRY",
+                            "duplicate adapter ID, fact ownership or empty adapter")
+    owners = {kind: item for item in registrations for kind in item.kinds}
+    facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}
+    unknown = facts - owners.keys()
+    if unknown:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "no verified INET adapter for " + ", ".join(sorted(unknown)))
+    active = {owners[kind].id: owners[kind] for kind in facts}
+    ready: list[GraphBindingContract] = []
+    remaining = dict(active)
+    while remaining:
+        eligible = sorted(
+            (item for item in remaining.values()
+             if item.requires.issubset({done.id for done in ready})),
+            key=lambda item: item.id,
+        )
+        if not eligible:
+            missing = sorted({dep for item in remaining.values()
+                              for dep in item.requires if dep not in active})
+            raise DocumentError(
+                "MISSING_BINDING" if missing else "CYCLIC_BINDING_DEPENDENCY",
+                "protocol adapter dependencies are not satisfied: "
+                + ", ".join(missing or sorted(remaining)),
+            )
+        item = eligible[0]
+        ready.append(item)
+        del remaining[item.id]
+    return tuple(ready)
+
+
+def _assert_adapter_effects(
+    binding: GraphBindingContract, before: EngineIR, after: EngineIR,
+) -> None:
+    """A protocol adapter may only append owned INI settings or node params.
+
+    It must not remove a prior adapter's writes or mutate time, seed,
+    topology, identity or source provenance. Controls apply before merging.
+    """
+    if not isinstance(after, EngineIR):
+        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " returned non-EngineIR")
+    stable_fields = ("identity", "revision", "seed", "time_limit",
+                     "connections", "provenance", "naming_policy")
+    if any(getattr(before, field) != getattr(after, field) for field in stable_fields):
+        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " altered network identity or topology")
+    if after.settings[:len(before.settings)] != before.settings:
+        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " rewrote existing INI settings")
+    for setting in after.settings[len(before.settings):]:
+        if not (
+            setting.path in binding.setting_claims
+            or any(setting.path.startswith(prefix) for prefix in binding.setting_prefixes)
+        ):
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " emitted an unowned INI parameter: " + setting.path)
+    if len(before.nodes) != len(after.nodes):
+        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed physical device count")
+    for original, updated in zip(before.nodes, after.nodes):
+        if (
+            original.identity != updated.identity
+            or original.ned_type != updated.ned_type
+            or original.ned_name != updated.ned_name
+            or original.gate_sizes != updated.gate_sizes
+            or original.gate_sizes_present != updated.gate_sizes_present
+            or original.parameters_present != updated.parameters_present
+            or any(name not in updated.parameters or updated.parameters[name] != value
+                   for name, value in original.parameters.items())
+            or set(updated.parameters) - set(original.parameters)
+               - binding.node_parameter_claims
+        ):
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " changed physical devices or unowned NED parameters")
 
 
 def project_v3_network(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
+    *, bindings: Sequence[GraphBindingContract] | None = None,
 ) -> EngineIR:
-    """Fail closed for unsupported graph entities, relations, and facts."""
+    """Protocol-neutral validation and deterministic, isolated adapter lowering."""
+    if bindings is None:
+        bindings = GRAPH_BINDINGS
     for element in document["elements"]:
         if element["kind"] not in {"network.device", "network.interface"}:
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph entity has no INET adapter: " + element["kind"])
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "graph entity has no INET adapter: " + element["kind"])
         if element["kind"] == "network.device" and "binding" not in element["properties"]:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph device has no explicit engine binding")
         if element["kind"] == "network.interface":
@@ -162,15 +262,13 @@ def project_v3_network(
                 raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
             expected_media = "network.ethernet" if binding["gate"] == "ethg" else "network.other"
             if props["mediaKind"] != expected_media:
-                raise DocumentError("NOT_SEMANTICALLY_BOUND", "physical media kind disagrees with bound engine gate")
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "physical media kind disagrees with bound engine gate")
     for relation in document["relations"]:
         if relation["kind"] != "network.physical-link":
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph relation has no INET adapter: " + relation["kind"])
-    owned = set(all_graph_kinds)
-    unbound = sorted({fact["kind"] + "@" + str(fact["kindVersion"])
-                      for fact in document["facts"]} - owned)
-    if unbound:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "no verified INET adapter for " + ", ".join(unbound))
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "graph relation has no INET adapter: " + relation["kind"])
+    schedule = plan_graph_bindings(document, bindings)
     if not document["facts"] and any(
         has_legacy_configurator_config(
             {"modules": [n.legacy_fingerprint() for n in plan.nodes],
@@ -178,10 +276,10 @@ def project_v3_network(
         for item in plan.nodes if item.ned_type == CONFIGURATOR
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
-    for binding in GRAPH_BINDINGS:
-        if any(fact["kind"] + "@" + str(fact["kindVersion"]) in binding.kinds
-               for fact in document["facts"]):
-            if inventory.get("inet", {}).get("version") != binding.inet_version:
-                raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + binding.id)
-            plan = binding.renderer(document, plan, inventory)
+    for item in schedule:
+        if inventory.get("inet", {}).get("version") != item.inet_version:
+            raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
+        next_plan = item.renderer(document, plan, inventory)
+        _assert_adapter_effects(item, plan, next_plan)
+        plan = next_plan
     return validate_engine_ir(plan, inventory)

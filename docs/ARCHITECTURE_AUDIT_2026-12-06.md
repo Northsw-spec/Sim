@@ -101,3 +101,26 @@ Detta skyddar framtida native v3-grafer mot slumpmässiga namnbyten när använd
 flyttar objektrader i dokumentet. Källtester behöver visa
 ordningsinvarians samt bibehållna äldre NED/INI-fingerprints;
 reell runtime-testning på exakt samma HEAD återstår tills CI verifierat den.
+
+## Adapter-DAG och begränsat sidoeffektskontrakt
+
+Centrala `NetworkDocument v3` är fortsatt protokollneutralt. Det nya
+`plan_graph_bindings()` schemalägger explicit registrerade, versionsbundna
+motoradaptrar enligt en deterministisk beroende-DAG. Saknat beroende, cykel,
+dubbel faktatyp, dubbelt adapter-ID och oregistrerat faktakontrakt är
+hårda fel; nya protokoll kan registreras i `GRAPH_BINDINGS` utan att
+v3-grafvalideraren, runnern eller kompilatorns dispatch ändras.
+
+Varje adapter deklarerar INI-värden och NED-nodparametrar som den får skriva.
+`_assert_adapter_effects` avvisar borttagning/ändring av tidigare
+settings, felaktiga skrivningar utanför ägarskap, förändrad topology,
+seed/tid/nätverksidentitet eller borttagna/reviderade befintliga nodparametrar.
+Bara append av egen INI-data och specifika deklarerade nya NED-parametrar
+är tillåtet; detta är en explicit begränsning av kompositionen, inte en
+implementerad Python-baserad nätverksmotor.
+
+Beroenden idag: ICMP och OSPF behöver en aktiverad IPv4-adapter.
+Dessa begränsningar påstår inte att alla INET-protokoll är kompatibla.
+Testerna injicerar tillförlitliga syntetiska adapterobjekt **endast i test**
+för att kontrollera schemaläggning och fail-closed sidoeffekter; det är
+inte bevis på verklig DNS/BGP- eller Cisco/Fortinet-emulering.
