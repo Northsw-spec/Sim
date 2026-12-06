@@ -71,6 +71,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-engine-evidence" \
             --timeout 25
+      - name: Run real typed PPP and mixed Ethernet/PPP with explicit speed/delay
+        run: |
+          python3 tools/run_v3_ppp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ppp-evidence" \
+            --timeout 45
       - name: Run real typed OSPFv2 topology and replay evidence
         run: |
           python3 tools/run_v3_ospf_integration.py \

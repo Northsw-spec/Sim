@@ -280,7 +280,10 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         for param, value in node.parameters.items():
             if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
                 raise DocumentError("INVALID_PARAMETER", "invalid NED parameter", path)
-            _scalar(value, path + ".parameters." + param)
+            # Typed physical quantities belong to the same explicit literal
+            # grammar already used for INI settings. The NED renderer emits
+            # 100Mbps/1ms unquoted; an ordinary string would be invalid.
+            validate_ini_value(value, path + ".parameters." + param)
         nodes[node.identity] = node
 
     occupied: set[tuple[str, str, int]] = set()
@@ -327,7 +330,7 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         for param, value in link.channel_parameters.items():
             if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
                 raise DocumentError("INVALID_PARAMETER", "invalid channel parameter", path)
-            _scalar(value, path + ".channelParameters." + param)
+            validate_ini_value(value, path + ".channelParameters." + param)
 
     seen_settings: set[tuple[str, str, str]] = set()
     for index, setting in enumerate(plan.settings):

@@ -437,3 +437,16 @@ Det bevisar **inte** att dessa token-bucket-moduler kan exekveras utan
 sina obligatoriska gates/parametrar, att godtyckliga paket går igenom
 dem eller att hierarkiskt/trådlöst NED redan stöds. Eventuella sådana
 förmågor kräver separata versionspinnade, verkliga motortester.
+
+## Ny fungerande fler-mediearkitektur i PR #3: PPP + Ethernet/PPP (2026-12-06)
+
+Den gemensamma, versionerade fysiska bindnings- och IPv4/EngineIR-vägen
+har utökats i produktionskod med **äkta PPP-anslutningar via pppg** och
+explicit typade Cable-parametrar (datarate och delay). Den nya
+kompositionsprototypen består av två verkligt olika mediafamiljer i samma
+kanoniska v3-topologi, inklusive explicit statisk route ut över ppp0.
+Ostödda typer förblir fail-closed. Detaljer, riktiga v3-fixturer,
+negativtest och integrationsgrind: [PPP_PHYSICAL_BINDING.md](PPP_PHYSICAL_BINDING.md).
+**Godkänn inte motorkorrekthet förrän pinned engine workflow och replay
+passerat på aktuell commit.** Protokollbredd/hierarkisk NED-komposition
+förblir öppna arkitekturgrindar.

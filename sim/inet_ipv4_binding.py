@@ -1,8 +1,8 @@
 """Version-pinned typed IPv4 and static-route projection for INET 4.7.0.
 
 This is a compiler adapter, not an IPv4 simulator. INET's Ipv4NetworkConfigurator
-owns address assignment and routes. The mapping is explicit per physical
-ethg[index] <-> registered eth{index} interface and per supported NED family.
+owns address assignment and routes. The mapping is explicit per physical, version-registered gate/media family
+(ethg[index] -> eth{index}, pppg[index] -> ppp{index}); no gate is guessed.
 A compiled NED/INI is NOT evidence that an engine run has passed.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .domain import DocumentError, validate_document
+from .physical_bindings import resolve_port
 
 INET_VERSION = "4.7.0"
 CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
@@ -27,16 +28,26 @@ ETHERNET_NODE_TYPES = frozenset({
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 
-def _interface_name(port: dict[str, Any], devices: dict[str, dict[str, Any]]) -> str:
+def _interface_name(
+    port: dict[str, Any], devices: dict[str, dict[str, Any]],
+    inventory: Mapping[str, Any],
+) -> str:
     node = devices[port["deviceId"]]
+    # Keep the existing IPv4-capable node family. Expanding physical ports is
+    # not proof that every discovered NED type supports this IPv4 adapter.
     if node["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "this NED node family has no typed IPv4 Ethernet binding")
-    if port["kind"] != "ethernet" or port["binding"]["gate"] != "ethg":
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "only explicit ethg Ethernet ports have an IPv4 binding")
-    index = port["binding"]["index"]
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "this NED node family has no verified typed IPv4 binding")
+    media = {"ethernet": "network.ethernet", "ppp": "network.ppp"}.get(port.get("kind"))
+    binding = port.get("binding")
+    if media is None or not isinstance(binding, Mapping):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv4 interface needs an explicit supported physical binding")
+    contract = resolve_port(
+        node["binding"]["nedType"], binding.get("gate"), media, inventory,
+    )
+    index = binding.get("index")
     if type(index) is not int or index < 0:
-        raise DocumentError("INVALID_INTERFACE", "invalid Ethernet interface index")
-    return "eth" + str(index)
+        raise DocumentError("INVALID_INTERFACE", "invalid physical INET interface index")
+    return contract.inet_interface_prefix + str(index)
 
 
 def has_configurator_config(
@@ -121,7 +132,7 @@ def _ipv4_settings(
         mask = str(ipaddress.IPv4Network("0.0.0.0/" + str(entry["prefixLength"])).netmask)
         ET.SubElement(root, "interface", {
             "hosts": "{{module:" + port["deviceId"] + "}}",
-            "names": _interface_name(port, devices),
+            "names": _interface_name(port, devices, inventory),
             "address": address,
             "netmask": mask,
         })
@@ -142,7 +153,7 @@ def _ipv4_settings(
             port = ports[outgoing]
             if port["deviceId"] != route["deviceId"]:
                 raise DocumentError("MISSING_REFERENCE", "route output interface is not owned by route device")
-            args["interface"] = _interface_name(port, devices)
+            args["interface"] = _interface_name(port, devices, inventory)
         if "metric" in route:
             args["metric"] = str(route["metric"])
         ET.SubElement(root, "route", args)
@@ -193,7 +204,8 @@ def project_v3_ipv4_to_ir(
     ]
     interfaces = [
         {"id": entity["id"], "deviceId": entity["parentId"],
-         "kind": "ethernet" if entity["properties"]["mediaKind"] == "network.ethernet" else "other",
+         "kind": {"network.ethernet": "ethernet", "network.ppp": "ppp"}.get(
+             entity["properties"]["mediaKind"], "other"),
          "adminState": entity["properties"]["adminState"],
          "binding": entity["properties"]["binding"]}
         for entity in document["elements"] if entity["kind"] == "network.interface"

@@ -24,7 +24,8 @@
     "v3-multiapp-evidence",
     "v3-udp-evidence",
     "v3-tcp-evidence",
-    "v3-fault-evidence"
+    "v3-fault-evidence",
+    "v3-ppp-evidence"
   ],
   "suites": [
     {
@@ -133,6 +134,19 @@
         "link-intact-baseline",
         "direct-link-intact-baseline",
         "parallel-intact-baseline"
+      ]
+    },
+    {
+      "id": "v3-ppp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive"
+      ],
+      "requiredNegativeIds": [
+        "ethernet-ppp-missing-route"
       ]
     }
   ]

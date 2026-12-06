@@ -22,6 +22,10 @@ class PhysicalPortContract:
     gate: str
     media_kind: str
     inet_interface_prefix: str
+    # None preserves the existing unrestricted Ethernet channel contract.
+    # A specific media adapter may only use independently verified channels.
+    channel_types: frozenset[str] | None = None
+    required_channel_parameters: tuple[tuple[str, str], ...] = ()
 
 
 PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
@@ -35,6 +39,21 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
         }),
         gate="ethg", media_kind="network.ethernet",
         inet_interface_prefix="eth",
+    ),
+    PhysicalPortContract(
+        id="inet-4.7.0-ppp-pppg-v1", inet_version=INET_VERSION,
+        module_types=frozenset({
+            "inet.node.inet.StandardHost",
+            "inet.node.inet.Router",
+            "inet.node.ospfv2.OspfRouter",
+        }),
+        gate="pppg", media_kind="network.ppp",
+        inet_interface_prefix="ppp",
+        channel_types=frozenset({"inet.common.Cable"}),
+        required_channel_parameters=(
+            ("datarate", "quantity"),
+            ("delay", "duration"),
+        ),
     ),
 )
 
@@ -77,6 +96,7 @@ def validate_physical_execution(
     """Prove every executable port and connection has one explicit media mapping."""
     elements = {item["id"]: item for item in document["elements"]}
     media: dict[str, str] = {}
+    resolved_ports: dict[str, PhysicalPortContract] = {}
     for item in document["elements"]:
         if item["kind"] != "network.interface":
             continue
@@ -90,7 +110,7 @@ def validate_physical_execution(
         if not isinstance(parent_binding, dict):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "physical port parent has no declared NED model")
-        resolve_port(
+        resolved_ports[item["id"]] = resolve_port(
             parent_binding["nedType"], binding["gate"], props["mediaKind"],
             inventory, contracts=contracts,
         )
@@ -106,3 +126,25 @@ def validate_physical_execution(
                 "NOT_SEMANTICALLY_BOUND",
                 "physical link ends have different or unbound media families",
             )
+        # Different physical adapters can require specific, independently
+        # reviewed channels and source-provided parameters. Never synthesize
+        # PPP speed/delay from a plausible network convention or a NED default.
+        props = relation["properties"]
+        values = props.get("channelParameters", {})
+        if not isinstance(values, Mapping):
+            raise DocumentError("INVALID_PARAMETER", "channel parameters must be an object")
+        for port_id in (relation["sourceId"], relation["targetId"]):
+            contract = resolved_ports[port_id]
+            if contract.channel_types is not None and props.get("channelType") not in contract.channel_types:
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    contract.id + " requires an explicitly verified INET channel type",
+                )
+            for field, typed_kind in contract.required_channel_parameters:
+                value = values.get(field)
+                if (not isinstance(value, Mapping) or set(value) != {"type", "value"}
+                        or value.get("type") != typed_kind):
+                    raise DocumentError(
+                        "NOT_SEMANTICALLY_BOUND",
+                        contract.id + " requires explicit " + typed_kind + " channel parameter " + field,
+                    )
