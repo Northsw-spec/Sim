@@ -71,8 +71,12 @@ class EngineIRBoundaryTests(unittest.TestCase):
     def test_graph_physical_gate_budget_is_bounded_before_materializing_ports(self):
         from sim.domain import validate_document
         graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
-        device = next(x for x in graph["elements"] if x["kind"] == "network.device")
-        device["properties"]["binding"]["gateSizes"]["ethg"] = 8193
+        devices = [
+            x for x in graph["elements"] if x["kind"] == "network.device"
+            and x["properties"]["binding"].get("gateSizes", {}).get("ethg")
+        ]
+        for device in devices:
+            device["properties"]["binding"]["gateSizes"]["ethg"] = 5000
         with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
             validate_document(graph, INVENTORY)
 
