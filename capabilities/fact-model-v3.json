@@ -427,6 +427,68 @@
         }
       },
       "roles": {}
+    },
+    "network.service.udp-echo@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "listenPort"
+      ],
+      "fields": {
+        "listenPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "roles": {}
+    },
+    "network.traffic.udp-echo@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destinationAddress",
+        "destinationPort",
+        "messageBytes",
+        "sendInterval",
+        "startTime",
+        "stopTime"
+      ],
+      "fields": {
+        "destinationAddress": {
+          "type": "ipv4"
+        },
+        "destinationPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "messageBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sendInterval": {
+          "type": "duration"
+        },
+        "startTime": {
+          "type": "duration"
+        },
+        "stopTime": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
     }
   }
 }

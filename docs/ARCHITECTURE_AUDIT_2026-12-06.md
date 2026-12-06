@@ -173,3 +173,29 @@ Ytterligare isolering: eftersom typad `EngineIR` innehåller muterbara
 parameterkartor körs varje adapter mot en djupkopierad, separat v3-graf
 och IR. Den tidigare planen snapshot-kopieras före körningen; även
 in-place-ändringar av främmande ägarskap blir därmed upptäckbara.
+
+## Rekonstruerad LLC-konflikt i sammansatt RSTP/VLAN-motor
+
+Reellt test visade `ENGINE_ERROR` med `ieee8022llc` service
+från `stp.relayOut`. I gamla VLAN-only-fixturen fanns
+`llc.typename = ""`; den avaktiverade LLC som RSTP
+behöver. Sammansatt fixtur får därför inte ärva detta
+specialfall. RSTP-adaptern avvisar det vid konfigurationsgrinden
+snarare än att generera en inkompatibel simulator.
+
+Lärdom: en grön per-protokoll-testmatris är otillräcklig.
+Multiprotokolltesterna måste göra både positiva och negativa
+paketobservationer under samma motor och samma klocka.
+
+## Typad UDP-klient/server som ny trafikfamilj
+
+`network.service.udp-echo@1` och
+`network.traffic.udp-echo@1` har egna validerade
+server-/source-fakta. Deras adapter binder till verkliga
+`UdpEchoApp` och `UdpBasicApp` på INET StandardHost.
+Transporten körs inte i Python. Konkurrerande applikations-
+konfiguration, fel port/IP/tidsintervall eller otillåten
+NED-modul avvisas innan exekvering. Källtester och verkliga
+UDP+OSPF-positiv/negativ-fixturer har separata acceptansgrindar
+på exakt käll-SHA; inga nya protokollbevis kan härledas
+från att källkod enbart kompilerar.

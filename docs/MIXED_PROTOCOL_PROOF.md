@@ -32,3 +32,19 @@ har passerat. Testet avvisar fortsatt felaktig faktisk observation.
 Vid misslyckat motorfall läses begränsad ända av motorns `run.log`
 direkt i CI-felet; uppladdning av råvektorer, scalars och loggar
 gäller alla suites och används för separat diagnostik.
+
+## Reviderad LLC-diagnos från OMNeT++ på HEAD `5e69b2d`
+
+Motorns egen felrad är:
+`Unknown service: protocolId = 34, protocolName = ieee8022llc`,
+med stig från `stp.relayOut` till `sc.in[1]`. Den äldre
+VLAN-fixturen hade global `llc.typename = ""` och avaktiverade
+därmed uttryckligen LLC-servicen som STP använder. Detta är en
+**bevisad inkompatibel konfiguration**, inte ett bevis för att
+RSTP- och VLAN-protokollen är generellt inkompatibla.
+
+Nu blockerar RSTP-adaptern sådana konkurrerande override-värden
+med `DUPLICATE_SEMANTIC_AUTHORITY`, och blandfixturen
+avlägsnar endast det äldre avaktiverande override-värdet.
+Påståendet att kombinationen är godkänd kräver separat pinned
+motor-PASS på nya HEAD inklusive positiv och negativ VLAN-kontroll.

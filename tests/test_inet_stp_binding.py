@@ -58,6 +58,15 @@ class TypedStpBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError,"NOT_SEMANTICALLY_BOUND"):
             compile_document(doc,INV)
 
+    def test_explicit_llc_disable_is_incompatible_with_rstp(self):
+        doc = typed_stp_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**",
+            "path": "llc.typename", "value": "",
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
     def test_explicit_l2_network_configurator_is_required_for_rstp(self):
         doc = typed_stp_document()
         doc["elements"] = [node for node in doc["elements"] if node["id"] != "l2-config"]

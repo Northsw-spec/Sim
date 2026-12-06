@@ -35,6 +35,10 @@ def vlan_rstp_icmp_document(*, bad_tag: bool = False):
         if not (setting["scope"] == "module"
                 and setting.get("moduleId") in {"host-a", "host-b"}
                 and (setting["path"] == "numApps" or setting["path"].startswith("app[")))
+        # The older VLAN-only fixture explicitly disabled IEEE 802.2 LLC.
+        # RSTP requires the default live LLC service, so drop the conflicting
+        # expert-only override here. The adapter rejects it if reintroduced.
+        and not (setting["path"] == "llc.typename" and setting["value"] == "")
     ]
     # RSTP in INET 4.7.0 requires a network-level L2 configurator. The
     # positive standalone RSTP reference includes this exact NED module;

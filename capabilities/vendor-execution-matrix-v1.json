@@ -102,13 +102,15 @@
   "currentlyBoundFactFamilies": [
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
-    "network.traffic.icmp@2",
+    "network.layer2.stp.instance@1",
+    "network.layer2.vlan.policy@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
-    "network.layer2.stp.instance@1",
-    "network.layer2.vlan.policy@1"
+    "network.service.udp-echo@1",
+    "network.traffic.icmp@2",
+    "network.traffic.udp-echo@1"
   ],
   "familiesRequiringFutureAdapters": [
     "802.11 wireless",

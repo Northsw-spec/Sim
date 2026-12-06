@@ -53,6 +53,18 @@ class MixedProtocolContracts(unittest.TestCase):
                 self.assertIn("81" if bad_tag else "42", model.ini_source)
                 self.assertEqual(len(expectations("host-a", negative=bad_tag)["assertions"]), 3)
 
+    def test_mixed_vlan_rstp_requires_active_llc_service(self):
+        doc = vlan_rstp_icmp_document()
+        self.assertFalse(any(s["path"] == "llc.typename" and s["value"] == ""
+                             for s in doc["inetOverrides"]["settings"]))
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**", "path": "llc.typename", "value": "",
+        })
+        validate_document(doc, INV)
+        from sim.domain import DocumentError
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
     def test_raw_source_app_settings_are_eliminated_before_typed_traffic(self):
         for doc in (ospf_icmp_document(), vlan_rstp_icmp_document()):
             bad = [setting for setting in doc["inetOverrides"]["settings"]

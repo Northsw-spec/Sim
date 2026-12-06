@@ -39,6 +39,18 @@ def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
         )
     declared: set[str] = set()
     for setting in plan.settings:
+        # INET RSTP emits IEEE 802.2 LLC service frames via stp.relayOut.
+        # Setting llc.typename="" (from the older VLAN-only fixture)
+        # removes its service registration and leads to a real engine error:
+        # "Unknown service: protocolName=ieee8022llc". Never mask it.
+        if (setting.path.casefold() == "llc.typename"
+                and setting.value == ""
+                and (setting.scope != "module"
+                     or any(setting.module_id == f.get("ownerId") for f in facts))):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "RSTP requires an active LLC service; raw llc.typename empty is incompatible",
+            )
         if setting.path.casefold() in {"hasstp", "spanningtreeprotocol"}:
             if setting.scope != "module" or any(
                 setting.module_id == f.get("ownerId") for f in facts
