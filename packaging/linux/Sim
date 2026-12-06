@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Executable Sim Linux launcher; its engine payload is version-pinned.
+set -Eeuo pipefail
+
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
+  printf '%s\n' "Sim requires Linux x86_64." >&2; exit 2
+fi
+if ! command -v python3 >/dev/null 2>&1 ||
+   [[ "$(python3 -c 'import sys; print(sys.version_info >= (3, 12))')" != "True" ]]; then
+  printf '%s\n' "Sim requires host Python >=3.12." >&2; exit 2
+fi
+ENGINE="$HERE/engine"
+PAYLOAD="$HERE/third_party/sim_engine_linux_x86_64"
+test -f "$HERE/package-manifest.json" || { echo "Missing Sim source manifest" >&2; exit 2; }
+
+prepare_engine() {
+  if [[ -f "$ENGINE/activate.sh" && -x "$ENGINE/opp-env-venv/bin/opp_env" ]]; then
+    return 0
+  fi
+  if [[ -e "$ENGINE" || -L "$ENGINE" ]]; then
+    echo "Engine directory exists but is incomplete; move it before retrying: $ENGINE" >&2
+    exit 3
+  fi
+  if [[ ! -w "$HERE" ]]; then
+    echo "First launch requires a writable extracted directory: $HERE" >&2
+    exit 3
+  fi
+  echo "Restoring the precompiled OMNeT++ 6.4.0 / INET 4.7.0 runtime..."
+  python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE"
+}
+
+case "${1:-}" in
+  --verify-package)
+    python3 "$HERE/packaging/linux/verify_bundle.py" "$HERE"
+    exit 0 ;;
+  --prepare-engine)
+    prepare_engine
+    exit 0 ;;
+  --editor-only)
+    shift ;;
+  *)
+    prepare_engine ;;
+esac
+if [[ -n "${SIM_DATA_DIR:-}" ]]; then
+  DATA_DIR="$SIM_DATA_DIR"
+elif [[ -n "${XDG_DATA_HOME:-}" ]]; then
+  DATA_DIR="$XDG_DATA_HOME/Sim"
+else
+  DATA_DIR="$HOME/.local/share/Sim"
+fi
+mkdir -p -- "$DATA_DIR"
+export SIM_ENGINE_ROOT="$ENGINE" SIM_DATA_DIR="$DATA_DIR"
+echo "Local app: http://127.0.0.1:8765/v3" >&2
+echo "Enter the temporary access key printed by the server in your browser." >&2
+exec python3 "$HERE/tools/run_local.py" --host 127.0.0.1 --port 8765 \
+  --engine-root "$ENGINE" --data-dir "$DATA_DIR" "$@"

@@ -1,0 +1,55 @@
+Sim — körbar Linux-app (x86_64, Debian 13)
+========================================
+
+Ursprung: https://github.com/Northsw-spec/Sim/pull/3
+Exakt källcommit finns i build-info.json och package-manifest.json.
+
+Paketet är en lokal webbapp med körbar ./Sim-startare och redan kompilerad
+OMNeT++ 6.4.0 / INET 4.7.0, inte en AppImage/.deb eller ett nativt Qt-fönster.
+
+SYSTEMKRAV
+-----------
+Debian 13 (trixie) x86_64, glibc >= 2.41, Python >= 3.12, bash.
+Äldre Ubuntu/Debian, andra arkitekturer och andra distributioner är INTE
+garanterade. Den inbyggda motorn är dynamiskt länkad och kräver systembibliotek.
+
+Debian 13:
+  sudo apt update
+  sudo apt install -y --no-install-recommends \
+    bash python3 xz-utils coreutils libavcodec61 libavformat61 libavutil59 \
+    libzmq5 libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+    libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+
+INSTALLATION
+------------
+Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.
+
+  cd Sim-Linux-x86_64-*/
+  ./Sim --verify-package     # verifierar SHA-256 för källkod och motordelar
+  ./Sim --prepare-engine     # förstainstallation av redan kompilerad motor
+  ./Sim                      # startar Linux-appen
+
+./Sim återställer motorn automatiskt första gången om --prepare-engine
+inte körts. Restore kontrollerar arkivets SHA-256, bibliotek och opp_run
+och flyttar inga filer utanför installationsmappen.
+Appen använder http://127.0.0.1:8765/v3; öppna i Firefox/Chromium.
+Engångsnyckeln skrivs ut i terminalen. Stoppa med Ctrl+C.
+
+Alternativ port: ./Sim --port 9000
+Projekten och körresultaten ligger som standard i ~/.local/share/Sim/.
+Miljövariabeln SIM_DATA_DIR ändrar datakatalogen.
+För att starta endast editorn utan den kompilerade motorn:
+  ./Sim --editor-only
+
+OBSERVERA
+---------
+Sim är inte en fullständig Cisco Packet Tracer-ersättare. OSPF-route-recovery
+efter fysisk kabelåteranslutning är spärrad tills korrekt motorbevis finns.
+Källpaketet innehåller inte .git och lokala körningar kan därför inte
+göra anspråk på en ren Git-commit-verifierad beviskörning; verklig
+pakettrafik simuleras fortfarande av den medföljande INET-motorn.
+
+OMNeT++ omfattas av Academic Public License 1.1 och villkor för icke-
+kommersiell användning. INET och opp_env omfattas av LGPLv3. Licenser,
+upphovsrättsnotiser och motsvarande källträd medföljer motorarkivet;
+se third_party/sim_engine_linux_x86_64/licenses/.

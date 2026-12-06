@@ -1,0 +1,130 @@
+name: Build executable Linux application archive
+
+on:
+  push:
+    branches: [feature/protocol-neutral-domain-v3]
+    paths:
+      - ".github/workflows/build-linux-app.yml"
+      - "packaging/linux/**"
+      - "tools/source_only_manifest.json"
+      - "tools/package_offline.py"
+      - "sim/**"
+      - "webapp/**"
+      - "capabilities/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-linux-app.yml"
+      - "packaging/linux/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-linux-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-archive:
+    name: Linux x86_64 app + pinned compiled INET (Debian 13)
+    if: github.event_name == 'push' || github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3'
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 18
+    steps:
+      - name: Install pinned Debian 13 native runtime and basic build tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            bash ca-certificates curl git python3 xz-utils tar gzip coreutils \
+            libavcodec61 libavformat61 libavutil59 libzmq5 \
+            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Require clean pinned PR source and native chunk hashes
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test -z "$(git status --porcelain)"
+          bash -n packaging/linux/Sim
+          python3 -m py_compile packaging/linux/verify_bundle.py
+          (cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS)
+
+      - name: Build offline source and native Linux release archive
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 tools/package_offline.py --output "$RUNNER_TEMP/Sim-source.tar.gz"
+          version="${GITHUB_SHA:0:12}"
+          stage="$RUNNER_TEMP/stage/Sim-Linux-x86_64-$version"
+          mkdir -p "$stage/packaging/linux" "$stage/third_party"
+          tar -xzf "$RUNNER_TEMP/Sim-source.tar.gz" -C "$stage"
+          cp packaging/linux/Sim packaging/linux/verify_bundle.py "$stage/packaging/linux/"
+          cp packaging/linux/README-LINUX.txt "$stage/README-LINUX.txt"
+          # The compiled native engine remains compressed to avoid a fixed
+          # installation path; first local startup relocates it on target.
+          cp -a third_party/sim_engine_linux_x86_64 "$stage/third_party/"
+          cp packaging/linux/Sim "$stage/Sim"
+          chmod 0755 "$stage/Sim" "$stage/packaging/linux/Sim"
+          printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim"}\n' \
+            "$GITHUB_SHA" > "$stage/build-info.json"
+          python3 -m compileall -q "$stage/sim" "$stage/tools" "$stage/packaging"
+          "$stage/Sim" --verify-package
+          mkdir -p "$RUNNER_TEMP/dist"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            "Sim-Linux-x86_64-$version"
+          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            | tee "$RUNNER_TEMP/dist/SHA256SUMS"
+          tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            | grep -q "Sim-Linux-x86_64-$version/Sim"
+
+      - name: Launch actual extracted distribution with compiled engine
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/extracted"
+          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-${GITHUB_SHA:0:12}.tar.gz" \
+            -C "$RUNNER_TEMP/extracted"
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${GITHUB_SHA:0:12}"
+          "$app/Sim" --verify-package
+          "$app/Sim" --prepare-engine
+          test -x "$app/engine/opp-env-venv/bin/opp_env"
+          "$app/Sim" --port 18765 > "$RUNNER_TEMP/sim-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ok=0
+          for i in $(seq 1 25); do
+            if curl --fail --silent --show-error --max-time 2 \
+              http://127.0.0.1:18765/v3 -o "$RUNNER_TEMP/v3.html" 2>/dev/null; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [[ "$ok" != 1 ]]; then
+            cat "$RUNNER_TEMP/sim-launch.log"
+            exit 1
+          fi
+          grep -q -i 'v3' "$RUNNER_TEMP/v3.html"
+          echo "PASS: extracted ./Sim serves actual v3 UI with restored pinned INET engine."
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+
+      - name: Save executable Linux bundle and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sim-Linux-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
