@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Real pinned INET mixed-protocol integration; four independent raw replays.
+
+All routing, switching, ICMP and RSTP are executed by OMNeT++/INET.
+This runner supplies only configuration, assertions and evidence verification.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.compiler import compile_document  # noqa: E402
+from sim.domain import validate_document  # noqa: E402
+from tools.typed_v3_mixed_fixture import (  # noqa: E402
+    expectations, ospf_icmp_document, vlan_rstp_icmp_document,
+)
+
+
+def _write(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+
+
+def _verified_case(
+    label: str, document: dict, expected: dict, *,
+    output: Path, engine_root: Path, inventory_path: Path, timeout: int,
+) -> dict:
+    run = output / label
+    run.mkdir(parents=True, exist_ok=False)
+    doc_path = run / "document.json"
+    rubric_path = run / "expectations.json"
+    _write(doc_path, document)
+    _write(rubric_path, expected)
+    execute = subprocess.run([
+        sys.executable, str(ROOT / "tools/run_scenario.py"), str(doc_path),
+        str(rubric_path), "--engine-root", str(engine_root),
+        "--inventory", str(inventory_path), "--output", str(run),
+        "--timeout", str(timeout),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=timeout + 90)
+    manifests = sorted(run.glob("scenario-*/manifest.json"))
+    if len(manifests) != 1:
+        raise RuntimeError(label + ": no unique raw engine manifest: " + execute.stderr[-2500:])
+    path = manifests[0]
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if execute.returncode or manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+        raise RuntimeError(label + ": INET observations contradict the rubric: "
+                           + str(manifest.get("status")) + "\n"
+                           + execute.stderr[-2500:] + "\n" + execute.stdout[-2500:])
+    verify = subprocess.run([
+        sys.executable, str(ROOT / "tools/verify_evidence.py"), str(path),
+        "--inventory", str(inventory_path), "--engine-root", str(engine_root),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=timeout + 70)
+    if verify.returncode:
+        raise RuntimeError(label + ": independent raw replay failed: " + verify.stderr[-2500:])
+    verified = json.loads(verify.stdout)
+    if (verified.get("verified") is not True
+            or verified.get("status") != manifest["status"]
+            or verified.get("commitSha") != manifest["commitSha"]
+            or verified.get("seed") != manifest["seed"]):
+        raise RuntimeError(label + ": raw replay contradicts original evidence")
+    return {
+        "id": label, "documentId": document["id"],
+        "status": manifest["status"], "commitSha": manifest["commitSha"],
+        "seed": manifest["seed"], "assertions": manifest["assertions"],
+        "independentReplay": verified, "workingTreeClean": manifest["workingTreeClean"],
+        "manifestSha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "rawFilesSha256": manifest["rawFilesSha256"],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities/inet-4.7.0.json")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=55)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    inventory_path, engine_root = args.inventory.resolve(), args.engine_root.resolve()
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    cases = (
+        ("ospf-icmp-positive", ospf_icmp_document(area_mismatch=False), False,
+         ("OSPFASConfig", "PingApp", "ipv4.configurator.networkConfiguratorModule")),
+        ("ospf-icmp-area-mismatch", ospf_icmp_document(area_mismatch=True), True,
+         ("OSPFASConfig", "PingApp", "0.0.0.1")),
+        ("vlan-rstp-icmp-positive", vlan_rstp_icmp_document(bad_tag=False), False,
+         ("VlanPolicyLayer", "PingApp", "mappedVlanIds")),
+        ("vlan-rstp-icmp-bad-tag", vlan_rstp_icmp_document(bad_tag=True), True,
+         ("VlanPolicyLayer", "PingApp", "81")),
+    )
+    reports: list[dict] = []
+    for label, raw, negative, markers in cases:
+        document = validate_document(raw, inventory)
+        model = compile_document(document, inventory)
+        compiled = model.ned_source + "\n" + model.ini_source
+        if any(marker not in compiled for marker in markers):
+            raise RuntimeError(label + ": expected distinct typed adapter settings not emitted")
+        if "vlan-rstp" in label and "Rstp" not in model.ned_source:
+            raise RuntimeError(label + ": STP protocol was not enabled in NED")
+        report = _verified_case(
+            label, document, expectations("host-a", negative=negative),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        reports.append(report)
+        print(json.dumps({"id": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+    if len({item["commitSha"] for item in reports}) != 1:
+        raise RuntimeError("mixed protocol source commit differs across cases")
+    if (reports[0]["seed"] != reports[1]["seed"]
+            or reports[2]["seed"] != reports[3]["seed"]):
+        raise RuntimeError("negative controls changed seed within a protocol topology")
+    if not all(item["workingTreeClean"] for item in reports):
+        raise RuntimeError("mixed protocol engine source tree was modified")
+    result = {
+        "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
+        "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
+        "scope": "OSPFv2+IPv4+ICMP, and VLAN-policy+RSTP+IPv4+ICMP, each with a negative control",
+        "results": reports,
+    }
+    _write(output / "suite-report.json", result)
+    print(json.dumps({"status": result["status"], "cases": len(reports),
+                      "commitSha": result["commitSha"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
