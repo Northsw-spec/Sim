@@ -50,7 +50,7 @@ class GraphImportTests(unittest.TestCase):
         self.assertEqual(source["elements"],[])
         self.assertEqual(result["added"]["elements"],1)
         self.assertEqual(result["document"]["elements"][0]["id"],"host")
-        self.assertEqual(result["document"]["provenance"]["imports"][0]["objects"][0]["sourceCells"]["id"],"A2")
+        self.assertEqual(result["document"]["provenance"]["imports"][0]["objects"][0]["sourceCells"]["id"],"devices.csv:R2C1")
         self.assertEqual(result["document"]["relations"],[])
         self.assertEqual(result["engineCompilable"],True)
 
