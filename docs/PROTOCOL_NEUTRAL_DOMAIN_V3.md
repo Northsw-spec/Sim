@@ -61,3 +61,14 @@ INET/OMNeT, uppfyllda scenariorubriker och oberoende replay av råbevis.
 Det äldre `network.layer2.vlan@1` och `network.routing.ospfv2@1`
 är fortsatt dokument-only; nytillkomna protokollkontrakt är inte tyst
 versionskompatibla med de äldre.
+
+## Generell nästlad faktavalidering
+
+`validate_v3` granskar nu deklarativt nästlade `array.items`,
+`object.values`, numeriska intervall, `enum` samt begränsningar på antal
+element och egenskaper. Felaktiga katalogdefinitioner avvisas innan en
+protokolladapter anropas. Det gäller generellt även framtida okända
+faktatyper om de har registrerade scheman. OSPF-arearanges får endast
+innehålla strikta IPv4-prefix, gränssnittslägen och RSTP är uttryckliga
+uppräkningar, och VLAN-policykartor kontrolleras elementvis. Adaptergränsen
+måste fortfarande kontrollera portägarskap och faktisk INET-semantik.

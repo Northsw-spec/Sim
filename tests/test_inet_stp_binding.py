@@ -49,8 +49,8 @@ class TypedStpBindingTests(unittest.TestCase):
     def test_wrong_protocol_variant_is_never_silently_emulated(self):
         doc=typed_stp_document()
         doc["facts"][-1]["data"]["protocol"]="mstp"
-        with self.assertRaisesRegex(DocumentError,"NOT_SEMANTICALLY_BOUND"):
-            compile_document(doc,INV)
+        with self.assertRaisesRegex(DocumentError,"INVALID_FACT_VALUE"):
+            validate_document(doc,INV)
 
     def test_wrong_device_family_is_rejected(self):
         doc=typed_stp_document()
