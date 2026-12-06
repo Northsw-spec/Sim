@@ -198,7 +198,7 @@ class CompoundHierarchyTests(unittest.TestCase):
             validate_document(doc, INV)
         doc = cross_pod_physical_document()
         cable = next(x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable")
-        cable["properties"]["scopeGroupId"] = "west-pod"
+        cable["properties"]["scopeGroupId"] = "east-pod"
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             validate_document(doc, INV)
         doc = cross_pod_physical_document()
