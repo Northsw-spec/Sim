@@ -201,6 +201,10 @@ def main() -> int:
             if item["name"] not in {product_modules[ned_type].get("extension") for ned_type in item["nedTypes"]}:
                 parser.error(f"product extension {item['name']!r} does not match the registered product binding")
             source_hashes = item.get("sourceSha256", {})
+            graph_header = ROOT / "sim/observers/cpp/ForwardingGraph.h"
+            if (not graph_header.is_file() or
+                source_hashes.get(graph_header.name) != sha256(graph_header)):
+                parser.error("product extension graph dependency hash differs from current source")
             for ned_type in item["nedTypes"]:
                 product = product_modules[ned_type]
                 ned_file = ned_root / (ned_type.replace(".", "/") + ".ned")

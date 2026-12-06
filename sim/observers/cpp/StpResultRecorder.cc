@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 #include <algorithm>
-#include <functional>
 #include <map>
 #include <set>
 #include <tuple>
@@ -9,6 +8,8 @@
 #include <vector>
 
 #include <omnetpp.h>
+
+#include "ForwardingGraph.h"
 
 #include "inet/common/Topology.h"
 #include "inet/linklayer/ieee8021d/common/Ieee8021dInterfaceData.h"
@@ -98,7 +99,7 @@ class StpResultRecorder : public cSimpleModule
             }
         }
 
-        std::vector<std::vector<std::pair<int, int>>> adjacency(nodeCount);
+        std::vector<std::pair<int, int>> activeEdges;
         std::set<std::tuple<int, int, int, int>> seenLinks;
         int activeLinkCount = 0;
         for (int i = 0; i < nodeCount; ++i) {
@@ -128,32 +129,15 @@ class StpResultRecorder : public cSimpleModule
                 }
                 if (localState != PortObservation::FORWARDING || remoteState != PortObservation::FORWARDING)
                     continue;
-                const int edgeId = activeLinkCount++;
-                adjacency[i].emplace_back(remote->second, edgeId);
-                adjacency[remote->second].emplace_back(i, edgeId);
+                ++activeLinkCount;
+                activeEdges.emplace_back(i, remote->second);
             }
         }
 
-        std::vector<bool> visited(nodeCount, false);
-        int visitedCount = 0;
-        bool loopFree = true;
-        std::function<void(int, int)> visit = [&](int current, int parentEdge) {
-            visited[current] = true;
-            ++visitedCount;
-            for (const auto& [neighbor, edgeId] : adjacency[current]) {
-                if (edgeId == parentEdge)
-                    continue;
-                if (visited[neighbor]) {
-                    loopFree = false;
-                    continue;
-                }
-                visit(neighbor, edgeId);
-            }
-        };
-        if (nodeCount > 0)
-            visit(0, -1);
-        const bool connected = nodeCount > 0 && visitedCount == nodeCount;
-        const bool tree = loopFree && connected;
+        const ForwardingGraphResult graph = analyzeForwardingGraph(nodeCount, activeEdges);
+        const bool loopFree = graph.loopFree;
+        const bool connected = graph.connected;
+        const bool tree = graph.tree;
 
         recordScalar("stpNodeCount", nodeCount);
         recordScalar("stpPortCount", portCount);

@@ -44,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     library = inet_root / "src" / "libINET.so"
     source = ROOT / "sim" / "observers" / "cpp" / "StpResultRecorder.cc"
     ned_source = ROOT / "sim" / "observers" / "StpResultRecorder.ned"
-    if not all(path.is_file() for path in (opp_env, activate_script, library, source, ned_source)):
+    graph_header = source.with_name("ForwardingGraph.h")
+    if not all(path.is_file() for path in (opp_env, activate_script, library, source, ned_source, graph_header)):
         parser.error("required existing engine or product extension files are missing; this command will not install or rebuild INET")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -60,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     (ned_root / "sim" / "observers").mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=True)
     (source_root / "StpResultRecorder.cc").write_bytes(source.read_bytes())
+    (source_root / graph_header.name).write_bytes(graph_header.read_bytes())
     (ned_root / "sim" / "observers" / "StpResultRecorder.ned").write_bytes(ned_source.read_bytes())
 
     q_source = shlex.quote(str(source_root))
@@ -93,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             "librarySha256": sha256(extension_library),
             "sourceSha256": {
                 "StpResultRecorder.cc": sha256(source),
+                "ForwardingGraph.h": sha256(graph_header),
                 "StpResultRecorder.ned": sha256(ned_source),
             },
         }],

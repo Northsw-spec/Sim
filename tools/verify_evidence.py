@@ -306,6 +306,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             if product is None or product.get("extension") != extension.get("name"):
                 continue
             source_hashes = extension.get("sourceSha256", {})
+            graph_header = ROOT / "sim/observers/cpp/ForwardingGraph.h"
+            if (not graph_header.is_file() or
+                source_hashes.get(graph_header.name) != sha256(graph_header)):
+                raise EvidenceVerificationError("product observer graph dependency hash mismatch")
             cpp_source = ROOT / product["cppSource"]
             if not cpp_source.is_file() or sha256(cpp_source) != product.get("cppSourceSha256") or source_hashes.get(cpp_source.name) != product.get("cppSourceSha256"):
                 raise EvidenceVerificationError(f"product extension source hash mismatch: {cpp_source.name}")

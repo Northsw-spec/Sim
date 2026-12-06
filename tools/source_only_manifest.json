@@ -27,6 +27,7 @@
     "sim/inet_ipv4_binding.py",
     "sim/json_contract.py",
     "sim/observers/StpResultRecorder.ned",
+    "sim/observers/cpp/ForwardingGraph.h",
     "sim/observers/cpp/StpResultRecorder.cc",
     "sim/processes.py",
     "sim/projects.py",

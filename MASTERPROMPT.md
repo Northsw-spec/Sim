@@ -307,7 +307,7 @@ Genomför arkitekturprover A–D i §6, efterhand och som separata integrerade l
 
 ### G4 — Lokal webbläsararbetsyta och generell träningsmodell
 
-Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med komponentpalett kopplad till verkliga kapabiliteter, noder/portar/länkar, inspektörer, scenario- och observationsflöde. Visa inte syntetiska live-resultat. Verifiera riktiga användaråtgärder och Save/Open i webbläsaren. Native desktopmiljö krävs inte.
+Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med komponentpalett koppl till verkliga kapabiliteter, noder/portar/länkar, inspektörer, scenario- och observationsflöde. Visa inte syntetiska live-resultat. Verifiera riktiga användaråtgärder och Save/Open i webbläsaren. Native desktopmiljö krävs inte.
 
 **Gate:** Minst två väsentligt skilda scenarier kan göras från GUI utan specialkod i huvudcontrollern.
 
