@@ -26,13 +26,19 @@ from tools.run_engine_scale_matrix import build_topology  # noqa: E402
 
 def build_typed_scale_document(
     host_count: int, *, topology: str, traffic: bool, inventory: dict[str, Any],
+    traffic_sources: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Use only the historical physical fixture, never its raw network config."""
+    source_count = (1 if traffic else 0) if traffic_sources is None else traffic_sources
+    if (type(source_count) is not int or
+            (traffic and not 1 <= source_count <= min(host_count - 1, 16)) or
+            (not traffic and source_count != 0)):
+        raise ValueError("traffic source count must be explicit, bounded and consistent with case mode")
     old, expectations = build_topology(
         host_count, topology=topology, traffic=traffic, label="typed-v3"
     )
     doc = migrate_v1_to_v3(old, inventory)
-    doc["id"] = f"typed-v3-scale-{topology}-{host_count}-{'ping' if traffic else 'idle'}"
+    doc["id"] = f"typed-v3-scale-{topology}-{host_count}-{'ping'+str(source_count) if traffic else 'idle'}"
     doc["inetOverrides"]["settings"] = [
         setting for setting in doc["inetOverrides"]["settings"]
         if not (setting["path"] == "config" and setting["scope"] == "module"
@@ -56,13 +62,25 @@ def build_typed_scale_document(
             "references": [],
         })
     if traffic:
-        doc["facts"].append({
-            "id": "scale-icmp-probe", "kind": "network.traffic.icmp", "kindVersion": 2,
-            "ownerId": "host-000",
-            "data": {"destinationAddress": f"10.77.0.{host_count}",
-                     "startTime": "0.2s", "stopTime": "1.5s"},
-            "references": [{"role": "destination", "targetId": f"host-{host_count-1:03d}"}],
-        })
+        for index in range(source_count):
+            host = f"host-{index:03d}"
+            doc["facts"].append({
+                "id": f"scale-icmp-probe-{index:03d}",
+                "kind": "network.traffic.icmp", "kindVersion": 2,
+                "ownerId": host,
+                "data": {"destinationAddress": f"10.77.0.{host_count}",
+                         "startTime": "0.2s", "stopTime": "1.5s"},
+                "references": [{"role": "destination", "targetId": f"host-{host_count-1:03d}"}],
+            })
+            if index:
+                expectations["assertions"].extend([
+                    {"moduleId": host, "moduleSuffix": "app[0]",
+                     "scalar": "Pings sent", "operator": ">=", "value": 1},
+                    {"moduleId": host, "moduleSuffix": "app[0]",
+                     "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
+                    {"moduleId": host, "moduleSuffix": "app[0]",
+                     "scalar": "ping loss rate (%)", "operator": "=", "value": 0},
+                ])
     return validate_document(doc, inventory), expectations
 
 
@@ -137,6 +155,8 @@ def run_scale_case(
         "hostCount": host_count, "links": len(document["relations"]),
         "topology": "two-switch" if label.startswith("two-switch") else "one-switch",
         "traffic": bool(expectations["assertions"]),
+        "trafficSources": len([f for f in document["facts"]
+                               if f["kind"] == "network.traffic.icmp" and f["kindVersion"] == 2]),
         "status": manifest["status"], "commitSha": manifest["commitSha"],
         "seed": manifest["seed"], "workingTreeClean": manifest["workingTreeClean"],
         "outputVectorCount": vector_count,
@@ -163,16 +183,21 @@ def main() -> int:
     # Bounded by design. These runs test v3 execution and resource behavior,
     # not a promise of arbitrary topologies or thousands of simultaneous flows.
     matrix = (
-        (10, "one-switch", True),
-        (25, "one-switch", True),
-        (50, "two-switch", True),
-        (25, "one-switch", False),
+        (10, "one-switch", True, 1),
+        (25, "one-switch", True, 1),
+        (50, "two-switch", True, 1),
+        (25, "one-switch", False, 0),
+        (100, "two-switch", True, 1),
+        (50, "two-switch", True, 10),
+        (100, "two-switch", True, 10),
     )
     rows = []
-    for count, topology, traffic in matrix:
-        label = f"{topology}-{count}-{'ping' if traffic else 'idle'}"
+    for count, topology, traffic, sources in matrix:
+        suffix = ("ping" + (str(sources) if sources > 1 else "")) if traffic else "idle"
+        label = f"{topology}-{count}-{suffix}"
         document, expectations = build_typed_scale_document(
             count, topology=topology, traffic=traffic, inventory=inventory,
+            traffic_sources=sources,
         )
         row = run_scale_case(
             label, document, expectations, engine_root=args.engine_root.resolve(),
@@ -191,7 +216,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-typed-real-inet-scale",
         "status": "PASS", "cases": len(rows), "commitSha": rows[0]["commitSha"],
         "memoryIsSampledNotAnExactPeak": True,
-        "scope": "10/25/50-host star and two-switch probes; max one ICMP source; idle control; no concurrency claim",
+        "scope": "10/25/50/100-host star/two-switch; 1 or 10 simultaneous ICMP sources; idle control; not a full mixed-protocol load test",
         "results": rows,
     }
     _write(output / "scale-report.json", report)

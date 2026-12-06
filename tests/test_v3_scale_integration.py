@@ -16,9 +16,10 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf
 
 
 class V3NativeScaleTests(unittest.TestCase):
-    def _build(self, count=10, topology="one-switch", traffic=True):
+    def _build(self, count=10, topology="one-switch", traffic=True, sources=None):
         return build_typed_scale_document(
             count, topology=topology, traffic=traffic, inventory=INV,
+            traffic_sources=sources,
         )
 
     def test_typed_star_uses_facts_not_raw_address_or_ping_config(self):
@@ -72,6 +73,27 @@ class V3NativeScaleTests(unittest.TestCase):
         a, b = compile_document(doc, INV), compile_document(doc, INV)
         self.assertEqual((a.ned_source, a.ini_source), (b.ned_source, b.ini_source))
         self.assertEqual(expected["assertions"], [])
+
+    def test_parallel_sources_are_independently_configured_and_asserted(self):
+        doc, expected = self._build(50, "two-switch", sources=10)
+        probes = [f for f in doc["facts"] if f["kind"] == "network.traffic.icmp"]
+        self.assertEqual(len(probes), 10)
+        self.assertEqual({f["ownerId"] for f in probes},
+                         {f"host-{i:03d}" for i in range(10)})
+        self.assertEqual({f["references"][0]["targetId"] for f in probes}, {"host-049"})
+        self.assertEqual(len(expected["assertions"]), 30)
+        model = compile_document(doc, INV)
+        self.assertEqual(model.ini_source.count('= "PingApp"'), 10)
+        self.assertEqual(model.ini_source.count('.app[0].destAddr = "10.77.0.50"'), 10)
+        self.assertEqual(len(model.module_names), 53)
+
+    def test_invalid_traffic_source_cardinality_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self._build(25, sources=17)
+        with self.assertRaises(ValueError):
+            self._build(25, traffic=False, sources=1)
+        with self.assertRaises(ValueError):
+            self._build(25, sources=0)
 
     def test_invalid_scale_request_fails_before_engine(self):
         for count in (0, 1, 201):
