@@ -352,7 +352,7 @@ def project_v3_network(
             parent = element.get("parentId")
             if element["kind"] == "network.device" and parent is not None:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "hierarchical network devices require a separate physical boundary binding")
+                                    "nested network.device requires a separate verified physical NED boundary binding")
             if parent is not None and (
                     element["kind"] != "network.module" or not
                     any(item["id"] == parent and item["kind"] == "network.group"
