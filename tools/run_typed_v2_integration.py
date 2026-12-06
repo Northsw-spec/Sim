@@ -406,7 +406,15 @@ def main() -> int:
         raise RuntimeError("causal repair control changed the scenario document identity")
     if baseline["assertions"][-1]["actual"] != "100" or repaired_result["assertions"][-1]["actual"] != "0":
         raise RuntimeError("causal repair did not change observed ping loss from 100% to 0%")
+    from sim.diagnostics import analyze_controlled_intervention
+    causal_analysis = analyze_controlled_intervention(
+        missing, irrelevant, repaired, baseline, no_op, repaired_result,
+        inventory, "ping loss rate (%)",
+    )
+    if causal_analysis["classification"] != "CONTROLLED_ASSOCIATION":
+        raise RuntimeError("controlled intervention did not satisfy causal evidence guardrails")
     report = {
+        "causalAnalysis": causal_analysis,
         "schemaVersion": 1, "suite": f"typed-v{args.document_version}-ipv4-static-routes", "commitSha": results[0]["commitSha"],
         "branch": results[0]["branch"], "evidencePathBase": "output-root",
         "workingTreeClean": results[0]["workingTreeClean"],

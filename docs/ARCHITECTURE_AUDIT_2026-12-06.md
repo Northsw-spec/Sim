@@ -71,3 +71,17 @@ radgranskningen till domän-, IR-, adapter-, kompilator-, projekt- och
 API-gränserna samt relevanta tester. Detta dokument påstår **inte** att
 varje rad i hela repot eller hela 220 MB-motorbinären har manuellt granskats.
 Ingen ny PR, ingen merge, inget byte av simuleringsmotor.
+
+
+## Ytterligare hårdning – 2026-12-06
+
+- V3-redigeraren `/v3` är direkt kopplad till det kanoniska grafdokumentet och
+  återanvänder endast befintligt validerings-/projekt-/motor-API. V1/v2-migration
+  sker explicit och atomiskt; v3 redigeras inte genom v1/v2.
+- Versionsbunden `network.traffic.icmp@2` binder ett explicit PingApp-stimulus
+  med samma pinned INET; äldre `@1` stöds fortfarande endast som dokument.
+  Motoracceptans kräver särskild nionde körning och rå-evidensreplay.
+- Generisk `sim/diagnostics.py` jämför en kontrollerad faktaintervention med
+  negativ kontroll på samma dokument-ID, seed, fysiska graf och motorproveniens.
+  Klassificeringen är **associerad intervention**, aldrig bevis på en unik
+  rotorsak. Testerna avvisar saknad replay och flera samtidiga faktachanger.
