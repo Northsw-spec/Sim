@@ -3,6 +3,31 @@
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
 Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
 
+## Senaste verifieringsuppdatering
+
+Denna status har nyare faktisk kod- och motorverifiering än den historiska
+R1+-sammanfattningen nedan. `sim/inet_ipv4_binding.py` rättar nod-till-global-
+configurator-länken, ett fel som lät typed IP-konfiguration sakna effekt när
+NED-modulnamnet inte var exakt `configurator`. Den genererade motorkonfigen
+visar nu faktiska adresser/rutter och trafikbeteende. Åtta typed-v2-scenarier
+inklusive negative controls och same-seed repair passerade på commit `163bd58`.
+
+Minnesfelets reproducerade orsak är OMNeT++ output-vectorregistrering:
+`registerVector()` reserverade 1 MiB per output vector innan simuleringen.
+7 209 vectors gav cirka 7 GiB VMS och `ENOMEM`, medan RSS låg runt 129 MiB.
+Generell compile-policy använder nu 4 KiB per vector plus 16 MiB total
+sample-buffergräns. Ny scale-matris passerade 11/11 från 10 till 200 hosts;
+200 hosts hade 14 409 vectors och cirka 443 MB samplad VMS. Två samtidiga
+100-host-körningar passerade och replayades oberoende. Det är en testad lokal
+resursbudget, inte ett obegränsat skalbarhetslöfte.
+
+Se [motorverifieringen](ENGINE_VERIFICATION_2026-12-05.md) för allokeringsstack,
+konkreta scenarier, VLAN-/OSPF-gränser, råbevismappar och versionshashar.
+Efter att den här dokumentationen committats körs 10/10-referensmatris,
+typed-v2-matris och skalmätning om på ren slutlig HEAD; exakt SHA och index
+redovisas därefter i befintlig PR #2. **PR-rekommendation kvarstår: `DRAFT —
+BLOCKED`** för Google Chrome/annan-host replay och framtida protokoll-/produktgrindar.
+
 ## R1+ — arkitekturens fortsatta gränser efter det historiska R0-provet
 
 Källkod efter R0 har byggts om inom **samma PR #2**, inte en ny PR. Den gamla
@@ -58,7 +83,7 @@ om att alla tidigare G3/R1–R4-blockerare har lösts.
 
 ---
 
-## Aktuell verifiering — 2026-12-05
+## Historisk verifiering på `d602b14` — ersatt av uppföljningen ovan
 
 - **Git:** arbetsbranch `review/architecture-renovation-2026-12-05`; den publika evidensbilagans kodrevision är `d602b14ad47c25a3053f469dc2def872a78b3f96`. Exakt SHA och utfall för den senaste PR-HEAD-matrisen hålls i PR #2:s verifieringsavsnitt. PR #2 är öppen som Draft mot `main`; ingen merge eller ny PR har gjorts. GitHub Branch API rapporterar `protected: false` för både arbetsbranchen och `main`; branch protection kan inte bekräftas aktiv.
 - **Källkod:** `python3 -m unittest discover -s tests -q` passerade 148 tester; Python-kompilering och `node --check` för båda UI-filerna passerade. `git diff --check` passerade.
@@ -83,7 +108,11 @@ Vid 100 och 200 värdar loggade motorn `std::bad_alloc` och ingen `.sca` med fö
 
 En separat diagnostisk körning med 100 värdar höjde **endast i scratch-testet** processernas virtuella adressgräns till 6 GiB och sedan 7 GiB; båda proven misslyckades fortfarande med `std::bad_alloc`. `strace` registrerade anonyma `mmap`-anrop på cirka 1 MiB som returnerade `ENOMEM`. I 7-GiB-provet var högsta observerade process-VMS 6.915 GiB och RSS 129 MiB; hostens `CommitLimit` var 4.867 GiB och `Committed_AS`-topp under körningen 7.232 GiB. Det pekar mot stor virtuell/minnescommit-allokering, men fastställer inte vilken INET-/OMNeT++-datastruktur som orsakar begäran. Ingen motorkod, produktgräns eller host kernel-inställning ändrades för provet.
 
-**Slutstatus: `DRAFT — BLOCKED`.** R0 återanvände och verifierade installerad motor; den slutna 10-fallsmatrisen passerade på `d602b14`. Detta slutför inte produktmålen. Full F04-epochmodell, F11 kausalt reparationskontrakt, F12 verkliga/breda typade INET-bindningar, F13 separata kapabilitetsstadier, F15 branch protection, F08 separat/evidenspaketdistribution och oberoende host-replay är fortfarande öppna blockerare. VLAN/static routes/OSPF som legacy-motorfixturer passerade; detta är inte bevis för motsvarande typed-v2-bindningar.
+**Historisk slutstatus på `d602b14`: `DRAFT — BLOCKED`.** Den lokala
+10-fallsmatrisen passerade, men den täckte inte senare typed-v2-adapter och
+minnesfix. Denna status är ersatt av uppföljningen i dokumentets början;
+PR #2 förblir Draft på grund av fortsatt Chrome, annan-host replay,
+typed VLAN/OSPF och produktarbete.
 
 Historiken nedan beskriver tidigare kodrevisioner och får inte tolkas som nyare än det uttryckliga resultatet ovan.
 

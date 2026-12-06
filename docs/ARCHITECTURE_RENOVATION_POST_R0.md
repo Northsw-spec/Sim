@@ -5,6 +5,41 @@ Arbetsbranch: `review/architecture-renovation-2026-12-05`
 PR: [#2](https://github.com/Northsw-spec/Sim/pull/2), mot `main`, fortfarande Draft.  
 Datum: 2026-12-05.
 
+## Senaste uppföljning: faktisk typed-v2-integration och minnesorsak
+
+Den tidigare R1+-texten nedan är korrekt som historik men inte längre den
+senaste verifieringsstatusen. Efter den genomfördes en verklig IPv4-/static-
+route-adapterkörning, allokeringsrotorsaken åtgärdades och en 11-fallsmatris
+skalerades upp till 200 hosts. Se den nya [motorverifieringsuppföljningen](ENGINE_VERIFICATION_2026-12-05.md#uppföljning-typed-ipv4-vektorminne-och-skalning).
+
+- Commit `163bd58` verifierade åtta typed-v2-fall i verklig INET 4.7.0:
+  multi-interface, två-/trerouters-route-vägar, saknad/felaktig route, negativ
+  egress/next-hop och same-seed kausal reparation. Konfiguratornamnet binds
+  nu explicit från IPv4-noderna till det globala INET-modulnamnet.
+- Commit `347378a` verifierade 11 skalfall 10–200 hosts. 200-host-fallet
+  producerade 14 409 resultatvektorer och cirka 443 MB samplad VMS. Två
+  samtidiga 100-host-fall passerade och replayades oberoende.
+- `std::bad_alloc` identifierades som en upfront 1 MiB reservation per
+  output-vector vid `OmnetppVectorFileWriter::registerVector()`, inte en
+  host-specialgräns. Runnerns generella policy begränsar per-vector-bufferten
+  till 4 KiB och total sample buffering till 16 MiB. Ingen upstream-motor,
+  global kernel-inställning eller `RLIMIT_AS` ändrades.
+- Slutlig 10/10 referensmatris körs efter denna dokumentationsuppdatering på
+  den slutliga rena PR-HEAD; exakt SHA, rapport och råbevisindex anges i PR #2.
+  Dokumentationscommitten ändrar inte motorkod, men den fräscha körningen
+  binder ändå status till den slutliga revisionen.
+
+Arkitekturbeslutet preciseras till **`REFINE`**: behåll neutral v2-modell,
+versionerade adaptrar, compiler, verifierare och den enda OMNeT++/INET-motorn.
+Använd v2→v1 enbart som en tillfällig intern compile-bridge. Typed VLAN och
+OSPF saknar adapter och fortsätter avvisas vid exekvering; INET:s faktiska
+VLAN-policy och OSPF AS/interface XML-kontrakt kräver rikare semantik och
+observationer. Se source contracts och begränsningar i motorverifieringen.
+
+**PR-beslut: `DRAFT — BLOCKED`.** Slutlig Google Chrome-körning,
+andra-aktörs/annan-host replay, typed VLAN/OSPF och övrigt produktarbete är
+inte godkänt av dessa IPv4- och skalfynd.
+
 ## R1+ — arkitekturens fortsatta gränser efter det historiska R0-provet
 
 Källkod efter R0 har byggts om inom **samma PR #2**, inte en ny PR. Den gamla

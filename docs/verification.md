@@ -4,6 +4,13 @@
 
 Statussemantiken på den aktiva PR #2-grenen skiljer nu `SCENARIO_VERIFIED`, `CUSTOM_ASSERTIONS_PASSED`, `CUSTOM_ASSERTIONS_FAILED`, `ENGINE_TESTED`, `SCENARIO_REJECTED` och `NOT_OBSERVABLE`. Ändringarna är inte retroaktivt tillämpade på tabellerna nedan. Aktuell source-/motorstatus rapporteras i [PR #2-renoveringsstatus](RENOVATION_STATUS_2026-12-05.md) och den revisionsbundna [engine verification-rapporten](ENGINE_VERIFICATION_2026-12-05.md).
 
+Den senaste uppföljningen innehåller nu färska typed-v2 IPv4/static-route
+motorprov, bekräftad OMNeT++ output-vector-allokeringsorsak och en 10–200-host
+skalmätning. De historiska PR #1-resultaten nedan gäller fortfarande sina
+ursprungliga fixtures och revisionshashar; de ska inte användas som bevis för
+aktuell typed VLAN/OSPF eller Google Chrome. Se den revisionsbundna
+[PR #2-motoruppföljningen](ENGINE_VERIFICATION_2026-12-05.md#uppföljning-typed-ipv4-vektorminne-och-skalning).
+
 
 Datum: 2026-12-05. Workspace-branch: `codex/network-simulator-foundation`. OMNeT++: 6.4.0, build `260506-2cf25223fe`. INET: source metadata `inet-4.7.0-dfe270b21f`, upstream commit `dfe270b21f38856874e3ba50ef964bd557e4bb99`. Bibliotek: `/workspace/Sim-engine/inet-4.7.0/src/libINET.so`, SHA-256 `89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096`.
 

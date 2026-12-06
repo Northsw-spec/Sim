@@ -2,11 +2,134 @@
 
 Datum: 2026-12-05. Repository: `Northsw-spec/Sim`. Arbetsbranch: `review/architecture-renovation-2026-12-05`. PR: [#2](https://github.com/Northsw-spec/Sim/pull/2), draft mot `main`.
 
-**Obs:** De historiska motorresultaten nedan gäller angiven commit, inte de senare
-arkitekturändringarna i PR #2. Se
-[post-R0-arkitekturen](ARCHITECTURE_RENOVATION_POST_R0.md). Ny exakt-HEAD
-motorevidens krävs innan en aktuell referens- eller typed-v2-funktion kan
-rapporteras som motortestad.
+**Obs:** De historiska matrisresultaten längre ned gäller angiven commit, inte
+de senare arkitekturändringarna i PR #2. Den nya uppföljningen direkt nedan
+rapporterar separata typed-v2- och scale-körningar; exakt post-dokumentations-
+HEAD-referensmatris körs efter denna dokumentationsuppdatering och länkas från
+PR #2. Se även [post-R0-arkitekturen](ARCHITECTURE_RENOVATION_POST_R0.md).
+
+## Uppföljning: typed IPv4, vektorminne och skalning
+
+Denna uppföljning ersätter inte de historiska mätningarna längre ned. Den
+redovisar nya körningar på rena kodrevisioner före dokumentationscommitten:
+typed-v2-körningarna på `163bd58ea8c0f2ef3983530a0de10b13ba6850d8` och
+skalningskörningarna på `347378ada453167f0ce49f39e37d64099ca0ea33`. Exakt
+slutlig post-dokumentations-HEAD omkörs separat; dess SHA och index anges i
+PR #2-beskrivningen. Körbevis ligger i lokala `work/`-kataloger och innehåller
+commit, ren arbetsyta, motorhashar, seed, råresultat, hashmanifest och
+oberoende replay.
+
+### Typed-v2 IPv4 och static routes
+
+- `tools/run_typed_v2_integration.py` körde åtta riktiga INET 4.7.0-fall:
+  tvårouters-/flera-subnätsväg, tre interface på en router inklusive `ethg[2]`,
+  tre routrar med nödvändiga forwarding-hopp, saknad route, irrelevant
+  ändring, reparerad route, fel next-hop och fel egress-interface. Alla åtta
+  fick `CUSTOM_ASSERTIONS_PASSED`; `tools/verify_evidence.py` replayade varje
+  manifest.
+- Runnern kontrollerar INET:s faktiska `actual-config.xml`: sex adresser med
+  rätt nod/interface/nätmask, manuella routes med rätt nät/gateway/interface
+  och inga extra gateway-routes. Simulerad trafik kom från explicit
+  `PingApp`-teststimulus i `inetOverrides`; detta är **inte** verifiering av
+  typed `traffic`-fakta.
+- Negativ validering avvisar mask/prefix (`INVALID_IPV4`), route-egress som
+  inte ägs av routern (`MISSING_REFERENCE`), konkurrerande configurator-XML
+  och överskrivning av node-configurator-bindningen
+  (`DUPLICATE_SEMANTIC_AUTHORITY`). Motorfallen med trasig route observerar
+  100% pingförlust; positiva vägar observerar 0%.
+- Same-seed-kausalkontroll: saknad router-A-route ger 100% förlust, en
+  orelaterad ändring av ping-starttid ger fortfarande 100%, och att lägga
+  tillbaka just route:n ger 0%. Detta stöder kausal effekt av konfigurations-
+  skillnaden. Det bevisar **inte** elevens diagnos (`diagnosisProven=false`).
+- Ett motorfel upptäcktes och rättades i adaptern: INET 4.7.0:s
+  `Ipv4NodeConfigurator.ned` har `networkConfiguratorModule=default("configurator")`.
+  Dokumentets globala configurator kan ha valfritt NED-namn; utan uttrycklig
+  koppling ignorerade nodernas configurator de typade IP-/route-reglerna. En
+  trafikassertion ensam gav då inte bevis för typed-konfigurationen.
+  `sim/inet_ipv4_binding.py` binder nu varje berörd IPv4-nod till det faktiska
+  globala NED-namnet, och avvisar konkurrerande override. Motorfixturen
+  använder avsiktligt namnet `cfgConfigurator`; enhetstest och verklig dump
+  kontrollerar detta felklasskydd.
+
+Lokalt rapport: `work/typed-v2-exact-163bd58-20261206-01/suite-report.json`.
+Slutlig exakt-HEAD-replay för denna dokumentuppdatering finns i länken till
+`suite-report.json` som läggs till i PR #2 efter sista körningen.
+
+### `std::bad_alloc` — bekräftad grundorsak och reparation
+
+Den ursprungliga 100-värdskörningen hade 7 209 output vectors,
+process-tree peak VMS `7,425,306,624` byte (6.91 GiB), peak RSS
+`135,524,352` byte (129 MiB), `CommitLimit=5,226,217,472` byte och högsta
+`Committed_AS=7,764,926,464` byte. `strace` observerade misslyckade anonyma
+`mmap`-allokeringar på 1 052 672 och 1 183 744 byte med `ENOMEM`. Stackens
+`std::vector<OmnetppVectorFileWriter::Sample>::reserve` och källan
+`omnetpp-6.4.0/src/common/omnetppvectorfilewriter.cc` pekar ut
+vektorresultatbuffertarnas registrering, inte INET-paket eller hosts.
+Provet hade `RLIMIT_AS=7 GiB`, `vm.overcommit_memory=0`, cgroup
+`memory.max=8 GiB` och ingen swap. Hostens `CommitLimit` understeg den
+observerade högsta `Committed_AS`; det är förenligt med commit-reservationstryck
+snarare än hög resident working set.
+
+I OMNeT++ `envirbase.cc` är `output-vectors-memory-limit` uttryckligen en
+totalgräns för sample-buffering, medan `**.vector-buffer` är gränsen per
+vector. `registerVector()` reserverar `bufferSize / sizeof(Sample)` för varje
+vektor upfront. Den gamla 1 MiB-per-vektorreservationen summerade till flera
+GiB innan trafiken kördes; att höja `RLIMIT_AS` gjorde inte detta hållbart.
+Ingen upstream-fil eller global hostinställning ändrades.
+
+`sim/compiler.py` äger nu en generisk resultatpolicy: 4 KiB per vector samt
+16 MiB total buffered sample limit. `tools/run_scenario.py`/verifieraren binder
+denna policy i resursproveniens och avvisar användaroverride av runnerägda
+minnesinställningar. Isolerad 100-värdskörning passerade med befintliga 4 GiB
+`RLIMIT_AS`; detta är inte en ändrad gräns.
+
+Skalningsmatrisen varierade 10–200 hosts, en/två switchar, trafik av/på och
+upprepad 100-värdskörning: **11/11 genomförda**. Alla trafikfall passerade
+assertions och replay; trafiklösfallet fick korrekt `ENGINE_TESTED`. Vid 200
+hosts registrerades 14 409 vectors och den största processens samplade VMS var
+`443,142,144` byte (423 MiB). Detta är samplad högsta observation, inte en
+garanterad peak eller löfte om obegränsad skalning. Vid 100 hosts utan trafik
+var 7 204 vectors och observerad VMS `346,103,808` byte.
+
+Två samtidiga riktiga 100-värdskörningar passerade vardera 3/3
+trafikassertions på samma rena commit; oberoende replay passerade för båda.
+Största observerade VMS/RSS var 385 310 720/145 399 808 byte för första
+körningen och 381 124 608/140 161 024 byte för den andra. De två per-run
+gränserna var vardera 4 GiB `RLIMIT_AS` och 16 MiB output-vector sample limit;
+hostens cgroup max är 8 GiB. Lokal full Python-svit täcker timeout, cancel,
+service shutdown och processgruppsstädning.
+
+Lokala rapporter:
+
+- `work/engine-scale-final-347378a-20261206-01/scale-report.json`
+- `work/concurrent-engine-347378a-20261206-01/run-1/`
+- `work/concurrent-engine-347378a-20261206-01/run-2/`
+
+### Begränsad framtida VLAN-/OSPF-bindning
+
+- Typed VLAN-modellen (`sim/semantic.py`) anger numeriskt VLAN-ID samt
+  interface-medlemskap och `access`/`trunk`. INET 4.7.0 kräver däremot
+  explicit lager-/policykonfiguration: `EthernetSwitch.ieee8021q`,
+  `BridgingLayer.vlanPolicy`, inbound/outbound accepted VLAN-ID-listor,
+  `mappedVlanIds`, och för S-VLAN även `vlanTagType`/protokollval.
+  Neutral fakta saknar ännu de flesta av dessa policybeslut. Legacy VLAN-fixtur
+  verifierar INET, inte en typed-v2 VLAN-adapter.
+- Typed OSPF anger routerId, areaId och interface-ID-lista. INET `Ospfv2`
+  konsumerar en AS-konfiguration med router/interface-profiler, broadcast vs
+  point-to-point, interface area/cost/priority, hello/dead timers, auth och
+  router-id-ägarskap från IPv4-routinglagret. Den nuvarande faktaformen kan
+  inte uttrycka eller observera detta kontrakt. Legacy OSPF-fixturen med två
+  routrar bevisar inte typed v2, tre-router-konvergens eller route-table-
+  observability.
+- Ingen VLAN-/OSPF-adapter annonseras som körbar. Binding-registret avvisar
+  dessa typed facts fail-closed. Nästa steg är separat versionerad adapter
+  plus faktisk positiv/negativ/repair-matris och observerspecifikation.
+
+**Arkitekturbeslut: `REFINE`.** Behåll neutral v2-modell, versionerat
+adapterregister och OMNeT++/INET-motorn. Fortsätt inte med den v2→v1-projektionen
+som ett permanent integrations-API: ersätt endast den interna compile-bridge:n
+med typad engine IR när fler adapters introduceras. Ingen generell
+protokolladapter, VLAN- eller OSPF-körbarhet är godkänd ännu.
 
 ## Publik R0-evidensbilaga — kodrevision `d602b14`
 
@@ -55,7 +178,10 @@ Index: `work/pr2-engine-matrix-d602b14/suite-index.json`. Publict råevidensarki
 - **Skalning:** den verkliga API-mätningen passerade 10/25/50 värdar och misslyckades vid 100/200 med motorns `std::bad_alloc`; fullständiga mått och gränser finns i [renoveringsstatusen](RENOVATION_STATUS_2026-12-05.md). Det är ett observerat fel, inte en fastställd generell kapacitetsgräns.
 - **Felsökningsprov av 100-värdsfelet:** två icke-produktiva scratch-körningar med processgräns 6/7 GiB gav fortfarande `std::bad_alloc`; `strace` såg ungefär 1 MiB anonym `mmap` returnera `ENOMEM`. 7-GiB-provet nådde 6.915 GiB process-VMS med 129 MiB RSS, medan hostens commitLimit var 4.867 GiB och högsta globala `Committed_AS` 7.232 GiB. Det talar för virtuell/commit-allokeringspress i provmiljön men identifierar inte den misslyckade allokeringens kodväg. Ingen produktgräns eller host kernel-inställning ändrades.
 
-**Slutstatus: `DRAFT — BLOCKED`.** R0:s lokala exact-code engine matrix passerade. R1 och produktgrindarna är inte fullständigt godkända: oberoende host-replay, F04/F11/F12/F13/F15, evidens-/distributionsgräns F08 och motorns skalningsfel kvarstår. Legacy VLAN/routes/OSPF-fixturer bevisar inte v2 typed-binding.
+**Historisk slutstatus för `d602b14`: `DRAFT — BLOCKED`.** Dess R0-matris
+passerade men den täckte inte senare typed-v2-adapter och memory fix. Denna
+status är ersatt av uppföljningen högst upp; PR förblir Draft på grund av
+fortsatt Chrome, annan-host, VLAN/OSPF och produktarbete.
 
 ## Historisk sammanfattning före `d602b14`
 

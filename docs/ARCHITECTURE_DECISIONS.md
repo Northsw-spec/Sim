@@ -59,17 +59,23 @@ webapp/app.js + webapp/typed-editor.js       GUI, snapshot, read-only rendering
 
 ## Slutlig acceptans och blockers
 
-- Real engine: Kör rena versionlåsta 10/10 referensfixturer med oberoende råbevis på samma commit. Senaste engine-provet (`d602b14ad47c25a3053f469dc2def872a78b3f96`) passerade; detta gör inte typed v2-bindningarna generellt verifierade.
-- Semantisk korrekthet: Individuellt verifierade INET-bindningar för fler protokoll, inte inventariet som ersättning för stöd.
-- Pedagogisk täckning: Tillräckligt många verkliga felsökningsövningar med bevisade felorsaker, reparationsrubrics och negativa kontroller.
-- UI/produktionskvalitet: belastningstest på större topologier, säkerhetstester, installationspaket och upphovsrätts-/licensgranskning.
-- Gate: Fortsätt med Draft-PR tills alla kritiska krav är verifierade.
+- Referensmotor: 10/10-matrisen på `d602b14` nedan är historisk. Den fräscha
+  post-dokumentations-HEAD-matrisens SHA, suite-index, råfiler och replay-resultat
+  anges i PR #2:s verifieringsavsnitt; den avgör aktuella A2/A3.
+- Typed IPv4/static routes: 8/8 engine cases passerade på den angivna rena SHA
+  och adapterfelet med global configurator-name är rättat. Denna whitelist
+  innebär inte typed VLAN, OSPF, `traffic`, service eller fault-stöd.
+- Minnesorsak: OMNeT++ per-vector upfront-reservation är lokaliserad och
+  generisk bufferpolicy passerade till 200 hosts; detta är en uppmätt
+  resursbudget, inte obegränsad skalning.
+- Fortsatta grindar: typed VLAN/OSPF/observers, Chrome i Google Chrome,
+  oberoende annan-host replay, bred incidentträning, installations-/licens-
+  granskning och full produktberedskap.
+- Gate: behåll Draft medan dessa relevanta produkt-/evidensgrindar är öppna.
 
 ## Aktuell arkitekturbedömning
 
-**OMFORMA — riktad ändring av evidensgränsen, behåll motorn och repositoryt.** På PR #2:s verifieringsarbete reproducerades en falsk positiv: verifieraren godtog en försvagad expectation efter att manifestets interna hashfält räknats om. Därefter upptäcktes att råresultatsgranskningen inte krävde `.vec/.vci` eller paketvektoraktivitet för rubrics som hävdar trafik. ADR A15–A16 dokumenterar den tidigare reparationen; A17–A19 dokumenterar den aktuella persistens-, runner- och STP-grinden. Dessa är konkreta fel vid modulgränser, inte bevis för att OMNeT++/INET-motorn eller den neutrala domänmodellen måste ersättas.
-
-Förtroendet för att fortsätta bredda arkitekturen är **lågt tills G3/R3–R4-proven är kompletta**: befintliga scenarier ger verkligt stöd för Ethernet/ARP/IPv4/ICMP, tvåswitchars VLAN/TCP, tvårouter-OSPF och RSTP-observatören, men de täcker inte två statiska-routingtopologier med kausal reparation, tre OSPF-routrar med konvergens/återhämtning eller typad v2→INET-bindning av VLAN/routes/OSPF. Se [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md) för SHA, råbevis och testnivåer. `OMFORMA` gäller den felaktiga evidensgränsen; G3:s generella bindningsarkitektur är ännu **BLOCKED**, inte godkänd.
+**`REFINE` — behåll OMNeT++/INET, neutral v2-modell och versionsbundna adapters; förfina interna adapter-/compile-gränsen innan protokollbredd växer.** Typed IPv4/static routes har nu verkliga multi-interface och två-/trerouter-bevis, negativa kontrollfall samt en same-seed route repair. Den tidigare falska positiva evidensgränsen är redan riktat reparerad; ingen konkret evidens pekar på att motor eller repo behöver ersättas. Typed VLAN facts saknar INET-policy maps/tag-protocolmodell och OSPF facts saknar AS XML interface-profiler/timers/auth-observering; de fortsätter fail-closed. Aktuell 10/10-referensstatus och PR #2-outputindex finns i den översta efterföljande verifieringsuppföljningen/PR-beskrivningen.
 
 
 ## ADR A20–A24: efter historisk R0-motormatriskontroll
@@ -92,5 +98,30 @@ källkodskompilering innebär aldrig automatiskt motorstöd. IPv4/static route
 A24. **Minnesdiagnostik:** logga mätbar process-VMS/RSS och systemets
 commit pressure på Linux; ändra inte RLIMIT_AS eller simuleringens semantik
 innan rotorsaken till 100/200-värdsfelet verifierats.
+
+## ADR A25–A27: uppföljning efter verkliga typed-v2- och skalprov
+
+A25. **INET 4.7.0 node configurator-binding:** typed IPv4-adaptern äger både
+  global `Ipv4NetworkConfigurator.config` och varje berörd nods
+  `ipv4.configurator.networkConfiguratorModule`. INET:s default
+  `"configurator"` är inte tillförlitligt när neutral dokumentbindning får
+  ett annat NED-namn. Adaptern binder noden till det faktiska globala namnet
+  och blockerar en konkurrerande override. Verkliga two-/three-router-prover
+  plus faktisk konfigurator-dump verifierar detta.
+
+A26. **Resultatbuffertbudget:** OMNeT++ vector output reserverar buffer per
+  vector vid registrering; total `output-vectors-memory-limit` begränsar den
+  per-vector upfront-reservationen inte. Engine runner äger därför både
+  4 KiB-per-vector och 16 MiB-totalgränsen. Överskrivning från projektets INI
+  blockeras vid körkompilering. Detta rättar en bevisad allokeringsorsak; det
+  är inte en host-count workaround eller en ändrad processgräns.
+
+A27. **Arkitekturbeslut `REFINE`:** behåll NetworkDocument v2, versionerade
+  adapters och en motor. Den v2→v1-projektionen är en tillfällig intern bridge,
+  inte ett framtida plugin-API. VLAN facts täcker ännu inte INET 4.7.0:s
+  `Ieee8021qLayer`/`VlanPolicyLayer` ingress/egress maps och tag protocol;
+  OSPF facts täcker inte INET:s AS XML router-/interface-typer, timer-, cost-,
+  auth- eller observationstillstånd. Båda förblir avvisade vid engine compile
+  tills separata adapters äger dessa kontrakt och passerar motorprov.
 
 [Blockerare och aktuell arbetsgräns](ARCHITECTURE_RENOVATION_POST_R0.md).
