@@ -80,7 +80,9 @@ def analyze_controlled_intervention(
                 or replay.get("verified") is not True
                 or replay.get("status") != run["status"]):
             raise DocumentError("EVIDENCE_UNVERIFIED", "independent replay is required")
-        if any(run.get(key) != replay.get(key) for key in replay_keys):
+        engine_meta = run.get("engine") if isinstance(run.get("engine"), Mapping) else {}
+        if any((run.get(key) if key in run else engine_meta.get(key)) != replay.get(key)
+               for key in replay_keys):
             raise DocumentError("EVIDENCE_UNVERIFIED", "replay and case provenance disagree")
 
     common_id = len({doc["id"] for doc in sources}) == 1
