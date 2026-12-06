@@ -1,0 +1,139 @@
+"""Explicit OSPFv2 area/router/interface graph facts -> pinned INET 4.7.0 XML.
+
+This adapter configures the real INET Ospfv2 module; it implements no routing
+algorithm in Python and does not infer a router ID, an area or a port mode.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import xml.etree.ElementTree as ET
+from dataclasses import replace
+from typing import Any, Mapping
+
+from .domain import DocumentError
+from .engine_ir import EngineIR, EngineSetting
+
+INET_VERSION = "4.7.0"
+BINDING_ID = "inet-4.7.0-ospfv2-typed-config-v1"
+ROUTER_TYPE = "inet.node.ospfv2.OspfRouter"
+AREA = "network.routing.ospfv2.area@1"
+ROUTER = "network.routing.ospfv2.instance@1"
+PORT = "network.routing.ospfv2.interface@1"
+KINDS = frozenset({AREA, ROUTER, PORT})
+
+
+def _key(fact: dict[str, Any]) -> str:
+    return fact["kind"] + "@" + str(fact["kindVersion"])
+
+
+def _ned_name(identity: str, plan: EngineIR) -> str:
+    node = next(n for n in plan.nodes if n.identity == identity)
+    return node.ned_name or ("m_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12])
+
+
+def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
+                           inventory: Mapping[str, Any]) -> EngineIR:
+    relevant = [f for f in document["facts"] if _key(f) in KINDS]
+    if not relevant:
+        return plan
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", "OSPFv2 adapter needs INET 4.7.0")
+    for setting in plan.settings:
+        if setting.path.casefold() == "ospf.ospfconfig":
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "typed OSPF owns the OSPFASConfig XML parameter")
+    elements = {e["id"]: e for e in document["elements"]}
+    nodes = {n.identity: n for n in plan.nodes}
+    areas: dict[str, list[str]] = {}
+    routers: dict[str, dict[str, Any]] = {}
+    ports: dict[str, list[dict[str, Any]]] = {}
+    for fact in relevant:
+        kind = _key(fact)
+        if kind == AREA:
+            area_id = str(ipaddress.IPv4Address(fact["data"]["areaId"]))
+            if area_id in areas:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "OSPF area is declared twice")
+            ranges = fact["data"]["ranges"]
+            if not isinstance(ranges, list) or not ranges:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF area requires explicit advertised ranges")
+            try:
+                networks = [str(ipaddress.IPv4Network(value, strict=True)) for value in ranges]
+            except (TypeError, ValueError) as error:
+                raise DocumentError("INVALID_FACT_VALUE", "OSPF range must be a strict IPv4 network") from error
+            if len(set(networks)) != len(networks):
+                raise DocumentError("DUPLICATE_FACT", "OSPF area range is duplicated")
+            areas[area_id] = sorted(networks)
+        elif kind == ROUTER:
+            identity = fact["ownerId"]
+            if identity in routers:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "OSPF router instance is duplicated")
+            if identity not in nodes or nodes[identity].ned_type != ROUTER_TYPE:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPFv2 instance needs inet OspfRouter")
+            routers[identity] = fact
+        elif kind == PORT:
+            port = elements[fact["ownerId"]]
+            parent = port.get("parentId")
+            if parent not in nodes or nodes[parent].ned_type != ROUTER_TYPE:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port must belong to inet OspfRouter")
+            if port["properties"].get("mediaKind") != "network.ethernet":
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port requires explicit Ethernet media")
+            binding = port["properties"].get("binding")
+            if not binding or binding.get("gate") != "ethg":
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port needs mapped ethg[index]")
+            ports.setdefault(parent, []).append({"interfaceId":port["id"],
+                                                  "portName":"eth"+str(binding["index"]),
+                                                  **fact["data"]})
+    if not routers or not areas:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF needs both router instances and explicit areas")
+    for node in plan.nodes:
+        if node.ned_type == ROUTER_TYPE and node.identity not in routers:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "unbound OspfRouter would use implicit routing defaults")
+    root = ET.Element("OSPFASConfig")
+    for area_id in sorted(areas):
+        area_el = ET.SubElement(root, "Area", {"id": area_id})
+        for network in areas[area_id]:
+            prefix = ipaddress.IPv4Network(network)
+            ET.SubElement(area_el, "AddressRange", {
+                "address": str(prefix.network_address), "mask": str(prefix.netmask),
+            })
+    for identity in sorted(routers):
+        instance = routers[identity]["data"]
+        area_id = str(ipaddress.IPv4Address(instance["areaId"]))
+        if area_id not in areas:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "router area has no matching OSPF area fact")
+        node = nodes[identity]
+        expected = set(range(node.gate_sizes.get("ethg", 0)))
+        observed = {int(port["portName"][3:]) for port in ports.get(identity, [])}
+        if observed != expected or len(ports.get(identity, [])) != len(expected):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "OSPF router requires exact explicit interface configuration")
+        attrs = {"name": _ned_name(identity, plan),
+                 "RFC1583Compatible": "true" if instance["rfc1583Compatible"] else "false"}
+        router_el = ET.SubElement(root, "Router", attrs)
+        for port in sorted(ports[identity], key=lambda item:item["portName"]):
+            if port["areaId"] != area_id:
+                # Multi-area support needs a separate declared area attachment
+                # with explicit boundary semantics; never silently normalize.
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port area disagrees with router instance")
+            kind = port["networkType"]
+            if kind not in {"broadcast", "point-to-point"}:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "unsupported OSPF interface mode")
+            cost = port["cost"]
+            if type(cost) is not int or not (1 <= cost <= 65535):
+                raise DocumentError("INVALID_FACT_VALUE", "OSPF interface cost out of range")
+            attributes = {"ifName": port["portName"], "areaID": area_id,
+                          "interfaceOutputCost": str(cost)}
+            if kind == "broadcast":
+                priority = port.get("priority")
+                if type(priority) is not int or not (0 <= priority <= 255):
+                    raise DocumentError("INVALID_FACT_VALUE", "broadcast port requires explicit priority")
+                attributes["routerPriority"] = str(priority)
+            elif "priority" in port:
+                raise DocumentError("INVALID_FACT_VALUE", "point-to-point port cannot declare DR priority")
+            ET.SubElement(router_el, "BroadcastInterface" if kind=="broadcast" else "PointToPointInterface",
+                          attributes)
+    xml = ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    return replace(plan, settings=plan.settings+(
+        EngineSetting("pattern", "ospf.ospfConfig", {"type":"xml","value":xml}, pattern="**"),
+    ))
