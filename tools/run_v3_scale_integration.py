@@ -38,6 +38,9 @@ def build_typed_scale_document(
         host_count, topology=topology, traffic=traffic, label="typed-v3"
     )
     doc = migrate_v1_to_v3(old, inventory)
+    # This is now a fully typed, natively authored v3 simulation. Preserve
+    # only physical fixture geometry, not the legacy ordered NED naming policy.
+    doc.pop("migrationMetadata", None)
     doc["id"] = f"typed-v3-scale-{topology}-{host_count}-{'ping'+str(source_count) if traffic else 'idle'}"
     doc["inetOverrides"]["settings"] = [
         setting for setting in doc["inetOverrides"]["settings"]

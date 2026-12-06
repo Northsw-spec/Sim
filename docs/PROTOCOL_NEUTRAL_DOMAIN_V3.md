@@ -72,3 +72,24 @@ faktatyper om de har registrerade scheman. OSPF-arearanges får endast
 innehålla strikta IPv4-prefix, gränssnittslägen och RSTP är uttryckliga
 uppräkningar, och VLAN-policykartor kontrolleras elementvis. Adaptergränsen
 måste fortfarande kontrollera portägarskap och faktisk INET-semantik.
+
+## Reproducerbar NED-identitet utan bakåtkompatibilitetsbrott
+
+Nativt författade `NetworkDocument v3` använder nu en
+`canonical-v3`-policy för NED-nätverksnamnets hash. Samma enheter, relationer
+och settings genererar identiska artefakter även när källans top-level-listor
+ändrar ordning. Stabilt dokument-ID, revision och exakta setting-värden ingår
+fortfarande i identiteten. Det gäller inte åtskilda semantiska förändringar.
+
+Vid explicit migration v1→v3 eller v2→v3 lagras endast ett begränsat
+`migrationMetadata` med `sourceSchemaVersion` och
+`namingPolicy: legacy-ordered-v1`. Den historiska ordningskänsliga hashen
+behålls då avsiktligt för kompatibilitet med äldre NED/INI-utdata och tester.
+Metadatat är **inte ett säkerhetsbevis eller en användarbehörighet**, utan
+versionsbunden namnkompatibilitet. Det ingår inte i motsvarande v1/v2-projektion.
+Felaktiga eller okända metadatafält avvisas innan kompilering.
+
+För verklig v3-native körning av skalmatrisen avlägsnas uttryckligen det
+legacy-migreringsmetadata som sattes när en äldre fysisk topologi användes
+som startfixtur; alla exekverbara IP- och trafiksemantiker är fortfarande
+typade v3-fakta. Därmed verifierar motormatrisen även den kanoniska namnvägen.

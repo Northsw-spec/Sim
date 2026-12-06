@@ -7,6 +7,7 @@ converted at the compatibility ingress, not used as the compiler's data model.
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -132,6 +133,7 @@ class EngineIR:
     connections: tuple[EngineConnection, ...]
     settings: tuple[EngineSetting, ...]
     provenance: Any = None
+    naming_policy: str = "legacy-ordered-v1"
 
     @classmethod
     def from_legacy(cls, document: Mapping[str, Any]) -> "EngineIR":
@@ -177,21 +179,34 @@ class EngineIR:
             document["simulation"]["simTimeLimit"], tuple(nodes), tuple(connections),
             tuple(EngineSetting.from_legacy(s) for s in document["inetOverrides"]["settings"]),
             copy.deepcopy(document.get("provenance")),
+            "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
         )
 
     def stable_fingerprint(self) -> dict[str, Any]:
-        """Preserve existing generated NED names across the IR transition.
+        """Versioned naming policy; not a legacy document or protocol ingress.
 
-        This is a digest payload, not a legacy document used for validation,
-        protocol dispatch or compilation.
+        A migrated v1/v2 document must reproduce the historical ordered digest.
+        A natively authored v3 graph uses order-independent canonical sets of
+        physical resources and settings, retaining stable IDs and exact values.
         """
+        modules = [n.legacy_fingerprint() for n in self.nodes]
+        links = [c.legacy_fingerprint() for c in self.connections]
+        settings = [s.legacy_fingerprint() for s in self.settings]
+        if self.naming_policy == "canonical-v3":
+            def canonical(record: dict[str, Any]) -> str:
+                return json.dumps(record, sort_keys=True, ensure_ascii=False,
+                                  separators=(",", ":"), allow_nan=False)
+            modules.sort(key=canonical)
+            links.sort(key=canonical)
+            settings.sort(key=canonical)
         result: dict[str, Any] = {
             "schemaVersion": 1, "id": self.identity, "revision": self.revision,
-            "modules": [n.legacy_fingerprint() for n in self.nodes],
-            "links": [c.legacy_fingerprint() for c in self.connections],
-            "settings": [s.legacy_fingerprint() for s in self.settings],
+            "modules": modules, "links": links, "settings": settings,
             "simTimeLimit": self.time_limit, "seed": self.seed,
         }
+        if self.naming_policy == "canonical-v3":
+            # Domain-separate the new naming hash from legacy ordered hashes.
+            result["namingPolicy"] = self.naming_policy
         if self.provenance is not None:
             result["provenance"] = copy.deepcopy(self.provenance)
         return result
@@ -213,6 +228,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         _scalar, validate_ini_value,
     )
 
+    if plan.naming_policy not in {"legacy-ordered-v1", "canonical-v3"}:
+        raise DocumentError("INVALID_NAMING_POLICY", "unknown versioned NED identity policy")
     if len(plan.nodes) > MAX_DOCUMENT_DEVICES or len(plan.connections) > MAX_DOCUMENT_LINKS:
         raise DocumentError("RESOURCE_LIMIT", "too many physical devices or links")
     if len(plan.settings) > MAX_DOCUMENT_SETTINGS:

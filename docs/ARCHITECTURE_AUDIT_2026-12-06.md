@@ -88,3 +88,16 @@ Ingen ny PR, ingen merge, inget byte av simuleringsmotor.
   negativ kontroll på samma dokument-ID, seed, fysiska graf och motorproveniens.
   Klassificeringen är **associerad intervention**, aldrig bevis på en unik
   rotorsak. Testerna avvisar saknad replay och flera samtidiga faktachanger.
+
+## Versionsbunden nätverksnamngivning
+
+`EngineIR.stable_fingerprint()` har en ny, explicit policy:
+`canonical-v3` sorterar typade fysiska nod-/relations-/setting-fingerprints
+innan hashning; `legacy-ordered-v1` reproducerar ordningskänsligt v1/v2-beteende
+för migrerade v3-projekt med validerat `migrationMetadata`. Ingen ny
+v1/v2-modell eller ny simuleringsmotor introducerades.
+
+Detta skyddar framtida native v3-grafer mot slumpmässiga namnbyten när användare
+flyttar objektrader i dokumentet. Källtester behöver visa
+ordningsinvarians samt bibehållna äldre NED/INI-fingerprints;
+reell runtime-testning på exakt samma HEAD återstår tills CI verifierat den.

@@ -81,6 +81,7 @@
     "tests/test_inet_ospfv2_binding.py",
     "tests/test_inet_stp_binding.py",
     "tests/test_inet_vlan_binding.py",
+    "tests/test_v3_naming_policy.py",
     "tests/test_v3_scale_integration.py",
     "tests/test_v3_scenario_provenance.py",
     "tests/test_v3_structured_fields.py",

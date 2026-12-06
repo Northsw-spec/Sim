@@ -277,9 +277,16 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     """
     doc = _mapping(value, "$")
     _shape(doc, {"schemaVersion", "id", "revision", "elements", "relations", "facts",
-                 "simulation", "inetOverrides"}, {"provenance"}, "$")
+                 "simulation", "inetOverrides"}, {"provenance", "migrationMetadata"}, "$")
     if doc["schemaVersion"] != 3:
         _error("UNSUPPORTED_SCHEMA", "expected NetworkDocument version 3")
+    if "migrationMetadata" in doc:
+        metadata = _mapping(doc["migrationMetadata"], "$.migrationMetadata")
+        _shape(metadata, {"sourceSchemaVersion", "namingPolicy"}, set(), "$.migrationMetadata")
+        if (type(metadata["sourceSchemaVersion"]) is not int
+                or metadata["sourceSchemaVersion"] not in {1, 2}
+                or metadata["namingPolicy"] != "legacy-ordered-v1"):
+            _error("INVALID_MIGRATION_METADATA", "only explicit legacy naming migration is supported")
     _id(doc["id"], "$.id")
     if type(doc["revision"]) is not int or doc["revision"] < 0:
         _error("INVALID_REVISION", "invalid document revision")
@@ -545,7 +552,8 @@ def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
         fact["kindVersion"] = 1
     new = {"schemaVersion": 3, "id": old["id"], "revision": old["revision"],
            "elements": elements, "relations": relations, "facts": facts,
-           "simulation": copy.deepcopy(old["simulation"]), "inetOverrides": copy.deepcopy(old["inetOverrides"])}
+           "simulation": copy.deepcopy(old["simulation"]), "inetOverrides": copy.deepcopy(old["inetOverrides"]),
+           "migrationMetadata": {"sourceSchemaVersion": 2, "namingPolicy": "legacy-ordered-v1"}}
     if "provenance" in old:
         new["provenance"] = copy.deepcopy(old["provenance"])
     return validate_v3(new, inventory)
@@ -553,7 +561,9 @@ def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
 
 def migrate_v1_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
     from .semantic import migrate_v1_to_v2
-    return migrate_v2_to_v3(migrate_v1_to_v2(document, inventory), inventory)
+    result = migrate_v2_to_v3(migrate_v1_to_v2(document, inventory), inventory)
+    result["migrationMetadata"]["sourceSchemaVersion"] = 1
+    return validate_v3(result, inventory)
 
 
 def project_v3_for_engine(document: Any, inventory: Mapping[str, Any]) -> "EngineIR":
