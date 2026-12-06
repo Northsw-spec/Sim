@@ -55,9 +55,10 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
     def test_existing_ned_controller_script_is_not_overridden(self):
         doc = timed_link_failure_document()
         scenario = next(e for e in doc["elements"] if e["id"] == "scenario-manager")
-        scenario["properties"]["binding"]["parameters"]["script"] = {
-            "type": "xml", "value": "<scenario/>",
-        }
+        # NED parameters accept only scalar source values. This deliberately
+        # assigns a valid (though unsupported for the NED XML type) string so
+        # the *typed authority* check, rather than the JSON shape gate, is tested.
+        scenario["properties"]["binding"]["parameters"]["script"] = "<scenario/>"
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             self._render(doc)
 
