@@ -19,6 +19,7 @@ from tools.typed_v3_mixed_fixture import (
 )
 from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
+from tools.typed_v3_fault_fixture import timed_link_failure_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -30,7 +31,7 @@ COMMIT = "a" * 40
 class EngineProofCoverageContracts(unittest.TestCase):
     def test_exact_fact_registration_requires_a_declared_motor_proof(self):
         suites = validate_contract(MANIFEST)
-        self.assertEqual(len(suites), 9)
+        self.assertEqual(len(suites), 10)
         self.assertEqual(
             sorted(MANIFEST["requiredBoundFactKinds"]),
             sorted(kind for item in GRAPH_BINDINGS for kind in item.kinds),
@@ -189,6 +190,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             vlan_rstp_icmp_document(bad_tag=False),
             three_family_document(),
             typed_tcp_vlan_document(bad_tag=False),
+            timed_link_failure_document(broken=True),
         )
         observed = set()
         for doc in documents:

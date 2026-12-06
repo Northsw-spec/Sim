@@ -1,0 +1,126 @@
+"""Time-varying physical link faults are explicit and fail closed."""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, validate_document
+from tools.typed_v3_fault_fixture import timed_link_failure_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+class TimedLinkFailureBindingTests(unittest.TestCase):
+    def _render(self, doc):
+        return compile_document(validate_document(doc, INV), INV)
+
+    def test_explicit_scenario_manager_compiles_a_timed_disconnection(self):
+        doc = timed_link_failure_document()
+        output = self._render(doc)
+        self.assertIn("inet.common.scenario.ScenarioManager", output.ned_source)
+        self.assertIn("scenarioManager: ScenarioManager", output.ned_source)
+        self.assertIn("*.scenarioManager.script = xml(", output.ini_source)
+        self.assertIn("disconnect", output.ini_source)
+        self.assertIn("39s", output.ini_source)
+        self.assertNotIn("{{module:", output.ini_source)
+        self.assertEqual(len([s for s in doc["inetOverrides"]["settings"]
+                              if s["path"] == "script"]), 0)
+
+    def test_baseline_has_same_physical_topology_without_failing_link(self):
+        broken = timed_link_failure_document(broken=True)
+        baseline = timed_link_failure_document(broken=False)
+        self.assertEqual(broken["elements"], baseline["elements"])
+        self.assertEqual(broken["relations"], baseline["relations"])
+        self.assertEqual(broken["simulation"], baseline["simulation"])
+        self.assertFalse(any(f["kind"] == "network.fault.link-down"
+                             for f in baseline["facts"]))
+        result = self._render(baseline)
+        self.assertNotIn("scenarioManager.script", result.ini_source)
+
+    def test_no_controller_is_not_silently_invented(self):
+        doc = timed_link_failure_document()
+        doc["elements"] = [e for e in doc["elements"] if e["id"] != "scenario-manager"]
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            self._render(doc)
+
+    def test_duplicate_controller_is_not_silently_selected(self):
+        doc = timed_link_failure_document()
+        other = copy.deepcopy(next(e for e in doc["elements"]
+                                   if e["id"] == "scenario-manager"))
+        other["id"] = "scenario-manager-other"
+        other["properties"]["binding"]["nedName"] = "scenarioManagerOther"
+        doc["elements"].append(other)
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            self._render(doc)
+
+    def test_duplicate_link_failures_are_not_implicitly_a_recovery_schedule(self):
+        doc = timed_link_failure_document()
+        extra = copy.deepcopy(doc["facts"][-1])
+        extra["id"] = "second-break-on-same-link"
+        extra["data"]["at"] = "42s"
+        doc["facts"].append(extra)
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            self._render(doc)
+
+    def test_event_outside_time_limit_fails_closed(self):
+        for at in ("0s", "50s", "51s"):
+            with self.subTest(at=at):
+                doc = timed_link_failure_document()
+                doc["facts"][-1]["data"]["at"] = at
+                with self.assertRaisesRegex(DocumentError, "INVALID_DURATION"):
+                    self._render(doc)
+
+    def test_malformed_event_time_is_a_schema_error(self):
+        doc = timed_link_failure_document()
+        doc["facts"][-1]["data"]["at"] = "when ready"
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+            validate_document(doc, INV)
+
+    def test_wrong_owner_kind_is_rejected_by_graph_contract(self):
+        doc = timed_link_failure_document()
+        doc["facts"][-1]["ownerId"] = "host-a"
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_OWNER"):
+            validate_document(doc, INV)
+
+    def test_manual_scenario_xml_cannot_override_typed_link_event(self):
+        for scope in ("module", "pattern"):
+            doc = timed_link_failure_document()
+            doc["inetOverrides"]["settings"].append(
+                {"scope": scope, "moduleId": "scenario-manager", "path": "script",
+                 "value": {"type": "xml", "value": "<scenario/>"}}
+                if scope == "module" else
+                {"scope": "pattern", "pattern": "**", "path": "script",
+                 "value": {"type": "xml", "value": "<scenario/>"}}
+            )
+            with self.subTest(scope=scope), self.assertRaisesRegex(
+                    DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+                self._render(doc)
+
+    def test_parallel_links_cannot_be_disconnected_by_ambiguous_pair(self):
+        doc = timed_link_failure_document()
+        # A second physical relation between the same two nodes must be
+        # rejected even if the script could otherwise guess the first one.
+        old = next(r for r in doc["relations"] if r["id"] == doc["facts"][-1]["ownerId"])
+        extra = copy.deepcopy(old)
+        extra["id"] = "parallel-cable"
+        extra["sourceIdentity"] = {"id": "parallel-cable"}
+        doc["relations"].append(extra)
+        # Reusing already-bound gates is illegal, so first the graph rejects
+        # that resource collision rather than allowing a ScenarioManager guess.
+        with self.assertRaises(DocumentError):
+            self._render(doc)
+
+    def test_document_only_legacy_link_fault_is_not_marked_executable(self):
+        doc = timed_link_failure_document()
+        doc["facts"][-1]["kindVersion"] = 1
+        doc["facts"][-1]["data"] = {}
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            self._render(doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

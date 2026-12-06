@@ -105,6 +105,12 @@ from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir)
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir)
+from .inet_link_failure_binding import (
+    BINDING_ID as LINK_FAILURE_BINDING_ID,
+    FACT_KIND as LINK_FAILURE_KIND,
+    SCENARIO_TYPE as SCENARIO_MANAGER_NED,
+    project_v3_link_failure_to_ir,
+)
 
 @dataclass(frozen=True)
 class GraphBindingContract:
@@ -125,6 +131,7 @@ class GraphBindingContract:
     allowed_setting_scopes: frozenset[str] = frozenset()
     allowed_setting_patterns: frozenset[str] = frozenset()
     module_targets_must_own_facts: bool = False
+    allowed_setting_node_types: frozenset[str] = frozenset()
 
 
 GRAPH_BINDINGS = (
@@ -178,6 +185,14 @@ GRAPH_BINDINGS = (
         emits_host_apps=True,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=LINK_FAILURE_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({LINK_FAILURE_KIND}),
+        renderer=project_v3_link_failure_to_ir,
+        setting_claims=frozenset({"script"}),
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
     ),
     GraphBindingContract(
         id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,
@@ -279,6 +294,15 @@ def _assert_adapter_effects(
                 and (setting.scope != "module" or setting.module_id not in owned_ids)):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " changed a module with no matching owned fact")
+        if binding.allowed_setting_node_types and (
+            setting.scope != "module" or not any(
+                n.identity == setting.module_id
+                and n.ned_type in binding.allowed_setting_node_types
+                for n in before.nodes
+            )
+        ):
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " emitted an INI setting on an unowned NED type")
     if len(before.nodes) != len(after.nodes):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed physical device count")
     for original, updated in zip(before.nodes, after.nodes):

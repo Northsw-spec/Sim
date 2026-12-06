@@ -547,6 +547,20 @@
           "maximum": 1
         }
       }
+    },
+    "network.fault.link-down@2": {
+      "ownerKinds": [
+        "network.physical-link"
+      ],
+      "required": [
+        "at"
+      ],
+      "fields": {
+        "at": {
+          "type": "duration"
+        }
+      },
+      "roles": {}
     }
   }
 }

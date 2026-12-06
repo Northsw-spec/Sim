@@ -52,6 +52,12 @@ jobs:
       - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination "$RUNNER_TEMP/sim-engine"
+      - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
+        run: |
+          python3 tools/run_v3_fault_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-fault-evidence" \
+            --timeout 55
       - name: Run real multi-application ICMP and UDP on one host with negative control
         run: |
           python3 tools/run_v3_multiapp_integration.py \
