@@ -371,14 +371,11 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                     raise DocumentError("INVALID_GATE", "invalid functional NED gate/direction", path)
         if node.identity in groups:
             raise DocumentError("DUPLICATE_ID", "compound group ID collides with NED module")
-        if node.parent_group is not None:
-            if node.parent_group not in groups:
-                raise DocumentError("MISSING_REFERENCE", "module parent is not a generated compound group")
-            # Full device/INET compound internals and IPv4/XML configuration
-            # require a distinct reviewed binding; no flattening or guessing.
-            if not node.scalar_gates:
-                raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "nested module needs explicit verified functional gates")
+        if node.parent_group is not None and node.parent_group not in groups:
+            raise DocumentError("MISSING_REFERENCE", "module parent is not a generated compound group")
+        # A functional module need not have gates (e.g. monitoring modules).
+        # The execution registry, not the general source document validator,
+        # owns the separate restriction on nesting real network.device nodes.
         nodes[node.identity] = node
 
     occupied: set[tuple[str, str, int | None]] = set()

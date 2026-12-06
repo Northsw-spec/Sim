@@ -111,6 +111,12 @@ class CompoundHierarchyTests(unittest.TestCase):
             validate_document(doc, INV)
         doc = hierarchical_document()
         resource(doc, "east-source")["parentId"] = "west-source"
+        # This source-only parentage must remain documentable. Remove the
+        # east link, which otherwise produces an independent cross-scope
+        # error before execution binding is attempted.
+        doc["relations"] = [r for r in doc["relations"]
+                            if r["id"] != "east-local-connection"]
+        self.assertEqual(validate_document(doc, INV), doc)
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(doc, INV)
         doc = hierarchical_document()
