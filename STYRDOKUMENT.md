@@ -1,7 +1,7 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.1
-**Datum:** 2026-12-05
+**Version:** 1.2
+**Datum:** 2026-12-06
 **Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
@@ -17,7 +17,9 @@
 
 ## 2. UPPDRAG OCH SLUTMÅL — FÅR INTE KRYMPAS
 
-Bygg en högkvalitativ, praktiskt användbar **lokal Linux-webbapplikation för nätverkssimulering i Google Chrome**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Backend, projektfiler och motor körs lokalt; native desktoppaketering är inte ett krav för denna leverans. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+Bygg en högkvalitativ, praktiskt användbar **lokal Linux-webbapplikation för nätverkssimulering i Google Chrome, Chromium och Mozilla Firefox**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Backend, projektfiler och motor körs lokalt; native desktoppaketering är inte ett krav för denna leverans. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+
+**Bindande webbläsarpolicy (gäller även Codex Cloud):** Sim ska fungera i **Google Chrome, Chromium och Mozilla Firefox** på Linux. En gemensam lokal GUI-/E2E-grind är **PASS när ett (1) verkligt E2E-prov har godkänts i någon av de tre webbläsare som finns att köra i testmiljön**. Codex måste inventera tillgängliga webbläsare och välja en fungerande; saknas Google Chrome men Chromium eller Firefox finns ska testet **köras där**, inte hoppas över eller markeras `BLOCKED`. Chrome-exklusiva testskript/CI ska göras miljöanpassade på samma PR när de annars hindrar provet. Testad webbläsare/version och faktisk täckning ska redovisas. Ett enskilt PASS visar inte automatiskt kompatibilitet i de andra två; slutligt produktkrav är fortfarande stöd i samtliga tre. Saknas alla tre (eller fungerande automatiseringsmöjlighet efter rimlig felsökning), rapportera exakt `BLOCKED_ENVIRONMENT` med provade alternativ. DOM-/syntaxprov är inte ersättning för browser-E2E; browser-E2E är inte ersättning för verkliga motortester. Se `MASTERPROMPT.md` §1.1.
 
 **Princip:** `funktion beskriven` ≠ `modul finns upstream` ≠ `kompilatorbindning finns` ≠ `riktig körning fungerar` ≠ `hela GUI-arbetsflödet fungerar`.
 
@@ -90,7 +92,7 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 2. Kompilatortester: NED/INI-semantik, determinism, faktisk möjlighet att ladda/skapa modellen, varierande identiteter och godtycklig giltig topologi inom deklarerat scope.
 3. Verkliga OMNeT++/INET-prov: positivt och avsiktligt negativt beteende, observationer, routing/protokolltillstånd och en irrelevant kontrolländring när orsaksanspråk görs.
 4. Evidens-/felvägstester: saknade/korrupta/duplicerade/trunkerade resultat, inkonsekventa räknare, fel version, fel SHA, stale revision, exitkod, timeout och dataförlust.
-5. Verkliga Linux-browser-E2E i Google Chrome: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Chromium är kompletterande och får inte rapporteras som Google Chrome.
+5. Verkliga Linux-browser-E2E i valfri tillgänglig Google Chrome, Chromium eller Mozilla Firefox: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Ett (1) PASS i någon av de tre uppfyller den gemensamma lokala webbläsargrinden. Välj miljöns tillgängliga webbläsare och byt till Chromium/Firefox om Chrome saknas; logga den faktiskt testade webbläsaren. Blanda inte ihop PASS i en med verifierat stöd i alla tre.
 6. Säkerhetsprov: fientlig filimport, filvägar, symlänkar, ZIP/XML, minnesgränser, processavbrott och kontroll av lokala API-/filoperationer.
 
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
@@ -109,7 +111,7 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G1 | Reell kompatibel OMNeT++/INET-miljö, upstream-referensfall, råresultat, exakt identitet | Motor saknas, används med fel version eller resultat fabriceras |
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
-| G4 | Lokal Chrome-app på Linux, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
+| G4 | Lokal Linux-app för Chrome/Chromium/Firefox, flera verkliga scenarier, inspektörer, Save/Open, ett godkänt E2E i valfri tillgänglig stödd webbläsare | GUI visar syntetiska effekter som verkligt motorutfall |
 | G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, konflikter, atomisk Apply, verklig e2e | Saker gissas fram, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
@@ -128,7 +130,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 5. Merga inte med röd eller saknad required check. Ändra inte branch protection, forcera inte referenser och hoppa inte över granskning. Agenten får inte beskriva egen review som oberoende extern granskning.
 6. En PR som lämnas öppen måste innehålla exakt blockerare, nästa åtgärd, ägare/beslutsbehov och testad HEAD. Vid nästa uppdrag kontrolleras gamla PR:er före nya features. **Stäng inte automatiskt en PR på grund av ålder**, men lämna inte tysta backloggar; avveckla obsoleta spår individuellt med bevarad historik och motivering.
 7. Inga massraderingar, destruktiva ändringar, force-push, ändrade skyddsregler eller merges utan relevant mandat. Ett stängt utvecklingsspår är inte en raderad historik.
-8. Ingen passiv väntan på Actions, täta poll-loopar, onödiga ombyggnader av OMNeT++/INET eller kostsam CI för rena textändringar. Saknas relevant testmiljö: rapportera `BLOCKED` och fortsätt endast med produktivt arbete som inte förfalskar verifieringen.
+8. Ingen passiv väntan på Actions, täta poll-loopar, onödiga ombyggnader av OMNeT++/INET eller kostsam CI för rena textändringar. Saknas relevant testmiljö: rapportera `BLOCKED` och fortsätt endast med produktivt arbete som inte förfalskar verifieringen. **För GUI-E2E måste samtliga tillgängliga alternativ Chrome/Chromium/Firefox kontrolleras innan browsermiljön får kallas blockerad; avsaknad av Chrome ensam är inte ett stoppvillkor.**
 
 ## 9. KODKVALITET, GRANSKNINGSREGLER OCH STOPPVILLKOR
 
@@ -170,7 +172,7 @@ Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATIO
 5. **R4 — Observations- och orakelkedja:** protokolltillstånd, kausala ändringar, irrelevant kontroll och verifiering av råbevis.
 6. **R5 — Professionell elevfelsökning:** elevens egen ändrade arbetsyta, före/efter, hypotes, rubric och rapport.
 7. **R6 — Full koordinatfri dokumentimport:** typade enheter/interface/IP/VLAN/routes, ValueMaps, konflikter, stale-safe Apply.
-8. **R7 — Legacy-trogen UI:** verkliga interaktiva portar, typade inspektörer, Chrome-E2E och skärmbildsjämförelser.
+8. **R7 — Legacy-trogen UI:** verkliga interaktiva portar, typade inspektörer, miljöanpassad E2E i Chrome/Chromium/Firefox (ett PASS räcker för lokala grinden) och skärmbildsjämförelser.
 9. **R8 — Bredd och färdigställande:** fler standardbaserade INET-protokoll, minst 20 genuint motorverifierade övningar, installation, licens och skalning.
 
 Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, men ingen grind får certifieras utan motsvarande test. **Stoppa protokollbredd och marknadsföringspåståenden vid röd R0–R4.** Det är inte tillåtet att lägga fler INI-specialfall i en controller som substitut för R2–R3.
