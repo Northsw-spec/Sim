@@ -151,6 +151,32 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     case, COMMIT, _index_original_raw_manifests(directory),
                 )
 
+    def test_100_host_manifest_size_is_allowed_and_still_bounded(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            run = directory / "scenario-100-host"
+            run.mkdir()
+            # A real 100-host 10-source INET run can generate ~4.2 MiB
+            # original JSON manifest; 1 MiB was a false negative.
+            path = run / "manifest.json"
+            path.write_text(json.dumps({"padding": "x" * (5 * 1024 * 1024)}),
+                            encoding="utf-8")
+            self.assertEqual(len(_index_original_raw_manifests(directory)), 1)
+            path.write_text(json.dumps({"padding": "x" * (17 * 1024 * 1024)}),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(CoverageError, "over 16 MiB"):
+                _index_original_raw_manifests(directory)
+
+    def test_ci_uploads_complete_raw_archive_not_json_only_evidence(self):
+        workflow = (ROOT / ".github/workflows/pinned-v3-engine.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("v3-pinned-raw-evidence.tar.gz", workflow)
+        self.assertIn('tar --sort=name', workflow)
+        self.assertIn('if: always()', workflow)
+        self.assertIn('v3-*-evidence', workflow)
+        self.assertNotIn("$" + "{{ runner.temp }}/v3-*/**/*.json", workflow)
+
     def test_missing_real_evidence_cannot_be_substituted_by_a_static_success(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises((CoverageError, OSError)):

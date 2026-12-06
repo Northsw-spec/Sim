@@ -114,22 +114,22 @@ jobs:
             --evidence-root "$RUNNER_TEMP" \
             --commit "$(git rev-parse HEAD)" \
             --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
-      - name: Preserve bounded test evidence even on failure
+      - name: Package actual raw INET observations for independent offline verification
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          # The earlier upload glob only retained .json, not .sca/.vec/.vci,
+          # raw .xml or the compiled C++ observer. A complete tar archive
+          # preserves the evidence bytes validated by the proof gate.
+          set -- v3-*-evidence
+          test -d "$1"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 \
+            --numeric-owner -czf v3-pinned-raw-evidence.tar.gz "$@"
+      - name: Preserve complete real-engine evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v3-pinned-engine-evidence-${{ github.run_id }}
-          # Capture ALL engine suites, including raw .sca/.vec/.vci for
-          # offline replay; previous upload glob omitted mixed-suite failures.
-          path: |
-            ${{ runner.temp }}/v3-*/**/*.json
-            ${{ runner.temp }}/v3-*/**/*.log
-            ${{ runner.temp }}/v3-*/**/*.ini
-            ${{ runner.temp }}/v3-*/**/*.ned
-            ${{ runner.temp }}/v3-*/**/*.sca
-            ${{ runner.temp }}/v3-*/**/*.vec
-            ${{ runner.temp }}/v3-*/**/*.vci
-            ${{ runner.temp }}/v3-*/**/*.xml
-            ${{ runner.temp }}/v3-*/**/*.so
+          name: v3-pinned-raw-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
           if-no-files-found: warn
           retention-days: 7

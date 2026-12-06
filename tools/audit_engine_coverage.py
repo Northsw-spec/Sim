@@ -64,8 +64,12 @@ def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
             path.relative_to(folder)
         except (OSError, ValueError) as error:
             raise CoverageError("raw manifest escaped its evidence suite") from error
-        if not path.is_file() or path.stat().st_size > 1024 * 1024:
-            _fail("raw engine manifest is missing or over 1 MiB")
+        # Pinned 100-host, 10-source experiments legitimately yield
+        # ~4.2 MiB raw manifests with actual vector/route observations.
+        # Keep a generous but bounded 16 MiB ceiling instead of rejecting
+        # genuine large INET evidence as if it were malformed.
+        if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+            _fail("raw engine manifest is missing or over 16 MiB")
         sha = _sha(path)
         if sha in indexed:
             _fail("ambiguous identical raw engine manifests in " + folder.name)

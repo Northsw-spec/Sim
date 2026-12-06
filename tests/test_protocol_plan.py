@@ -17,6 +17,8 @@ from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineSetting
 from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
+from tools.typed_v3_udp_fixture import typed_udp_echo_document
+from tools.typed_v3_stp_fixture import typed_stp_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -158,6 +160,60 @@ class ProtocolPlanTests(unittest.TestCase):
             project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (evil,))
         self.assertEqual(doc, original)
         self.assertEqual(plan, original_plan)
+
+    def test_typed_app_adapter_cannot_write_into_another_device(self):
+        doc = validate_document(typed_udp_echo_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.traffic.udp-echo@1" in item.kinds)
+        self.assertTrue(binding.module_targets_must_own_facts)
+        evil = replace(plan, settings=plan.settings + (
+            EngineSetting("module", "numApps", 1, module_id="router-a"),
+        ))
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(binding, plan, evil, doc)
+
+    def test_vlan_adapter_cannot_write_vlan_policy_on_unowned_node(self):
+        doc = validate_document(typed_vlan_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.layer2.vlan.policy@1" in item.kinds)
+        evil = replace(plan, settings=plan.settings + (
+            EngineSetting("module", "bridging.vlanPolicy.typename",
+                          "VlanPolicyLayer", module_id="l2-config"),
+        ))
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(binding, plan, evil, doc)
+
+    def test_stp_adapter_cannot_enable_stp_on_unowned_module(self):
+        doc = validate_document(typed_stp_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.layer2.stp.instance@1" in item.kinds)
+        node = next(node for node in plan.nodes if node.identity == "l2-config")
+        changed = replace(node, parameters={**node.parameters, "hasStp": True})
+        evil = replace(plan, nodes=tuple(
+            changed if item.identity == "l2-config" else item
+            for item in plan.nodes
+        ))
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(binding, plan, evil, doc)
+
+    def test_ospf_adapter_cannot_steal_another_ini_scope_or_wildcard(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.routing.ospfv2.area@1" in item.kinds)
+        for setting in (
+            EngineSetting("module", "ospf.ospfConfig", "<OSPFASConfig/>",
+                          module_id="router-a"),
+            EngineSetting("pattern", "ospf.ospfConfig", "<OSPFASConfig/>",
+                          pattern="host*"),
+        ):
+            with self.subTest(setting=setting):
+                evil = replace(plan, settings=plan.settings + (setting,))
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, plan, evil, doc)
 
     def test_proven_concurrent_protocol_families_plan_together(self):
         doc = typed_vlan_document()

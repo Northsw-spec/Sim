@@ -122,6 +122,9 @@ class GraphBindingContract:
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
     emits_host_apps: bool = False
+    allowed_setting_scopes: frozenset[str] = frozenset()
+    allowed_setting_patterns: frozenset[str] = frozenset()
+    module_targets_must_own_facts: bool = False
 
 
 GRAPH_BINDINGS = (
@@ -140,12 +143,16 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=OSPF_BINDING_ID, inet_version=INET_VERSION,
         kinds=OSPF_KINDS, renderer=project_v3_ospfv2_to_ir,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"ospf.ospfConfig"}),
+        allowed_setting_scopes=frozenset({"pattern"}),
+        allowed_setting_patterns=frozenset({"**"}),
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,
@@ -158,6 +165,8 @@ GRAPH_BINDINGS = (
         kinds=frozenset({"network.layer2.vlan.policy@1"}),
         renderer=project_v3_vlan_to_ir,
         setting_prefixes=frozenset({"bridging.vlanPolicy."}),
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=UDP_ECHO_BINDING_ID, inet_version=INET_VERSION,
@@ -167,6 +176,8 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,
@@ -176,6 +187,8 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
 
 )
@@ -228,6 +241,7 @@ def plan_graph_bindings(
 
 def _assert_adapter_effects(
     binding: GraphBindingContract, before: EngineIR, after: EngineIR,
+    document: Mapping[str, Any] | None = None,
 ) -> None:
     """A protocol adapter may only append owned INI settings or node params.
 
@@ -236,6 +250,11 @@ def _assert_adapter_effects(
     """
     if not isinstance(after, EngineIR):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " returned non-EngineIR")
+    owned_ids = {
+        fact.get("ownerId") for fact in (document or {}).get("facts", ())
+        if fact["kind"] + "@" + str(fact["kindVersion"]) in binding.kinds
+    }
+    owned_ids.discard(None)
     stable_fields = ("identity", "revision", "seed", "time_limit",
                      "connections", "provenance", "naming_policy")
     if any(getattr(before, field) != getattr(after, field) for field in stable_fields):
@@ -249,6 +268,17 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an unowned INI parameter: " + setting.path)
+        if binding.allowed_setting_scopes and setting.scope not in binding.allowed_setting_scopes:
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " wrote INI setting in an unowned scope")
+        if (setting.scope == "pattern" and binding.allowed_setting_patterns
+                and setting.pattern not in binding.allowed_setting_patterns):
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " used an unregistered INI wildcard")
+        if (document is not None and binding.module_targets_must_own_facts
+                and (setting.scope != "module" or setting.module_id not in owned_ids)):
+            raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                binding.id + " changed a module with no matching owned fact")
     if len(before.nodes) != len(after.nodes):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed physical device count")
     for original, updated in zip(before.nodes, after.nodes):
@@ -263,6 +293,9 @@ def _assert_adapter_effects(
                    for name, value in original.parameters.items())
             or set(updated.parameters) - set(original.parameters)
                - binding.node_parameter_claims
+            or (document is not None
+                and bool(set(updated.parameters) - set(original.parameters))
+                and original.identity not in owned_ids)
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " changed physical devices or unowned NED parameters")
@@ -313,7 +346,7 @@ def project_v3_network(
         # adapter cannot disguise an in-place mutation of another owner.
         before = deepcopy(plan)
         next_plan = item.renderer(deepcopy(document), deepcopy(plan), inventory)
-        _assert_adapter_effects(item, before, next_plan)
+        _assert_adapter_effects(item, before, next_plan, document)
         if item.emits_host_apps and multi_hosts:
             next_plan, emitted = capture_host_app_bundles(
                 before, next_plan, item.id, multi_hosts,

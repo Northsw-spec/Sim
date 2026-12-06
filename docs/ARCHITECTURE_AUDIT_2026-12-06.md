@@ -289,3 +289,33 @@ också negativa kontroller, är uttalat i manifestet och granskas
 som en helhet. Status **Draft** gäller tills detta är grönt
 på aktuell käll-SHA; även därefter återstår de kända
 Packet Tracer-/vendor-scope- och licensblockerarna.
+
+## Fältägarskap måste även begränsas till *rätt enhet*
+
+Enbart `GraphBindingContract.setting_claims` hindrar inte att
+en adapter skriver ett **tillåtet parameternamn på fel fysisk
+enhet**. För att eliminera detta kan varje adapter deklarera
+exakta ägarkrav för sina INI- och NED-effekter:
+`allowed_setting_scopes`, `allowed_setting_patterns` och
+`module_targets_must_own_facts`.
+
+- ICMP, UDP, TCP och VLAN får enbart emittera INI-parametrar
+  på en `module` som faktiskt äger ett relevant explicit
+  faktum i den kanoniska v3-grafen.
+- OSPF får enbart emittera den granskade XML-parametern i
+  det uttryckligt tillåtna `pattern="**"`-omfånget.
+- STP får endast sätta deklarerade NED-parametrar på
+  switchmoduler med egna typade STP-fakta.
+- IPv4 har ett separat konfiguratorkontrakt och får inte
+  tvingas till felaktigt faktum-ägaromfång av samma regel.
+
+Kontrollen görs på djupkopierat `EngineIR` efter varje
+adapter, innan följande adapter tillåts arbeta. Försök
+att skriva `numApps` på en router utan applikationsfakta,
+VLAN-policy på annan enhet, eller OSPF-XML i annat
+INI-omfång ger `UNSAFE_BINDING_EFFECT`.
+
+Detta är en semantisk isoleringsgräns för deklarerade
+källkodskontrollerade adaptrar, inte en säker
+Python-sandbox för godtyckliga externa kodpluginer.
+Den senare kapabiliteten är uttryckligen ännu inte stöd.
