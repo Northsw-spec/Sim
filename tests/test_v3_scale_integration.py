@@ -1,0 +1,83 @@
+"""V3-native scale topology and engine-proof harness contracts (source only)."""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from sim.compiler import compile_document
+from sim.domain import validate_document
+from tools.run_v3_scale_integration import build_typed_scale_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+class V3NativeScaleTests(unittest.TestCase):
+    def _build(self, count=10, topology="one-switch", traffic=True):
+        return build_typed_scale_document(
+            count, topology=topology, traffic=traffic, inventory=INV,
+        )
+
+    def test_typed_star_uses_facts_not_raw_address_or_ping_config(self):
+        doc, expected = self._build()
+        self.assertEqual(doc["schemaVersion"], 3)
+        self.assertEqual(len([f for f in doc["facts"] if f["kind"] == "network.ipv4.address"]), 10)
+        probes = [f for f in doc["facts"] if f["kind"] == "network.traffic.icmp"]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(probes[0]["kindVersion"], 2)
+        self.assertEqual(probes[0]["references"], [
+            {"role": "destination", "targetId": "host-009"},
+        ])
+        self.assertTrue(all(
+            setting["path"] != "config" and setting["path"] != "numApps"
+            and not setting["path"].startswith("app[")
+            for setting in doc["inetOverrides"]["settings"]
+        ))
+        self.assertEqual(len(expected["assertions"]), 3)
+        original = copy.deepcopy(doc)
+        with patch("sim.semantic_v3._legacy_topology",
+                   side_effect=AssertionError("v1 must not compile v3")):
+            model = compile_document(doc, INV)
+        self.assertEqual(doc, original)
+        self.assertIn("Ipv4NetworkConfigurator", model.ned_source)
+        self.assertIn(".config = xml(", model.ini_source)
+        self.assertIn("PingApp", model.ini_source)
+        self.assertEqual(model.ned_source, compile_document(doc, INV).ned_source)
+
+    def test_two_switch_topology_compiles_exact_ports(self):
+        doc, expected = self._build(50, "two-switch")
+        self.assertEqual(len(doc["relations"]), 51)
+        self.assertEqual(len(doc["facts"]), 51)
+        self.assertEqual(len([e for e in doc["elements"] if e["kind"] == "network.interface"]),
+                         50 + 52)
+        self.assertEqual(len(expected["assertions"]), 3)
+        validate_document(doc, INV)
+        model = compile_document(doc, INV)
+        self.assertIn("PingApp", model.ini_source)
+        self.assertEqual(len(model.module_names), 53)
+
+    def test_idle_control_has_typed_addresses_but_no_packet_claim(self):
+        doc, expected = self._build(25, traffic=False)
+        self.assertEqual(expected["assertions"], [])
+        self.assertEqual(len(doc["facts"]), 25)
+        self.assertNotIn("PingApp", compile_document(doc, INV).ini_source)
+
+    def test_bounded_100_host_source_graph_is_deterministic(self):
+        doc, expected = self._build(100, topology="two-switch", traffic=False)
+        self.assertEqual(len(doc["facts"]), 100)
+        self.assertEqual(doc, validate_document(doc, INV))
+        a, b = compile_document(doc, INV), compile_document(doc, INV)
+        self.assertEqual((a.ned_source, a.ini_source), (b.ned_source, b.ini_source))
+        self.assertEqual(expected["assertions"], [])
+
+    def test_invalid_scale_request_fails_before_engine(self):
+        for count in (0, 1, 201):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                self._build(count)
+
+
+if __name__ == "__main__":
+    unittest.main()

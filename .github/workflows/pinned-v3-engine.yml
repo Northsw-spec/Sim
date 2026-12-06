@@ -77,6 +77,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-vlan-evidence" \
             --timeout 45
+      - name: Run bounded real-engine v3-native topology scale and raw evidence replay
+        run: |
+          python3 tools/run_v3_scale_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-scale-evidence" \
+            --timeout 45
       - name: Preserve bounded test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,5 +105,9 @@ jobs:
             ${{ runner.temp }}/v3-vlan-evidence/**/*.log
             ${{ runner.temp }}/v3-vlan-evidence/**/*.ini
             ${{ runner.temp }}/v3-vlan-evidence/**/*.ned
+            ${{ runner.temp }}/v3-scale-evidence/**/*.json
+            ${{ runner.temp }}/v3-scale-evidence/**/*.log
+            ${{ runner.temp }}/v3-scale-evidence/**/*.ini
+            ${{ runner.temp }}/v3-scale-evidence/**/*.ned
           if-no-files-found: warn
           retention-days: 7
