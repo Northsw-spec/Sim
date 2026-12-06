@@ -153,12 +153,14 @@
       "id": "v3-directed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 4,
       "requiredCaseIds": [
-        "source-sink-forward-positive"
+        "source-sink-forward-positive",
+        "dual-source-mux-positive"
       ],
       "requiredNegativeIds": [
-        "source-sink-slower-control"
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
       ]
     }
   ]

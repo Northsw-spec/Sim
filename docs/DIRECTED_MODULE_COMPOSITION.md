@@ -61,3 +61,33 @@ korrekta register- och motorbevis – inga centraliserade typ-specialfall.
 [INET 4.7.0 ActivePacketSource](https://inet.omnetpp.org/docs/4.7/api/types/inet.queueing.source.ActivePacketSource.html),
 [INET 4.7.0 PassivePacketSink](https://inet.omnetpp.org/docs/4.7/api/types/inet.queueing.sink.PassivePacketSink.html),
 [INET Queueing Active Source/Passive Sink](https://inet.omnetpp.org/docs/tutorials/queueing/doc/ActiveSourcePassiveSink.html).
+
+## Indexerade NED input/output-vägar i samma motor (2026-12-06)
+
+Den funktionella v3-portmodellen stöder nu både riktade scalar-gates
+(`source.out`) och explicita **riktade gatevektorer** (`mux.in[0]`,
+`mux.in[1]`). `network.module.properties.binding.gateSizes` anger källans
+verkliga vektorstorlek. Varje index måste dessutom vara representerat med
+en unik `network.gate` och ett uttryckligt `binding.index`. Inga
+`++`-anslutningar eller automatiskt skapade portar tillåts. Ändringen
+passerar samma `EngineIR`, NED-kompilator och OMNeT++/INET-motor.
+
+**Prövade INET 4.7.0-signaturer:** `PacketMultiplexer.in[]` (input vector)
+och `PacketMultiplexer.out` (scalar output). Tillsammans med redan
+verifierade `ActivePacketSource.out` och `PassivePacketSink.in` körs
+två oberoende paketkällor → multiplexer `in[0]/in[1]` → sink.
+Två fall ingår i den existerande real-engine-sviten:
+`dual-source-mux-positive` och `dual-source-mux-slow-control`
+(andra källans intervall 0,7 s respektive 5 s; samma seed).
+Packet- och sink-räknare ska avläsa faktisk motortid och
+pakettransport, inte applikationsgenererade resultat.
+
+**Strikta gränser:** felaktig vektorstorlek, saknat/duplicerat index,
+otillåten scalar-vektorväxling och ogiltig riktning nekas.
+`network.interface`-baserade Ethernet-/PPP-kablar förblir helt
+åtskilda. Nya NED-vektortyper kräver versionsverifierad registry och
+oberoende verkligt motorprov, inte en allmän gissningsregel.
+
+**Källor:**
+[OMNeT++ NED gate vectors](https://doc.omnetpp.org/manual/appendix-ned-ref)
+och [INET 4.7 PacketMultiplexer](https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-common-PacketMultiplexer.ned.html).

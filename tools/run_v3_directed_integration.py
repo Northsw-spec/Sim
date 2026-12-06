@@ -16,6 +16,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_directed_fixture import (  # noqa: E402
     directed_packet_document, directed_packet_expectations,
+    directed_vector_document, directed_vector_expectations,
 )
 
 
@@ -55,6 +56,37 @@ def main() -> int:
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Reuse the same real engine/rubric/replay pipeline for a second,
+    # structurally different module family with explicitly indexed input
+    # gates; no Python-produced packet events or guessed NED gates.
+    for label, slow in (
+        ("dual-source-mux-positive", False),
+        ("dual-source-mux-slow-control", True),
+    ):
+        document = validate_document(directed_vector_document(slow_second=slow), inventory)
+        model = compile_document(document, inventory)
+        a = model.module_names["producer-a"]
+        b = model.module_names["producer-b"]
+        mux = model.module_names["packet-mux"]
+        consumer = model.module_names["consumer"]
+        for marker in (
+            f"{a}.out --> {mux}.in[0];",
+            f"{b}.out --> {mux}.in[1];",
+            f"{mux}.out --> {consumer}.in;",
+            "in[2];",
+            "PacketMultiplexer",
+        ):
+            if marker not in model.ned_source:
+                raise RuntimeError(label + ": directed indexed INET gate not emitted: " + marker)
+        report = _verified_case(
+            label, document, directed_vector_expectations(slow_second=slow),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        reports.append(report)
+        print(json.dumps({"id": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in reports}) != 1 or len({r["seed"] for r in reports}) != 1:
         raise RuntimeError("directed source/negative-control provenance mismatch")
     if not all(r["workingTreeClean"] for r in reports):
@@ -63,7 +95,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-native-inet-directed-scalar-gates",
         "status": "PASS", "cases": len(reports),
         "commitSha": reports[0]["commitSha"],
-        "scope": "Real ActivePacketSource out -> PassivePacketSink in with packet-count positive and slow control",
+        "scope": "Real scalar source->sink and indexed two-source->PacketMultiplexer.in[0,1]->sink with packet-count positive/slow controls",
         "results": reports,
     }
     (output / "suite-report.json").write_text(

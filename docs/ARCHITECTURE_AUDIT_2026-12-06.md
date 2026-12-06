@@ -468,3 +468,18 @@ ingen motorbehörighet kommer från bara source-only CI.
 Hierarki/compound-moduler, riktade vektorgates, radio-miljö och
 nätverksprotokollbredd återstår. Detta är en **arkitekturförbättring**,
 inte fullständigt granskad appvision.
+
+## Arkitekturutbyggnad – riktade NED-gatevektorer (2026-12-06)
+
+`network.module` + `network.gate` har utvidgats till exakt
+källangiven gatevektor `in[0..N-1]`, med skilda ägar-/indexinvarianter
+för funktionella gates och fysiska INET-portar. `EngineIR` behåller
+vektorindex och rätt gate-riktning, NED-renderaren genererar
+`mux.in[0]`/ `mux.in[1]` utan portinferens. INET 4.7
+`PacketMultiplexer.in[]` + `out` är första uttryckligt
+registrerade vector/scalar-kombination. Utökat real-engine-bevis
+finns i [DIRECTED_MODULE_COMPOSITION.md](DIRECTED_MODULE_COMPOSITION.md).
+`ENGINE_TESTED` får hävdas först efter exakt-SHA-bunden
+motorverifiering med positiva och negativa raw replay-fall.
+Hierarkisk compound-NED, trådlösa/delade medier, vendorsemantik
+och generell motorinteraktion är fortfarande öppna.

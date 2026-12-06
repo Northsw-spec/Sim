@@ -96,6 +96,7 @@
     "tests/fixtures/g3/vlan-two-switch.json",
     "tests/test_diagnostics.py",
     "tests/test_directed_composition.py",
+    "tests/test_directed_vector_composition.py",
     "tests/test_engine_proof_coverage.py",
     "tests/test_host_app_composition.py",
     "tests/test_import_v3.py",
