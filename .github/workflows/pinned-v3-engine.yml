@@ -33,7 +33,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends \
-            bash ca-certificates git python3 xz-utils coreutils file \
+            bash ca-certificates curl git python3 xz-utils coreutils file \
             libavcodec61 libavformat61 libavutil59 libzmq5 \
             libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
