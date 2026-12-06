@@ -179,45 +179,6 @@ def _lower_ipv4_to_inet(
     return validate_document(legacy, inventory)
 
 
-def project_v3_ipv4_to_inet(
-    document: dict[str, Any], legacy: dict[str, Any], inventory: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Graph fact adapter: convert owned IPv4 facts to the pinned INET writer.
-
-    The canonical v3 model is independent of INET's legacy address/route
-    configuration. No central graph code depends on these two fact types.
-    """
-    devices = [
-        {"id": entity["id"], "binding": entity["properties"]["binding"]}
-        for entity in document["elements"] if entity["kind"] == "network.device"
-    ]
-    interfaces = [
-        {"id": entity["id"], "deviceId": entity["parentId"],
-         "kind": "ethernet" if entity["properties"]["mediaKind"] == "network.ethernet" else "other",
-         "adminState": entity["properties"]["adminState"],
-         "binding": entity["properties"]["binding"]}
-        for entity in document["elements"] if entity["kind"] == "network.interface"
-    ]
-    ipv4_addresses = []
-    static_routes = []
-    for fact in document["facts"]:
-        if fact["kind"] == "network.ipv4.address":
-            ipv4_addresses.append({"id": fact["id"], "interfaceId": fact["ownerId"], **fact["data"]})
-        elif fact["kind"] == "network.ipv4.static-route":
-            route = {"id": fact["id"], "deviceId": fact["ownerId"], **fact["data"]}
-            for reference in fact["references"]:
-                if reference["role"] == "outgoing-interface":
-                    route["outgoingInterfaceId"] = reference["targetId"]
-            static_routes.append(route)
-    # No round-trip through v2 or the v2 adapter: v3 owns its facts and only
-    # emits a normalized IPv4 projection for the common, pinned INET writer.
-    return _lower_ipv4_to_inet(
-        ipv4_addresses, static_routes,
-        {item["id"]: item for item in devices},
-        {item["id"]: item for item in interfaces},
-        legacy, inventory,
-    )
-
 def project_v3_ipv4_to_ir(
     document: dict[str, Any], plan: "EngineIR", inventory: Mapping[str, Any],
 ) -> "EngineIR":

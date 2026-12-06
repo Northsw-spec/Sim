@@ -18,20 +18,23 @@ class EngineNode:
     ned_name: str | None
     gate_sizes: Mapping[str, int]
     parameters: Mapping[str, Any]
+    gate_sizes_present: bool = False
+    parameters_present: bool = False
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
         return cls(item["id"], item["nedType"], item.get("nedName"),
                    copy.deepcopy(item.get("gateSizes", {})),
-                   copy.deepcopy(item.get("parameters", {})))
+                   copy.deepcopy(item.get("parameters", {})),
+                   "gateSizes" in item, "parameters" in item)
 
     def legacy_fingerprint(self) -> dict[str, Any]:
         record: dict[str, Any] = {"id": self.identity, "nedType": self.ned_type}
         if self.ned_name is not None:
             record["nedName"] = self.ned_name
-        if self.gate_sizes:
+        if self.gate_sizes_present:
             record["gateSizes"] = copy.deepcopy(self.gate_sizes)
-        if self.parameters:
+        if self.parameters_present:
             record["parameters"] = copy.deepcopy(self.parameters)
         return record
 
@@ -58,12 +61,14 @@ class EngineConnection:
     channel_type: str | None
     channel_parameters: Mapping[str, Any]
     legacy_identity: str | None = None
+    channel_parameters_present: bool = False
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineConnection":
         return cls(item["id"], EngineEndpoint.from_legacy(item["source"]),
                    EngineEndpoint.from_legacy(item["destination"]),
-                   item.get("channelType"), copy.deepcopy(item.get("channelParameters", {})))
+                   item.get("channelType"), copy.deepcopy(item.get("channelParameters", {})),
+                   None, "channelParameters" in item)
 
     def legacy_fingerprint(self) -> dict[str, Any]:
         item: dict[str, Any] = {
@@ -73,7 +78,7 @@ class EngineConnection:
         }
         if self.channel_type is not None:
             item["channelType"] = self.channel_type
-        if self.channel_parameters:
+        if self.channel_parameters_present:
             item["channelParameters"] = copy.deepcopy(self.channel_parameters)
         return item
 
@@ -133,7 +138,8 @@ class EngineIR:
                 nodes.append(EngineNode(element["id"], binding["nedType"],
                                         binding.get("nedName"),
                                         copy.deepcopy(binding.get("gateSizes", {})),
-                                        copy.deepcopy(binding.get("parameters", {}))))
+                                        copy.deepcopy(binding.get("parameters", {})),
+                                        "gateSizes" in binding, "parameters" in binding))
         connections = []
         for relation in document["relations"]:
             if relation["kind"] != "network.physical-link":
@@ -147,6 +153,7 @@ class EngineIR:
                 relation["id"], endpoint(relation["sourceId"]), endpoint(relation["targetId"]),
                 props.get("channelType"), copy.deepcopy(props.get("channelParameters", {})),
                 relation.get("sourceIdentity", {}).get("id"),
+                "channelParameters" in props,
             ))
         return cls(
             document["id"], document["revision"], document["simulation"]["seed"],

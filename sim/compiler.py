@@ -79,7 +79,7 @@ def _list_literal(value: list[Any]) -> str:
 def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
     for index, setting in enumerate(plan.settings):
-        parts = {part.casefold() for part in re.split(r"[.\\[\\]]", setting.path) if part}
+        parts = {part.casefold() for part in re.split(r"[.\[\]]", setting.path) if part}
         if parts & RUNNER_OWNED_RESULT_PATHS:
             raise DocumentError(
                 "UNSAFE_INI_SETTING",
