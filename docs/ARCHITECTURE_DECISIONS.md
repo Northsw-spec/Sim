@@ -26,7 +26,7 @@
 | A18 | **Runnerns kontrollkanal är liten; manifestet är en fil** | Fulla scalarobservationer på stdout kunde överskrida appens runner-outputbudget | Versionerad kontrollpost innehåller bara körkatalog-ID, status, exitkod och manifesthash; manifestet skrivs atomiskt och öppnas via dirfd utan symlinkföljning |
 | A19 | **Okänt STP-porttillstånd är inte forwarding** | Saknad portdata tolkades som aktiv länk och kunde ge ett påhittat loopfritt träd | Observatören skiljer känd forwarding, blockerat, icke-STP och okänt; loop-/trädskalärer publiceras endast för en komplett observerad forwarding-graf |
 | A20 | **En typad, protokollneutral EngineIR** | V3 får inte bero på v1-strukturen för validering, kompilering eller protokollbindning | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; v1/v2 går via sin enda kompatibilitetsport; äldre format finns endast i ett kompatibilitetsfingeravtryck och explicita migrationsregressioner |
-| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar varken användarredigering eller stöd för andra protokoll | PR #3 stannar Draft tills en genuint v3-native redigerare och verkliga INET-grindar för VLAN/STP, OSPF och annan protokollfamilj finns |
+| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | V3-native arbetsyta finns på `/v3` med separat browser-E2E. PR #3 stannar Draft tills verkliga INET-grindar för VLAN/STP, OSPF och annan familj bevisats på samma HEAD och produktgrindar prövats |
 
 ## Modulgränser (aktuell PR #3-kandidat)
 
@@ -43,7 +43,8 @@ Legacy v1/v2 → sim/domain.py + sim/semantic.py → EngineIR (kompatibilitetsin
 Projektsave/load → sim/projects.py           validerad, atomisk persistens
 HTTP/runner → sim/app.py                     autentisering, snapshot, run-status
 Evidens → tools/verify_evidence.py           separat verifiering av råresultat
-Webbredigering → webapp/app.js               **v1/v2-UI; v3-native saknas**
+Webbredigering → webapp/app.js               legacy v1/v2
+V3-arbetsyta → webapp/v3.js + webapp/v3.html   kanonisk graf-CRUD/import/export
 ```
 
 ## Invarianter som måste behållas

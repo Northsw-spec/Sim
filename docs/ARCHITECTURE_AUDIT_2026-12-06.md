@@ -20,10 +20,11 @@ hela nätverkssimulatorn komplett och bevisar inte alla protokoll.
 3. **Kompilering:** `compile_document(v3)` tar `EngineIR`; gemensam
    renderer skriver NED/INI. V1/v2 kan bara nå denna renderer genom en
    avgränsad kompatibilitetsingång.
-4. **Protokollgrind:** `GRAPH_BINDINGS` äger versionspinnade
-   `network.ipv4.address@1` och `network.ipv4.static-route@1`.
-   Delad `_ipv4_settings` genererar INET-konfiguration. Alla andra
-   schema-/protokollkategorier förblir blockerade vid körning.
+4. **Protokollgrind:** `GRAPH_BINDINGS` äger versionspinnade kontrakt för
+   IPv4/statisk route, ICMP @2, OSPFv2 area/instans/interface, RSTP och
+   specifik INET VLAN-policy. Delad `_ipv4_settings` genererar IPv4-konfiguration.
+   Alla återstående schema-/protokollkategorier förblir blockerade vid körning.
+   Bindningskoden har separata verkliga motoracceptansgrindar.
 5. **Kompatibilitet:** NED-namnens historiska hash beräknas av ett
    renodlat, legacy-kompatibelt digest-payload. Detta är **inte**
    dokumentmodellen eller kompilatorns arbetsrepresentation. Explicit
@@ -44,16 +45,18 @@ hela nätverkssimulatorn komplett och bevisar inte alla protokoll.
 
 ## Kvarstående merge-blockerare (inte implementerade eller godkända)
 
-1. **V3-native editor:** `webapp/app.js` redigerar fortfarande v1/v2.
-   Fullständig grafredigering av resurser, relationer och fakta genom
-   samma v3-kontrakt krävs. Det är otillåtet att maskera v3 som v2 för att
-   återanvända gamla UI-reglage.
-2. **Exekverbara protokolladaptrar:** verifierad v3-bindning för VLAN/STP,
-   OSPF och minst en olikartad familj saknas. Ren schemaacceptans eller
-   äldre expert-INI räcker inte.
-3. **Generisk feldiagnostik:** den observerbara evidensen behöver kausala,
-   versionerade felmodeller som fungerar över adaptergränser, inte en
-   protokollhårdkodad diagnos per feltyp.
+1. **V3-native UI:** Separat `/v3` är nu implementerad och har browser-smoke
+   för graf-CRUD och explicit tabellimport. Fortfarande krävs bredare manuella
+   användnings-/tillgänglighets- och stora grafscenarier. V1/v2-UI:t förblir
+   isolerat och får aldrig redigera en v3-graf via legacyprojektion.
+2. **Protokolladaptrar:** Typade source-adaptrar för VLAN-policy, RSTP,
+   OSPFv2 och ICMP finns nu. Verkligt körda positiva/negativa motorfall,
+   oberoende evidensreplay och bredare modell-/porttäckning krävs fortfarande
+   för en fullständig acceptans. Ren schemavalidering räcker aldrig.
+3. **Generisk feldiagnostik:** `sim/diagnostics.py` ger strikt
+   kontrollinterventionsjämförelse med oberoende replay och samma motorproveniens,
+   men kan bara klassificera association; tillförlitligt automatiskt bevis för
+   unika rotorsaker, flera samtidiga fel och alternativa hypoteser saknas.
 4. **Utökad grafprövning:** generella logiska medier, flera fysiska
    portfamiljer, faktaschemans extensibilitet och nätverk i stor skala
    behöver särskild kontrakts- och resursprovning.

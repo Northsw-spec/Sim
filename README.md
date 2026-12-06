@@ -1,8 +1,27 @@
 # Sim
 
-Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. Draft PR #3 introduces a v3 canonical graph and a typed EngineIR compiler boundary; the current web editor still edits only v1/v2. It is **not a complete network simulator**. The project includes an API-level, losslessly migratable `NetworkDocument v2` schema with typed interfaces, IPv4 addressing, VLANs, routes and OSPF metadata. The browser now supports both v1 and native v2 projects. The v2 editor preserves typed facts and raw legacy INET overrides, and distinguishes document-valid facts from features that are actually bound to the engine. Unbound v2 features are explicitly document-only and cannot silently run in INET. Current PR #2 engine/architecture results and replay instructions are in [the 2026-12-05 verification report](docs/ENGINE_VERIFICATION_2026-12-05.md); its [10-scenario raw evidence bundle](docs/evidence/pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz) is bound to code commit `d602b14ad47c25a3053f469dc2def872a78b3f96`. The earlier [9-scenario evidence bundle](docs/evidence/pr2-engine-evidence-aae49cde33d04d8d73c60e27c55f407f2546bcaf.tar.xz) is historical. [docs/verification.md](docs/verification.md) preserves historical PR #1 observations. [Renovation status](docs/RENOVATION_STATUS_2026-12-05.md) and [architecture decisions](docs/ARCHITECTURE_DECISIONS.md) distinguish code-tested changes from unverified protocol behavior.
+Sim is an in-progress, local network lab built around a coordinate-free network document and real OMNeT++/INET runs. Draft PR #3 introduces a v3 canonical graph and a typed EngineIR compiler boundary. The original browser editor still handles v1/v2; the separate authenticated `/v3` workbench edits the canonical v3 graph directly. It is **not a complete network simulator**. The project includes an API-level, losslessly migratable `NetworkDocument v2` schema with typed interfaces, IPv4 addressing, VLANs, routes and OSPF metadata. The browser now supports both v1 and native v2 projects. The v2 editor preserves typed facts and raw legacy INET overrides, and distinguishes document-valid facts from features that are actually bound to the engine. Unbound v2 features are explicitly document-only and cannot silently run in INET. Current PR #2 engine/architecture results and replay instructions are in [the 2026-12-05 verification report](docs/ENGINE_VERIFICATION_2026-12-05.md); its [10-scenario raw evidence bundle](docs/evidence/pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz) is bound to code commit `d602b14ad47c25a3053f469dc2def872a78b3f96`. The earlier [9-scenario evidence bundle](docs/evidence/pr2-engine-evidence-aae49cde33d04d8d73c60e27c55f407f2546bcaf.tar.xz) is historical. [docs/verification.md](docs/verification.md) preserves historical PR #1 observations. [Renovation status](docs/RENOVATION_STATUS_2026-12-05.md) and [architecture decisions](docs/ARCHITECTURE_DECISIONS.md) distinguish code-tested changes from unverified protocol behavior.
 
 For changes **after** the historical R0 10/10 evidence, see [R1+ architecture renovation and remaining blockers](docs/ARCHITECTURE_RENOVATION_POST_R0.md). The historical 10/10 engine result must not be presented as a verified result on the current source revision. Source-only and browser CI do not run OMNeT++/INET.
+
+## PR #3: canonical v3 workbench and protocol acceptance
+
+The v3-native browser workbench is available at `http://127.0.0.1:8765/v3`.
+It provides direct versioned graph/fact CRUD, save/open, explicit v1/v2-to-v3
+migration, JSON project export/import, and CSV/XLSX/ODS source inspection,
+explicit graph-column mapping and atomic preview/apply. The legacy v1/v2
+workbench remains available at `/` for backwards compatibility.
+
+Strict engine adapters are registered for IPv4/static routing,
+`network.traffic.icmp@2` PingApp stimulus, typed OSPFv2
+area/router/interface configuration, typed RSTP switch configuration, and
+INET-specific `network.layer2.vlan.policy@1` per-port policy. Unsupported
+facts and variants remain preservable but never executable. A versioned
+adapter and source-only tests do **not** establish working engine behavior.
+Current engine acceptance, unresolved risks and the explicit merge gates are
+in [the 2026-12-06 architecture audit](docs/ARCHITECTURE_AUDIT_2026-12-06.md)
+and [security and release assessment](docs/SECURITY_AND_RELEASE_ACCEPTANCE_2026-12-06.md).
+This candidate is **not** a complete substitute for Cisco Packet Tracer.
 
 ## Run locally
 

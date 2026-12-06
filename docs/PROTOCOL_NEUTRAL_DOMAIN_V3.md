@@ -18,7 +18,7 @@ Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i
 2. Allt ägarskap och alla referenser är explicit dokumenterade; okända eller borttagna ID:n, dubbla globala ID:n, cykliskt ägarskap även mellan protokollfakta och dubbla kabelanslutningar avvisas. Referensgrafen får däremot innehålla cykler där protokollet behöver det.
 3. Det fysiska NED-gateregistret måste motsvara samtliga deklarerade INET-gates exakt. Nätverkets okända eller ännu ej bundna resurser behålls i dokumentet men hindrar exekvering tills verifierad adapter finns.
 4. Faktatyper utan installerat/schema-matchande kontrakt får sparas som dokumentation. Inga sådana fakta får exekveras via ett annat protokolls adapter, även om basnamnet är lika och versionen skiljer.
-5. V3-körning sammanställs via det separata versionsbundna registret i `sim/binding_registry.py`. IPv4/statisk route (`@1`) och separat ICMP-trafikstimulus (`@2`) har nu konfigurationsadaptrar, med faktisk INET-konfiguration, inte Python-simulerad routing. INET 4.7.0 är versionslåst. V2 och v3 sänks direkt till en gemensam normaliserad IPv4→INET-renderare; v3 går inte genom v2-adaptern. Den fysiska NED/INI-kompilatorn tar nu en typad protokollneutral EngineIR. V3 bygger IR direkt från grafresurserna; v1/v2 går in genom en isolerad kompatibilitetsport. Renderaren delar ett enda IPv4→INET-lowering-steg. V3 validerar fysisk topologi genom samma typade EngineIR-kontrakt som används för generering, utan att konstruera ett v1-dokument; en äldre formatprojektion finns kvar endast för explicit migrationsregression.
+5. V3-körning sammanställs via det separata versionsbundna registret i `sim/binding_registry.py`. IPv4/statisk route (`@1`), ICMP-trafikstimulus (`@2`), typad OSPFv2, RSTP samt INET-specifik VLAN-policy har nu källkodsimplementerade konfigurationsadaptrar, med faktisk INET-konfiguration, inte Python-simulerad routing. INET 4.7.0 är versionslåst. V2 och v3 sänks direkt till en gemensam normaliserad IPv4→INET-renderare; v3 går inte genom v2-adaptern. Den fysiska NED/INI-kompilatorn tar nu en typad protokollneutral EngineIR. V3 bygger IR direkt från grafresurserna; v1/v2 går in genom en isolerad kompatibilitetsport. Renderaren delar ett enda IPv4→INET-lowering-steg. V3 validerar fysisk topologi genom samma typade EngineIR-kontrakt som används för generering, utan att konstruera ett v1-dokument; en äldre formatprojektion finns kvar endast för explicit migrationsregression.
 6. Den råa `inetOverrides`-vägen får inte konkurrera med en typad adapters ägarskap. Kontrollen av dubbel auktoritet sker i adaptern och är fail-closed.
 7. Felsökningens gamla XML-reparationspolicy får inte felaktigt certifiera v3-dokument; en framtida generell kausal reparationsmodell kräver en egen acceptansgrind.
 
@@ -26,7 +26,7 @@ Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i
 
 V1 och v2 fortsätter att läsas enligt sina tidigare kontrakt. `migrate_v1_to_v3` och `migrate_v2_to_v3` bevarar topologi, namngivna binds och de sju befintliga familjerna av typade fakta. Den gamla v1/v2-modellen är inte den nya kanoniska datamodellen, utan en kompatibilitetsgräns. `POST /api/projects/migrate` med `targetVersion: 3` migrerar till v3; standard utan `targetVersion` är fortsatt v2 för befintligt UI.
 
-API, projektlagring och körserver kan ta emot v3. Den äldre webbredigeraren är däremot inte v3-native och ska inte förväxlas med ett färdigt v3-UI. Den befintliga webbläsarkompatibilitetsgrinden verifierar fortfarande dess äldre dokumentflöde.
+API, projektlagring och körserver kan ta emot v3. `/v3` är en separat v3-native arbetsyta med graf-/faktaredigering, source-faithful projekt- och CSV/XLSX/ODS-import, explicita kolumnmappningar, atomisk validering och körinitiering. Den gamla v1/v2-redigeraren har egen kompatibilitetsgrind och har inte förvandlats till en v3-projektion.
 
 ## Testgrindar
 
@@ -36,7 +36,7 @@ API, projektlagring och körserver kan ta emot v3. Den äldre webbredigeraren ä
 
 ## Kända begränsningar
 
-V3 är en robustare protokollneutral grund, inte en färdig täckning av hela INET. Schemakatalogen är en deklarativ representation, inte automatiserad upptäckt av alla upstream-parametrar. Användargränssnittets v3-editor, djupare medie-/logikadapterprov och generisk kausal feldiagnos har separata produktgrindar. Äldre giltiga v2-dokument kan återanvända samma ID i olika objektsamlingar. Migreringen ger sådana kolliderande ID:n deterministiska, unika v3-identiteter och bevarar deras ursprung i `sourceIdentity` (samling och tidigare ID); alla explicita referenser skrivs om konsekvent. Modulers ursprungliga NED-identitet och länkarnas käll-ID bevaras vid legacyprojektion. En otillåten eller okänd källidentitet avvisas.
+V3 är en robustare protokollneutral grund, inte en färdig täckning av hela INET. Schemakatalogen är en deklarativ representation, inte automatiserad upptäckt av alla upstream-parametrar. Användargränssnittets breda v3-användbarhet, djupare medie-/logikadapterprov och generell bevisad kausal feldiagnostik har separata produktgrindar. Äldre giltiga v2-dokument kan återanvända samma ID i olika objektsamlingar. Migreringen ger sådana kolliderande ID:n deterministiska, unika v3-identiteter och bevarar deras ursprung i `sourceIdentity` (samling och tidigare ID); alla explicita referenser skrivs om konsekvent. Modulers ursprungliga NED-identitet och länkarnas käll-ID bevaras vid legacyprojektion. En otillåten eller okänd källidentitet avvisas.
 
 
 ## Tillagd explicit ICMP-trafikfamilj @2 – 2026-12-06
@@ -48,3 +48,16 @@ att tidsfönstret ligger inom simuleringens längd och att inga konkurrerande
 `numApps` / `app[*]` overrides når källenheten. `@1` förblir dokument-only.
 En **nionde faktisk motorprobe** är separat acceptanskrav. Inga motorpåståenden
 gäller innan slutlig HEAD har PASS med råevidensreplay.
+
+
+## Nya explicit typade familjer
+
+V3-adaptrarna ligger under `sim/inet_*_binding.py` och är versionerade i
+`sim/binding_registry.py`. Se `docs/TYPED_ICMP_BINDING.md`,
+`docs/TYPED_OSPF_BINDING.md`, `docs/TYPED_STP_BINDING.md` och
+`docs/TYPED_VLAN_BINDING.md`. Source-PASS eller grön Static CI betyder inte
+protokoll-PASS. Verklig motoracceptans kräver samma exakta HEAD, pinned
+INET/OMNeT, uppfyllda scenariorubriker och oberoende replay av råbevis.
+Det äldre `network.layer2.vlan@1` och `network.routing.ospfv2@1`
+är fortsatt dokument-only; nytillkomna protokollkontrakt är inte tyst
+versionskompatibla med de äldre.
