@@ -1,11 +1,11 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.3<br>
+**Version:** 1.4<br>
 **Datum:** 2026-12-06<br>
-**Status:** Överordnat produkt- och arkitekturkontrakt; den aktiva implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`. Kraven är mål och grindar, inte påståenden om färdig produkt.
+**Status:** Överordnat produkt- och arkitekturkontrakt; den aktuella sammanhållna kandidaten är draft-PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad). Äldre PR #2-status är historisk. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
-**Aktuell implementeringsstatus:** De här målen är inte fullbordade. På kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` passerade den rena 10-scenariers motormatrisen och 148 källkodstester; API-proven vid 100/200 värdar misslyckades med `std::bad_alloc`. Dessa resultat begränsar påståenden och innebär inte att slutprodukten eller typed v2-bindningarna är klara. Bindande status för PR #2, exakt testade revisions-SHA:n och blockerare hålls i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md); historisk rapportering i `docs/verification.md` är inte aktuell motorverifiering.
+**Implementeringsstatus:** PR #3 har en koordinatfri kanonisk v3-graf, separata layoutdata och explicit CSV/XLSX/ODS-inspektion men **inte** den nu beslutade automatiska dokumentationsgraf-/ELK-UI-kedjan. Faktiskt protokollbevis gäller endast exakt testad revision; se [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md). Historiska PR #2-siffror på `d602b14` (10 motorfall, 148 tester, misslyckade 100/200-värdsprover med `std::bad_alloc`) ger inte stödbevis för PR #3; se [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md).
 
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 
@@ -200,13 +200,43 @@ Varje körning får unik identitet, immutable snapshot, manifest, exact-version-
 
 Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återhämtningsväg utan att originalbevis tyst ersätts eller gamla projekt görs oläsbara.
 
-### 4.9 Import av verklig nätverksdokumentation
+### 4.9 BINDANDE BESLUT: AUTOMATISK DOKUMENTIMPORT OCH KOORDINATFRI TOPOLOGIVISUALISERING (2026-12-06)
 
-Stöd **CSV, XLSX och ODS**, både strikta explicita tabeller och flexibel extern dokumentation med flera ark och filer. Kedja: opålitliga bytes → begränsad inspektion → bevarat rad-/cellursprung → användarstyrd kolumnmappning/ValueMaps → typade källanspråk → konflikter → uttryckligt Apply → atomisk ny `NetworkDocument`-revision.
+**BESTÄLLT PRODUKTMÅL – ännu inte en färdig implementation.** Sim ska automatiskt kunna tolka **entydigt dokumenterade** nätverksobjekt och förbindelser i strukturerade dokument (initialt CSV/XLSX/ODS, inklusive flera ark och filer), föreslå en källspårbar importkandidat och **efter användarens godkännande automatiskt visa en graf med noder och endast dokumenterade länkar, utan X/Y-koordinater i källdokumentet**. Detta är ett generellt produktkrav, inte specialkod för två Excel-arbetsböcker och inte en ny simulator.
 
-Ingen dokumentationsimport får kräva `x/y` eller gissa någon saknad nätverksuppgift. **Alla automatiska nätverksgissningar, inklusive saknade kablar, portar och inställningar, är permanent förbjudna enligt §1.2.** Formler i kalkylblad får inte exekveras. ZIP-/XML-bomber, externa referenser, ogiltiga filer, dubbletter, felaktiga identiteter och stale-revision måste hanteras säkert. Ett korrekt dokument som ännu saknar exekverbar INET-mappning ska kunna öppnas och redigeras som dokumentation **utan att förväxlas med körbar simulatorfunktion**.
+**Tre funktioner får ALDRIG förväxlas:**
 
-Återanvänd vid behov selektiva delar av `YadiLab_legacy`-GUI/importflöden efter separat käll- och licensgranskning. Kopiera aldrig Legacy:s nätverksmotor eller dess gamla positionsberoende nätverksmodell.
+1. **Dokumenttolkning:** säkert identifiera explicita tabeller/kolumner för enheter, interface, dokumenterade anslutningar, zoner och stödda uppgifter. Användaren ska normalt **inte behöva handskriva intern v3-JSON, `properties`, `references`, NED-gates eller INI** för att importera vanligt kalkylblad. Strikt JSON kan behållas som separat expert-/kanoniskt format.
+2. **Topologivisualisering:** efter godkännande skapa grafisk placering och streck för **faktiskt uttryckta** enhetsrelationer. Detta är en dokumentationsvy, inte konstruerad fysisk nätverksinfrastruktur. Grafisk layout får endast ändra `ViewLayout`; den kan utgå från dokumenterade zoner/rank som **presentationsuppgifter** men aldrig för att sluta sig till nätverksfakta.
+3. **Körbar OMNeT++/INET-topologi:** kräver uttryckliga verkliga portändpunkter, motorbindningar och nödvändiga tekniska inställningar. Dokumentet `A ↔ B` belägger en **enhetsrelation**, men inte `A.ethg[0] ↔ B.ethg[0]`, medium eller gate-index. Management-/VLAN-interface är inte automatiskt fysiska kabelportar. Ingen automatisk gissad konvertering till en körbar länk; `DOCUMENT_ONLY`/`BLOCKED` när underlag saknas.
+
+**Arkitekturkontrakt (ingen parallell modell, ingen lappverksmotor):**
+
+- **Enda kanoniska sanningskälla:** `NetworkDocument v3` med `elements`, `relations`, `facts`. `ImportInspection → ImportCandidate → Explicit Apply` är en temporär, källspårbar granskningskedja; `ImportCandidate` blir **inte** en alternativ bestående graf eller en ny simuleringsmotor. Efter godkännande uppdateras en enda v3-revision atomiskt. `ViewLayout` och `EngineIR` förblir strikt separata.
+- **Dokumenterad enhetsrelation:** utforma en **namngiven, typad och icke-exekverbar** v3-relationssort (förslagsnamn `network.documented-connection`; besluta namn först efter schema-/migrationsgranskning), med stabila referenser till redan existerande enheter och belagd ursprungscell. **Använd aldrig `network.physical-link` för okända fysiska portar.** Relationer utan INET-bindning visas i dokumentationsläge; de får inte tyst utelämnas ur en föregivet fullständig INET-topologi.
+- **Befintliga gränser ska återanvändas:** den säkerhetsbegränsade CSV/XLSX/ODS-parsern och inspektions-API:t, v3:s schema-/referensvalidering, projektets revisions-/Save/Open-mekanism och `EngineIR`/versionsbundna INET-bindningar. Fysisk kompilering ska **fail closed** för icke-exekverbara relationssorter; ingen dold fysisk länk, inget bortfiltrerat dokumentationskrav och ingen implicit NED-profil från enhetens namn.
+- **Layout endast i presentationslagret:** föredra beprövad lokal, offlinekörbar **ELK/elkjs** eller välmotiverad likvärdig layoutteknik framför en egen omfattande algoritm. Beräkna automatiskt den första vyn **efter godkänd import**, utan automatisk Save. Samma nod-/relations-ID:n, antal och semantiska hash före/efter layout; validera Worker-svar, fel, timeout, överlapp/kabelgeometri och stale-snapshot. Befintliga manuella placeringar bevaras tills användaren uttryckligen begär omlayout. Layoutfel får inte förstöra dokumentet.
+- **Två tydliga visuella sanningsnivåer:** enhetsrelation på dokumentationsnivå visas t.ex. med **streckad linje, label/legend och klickbar källhänvisning**; verklig explicit fysisk INET-kabel har separat representation och portändpunkter. Skillnaden ska synas även utan färgseende. Ingen grafisk närhet, liknande IP/subnet, namngivning, zon, länktyp eller AI-sannolikhet får skapa nätverksrelationer.
+
+**Normalt dokumentimportflöde – måste bli användbart:**
+
+1. **Välj filer → säker inspektion:** stödda format, flera ark, rubriker, rad-/cellinnehåll; skydd mot stora/korrupta ZIP/XML, arkivbomber, externa referenser, ogiltig encoding, formler och makron. Inga formler körs.
+2. **Automatiskt föreslå entydiga kolumnmappningar:** versionsbundna, testbara deterministiska regler och explicita identiteter. Oklara rubriker, dubbletter, motsägande källor, brist på obligatoriska ID:n och osäkra tolkningar ska begära användarval, **aldrig** bli påhittade fakta. AI får inte utgöra faktaauktoritet eller skapa preliminära gissade nätverksfakta.
+3. **Granska kandidat och konflikter:** användarvänliga kolumn-/bladval och ValueMaps, valbara sparade **uttryckligen godkända** mappningsprofiler; visa alla relevanta blockerande källrader, även stödlösa kolumner. Spåra filnamn, SHA-256, ark, rad, cell, explicit transformation och identitetsval. Inget tyst bortfall eller osynlig delimport.
+4. **Preview → uttryckligt Apply → automatisk första layout → separat Save:** förhandsvisning muterar inte arbetsyta. Samtliga referenser och gränser valideras. Aplicering förutsätter godkännande och oförändrad workspace-revision samt sker atomiskt. Avbrott/fel/konflikt ändrar varken aktiv graf, layout eller sparat projekt. Efter godkänd import ritas dokumenterade noder/kanter direkt; Save är ett senare separat kommando.
+5. **Explicit komplettering för verklig simulering:** nödvändiga okända tekniska uppgifter begärs från användaren och källförs efteråt. Ny fullständig validering, `EngineIR`-projektion och verkligt motortest krävs; ett diagram- eller importtest bevisar aldrig fysisk simulering.
+
+**Genomförande i etapper, utan nya parallella modeller:**
+
+- **Fas A (första bevisbara leveransen):** entydiga vanliga tabeller → källspårad dokumentationsgraf → normal-UI utan intern JSON → visuell automatisk första layout utan X/Y → atomisk Apply och separat Save/Open; detta måste fungera **även när alla fysiska portändpunkter saknas**.
+- **Fas B (professionell bred användning):** andra rubriker/kolumnordningar, flera dokument/ark, sparade mappningsprofiler, motsägande källor, zoner, etiketter, ringar och redundanta länkar, större grafer, manuell omlayout, användbar konfliktgranskning och verklig Linux-browser-E2E.
+- **Fas C (godtycklig PDF/fritext/bild):** **inte** ett utlovat universellt automatiskt stöd och inte ett dolt beroende till A/B. Kräver separat användarbeslut, hotmodell, faktiska verifieringsfall och manuell källvalidering. Ingen universell korrekthetsgaranti eller AI-gissning.
+
+**Forskning och designreferenser, inte resultatbevis för Sim:** N2G (tabeller/XLSX→diagram), diagrams.net/draw.io (CSV→diagram), NetBox Topology Views (dokumenterade anslutningsrelationer), ELK/elkjs (automatisk layout) och `Northsw-spec/YadiLab_legacy` (import-UX och ELK-implementation). Utvärdera dem som principer; kopiera inte Legacy-motor eller otillåten tredjepartskod. Licens- och källkodskontroll krävs. Externa referenser: https://n2g.readthedocs.io/en/latest/data_plugins/xlsx_data.html ; https://www.drawio.com/docs/manual/insert/insert-from-csv/ ; https://github.com/netbox-community/netbox-topology-views ; https://eclipse.dev/elk/ ; https://github.com/kieler/elkjs .
+
+**Svårighet och bevisgräns:** tydlig tabell→enhetsgraf är relativt okomplicerad, men flexibilitet/UX/källkonflikter är svårt och godtycklig fritext är mycket svårt. Ingen subjektiv 0–10-bedömning, ett enda testdokument eller ett ritat diagram får räknas som korrekthetsbevis.
+
+**Obligatorisk designgrind före implementation:** redovisa relationstyp, explicit proveniens, normal UI:s käll-/konfliktschema, hur icke-körbara relationer fail-closed-blockeras i `EngineIR`, layout-/revisionens invarianta krav och positiva/negativa testfall. Misslyckas grinden, rätta ansvarsgränsen innan ytterligare kod/format stöd. **Inga specialfall för exemplens filnamn eller kolumnkombinationer.** §1.2:s permanenta gissningsförbud kan bara ändras efter nytt uttryckligt användarbeslut.
 
 ### 4.10 Lokal Linux-webbapp och användarupplevelse
 
@@ -277,19 +307,13 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 7. **Arkitekturbeslut:** små ADR:er beskriver problem, minst två verkliga alternativ, evidens, tradeoffs, val och villkor för omprövning. Dokumentera falsifierbara antaganden, inte självbekräftande bedömningar.
 8. **Sluta vid rött:** när ett fundamentalt integrationsprov misslyckas, bygg inte nästa funktionslager ovanpå det. Lokalisera grundorsaken. Om hela arkitekturen inte bär testfallen ska alternativet omstart bedömas öppet.
 
-### 8.1 Aktuell renoveringsgrind efter grundarbetet i PR #1 (2026-12-05)
+### 8.1 Historisk renovering och AKTUELL kandidat (2026-12-06)
 
-**Aktuell verklighet:** PR #1 (`codex/network-simulator-foundation`) är stängd utan merge. Den aktiva, samlade implementationskedjan är draft-PR #2 på `review/architecture-renovation-2026-12-05`, baserad på `main`. Statiska och browser-baserade kontroller bevisar inte motorkorrekthet. Produkten är **inte färdig och PR #2 är inte mergad**. Läs [renoveringsstatus](docs/RENOVATION_STATUS_2026-12-05.md), [aktuell motorverifieringsrapport](docs/ENGINE_VERIFICATION_2026-12-05.md) och [historisk verifiering](docs/verification.md) för testnivåer.
+PR #1 är stängd utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är **historiska referenser**, inte auktoritet att återinföra v2 som kanonisk modell eller påstå aktuell motorverifiering. **Draft-PR #3** på `feature/protocol-neutral-domain-v3` är aktuell sammanhållen v3/EngineIR-kandidat. `main` ändras endast genom separat godkänd merge. Se `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` för v3-gränser, befintliga verifieringar och blockerare.
 
-**Bindande beslut: riktad arkitekturrenovering, inte ny repository-omstart och inte fortsatt specialfallsutbyggnad.** Den enda detaljerade åtgärdsplanen finns i [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Utför planens evidensgrindar **R0–R8** utan att ersätta produktvisionen eller reducera kraven här. Alla källkodsbrister A01–A20 ska antingen åtgärdas och testas eller redovisas tydligt som blockerade med påvisbart skäl.
+**Aktuell prioritering:** bevara den enda OMNeT++/INET-motorn, neutral `NetworkDocument v3`, `EngineIR` och bevisgrindar. Den användarbeslutade automatiska dokumentimporten §4.9 byggs enligt Fas A/B under samma arkitektur, utan att gissa data, utan att skapa konkurrerande modell och med separata G5-DOC/G5-SIM. Ingen framtida Codex-agent får ge ett historiskt PR #2-citat företräde framför detta dokument, gissningsförbudet eller aktuell v3-kod. Ingen parallell implementations-PR eller automatisk merge.
 
-Den viktigaste konstruktionen att införa är **`NetworkDocument v2` med typade nätverksfakta** och en strikt, versionsbunden projektion till INET. Användaren ska inte behöva förstå INI/XML för att konfigurera vanliga IP-adresser, interface, VLAN, statiska routes och dynamiska routinginstanser. Befintlig compiler får återanvändas som deterministisk renderer av validerad modell, men **rå INI och semantiska fakta får aldrig bli två konkurrerande auktoritativa källor**. Ingen protokollspeciallogik tillåts i GUI eller HTTP-controller.
-
-**Hårda stoppvillkor innan vidare bredd eller merge:** bevisbar riktig INET-körning och råfilsproveniens, samtidighetssäker Save/Open, kontrollerad motorprocesslivscykel, semantisk modell/migration, protokollbindningar, kausala positiva/negativa motorprov, åtminstone ett verkligt elev-reparationsflöde, samt koordinatfri import/UI-kedja enligt plan. Läs planens uttryckliga R0–R8-mergekriterier och falsk-positiv-tester. Statisk CI är aldrig likställd med motorkorrekthet. `DISCOVERED_UPSTREAM` är aldrig `SCENARIO_VERIFIED`.
-
-**GitHub:** håll en aktiv implementationskedja. Befintlig draft-PR #2 är aktuell och får inte autogodkännas eller mergas; en plan-/styrdokumentcommitt till samma branch ändrar inte detta. Skapa ingen parallell PR. PR #1 förblir historik och ska inte återöppnas.
-
-**G0–G6 nedan beskriver den ursprungliga utvecklingsordningen från ett tomt repository. De är inte instruktion att radera eller bygga om den existerande implementationen. R0–R8 är nu den operativa reparations- och godkännandeordningen.**
+**G0–G6 är kvalitetsgrindar, inte instruktion att radera repositoryt.** Historiska R0–R8-krav behåller sitt kvalitetsvärde endast i den mån de är förenliga med nuvarande v3-beslut. En dokumentcommitt bevisar inte att import, UI, motor eller protokolltester är färdiga.
 
 ## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
 
@@ -323,11 +347,11 @@ Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med ko
 
 **Gate:** Minst två väsentligt skilda scenarier kan göras från GUI utan specialkod i huvudcontrollern.
 
-### G5 — Säker, flexibel CSV/XLSX/ODS-import
+### G5 — Dubbla gränser: dokumentimport och faktisk fysisk simulering
 
-Inspektion, ValueMaps, konflikter, källproveniens, Cancel och atomisk Apply. Koordinater är alltid frivillig presentation. Dokumentation som saknar motorstöd ska kunna sparas utan falsk runtime-status.
-
-**Gate:** Verkligt import→projekt→kompilering→körning för flera stödda topologier; negativ fil-/konfliktmatris passerar. **Underkänn alltid** import som gissar saknade portar/kablar/inställningar, lägger till ogrundade nätverksfakta eller presenterar en dokumentationsrelation som verifierad fysisk INET-kabel; se §1.2.
+- **G5-DOC (måste kunna stå själv):** källtroget CSV/XLSX/ODS-inspektions-/granskningsflöde, explicit belagda noder/enhetsrelationer, ingen intern JSON i normal UI, koordinatfri automatisk topologivisualisering, tydliga `DOCUMENT_ONLY`-relationer, atomisk Apply, separat Save/Open, källcell/SHA-spår, konflikter, fientliga indata och verklig browser-E2E. Ett **portlöst men explicit dokumenterat nät** måste kunna visualiseras och sparas.
+- **G5-SIM (separat):** källkompletta, explicit användargodkända fysiska länkar med riktiga portar och nödvändiga inställningar ska kunna valideras, kompileras till `EngineIR` och köras med verkligt OMNeT++/INET-beteende och råbevis i flera stödda topologier. **G5-DOC ≠ G5-SIM.**
+- **Omedelbart FAIL:** gissade kablar, portar, IP/gateway/VLAN eller NED-typ; dokumentrelationslinje som falsk INET-kabel; tyst delvis reducerad nätverksmodell; ändrade nätverksfakta av layout; saknad källcell utan synligt fel; icke-atomisk Apply; falskt grön motorstatus.
 
 ### G6 — Bredd, skalning och avancerad runtime
 

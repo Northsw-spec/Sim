@@ -1,11 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.3
+**Version:** 1.4
 **Datum:** 2026-12-06
-**Gäller för:** `Northsw-spec/Sim`, inklusive den pågående draft-implementationen i PR #2 på `review/architecture-renovation-2026-12-05`
+**Gäller för:** `Northsw-spec/Sim`, inklusive aktuell draft-implementation i PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad)
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
-**Aktuell statusreferens:** Kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` klarade en ren 10/10 motormatris och 148 källkodstester. Verkliga API-körningar vid 100/200 värdar misslyckades med `std::bad_alloc`; full kapacitet är inte godkänd. Fynden F01–F15, råevidensarkivet och blockerarna dokumenteras i [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md) och [`docs/ENGINE_VERIFICATION_2026-12-05.md`](docs/ENGINE_VERIFICATION_2026-12-05.md). Fortsätt endast på PR #2-branchen; varje ny kod-/kontraktsändring kräver en ny rå motorverifiering på exakt HEAD.
+**Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; automatiskt dokumentationsflöde är ett **nytt krav, ännu inte implementerat**. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -72,6 +72,22 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 - Felinjektion får endast förändra explicit tillåten konfiguration eller stödd motorparameter och måste ge spårbar revision.
 - Save/Open, rapport och export måste bevara korrelation mellan dokumentrevision, kompilerad modell, köridentitet, motoridentitet och råbevis.
 
+### 4.5 GENOMFÖRANDEKONTRAKT: BESLUTAD AUTOMATISK DOKUMENTIMPORT OCH TOPOLOGIVISUALISERING
+
+**Detta är en beställd produktfunktion – inte en dokumentationsidé eller filspecifik fix.** Bindande `MASTERPROMPT.md` §4.9 och §1.2 gäller för varje Codex-uppgift, arkitektur-PR, implementation, review och release. **INGA GISSNINGAR FÅR SKE.** Saknade tekniska uppgifter får inte ersättas med antaganden.
+
+**En sammanhängande implementationskedja:** (1) återanvänd säker CSV/XLSX/ODS-`inspect_document` och flera ark/filer; (2) deterministisk, versionerad kolumn-/tabellmappning utan intern JSON i vanlig UI, endast entydig autoigenkänning och uttryckligt godkända ValueMaps; (3) källspårbar, temporär `ImportCandidate`, fel/konflikter och användargranskning; (4) atomisk revision till enda kanoniska `NetworkDocument v3`; (5) automatisk första, rent visuell ELK/elkjs-layout i separat `ViewLayout`, utan autosparande; (6) separat, strängt verifierad `EngineIR`/OMNeT++/INET-körning enbart när explicit fysisk underlagskompletthet finns. Ingen extra persistent grafmodell, parsermotor, simuleringsmotor eller specialfall i central controller.
+
+**Kravet på dokumenterad enhetsrelation:** när originalet uttryckligen anger A–B men saknar portändpunkter ska dokumentationsgrafen kunna visa en tydligt märkt icke-exekverbar länk med källspår. Gör en schema-/migrationstestgranskning av en typad v3-relation (förslag `network.documented-connection`, inte ett slutligt fastställt namn). Detta är ALDRIG automatiskt `network.physical-link` och får ALDRIG konverteras till INET-kabel. Visa `MISSING_SOURCE`/`DOCUMENT_ONLY`, håll körning `BLOCKED` och förhindra att inkompletta relationsfakta tyst tappas i kompilatorn. Dokumentationsvy och körbar topologi är två olika produktförmågor.
+
+**Presentation:** nätverksdokument utan X/Y ska få automatisk första layout efter Apply och utan separat klick, men med separat Save. Layout får bara flytta befintliga bekräftade objekt och linjer, aldrig skapa nätverksfakta. Förklara i visningen skillnaden mellan streckad dokumentationsrelation och fysisk portbunden kabel via etikett/legend och källhänvisning, inte enbart färg. Följ revisions-/stale-kontroll, bevara manuell layout tills omlayout uttryckligen begärs och låt layoutfel lämna kanoniskt dokument oskadat.
+
+**Faser:** **A** – tabeller med entydiga explicita ID:n och relationer, dokumentationsgraf, förstavy, Save/Open och negativprov; **B** – flexibla rubriker, flera källor, mappningsprofiler, zoner/etiketter, komplexa grafer, prestanda och riktig browser-E2E; **C** – godtyckliga PDF-/fritext-/bilddokument omfattas **inte** av någon generell garanti och får bara påbörjas efter nytt användarbeslut. Återanvänd `YadiLab_legacy` som UX/layoutreferens först efter käll-/licensgranskning, men inte dess simulator. Andra granskade precedensprojekt: N2G, diagrams.net/draw.io, NetBox Topology Views och ELK – inget av dem bevisar denna Sim-implementation.
+
+**Uttryckligen förbjudet lappverk:** automatisk kabel- eller portgissning, inferens från IP/subnet/närhet/zon/namn, tysta semantiska defaults, kund-/testfilsspecifika undantag, "smart" AI som skapar fakta, obunden dokumentationslänk som körbar fysisk kabel, dold partiell exekvering, en parallell importdomänmodell, egen duplicerad protokollsimulator, massor av smala ad hoc-adaptrar eller påståenden om stöd utan källbevis.
+
+**Arkitekturgrind FÖRE kod:** godkänd versionerad relationstyp och proveniensmodell, gräns mellan dokumentationsrelation och fysisk EngineIR, separat kandidat-Apply, entydig normal-UI-mappning, ELK-invarians, full negativtestmatris och två tydligt åtskilda G5-DOC/G5-SIM-acceptanser. Implementera inte Fas B ovanpå en röd Fas A. Den här dokumentuppdateringen **levererar inte** själva funktionen.
+
 ## 5. KAPABILITETSMATRIS OCH SANNINGSNIVÅER
 
 Använd statusnamnen från `MASTERPROMPT.md`: `DISCOVERED_UPSTREAM`, `BINDING_IMPLEMENTED`, `MODEL_COMPILES`, `ENGINE_TESTED`, `SCENARIO_VERIFIED`, `UI_TRAINING_VERIFIED` och de ärliga blockeringsstatusarna `UNSUPPORTED`, `INCOMPATIBLE`, `UNKNOWN`, `BLOCKED`.
@@ -99,6 +115,18 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 
 **Obligatorisk negativ import- och konstruktionstestmatris:** G5 och varje ändring i import/automatisk mappning/layout/migrering/kompilering måste visa att saknade portändpunkter, saknade kablar, okänd gateway/VLAN, tvetydiga kolumner och motstridiga originalrader **inte** genererar eller antyder nya nätverksfakta. Kontrollera source SHA, blad/rad/cell, dokumentstatus `DOCUMENT_ONLY`/`BLOCKED`, oförändrad aktiv arbetsyta vid avslag, atomisk Apply och att endast bekräftade objekt läggs ut visuellt. Negativa kontroller ska underkänna gissning även när resultatet ser rimligt ut. Påstå inte att testmatrisen är implementerad innan relevant kod och CI har verifierats.
 
+**Ny bindande import-/layout-/motoracceptansmatris för §4.5 (får inte rapporteras PASS utan faktiska tester på exakt SHA):**
+
+- **Positiv enkel/flexibel import:** verkliga CSV/XLSX/ODS med olika rubriker och kolumnordning, flera ark/filer, explicit enhets-/relations-ID, källhash+blad/rad/cell, Unicode, zoner, ValueMaps och tydliga saknade fält. Testa flera **oberoende** dokumentstrukturer, inte bara två likartade arbetsböcker. Enbart källbelagda objekt får skapas; ingen X/Y-kolumn krävs.
+- **Dokumenterad länk utan portar:** ritad, märkt enhetsrelation och bevarad källspårning, **ingen** port/gate/NED-kabel; import och Save/Open fungerar; `engineCompilable` måste inte bli true. INET-exekvering ska blockeras med konkret orsak.
+- **Negativa sanningsprov:** saknat/duplicerat enhets-ID, fel ändpunktsreferens, portindex saknas, fysisk port saknas, okänd gateway, VLAN/route/protokollparameter, tvetydig rubrik, motstridiga källrader, liknande IP/subnet, zon och namn. Systemet får **aldrig** fylla i, dölja, maskera eller härleda gissade fakta.
+- **Transaktionsprov:** preview/Cancel, stale-revision, valideringsfel och misslyckad layout lämnar original arbetsyta/disk intakt; godkänd Apply skapar exakt väntad semantisk revision; separat Save/Open bevarar identiteter, ursprung och användargodkända vypositioner.
+- **Layout och stora grafer:** identisk semantisk hash, nod-/relationsmängd och käll-ID före/efter layout; ringar, redundanta korskopplingar, långa etiketter, zoner, felaktiga Worker-svar och timeouts; ingen dold "rättning" genom skapad kabel eller borttagen relation.
+- **Separat simuleringsprov:** endast ett **fullständigt uttryckligt** fysiskt dokument körs i verklig INET och kontrolleras mot råbevis. Enbart renderat diagram, grön browser-smoke eller parservärde får inte beskrivas som motorverifiering.
+- **Säkerhets-/E2E-prov:** korrupta/överstora ZIP/XML/CSV, formler, externa referenser, filvägar, resursgränser samt äkta import→preview→Apply→layout→Save/Open i en faktiskt tillgänglig Chrome/Chromium/Firefox enligt browserpolicyn.
+
+Rapportera alltid **G5-DOC och G5-SIM separat** som PASS/FAIL/BLOCKED. Underkänn om någon port/kabel/inställning gissas, ett dokumentationsstreck misstas för INET-kabel eller data tyst faller bort.
+
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
 
 **Falsifieringskrav:** minst ett medvetet negativt prov ska underkännas av *rätt anledning*. En ping som fungerar under felaktig routing kan innebära att testscenariot inte isolerar orsaken. Kör om och undersök rotorsak; ändra inte testet till grönt utan teknisk motivering.
@@ -116,7 +144,8 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
 | G4 | Lokal Linux-app för Chrome/Chromium/Firefox, flera verkliga scenarier, inspektörer, Save/Open, ett godkänt E2E i valfri tillgänglig stödd webbläsare | GUI visar syntetiska effekter som verkligt motorutfall |
-| G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, uttrycklig källspårning, obligatoriska negativa gissningsprov enligt §6, konflikter, atomisk Apply och verklig E2E | **Omedelbart FAIL** om någon saknad kabel, port, portindex, IP, gateway, VLAN, route eller annan nätverksinställning gissas, dold default fyller en källa, en icke verifierad fysisk länk framställs som komplett, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
+| G5-DOC | Koordinatfri källtrogen dokumentimport, normal UI utan intern JSON, explicit enhetsrelationsgraf, tydlig DOCUMENT_ONLY-status, säker automatisk ELK-layout, atomisk Apply, separat Save/Open, riktig browser-E2E och hela §6:s negativmatris | FAIL vid gissad nätverksfakta, dokumentationsrelation som fysisk kabel, bortfall av källfakta, layoutmutation av topologin, felaktigt gröna simuleringspåståenden eller delvis arbetsyteändring |
+| G5-SIM | **Separat** källkomplett uttrycklig fysisk topologi → EngineIR → verklig OMNeT++/INET med råbevis för flera topologier | FAIL när portar/kablar/inställningar gissas, dokumentationslänkar tyst tas bort eller diagramprov används som motorbevis |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
 **G3 är den centrala antidoten mot förra misstaget:** en enkel pingkedja godkänner **inte** framtidsarkitekturen. Arkitektur ska testas även mot switching/VLAN/STP, dynamisk routing och en ytterligare annorlunda INET-familj enligt masterpromptens exakta villkor. Om en vald INET-modul inte finns eller inte stöder tänkt funktion ska det upptäckas och redovisas, inte ersättas med en egenskriven låtsasmodell.
@@ -160,46 +189,17 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. AKTUELL ARBETSORDNING — FORTSÄTT PR #2 UTAN LAPPVERK
+## 11. AKTUELL ARBETSORDNING – FORTSÄTT PR #3, INTE PR #2
 
-### 11.1 Känt läge
+**Gäller 2026-12-06:** PR #1 och renoveringens PR #2/v2 är historiska. Aktiv sammanhållen kandidat är draft-PR #3 på `feature/protocol-neutral-domain-v3`. `NetworkDocument v3` är kanonisk och `EngineIR` är versionsbunden motorgräns. `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` redovisar aktuell arkitekturkandidat och kända begränsningar; äldre `docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`/R0–R8 är historiska kvalitetsreferenser, inte motstridiga nya direktiv.
 
-Källkodsrevisionen `17f88724c69010b2e41ec1f13e0975bf8e2279ae` och `codex/network-simulator-foundation` beskriver det historiska PR #1-grundarbetet. PR #1 är stängd utan merge. Den aktiva konsoliderade draft-implementationen är PR #2 på `review/architecture-renovation-2026-12-05`, riktad mot `main`. Repositoryt är inte tomt. De ursprungliga G0–G1-instruktionerna nedan är därför **historisk initial ordning**, inte uppdrag att börja om eller koda en ny pingprototyp.
+**Bindande ordning utan parallell kodgren:** (1) säkra befintliga kritiska motor-/persistensgrindar och v3/EngineIR-separation; (2) skriv falsifierbar designgranskning för §4.9/§4.5 inklusive uttrycklig icke-körbar dokumentationsrelation; (3) leverera **Fas A** med negativ sannings-/layout-/Save/Open-matris och G5-DOC; (4) utvidga till **Fas B** först efter godkänd grund; (5) kör särskild G5-SIM för verkligt fullständiga, explicita INET-dokument – inte som krav för att få visa en dokumentationsgraf; (6) först därefter ytterligare importformat eller protokollbredd enligt resterande grindar. Detta ändrar inte andra oavklarade kritiska arkitekturblockerare eller ger någon rätt att kringgå dem.
 
-Den aktuella, enda detaljerade åtgärdsplanen är [`docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`](docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md). Planen dokumenterar A01–A20 och R0–R8, godkännandekriterier och falsifierande prov. Den ersätter inte `MASTERPROMPT.md` utan styr *hur* dess mål nu återupptas.
+**Samma PR, spårbar disciplin:** PR #3 förblir Draft; inga nya konkurrerande implementations-PR, merges, force-push eller skyddsregeländringar utan uttryckligt mandat. Varje kodinkrement: rotorsak/designkontrakt, positiva/negativa tester, exakt testad SHA, dokument-/layout-/motortest separerade, blockerare och granskningsbar ändringsmängd. Inga passiva GitHub Actions-väntelägen eller dyra omkompileringar för rena styrdokumentändringar.
 
-### 11.2 Prioriterad ordning
+**Historiska verifieringar får inte återanvändas som aktuella bevis:** PR #2:s 10 referensfall/148 tester på `d602b14`, inklusive skalningsproblem vid 100/200 värdar, bevisar inte PR #3. `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll.
 
-1. **R0 — Oberoende körbevis:** exakt HEAD, äkta OMNeT++/INET, råfiler, käll-/library-hash, verifierbar CI och negativa fail-closed-prov.
-2. **R1 — Kritisk persistens/drift:** samtidiga saves, run-kö, processgrupper, cancel/timeout, återstart, kvoter och skyddad evidens.
-3. **R2 — Historisk milstolpe: NetworkDocument v2:** interface, IPv4, routes, VLAN, OSPF och explicit v1-migration. **Inte längre kanonisk arkitektur.** Aktuellt designbeslut är v3-graf med typad `EngineIR` och v1/v2 endast i kompatibilitetsgräns; se `docs/ARCHITECTURE_DECISIONS.md`.
-4. **R3 — Verkliga versionsbundna modellbindningar:** kompatibla gate/parametrar, avsedd INET-modulprojektion, separat supported/discovered.
-5. **R4 — Observations- och orakelkedja:** protokolltillstånd, kausala ändringar, irrelevant kontroll och verifiering av råbevis.
-6. **R5 — Professionell elevfelsökning:** elevens egen ändrade arbetsyta, före/efter, hypotes, rubric och rapport.
-7. **R6 — Full koordinatfri dokumentimport:** typade enheter/interface/IP/VLAN/routes, ValueMaps, konflikter, stale-safe Apply.
-8. **R7 — Legacy-trogen UI:** verkliga interaktiva portar, typade inspektörer, miljöanpassad E2E i Chrome/Chromium/Firefox (ett PASS räcker för lokala grinden) och skärmbildsjämförelser.
-9. **R8 — Bredd och färdigställande:** fler standardbaserade INET-protokoll, minst 20 genuint motorverifierade övningar, installation, licens och skalning.
-
-Planen tillåter en sammanhängande Codex-körning med flera interna delmoment, men ingen grind får certifieras utan motsvarande test. **Stoppa protokollbredd och marknadsföringspåståenden vid röd R0–R4.** Det är inte tillåtet att lägga fler INI-specialfall i en controller som substitut för R2–R3.
-
-### 11.3 Granskningsregler medan PR #2 är öppen
-
-- PR #2 stannar som **draft** tills huvudblockerare och oberoende motorbevis är hanterade; detta styrdokument ger **inte** merge-mandat.
-- Ingen ny konkurrerande implementations-PR så länge PR #2 är aktiv, utan uttryckligt användarbeslut.
-- Varje ändring beskriver rotorsak, test som misslyckades före fix, typad lösning, negativ kontroll, arkitektureffekt och mätbar utkomst.
-- En separat engine-teststatus ska alltid anges. Enhetstester och syntaxkontroller är endast `STATIC_ONLY`.
-- Verifierade scenarier ska knytas till aktuell dokumentrevision och faktisk körning. Historisk katalogstatus ersätter inte elevens bevis.
-- Undvik massrefaktorering, dekorativa klasser, dubbla v1/v2-kompilatorer, ett specialgränssnitt per protokoll och otestade "allt-INET-stöds"-påståenden.
-- Efter varje grind: kontrollera ny PR-HEAD, testa på exakt SHA och rapportera `PASS/FAIL/BLOCKED`. Inget passivt CI-väntande.
-- `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll, samt faktiska required checks enligt repo-konfiguration.
-
-### 11.4 Aktuell avgränsning efter R0/R1-inkrementet
-
-På kodrevision `d602b14` återanvändes den befintliga `--no-build`-motorn; ren 10/10-matris, 148 tester, Chromium-smoke och verkliga API-körningar finns redovisade i statusrapporten. R0-resultatet är positivt för dessa tio referensfall. R1 är inte fullständigt godkänd: extern replay saknas, 100/200-värdsproven gav `std::bad_alloc`, och större UI-/persistenslast är inte täckt. Fortsätt R0/R1-blockerare på samma PR #2-branch; återuppta R2 endast när stoppvillkoren är uppfyllda. Ny kod eller kontraktsändring kräver en ny testad HEAD och rå motorverifiering.
-
-### 11.5 Historik
-
-Första uppdraget i det tomma repositoryt var G0–G1 och upstream-motorverifiering. PR #1:s historiska R0–R1-evidens finns i den lokala workspace-historiken, inte i GitHub. Den ersätter inte en ny körning av PR #2:s aktuella HEAD; varje verifieringsrapport måste ange exakt testad commit och var råfilerna kan hämtas.
+---
 
 ---
 
