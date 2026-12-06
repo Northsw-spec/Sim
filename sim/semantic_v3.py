@@ -262,16 +262,6 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 bindings.add((parent, gate, index))
                 physical_ports.add(element["id"])
 
-    resolved: set[str] = set()
-    for element_id in parents:
-        visited: set[str] = set()
-        current = element_id
-        while current in parents and current not in resolved:
-            if current in visited:
-                _error("CYCLIC_PARENT", "resource ownership must be acyclic")
-            visited.add(current)
-            current = parents[current]
-        resolved.update(visited)
     if bindings != gate_expectations:
         # A document may describe non-INET logical resources alongside fully
         # materialized physical INET ports; it may not omit or fabricate gates.
@@ -312,6 +302,25 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _error("RESOURCE_LIMIT", "too many graph references")
     for fact in facts.values():
         _validate_fact(fact, elements, relations, facts, catalogue, unique_values, role_targets, "$.facts")
+
+    # One ownership invariant for physical resources and extensible protocol
+    # facts alike. Cross-fact references may form protocol graphs; ownerId and
+    # parentId form a strict DAG and can never point back to their descendants.
+    owners = dict(parents)
+    for fact in facts.values():
+        if fact.get("ownerId") in facts:
+            owners[fact["id"]] = fact["ownerId"]
+    resolved: set[str] = set()
+    for identity in owners:
+        visited: set[str] = set()
+        current = identity
+        while current in owners and current not in resolved:
+            if current in visited:
+                code = "CYCLIC_PARENT" if current in elements else "CYCLIC_OWNER"
+                _error(code, "ownership must be acyclic across resources and facts")
+            visited.add(current)
+            current = owners[current]
+        resolved.update(visited)
     # Cross-fact constraints remain declarative and attach to schema entries.
     for kind, schema in catalogue.items():
         for rule in schema.get("exclusiveRoles", []):

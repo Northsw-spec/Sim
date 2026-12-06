@@ -97,7 +97,10 @@ class GraphArchitectureTests(unittest.TestCase):
                                     "address": "192.0.2.40", "prefixLength": 24})
         a = compile_document(v2, INVENTORY)
         migrated = migrate_v2_to_v3(v2, INVENTORY)
-        b = compile_document(migrated, INVENTORY)
+        # A true v3 adapter must not call the older v2 adapter.
+        with patch("sim.inet_ipv4_binding.project_ipv4_to_inet",
+                   side_effect=AssertionError("v3 routed through v2 binding")):
+            b = compile_document(migrated, INVENTORY)
         self.assertEqual((a.ned_source, a.ini_source), (b.ned_source, b.ini_source))
         self.assertEqual(b.module_names, a.module_names)
         self.assertNotIn("ipv4Addresses", migrated)
@@ -148,6 +151,19 @@ class GraphArchitectureTests(unittest.TestCase):
         doc["elements"][-1]["parentId"] = "missing"
         with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
             validate_document(doc, INVENTORY)
+
+    def test_fact_ownership_cycle_rejected_without_protocol_special_cases(self):
+        doc = self._graph()
+        doc["facts"].extend([
+            {"id": "future-a", "kind": "network.experimental.alpha", "kindVersion": 1,
+             "ownerId": "future-b", "data": {}, "references": []},
+            {"id": "future-b", "kind": "network.experimental.beta", "kindVersion": 1,
+             "ownerId": "future-a", "data": {}, "references": []},
+        ])
+        with self.assertRaisesRegex(DocumentError, "CYCLIC_OWNER"):
+            validate_document(doc, INVENTORY)
+        doc["facts"][1]["ownerId"] = doc["elements"][0]["id"]
+        self.assertEqual(len(validate_document(doc, INVENTORY)["facts"]), 2)
 
     def test_global_identity_and_missing_reference_fail_closed(self):
         doc = self._graph()

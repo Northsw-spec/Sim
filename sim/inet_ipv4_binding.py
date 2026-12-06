@@ -60,13 +60,21 @@ def project_ipv4_to_inet(
     legacy: dict[str, Any],
     inventory: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Project only supported, explicitly mapped IPv4/route facts.
+    """Compatibility entry point for v2; delegates to shared INET lowering."""
+    return _lower_ipv4_to_inet(
+        document["ipv4Addresses"], document["staticRoutes"],
+        {item["id"]: item for item in document["devices"]},
+        {item["id"]: item for item in document["interfaces"]},
+        legacy, inventory,
+    )
 
-    All other protocol facts remain blocked by the semantic compiler boundary.
-    The returned legacy model is validated through the canonical v1 validator.
-    """
-    addresses = document["ipv4Addresses"]
-    routes = document["staticRoutes"]
+
+def _lower_ipv4_to_inet(
+    addresses: list[dict[str, Any]], routes: list[dict[str, Any]],
+    devices: dict[str, dict[str, Any]], ports: dict[str, dict[str, Any]],
+    legacy: dict[str, Any], inventory: Mapping[str, Any],
+) -> dict[str, Any]:
+    """One INET renderer for normalized IPv4 facts, independent of document version."""
     if not addresses and not routes:
         return validate_document(legacy, inventory)
     if inventory.get("inet", {}).get("version") != INET_VERSION:
@@ -78,8 +86,6 @@ def project_ipv4_to_inet(
     config_name = configurators[0].get("nedName") or (
         "m_" + hashlib.sha256(config_id.encode("utf-8")).hexdigest()[:12]
     )
-    devices = {item["id"]: item for item in document["devices"]}
-    ports = {item["id"]: item for item in document["interfaces"]}
     node_devices = {
         ports[address["interfaceId"]]["deviceId"] for address in addresses
     } | {route["deviceId"] for route in routes}
@@ -189,8 +195,11 @@ def project_v3_ipv4_to_inet(
                 if reference["role"] == "outgoing-interface":
                     route["outgoingInterfaceId"] = reference["targetId"]
             static_routes.append(route)
-    return project_ipv4_to_inet(
-        {"devices": devices, "interfaces": interfaces,
-         "ipv4Addresses": ipv4_addresses, "staticRoutes": static_routes},
+    # No round-trip through v2 or the v2 adapter: v3 owns its facts and only
+    # emits a normalized IPv4 projection for the common, pinned INET writer.
+    return _lower_ipv4_to_inet(
+        ipv4_addresses, static_routes,
+        {item["id"]: item for item in devices},
+        {item["id"]: item for item in interfaces},
         legacy, inventory,
     )

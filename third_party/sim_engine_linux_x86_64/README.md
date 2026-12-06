@@ -12,22 +12,22 @@ and the four exact top-level license copies before redistribution.
 
 Repository: <https://github.com/Northsw-spec/Sim>
 
-Branch: `review/architecture-renovation-2026-12-05`
+Branch: `feature/protocol-neutral-domain-v3`
 
-PR: <https://github.com/Northsw-spec/Sim/pull/2> (keep Draft)
+PR: <https://github.com/Northsw-spec/Sim/pull/3> (keep Draft)
 
 The clean GitHub checkout used for the real-engine verification was commit
 `16cb94fa11d404cec6ea9ac8e2063447eedc351d`. The current PR branch contains
 the package at
-[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/review/architecture-renovation-2026-12-05/third_party/sim_engine_linux_x86_64/)
-and its current [manifest](https://github.com/Northsw-spec/Sim/blob/review/architecture-renovation-2026-12-05/third_party/sim_engine_linux_x86_64/manifest.json).
+[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/)
+and its current [manifest](https://github.com/Northsw-spec/Sim/blob/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/manifest.json).
 The report-only commits after the test revision update results and download
 instructions; they do not change the engine archive or Sim's scenario code.
 
 A clean branch checkout downloads all six archive parts as ordinary Git blobs:
 
 ```bash
-git clone --branch review/architecture-renovation-2026-12-05 --depth 1 \
+git clone --branch feature/protocol-neutral-domain-v3 --depth 1 \
   https://github.com/Northsw-spec/Sim.git
 cd Sim
 git lfs ls-files

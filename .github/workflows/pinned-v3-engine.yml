@@ -44,7 +44,8 @@ jobs:
       - name: Assert source provenance and verify all six binary parts
         run: |
           printf 'tested commit: %s\n' "$GITHUB_SHA"
-          git status --porcelain
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
       - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
         run: |
