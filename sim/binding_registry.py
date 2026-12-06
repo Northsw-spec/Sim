@@ -99,6 +99,7 @@ from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
 from .inet_stp_binding import BINDING_ID as STP_BINDING_ID, project_v3_stp_to_ir
+from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to_ir
 
 @dataclass(frozen=True)
 class GraphBindingContract:
@@ -132,6 +133,12 @@ GRAPH_BINDINGS = (
         inet_version=INET_VERSION,
         kinds=frozenset({"network.layer2.stp.instance@1"}),
         renderer=project_v3_stp_to_ir,
+    ),
+    GraphBindingContract(
+        id=VLAN_BINDING_ID,
+        inet_version=INET_VERSION,
+        kinds=frozenset({"network.layer2.vlan.policy@1"}),
+        renderer=project_v3_vlan_to_ir,
     ),
 )
 all_graph_kinds = [kind for binding in GRAPH_BINDINGS for kind in binding.kinds]

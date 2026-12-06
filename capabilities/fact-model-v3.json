@@ -344,6 +344,27 @@
         }
       },
       "roles": {}
+    },
+    "network.layer2.vlan.policy@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "inboundFilter",
+        "outboundFilter"
+      ],
+      "fields": {
+        "inboundFilter": {
+          "type": "object"
+        },
+        "outboundFilter": {
+          "type": "object"
+        },
+        "outboundMapper": {
+          "type": "object"
+        }
+      },
+      "roles": {}
     }
   }
 }
