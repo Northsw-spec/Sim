@@ -195,6 +195,40 @@ class GraphArchitectureTests(unittest.TestCase):
         doc = migrate_v2_to_v3(old, INVENTORY)
         self.assertEqual(next(f for f in doc["facts"] if f["id"] == "f-link")["ownerId"], link)
 
+    def test_cross_collection_id_collisions_preserve_source_relations(self):
+        doc = self._v2()
+        original_port_id = doc["interfaces"][0]["id"]
+        shared_id = doc["devices"][0]["id"]
+        doc["interfaces"][0]["id"] = shared_id
+        for link in doc["links"]:
+            for endpoint in ("sourceInterfaceId", "destinationInterfaceId"):
+                if link[endpoint] == original_port_id:
+                    link[endpoint] = shared_id
+        doc["links"][0]["id"] = shared_id
+        doc["ipv4Addresses"].append({"id": shared_id, "interfaceId": shared_id,
+                                     "address": "192.0.2.10", "prefixLength": 24})
+        validate_document(doc, INVENTORY)  # v2 IDs are unique only by collection.
+        original = copy.deepcopy(doc)
+        migrated = migrate_v2_to_v3(doc, INVENTORY)
+        self.assertEqual(doc, original)
+        self.assertEqual(migrated, migrate_v2_to_v3(doc, INVENTORY))
+        all_ids = [item["id"] for field in ("elements", "relations", "facts") for item in migrated[field]]
+        self.assertEqual(len(all_ids), len(set(all_ids)))
+        remapped_port = next(e for e in migrated["elements"] if e.get("sourceIdentity", {}).get("collection") == "interfaces")
+        self.assertEqual(remapped_port["sourceIdentity"]["id"], shared_id)
+        route_owner = migrated["facts"][0]
+        self.assertEqual(route_owner["ownerId"], remapped_port["id"])
+        graph_link = migrated["relations"][0]
+        self.assertIn(remapped_port["id"], (graph_link["sourceId"], graph_link["targetId"]))
+        self.assertEqual(graph_link["sourceIdentity"], {"collection": "links", "id": shared_id})
+        physical = project_v3_physical_only(migrated, INVENTORY)
+        self.assertEqual(physical["links"][0]["id"], shared_id)
+        self.assertEqual(physical["links"][0]["source"]["moduleId"], doc["interfaces"][0]["deviceId"])
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_ID"):
+            tampered = copy.deepcopy(migrated)
+            tampered["relations"][0]["id"] = shared_id
+            validate_document(tampered, INVENTORY)
+
     def test_fact_contract_version_pinned_and_cannot_silently_change_semantics(self):
         doc = self._graph()
         port = self._first_port(doc)

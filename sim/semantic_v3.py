@@ -9,6 +9,7 @@ compiled. No Python network simulation takes place here.
 from __future__ import annotations
 
 import copy
+import hashlib
 import ipaddress
 import json
 import re
@@ -28,6 +29,10 @@ KIND_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
 MAX_GRAPH_FACTS = 50_000
 MAX_GRAPH_REFS = 100_000
+MIGRATION_COLLECTIONS = (
+    "devices", "interfaces", "links", "ipv4Addresses", "staticRoutes",
+    "vlans", "ospfInstances", "services", "traffic", "faults",
+)
 
 
 def _error(code: str, message: str, path: str = "$") -> None:
@@ -69,6 +74,13 @@ def _unique(items: Any, path: str, ids: set[str]) -> dict[str, dict[str, Any]]:
         if identity in ids:
             _error("DUPLICATE_ID", "graph IDs are globally unique across elements, relations and facts", path)
         ids.add(identity)
+        source = item.get("sourceIdentity")
+        if source is not None:
+            source = _mapping(source, f"{path}[{index}].sourceIdentity")
+            _shape(source, {"collection", "id"}, set(), f"{path}[{index}].sourceIdentity")
+            if source["collection"] not in MIGRATION_COLLECTIONS:
+                _error("INVALID_SOURCE_IDENTITY", "unknown migration source collection", path)
+            _id(source["id"], f"{path}[{index}].sourceIdentity.id")
         result[identity] = item
     return result
 
@@ -121,7 +133,7 @@ def _validate_fact(
     role_targets: dict[tuple[str, str], list[str]],
     path: str,
 ) -> None:
-    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId"}, path)
+    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId", "sourceIdentity"}, path)
     kind = _kind(fact["kind"], path + ".kind")
     if type(fact["kindVersion"]) is not int or fact["kindVersion"] < 1 or fact["kindVersion"] > 65535:
         _error("INVALID_FACT_VERSION", "kindVersion must be positive bounded integer", path)
@@ -217,7 +229,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     gate_expectations: set[tuple[str, str, int]] = set()
     physical_ports: set[str] = set()
     for element in elements.values():
-        _shape(element, {"id", "kind", "properties"}, {"parentId"}, "$.elements")
+        _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
         properties = _mapping(element["properties"], "$.elements.properties")
         parent = element.get("parentId")
@@ -266,7 +278,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _error("UNBOUND_INTERFACE", "INET gate objects must match declared gates exactly")
     occupied: set[str] = set()
     for relation in relations.values():
-        _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, set(), "$.relations")
+        _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, {"sourceIdentity"}, "$.relations")
         kind = _kind(relation["kind"], "$.relations.kind")
         source, target = relation["sourceId"], relation["targetId"]
         if source not in elements or target not in elements or source == target:
@@ -330,7 +342,7 @@ def _legacy_topology(doc: dict[str, Any]) -> dict[str, Any]:
             port = elements[port_id]
             return {"moduleId": port["parentId"], "gate": port["properties"]["binding"]["gate"],
                     "index": port["properties"]["binding"]["index"]}
-        links.append({"id": item["id"], "source": endpoint(item["sourceId"]),
+        links.append({"id": item.get("sourceIdentity", {}).get("id", item["id"]), "source": endpoint(item["sourceId"]),
                       "destination": endpoint(item["targetId"]), **copy.deepcopy(item["properties"])})
     legacy = {"schemaVersion": 1, "id": doc["id"], "revision": doc["revision"],
               "modules": modules, "links": links,
@@ -345,54 +357,97 @@ def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
     """Lossless, nonmutating v2 migration; retains all seven fact families."""
     from .semantic import validate_v2
     old = validate_v2(document, inventory)
+    # v2 IDs were only unique inside their own collection. Map them into
+    # one canonical graph namespace *before* generating any cross-reference.
+    # Device IDs take priority because legacy NED/INI module references use
+    # them verbatim. Source identities remain explicit on any remapped item.
+    used: set[str] = set()
+    ids: dict[tuple[str, str], str] = {}
+    for collection in MIGRATION_COLLECTIONS:
+        for item in old[collection]:
+            original = item["id"]
+            assigned = original
+            if assigned in used:
+                digest = hashlib.sha256((collection + "\0" + original).encode("utf-8")).hexdigest()[:20]
+                assigned = "mig-" + digest
+                number = 0
+                while assigned in used:
+                    number += 1
+                    assigned = "mig-" + digest + "-" + str(number)
+            used.add(assigned)
+            ids[(collection, original)] = assigned
+
+    def mapped(collection: str, source_id: str) -> str:
+        return ids[(collection, source_id)]
+
+    def trace(collection: str, source_id: str) -> dict[str, Any]:
+        if mapped(collection, source_id) == source_id:
+            return {}
+        return {"sourceIdentity": {"collection": collection, "id": source_id}}
+
     elements = [
-        {"id": d["id"], "kind": "network.device", "properties": {"binding": copy.deepcopy(d["binding"])}}
+        {"id": mapped("devices", d["id"]), "kind": "network.device",
+         "properties": {"binding": copy.deepcopy(d["binding"])}, **trace("devices", d["id"])}
         for d in old["devices"]
     ]
     elements += [
-        {"id": p["id"], "kind": "network.interface", "parentId": p["deviceId"],
+        {"id": mapped("interfaces", p["id"]), "kind": "network.interface",
+         "parentId": mapped("devices", p["deviceId"]),
          "properties": {"mediaKind": "network.ethernet" if p["kind"] == "ethernet" else "network.other",
-                        "adminState": p["adminState"], "binding": copy.deepcopy(p["binding"])}}
+                        "adminState": p["adminState"], "binding": copy.deepcopy(p["binding"])},
+         **trace("interfaces", p["id"])}
         for p in old["interfaces"]
     ]
     relations = [
-        {"id": link["id"], "kind": "network.physical-link",
-         "sourceId": link["sourceInterfaceId"], "targetId": link["destinationInterfaceId"],
-         "properties": copy.deepcopy(link["binding"])}
+        {"id": mapped("links", link["id"]), "kind": "network.physical-link",
+         "sourceId": mapped("interfaces", link["sourceInterfaceId"]),
+         "targetId": mapped("interfaces", link["destinationInterfaceId"]),
+         "properties": copy.deepcopy(link["binding"]), **trace("links", link["id"])}
         for link in old["links"]
     ]
     facts = []
     for address in old["ipv4Addresses"]:
-        facts.append({"id": address["id"], "kind": "network.ipv4.address", "ownerId": address["interfaceId"],
+        facts.append({"id": mapped("ipv4Addresses", address["id"]),
+                      "kind": "network.ipv4.address", "ownerId": mapped("interfaces", address["interfaceId"]),
                       "data": {"address": address["address"], "prefixLength": address["prefixLength"]},
-                      "references": []})
+                      "references": [], **trace("ipv4Addresses", address["id"])})
     for route in old["staticRoutes"]:
-        facts.append({"id": route["id"], "kind": "network.ipv4.static-route", "ownerId": route["deviceId"],
+        facts.append({"id": mapped("staticRoutes", route["id"]),
+                      "kind": "network.ipv4.static-route", "ownerId": mapped("devices", route["deviceId"]),
                       "data": {key: copy.deepcopy(route[key]) for key in ("destination", "nextHop", "metric") if key in route},
-                      "references": ([{"role": "outgoing-interface", "targetId": route["outgoingInterfaceId"]}]
-                                     if route.get("outgoingInterfaceId") is not None else [])})
+                      "references": ([{"role": "outgoing-interface",
+                                       "targetId": mapped("interfaces", route["outgoingInterfaceId"])}]
+                                     if route.get("outgoingInterfaceId") is not None else []),
+                      **trace("staticRoutes", route["id"])})
     for vlan in old["vlans"]:
-        facts.append({"id": vlan["id"], "kind": "network.layer2.vlan",
+        facts.append({"id": mapped("vlans", vlan["id"]), "kind": "network.layer2.vlan",
                       "data": {"vlanId": vlan["vlanId"]},
-                      "references": [{"role": "member." + m["mode"], "targetId": m["interfaceId"]}
-                                     for m in vlan["memberships"]]})
+                      "references": [{"role": "member." + m["mode"],
+                                      "targetId": mapped("interfaces", m["interfaceId"])}
+                                     for m in vlan["memberships"]], **trace("vlans", vlan["id"])})
     for ospf in old["ospfInstances"]:
-        facts.append({"id": ospf["id"], "kind": "network.routing.ospfv2", "ownerId": ospf["deviceId"],
+        facts.append({"id": mapped("ospfInstances", ospf["id"]), "kind": "network.routing.ospfv2",
+                      "ownerId": mapped("devices", ospf["deviceId"]),
                       "data": {"routerId": ospf["routerId"], "areaId": ospf["areaId"]},
-                      "references": [{"role": "participating-interface", "targetId": port}
-                                     for port in ospf["interfaceIds"]]})
+                      "references": [{"role": "participating-interface", "targetId": mapped("interfaces", port)}
+                                     for port in ospf["interfaceIds"]], **trace("ospfInstances", ospf["id"])})
     for service in old["services"]:
-        facts.append({"id": service["id"], "kind": "network.service." + service["kind"],
-                      "ownerId": service["deviceId"], "data": copy.deepcopy(service["configuration"]),
-                      "references": []})
+        facts.append({"id": mapped("services", service["id"]), "kind": "network.service." + service["kind"],
+                      "ownerId": mapped("devices", service["deviceId"]),
+                      "data": copy.deepcopy(service["configuration"]), "references": [],
+                      **trace("services", service["id"])})
     for traffic in old["traffic"]:
-        facts.append({"id": traffic["id"], "kind": "network.traffic." + traffic["kind"],
-                      "ownerId": traffic["sourceDeviceId"], "data": copy.deepcopy(traffic["parameters"]),
-                      "references": [{"role": "destination", "targetId": traffic["destinationDeviceId"]}]})
+        facts.append({"id": mapped("traffic", traffic["id"]), "kind": "network.traffic." + traffic["kind"],
+                      "ownerId": mapped("devices", traffic["sourceDeviceId"]),
+                      "data": copy.deepcopy(traffic["parameters"]),
+                      "references": [{"role": "destination", "targetId": mapped("devices", traffic["destinationDeviceId"])}],
+                      **trace("traffic", traffic["id"])})
     for fault in old["faults"]:
-        facts.append({"id": fault["id"], "kind": "network.fault." + fault["kind"],
-                      "ownerId": fault["target"]["id"], "data": copy.deepcopy(fault["parameters"]),
-                      "references": []})
+        owner_collection = {"device": "devices", "interface": "interfaces", "link": "links"}[fault["target"]["entity"]]
+        facts.append({"id": mapped("faults", fault["id"]), "kind": "network.fault." + fault["kind"],
+                      "ownerId": mapped(owner_collection, fault["target"]["id"]),
+                      "data": copy.deepcopy(fault["parameters"]), "references": [],
+                      **trace("faults", fault["id"])})
     for fact in facts:
         fact["kindVersion"] = 1
     new = {"schemaVersion": 3, "id": old["id"], "revision": old["revision"],
