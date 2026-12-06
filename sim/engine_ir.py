@@ -267,8 +267,11 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         for gate, size in node.gate_sizes.items():
             if not isinstance(gate, str) or not GATE_RE.fullmatch(gate):
                 raise DocumentError("INVALID_GATE", "invalid NED gate name", path)
-            if type(size) is not int or size < 1:
-                raise DocumentError("INVALID_GATE_SIZE", "gate size must be positive", path)
+            if type(size) is not int or size < 0:
+                # A declared zero-sized NED gate vector is valid: no physical
+                # interface exists at index 0, and any attempted connection to
+                # it still fails the GATE_OUT_OF_RANGE check below.
+                raise DocumentError("INVALID_GATE_SIZE", "gate size must be nonnegative", path)
             total_gates += size
             if total_gates > MAX_DOCUMENT_INTERFACES:
                 raise DocumentError("RESOURCE_LIMIT", "physical gate budget exceeded", path)

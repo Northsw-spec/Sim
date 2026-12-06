@@ -337,8 +337,21 @@ def project_v3_network(
         if element["kind"] not in {"network.device", "network.interface"}:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "graph entity has no INET adapter: " + element["kind"])
-        if element["kind"] == "network.device" and "binding" not in element["properties"]:
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph device has no explicit engine binding")
+        if element["kind"] == "network.device":
+            # Canonical graph parentId denotes resource ownership. The current
+            # EngineIR/NED renderer only emits top-level submodules. Flattening
+            # a nested device would silently change its topology and module
+            # paths, which can invalidate INET connections and configurations.
+            # Preserve the hierarchy in the document; fail closed at execution
+            # until a versioned hierarchical NED binding exists.
+            if element.get("parentId") is not None:
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    "nested network.device requires an explicit hierarchical NED/EngineIR binding",
+                )
+            if "binding" not in element["properties"]:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "graph device has no explicit engine binding")
         if element["kind"] == "network.interface":
             props = element["properties"]
             binding = props.get("binding")

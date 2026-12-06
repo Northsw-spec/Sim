@@ -352,3 +352,62 @@ eller att hela Packet Tracer är ersatt.
 
 Referens för denna smala INET-kapabilitet:
 https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html
+
+
+## Appomfattande arkitekturgap – kritisk rättelse i PR #3 (2026-12-06)
+
+**Bedömningsgräns:** Den här revisionen är en riktad källkodsgranskning och
+arkitekturhärdning, **inte** ett slutligt bevis att hela Sim-visionen är
+uppfylld. Föregående motorresultat får inte ärvas till en ny HEAD. Följ
+`MASTERPROMPT.md` §6.1 och `STYRDOKUMENT.md` §11: hela apparkitekturen före
+omfattande nya funktioner, inklusive automatisk dokumentimport.
+
+### Konkreta falsifierade antaganden och riktade kodrättelser
+
+1. **Nästlad fysisk enhet blev tyst omtolkad till toppnivå.**
+   `NetworkDocument v3` stöder källspårad `parentId` på en enhet; före denna
+   rättelse plattade `EngineIR.from_graph` och NED-renderaren ut alla bundna
+   enheter till top-level `submodules` och kunde därmed rita/köra **en annan
+   hierarki än dokumentet**. `project_v3_network` avvisar nu denna väg med
+   `NOT_SEMANTICALLY_BOUND` tills hierarkisk NED-komposition är verkligt
+   implementerad. Graph/Save/Open får fortfarande bevara hierarkin
+   dokumentationsmässigt. Detta är **inte stöd för att exekvera kapslade
+   enheter**. OMNeT++ NED medger modulhierarkier men förbjuder vanliga
+   connections som hoppar över hierarkigränser:
+   https://doc.omnetpp.org/manual/ch-ned-lang#sec:ned-lang:connections .
+2. **Zero-sized NED gate vectors inkonsekventa mellan v3 och EngineIR.**
+   `validate_v3` accepterar en explicit gatevektor med storlek noll, men
+   `validate_engine_ir` underkände tidigare samma värde. Nu tillåts
+   `0` genom samma valideringsgräns medan ett försök att ansluta index
+   `0` till en sådan vektor fortsatt avvisas med `GATE_OUT_OF_RANGE`.
+   OMNeT++ 6 känner till gatevektorer med storlek noll:
+   https://doc.omnetpp.org/omnetpp6/api/classomnetpp_1_1cModule.html .
+   **Källkodsgenerering är inte ett nytt körbevis** för en verklig trådlös,
+   portlös eller isolerad modell.
+
+### Gapmatris: hela visionen, inte bara importen
+
+| Område | Nuvarande evidensnivå | Kvarstående arkitekturfråga / grind |
+|---|---|---|
+| En neutral v3-graf med dokumentationsfakta och stabila identiteter | Delvis implementerad, källgranskad | Flera enhetstyper, stora grafstrukturer, kapsling och logiska medier behöver robusta gränstester |
+| Fysisk komposition / `EngineIR` / NED | Typad, källgranskad för explicita punkt-till-punkt-gates | **Hierarkiska enheter ej exekverbara**; använd hierarkisk IR med faktiska NED-gränsregler innan stöd påstås |
+| Varierande media och länkar | Verifierad versionsbunden Ethernet-`ethg`-registry i källan | Wi-Fi, delat medium, kanaler och riktade/andra gatefamiljer saknar allmän exekveringskomposition |
+| Protokoll- och applikationskomposition | Faktaregister/adapters för ett begränsat urval; vissa source- och motorprov historiska | Upstream-bredd, samverkan och kausala real-engine-prov för väsentligt olika familjer och topologier |
+| Körstyrning / interaktiv tid / fel | Batch/processkontroll och vissa typade händelser | Verifierad live pause/step/inspect och dynamiska kompositioner ännu inte generellt bevisade |
+| Tillstånd, observerbarhet, orakel och oberoende evidens | Råresultat och proof-manifest finns i källan | Full revisions-/versionsbundet beviskrav per exekverbar faktakategori och bred kausal felisolering |
+| Linux-UI / persistens / projektrevisioner | v1/v2-legacy-UI samt separat v3-UI och testsuite | Enhetlig, källsann UX med verklig E2E, skalning, korrekt rollback och tre webbläsare |
+| Dokumentimport och auto-layout | Explicit v3-tabellmappning; framtida funktion beskriven normativt | **Ska byggas efter appomfattande arkitekturgrind**, inte användas som bevis för motorarkitektur |
+| Vendorbeteenden, uppgraderingar, licens och distribution | Separat fail-closed vendor-gräns och versionspinnad INET | Cisco/Fortinet-beteende, kommersiell licens och generell kompatibilitet **ej verifierade** |
+
+### Nästa tekniska arkitekturgrind (inte ett importuppdrag)
+
+**Pröva om `EngineIR` och NED-kompositionens topologirepresentation håller för
+väsentligt olika modul-/mediefamiljer och hierarkier** i en versionerad, testbar
+modell. Falsifiera först med ett kapslat NED-exempel och minst ett alternativ
+till punkt-till-punkt-Ethernet; visa vad den installerade INET-versionen faktiskt
+stödjer. Vid rött resultat: omforma *representationsgränsen*, inte genom att
+lägga `if protocol == ...` i central controller. Därefter fortsätt den
+appomfattande matrisen med motorstyrning, evidens, multiapp, UI och skalning.
+Varken denna kontroll, dokumentimport eller andra produktfunktioner får
+godkännas av enbart source-only CI.
+

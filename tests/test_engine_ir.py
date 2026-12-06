@@ -108,6 +108,66 @@ class EngineIRBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(graph, INVENTORY)
 
+
+    def test_nested_bound_device_is_documentation_only_not_silently_flattened(self):
+        import copy
+        from sim.domain import validate_document
+        from sim.semantic import engine_binding_readiness
+
+        graph = self._executable_graph()
+        devices = [item for item in graph["elements"]
+                   if item["kind"] == "network.device"
+                   and item["properties"].get("binding", {}).get("gateSizes", {}).get("ethg")]
+        self.assertGreaterEqual(len(devices), 2)
+        child, parent = devices[:2]
+        child["parentId"] = parent["id"]
+        original = copy.deepcopy(graph)
+        # The source document must retain legitimate nested ownership without
+        # pretending that current NED generation can preserve that hierarchy.
+        self.assertEqual(validate_document(graph, INVENTORY), original)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND.*nested"):
+            compile_document(graph, INVENTORY)
+        readiness = engine_binding_readiness(graph, INVENTORY)
+        self.assertFalse(readiness["engineCompilable"])
+        self.assertEqual(readiness["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
+        self.assertEqual(graph, original)
+
+    def test_explicit_zero_gate_vector_is_valid_but_has_no_connectable_endpoint(self):
+        from sim.domain import validate_document
+        from sim.engine_ir import EngineNode, EngineConnection, EngineEndpoint, validate_engine_ir
+        from dataclasses import replace
+
+        graph = {
+            "schemaVersion": 3, "id": "zero-gate-vector", "revision": 0,
+            "elements": [{
+                "id": "isolated-node", "kind": "network.device",
+                "properties": {"binding": {
+                    "engine": "inet", "nedType": "inet.node.inet.StandardHost",
+                    "gateSizes": {"ethg": 0}, "parameters": {},
+                }},
+            }],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+        }
+        self.assertEqual(validate_document(graph, INVENTORY), graph)
+        result = compile_document(graph, INVENTORY)
+        self.assertIn("ethg[0];", result.ned_source)
+        self.assertEqual(result.status, "GENERATED_NOT_RUN")
+
+        ir = EngineIR.from_graph(graph)
+        self.assertEqual(validate_engine_ir(ir, INVENTORY), ir)
+        node = ir.nodes[0]
+        bad = replace(ir, nodes=(replace(node, gate_sizes={"ethg": -1}),))
+        with self.assertRaisesRegex(DocumentError, "INVALID_GATE_SIZE"):
+            validate_engine_ir(bad, INVENTORY)
+        invalid_connection = EngineConnection(
+            "unbound-gate", EngineEndpoint("isolated-node", "ethg", 0),
+            EngineEndpoint("isolated-node", "ethg", 1), None, {},
+        )
+        with self.assertRaisesRegex(DocumentError, "GATE_OUT_OF_RANGE"):
+            validate_engine_ir(replace(ir, connections=(invalid_connection,)), INVENTORY)
+
     def test_runner_owns_vector_memory_options_in_v3(self):
         graph = self._executable_graph()
         graph["inetOverrides"]["settings"].append(
