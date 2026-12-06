@@ -28,6 +28,30 @@ typed-v2-matris och skalmätning om på ren slutlig HEAD; exakt SHA och index
 redovisas därefter i befintlig PR #2. **PR-rekommendation kvarstår: `DRAFT —
 BLOCKED`** för Google Chrome/annan-host replay och framtida protokoll-/produktgrindar.
 
+## 2026-12-06 — integrerade källkods- och testgränskorrigeringar i samma PR #2
+
+En adversariell granskning av `dc80b08...` fann att RSTP-observatören bara kontrollerade
+cykler från nod 0, att OSPF-reparationens `ospf-area-only` tog bort hela
+Area-element (och deras AddressRange-innehåll) före invariansjämförelsen och
+att den typade IPv4-bindningen förväxlade orelaterade modulparametrar vid
+kontroll av konkurrerande `config`-inställningar. Korrigeringarna bygger
+en testbar C++-grafanalys för samtliga komponenter, strikt jämförelse av
+oförändrade OSPF-range-/interfacedata och modulägd IPv4-konfigurationskontroll.
+C++-huvudfilen inkluderas i extensionbygget, källhashbevis och offlinepaket.
+
+GUI-körningen får nu välja en faktisk lokalt tillgänglig Chrome, Chromium eller
+Firefox och ska inte blockeras enbart av saknad Chrome. Ett godkänt browser-E2E
+i någon av dem uppfyller den gemensamma lokala grinden; kompatibilitet i alla
+tre är fortfarande produktkrav. GitHub Actions har tidigare genomfört riktigt
+Chrome-E2E på den syntetiska PR-merge-committen och det historiska påståendet
+om helt saknad Chrome-verifiering ska inte återanvändas.
+
+**Bevisgräns:** C++-grafens egna tester, Python-/browser-CI och statisk
+invarianskontroll ersätter **inte** ombyggnad av den versionsbundna STP-extensionen
+eller 10/10 motormatris på exakt den nya HEAD. Typed VLAN/OSPF, oberoende
+andra-host replay, bred aktiv trafikskalning, kausal diagnos och produktsäkerhet
+kvarstår som separata blockerare. Ingen merge, ny PR eller ändring av main.
+
 ## R1+ — arkitekturens fortsatta gränser efter det historiska R0-provet
 
 Källkod efter R0 har byggts om inom **samma PR #2**, inte en ny PR. Den gamla

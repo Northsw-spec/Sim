@@ -13,7 +13,7 @@ cd /workspace/Sim
 python3 tools/run_local.py --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765` in Google Chrome. The server prints a temporary access key to its terminal; enter it in the local page. The key stays in the current browser tab's `sessionStorage` and is not included in projects. Stop Sim with `Ctrl+C`.
+Open `http://127.0.0.1:8765` in Google Chrome, Chromium or Mozilla Firefox. The server prints a temporary access key to its terminal; enter it in the local page. The key stays in the current browser tab's `sessionStorage` and is not included in projects. Stop Sim with `Ctrl+C`.
 
 The server binds only to loopback. Projects, run outputs and product extensions are stored under `work/app-data/` in this checkout. Set `SIM_ENGINE_ROOT` or pass `--engine-root` if the existing engine is elsewhere; set `SIM_DATA_DIR` or pass `--data-dir` to choose another writable data directory.
 
@@ -57,11 +57,22 @@ Each run gets a new directory and an atomically published manifest. Stdout carri
 
 Use `POST /api/projects/migrate` with `{ "document": <v1 document> }` to obtain a lossless v2 representation, or migrate directly from the browser toolbar. Native v2 editing and save/open work in the browser. `POST /api/projects/validate` returns `engineCompilable` and `engineBlocker` separately from schema validity. `compile_document` accepts v2 only for individually supported INET bindings and rejects unbound semantics with `NOT_SEMANTICALLY_BOUND`. v2 structured imports are transactional and preserve file hashes plus per-cell receipts.
 
-The source-only CI includes real local HTTP/API integration tests, fail-closed semantic/import tests, storage quotas and secure evidence-deletion tests; a separate Chrome job runs actual Google Chrome and saves screenshots, including v2 migration, typed VLAN, v2 spreadsheet import, real port selection and a missing-engine negative case. Neither job runs the OMNeT++/INET engine. Incident report exports keep student notes separate from engine evidence and include run manifest references. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
+The source-only CI includes real local HTTP/API integration tests, fail-closed semantic/import tests, storage quotas and secure evidence-deletion tests; a separate supported-browser job runs an available Chrome, Chromium or Firefox and saves screenshots, including v2 migration, typed VLAN, v2 spreadsheet import, real port selection and a missing-engine negative case. Neither job runs the OMNeT++/INET engine. Incident report exports keep student notes separate from engine evidence and include run manifest references. A verified scenario requires real scalar assertions and replayable raw evidence. A repaired training scenario runs the student workspace rather than the original fixture.
+
+## Browser test policy
+
+Sim targets Chrome, Chromium and Firefox on Linux. For the common local UI/E2E
+gate, a real passing test in **any one** available supported browser is
+sufficient; a pass in one does not prove that the others work. Run
+`python tools/browser_smoke.py --browser auto` to select an installed
+browser automatically, or use `--browser chrome|chromium|firefox` to
+test one explicitly. Missing Google Chrome must not prevent use of Chromium or
+Firefox. Browser smoke deliberately uses a missing engine and never certifies
+network protocol execution.
 
 ## Real engine gate
 
-From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all ten real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and Chrome tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
+From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all ten real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and browser tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
 
 The archived raw-evidence download is a tar.gz containing a `sim-evidence/<run-id>/` directory. It includes the exact source document and expectation bytes as well as their normalized compiled forms. Extract only in a dedicated directory, locate `manifest.json` under its `engine-evidence/scenario-.../` subtree, and run `python3 tools/verify_evidence.py <path-to-manifest> --engine-root /workspace/Sim-engine`. You need the **same clean source commit** recorded in the manifest and the pinned engine binaries. SHA-256 checks ensure archive consistency with its manifest but do not constitute a digital attestation that the engine produced those bytes.
 

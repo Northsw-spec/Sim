@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Real Google Chrome end-to-end smoke for the local Sim UI.
+"""Real Chrome/Chromium/Firefox end-to-end smoke for the local Sim UI.
 
 This does not simulate network behavior. It tests browser/API interactions with
 a deliberately unavailable engine and rejects any fabricated successful run.
-Run with: python tools/browser_smoke.py
-Requires Playwright for Python and system Google Chrome.
+Run with: python tools/browser_smoke.py --browser auto
+Requires Playwright for Python and any supported installed browser.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import tarfile
 import os
@@ -17,16 +18,21 @@ import threading
 import time
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.app import AppState, SimHTTPServer
+from tools.browser_selection import detect_supported_browsers
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser", choices=("auto", "chrome", "chromium", "firefox"),
+                        default="auto", help="auto selects a launchable installed browser")
+    args = parser.parse_args(argv)
     screenshot_dir = Path(os.environ.get("SIM_BROWSER_EVIDENCE", "work/browser-e2e"))
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
@@ -39,7 +45,32 @@ def main() -> int:
         page_errors: list[str] = []
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(channel="chrome", headless=True, args=["--no-sandbox"])
+                available = detect_supported_browsers(
+                    args.browser,
+                    packaged={"chromium": playwright.chromium.executable_path,
+                              "firefox": playwright.firefox.executable_path},
+                )
+                browser = None
+                browser_name = None
+                launch_errors = []
+                for candidate in available:
+                    engine = getattr(playwright, candidate.engine)
+                    options = {"executable_path": candidate.executable, "headless": True}
+                    if candidate.engine == "chromium":
+                        options["args"] = ["--no-sandbox"]
+                    try:
+                        browser = engine.launch(**options)
+                    except PlaywrightError as error:
+                        launch_errors.append(f"{candidate.name}: {str(error).splitlines()[0]}")
+                        continue
+                    browser_name = candidate.name
+                    break
+                if browser is None:
+                    raise RuntimeError(
+                        "BLOCKED_ENVIRONMENT: no launchable Chrome, Chromium or Firefox; "
+                        + ("; ".join(launch_errors) if launch_errors
+                           else "none of the supported browser executables was found")
+                    )
                 try:
                     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
                     page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -406,7 +437,8 @@ def main() -> int:
 
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
-                    print(json.dumps({"chromeUi": "PASS", "topologyEdit": "PASS", "projectSaveOpen": "PASS",
+                    print(json.dumps({"browserUi": "PASS", "browser": browser_name,
+                                      "browserVersion": browser.version, "topologyEdit": "PASS", "projectSaveOpen": "PASS",
                                       "scenarioWorkspace": "PASS", "missingEngineRejected": "PASS",
                                       "rawEvidenceDownload": "PASS",
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
