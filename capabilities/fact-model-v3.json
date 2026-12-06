@@ -232,6 +232,36 @@
       ],
       "arbitraryData": true,
       "roles": {}
+    },
+    "network.traffic.icmp@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destinationAddress",
+        "startTime",
+        "stopTime"
+      ],
+      "fields": {
+        "destinationAddress": {
+          "type": "ipv4"
+        },
+        "startTime": {
+          "type": "duration"
+        },
+        "stopTime": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
     }
   }
 }

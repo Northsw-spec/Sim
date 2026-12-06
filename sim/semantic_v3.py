@@ -114,6 +114,9 @@ def _field(value: Any, definition: dict[str, Any], path: str) -> None:
                 ipaddress.IPv4Network(value, strict=True)
         except ValueError as error:
             _error("INVALID_FACT_VALUE", str(error), path)
+    elif kind == "duration":
+        if not isinstance(value, str) or not TIME_RE.fullmatch(value):
+            _error("INVALID_FACT_VALUE", "expected an explicit bounded duration", path)
     elif kind == "boolean":
         if type(value) is not bool:
             _error("INVALID_FACT_VALUE", "expected boolean", path)
