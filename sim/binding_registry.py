@@ -96,6 +96,8 @@ def project_v2_network(
 from .inet_ipv4_binding import project_v3_ipv4_to_ir
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       project_v3_icmp_to_ir)
+from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
+                                KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
 
 @dataclass(frozen=True)
 class GraphBindingContract:
@@ -117,6 +119,12 @@ GRAPH_BINDINGS = (
         inet_version=INET_VERSION,
         kinds=frozenset({"network.traffic.icmp@2"}),
         renderer=project_v3_icmp_to_ir,
+    ),
+    GraphBindingContract(
+        id=OSPF_BINDING_ID,
+        inet_version=INET_VERSION,
+        kinds=OSPF_KINDS,
+        renderer=project_v3_ospfv2_to_ir,
     ),
 )
 all_graph_kinds = [kind for binding in GRAPH_BINDINGS for kind in binding.kinds]

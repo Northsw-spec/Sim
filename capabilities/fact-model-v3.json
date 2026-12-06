@@ -262,6 +262,74 @@
           "maximum": 1
         }
       }
+    },
+    "network.routing.ospfv2.area@1": {
+      "ownerKinds": [],
+      "required": [
+        "areaId",
+        "ranges"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "ranges": {
+          "type": "array"
+        }
+      },
+      "uniqueFields": [
+        [
+          "areaId"
+        ]
+      ],
+      "roles": {}
+    },
+    "network.routing.ospfv2.instance@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "areaId",
+        "rfc1583Compatible"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "rfc1583Compatible": {
+          "type": "boolean"
+        }
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv2.interface@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "required": [
+        "areaId",
+        "networkType",
+        "cost"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "networkType": {
+          "type": "string"
+        },
+        "cost": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "roles": {}
     }
   }
 }
