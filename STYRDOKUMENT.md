@@ -201,8 +201,6 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 ---
 
----
-
 **Permanent säkerhets- och sanningsgräns:** Inga nätverksfakta får gissas, vare sig av programmet, AI, importlogik eller Codex. Endast användarens nya uttryckliga beslut kan ompröva detta förbud.
 
-**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten. Detta dokument och den refererade åtgärdsplanen förhindrar att fler funktioner byggs på fel datamodell, falsk evidens eller växande specialfall.
+**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten och dess bindande import- och gissningsförbud. Detta styrdokument och den **aktuella PR #3/v3-arkitekturgranskningen** styr genomförandet; äldre renoveringsplaner är historiska referenser, inte parallella instruktioner. Inga nya funktioner får byggas på fel datamodell, falsk evidens eller växande specialfall.
