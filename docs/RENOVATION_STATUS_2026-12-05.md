@@ -7,9 +7,14 @@ Denna status kompletterar den historiska PR #1-granskningen med faktisk verifier
 
 PR #2:s branch `review/architecture-renovation-2026-12-05` innehåller nu en
 återställningsbar, headless kopia av den befintliga OMNeT++ 6.4.0 / INET 4.7.0-
-miljön. Motorn byggdes inte om eller installerades om. Originalet
-`/workspace/Sim-engine` finns kvar; `activate.sh`, `opp_run` och `libINET.so`
-har samma SHA-256 som den tidigare inventeringen.
+miljön. Motorarkivet byggdes inte om eller installerades om. Paketet hämtades
+från en ny, ren GitHub-klon på testcommit
+`16cb94fa11d404cec6ea9ac8e2063447eedc351d`; uppföljande ändringar i rapporten
+och manifestet ändrar inte Sim-scenariokoden eller motordelarna. Originalet
+`/workspace/Sim-engine` finns kvar. `activate.sh`, `opp_run` och `libINET.so`
+finns där med samma SHA-256 som den tidigare inventeringen. Sim:s runner kör
+originalet via `opp_env`; OMNeT++ avvisar rå `opp_run -v` utanför sitt
+`opp_env`-skal.
 
 - Arkiv: `third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part000`–
   `part005`; sex vanliga Git-blobbar, ingen LFS. XZ-arkivet är 231 383 240 byte,
@@ -22,22 +27,40 @@ har samma SHA-256 som den tidigare inventeringen.
   byggkonfiguration, INET LGPL-3.0 med källkod, opp_env LGPL-3.0, Python PSF-
   licens samt nästlade upstream-licenser för inkluderade beroenden. Exakta
   licenser och uppströmsmeddelanden finns i paketet och arkivets källträd.
-- Lokal arkivåterställning till en separat katalog passerade integritetskontroll
-  av alla 35 437 inventeringsposter. `ldd` rapporterade inga saknade beroenden;
-  OMNeT++ startade och INET/Sim-observatören laddades från återställningsroten.
-  En RSTP-körning laddade det paketerade tillägget och avslutades med motorkod 0,
-  men slutstatus var `NOT_OBSERVABLE` eftersom Sim-källträdet då var orent.
-  Detta redovisas inte som evidens-PASS.
-- **GitHub-klonens fulla restaurering och rena evidensverifiering återstår.**
-  10-fallsreferensmatris, 8 typed-v2-fall, 11 skalfall, samtidighetskörning,
-  RSTP positiva/negativa kontroller och replay står som `PENDING` tills de har
-  körts från en ren klon efter push. Inga historiska motorresultat räknas som
-  resultat för detta paket.
+- Git-klonen levererade sex vanliga blobbar (`100644`), alla under 40 MiB.
+  Ingen LFS-pointer hittades. Direkt `raw.githubusercontent.com`-hämtning av
+  del `part004` gav förväntad binärhash.
+- Återställning från klon till `/workspace/Sim-engine-github-restore` gav
+  `RESTORE_VERIFIED`: 35 437 poster och arkivhashen ovan verifierades.
+  `ldd` rapporterade inga saknade beroenden för `opp_run`, `libINET.so` och
+  observatören; `opp_env` startade OMNeT++ och `ctypes` laddade INET och
+  observatören från den nya återställningsroten.
+- **Körda riktiga motorprov på exakt testcommit `16cb94fa11d404cec6ea9ac8e2063447eedc351d`:**
+  `direct-hosts` PASS med både original- och arkivmotorn; referensmatris 10/10;
+  typed-v2 8/8; skalmatris 11/11; två samtidiga körningar av
+  `direct-hosts`/`switched-hosts` och separat replay av båda; 206 Python-tester.
+  Full matris byggde om C++-observatören från den utcheckade PR-källan och
+  passerade RSTP-ring, RSTP utan loopkontroll, blandat gränssnitt samt negativa
+  VLAN-/OSPF-fall. Separat körning av arkivets kompilerade observatör passerade
+  RSTP-ring och replay med 13 råfiler och 7 assertioner.
+- Byggmiljö: Debian GNU/Linux 13 x86_64, GCC 14.2.0, glibc 2.41. Manifestet
+  anger ABI-golv och samtliga rapporterade delade beroenden. Paketerade ELF-filer
+  har kvar `/workspace/Sim-engine` i `DT_RUNPATH` som fallback; verifierad
+  aktivering/runner och `ldd`-kontroller laddade motorbiblioteken från den
+  återställda roten. Annan distribution/arkitektur och en andra oberoende värd
+  är inte testade. Qtenv/IDE ingår inte i headless-paketet.
+- Licenskopiorna är byteidentiska med upstream-källornas licensfiler. Paketet
+  innehåller full OMNeT++-/INET-källkod och respektive APL/LGPL-licenser,
+  opp_env/Python-licenser samt nästlade beroendenotiser. OMNeT++ APL 1.1:s
+  icke-kommersiella villkor gäller även när repositoryt är publikt; privat
+  användning tar inte bort distributionskrav.
 
 Detaljer, nedladdningskommandon, arkivhashar och beroenden finns i
 [`third_party/sim_engine_linux_x86_64/README.md`](../third_party/sim_engine_linux_x86_64/README.md)
-och dess `manifest.json`. PR #2 förblir Draft; ingen ny PR, merge, force-push
-eller ändring av `main` har gjorts.
+och dess `manifest.json`. Råa scenarioresultat är skapade i den rena klonens
+ignorerade `work/`-katalog och är inte en fristående, incheckad bevisbilaga.
+PR #2 förblir Draft; ingen ny PR, merge, force-push eller ändring av `main` har
+gjorts.
 
 ## Senaste verifieringsuppdatering
 
@@ -57,12 +80,13 @@ sample-buffergräns. Ny scale-matris passerade 11/11 från 10 till 200 hosts;
 100-host-körningar passerade och replayades oberoende. Det är en testad lokal
 resursbudget, inte ett obegränsat skalbarhetslöfte.
 
-Se [motorverifieringen](ENGINE_VERIFICATION_2026-12-05.md) för allokeringsstack,
-konkreta scenarier, VLAN-/OSPF-gränser, råbevismappar och versionshashar.
-Efter att den här dokumentationen committats körs 10/10-referensmatris,
-typed-v2-matris och skalmätning om på ren slutlig HEAD; exakt SHA och index
-redovisas därefter i befintlig PR #2. **PR-rekommendation kvarstår: `DRAFT —
-BLOCKED`** för Google Chrome/annan-host replay och framtida protokoll-/produktgrindar.
+Se [motorverifieringen](ENGINE_VERIFICATION_2026-12-05.md) för historiska
+allokeringsstackar och tidigare råbevis. De nya rena motorresultaten ovan är
+separata och bundna till `16cb94fa11d404cec6ea9ac8e2063447eedc351d`.
+Uppföljningscommiten med dessa testresultat, GitHub-länkar och manifestdata
+ändrar inte körbar kod; matriserna avser den exakta rena kodrevisionen ovan.
+**PR-rekommendation kvarstår: `DRAFT — BLOCKED`** för annan-host replay,
+Firefox/Chromium var för sig och framtida protokoll-/produktgrindar.
 
 ## 2026-12-06 — integrerade källkods- och testgränskorrigeringar i samma PR #2
 

@@ -33,6 +33,11 @@ python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine-restored 
 
 The engine package, checksums, license/source notices and direct GitHub download instructions are in [`third_party/sim_engine_linux_x86_64/README.md`](third_party/sim_engine_linux_x86_64/README.md). It contains a compiled OMNeT++ 6.4.0 / INET 4.7.0 copy plus their source trees; it does not install system libraries. Use the manifest's Debian/glibc ABI requirements on another host.
 
+OMNeT++ requires its commands to run inside an `opp_env` shell. Sourcing
+`activate.sh` prepares the root's runtime paths; use Sim's runner or the
+documented `opp_env run ... -c 'opp_run -v'` command. A raw `opp_run -v`
+outside that shell is rejected by OMNeT++.
+
 ## Use the current app
 
 1. Add a StandardHost, EthernetSwitch or OspfRouter profile, or use expert mode to select a discovered NED type.

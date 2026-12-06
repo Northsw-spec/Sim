@@ -90,31 +90,31 @@
       "component": "OMNeT++ 6.4.0",
       "license": "Academic Public License 1.1",
       "licensePath": "licenses/OMNeT-Academic-Public-License-1.1.txt",
-      "sourcePath": "engine/omnetpp-6.4.0/"
+      "sourcePath": "omnetpp-6.4.0/"
     },
     {
       "component": "INET 4.7.0",
       "license": "GNU LGPL 3.0",
       "licensePath": "licenses/INET-LGPL-3.0.md",
-      "sourcePath": "engine/inet-4.7.0/"
+      "sourcePath": "inet-4.7.0/"
     },
     {
       "component": "opp_env 0.36.3.261123",
       "license": "GNU LGPL 3.0",
       "licensePath": "licenses/opp-env-LGPL-3.0.txt",
-      "sourcePath": "engine/opp-env-venv/"
+      "sourcePath": "opp-env-venv/"
     },
     {
       "component": "Python 3.12.14",
       "license": "Python Software Foundation License",
       "licensePath": "licenses/Python-PSF-3.12.14.txt",
-      "sourcePath": "engine/runtime/python/"
+      "sourcePath": "runtime/python/"
     },
     {
       "component": "Included Python and native third-party dependencies",
       "license": "As provided upstream",
-      "licensePath": "engine/**/LICENSE*, COPYING*, NOTICE*",
-      "sourcePath": "engine/"
+      "licensePath": "**/LICENSE*, **/COPYING*, **/NOTICE*",
+      "sourcePath": "runtime/python/ and the nested upstream source trees"
     }
   ],
   "omissions": {
@@ -785,7 +785,8 @@
           "GLIBCXX": "3.4.32"
         }
       }
-    ]
+    ],
+    "runtimeDependenciesRootToken": "$ENGINE_ROOT"
   },
   "pullRequest": 2,
   "relocations": [
@@ -843,9 +844,12 @@
       "CPLUS_INCLUDE_PATH",
       "PKG_CONFIG_PATH"
     ],
+    "launchRequirement": "Launch OMNeT++ commands through the bundled opp_env run shell. Raw opp_run outside that shell is rejected by the OMNeT++ installation guard.",
     "oppEnv": "opp_env run -w <engine-root> --init --nixless-workspace --no-isolated inet-4.7.0 omnetpp-6.4.0 --no-build -c 'opp_run -v'",
+    "oppRunCommand": "source /workspace/Sim-engine-restored/activate.sh && /workspace/Sim-engine-restored/opp-env-venv/bin/opp_env run -w /workspace/Sim-engine-restored --init --nixless-workspace --no-isolated inet-4.7.0 omnetpp-6.4.0 --no-build -c 'opp_run -v'",
     "restoreCommand": "python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination /workspace/Sim-engine-restored",
     "systemRequirements": [
+      "Python 3 with the standard-library lzma module (for xz archive extraction)",
       "Linux x86_64",
       "glibc/libstdc++ compatible with the manifest ABI floor",
       "Debian runtime shared libraries listed under platform.runtimeDependencies",
@@ -867,19 +871,110 @@
     "opp_run": "ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913"
   },
   "tests": {
+    "checkout": "Clean shallow GitHub clone of Northsw-spec/Sim branch review/architecture-renovation-2026-12-05",
     "notYetVerified": [
-      "clean GitHub checkout restore",
-      "real INET scenarios via restored archive",
-      "10-case reference matrix",
-      "8-case typed-v2 matrix",
-      "11-case scale matrix",
-      "concurrent runs",
-      "RSTP observer positive/negative controls",
-      "evidence replay"
+      "Independent replay on a second Linux host: NOT RUN",
+      "Compatibility on distributions/architectures other than ABI-compatible Linux x86_64 (built on Debian GNU/Linux 13): NOT RUN",
+      "Optional OMNeT++ IDE/Qtenv GUI: not included and NOT RUN"
     ],
-    "passed": [],
-    "status": "PENDING_CLEAN_GITHUB_CHECKOUT",
-    "testedSimCommit": null
+    "passed": [
+      {
+        "details": "All six package chunks in the clean checkout are regular mode-100644 Git blobs, exact manifest size and SHA-256, each <= 41943040 bytes; no Git LFS pointer.",
+        "id": "github-git-blobs",
+        "status": "PASS"
+      },
+      {
+        "details": "Direct raw URL returned the part004 binary bytes and matched SHA-256.",
+        "id": "github-raw-download",
+        "sha256": "6f3f5aafbd9ccaa7fad0544c0c6e4399ad80f391f199533f0dcf86b7f2bd5fd7",
+        "status": "PASS",
+        "url": "https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part004"
+      },
+      {
+        "details": "restore_engine.py restored to /workspace/Sim-engine-github-restore; RESTORE_VERIFIED; all 35437 inventory entries checked; archive SHA-256 and size matched.",
+        "id": "clean-checkout-restore",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
+      },
+      {
+        "details": "ldd found no missing dependencies for opp_run, libINET.so, or libSimStpObserver.so; opp_env launched OMNeT++ 6.4.0 with --no-build; ctypes loaded INET and observer from the restored root.",
+        "id": "restored-runtime",
+        "status": "PASS"
+      },
+      {
+        "details": "Original /workspace/Sim-engine activate.sh, opp_run and libINET.so remained present with the hashes in sha256; direct-hosts was SCENARIO_VERIFIED through Sim runner/opp_env.",
+        "id": "original-engine-reuse",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
+      },
+      {
+        "details": "SCENARIO_VERIFIED using the restored engine and independent evidence verification.",
+        "id": "restored-direct-hosts",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
+      },
+      {
+        "details": "All 10 real OMNeT++/INET cases SCENARIO_VERIFIED with independent evidence replay.",
+        "id": "reference-matrix",
+        "negativeControls": [
+          "vlan-two-switch-bad-tag",
+          "ospfv2-area-mismatch",
+          "rstp-disabled-loop-control"
+        ],
+        "requestedCases": 10,
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d",
+        "verifiedCases": 10
+      },
+      {
+        "details": "All 8 cases passed, including missing-route baseline/change/repair and wrong next-hop/egress controls; raw evidence replay passed.",
+        "id": "typed-v2-matrix",
+        "requestedCases": 8,
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d",
+        "verifiedCases": 8
+      },
+      {
+        "details": "All 11 real-engine cases and independent evidence replays passed, one-switch and two-switch topologies up to 200 hosts.",
+        "id": "scale-matrix",
+        "requestedCases": 11,
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d",
+        "verifiedCases": 11
+      },
+      {
+        "details": "Two overlapping run_scenario.py processes (direct-hosts and switched-hosts) both returned SCENARIO_VERIFIED; separate verify_evidence.py replay passed for both.",
+        "id": "concurrent-runs-and-replay",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d",
+        "verifiedCases": 2
+      },
+      {
+        "details": "--allow-extension-build compiled the current PR C++ observer source. RSTP ring, disabled-loop-control and mixed-interface matrix cases passed; negative controls replayed.",
+        "id": "rstp-current-source-rebuild",
+        "observerLibrarySha256": "3a8184941d0233b235ed31377cdb9a98c598748bdc1af9cb53273606da88bb19",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
+      },
+      {
+        "assertions": 7,
+        "details": "The observer shipped in the restored archive ran rstp-ring; independent replay passed.",
+        "id": "rstp-bundled-observer",
+        "observerLibrarySha256": "d3a507357477fb5a165aea6e2464825bf306f6b17354e2d0abe1b72f02ceb1ee",
+        "rawFiles": 13,
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
+      },
+      {
+        "details": "python3 -m unittest discover -s tests -q in the clean GitHub checkout.",
+        "id": "python-suite",
+        "status": "PASS",
+        "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d",
+        "tests": 206
+      }
+    ],
+    "status": "PASS",
+    "testedSimCommit": "16cb94fa11d404cec6ea9ac8e2063447eedc351d"
   },
   "tree": {
     "entries": [
