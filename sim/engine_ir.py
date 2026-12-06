@@ -21,6 +21,9 @@ class EngineNode:
     parameters: Mapping[str, Any]
     gate_sizes_present: bool = False
     parameters_present: bool = False
+    # Verbatim scalar NED gates from versioned graph bindings. This metadata
+    # never declares new gates: the pinned INET type must define them.
+    scalar_gates: Mapping[str, str] = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
@@ -37,6 +40,8 @@ class EngineNode:
             record["gateSizes"] = copy.deepcopy(self.gate_sizes)
         if self.parameters_present:
             record["parameters"] = copy.deepcopy(self.parameters)
+        if self.scalar_gates:
+            record["scalarGates"] = dict(sorted(self.scalar_gates.items()))
         return record
 
 
@@ -44,14 +49,17 @@ class EngineNode:
 class EngineEndpoint:
     node_id: str
     gate: str
-    index: int
+    index: int | None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineEndpoint":
         return cls(item["moduleId"], item["gate"], item["index"])
 
     def legacy_fingerprint(self) -> dict[str, Any]:
-        return {"moduleId": self.node_id, "gate": self.gate, "index": self.index}
+        record: dict[str, Any] = {"moduleId": self.node_id, "gate": self.gate}
+        if self.index is not None:
+            record["index"] = self.index
+        return record
 
 
 @dataclass(frozen=True)
@@ -63,6 +71,7 @@ class EngineConnection:
     channel_parameters: Mapping[str, Any]
     legacy_identity: str | None = None
     channel_parameters_present: bool = False
+    direction: str = "bidirectional"
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineConnection":
@@ -81,6 +90,8 @@ class EngineConnection:
             item["channelType"] = self.channel_type
         if self.channel_parameters_present:
             item["channelParameters"] = copy.deepcopy(self.channel_parameters)
+        if self.direction == "directed":
+            item["direction"] = "directed"
         return item
 
 
@@ -152,27 +163,38 @@ class EngineIR:
         elements = {item["id"]: item for item in document["elements"]}
         nodes = []
         for element in document["elements"]:
-            if element["kind"] == "network.device" and "binding" in element["properties"]:
+            if (element["kind"] in {"network.device", "network.module"}
+                    and "binding" in element["properties"]):
                 binding = element["properties"]["binding"]
+                scalar_gates = {
+                    part["properties"]["binding"]["gate"]: part["properties"]["direction"]
+                    for part in document["elements"]
+                    if part["kind"] == "network.gate" and part.get("parentId") == element["id"]
+                    and "binding" in part.get("properties", {})
+                }
                 nodes.append(EngineNode(element["id"], binding["nedType"],
                                         binding.get("nedName"),
                                         copy.deepcopy(binding.get("gateSizes", {})),
                                         copy.deepcopy(binding.get("parameters", {})),
-                                        "gateSizes" in binding, "parameters" in binding))
+                                        "gateSizes" in binding, "parameters" in binding,
+                                        scalar_gates))
         connections = []
         for relation in document["relations"]:
-            if relation["kind"] != "network.physical-link":
+            if relation["kind"] not in {"network.physical-link", "network.directed-connection"}:
                 continue
+            directed = relation["kind"] == "network.directed-connection"
             def endpoint(port_id: str) -> EngineEndpoint:
                 port = elements[port_id]
                 binding = port["properties"]["binding"]
-                return EngineEndpoint(port["parentId"], binding["gate"], binding["index"])
+                return EngineEndpoint(port["parentId"], binding["gate"],
+                                      None if directed else binding["index"])
             props = relation["properties"]
             connections.append(EngineConnection(
                 relation["id"], endpoint(relation["sourceId"]), endpoint(relation["targetId"]),
                 props.get("channelType"), copy.deepcopy(props.get("channelParameters", {})),
                 relation.get("sourceIdentity", {}).get("id"),
                 "channelParameters" in props,
+                "directed" if directed else "bidirectional",
             ))
         return cls(
             document["id"], document["revision"], document["simulation"]["seed"],
@@ -284,9 +306,16 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             # grammar already used for INI settings. The NED renderer emits
             # 100Mbps/1ms unquoted; an ordinary string would be invalid.
             validate_ini_value(value, path + ".parameters." + param)
+        if node.scalar_gates is not None:
+            if not isinstance(node.scalar_gates, Mapping):
+                raise DocumentError("INVALID_GATE", "scalar gates must be a mapping", path)
+            for gate, direction in node.scalar_gates.items():
+                if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
+                        or gate in node.gate_sizes or direction not in {"input", "output"}):
+                    raise DocumentError("INVALID_GATE", "invalid scalar NED gate/direction", path)
         nodes[node.identity] = node
 
-    occupied: set[tuple[str, str, int]] = set()
+    occupied: set[tuple[str, str, int | None]] = set()
     links: set[str] = set()
     legacy_ids: set[str] = set()
     for index, link in enumerate(plan.connections):
@@ -299,17 +328,25 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             raise DocumentError("DUPLICATE_SOURCE_IDENTITY", "duplicate legacy link identity", path)
         legacy_ids.add(legacy_id)
         left, right = link.source, link.target
+        if link.direction not in {"bidirectional", "directed"}:
+            raise DocumentError("INVALID_LINK", "unknown NED connection direction", path)
         if left == right:
             raise DocumentError("SELF_LINK", "connection endpoints must be distinct", path)
-        for endpoint in (left, right):
+        for endpoint, expected_direction in ((left, "output"), (right, "input")):
             node = nodes.get(endpoint.node_id)
             if node is None:
                 raise DocumentError("MISSING_REFERENCE", "link references absent physical device", path)
             if not GATE_RE.fullmatch(endpoint.gate):
                 raise DocumentError("INVALID_GATE", "link gate is invalid", path)
-            if type(endpoint.index) is not int or endpoint.index < 0 or (
-                endpoint.gate not in node.gate_sizes or endpoint.index >= node.gate_sizes[endpoint.gate]
-            ):
+            if link.direction == "directed":
+                if (endpoint.index is not None or
+                        not node.scalar_gates or
+                        node.scalar_gates.get(endpoint.gate) != expected_direction):
+                    raise DocumentError("INVALID_GATE_DIRECTION",
+                                        "directed connection requires a registered scalar output -> input gate", path)
+            elif (type(endpoint.index) is not int or endpoint.index < 0 or
+                  endpoint.gate not in node.gate_sizes or
+                  endpoint.index >= node.gate_sizes[endpoint.gate]):
                 raise DocumentError("GATE_OUT_OF_RANGE", "link endpoint is not a declared gate", path)
             key = endpoint.node_id, endpoint.gate, endpoint.index
             if key in occupied:

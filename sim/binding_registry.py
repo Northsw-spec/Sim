@@ -334,10 +334,10 @@ def project_v3_network(
     if bindings is None:
         bindings = GRAPH_BINDINGS
     for element in document["elements"]:
-        if element["kind"] not in {"network.device", "network.interface"}:
+        if element["kind"] not in {"network.device", "network.module", "network.interface", "network.gate"}:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "graph entity has no INET adapter: " + element["kind"])
-        if element["kind"] == "network.device":
+        if element["kind"] in {"network.device", "network.module"}:
             # Canonical graph parentId denotes resource ownership. The current
             # EngineIR/NED renderer only emits top-level submodules. Flattening
             # a nested device would silently change its topology and module
@@ -347,11 +347,15 @@ def project_v3_network(
             if element.get("parentId") is not None:
                 raise DocumentError(
                     "NOT_SEMANTICALLY_BOUND",
-                    "nested network.device requires an explicit hierarchical NED/EngineIR binding",
+                    "nested network.device/module requires an explicit hierarchical NED/EngineIR binding",
                 )
             if "binding" not in element["properties"]:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "graph device has no explicit engine binding")
+        if element["kind"] == "network.gate":
+            if "binding" not in element["properties"]:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "scalar gate has no explicit NED binding")
         if element["kind"] == "network.interface":
             props = element["properties"]
             binding = props.get("binding")

@@ -308,6 +308,8 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     gate_expectations: set[tuple[str, str, int]] = set()
     total_bound_gates = 0
     physical_ports: set[str] = set()
+    scalar_ports: set[str] = set()
+    scalar_gate_bindings: set[tuple[str, str]] = set()
     for element in elements.values():
         _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
@@ -324,7 +326,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 _error("INVALID_VENDOR_PROFILE",
                        "vendor behavior profile must have a versioned namespaced identifier",
                        "$.elements.properties.vendorProfile")
-        if kind == "network.device" and "binding" in properties:
+        if kind in {"network.device", "network.module"} and "binding" in properties:
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
             if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters"}:
                 _error("INVALID_BINDING", "unexpected physical engine binding fields")
@@ -339,6 +341,23 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 if total_bound_gates > MAX_DOCUMENT_INTERFACES:
                     _error("RESOURCE_LIMIT", "physical gate budget exceeded")
                 gate_expectations.update((element["id"], gate, i) for i in range(count))
+        if kind == "network.gate":
+            if parent is None or elements[parent]["kind"] != "network.module":
+                _error("INVALID_GATE", "scalar NED gates must belong to a functional network.module")
+            if set(properties) != {"direction", "binding"}:
+                _error("INVALID_GATE", "scalar NED gate requires explicit direction and binding")
+            direction = properties["direction"]
+            binding = _mapping(properties["binding"], "$.elements.properties.binding")
+            from .domain import GATE_RE
+            if (direction not in {"input", "output"} or set(binding) != {"gate"}
+                    or not isinstance(binding["gate"], str)
+                    or not GATE_RE.fullmatch(binding["gate"])):
+                _error("INVALID_GATE", "invalid source-annotated scalar NED gate")
+            key = (parent, binding["gate"])
+            if key in scalar_gate_bindings:
+                _error("DUPLICATE_BINDING", "same functional module gate bound twice")
+            scalar_gate_bindings.add(key)
+            scalar_ports.add(element["id"])
         if kind == "network.interface":
             if parent is None or elements[parent]["kind"] != "network.device":
                 _error("INVALID_INTERFACE", "network interfaces must belong to a device")
@@ -370,13 +389,20 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         if source not in elements or target not in elements or source == target:
             _error("MISSING_REFERENCE", "relation endpoint missing or identical")
         _mapping(relation["properties"], "$.relations.properties")
-        if kind == "network.physical-link":
+        if kind in {"network.physical-link", "network.directed-connection"}:
             if set(relation["properties"]) - {"channelType", "channelParameters"}:
-                _error("INVALID_LINK", "unsupported physical connection attributes")
-            if source not in physical_ports or target not in physical_ports:
-                _error("INVALID_LINK", "cable endpoints require explicit physical INET gates")
+                _error("INVALID_LINK", "unsupported NED connection attributes")
+            if kind == "network.physical-link":
+                if source not in physical_ports or target not in physical_ports:
+                    _error("INVALID_LINK", "cable endpoints require explicit physical INET gates")
+            else:
+                if source not in scalar_ports or target not in scalar_ports:
+                    _error("INVALID_LINK", "directed NED connections require explicit scalar gates")
+                if (elements[source]["properties"]["direction"] != "output"
+                        or elements[target]["properties"]["direction"] != "input"):
+                    _error("INVALID_GATE_DIRECTION", "directed NED source must be output and target input")
             if source in occupied or target in occupied:
-                _error("DUPLICATE_INTERFACE_LINK", "physical INET port already cabled")
+                _error("DUPLICATE_INTERFACE_LINK", "one NED gate has multiple simultaneous connections")
             occupied.update((source, target))
 
     simulation = _mapping(doc["simulation"], "$.simulation")

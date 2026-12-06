@@ -21,6 +21,6 @@ def model_types_for_document(document: Mapping[str, Any]) -> set[str]:
         return {
             entity["properties"]["binding"]["nedType"]
             for entity in document["elements"]
-            if entity["kind"] == "network.device" and "binding" in entity["properties"]
+            if entity["kind"] in {"network.device", "network.module"} and "binding" in entity["properties"]
         }
     raise DocumentError("UNSUPPORTED_SCHEMA", "no NED module resolver for document version")

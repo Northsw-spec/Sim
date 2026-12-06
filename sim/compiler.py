@@ -160,17 +160,20 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
         for link in links:
             source = link.source
             destination = link.target
-            left = f"{module_names[source.node_id]}.{source.gate}[{source.index}]"
-            right = f"{module_names[destination.node_id]}.{destination.gate}[{destination.index}]"
+            left = (f"{module_names[source.node_id]}.{source.gate}"
+                    + (f"[{source.index}]" if source.index is not None else ""))
+            right = (f"{module_names[destination.node_id]}.{destination.gate}"
+                     + (f"[{destination.index}]" if destination.index is not None else ""))
+            arrow = " --> " if link.direction == "directed" else " <--> "
             channel_type = link.channel_type
             if channel_type:
                 channel = type_reference(channel_type)
                 parameters = link.channel_parameters
                 if parameters:
                     channel += " { " + "; ".join(f"{name} = {_literal(value)}" for name, value in sorted(parameters.items())) + "; }"
-                lines.append(f"        {left} <--> {channel} <--> {right};")
+                lines.append(f"        {left}{arrow}{channel}{arrow}{right};")
             else:
-                lines.append(f"        {left} <--> {right};")
+                lines.append(f"        {left}{arrow}{right};")
     lines.append("}")
     ned_source = "\n".join(lines) + "\n"
 

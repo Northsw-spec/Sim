@@ -15,6 +15,50 @@ INET_VERSION = "4.7.0"
 
 
 @dataclass(frozen=True)
+class DirectedGateContract:
+    id: str
+    inet_version: str
+    module_type: str
+    gate: str
+    direction: str
+
+
+# Declarative pinned INET gate signatures, not a per-protocol compiler branch.
+# A further gate signature requires source review AND an actual engine test.
+DIRECTED_GATES: tuple[DirectedGateContract, ...] = (
+    DirectedGateContract(
+        "inet-4.7.0-active-packet-source-out-v1", INET_VERSION,
+        "inet.queueing.source.ActivePacketSource", "out", "output",
+    ),
+    DirectedGateContract(
+        "inet-4.7.0-passive-packet-sink-in-v1", INET_VERSION,
+        "inet.queueing.sink.PassivePacketSink", "in", "input",
+    ),
+)
+
+
+def resolve_directed_gate(
+    module_type: str, gate: str, direction: str,
+    inventory: Mapping[str, Any],
+    *, contracts: Sequence[DirectedGateContract] = DIRECTED_GATES,
+) -> DirectedGateContract:
+    keys = [(item.module_type, item.gate, item.direction) for item in contracts]
+    if len(keys) != len(set(keys)) or any(not item.id for item in contracts):
+        raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING", "duplicate or invalid scalar NED gate contract")
+    matches = [
+        item for item in contracts
+        if (item.module_type, item.gate, item.direction)
+        == (module_type, gate, direction)
+    ]
+    if len(matches) != 1:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "unverified directed NED gate: " + module_type + " " + gate + " " + direction)
+    if inventory.get("inet", {}).get("version") != matches[0].inet_version:
+        raise DocumentError("UNSUPPORTED_BINDING", "directed gate requires pinned INET version")
+    return matches[0]
+
+
+@dataclass(frozen=True)
 class PhysicalPortContract:
     id: str
     inet_version: str
@@ -96,8 +140,22 @@ def validate_physical_execution(
     """Prove every executable port and connection has one explicit media mapping."""
     elements = {item["id"]: item for item in document["elements"]}
     media: dict[str, str] = {}
+    scalar: set[str] = set()
     resolved_ports: dict[str, PhysicalPortContract] = {}
     for item in document["elements"]:
+        if item["kind"] == "network.gate":
+            props = item["properties"]
+            binding = props.get("binding")
+            owner = elements[item["parentId"]]
+            parent_binding = owner["properties"].get("binding")
+            if not isinstance(binding, dict) or not isinstance(parent_binding, dict):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "scalar gate needs an explicit parent module and NED gate")
+            resolve_directed_gate(
+                parent_binding["nedType"], binding["gate"], props["direction"], inventory,
+            )
+            scalar.add(item["id"])
+            continue
         if item["kind"] != "network.interface":
             continue
         props = item["properties"]
@@ -116,6 +174,15 @@ def validate_physical_execution(
         )
         media[item["id"]] = props["mediaKind"]
     for relation in document["relations"]:
+        if relation["kind"] == "network.directed-connection":
+            # Physical network links remain separate from directed functional
+            # packet-processing arcs. No inferred Ethernet or cable.
+            if (relation["sourceId"] not in scalar or
+                    relation["targetId"] not in scalar or
+                    relation["properties"]):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "directed NED link needs two verified scalar gates and no channel")
+            continue
         if relation["kind"] != "network.physical-link":
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "graph relation has no physical INET adapter")
