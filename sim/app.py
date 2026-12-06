@@ -57,6 +57,7 @@ from .runner_protocol import (
     parse_runner_control,
     read_published_manifest,
 )
+from .engine_artifacts import engine_hash_is_pinned
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -303,10 +304,10 @@ class AppState(ProjectStoreMixin):
         import hashlib
 
         artifact_specs = {
-            "libINET.so": (library, pin.get("inetLibrarySha256")),
-            "opp_run": (opp_run, pin.get("oppRunSha256")),
-            "opp_env": (opp_env, pin.get("oppEnvSha256")),
-            "activate.sh": (activation, pin.get("activateScriptSha256")),
+            "libINET.so": (library, "inetLibrarySha256"),
+            "opp_run": (opp_run, "oppRunSha256"),
+            "opp_env": (opp_env, "oppEnvSha256"),
+            "activate.sh": (activation, "activateScriptSha256"),
         }
         artifact_hashes: dict[str, str | None] = {}
         for name, (path, _) in artifact_specs.items():
@@ -319,7 +320,11 @@ class AppState(ProjectStoreMixin):
                 actual_hash = digest.hexdigest()
             artifact_hashes[name] = actual_hash
         actual = artifact_hashes["libINET.so"]
-        artifacts_match = bool(pin) and all(artifact_hashes[name] == expected for name, (_, expected) in artifact_specs.items())
+        artifacts_match = bool(pin) and all(
+            isinstance(artifact_hashes[name], str)
+            and engine_hash_is_pinned(pin, key, artifact_hashes[name])
+            for name, (_, key) in artifact_specs.items()
+        )
         library_inventory_hash = self.inventory.get("inet", {}).get("sharedLibrary", {}).get("sha256")
         available = all(path.is_file() for path, _ in artifact_specs.values()) and os.access(opp_run, os.X_OK)
         return {

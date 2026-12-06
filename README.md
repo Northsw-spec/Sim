@@ -6,7 +6,7 @@ For changes **after** the historical R0 10/10 evidence, see [R1+ architecture re
 
 ## Run locally
 
-This checkout uses the existing OMNeT++ 6.4.0 / INET 4.7.0 installation at `/workspace/Sim-engine`. Sim does not install or rebuild that engine.
+This checkout uses the existing OMNeT++ 6.4.0 / INET 4.7.0 installation at `/workspace/Sim-engine`. Sim does not install or rebuild that engine. The same headless runtime is also stored as ordinary Git blobs in [`third_party/sim_engine_linux_x86_64/`](third_party/sim_engine_linux_x86_64/); its restore and platform limits are documented there.
 
 ```bash
 cd /workspace/Sim
@@ -18,6 +18,20 @@ Open `http://127.0.0.1:8765` in Google Chrome, Chromium or Mozilla Firefox. The 
 The server binds only to loopback. Projects, run outputs and product extensions are stored under `work/app-data/` in this checkout. Set `SIM_ENGINE_ROOT` or pass `--engine-root` if the existing engine is elsewhere; set `SIM_DATA_DIR` or pass `--data-dir` to choose another writable data directory.
 
 No package installation is needed for the app. It uses Python's standard library. The real engine is required to run simulations; without it, Sim reports that it is unavailable. The app does not open a browser automatically.
+
+## Restore the repository engine bundle
+
+On Linux x86_64, restore the pinned headless runtime into a new directory (the restore tool refuses to overwrite an existing destination):
+
+```bash
+python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
+  --destination /workspace/Sim-engine-restored
+source /workspace/Sim-engine-restored/activate.sh
+python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine-restored \
+  --output work/independent-engine-matrix --allow-extension-build
+```
+
+The engine package, checksums, license/source notices and direct GitHub download instructions are in [`third_party/sim_engine_linux_x86_64/README.md`](third_party/sim_engine_linux_x86_64/README.md). It contains a compiled OMNeT++ 6.4.0 / INET 4.7.0 copy plus their source trees; it does not install system libraries. Use the manifest's Debian/glibc ABI requirements on another host.
 
 ## Use the current app
 
@@ -72,7 +86,7 @@ network protocol execution.
 
 ## Real engine gate
 
-From a clean checkout with an existing pinned compatible engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine --output work/independent-engine-matrix --allow-extension-build`. This attempts all ten real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and browser tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
+From a clean checkout with the restored engine, run `python3 tools/run_engine_matrix.py --engine-root /workspace/Sim-engine-restored --output work/independent-engine-matrix --allow-extension-build`. This attempts all ten real OMNeT++/INET scenarios and independently replays raw evidence. The tool fails when any case is missing, unverified or run on another source revision. Passing source-only and browser tests **must not** be interpreted as passing this engine gate. The G2 shortcut `python3 tools/verify_g2_engine.py --engine-root /workspace/Sim-engine-restored` invokes exactly the same runner, freshness checks and independent verifier for the three G2 fixtures; it does not confer any weaker definition of passing.
 
 The archived raw-evidence download is a tar.gz containing a `sim-evidence/<run-id>/` directory. It includes the exact source document and expectation bytes as well as their normalized compiled forms. Extract only in a dedicated directory, locate `manifest.json` under its `engine-evidence/scenario-.../` subtree, and run `python3 tools/verify_evidence.py <path-to-manifest> --engine-root /workspace/Sim-engine`. You need the **same clean source commit** recorded in the manifest and the pinned engine binaries. SHA-256 checks ensure archive consistency with its manifest but do not constitute a digital attestation that the engine produced those bytes.
 
@@ -82,6 +96,6 @@ Run `python3 tools/package_offline.py --output work/releases/Sim-source.tar.gz` 
 
 ## Current legal and support limits
 
-OMNeT++ 6.4.0 in the provided installation carries the Academic Public License 1.1, which restricts use to noncommercial settings unless separately licensed. INET 4.7.0 carries LGPL-3.0. Review those licenses for the intended use before distributing or using Sim commercially.
+The public engine bundle preserves OMNeT++ 6.4.0's Academic Public License 1.1, its corresponding source tree, INET 4.7.0's LGPL-3.0 source and notices, and the licenses for included opp_env/Python dependencies. OMNeT++'s license is non-commercial absent separate permission. Read the exact license texts in the package before any redistribution or commercial use; the package does not change those upstream terms.
 
 The pinned YadiLab Legacy repository revision `aac82926ced3dbf4cac09242530762ac3da1fe80` has no root license file or package license metadata. Sim recreates the dark three-panel/SVG design independently; it does not copy Legacy source, assets or its network engine. See the limitations and UI verification in [docs/verification.md](docs/verification.md).

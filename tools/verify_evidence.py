@@ -27,6 +27,7 @@ from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
+from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 
 
 class EvidenceVerificationError(ValueError):
@@ -111,9 +112,13 @@ def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], 
         raise EvidenceVerificationError("opp_run hash does not match the pinned engine executable")
     actual_opp_env_hash = sha256(expected_opp_env)
     actual_activate_hash = sha256(expected_activate)
-    if declared_opp_env != declared_root / pin["oppEnvPath"] or actual_opp_env_hash != pin.get("oppEnvSha256") or manifest.get("oppEnvSha256") != pin.get("oppEnvSha256"):
+    if (declared_opp_env != declared_root / pin["oppEnvPath"]
+            or not engine_hash_is_pinned(pin, "oppEnvSha256", actual_opp_env_hash)
+            or manifest.get("oppEnvSha256") != actual_opp_env_hash):
         raise EvidenceVerificationError("opp_env launcher does not match the pinned engine setup")
-    if declared_activate != declared_root / "activate.sh" or actual_activate_hash != pin.get("activateScriptSha256") or manifest.get("activateScriptSha256") != pin.get("activateScriptSha256"):
+    if (declared_activate != declared_root / "activate.sh"
+            or not engine_hash_is_pinned(pin, "activateScriptSha256", actual_activate_hash)
+            or manifest.get("activateScriptSha256") != actual_activate_hash):
         raise EvidenceVerificationError("activate.sh does not match the pinned engine setup")
     if manifest.get("omnetppVersion") != pin.get("omnetppVersion") or manifest.get("omnetppBuild") != pin.get("omnetppBuild"):
         raise EvidenceVerificationError("OMNeT++ version/build does not match the pinned engine")

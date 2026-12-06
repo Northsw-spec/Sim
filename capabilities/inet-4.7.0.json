@@ -11498,7 +11498,13 @@
     "oppEnvPath": "opp-env-venv/bin/opp_env",
     "oppEnvSha256": "f729fa4d17ed28227451f39a6df5bd46c444dea5917693aa5e4a3265e166abb2",
     "oppRunPath": "omnetpp-6.4.0/bin/opp_run",
-    "oppRunSha256": "ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913"
+    "oppRunSha256": "ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913",
+    "activateScriptSha256Alternates": [
+      "2608a83a78f0c69435805f71facd17cda99af6826bf38c436c2748ab27fe6ece"
+    ],
+    "oppEnvSha256Alternates": [
+      "46433f2fb524f385ec59f7e0587508a024f39e0d36a48307812a602fcd08f6c8"
+    ]
   },
   "inventoryKind": "upstream-ned-declarations",
   "limitations": [

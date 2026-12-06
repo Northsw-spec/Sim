@@ -3,6 +3,42 @@
 Datum: 2026-12-05. Granskningens ursprungliga HEAD: `1e6dcec44ce34f81c4a07613fcb15982791e071c`.
 Denna status kompletterar den historiska PR #1-granskningen med faktisk verifiering av PR #2. PR #2 är den enda aktiva implementations-PR:n. PR #1 är stängd utan merge; `main` är oförändrad.
 
+## 2026-12-06 — OMNeT++/INET lagrad i samma repository
+
+PR #2:s branch `review/architecture-renovation-2026-12-05` innehåller nu en
+återställningsbar, headless kopia av den befintliga OMNeT++ 6.4.0 / INET 4.7.0-
+miljön. Motorn byggdes inte om eller installerades om. Originalet
+`/workspace/Sim-engine` finns kvar; `activate.sh`, `opp_run` och `libINET.so`
+har samma SHA-256 som den tidigare inventeringen.
+
+- Arkiv: `third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part000`–
+  `part005`; sex vanliga Git-blobbar, ingen LFS. XZ-arkivet är 231 383 240 byte,
+  SHA-256 `976591ff807fb968144b93b919dbd6050bc926b3af82acbd2b385cadcec80fc6`.
+- Inventering: 35 437 filer/kataloger/länkar, 964 410 017 byte vanliga filer.
+  Centrala binärhashar: `opp_run` `ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913`,
+  `libINET.so` `89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096`,
+  `libSimStpObserver.so` `d3a507357477fb5a165aea6e2464825bf306f6b17354e2d0abe1b72f02ceb1ee`.
+- Licenser: OMNeT++ APL 1.1 med full motsvarande OMNeT++-källkod och
+  byggkonfiguration, INET LGPL-3.0 med källkod, opp_env LGPL-3.0, Python PSF-
+  licens samt nästlade upstream-licenser för inkluderade beroenden. Exakta
+  licenser och uppströmsmeddelanden finns i paketet och arkivets källträd.
+- Lokal arkivåterställning till en separat katalog passerade integritetskontroll
+  av alla 35 437 inventeringsposter. `ldd` rapporterade inga saknade beroenden;
+  OMNeT++ startade och INET/Sim-observatören laddades från återställningsroten.
+  En RSTP-körning laddade det paketerade tillägget och avslutades med motorkod 0,
+  men slutstatus var `NOT_OBSERVABLE` eftersom Sim-källträdet då var orent.
+  Detta redovisas inte som evidens-PASS.
+- **GitHub-klonens fulla restaurering och rena evidensverifiering återstår.**
+  10-fallsreferensmatris, 8 typed-v2-fall, 11 skalfall, samtidighetskörning,
+  RSTP positiva/negativa kontroller och replay står som `PENDING` tills de har
+  körts från en ren klon efter push. Inga historiska motorresultat räknas som
+  resultat för detta paket.
+
+Detaljer, nedladdningskommandon, arkivhashar och beroenden finns i
+[`third_party/sim_engine_linux_x86_64/README.md`](../third_party/sim_engine_linux_x86_64/README.md)
+och dess `manifest.json`. PR #2 förblir Draft; ingen ny PR, merge, force-push
+eller ändring av `main` har gjorts.
+
 ## Senaste verifieringsuppdatering
 
 Denna status har nyare faktisk kod- och motorverifiering än den historiska

@@ -40,6 +40,7 @@ from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_m
 from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
+from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -163,9 +164,9 @@ def main() -> int:
         parser.error("the selected INET library does not match the pinned engine artifact")
     if sha256(opp_run) != engine_pin.get("oppRunSha256"):
         parser.error("the selected opp_run executable does not match the pinned engine artifact")
-    if sha256(opp_env) != engine_pin.get("oppEnvSha256"):
+    if not engine_hash_is_pinned(engine_pin, "oppEnvSha256", sha256(opp_env)):
         parser.error("the selected opp_env launcher does not match the pinned engine artifact")
-    if sha256(activate_script) != engine_pin.get("activateScriptSha256"):
+    if not engine_hash_is_pinned(engine_pin, "activateScriptSha256", sha256(activate_script)):
         parser.error("the selected activate.sh does not match the pinned engine artifact")
 
     upstream_types = {item["type"] for item in inventory.get("declarations", [])}
@@ -361,8 +362,8 @@ def main() -> int:
         and library_match is not None and Path(library_match.group(1)).resolve() == library.resolve()
         and sha256(library) == engine_pin.get("inetLibrarySha256")
         and sha256(opp_run) == engine_pin.get("oppRunSha256")
-        and sha256(opp_env) == engine_pin.get("oppEnvSha256")
-        and sha256(activate_script) == engine_pin.get("activateScriptSha256")
+        and engine_hash_is_pinned(engine_pin, "oppEnvSha256", sha256(opp_env))
+        and engine_hash_is_pinned(engine_pin, "activateScriptSha256", sha256(activate_script))
         and len(loaded_extensions) == len(selected_extensions)
     )
     provenance = git_provenance()

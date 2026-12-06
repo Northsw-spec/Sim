@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from third_party.sim_engine_linux_x86_64 import restore_engine
+
+
+class RestoreEngineArchiveTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.package = Path(self.temporary.name)
+        self.old_package_root = restore_engine.PACKAGE_ROOT
+        restore_engine.PACKAGE_ROOT = self.package
+        (self.package / "chunks").mkdir()
+
+    def tearDown(self):
+        restore_engine.PACKAGE_ROOT = self.old_package_root
+        self.temporary.cleanup()
+
+    def test_complete_archive_part_is_verified_and_joined(self):
+        payload = b"known archive bytes"
+        part = self.package / "chunks/part000"
+        part.write_bytes(payload)
+        manifest = {
+            "archive": {
+                "partCount": 1,
+                "sizeBytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "parts": [{
+                    "path": "chunks/part000",
+                    "sizeBytes": len(payload),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                }],
+            }
+        }
+        with tempfile.TemporaryFile() as joined:
+            restore_engine.verify_and_join(manifest, joined)
+            self.assertEqual(joined.read(), payload)
+
+    def test_changed_part_is_rejected(self):
+        (self.package / "chunks/part000").write_bytes(b"corrupt!")
+        manifest = {
+            "archive": {
+                "partCount": 1,
+                "sizeBytes": 8,
+                "sha256": hashlib.sha256(b"original").hexdigest(),
+                "parts": [{"path": "chunks/part000", "sizeBytes": 8,
+                           "sha256": hashlib.sha256(b"original").hexdigest()}],
+            }
+        }
+        with tempfile.TemporaryFile() as joined, self.assertRaisesRegex(restore_engine.RestoreError, "SHA-256 mismatch"):
+            restore_engine.verify_and_join(manifest, joined)
+
+    def test_missing_part_is_rejected(self):
+        manifest = {
+            "archive": {
+                "partCount": 1, "sizeBytes": 1, "sha256": "0" * 64,
+                "parts": [{"path": "chunks/part000", "sizeBytes": 1, "sha256": "0" * 64}],
+            }
+        }
+        with tempfile.TemporaryFile() as joined, self.assertRaisesRegex(restore_engine.RestoreError, "missing archive part"):
+            restore_engine.verify_and_join(manifest, joined)
+
+    def test_archive_path_traversal_and_escaping_symlink_are_rejected(self):
+        for value in ("../escape", "/absolute", "a//b", "a/./b", "a\\b"):
+            with self.subTest(value=value), self.assertRaises(restore_engine.RestoreError):
+                restore_engine.safe_relative(value, "test path")
+        with self.assertRaisesRegex(restore_engine.RestoreError, "escapes engine root"):
+            restore_engine.normalize_link(restore_engine.PurePosixPath("root/link"), "../../../outside")
+
+
+if __name__ == "__main__":
+    unittest.main()
