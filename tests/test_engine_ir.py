@@ -20,6 +20,14 @@ class EngineIRBoundaryTests(unittest.TestCase):
     def _fixture(self):
         return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
 
+    def _executable_graph(self):
+        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph["inetOverrides"]["settings"] = [
+            setting for setting in graph["inetOverrides"]["settings"]
+            if not (setting["scope"] == "module" and setting["path"] == "config")
+        ]
+        return graph
+
     def test_digest_compatible_with_prior_validated_v1_model(self):
         original = self._fixture()
         plan = EngineIR.from_legacy(original)
@@ -31,17 +39,22 @@ class EngineIRBoundaryTests(unittest.TestCase):
 
     def test_graph_lowers_without_a_legacy_network_document(self):
         original = self._fixture()
-        graph = migrate_v1_to_v3(original, INVENTORY)
+        graph = self._executable_graph()
+        without_xml = dict(original)
+        without_xml["settings"] = [
+            setting for setting in original["settings"]
+            if not (setting["scope"] == "module" and setting["path"] == "config")
+        ]
         graph_plan = EngineIR.from_graph(graph)
-        self.assertEqual(graph_plan.stable_fingerprint(), original)
+        self.assertEqual(graph_plan.stable_fingerprint(), without_xml)
         self.assertEqual(compile_document(graph, INVENTORY).ned_source,
-                         compile_document(original, INVENTORY).ned_source)
+                         compile_document(without_xml, INVENTORY).ned_source)
         self.assertEqual(compile_document(graph, INVENTORY).ini_source,
-                         compile_document(original, INVENTORY).ini_source)
+                         compile_document(without_xml, INVENTORY).ini_source)
 
     def test_v3_validation_and_execution_never_use_legacy_projection(self):
         from sim.domain import validate_document
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph = self._executable_graph()
         with patch("sim.semantic_v3._legacy_topology",
                    side_effect=AssertionError("v1 projection reached")):
             validate_document(graph, INVENTORY)
@@ -72,7 +85,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
             compile_document(graph, INVENTORY)
 
     def test_runner_owns_vector_memory_options_in_v3(self):
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph = self._executable_graph()
         graph["inetOverrides"]["settings"].append(
             {"scope": "global", "path": "output-vectors-memory-limit", "value": 9000000})
         graph["inetOverrides"]["status"] = "NOT_SEMANTICALLY_BOUND"

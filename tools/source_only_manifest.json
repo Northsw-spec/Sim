@@ -77,7 +77,6 @@
     "webapp/favicon.svg",
     "webapp/index.html",
     "webapp/styles.css",
-    "tests/test_engine_ir.py",
     "webapp/typed-editor.js"
   ]
 }
