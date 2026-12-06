@@ -450,3 +450,21 @@ negativtest och integrationsgrind: [PPP_PHYSICAL_BINDING.md](PPP_PHYSICAL_BINDIN
 **Godkänn inte motorkorrekthet förrän pinned engine workflow och replay
 passerat på aktuell commit.** Protokollbredd/hierarkisk NED-komposition
 förblir öppna arkitekturgrindar.
+
+## Riktade modulportar i v3/EngineIR – ny fungerande representationsförmåga (2026-12-06)
+
+Den tidigare motorkompilatorn kunde bara generera `<-->` mellan
+indexerade, inout-typade fysiska gates. Det uteslöt riktad
+INET-kö- och funktionsmodulkomposition även med korrekt källunderlag.
+Nu finns **äkta, typat stöd för `network.module`, `network.gate`
+och `network.directed-connection`** med egna icke-fysiska gatekontrakt;
+`EngineIR` och NED-kompilatorn genererar `output --> input`
+utan v1/v2-migrationsförlust eller fysisk kabelinferens.
+
+Verklig INET-provplan med positiv och negativ tidskontroll finns
+i [DIRECTED_MODULE_COMPOSITION.md](DIRECTED_MODULE_COMPOSITION.md).
+Dessa två fall måste passera på exakt aktuell HEAD med råresultat,
+ingen motorbehörighet kommer från bara source-only CI.
+Hierarki/compound-moduler, riktade vektorgates, radio-miljö och
+nätverksprotokollbredd återstår. Detta är en **arkitekturförbättring**,
+inte fullständigt granskad appvision.

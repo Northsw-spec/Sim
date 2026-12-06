@@ -148,6 +148,18 @@
       "requiredNegativeIds": [
         "ethernet-ppp-missing-route"
       ]
+    },
+    {
+      "id": "v3-directed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "source-sink-forward-positive"
+      ],
+      "requiredNegativeIds": [
+        "source-sink-slower-control"
+      ]
     }
   ]
 }

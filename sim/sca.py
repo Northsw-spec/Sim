@@ -317,6 +317,7 @@ def expectations_require_packet_activity(expectations: dict[str, Any]) -> bool:
         "pings sent", "pingtxseq:count", "pingrxseq:count",
         "packetsent:count", "packetreceived:count", "echoedpk:count",
         "bytessent", "bytesrcvd", "droppedpackets:count",
+        "packets:count",
     }
     for assertion in expectations.get("assertions", []):
         scalar = str(assertion.get("scalar", "")).lower()
