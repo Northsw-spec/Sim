@@ -80,6 +80,7 @@
     "tests/test_inet_ospfv2_binding.py",
     "tests/test_inet_stp_binding.py",
     "tests/test_inet_vlan_binding.py",
+    "tests/test_v3_scenario_provenance.py",
     "tools/browser_selection.py",
     "tools/browser_smoke.py",
     "tools/build_product_extension.py",

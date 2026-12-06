@@ -11,6 +11,8 @@ def typed_stp_document():
     inventory=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
     old=json.loads((ROOT/"tests/fixtures/g3/rstp-ring.json").read_text(encoding="utf-8"))
     doc=migrate_v1_to_v3(old,inventory)
+    # This independent v3 experiment is not a trusted G3 catalogue repair run.
+    doc["id"]="typed-v3-rstp-ring"
     for element in doc["elements"]:
         if element["kind"] != "network.device":
             continue
