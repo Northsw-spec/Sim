@@ -11,7 +11,8 @@ from sim.binding_registry import GRAPH_BINDINGS, _assert_adapter_effects
 from sim.engine_ir import EngineIR, EngineSetting
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from tools.typed_v3_fault_fixture import timed_link_failure_document, parallel_link_document, parallel_link_expectations
+from tools.typed_v3_fault_fixture import (timed_link_failure_document, direct_link_document,
+                                          parallel_link_document, parallel_link_expectations)
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -233,15 +234,30 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         self.assertTrue(any(x["scalar"] == "pingRxSeq:count" and x["operator"] == ">="
                             and x["value"] == 20 for x in proof["assertions"]))
 
+    def test_recovered_ospf_link_is_explicitly_unverified_and_rejected(self):
+        # The source document remains valid and editable; only engine
+        # execution of this known-broken cross-family interaction is blocked.
+        doc = timed_link_failure_document(recovered=True)
+        validate_document(doc, INV)
+        with self.assertRaisesRegex(DocumentError, "UNVERIFIED_PROTOCOL_COMPOSITION"):
+            self._render(doc)
+        self.assertIn("disconnect", self._render(timed_link_failure_document()).ini_source)
+
+    def test_ospf_source_can_keep_unbound_link_up_without_silent_conversion(self):
+        doc = timed_link_failure_document(recovered=True)
+        self.assertEqual(doc["facts"][-1]["kindVersion"], 1)
+        self.assertEqual(doc["facts"][-1]["kind"], "network.fault.link-up")
+        self.assertEqual(validate_document(doc, INV)["facts"][-1]["data"], {"at": "41s"})
+
     def test_explicit_recovery_compiles_gate_and_channel_specific_connect(self):
-        result = self._render(timed_link_failure_document(recovered=True))
+        result = self._render(direct_link_document(recovered=True))
         for marker in ("disconnect", "connect", "41s", "src-gate",
                        "dest-gate", "ethg[0]", "inet.node.ethernet.Eth100M"):
             self.assertIn(marker, result.ini_source)
         self.assertNotIn("{{module:", result.ini_source)
 
     def test_recovery_without_down_is_rejected(self):
-        doc = timed_link_failure_document(recovered=True)
+        doc = direct_link_document(recovered=True)
         doc["facts"] = [f for f in doc["facts"] if f["kind"] != "network.fault.link-down"]
         with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_SEQUENCE"):
             self._render(doc)
@@ -249,13 +265,13 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
     def test_recovery_before_or_at_same_time_is_rejected(self):
         for at in ("38s", "39s"):
             with self.subTest(at=at):
-                doc = timed_link_failure_document(recovered=True)
+                doc = direct_link_document(recovered=True)
                 doc["facts"][-1]["data"]["at"] = at
                 with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_SEQUENCE"):
                     self._render(doc)
 
     def test_double_recovery_is_rejected(self):
-        doc = timed_link_failure_document(recovered=True)
+        doc = direct_link_document(recovered=True)
         extra = copy.deepcopy(doc["facts"][-1])
         extra["id"] = "duplicate-recovery"
         extra["data"]["at"] = "43s"
@@ -264,21 +280,21 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
             self._render(doc)
 
     def test_recovery_requires_explicit_channel(self):
-        doc = timed_link_failure_document(recovered=True)
+        doc = direct_link_document(recovered=True)
         relation = next(r for r in doc["relations"] if r["id"] == doc["facts"][-1]["ownerId"])
         relation["properties"].pop("channelType", None)
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             self._render(doc)
 
     def test_recovery_refuses_unrestorable_channel_parameters(self):
-        doc = timed_link_failure_document(recovered=True)
+        doc = direct_link_document(recovered=True)
         relation = next(r for r in doc["relations"] if r["id"] == doc["facts"][-1]["ownerId"])
         relation["properties"]["channelParameters"] = {"delay": "1ms"}
         with self.assertRaises(DocumentError):
             self._render(doc)
 
     def test_recovery_timeline_is_independent_of_source_fact_order(self):
-        doc = timed_link_failure_document(recovered=True)
+        doc = direct_link_document(recovered=True)
         original = self._render(doc).ini_source
         doc["facts"].reverse()
         self.assertEqual(self._render(doc).ini_source, original)

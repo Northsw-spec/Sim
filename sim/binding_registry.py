@@ -351,6 +351,10 @@ def project_v3_network(
     validate_physical_execution(document, inventory)
     validate_vendor_execution(document, inventory)
     schedule = plan_graph_bindings(document, bindings)
+    # A supported fact and a supported protocol do not automatically form
+    # a supported runtime interaction; keep known engine bugs fail-closed.
+    from .runtime_interactions import require_verified_compositions
+    require_verified_compositions(document, plan, inventory)
     if not document["facts"] and any(
         has_legacy_configurator_config(
             {"modules": [n.legacy_fingerprint() for n in plan.nodes],
