@@ -112,6 +112,23 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 2)
 
+    def test_schema_v3_migration_validation_and_persisted_reload(self):
+        original = self.fixture()
+        status, response = self.call("POST", "/api/projects/migrate", {"document": original, "targetVersion": 3})
+        self.assertEqual(status, 200)
+        self.assertEqual(response["schemaVersion"], 3)
+        self.assertEqual(response["sourceSchemaVersion"], 1)
+        graph = response["document"]
+        self.assertEqual(len([x for x in graph["elements"] if x["kind"] == "network.device"]), len(original["modules"]))
+        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": graph, "viewLayout": {}}})
+        self.assertEqual(status, 200)
+        self.assertEqual(validated["document"]["schemaVersion"], 3)
+        self.assertFalse(validated["engineCompilable"])
+        status, saved = self.call("POST", "/api/projects/save", {"name": "Graph v3", "document": graph, "viewLayout": {}})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 3)
+        self.assertEqual(self.call("POST", "/api/projects/migrate", {"document": graph, "targetVersion": 2})[0], 400)
+
     def test_duplicate_import_names_are_rejected(self):
         contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
         files = [{"fileName": "Devices.csv", "contentBase64": contents}] * 2

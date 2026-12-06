@@ -106,7 +106,7 @@ class GraphArchitectureTests(unittest.TestCase):
     def test_unknown_prototype_features_preserved_but_never_executed(self):
         doc = self._graph()
         device = next(x for x in doc["elements"] if x["kind"] == "network.device")
-        doc["facts"].append({"id": "bgp-1", "kind": "network.routing.bgp",
+        doc["facts"].append({"id": "bgp-1", "kindVersion": 1, "kind": "network.routing.bgp",
                              "ownerId": device["id"], "references": [],
                              "data": {"asn": 64512, "timers": {"hold": 180}}})
         doc["elements"].append({"id": "medium-1", "kind": "network.wireless-medium",
@@ -118,14 +118,14 @@ class GraphArchitectureTests(unittest.TestCase):
 
     def test_new_kind_schema_is_data_not_central_if_chain(self):
         catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
-        catalogue["kinds"]["network.routing.bgp"] = {
+        catalogue["kinds"]["network.routing.bgp@1"] = {
             "ownerKinds": ["network.device"], "required": ["asn"],
             "fields": {"asn": {"type": "integer", "minimum": 1, "maximum": 4294967295}},
             "roles": {"peer": {"targetKinds": ["network.device"]}},
         }
         doc = self._graph()
         device = next(x for x in doc["elements"] if x["kind"] == "network.device")
-        doc["facts"].append({"id": "bgp-1", "kind": "network.routing.bgp",
+        doc["facts"].append({"id": "bgp-1", "kindVersion": 1, "kind": "network.routing.bgp",
                              "ownerId": device["id"], "references": [],
                              "data": {"asn": 64512}})
         with tempfile.TemporaryDirectory() as temp:
@@ -151,7 +151,7 @@ class GraphArchitectureTests(unittest.TestCase):
 
     def test_global_identity_and_missing_reference_fail_closed(self):
         doc = self._graph()
-        doc["facts"].append({"id": doc["elements"][0]["id"], "kind": "network.custom.unsupported",
+        doc["facts"].append({"id": doc["elements"][0]["id"], "kindVersion": 1, "kind": "network.custom.unsupported",
                              "data": {}, "references": []})
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_ID"):
             validate_document(doc, INVENTORY)
@@ -164,9 +164,9 @@ class GraphArchitectureTests(unittest.TestCase):
         doc = self._graph()
         port = self._first_port(doc)["id"]
         doc["facts"] = [
-            {"id": "vlan-a", "kind": "network.layer2.vlan",
+            {"id": "vlan-a", "kindVersion": 1, "kind": "network.layer2.vlan",
              "data": {"vlanId": 10}, "references": [{"role": "member.access", "targetId": port}]},
-            {"id": "vlan-b", "kind": "network.layer2.vlan",
+            {"id": "vlan-b", "kindVersion": 1, "kind": "network.layer2.vlan",
              "data": {"vlanId": 10}, "references": []},
         ]
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_FACT"):
@@ -180,7 +180,7 @@ class GraphArchitectureTests(unittest.TestCase):
         doc = self._graph()
         port = self._first_port(doc)
         other = next(x for x in doc["elements"] if x["kind"] == "network.device" and x["id"] != port["parentId"])
-        doc["facts"].append({"id": "route-a", "kind": "network.ipv4.static-route",
+        doc["facts"].append({"id": "route-a", "kindVersion": 1, "kind": "network.ipv4.static-route",
                              "ownerId": other["id"],
                              "data": {"destination": "198.51.100.0/24", "nextHop": "192.0.2.1"},
                              "references": [{"role": "outgoing-interface", "targetId": port["id"]}]})
@@ -194,6 +194,25 @@ class GraphArchitectureTests(unittest.TestCase):
                               "target": {"entity": "link", "id": link}, "parameters": {}})
         doc = migrate_v2_to_v3(old, INVENTORY)
         self.assertEqual(next(f for f in doc["facts"] if f["id"] == "f-link")["ownerId"], link)
+
+    def test_fact_contract_version_pinned_and_cannot_silently_change_semantics(self):
+        doc = self._graph()
+        port = self._first_port(doc)
+        fact = {"id": "future-ip", "kind": "network.ipv4.address", "kindVersion": 2,
+                "ownerId": port["id"], "data": {"address": "192.0.2.9", "prefixLength": 24},
+                "references": []}
+        doc["facts"].append(fact)
+        validate_document(doc, INVENTORY)  # Unknown version remains source-faithful documentation.
+        with self.assertRaisesRegex(DocumentError, "network.ipv4.address@2"):
+            compile_document(doc, INVENTORY)
+        doc["facts"][0]["kindVersion"] = 0
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VERSION"):
+            validate_document(doc, INVENTORY)
+
+    def test_offline_bundle_includes_complete_graph_runtime(self):
+        manifest = json.loads((ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8"))
+        for path in ("capabilities/fact-model-v3.json", "sim/model_binding.py", "sim/semantic_v3.py"):
+            self.assertIn(path, manifest["files"])
 
 
 if __name__ == "__main__":

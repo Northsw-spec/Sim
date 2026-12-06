@@ -1,0 +1,39 @@
+# Sim: protokollneutral domänmodell v3
+
+Status: arkitekturkandidat i separat Draft-PR. Detta är inte ett påstående om generell INET-funktionsbredd.
+
+## Kanonisk modell
+
+`NetworkDocument` v3 har endast generella rotfält: `schemaVersion`, `id`, `revision`, `elements`, `relations`, `facts`, `simulation`, `inetOverrides` och valfri `provenance`. Nätverksprotokoll har inga speciallistor på dokumentroten. Alla referenser har stabila explicita ID:n och grafens objekt delar ett ID-utrymme.
+
+- `elements`: typade resurser (`kind`, `properties`, valfritt `parentId`) som kan representera både fysiska enheter, portar, logiska interface, medier och protokollens resursobjekt. INET-specifika fält hålls i explicita `properties.binding` på de resurser som verkligen har en motorbindning.
+- `relations`: namngivna, riktade relationer med två explicita ändpunkter och egna attribut. Flerpartsmedier modelleras som en resurs med flera relationer, inte som en påhittad kabel.
+- `facts`: `{id, kind, kindVersion, ownerId?, data, references}`. `kindVersion` fryser varje faktatyp på ett specifikt schemakontrakt. Schemakatalogen `capabilities/fact-model-v3.json` registrerar respektive kontrakt som `kind@version`, datatyper, obligatoriska fält, ägartyper, referensroller, kardinaliteter och deklarativa unikhetskrav.
+
+Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i dokumentrotens kod. En ny adapter äger själv sin källkonfiguration och sina verkliga motorobservationer. Deklarerat schema ger **aldrig** automatiskt INET-stöd.
+
+## Invarianter och säkerhet
+
+1. Inga infererade IP-adresser, portar, kablar, VLAN, routes eller paketresultat. `viewLayout` är separat.
+2. Allt ägarskap och alla referenser är explicit dokumenterade; okända eller borttagna ID:n, dubbla globala ID:n, cykliskt ägarskap och dubbla kabelanslutningar avvisas.
+3. Det fysiska NED-gateregistret måste motsvara samtliga deklarerade INET-gates exakt. Nätverkets okända eller ännu ej bundna resurser behålls i dokumentet men hindrar exekvering tills verifierad adapter finns.
+4. Faktatyper utan installerat/schema-matchande kontrakt får sparas som dokumentation. Inga sådana fakta får exekveras via ett annat protokolls adapter, även om basnamnet är lika och versionen skiljer.
+5. V3-körning sammanställs via det separata versionsbundna registret i `sim/binding_registry.py`. Endast IPv4/statisk route (`@1`) har nu konfigurationsadapter, med faktisk INET-konfiguration, inte Python-simulerad routing. INET 4.7.0 är versionslåst.
+6. Den råa `inetOverrides`-vägen får inte konkurrera med en typad adapters ägarskap. Kontrollen av dubbel auktoritet sker i adaptern och är fail-closed.
+7. Felsökningens gamla XML-reparationspolicy får inte felaktigt certifiera v3-dokument; en framtida generell kausal reparationsmodell kräver en egen acceptansgrind.
+
+## Kompatibilitet och migration
+
+V1 och v2 fortsätter att läsas enligt sina tidigare kontrakt. `migrate_v1_to_v3` och `migrate_v2_to_v3` bevarar topologi, namngivna binds och de sju befintliga familjerna av typade fakta. Den gamla v1/v2-modellen är inte den nya kanoniska datamodellen, utan en kompatibilitetsgräns. `POST /api/projects/migrate` med `targetVersion: 3` migrerar till v3; standard utan `targetVersion` är fortsatt v2 för befintligt UI.
+
+API, projektlagring och körserver kan ta emot v3. Den äldre webbredigeraren är däremot inte v3-native och ska inte förväxlas med ett färdigt v3-UI. Den befintliga webbläsarkompatibilitetsgrinden verifierar fortfarande dess äldre dokumentflöde.
+
+## Testgrindar
+
+- Källkod: migrationsprov från samtliga nio referensfixturer, samtliga befintliga familjer, ett externt deklarerat BGP-schemakontrakt, underkända referenser, cykler, dubbel ID/port, VLAN-konflikter, versionerade fakta och v2/v3-identisk typad NED/INI.
+- Verklig motor: åttafallsmatrisen för IPv4/statisk routing kan köras med `python3 tools/run_typed_v2_integration.py --document-version 3 --engine-root <path> --output <path>`. Detta bevisar de avgränsade IPv4-scenarierna, inte IPv6, OSPF, VLAN eller bred INET-integrering.
+- Innan arkitekturen får ett brett acceptansbeslut återstår typade och exekverade VLAN/STP, OSPF och minst en olikartad modellkategori genom **samma v3-kontrakt**, utan att centrala valideraren eller körservern byggs om protokoll för protokoll.
+
+## Kända begränsningar
+
+V3 är en robustare protokollneutral grund, inte en färdig täckning av hela INET. Schemakatalogen är en deklarativ representation, inte automatiserad upptäckt av alla upstream-parametrar. Användargränssnittets v3-editor, djupare medie-/logikadapterprov och generisk kausal feldiagnos har separata produktgrindar. Äldre giltiga v2-dokument med identiska ID:n i olika objektfamiljer kan behöva en explicit, informationsbevarande ID-migrationspolicy innan de blir giltiga i v3:s globala ID-utrymme; en sådan kollision får aldrig tyst döljas.

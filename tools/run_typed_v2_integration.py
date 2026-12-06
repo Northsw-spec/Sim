@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import DocumentError, validate_document  # noqa: E402
 from sim.runner_protocol import evidence_directory_relative_to_output  # noqa: E402
+from sim.semantic_v3 import migrate_v2_to_v3  # noqa: E402
 
 
 def _device(identity: str, kind: str, gates: int, parameters: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -242,7 +243,8 @@ def _write_json(path: Path, value: Any) -> None:
 
 
 def _run_case(name: str, document: dict[str, Any], reachable: bool, *, engine_root: Path,
-              inventory_path: Path, output_root: Path, timeout: int) -> dict[str, Any]:
+              inventory_path: Path, output_root: Path, timeout: int,
+               source_v2: dict[str, Any] | None = None) -> dict[str, Any]:
     input_root = output_root / "inputs"
     doc_path, expectation_path = input_root / f"{name}.document.json", input_root / f"{name}.expectations.json"
     _write_json(doc_path, document)
@@ -270,7 +272,8 @@ def _run_case(name: str, document: dict[str, Any], reachable: bool, *, engine_ro
     if replay.returncode != 0:
         raise RuntimeError(f"independent evidence replay failed for {name}: {replay.stderr[-3000:]}")
     replay_json = json.loads(replay.stdout)
-    config_observations = _check_config_dump(manifest_path.parent, document, document["staticRoutes"])
+    baseline = source_v2 if source_v2 is not None else document
+    config_observations = _check_config_dump(manifest_path.parent, baseline, baseline["staticRoutes"])
     return {
         "id": name, "documentId": document["id"], "behaviorExpectation": "REACHABLE" if reachable else "EXPECTED_UNREACHABLE",
         "status": manifest["status"], "commitSha": manifest["commitSha"],
@@ -325,6 +328,7 @@ def main() -> int:
     parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities/inet-4.7.0.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=45)
+    parser.add_argument("--document-version", type=int, choices=[2, 3], default=2)
     args = parser.parse_args()
     inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
     engine_root = args.engine_root.resolve()
@@ -371,10 +375,13 @@ def main() -> int:
     results = []
     for name, document, reachable in cases:
         validate_document(document, inventory)
-        result = _run_case(name, document, reachable, engine_root=engine_root,
-                           inventory_path=inventory_path, output_root=output_root, timeout=args.timeout)
+        run_document = migrate_v2_to_v3(document, inventory) if args.document_version == 3 else document
+        result = _run_case(name, run_document, reachable, engine_root=engine_root,
+                           inventory_path=inventory_path, output_root=output_root, timeout=args.timeout,
+                           source_v2=document)
         result["staticRouteCount"] = len(document["staticRoutes"])
         result["addressCount"] = len(document["ipv4Addresses"])
+        result["documentSchemaVersion"] = run_document["schemaVersion"]
         results.append(result)
 
     baseline, no_op, repaired_result = results[3:6]
@@ -385,7 +392,7 @@ def main() -> int:
     if baseline["assertions"][-1]["actual"] != "100" or repaired_result["assertions"][-1]["actual"] != "0":
         raise RuntimeError("causal repair did not change observed ping loss from 100% to 0%")
     report = {
-        "schemaVersion": 1, "suite": "typed-v2-ipv4-static-routes", "commitSha": results[0]["commitSha"],
+        "schemaVersion": 1, "suite": f"typed-v{args.document_version}-ipv4-static-routes", "commitSha": results[0]["commitSha"],
         "branch": results[0]["branch"], "evidencePathBase": "output-root",
         "workingTreeClean": results[0]["workingTreeClean"],
         "status": "PASS" if all(item["status"] == "CUSTOM_ASSERTIONS_PASSED" for item in results) else "FAIL",

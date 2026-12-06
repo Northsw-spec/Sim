@@ -106,7 +106,7 @@ GRAPH_BINDINGS = (
     GraphBindingContract(
         id=IPV4_BINDING_ID,
         inet_version=INET_VERSION,
-        kinds=frozenset({"network.ipv4.address", "network.ipv4.static-route"}),
+        kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
         renderer=project_v3_ipv4_to_inet,
     ),
 )
@@ -136,7 +136,8 @@ def project_v3_network(
         if relation["kind"] != "network.physical-link":
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph relation has no INET adapter: " + relation["kind"])
     owned = set(all_graph_kinds)
-    unbound = sorted({fact["kind"] for fact in document["facts"]} - owned)
+    unbound = sorted({fact["kind"] + "@" + str(fact["kindVersion"])
+                      for fact in document["facts"]} - owned)
     if unbound:
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "no verified INET adapter for " + ", ".join(unbound))
     if not document["facts"] and any(
@@ -145,7 +146,8 @@ def project_v3_network(
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
     for binding in GRAPH_BINDINGS:
-        if any(fact["kind"] in binding.kinds for fact in document["facts"]):
+        if any(fact["kind"] + "@" + str(fact["kindVersion"]) in binding.kinds
+               for fact in document["facts"]):
             if inventory.get("inet", {}).get("version") != binding.inet_version:
                 raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + binding.id)
             legacy = binding.renderer(document, legacy, inventory)

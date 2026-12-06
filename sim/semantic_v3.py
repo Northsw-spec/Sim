@@ -77,6 +77,10 @@ def _schema_catalogue() -> dict[str, Any]:
     catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
     if catalogue.get("schemaVersion") != 1 or not isinstance(catalogue.get("kinds"), dict):
         _error("INVALID_FACT_CATALOGUE", "unsupported fact catalogue format")
+    for key, definition in catalogue["kinds"].items():
+        kind, sep, version = key.rpartition("@")
+        if not sep or not KIND_RE.fullmatch(kind) or not version.isdecimal() or int(version) < 1 or not isinstance(definition, dict):
+            _error("INVALID_FACT_CATALOGUE", "facts require namespaced kind@positive-integer-version")
     return catalogue["kinds"]
 
 
@@ -117,8 +121,11 @@ def _validate_fact(
     role_targets: dict[tuple[str, str], list[str]],
     path: str,
 ) -> None:
-    _shape(fact, {"id", "kind", "data", "references"}, {"ownerId"}, path)
+    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId"}, path)
     kind = _kind(fact["kind"], path + ".kind")
+    if type(fact["kindVersion"]) is not int or fact["kindVersion"] < 1 or fact["kindVersion"] > 65535:
+        _error("INVALID_FACT_VERSION", "kindVersion must be positive bounded integer", path)
+    schema_key = kind + "@" + str(fact["kindVersion"])
     data = _mapping(fact["data"], path + ".data")
     refs = fact["references"]
     if not isinstance(refs, list):
@@ -126,7 +133,7 @@ def _validate_fact(
     owner = fact.get("ownerId")
     if owner is not None and owner not in elements and owner not in relations and owner not in facts:
         _error("MISSING_REFERENCE", "fact owner does not exist", path)
-    schema = catalogue.get(kind)
+    schema = catalogue.get(schema_key)
     if schema is not None:
         allowed_owners = schema.get("ownerKinds", [])
         if owner is None and allowed_owners or owner is not None and (
@@ -140,7 +147,7 @@ def _validate_fact(
             if key in fields:
                 _field(value, fields[key], path + ".data." + key)
         for group in schema.get("uniqueFields", []):
-            value_key = (kind, ",".join(group))
+            value_key = (schema_key, ",".join(group))
             signature = tuple(data.get(key) for key in group)
             if signature in unique_values[value_key]:
                 _error("DUPLICATE_FACT", "fact uniqueness constraint violated", path)
@@ -171,7 +178,7 @@ def _validate_fact(
                 _error("INVALID_FACT_REFERENCE", "reference target has wrong kind", path)
             if role_def.get("sameOwner") and elements[target].get("parentId") != owner:
                 _error("INVALID_FACT_REFERENCE", "referenced interface belongs to another device", path)
-        role_targets[(kind, role)].append(target)
+        role_targets[(schema_key, role)].append(target)
     if allowed_roles is not None:
         for role, definition in allowed_roles.items():
             count = role_counts[role]
@@ -386,6 +393,8 @@ def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
         facts.append({"id": fault["id"], "kind": "network.fault." + fault["kind"],
                       "ownerId": fault["target"]["id"], "data": copy.deepcopy(fault["parameters"]),
                       "references": []})
+    for fact in facts:
+        fact["kindVersion"] = 1
     new = {"schemaVersion": 3, "id": old["id"], "revision": old["revision"],
            "elements": elements, "relations": relations, "facts": facts,
            "simulation": copy.deepcopy(old["simulation"]), "inetOverrides": copy.deepcopy(old["inetOverrides"])}

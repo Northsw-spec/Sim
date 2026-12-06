@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
-    "network.ipv4.address": {
+    "network.ipv4.address@1": {
       "ownerKinds": [
         "network.interface"
       ],
@@ -22,7 +22,7 @@
       },
       "roles": {}
     },
-    "network.ipv4.static-route": {
+    "network.ipv4.static-route@1": {
       "ownerKinds": [
         "network.device"
       ],
@@ -53,7 +53,7 @@
         }
       }
     },
-    "network.layer2.vlan": {
+    "network.layer2.vlan@1": {
       "ownerKinds": [],
       "required": [
         "vlanId"
@@ -93,7 +93,7 @@
         }
       ]
     },
-    "network.routing.ospfv2": {
+    "network.routing.ospfv2@1": {
       "ownerKinds": [
         "network.device"
       ],
@@ -118,50 +118,35 @@
         }
       }
     },
-    "network.service.dhcp-server": {
+    "network.service.dhcp-server@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.service.dhcp-client": {
+    "network.service.dhcp-client@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.service.dns-server": {
+    "network.service.dns-server@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.service.ntp-server": {
+    "network.service.ntp-server@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.traffic.icmp": {
-      "ownerKinds": [
-        "network.device"
-      ],
-      "arbitraryData": true,
-      "roles": {
-        "destination": {
-          "targetKinds": [
-            "network.device"
-          ],
-          "minimum": 1,
-          "maximum": 1
-        }
-      }
-    },
-    "network.traffic.tcp": {
+    "network.traffic.icmp@1": {
       "ownerKinds": [
         "network.device"
       ],
@@ -176,7 +161,7 @@
         }
       }
     },
-    "network.traffic.udp": {
+    "network.traffic.tcp@1": {
       "ownerKinds": [
         "network.device"
       ],
@@ -191,42 +176,57 @@
         }
       }
     },
-    "network.fault.interface-down": {
+    "network.traffic.udp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.fault.interface-down@1": {
       "ownerKinds": [
         "network.interface"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.fault.wrong-ipv4": {
+    "network.fault.wrong-ipv4@1": {
       "ownerKinds": [
         "network.interface"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.fault.wrong-vlan": {
+    "network.fault.wrong-vlan@1": {
       "ownerKinds": [
         "network.interface"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.fault.route-missing": {
+    "network.fault.route-missing@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.fault.ospf-area-mismatch": {
+    "network.fault.ospf-area-mismatch@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
     },
-    "network.fault.link-down": {
+    "network.fault.link-down@1": {
       "ownerKinds": [
         "network.physical-link"
       ],
