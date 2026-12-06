@@ -168,7 +168,15 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         self.assertEqual(baseline["facts"], broken["facts"][:-1])
         self.assertEqual(broken["facts"], restored["facts"][:-1])
         self.assertEqual(broken["facts"][-1]["ownerId"], "secondary-cable")
+        output = self._render(restored)
+        self.assertIn("*.cfgConfigurator.addStaticRoutes = false", output.ini_source)
+        self.assertIn("*.cfgConfigurator.addSubnetRoutes = false", output.ini_source)
+        self.assertIn("*.cfgConfigurator.addDefaultRoutes = false", output.ini_source)
         check = parallel_link_expectations(recovered=True)
+        self.assertTrue(any(x["moduleSuffix"] == "eth[1].mac"
+                            and x["scalar"] == "txPk:count" for x in check["assertions"]))
+        self.assertTrue(any(x["moduleSuffix"] == "eth[1].mac"
+                            and x["scalar"] == "rxPkOk:count" for x in check["assertions"]))
         self.assertTrue(any(x["moduleSuffix"] == "app[0]"
                             and x["scalar"] == "ping loss rate (%)"
                             and x["operator"] == "=" for x in check["assertions"]))

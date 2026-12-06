@@ -180,6 +180,14 @@ def parallel_link_document(*, broken: bool = True, recovered: bool = False):
     doc["id"] = "typed-v3-parallel-" + (
         "recovered" if recovered else ("broken" if broken else "baseline")
     )
+    # Disable INET's default shortest-path / subnet / default-route
+    # synthesis. Otherwise the configurator routes the secondary destination
+    # over eth0, making a disabled eth1 link produce a false-positive ping.
+    doc["inetOverrides"]["settings"].extend([
+        {"scope": "module", "moduleId": "configurator",
+         "path": name, "value": False}
+        for name in ("addStaticRoutes", "addSubnetRoutes", "addDefaultRoutes")
+    ])
     for element in doc["elements"]:
         if element["id"] in {"host-a", "host-b"}:
             binding = element["properties"]["binding"]
@@ -252,6 +260,19 @@ def parallel_link_expectations(*, broken: bool = True, recovered: bool = False):
         "operator": ">=" if recovered else (">=" if not broken else "<"),
         "value": 20 if recovered else (50 if not broken else 20),
     })
+    # Independently observe each *physical* Ethernet port, not merely
+    # end-to-end traffic. A fallback route via eth0 must fail this rubric.
+    assertions.extend([
+        {"moduleId": "host-a", "moduleSuffix": "eth[0].mac",
+         "scalar": "txPk:count", "operator": ">=", "value": 50},
+        {"moduleId": "host-a", "moduleSuffix": "eth[1].mac",
+         "scalar": "txPk:count", "operator": ">" if broken and not recovered else ">=",
+         "value": 0 if broken and not recovered else (20 if recovered else 50)},
+        {"moduleId": "host-b", "moduleSuffix": "eth[1].mac",
+         "scalar": "rxPkOk:count",
+         "operator": "<" if broken and not recovered else ">=",
+         "value": 20 if broken and not recovered else (20 if recovered else 50)},
+    ])
     if broken:
         assertions.append({
             "moduleId": "host-a", "moduleSuffix": "app[1]",
