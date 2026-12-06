@@ -322,6 +322,13 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if parent not in elements or parent == element["id"]:
                 _error("MISSING_REFERENCE", "element parent is missing or self-referential")
             parents[element["id"]] = parent
+        if kind == "network.group":
+            # A source-faithful, generated NED compound container, not a
+            # vendor device or existing INET module with editable internals.
+            if properties:
+                _error("INVALID_GROUP", "generated compound groups cannot declare inferred engine parameters")
+            if parent is not None and elements[parent]["kind"] != "network.group":
+                _error("INVALID_GROUP", "compound group can only belong to another group")
         if kind == "network.device" and "vendorProfile" in properties:
             from .vendor_binding import PROFILE_RE
             profile = properties["vendorProfile"]

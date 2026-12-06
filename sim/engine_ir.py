@@ -25,6 +25,9 @@ class EngineNode:
     # scalar or vector. gate_sizes carries vector length; a missing gate_sizes
     # entry is scalar. Only the pinned INET model itself declares the gate.
     scalar_gates: Mapping[str, str] = None
+    # Only generated, explicitly owned compound groups may parent nodes.
+    # This is not permission to append submodules inside arbitrary INET types.
+    parent_group: str | None = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
@@ -43,7 +46,18 @@ class EngineNode:
             record["parameters"] = copy.deepcopy(self.parameters)
         if self.scalar_gates:
             record["scalarGates"] = dict(sorted(self.scalar_gates.items()))
+        if self.parent_group is not None:
+            record["parentGroup"] = self.parent_group
         return record
+
+
+@dataclass(frozen=True)
+class EngineGroup:
+    identity: str
+    parent_group: str | None = None
+
+    def stable_fingerprint(self) -> dict[str, Any]:
+        return {"id": self.identity, "parentGroup": self.parent_group}
 
 
 @dataclass(frozen=True)
@@ -146,6 +160,7 @@ class EngineIR:
     settings: tuple[EngineSetting, ...]
     provenance: Any = None
     naming_policy: str = "legacy-ordered-v1"
+    groups: tuple[EngineGroup, ...] = ()
 
     @classmethod
     def from_legacy(cls, document: Mapping[str, Any]) -> "EngineIR":
@@ -178,7 +193,11 @@ class EngineIR:
                                         copy.deepcopy(binding.get("gateSizes", {})),
                                         copy.deepcopy(binding.get("parameters", {})),
                                         "gateSizes" in binding, "parameters" in binding,
-                                        scalar_gates))
+                                        scalar_gates, element.get("parentId")))
+        groups = tuple(
+            EngineGroup(item["id"], item.get("parentId"))
+            for item in document["elements"] if item["kind"] == "network.group"
+        )
         connections = []
         for relation in document["relations"]:
             if relation["kind"] not in {"network.physical-link", "network.directed-connection"}:
@@ -203,6 +222,7 @@ class EngineIR:
             tuple(EngineSetting.from_legacy(s) for s in document["inetOverrides"]["settings"]),
             copy.deepcopy(document.get("provenance")),
             "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
+            groups,
         )
 
     def stable_fingerprint(self) -> dict[str, Any]:
@@ -227,6 +247,13 @@ class EngineIR:
             "modules": modules, "links": links, "settings": settings,
             "simTimeLimit": self.time_limit, "seed": self.seed,
         }
+        if self.groups:
+            # Hierarchy participates in the canonical identity. Existing flat
+            # documents preserve their prior NED names and stable digests.
+            result["compoundGroups"] = sorted(
+                (group.stable_fingerprint() for group in self.groups),
+                key=lambda item: (item["id"], item["parentGroup"] or ""),
+            )
         if self.naming_policy == "canonical-v3":
             # Domain-separate the new naming hash from legacy ordered hashes.
             result["namingPolicy"] = self.naming_policy
@@ -253,8 +280,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
 
     if plan.naming_policy not in {"legacy-ordered-v1", "canonical-v3"}:
         raise DocumentError("INVALID_NAMING_POLICY", "unknown versioned NED identity policy")
-    if len(plan.nodes) > MAX_DOCUMENT_DEVICES or len(plan.connections) > MAX_DOCUMENT_LINKS:
-        raise DocumentError("RESOURCE_LIMIT", "too many physical devices or links")
+    if len(plan.nodes) + len(plan.groups) > MAX_DOCUMENT_DEVICES or len(plan.connections) > MAX_DOCUMENT_LINKS:
+        raise DocumentError("RESOURCE_LIMIT", "too many physical devices, compound groups or links")
     if len(plan.settings) > MAX_DOCUMENT_SETTINGS:
         raise DocumentError("RESOURCE_LIMIT", "too many INI settings")
     kinds: dict[str, str] = {}
@@ -265,6 +292,23 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         except (KeyError, TypeError) as error:
             raise DocumentError("INVALID_INVENTORY", "invalid NED declarations inventory") from error
 
+    groups: dict[str, EngineGroup] = {}
+    for group in plan.groups:
+        if not isinstance(group.identity, str) or not ID_RE.fullmatch(group.identity) or group.identity in groups:
+            raise DocumentError("DUPLICATE_ID", "invalid or repeated generated compound group ID")
+        groups[group.identity] = group
+    for group in plan.groups:
+        if group.parent_group is not None and group.parent_group not in groups:
+            raise DocumentError("MISSING_REFERENCE", "compound group parent does not exist")
+        visited: set[str] = set()
+        current: str | None = group.identity
+        while current is not None:
+            if current in visited:
+                raise DocumentError("CYCLIC_PARENT", "compound module hierarchy is cyclic")
+            visited.add(current)
+            if len(visited) > 8:
+                raise DocumentError("RESOURCE_LIMIT", "compound nesting exceeds eight levels")
+            current = groups[current].parent_group
     nodes: dict[str, EngineNode] = {}
     names: set[str] = set()
     total_gates = 0
@@ -314,6 +358,16 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
                         or direction not in {"input", "output"}):
                     raise DocumentError("INVALID_GATE", "invalid functional NED gate/direction", path)
+        if node.identity in groups:
+            raise DocumentError("DUPLICATE_ID", "compound group ID collides with NED module")
+        if node.parent_group is not None:
+            if node.parent_group not in groups:
+                raise DocumentError("MISSING_REFERENCE", "module parent is not a generated compound group")
+            # Full device/INET compound internals and IPv4/XML configuration
+            # require a distinct reviewed binding; no flattening or guessing.
+            if not node.scalar_gates:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "nested module needs explicit verified functional gates")
         nodes[node.identity] = node
 
     occupied: set[tuple[str, str, int | None]] = set()
@@ -333,6 +387,19 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             raise DocumentError("INVALID_LINK", "unknown NED connection direction", path)
         if left == right:
             raise DocumentError("SELF_LINK", "connection endpoints must be distinct", path)
+        # NED connections are defined in the compound that DIRECTLY owns
+        # both connected submodules. Cross-boundary links need explicit
+        # boundary gates, which this binding intentionally does not invent.
+        left_node = nodes.get(left.node_id)
+        right_node = nodes.get(right.node_id)
+        if (left_node is not None and right_node is not None
+                and left_node.parent_group != right_node.parent_group):
+            raise DocumentError("HIERARCHY_BOUNDARY",
+                                "NED connection cannot skip a compound module boundary", path)
+        if (left_node is not None and left_node.parent_group is not None
+                and link.direction != "directed"):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "generated compound group only binds verified directed functional gates", path)
         for endpoint, expected_direction in ((left, "output"), (right, "input")):
             node = nodes.get(endpoint.node_id)
             if node is None:

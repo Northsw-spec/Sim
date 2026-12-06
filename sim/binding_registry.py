@@ -304,8 +304,8 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an INI setting on an unowned NED type")
-    if len(before.nodes) != len(after.nodes):
-        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed physical device count")
+    if len(before.nodes) != len(after.nodes) or before.groups != after.groups:
+        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed engine modules or compound hierarchy")
     for original, updated in zip(before.nodes, after.nodes):
         if (
             original.identity != updated.identity
@@ -313,6 +313,7 @@ def _assert_adapter_effects(
             or original.ned_name != updated.ned_name
             or original.gate_sizes != updated.gate_sizes
             or original.scalar_gates != updated.scalar_gates
+            or original.parent_group != updated.parent_group
             or original.gate_sizes_present != updated.gate_sizes_present
             or original.parameters_present != updated.parameters_present
             or any(name not in updated.parameters or updated.parameters[name] != value
@@ -335,24 +336,32 @@ def project_v3_network(
     if bindings is None:
         bindings = GRAPH_BINDINGS
     for element in document["elements"]:
-        if element["kind"] not in {"network.device", "network.module", "network.interface", "network.gate"}:
+        if element["kind"] not in {"network.device", "network.module", "network.interface", "network.gate", "network.group"}:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "graph entity has no INET adapter: " + element["kind"])
+        if element["kind"] == "network.group":
+            # A generated compound type, not an arbitrary INET NED instance.
+            # The hierarchy boundary is real and kept in the EngineIR.
+            if element["properties"] or (
+                    element.get("parentId") is not None and
+                    not any(item["id"] == element["parentId"] and item["kind"] == "network.group"
+                            for item in document["elements"])):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "generated compound groups must have only an optional group parent")
         if element["kind"] in {"network.device", "network.module"}:
-            # Canonical graph parentId denotes resource ownership. The current
-            # EngineIR/NED renderer only emits top-level submodules. Flattening
-            # a nested device would silently change its topology and module
-            # paths, which can invalidate INET connections and configurations.
-            # Preserve the hierarchy in the document; fail closed at execution
-            # until a versioned hierarchical NED binding exists.
-            if element.get("parentId") is not None:
-                raise DocumentError(
-                    "NOT_SEMANTICALLY_BOUND",
-                    "nested network.device/module requires an explicit hierarchical NED/EngineIR binding",
-                )
+            parent = element.get("parentId")
+            if element["kind"] == "network.device" and parent is not None:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "hierarchical network devices require a separate physical boundary binding")
+            if parent is not None and (
+                    element["kind"] != "network.module" or not
+                    any(item["id"] == parent and item["kind"] == "network.group"
+                        for item in document["elements"])):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "only functional modules can be nested in generated compound groups")
             if "binding" not in element["properties"]:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "graph device has no explicit engine binding")
+                                    "graph module has no explicit engine binding")
         if element["kind"] == "network.gate":
             if "binding" not in element["properties"]:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",

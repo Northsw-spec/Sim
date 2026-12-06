@@ -103,21 +103,37 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
     modules = sorted(plan.nodes, key=lambda item: item.identity)
     links = sorted(plan.connections, key=lambda item: item.identity)
-    module_names = {
+    groups = sorted(plan.groups, key=lambda item: item.identity)
+    local_names = {
         module.identity: module.ned_name or ("m_" + hashlib.sha256(module.identity.encode("utf-8")).hexdigest()[:12])
         for module in modules
     }
-    if len(set(module_names.values())) != len(module_names):
+    group_names = {
+        group.identity: "g_" + hashlib.sha256(group.identity.encode("utf-8")).hexdigest()[:12]
+        for group in groups
+    }
+    if len(set(local_names.values())) != len(local_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED name collision detected")
+    if len(set(group_names.values())) != len(group_names):
+        raise DocumentError("IDENTITY_COLLISION", "stable NED group name collision detected")
 
+    groups_by_id = {group.identity: group for group in groups}
+    def group_chain(parent_id: str | None) -> list[str]:
+        names: list[str] = []
+        while parent_id is not None:
+            names.append(group_names[parent_id])
+            parent_id = groups_by_id[parent_id].parent_group
+        return list(reversed(names))
+
+    # Full paths are required by the runner's scalar assertions, module
+    # scoped INI settings and XML module references. Generated NED connections
+    # below use LOCAL names within the unique owning compound scope.
+    module_names = {
+        node.identity: ".".join(group_chain(node.parent_group) + [local_names[node.identity]])
+        for node in modules
+    }
     used_types = {module.ned_type for module in modules}
     used_types.update(link.channel_type for link in links if link.channel_type)
-    # NED accepts fully qualified module and channel type references. INET
-    # contains distinct packages with identical short names (e.g. two
-    # TokenBucketMeter types). Refusing them would arbitrarily restrict the
-    # common model compiler; importing both would also make a short reference
-    # ambiguous. Use qualified references only for colliding short names.
-    # Unambiguous types retain the legacy NED text/hash unchanged.
     by_short_name: dict[str, set[str]] = {}
     for full_name in used_types:
         by_short_name.setdefault(full_name.rsplit(".", 1)[-1], set()).add(full_name)
@@ -131,51 +147,78 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
 
     canonical = _canonical_json(plan.stable_fingerprint())
     network_name = "SimNetwork_" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
-    imports = "\n".join(
+    group_types = {
+        group.identity: "SimGroup_" + hashlib.sha256(
+            (canonical + "\\0" + group.identity).encode("utf-8")).hexdigest()[:12]
+        for group in groups
+    }
+    imports = "\\n".join(
         f"import {name};" for name in sorted(used_types)
         if name.rsplit(".", 1)[-1] not in colliding_names
     )
-    lines = ["package sim.generated;", "", imports, "", f"network {network_name}", "{"]
-    if modules:
-        lines.append("    submodules:")
-        for index, module in enumerate(modules):
-            if index:
-                lines.append("")
-            local_name = module_names[module.identity]
-            ned_type = type_reference(module.ned_type)
-            lines.append(f"        {local_name}: {ned_type} {{")
-            parameters = module.parameters
-            if parameters:
-                lines.append("            parameters:")
-                for param_name, param_value in sorted(parameters.items()):
-                    lines.append(f"                {param_name} = {_literal(param_value)};")
-            gates = module.gate_sizes
-            if gates:
-                lines.append("            gates:")
-                for gate_name, size in sorted(gates.items()):
-                    lines.append(f"                {gate_name}[{size}];")
-            lines.append("        }")
-    if links:
-        lines.append("    connections:")
-        for link in links:
-            source = link.source
-            destination = link.target
-            left = (f"{module_names[source.node_id]}.{source.gate}"
-                    + (f"[{source.index}]" if source.index is not None else ""))
-            right = (f"{module_names[destination.node_id]}.{destination.gate}"
-                     + (f"[{destination.index}]" if destination.index is not None else ""))
-            arrow = " --> " if link.direction == "directed" else " <--> "
-            channel_type = link.channel_type
-            if channel_type:
-                channel = type_reference(channel_type)
-                parameters = link.channel_parameters
+    lines = ["package sim.generated;", "", imports, ""]
+
+    def append_scope(parent_group: str | None) -> None:
+        # A NED connection must live in the scope that directly owns BOTH
+        # endpoint submodules. This is enforced by validate_engine_ir.
+        children = [node for node in modules if node.parent_group == parent_group]
+        nested = [group for group in groups if group.parent_group == parent_group]
+        if children or nested:
+            lines.append("    submodules:")
+            for index, (local_name, ned_type, parameters, gates) in enumerate(
+                [(local_names[node.identity], type_reference(node.ned_type),
+                  node.parameters, node.gate_sizes) for node in children]
+                + [(group_names[group.identity], group_types[group.identity], {}, {})
+                   for group in nested]
+            ):
+                if index:
+                    lines.append("")
+                lines.append(f"        {local_name}: {ned_type} {{")
                 if parameters:
-                    channel += " { " + "; ".join(f"{name} = {_literal(value)}" for name, value in sorted(parameters.items())) + "; }"
-                lines.append(f"        {left}{arrow}{channel}{arrow}{right};")
-            else:
-                lines.append(f"        {left}{arrow}{right};")
+                    lines.append("            parameters:")
+                    for param_name, param_value in sorted(parameters.items()):
+                        lines.append(f"                {param_name} = {_literal(param_value)};")
+                if gates:
+                    lines.append("            gates:")
+                    for gate_name, size in sorted(gates.items()):
+                        lines.append(f"                {gate_name}[{size}];")
+                lines.append("        }")
+        scope_links = [
+            link for link in links
+            if (next(node.parent_group for node in modules if node.identity == link.source.node_id)
+                == parent_group)
+        ]
+        if scope_links:
+            lines.append("    connections:")
+            for link in scope_links:
+                source, destination = link.source, link.target
+                left = (f"{local_names[source.node_id]}.{source.gate}"
+                        + (f"[{source.index}]" if source.index is not None else ""))
+                right = (f"{local_names[destination.node_id]}.{destination.gate}"
+                         + (f"[{destination.index}]" if destination.index is not None else ""))
+                arrow = " --> " if link.direction == "directed" else " <--> "
+                if link.channel_type:
+                    channel = type_reference(link.channel_type)
+                    if link.channel_parameters:
+                        channel += " { " + "; ".join(
+                            f"{name} = {_literal(value)}"
+                            for name, value in sorted(link.channel_parameters.items())
+                        ) + "; }"
+                    lines.append(f"        {left}{arrow}{channel}{arrow}{right};")
+                else:
+                    lines.append(f"        {left}{arrow}{right};")
+
+    # All generated compound NED types are declared in one real NED source
+    # file. They are NOT fake device models or wrappers around arbitrary
+    # existing INET compound types with inaccessible internals.
+    for group in groups:
+        lines.extend([f"module {group_types[group.identity]}", "{"])
+        append_scope(group.identity)
+        lines.extend(["}", ""])
+    lines.extend([f"network {network_name}", "{"])
+    append_scope(None)
     lines.append("}")
-    ned_source = "\n".join(lines) + "\n"
+    ned_source = "\\n".join(lines) + "\\n"
 
     settings: list[tuple[str, str, Any]] = []
     for setting in plan.settings:
