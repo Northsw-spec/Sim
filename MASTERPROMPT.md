@@ -1,6 +1,6 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.4<br>
+**Version:** 1.5<br>
 **Datum:** 2026-12-06<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt; den aktuella sammanhållna kandidaten är draft-PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad). Äldre PR #2-status är historisk. Kraven är mål och grindar, inte påståenden om färdig produkt.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
@@ -202,7 +202,7 @@ Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återh�
 
 ### 4.9 BINDANDE BESLUT: AUTOMATISK DOKUMENTIMPORT OCH KOORDINATFRI TOPOLOGIVISUALISERING (2026-12-06)
 
-**BESTÄLLT PRODUKTMÅL – ännu inte en färdig implementation.** Sim ska automatiskt kunna tolka **entydigt dokumenterade** nätverksobjekt och förbindelser i strukturerade dokument (initialt CSV/XLSX/ODS, inklusive flera ark och filer), föreslå en källspårbar importkandidat och **efter användarens godkännande automatiskt visa en graf med noder och endast dokumenterade länkar, utan X/Y-koordinater i källdokumentet**. Detta är ett generellt produktkrav, inte specialkod för två Excel-arbetsböcker och inte en ny simulator.
+**BESTÄLLT PRODUKTMÅL – ännu inte en färdig implementation.** **Prioritets- och startvillkor:** den automatiska importen är en framtida avtalad produktfunktion, men nästa uppdrag är först en **appomfattande arkitekturprövning och nödvändig komplettering mot hela visionen enligt §6.1**, INTE en importcentrerad arkitekturgranskning. Import-Fas A/B påbörjas först efter att det övergripande fundamentet visats tillräckligt generellt och arkitekturkritiska blockerare rättats. Arkitekturacceptans betyder **inte** att alla planerade protokoll redan är färdigimplementerade. Sim ska automatiskt kunna tolka **entydigt dokumenterade** nätverksobjekt och förbindelser i strukturerade dokument (initialt CSV/XLSX/ODS, inklusive flera ark och filer), föreslå en källspårbar importkandidat och **efter användarens godkännande automatiskt visa en graf med noder och endast dokumenterade länkar, utan X/Y-koordinater i källdokumentet**. Detta är ett generellt produktkrav, inte specialkod för två Excel-arbetsböcker och inte en ny simulator.
 
 **Tre funktioner får ALDRIG förväxlas:**
 
@@ -284,6 +284,21 @@ A–D ska återanvända samma grundläggande identitetsmodell, projekt-/körgrä
 
 Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med förklarad orsak utan dataförlust. Det är lika viktigt som positiva tester.
 
+### 6.1 ÖVERORDNAD GRIND FÖRE IMPORT OCH ANNAN STÖRRE FUNKTIONSBREDD: ARKITEKTUR FÖR HELA APPVISIONEN (användarbeslut 2026-12-06)
+
+**NÄSTA HUVUDUPPDRAG, INTE IMPORTGRANSKNING:** Granska nuvarande PR #3:s faktiska källkod, motorgränser, befintliga testbevis och ännu öppna arkitekturbrister **mot Sim som hel produkt**: en långsiktigt omfattande Linux-nätverkssimulator med funktionell bredd jämförbar med och på sikt större än Cisco Packet Tracer, utan VM-/GNS3-emulering och med en enda verklig OMNeT++/INET-simuleringsmotor. Nuvarande arkitektur får **inte** betraktas som tillräckligt komplett/generaliserbar bara därför att v3, `EngineIR`, några protokollbindningar eller en fungerande demo finns.
+
+**Krav på en appomfattande arkitekturprövning och kompletteringsplan:**
+
+1. **Spårbar vision→förmåga→arkitektur→bevis-matris**: täck enhets- och modulmodell, kapslade interface/portar/gates och media, fysiska/logiska/trådlösa förbindelser, L2/L3, IPv4/IPv6, routing, switching, protokoll- och applikationskomposition, trafik, timers, dynamik, VLAN/STP/OSPF/BGP och andra relevanta installerade INET-familjer; även skalning, vendor-profiler, stödda/osupporterade modellkombinationer och säker versionsuppgradering. Detta är **arkitekturprövningsomfång**, aldrig ett obevisat påstående att alla dessa protokoll redan stöds av installerad version eller Sim.
+2. **Hela produktens genomgående livscykel:** Linux-UI och inspektörer, generella projekt/Save/Open/migration, dokumentimport och separat layout (som framtida integrerad komponent), scenarier, felinjektion, probes/testtrafik, motorstyrning och faktisk pause/step/inspect när verifierad, loggar/signaler/tillstånd, evidens/oberoende replay, felsökningsövningar, säkerhets- och licensgränser samt resurs-/processhantering. Visa var varje ansvar hör hemma utan duplicerad protokollsemantik eller parallella tidsmodeller.
+3. **Adversariell gap- och beroendeanalys:** klassificera varje kritisk del som `VERIFIED`, `PARTIALLY_VERIFIED`, `DESIGNED_UNPROVEN`, `MISSING`, `INCOMPATIBLE` eller `BLOCKED`, med exakt kod-/testgrund, allvarlighetsgrad, beroenden, falsifierande prov och vald korrigeringsstrategi. Undvik att kalla planer och diagram för implementation, att förväxla upstream-modulers existens med fungerande adapter och att anta att vissa få scenarier bevisar hela arkitekturen.
+4. **Riktningsbeslut:** för varje strukturellt fel bedöm `BEHÅLL` / `OMFORMA` / `ERSÄTT GRUNDEN` mot reproducerbara motbevis, kostnad/risk och konsekvens för fullbreddsvisionen. Ingen kod bevaras av prestige, men en ny motor eller ett nytt repository beslutas inte av bekvämlighet eller gissning. Undvik storskalig funktionsutbyggnad under röd arkitekturgrind.
+5. **Konkreta varierade arkitekturprov:** behåll §6 A–D som minsta verkliga multiprotokollbevis; komplettera med scenarier som utmanar nya enhets-/modulfamiljer, flera protokoll/applikationer i samma topologi, varierande interface och medier, faktisk fel-/tidssemantik, korrekt observation, oberoende motorverifiering, fail-closed och kompatibel projekt-/UI-/lagringslivscykel. Bevisen ska vara versions-/SHA-bundna, positiva och negativa. Om något framtida mål inte kan verifieras i nuvarande INET-version anges detta uttryckligen som begränsning, inte som en låtsasimplementation.
+6. **Startkriterium för efterföljande import-Fas A:** först när *hela appens centrala arkitekturgränser* är dokumenterat förenliga med målvisionen, särskilt att nya protokoll/enhetstyper/länkmedier kan införas utan återkommande kärnombyggnad, och kritiska beroendefel är korrigerade och testade, får importens avgränsade §4.9-designgrind tas som nästa steg. **Importen är inte den primära omfattningen för den föregående arkitekturgrinden.**
+
+**Skilj arkitekturberedskap från funktionell färdighet:** Ingen behöver färdigställa alla planerade protokoll, varje INET-modul, allt UI eller full Packet Tracer-paritet för att godkänna en **bevisat utbyggbar arkitektur**. Men en partiell prototyp utan robust modell-/adapter-/motor-/observationsgrund kan inte godkännas för bred fortsatt expansion. Denna grind kan förbli `OPEN/BLOCKED` tills faktiska gap har åtgärdats. Tvinga aldrig fram ett grönt beslut enbart för att importfunktionen är planerad.
+
 ## 7. TESTPYRAMID OCH REPRODUCERBARHET
 
 1. **Snabba deterministiska tester:** JSON-schema, semantisk validering, stabila identiteter, tysta antaganden, renderad NED/INI, projektmigrering, isolerade processgränser, fil-/API-säkerhet och UI-modell. Dessa ger `STATIC_ONLY`.
@@ -311,7 +326,7 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 PR #1 är stängd utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är **historiska referenser**, inte auktoritet att återinföra v2 som kanonisk modell eller påstå aktuell motorverifiering. **Draft-PR #3** på `feature/protocol-neutral-domain-v3` är aktuell sammanhållen v3/EngineIR-kandidat. `main` ändras endast genom separat godkänd merge. Se `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` för v3-gränser, befintliga verifieringar och blockerare.
 
-**Aktuell prioritering:** bevara den enda OMNeT++/INET-motorn, neutral `NetworkDocument v3`, `EngineIR` och bevisgrindar. Den användarbeslutade automatiska dokumentimporten §4.9 byggs enligt Fas A/B under samma arkitektur, utan att gissa data, utan att skapa konkurrerande modell och med separata G5-DOC/G5-SIM. Ingen framtida Codex-agent får ge ett historiskt PR #2-citat företräde framför detta dokument, gissningsförbudet eller aktuell v3-kod. Ingen parallell implementations-PR eller automatisk merge.
+**Aktuell prioritering (användarkorrigering 2026-12-06): FÖRST full appvisionsbaserad adversariell arkitekturprövning, nödvändig arkitekturkomplettering och verkliga falsifierande breddprov enligt §6.1; INTE först importens kritiska fundament.** Den befintliga v3/EngineIR-kandidaten är inte generellt arkitekturgodkänd för visionen enbart därför att några delprov eller importkontrakt finns. **Sedan**, efter godkänd appomfattande arkitekturgrind, den beslutade automatiska importen §4.9 i Fas A/B med G5-DOC och separat G5-SIM. Behåll en enda OMNeT++/INET-motor, koordinatfri neutral dokumentmodell, strikt sanningsgräns och inga gissningar. Ingen historisk PR #2-instruktion eller snäv importgrind får övertrumfa prioriteringen; ingen parallell implementations-PR eller automatisk merge.
 
 **G0–G6 är kvalitetsgrindar, inte instruktion att radera repositoryt.** Historiska R0–R8-krav behåller sitt kvalitetsvärde endast i den mån de är förenliga med nuvarande v3-beslut. En dokumentcommitt bevisar inte att import, UI, motor eller protokolltester är färdiga.
 

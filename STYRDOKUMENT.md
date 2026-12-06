@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.5
+**Version:** 1.6
 **Datum:** 2026-12-06
 **Gäller för:** `Northsw-spec/Sim`, inklusive aktuell draft-implementation i PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad)
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
@@ -86,7 +86,7 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 
 **Uttryckligen förbjudet lappverk:** automatisk kabel- eller portgissning, inferens från IP/subnet/närhet/zon/namn, tysta semantiska defaults, kund-/testfilsspecifika undantag, "smart" AI som skapar fakta, obunden dokumentationslänk som körbar fysisk kabel, dold partiell exekvering, en parallell importdomänmodell, egen duplicerad protokollsimulator, massor av smala ad hoc-adaptrar eller påståenden om stöd utan källbevis.
 
-**Arkitekturgrind FÖRE kod:** godkänd versionerad relationstyp och proveniensmodell, gräns mellan dokumentationsrelation och fysisk EngineIR, separat kandidat-Apply, entydig normal-UI-mappning, ELK-invarians, full negativtestmatris och två tydligt åtskilda G5-DOC/G5-SIM-acceptanser. Implementera inte Fas B ovanpå en röd Fas A. Den här dokumentuppdateringen **levererar inte** själva funktionen.
+**Två nivåer av förkunskapsgrind, i fast ordning:** (1) **först hela appvisionens arkitekturberedskap** enligt `MASTERPROMPT.md` §6.1 med adversariell prövning, riktad grundkomplettering och verkliga breddbevis; (2) **först därefter** importens specifika designgrind: godkänd versionerad relations-/proveniensmodell, dokumentationsrelation kontra fysisk EngineIR, atomisk kandidat-Apply, entydig mappning, ELK-invarians och negativa G5-DOC/G5-SIM-fall. Fas A får inte påbörjas före nivå 1. Implementera inte Fas B ovanpå en röd Fas A. Den här dokumentuppdateringen **levererar inte** själva funktionen.
 
 ## 5. KAPABILITETSMATRIS OCH SANNINGSNIVÅER
 
@@ -135,7 +135,7 @@ Rapportera alltid **G5-DOC och G5-SIM separat** som PASS/FAIL/BLOCKED. Underkän
 
 ## 7. ARKITEKTURGRINDAR FÖRE SKALNING
 
-Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett faktiskt beslut på evidens, inte en godkänd dokumentrubrik.
+Följ etapperna **G0–G6 i `MASTERPROMPT.md`** med **§6.1 som överordnad, appomfattande arkitekturprövning innan G5-DOC/import-Fas A**. Grinden efter en fas är ett faktiskt beslut på evidens, inte en godkänd dokumentrubrik.
 
 | Grind | Vad som ska vara visat innan vidare expansion | Underkänn när |
 |---|---|---|
@@ -189,15 +189,17 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. AKTUELL ARBETSORDNING – FORTSÄTT PR #3, INTE PR #2
+## 11. AKTUELL ARBETSORDNING – APPARKITEKTUR MOT HELA VISIONEN FÖRST
 
-**Gäller 2026-12-06:** PR #1 och renoveringens PR #2/v2 är historiska. Aktiv sammanhållen kandidat är draft-PR #3 på `feature/protocol-neutral-domain-v3`. `NetworkDocument v3` är kanonisk och `EngineIR` är versionsbunden motorgräns. `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` redovisar aktuell arkitekturkandidat och kända begränsningar; äldre `docs/ARCHITECTURE_RENOVATION_PLAN_2026-12-05.md`/R0–R8 är historiska kvalitetsreferenser, inte motstridiga nya direktiv.
+**Gäller 2026-12-06:** PR #1 och renoveringens PR #2/v2 är historiska. Aktiv sammanhållen kandidat är draft-PR #3 på `feature/protocol-neutral-domain-v3`. `NetworkDocument v3` är föreslagen kanonisk graf och `EngineIR` är den befintliga typade motorgränsen, men **arkitekturens tillräckliga generalitet för hela produktvisionen är ännu inte slutligt godkänd**. `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` innehåller kandidat/obekräftade begränsningar; tidigare R0–R8/PR #2-rapporter är historiska kvalitetsreferenser.
 
-**Bindande ordning utan parallell kodgren:** (1) säkra **de kritiska arkitektur-/persistensgrindar som den aktuella importvägen faktiskt beror på**, inklusive v3/EngineIR-separation; (2) skriv falsifierbar designgranskning för §4.9/§4.5 inklusive uttrycklig icke-körbar dokumentationsrelation; (3) leverera **Fas A** med negativ sannings-/layout-/Save/Open-matris och G5-DOC; (4) utvidga till **Fas B** först efter godkänd grund; (5) kör särskild G5-SIM för verkligt fullständiga, explicita INET-dokument – inte som krav för att få visa en dokumentationsgraf; (6) först därefter ytterligare importformat eller protokollbredd enligt resterande grindar. Detta ändrar inte andra oavklarade kritiska arkitekturblockerare eller ger någon rätt att kringgå dem.
+**Nästa enda huvuduppdrag är INTE att granska importens fundament:** genomför en **appomfattande adversariell arkitekturprövning enligt `MASTERPROMPT.md` §6.1**, med spårbar täckning av hela visionen (bred OMNeT++/INET-modell- och protokollkomposition, neutral domän, fysiska/logiska/trådlösa medier, verktyg och enheter, motorstyrning, probes, felsökning, träning/felinjektion, data-/projektlivscykel, observationer/evidens, Linux-UI och dokumentimport som **en av flera framtida funktioner**). Granska *faktisk* källkod mot mål, och publicera evidensgrundad gapmatris, beroendeordning, falsifierande tester och beslut `BEHÅLL / OMFORMA / ERSÄTT GRUNDEN`. Alla arkitekturkritiska brister som gör grunden olämplig för visionen ska korrigeras och motbevisas innan bred funktionskod byggs. Bygg inte fler INET-/UI-specialfall som maskerar grundproblemen.
 
-**Beslutsgrind – arkitektur före import, men inte fullkomlig simulator före import (2026-12-06):** Innan Fas A kodas ska en adversiell, falsifierbar prövning fastställa och vid behov reparera just de kritiska fundament som importen ska använda: en enda kanonisk `NetworkDocument v3`, källspårbara och explicit dokumenterade icke-körbara enhetsrelationer, strikt skiljelinje mot `network.physical-link` och `EngineIR`, säkert `DOCUMENT_ONLY`/`BLOCKED` utan tyst bortfall, validerade referenser samt atomisk Apply/Save/Open med revisions- och layoutinvarianter. Befintliga motor-/lagringsbrister som faktiskt hotar dessa gränser måste åtgärdas **före** Fas A; misslyckad grind betyder **STOPP → rotorsaksanalys → riktad arkitekturkorrigering → nytt negativt prov**, inte fler UI-/importspecialfall. När dessa förutsättningar är verifierade får Fas A börja **utan att invänta** fullständig OSPF/BGP/STP/VLAN-täckning, hela INET-katalogen, komplett Legacy-likt UI eller Packet Tracer-paritet. Sådana återstående blockerare påverkar sina egna motor-/releasegrindar men får inte godtyckligt stoppa en korrekt fristående dokumentationsvy. **G5-DOC och G5-SIM rapporteras separat.**
+**Ordning efter globalt beslut:** (1) appomfattande prövning och nödvändig arkitekturförbättring; (2) varierade verkliga multiprotokoll- och gränsprov som visar utbyggbarhet, korrekt felhantering och separat status för ännu oprövade förmågor; (3) först efter positiv arkitekturberedskap, importens specifika designgrind §4.5; (4) dokumentimportens Fas A och godkänd G5-DOC; (5) Fas B när A är grön; (6) separat G5-SIM för verkligt körbara källkompletta nät och därefter annan produktbredd efter tillämpliga grindar. **Ingen uppgift att först färdigimplementera alla protokoll eller hela Packet Tracer-pariteten**: kravet gäller hållbar, falsifierbar arkitektur, inte produktens slutliga funktionsfullständighet.
 
-**Samma PR, spårbar disciplin:** PR #3 förblir Draft; inga nya konkurrerande implementations-PR, merges, force-push eller skyddsregeländringar utan uttryckligt mandat. Varje kodinkrement: rotorsak/designkontrakt, positiva/negativa tester, exakt testad SHA, dokument-/layout-/motortest separerade, blockerare och granskningsbar ändringsmängd. Inga passiva GitHub Actions-väntelägen eller dyra omkompileringar för rena styrdokumentändringar.
+**STOPPREGEL:** Om §6.1:s kritiska arkitekturgrind är röd eller obestyrkt får inga stora nya funktionslager, inklusive automatisk dokumentimport, byggas ovanpå denna grund; identifiera och rätta arkitekturens rotorsak först. Enbart godkänd importspecifik modell/validering får **inte** åsidosätta ett appomfattande arkitekturfel. Undvik samtidigt falska PASS och oändlig "planering" utan riktiga tester. Varken detta eller annan dokumentation är bevis för färdig arkitektur.
+
+**Samma PR och spårbar disciplin:** PR #3 förblir Draft; inga nya konkurrerande implementations-PR, merges, force-push eller skyddsregeländringar utan uttryckligt mandat. Varje kodinkrement: rotorsak/designkontrakt, positiva/negativa tester, exakt testad SHA, dokument-/layout-/motortest separerade, blockerare och granskbar ändringsmängd. Ingen passiv väntan på GitHub Actions och inga dyra motorkörningar för rena textändringar.
 
 **Historiska verifieringar får inte återanvändas som aktuella bevis:** PR #2:s 10 referensfall/148 tester på `d602b14`, inklusive skalningsproblem vid 100/200 värdar, bevisar inte PR #3. `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll.
 
@@ -205,4 +207,4 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Permanent säkerhets- och sanningsgräns:** Inga nätverksfakta får gissas, vare sig av programmet, AI, importlogik eller Codex. Endast användarens nya uttryckliga beslut kan ompröva detta förbud.
 
-**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten och dess bindande import- och gissningsförbud. Detta styrdokument och den **aktuella PR #3/v3-arkitekturgranskningen** styr genomförandet; äldre renoveringsplaner är historiska referenser, inte parallella instruktioner. Inga nya funktioner får byggas på fel datamodell, falsk evidens eller växande specialfall.
+**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten, det permanenta gissningsförbudet och §6.1:s **appomfattande arkitekturgrind före import**. Detta styrdokument styr genomförandet; gamla renoveringsplaner är historiska referenser, inte parallella instruktioner. Inga nya funktionslager får byggas på en för fulla visionen otillräcklig/obestyrkt arkitektur, falsk evidens eller växande specialfall.
