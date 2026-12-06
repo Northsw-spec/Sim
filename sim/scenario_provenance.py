@@ -37,6 +37,14 @@ EVIDENCE_SOURCE_FILES = (
     "tools/run_engine_scale_matrix.py",
     "tools/run_scenario.py",
     "tools/run_typed_v2_integration.py",
+    "tools/run_v3_ospf_integration.py",
+    "tools/run_v3_stp_integration.py",
+    "tools/run_v3_vlan_integration.py",
+    "tools/typed_v3_icmp_fixture.py",
+    "tools/typed_v3_ospf_fixture.py",
+    "tools/typed_v3_ospf_negative_fixture.py",
+    "tools/typed_v3_stp_fixture.py",
+    "tools/typed_v3_vlan_fixture.py",
     "tools/verify_evidence.py",
 )
 

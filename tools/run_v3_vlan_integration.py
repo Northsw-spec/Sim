@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
-from tools.typed_v3_vlan_fixture import typed_vlan_document  # noqa: E402
+from tools.typed_v3_vlan_fixture import typed_vlan_document, typed_vlan_bad_tag_document  # noqa: E402
 
 
 def main() -> int:
@@ -62,15 +62,65 @@ def main() -> int:
     verified=json.loads(replay.stdout)
     if verified.get("verified") is not True or verified.get("commitSha")!=manifest["commitSha"]:
         raise RuntimeError("VLAN replay provenance mismatch")
+
+    # The egress VLAN tag is deliberately 81 while the downstream bridge
+    # accepts 42. A passed negative rubric must be backed by actual drops.
+    negative = validate_document(typed_vlan_bad_tag_document(), inventory)
+    if (negative["elements"] != document["elements"]
+            or negative["relations"] != document["relations"]
+            or negative["simulation"] != document["simulation"]):
+        raise RuntimeError("VLAN bad-tag control changed physical topology or seed")
+    negative_ini = compile_document(negative, inventory).ini_source
+    if "81" not in negative_ini:
+        raise RuntimeError("VLAN bad-tag control was not emitted to INET configuration")
+    neg_doc_path = output / "typed-vlan-bad-tag.document.json"
+    neg_exp_path = output / "typed-vlan-bad-tag.expectations.json"
+    neg_doc_path.write_text(json.dumps(negative, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    neg_exp_path.write_bytes((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.expected.json").read_bytes())
+    negative_root = output / "negative-runtime"
+    negative_root.mkdir(exist_ok=True)
+    negative_run = subprocess.run([
+        sys.executable, str(ROOT / "tools/run_scenario.py"), str(neg_doc_path), str(neg_exp_path),
+        "--engine-root", str(args.engine_root.resolve()), "--inventory", str(args.inventory.resolve()),
+        "--output", str(negative_root), "--timeout", str(args.timeout),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 90)
+    negative_manifests = sorted(negative_root.glob("scenario-*/manifest.json"))
+    if len(negative_manifests) != 1:
+        raise RuntimeError("VLAN bad-tag control did not produce one evidence manifest: "
+                           + negative_run.stderr[-3000:])
+    neg_path = negative_manifests[0]
+    neg_manifest = json.loads(neg_path.read_text(encoding="utf-8"))
+    if negative_run.returncode != 0 or neg_manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+        raise RuntimeError("VLAN bad-tag dropped-packet rubric not observed: "
+                           + str(neg_manifest.get("status")) + "\n"
+                           + negative_run.stderr[-3000:] + "\n" + negative_run.stdout[-3000:])
+    neg_replay = subprocess.run([
+        sys.executable, str(ROOT / "tools/verify_evidence.py"), str(neg_path),
+        "--inventory", str(args.inventory.resolve()), "--engine-root", str(args.engine_root.resolve()),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 45)
+    if neg_replay.returncode:
+        raise RuntimeError("VLAN bad-tag evidence replay failed: " + neg_replay.stderr[-3000:])
+    neg_verified = json.loads(neg_replay.stdout)
+    if (neg_verified.get("verified") is not True
+            or neg_verified.get("commitSha") != manifest["commitSha"]
+            or neg_manifest.get("seed") != manifest["seed"]):
+        raise RuntimeError("VLAN bad-tag negative replay provenance mismatch")
+    neg_report = {
+        "documentId": negative["id"], "status": neg_manifest["status"],
+        "assertions": neg_manifest["assertions"], "independentReplay": neg_verified,
+        "manifestSha256": hashlib.sha256(neg_path.read_bytes()).hexdigest(),
+        "rawFilesSha256": neg_manifest["rawFilesSha256"],
+    }
     report={"schemaVersion":1,"suite":"typed-v3-vlan-policy-tcp-transfer",
             "status":"PASS","commitSha":manifest["commitSha"],"seed":manifest["seed"],
             "documentId":document["id"],"assertions":manifest["assertions"],
+            "negativeControl":neg_report,
             "independentReplay":verified,
             "manifestSha256":hashlib.sha256(path.read_bytes()).hexdigest(),
             "rawFilesSha256":manifest["rawFilesSha256"]}
     (output/"suite-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",
                                             encoding="utf-8")
-    print(json.dumps({"status":"PASS","cases":1,"commitSha":manifest["commitSha"],
+    print(json.dumps({"status":"PASS","cases":2,"commitSha":manifest["commitSha"],
                       "report":str(output/"suite-report.json")},sort_keys=True))
     return 0
 

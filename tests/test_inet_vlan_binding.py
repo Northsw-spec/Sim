@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from tools.typed_v3_vlan_fixture import typed_vlan_document
+from tools.typed_v3_vlan_fixture import typed_vlan_document, typed_vlan_bad_tag_document
 
 ROOT=Path(__file__).resolve().parents[1]
 INV=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -67,6 +67,15 @@ class TypedVlanBindingTests(unittest.TestCase):
         doc["facts"].append(fact)
         with self.assertRaisesRegex(DocumentError,"DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc,INV)
+
+    def test_realistic_bad_tag_configuration_is_compilable_but_not_silently_corrected(self):
+        doc = typed_vlan_bad_tag_document()
+        validated = validate_document(doc, INV)
+        generated = compile_document(validated, INV)
+        self.assertIn("81", generated.ini_source)
+        host = next(f for f in doc["facts"] if f["id"] == "vlan-policy-host-b")
+        self.assertEqual(host["data"]["outboundFilter"]["eth0"], [81])
+        self.assertEqual(host["data"]["inboundFilter"]["eth0"], [42])
 
 
 if __name__=="__main__":

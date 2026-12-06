@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from tools.typed_v3_ospf_fixture import typed_ospf_document  # noqa: E402
+from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document  # noqa: E402
 
 
 def main() -> int:
@@ -63,17 +64,70 @@ def main() -> int:
     verification=json.loads(replay.stdout)
     if verification.get("verified") is not True or verification.get("commitSha")!=manifest["commitSha"]:
         raise RuntimeError("OSPF evidence replay provenance mismatch")
+
+    # A legitimate multiarea topology must also demonstrate observed
+    # non-convergence when an OSPF adjacency crosses incompatible areas.
+    negative = validate_document(typed_ospf_area_mismatch_document(), inventory)
+    if (negative["elements"] != document["elements"]
+            or negative["relations"] != document["relations"]
+            or negative["simulation"] != document["simulation"]):
+        raise RuntimeError("OSPF area-mismatch control changed physical topology or simulation seed")
+    negative_ini = compile_document(negative, inventory).ini_source
+    if "0.0.0.1" not in negative_ini:
+        raise RuntimeError("OSPF area-mismatch control did not compile explicit secondary area")
+    negative_doc_path = output / "typed-ospf-area-mismatch.document.json"
+    negative_expect_path = output / "typed-ospf-area-mismatch.expectations.json"
+    negative_doc_path.write_text(json.dumps(negative, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    negative_expect_path.write_bytes((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.expected.json").read_bytes())
+    negative_run_root = output / "negative-runtime"
+    negative_run_root.mkdir(exist_ok=True)
+    negative_run = subprocess.run([
+        sys.executable, str(ROOT / "tools/run_scenario.py"), str(negative_doc_path), str(negative_expect_path),
+        "--engine-root", str(args.engine_root.resolve()), "--inventory", str(args.inventory.resolve()),
+        "--output", str(negative_run_root), "--timeout", str(args.timeout),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 100)
+    negative_manifests = sorted(negative_run_root.glob("scenario-*/manifest.json"))
+    if len(negative_manifests) != 1:
+        raise RuntimeError("OSPF negative control did not produce exactly one raw evidence manifest: "
+                           + negative_run.stderr[-3000:])
+    negative_path = negative_manifests[0]
+    negative_manifest = json.loads(negative_path.read_text(encoding="utf-8"))
+    # Here CUSTOM_ASSERTIONS_PASSED means actual recorded loss and no-route
+    # observations match a negative rubric; it does not mean delivery worked.
+    if negative_run.returncode != 0 or negative_manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+        raise RuntimeError("OSPF multiarea negative-control observations do not match rubric: "
+                           + str(negative_manifest.get("status")) + "\n"
+                           + negative_run.stderr[-3000:] + "\n" + negative_run.stdout[-3000:])
+    negative_replay = subprocess.run([
+        sys.executable, str(ROOT / "tools/verify_evidence.py"), str(negative_path),
+        "--inventory", str(args.inventory.resolve()), "--engine-root", str(args.engine_root.resolve()),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 70)
+    if negative_replay.returncode:
+        raise RuntimeError("OSPF negative raw evidence replay failed: " + negative_replay.stderr[-3000:])
+    negative_verification = json.loads(negative_replay.stdout)
+    if (negative_verification.get("verified") is not True
+            or negative_verification.get("commitSha") != manifest["commitSha"]
+            or negative_manifest.get("seed") != manifest["seed"]):
+        raise RuntimeError("OSPF negative-control replay, seed or source-commit mismatch")
+    negative_report = {
+        "documentId": negative["id"], "status": negative_manifest["status"],
+        "assertions": negative_manifest["assertions"],
+        "independentReplay": negative_verification,
+        "manifestSha256": hashlib.sha256(negative_path.read_bytes()).hexdigest(),
+        "rawFilesSha256": negative_manifest["rawFilesSha256"],
+    }
     report={
         "status":"PASS","suite":"v3-ospfv2-typed-inet-real-engine",
         "commitSha":manifest["commitSha"],"seed":manifest["seed"],
         "documentId":document["id"],"assertions":manifest["assertions"],
+        "negativeControl":negative_report,
         "independentReplay":verification,
         "manifestSha256":hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         "rawFilesSha256":manifest["rawFilesSha256"],
     }
     (output/"suite-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",
                                             encoding="utf-8")
-    print(json.dumps({"status":"PASS","cases":1,"commitSha":manifest["commitSha"],
+    print(json.dumps({"status":"PASS","cases":2,"commitSha":manifest["commitSha"],
                       "report":str(output/"suite-report.json")},sort_keys=True))
     return 0
 

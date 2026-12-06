@@ -365,6 +365,20 @@
         }
       },
       "roles": {}
+    },
+    "network.routing.ospfv2.instance@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "rfc1583Compatible"
+      ],
+      "fields": {
+        "rfc1583Compatible": {
+          "type": "boolean"
+        }
+      },
+      "roles": {}
     }
   }
 }

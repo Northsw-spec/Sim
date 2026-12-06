@@ -57,3 +57,12 @@ def typed_vlan_document():
             "ownerId":device,"data":config,"references":[],
         })
     return doc
+
+def typed_vlan_bad_tag_document():
+    """Configured host-b egress VLAN 81 is rejected by switch-b ingress VLAN 42."""
+    doc = typed_vlan_document()
+    doc["id"] = "typed-v3-vlan-bad-tag"
+    fact = next(f for f in doc["facts"] if f["id"] == "vlan-policy-host-b")
+    fact["data"]["outboundMapper"]["eth0"]["-1"] = 81
+    fact["data"]["outboundFilter"]["eth0"] = [81]
+    return doc

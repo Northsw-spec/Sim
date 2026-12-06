@@ -19,8 +19,9 @@ BINDING_ID = "inet-4.7.0-ospfv2-typed-config-v1"
 ROUTER_TYPE = "inet.node.ospfv2.OspfRouter"
 AREA = "network.routing.ospfv2.area@1"
 ROUTER = "network.routing.ospfv2.instance@1"
+ROUTER_MULTI_AREA = "network.routing.ospfv2.instance@2"
 PORT = "network.routing.ospfv2.interface@1"
-KINDS = frozenset({AREA, ROUTER, PORT})
+KINDS = frozenset({AREA, ROUTER, ROUTER_MULTI_AREA, PORT})
 
 
 def _key(fact: dict[str, Any]) -> str:
@@ -64,7 +65,7 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
             if len(set(networks)) != len(networks):
                 raise DocumentError("DUPLICATE_FACT", "OSPF area range is duplicated")
             areas[area_id] = sorted(networks)
-        elif kind == ROUTER:
+        elif kind in {ROUTER, ROUTER_MULTI_AREA}:
             identity = fact["ownerId"]
             if identity in routers:
                 raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "OSPF router instance is duplicated")
@@ -98,9 +99,14 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
                 "address": str(prefix.network_address), "mask": str(prefix.netmask),
             })
     for identity in sorted(routers):
-        instance = routers[identity]["data"]
-        area_id = str(ipaddress.IPv4Address(instance["areaId"]))
-        if area_id not in areas:
+        router_fact = routers[identity]
+        instance = router_fact["data"]
+        multi_area = _key(router_fact) == ROUTER_MULTI_AREA
+        # The @1 contract binds every port to one declared area. The @2
+        # contract has no router-wide area: every interface owns its area
+        # explicitly, including on an area-border router (ABR).
+        area_id = None if multi_area else str(ipaddress.IPv4Address(instance["areaId"]))
+        if area_id is not None and area_id not in areas:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "router area has no matching OSPF area fact")
         node = nodes[identity]
         expected = set(range(node.gate_sizes.get("ethg", 0)))
@@ -111,18 +117,21 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
         attrs = {"name": _ned_name(identity, plan),
                  "RFC1583Compatible": "true" if instance["rfc1583Compatible"] else "false"}
         router_el = ET.SubElement(root, "Router", attrs)
+        attached_areas: set[str] = set()
         for port in sorted(ports[identity], key=lambda item:item["portName"]):
-            if port["areaId"] != area_id:
-                # Multi-area support needs a separate declared area attachment
-                # with explicit boundary semantics; never silently normalize.
-                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port area disagrees with router instance")
+            port_area = str(ipaddress.IPv4Address(port["areaId"]))
+            if port_area not in areas:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF port area has no declared area fact")
+            if not multi_area and port_area != area_id:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "OSPF @1 port area disagrees with router instance")
+            attached_areas.add(port_area)
             kind = port["networkType"]
             if kind not in {"broadcast", "point-to-point"}:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND", "unsupported OSPF interface mode")
             cost = port["cost"]
             if type(cost) is not int or not (1 <= cost <= 65535):
                 raise DocumentError("INVALID_FACT_VALUE", "OSPF interface cost out of range")
-            attributes = {"ifName": port["portName"], "areaID": area_id,
+            attributes = {"ifName": port["portName"], "areaID": port_area,
                           "interfaceOutputCost": str(cost)}
             if kind == "broadcast":
                 priority = port.get("priority")
@@ -133,6 +142,11 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
                 raise DocumentError("INVALID_FACT_VALUE", "point-to-point port cannot declare DR priority")
             ET.SubElement(router_el, "BroadcastInterface" if kind=="broadcast" else "PointToPointInterface",
                           attributes)
+        if multi_area and len(attached_areas) > 1 and "0.0.0.0" not in attached_areas:
+            # Backbone-less multi-area configurations require explicit virtual
+            # link semantics, which this binding intentionally does not invent.
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "multi-area router requires an explicit backbone attachment")
     xml = ET.tostring(root, encoding="unicode", short_empty_elements=True)
     return replace(plan, settings=plan.settings+(
         EngineSetting("pattern", "ospf.ospfConfig", {"type":"xml","value":xml}, pattern="**"),

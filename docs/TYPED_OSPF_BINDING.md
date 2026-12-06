@@ -19,3 +19,21 @@ Unbound legacy `network.routing.ospfv2@1` facts remain document-only.
 Conflicting raw OSPF XML is rejected. Source-only tests cannot prove routing;
 the separate real-engine integration must observe UDP request/response scalars
 through the OSPF topology and replay the raw evidence using the pinned motor.
+
+## Flera OSPF-areor utan tyst schemabrott
+
+`network.routing.ospfv2.instance@1` behåller ett enda routeromfattande
+`areaId` och avvisar interface som hör till annan area. Den nya fristående
+versionen `network.routing.ospfv2.instance@2` har medvetet **inget**
+routeromfattande `areaId`; varje `network.routing.ospfv2.interface@1`
+binder explicit sitt `areaId` till en deklarerad `area@1`. En router i flera
+areor måste ha ett explicit interface i backbone area 0.0.0.0, tills en
+separat verifierad virtual-link-semantik finns. Det gör ABR-topologier möjliga
+utan att förändra kontraktet för äldre `@1`-dokument.
+
+Integrationsgrinden kör först observerbar OSPF-paketleverans och därefter
+en separat OSPF-area-mismatch på oförändrad fysisk topologi/seed.
+Mismatch-rubriken kräver faktiska tappade paket och `packetDropNoRouteFound`,
+inte bara ett väntat undantag i kompilatorn. Båda råresultaten måste
+verifieras oberoende på samma commit. **Source-kodens stöd är inte
+protokollbevis förrän verklig pinned CI är grön på denna HEAD.**

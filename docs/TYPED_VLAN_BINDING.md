@@ -15,3 +15,12 @@ configuration family, not general vendor-agnostic 802.1Q implementation.
 Competing raw expert INI VLAN policy is rejected. A separate real-engine run
 must observe a two-switch, host-to-host TCP transfer with original G3 scalar
 expectations, and independently replay all raw motor evidence.
+
+## Negativt realmotorkontrollfall
+
+Den typade kontrollen `typed_vlan_bad_tag_document()` ändrar enbart
+host-b:s utgående mappning/filter från VLAN 42 till VLAN 81 på samma
+topologi och seed. INET-rubriken kräver faktisk otillräcklig TCP-leverans
+och observation av paket som faller i switch-b:s ingressfilter.
+Ett grönt positivt transfer-test får inte ensamt räknas som VLAN-bevis.
+Råresultaten måste kunna spelas upp självständigt på samma commit.
