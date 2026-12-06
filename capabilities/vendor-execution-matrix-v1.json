@@ -101,6 +101,7 @@
   ],
   "currentlyBoundFactFamilies": [
     "network.fault.link-down@2",
+    "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
     "network.layer2.stp.instance@1",
@@ -138,7 +139,7 @@
     "LLDP/CDP",
     "EtherChannel/LACP",
     "SNMP/syslog",
-    "dynamic link faults and device faults",
+    "node faults, link degradation, nonstandard media and convergence telemetry",
     "vendor CLI"
   ]
 }

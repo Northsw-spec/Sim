@@ -191,6 +191,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             three_family_document(),
             typed_tcp_vlan_document(bad_tag=False),
             timed_link_failure_document(broken=True),
+            timed_link_failure_document(recovered=True),
         )
         observed = set()
         for doc in documents:
