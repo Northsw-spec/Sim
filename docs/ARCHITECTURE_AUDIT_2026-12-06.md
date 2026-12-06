@@ -199,3 +199,15 @@ NED-modul avvisas innan exekvering. Källtester och verkliga
 UDP+OSPF-positiv/negativ-fixturer har separata acceptansgrindar
 på exakt käll-SHA; inga nya protokollbevis kan härledas
 från att källkod enbart kompilerar.
+
+## Nästa nätverksprotokollfamilj: typad TCP-session och TCP-ekotjänst
+
+`network.service.tcp-echo@1` och
+`network.traffic.tcp-session@1` binder explicit lyssnarport,
+destinationshost/IP, överföringsstorlek och simulerad tidsstart
+till pinned INET `TcpEchoApp` och `TcpSessionApp`.
+Detta använder samma kanoniska v3-fakta, EngineIR, inställnings-
+ägarskap och ett separat reellt G3-baserat positivt/
+negativt VLAN-motorbevis. Det är inte en Python-TCP-stack,
+ingen generell TCP socket-API-implementation och inte bevis
+för Cisco/Fortinet-fidelitet.

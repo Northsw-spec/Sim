@@ -89,6 +89,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-udp-evidence" \
             --timeout 55
+      - name: Run real typed TCP session/echo across VLAN and bad-tag control
+        run: |
+          python3 tools/run_v3_tcp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-tcp-evidence" \
+            --timeout 55
       - name: Run real mixed IPv4 OSPF ICMP VLAN RSTP with negative controls and replay
         run: |
           python3 tools/run_v3_mixed_integration.py \

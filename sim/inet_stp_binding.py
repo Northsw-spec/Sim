@@ -37,20 +37,18 @@ def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
             "MISSING_BINDING",
             "RSTP requires one explicit named L2NetworkConfigurator",
         )
+    # Replayed INET RSTP reference uses exactly one global explicit
+    # "**.llc.typename = Ieee8022Llc". Merely omitting the VLAN-only
+    # llc.typename="" is not enough: RSTP emits ieee8022llc service requests
+    # that must have a registered provider. Constrain the known-pinned model.
+    llc = [s for s in plan.settings if s.path.casefold() == "llc.typename"]
+    if (len(llc) != 1 or llc[0].scope != "pattern"
+            or llc[0].pattern != "**" or llc[0].value != "Ieee8022Llc"):
+        raise DocumentError(
+            "MISSING_BINDING",
+            "RSTP requires one explicit **.llc.typename = Ieee8022Llc service",
+        )
     declared: set[str] = set()
-    for setting in plan.settings:
-        # INET RSTP emits IEEE 802.2 LLC service frames via stp.relayOut.
-        # Setting llc.typename="" (from the older VLAN-only fixture)
-        # removes its service registration and leads to a real engine error:
-        # "Unknown service: protocolName=ieee8022llc". Never mask it.
-        if (setting.path.casefold() == "llc.typename"
-                and setting.value == ""
-                and (setting.scope != "module"
-                     or any(setting.module_id == f.get("ownerId") for f in facts))):
-            raise DocumentError(
-                "DUPLICATE_SEMANTIC_AUTHORITY",
-                "RSTP requires an active LLC service; raw llc.typename empty is incompatible",
-            )
         if setting.path.casefold() in {"hasstp", "spanningtreeprotocol"}:
             if setting.scope != "module" or any(
                 setting.module_id == f.get("ownerId") for f in facts

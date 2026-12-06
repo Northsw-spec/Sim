@@ -55,14 +55,14 @@ class MixedProtocolContracts(unittest.TestCase):
 
     def test_mixed_vlan_rstp_requires_active_llc_service(self):
         doc = vlan_rstp_icmp_document()
-        self.assertFalse(any(s["path"] == "llc.typename" and s["value"] == ""
-                             for s in doc["inetOverrides"]["settings"]))
-        doc["inetOverrides"]["settings"].append({
-            "scope": "pattern", "pattern": "**", "path": "llc.typename", "value": "",
-        })
+        llc = [s for s in doc["inetOverrides"]["settings"]
+               if s["path"] == "llc.typename"]
+        self.assertEqual(len(llc), 1)
+        self.assertEqual(llc[0]["value"], "Ieee8022Llc")
+        llc[0]["value"] = ""
         validate_document(doc, INV)
         from sim.domain import DocumentError
-        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
             compile_document(doc, INV)
 
     def test_raw_source_app_settings_are_eliminated_before_typed_traffic(self):

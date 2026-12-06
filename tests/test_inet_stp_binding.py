@@ -64,7 +64,7 @@ class TypedStpBindingTests(unittest.TestCase):
             "scope": "pattern", "pattern": "**",
             "path": "llc.typename", "value": "",
         })
-        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
             compile_document(doc, INV)
 
     def test_explicit_l2_network_configurator_is_required_for_rstp(self):

@@ -103,6 +103,8 @@ from .inet_stp_binding import BINDING_ID as STP_BINDING_ID, project_v3_stp_to_ir
 from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to_ir
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir)
+from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
+                                   KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir)
 
 @dataclass(frozen=True)
 class GraphBindingContract:
@@ -159,6 +161,14 @@ GRAPH_BINDINGS = (
         id=UDP_ECHO_BINDING_ID, inet_version=INET_VERSION,
         kinds=UDP_ECHO_KINDS,
         renderer=project_v3_udp_echo_to_ir,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}),
+    ),
+    GraphBindingContract(
+        id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,
+        kinds=TCP_ECHO_KINDS,
+        renderer=project_v3_tcp_session_to_ir,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),

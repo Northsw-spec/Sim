@@ -48,3 +48,14 @@ med `DUPLICATE_SEMANTIC_AUTHORITY`, och blandfixturen
 avlägsnar endast det äldre avaktiverande override-värdet.
 Påståendet att kombinationen är godkänd kräver separat pinned
 motor-PASS på nya HEAD inklusive positiv och negativ VLAN-kontroll.
+
+## Åtgärdat krav på *explicit* LLC-tjänst
+
+Motortestet efter att `llc.typename=""` bara togs bort
+misslyckades fortfarande med samma `Unknown service: ieee8022llc`.
+Den passerande självständiga RSTP-ringens konfiguration visar i
+stället exakt `**.llc.typename = "Ieee8022Llc"`. RSTP-adaptern
+kräver nu denna deklarerade inställning med rätt omfång och typ;
+den kombinerade testfixturen ersätter det gamla tomma värdet med
+det explicita, bevisat använda värdet. Ingen dold gissning
+görs i kompilatorn. Motoracceptans återstår på ny HEAD.

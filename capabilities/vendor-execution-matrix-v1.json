@@ -108,8 +108,10 @@
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
+    "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
+    "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1"
   ],
   "familiesRequiringFutureAdapters": [
