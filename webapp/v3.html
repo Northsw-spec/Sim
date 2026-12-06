@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a27">
+  <title>Sim · NetworkDocument v3</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/v3.css">
+  <script src="/v3.js" defer></script>
+</head>
+<body data-csrf-token="{{CSRF_TOKEN}}">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Sim, äldre arbetsyta">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-copy"><strong>SIM</strong><small>NETWORK LAB V3</small></span>
+    </a>
+    <div class="project-crumb"><span class="crumb-kicker">KANONISK GRAF</span><strong id="project-title">Nytt v3-nätverk</strong></div>
+    <div class="top-actions">
+      <button id="new" class="tool-button" type="button">Nytt v3</button>
+      <button id="open" class="tool-button" type="button">Öppna</button>
+      <button id="import" class="tool-button" type="button">Importera / migrera</button>
+      <button id="export" class="tool-button" type="button">Exportera</button>
+      <button id="save" class="primary-button" type="button">Spara</button>
+      <button id="run" class="run-button" type="button">Kör verklig motor</button>
+      <a class="tool-button" href="/">Äldre v1/v2-redigerare</a>
+      <input id="import-file" type="file" accept=".sim,.json,application/json" hidden>
+    </div>
+  </header>
+  <div class="statusbar"><div class="status-left">NetworkDocument v3 · INET-gräns · endast explicita nätverksfakta</div><div class="status-right" id="status" role="status" aria-live="polite">Autentisering krävs</div></div>
+  <main class="v3-workspace">
+    <aside class="v3-panel">
+      <h1>Resurser och fakta</h1>
+      <p>Redigeringen använder v3-grafen direkt. Layout, motorstöd och dokumentvalidering kontrolleras separat.</p>
+      <div class="v3-form-group">
+        <label for="project-name">Projektnamn</label>
+        <input id="project-name" class="text-input" maxlength="120" value="Nytt v3-nätverk">
+        <label for="time-limit">Simuleringstid</label>
+        <input id="time-limit" class="text-input" value="10s">
+        <label for="seed">Seed</label>
+        <input id="seed" class="text-input" type="number" min="0" step="1" value="1">
+        <button id="apply-simulation" class="secondary-button" type="button">Uppdatera simuleringsinställningar</button>
+      </div>
+      <div class="v3-section">
+        <div class="v3-section-head"><h2>Enheter och gränssnitt</h2><button id="new-device" type="button" class="secondary-button">+ Enhet</button></div>
+        <div id="elements-list" class="v3-records"></div>
+        <button id="new-element" class="text-action" type="button">+ Annan grafresurs</button>
+      </div>
+      <div class="v3-section">
+        <div class="v3-section-head"><h2>Relationer</h2><button id="new-link" type="button" class="secondary-button">+ Kabel</button></div>
+        <div id="relations-list" class="v3-records"></div>
+        <button id="new-relation" class="text-action" type="button">+ Annan relation</button>
+      </div>
+      <div class="v3-section">
+        <div class="v3-section-head"><h2>Versionerade protokollfakta</h2><button id="new-fact" type="button" class="secondary-button">+ Faktum</button></div>
+        <div id="facts-list" class="v3-records"></div>
+      </div>
+      <div class="v3-section">
+        <h2>INET-inställningar</h2>
+        <p>Råa expertinställningar visas separat och kan förhindra exekvering när en typad adapter äger samma fakta.</p>
+        <button id="edit-overrides" class="secondary-button" type="button">Redigera expertinställningar</button>
+      </div>
+    </aside>
+    <section class="v3-canvas-column">
+      <div class="v3-section-head"><h2>Topologi</h2><button id="arrange" class="secondary-button" type="button">Automatisk vyplacering</button></div>
+      <div class="v3-diagram"><svg id="graph" viewBox="0 0 980 560" role="img" aria-label="Fysiska länkar och enheter ur den aktuella v3-grafen"></svg></div>
+      <div class="v3-bottom">
+        <h2>Källtrohet och exekveringsgrind</h2>
+        <p id="readiness" role="status">Ingen verifiering utförd.</p>
+        <button id="validate" class="secondary-button" type="button">Validera v3-dokument och motorbindning</button>
+        <h2>Verklig motorkörning</h2>
+        <pre id="run-status" aria-live="polite">Ingen motor har körts för detta dokument.</pre>
+      </div>
+    </section>
+  </main>
+  <dialog id="auth-dialog" class="app-dialog">
+    <h2>Behörighet till lokal Sim-server</h2>
+    <p>Ange serverns tillfälliga åtkomstnyckel. Nyckeln lämnar inte localhost.</p>
+    <label for="access-key">Åtkomstnyckel</label>
+    <input id="access-key" class="text-input" type="password" autocomplete="off">
+    <p id="auth-error" class="form-error" role="alert"></p>
+    <button id="unlock" class="primary-button" type="button">Lås upp</button>
+  </dialog>
+  <dialog id="editor-dialog" class="app-dialog v3-modal">
+    <h2 id="editor-title">Redigera v3-objekt</h2>
+    <p id="editor-hint">Ändringar verifieras atomiskt av servern innan arbetsytan uppdateras.</p>
+    <form id="record-form" method="dialog">
+      <div id="editor-fields" class="v3-fields"></div>
+      <p id="editor-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-edit" class="secondary-button" type="button">Avbryt</button>
+        <button id="confirm-edit" class="primary-button" type="submit">Validera och tillämpa</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="projects-dialog" class="app-dialog">
+    <h2>Öppna sparat v3-projekt</h2>
+    <label for="projects">Projekt</label>
+    <select id="projects" class="text-input"></select>
+    <p id="projects-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="cancel-open" class="secondary-button" type="button">Avbryt</button>
+      <button id="confirm-open" class="primary-button" type="button">Öppna projekt</button>
+    </div>
+  </dialog>
+</body>
+</html>

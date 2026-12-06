@@ -1,0 +1,21 @@
+.v3-workspace{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);height:calc(100vh - 112px);min-height:520px;gap:12px;padding:12px;background:#0d1520;color:#dde6f2}
+.v3-panel,.v3-canvas-column{background:#121f30;border:1px solid #2e4054;border-radius:12px;min-width:0;padding:16px;overflow:auto}
+.v3-panel h1{font-size:1.28rem}.v3-panel h2,.v3-canvas-column h2{font-size:1.06rem;margin:10px 0}
+.v3-panel p,.v3-bottom p{color:#bdcbdb;font-size:.88rem}
+.v3-section{border-top:1px solid #34485c;padding-top:12px;margin-top:14px}
+.v3-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.v3-form-group{display:grid;grid-template-columns:1fr;gap:7px}.v3-form-group label,.v3-fields label{font-size:.88rem;font-weight:600;display:block;margin-bottom:4px}
+.v3-records{display:flex;flex-direction:column;gap:7px;margin:9px 0}
+.v3-record{border:1px solid #3c5269;background:#17283b;border-radius:7px;padding:9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.v3-record strong{display:block;overflow-wrap:anywhere;font-size:.9rem}.v3-record small{display:block;color:#a8bdd1;font-size:.8rem;overflow-wrap:anywhere}
+.v3-record-actions{display:flex;gap:4px}.v3-record-actions button{background:#223a52;color:#e3edf8;border:1px solid #56718c;padding:6px;border-radius:5px}
+.v3-diagram{border:1px solid #314961;border-radius:8px;background:#0c1827;overflow:auto;min-height:320px}
+#graph{display:block;width:100%;height:auto;min-height:320px}
+.v3-bottom{margin-top:14px}#readiness{padding:10px;border-left:3px solid #899eb7;background:#1a2e40}
+#run-status{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;background:#0a1422;border:1px solid #314961;border-radius:6px;padding:10px;color:#cad9e8}
+.v3-modal{width:min(720px,94vw);max-width:94vw}.v3-fields{display:grid;gap:12px}
+.v3-fields textarea{width:100%;min-height:105px;background:#17283c;color:#f1f5fa;border:1px solid #607c95;border-radius:6px;padding:10px;font:13px/1.5 monospace}
+.v3-fields input,.v3-fields select{width:100%;background:#17283c;color:#f1f5fa;border:1px solid #607c95;border-radius:6px;padding:9px}
+.v3-fields .v3-tiny{font-size:.8rem;color:#c7d7e7}.v3-fields .v3-note{color:#c6d6e6;font-size:.85rem}
+button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:850px){.v3-workspace{height:auto;grid-template-columns:1fr}.v3-panel,.v3-canvas-column{overflow:visible}.topbar{flex-wrap:wrap}}
