@@ -39,12 +39,14 @@ jobs:
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 1
       - name: Assert source provenance and verify all six binary parts
         run: |
-          printf 'tested commit: %s\n' "$GITHUB_SHA"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          printf 'tested PR head: %s\n' "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
       - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
