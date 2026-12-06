@@ -18,9 +18,9 @@ versionerad kapabilitet. Bara när minst två **skilda** explicit
 registrerade adapterfamiljer förekommer på samma host aktiveras
 `sim/host_app_composition.py`:
 
-1. Varje adapter renderar en enda, separat temporär
-   `numApps=1`/`app[0].typename`-bundle och tillåts endast
-   skriva sina deklarerade INI-parametrar.
+1. Varje adapter renderar en separat, versionsbunden temporär
+   `numApps=N`-bundle med exakt en `app[i].typename` per
+   app, och tillåts endast skriva sina deklarerade INI-parametrar.
 2. En djupkopierad, oberoende `EngineIR` granskas för otillåtna
    ändringar. Validerade nytillkomna bundles avskiljs från
    inställningsvektorn utan att råa ursprungsinställningar ändras.
@@ -52,10 +52,12 @@ exakt commit vars motorarbetesflöde är grönt.
 
 ## Öppen begränsning
 
-I denna första version emitterar en adapter maximalt en
-provisorisk app per värd. Flera instanser av samma
-app-familj, dynamiskt skapade applikationer och
-full CLI-/fabrikatsbeteende är fortfarande separata
+ICMP@2 kan nu emittera flera instanser på samma host,
+med sortering på stabil faktidentitet och högst 16 samtidiga
+applikationer per host. UDP@1/TCP@1 har ännu kontraktet
+högst en källa eller lyssnare per adapter/värd.
+Dynamiskt skapade applikationer, generella socket-API:er
+och full CLI-/fabrikatsbeteende är fortfarande separata
 kommande kontrakt, inte dolda genvägar.
 
 ## Tre samtidiga protokollapplikationer – fortsatt prövning
@@ -75,3 +77,23 @@ sju separata skalärer som bevis för faktiskt skickad
 och mottagen ICMP-, UDP- och TCP-trafik.
 Fallet är **inte godkänt** förrän pinned motor-CI
 på samma SHA har verifierat dem och råevidensen.
+
+## Flera instanser av samma protokoll
+
+`network.traffic.icmp@2` stöder nu flera explicita
+och självständiga PingApp-fakta per StandardHost.
+Adaptern sorterar varje faktas stabila ID och skapar
+en preliminär `numApps=N`, där varje app har en egen
+`app[i].typename`, mål-IP och tidsfönster.
+Den generiska host-kompositorn avvisar saknade
+app-index, dubbeldefinitioner och otillåtet `numApps`;
+den tilldelar ett enda slutligt totalt antal
+och stabila förskjutningar mellan protokolladaptrar.
+
+Två verkliga engine-fall testar **två samtidiga PingApp
+och en UDP-klient på samma värd** med en UDP-ekoserver
+på målet, både korrekt OSPF och area-mismatch.
+Båda ICMP-apparna och UDP-trafiken måste ha
+separata skalärer i samma körning och rå evidensreplay.
+Dessa nya fall är öppna tills pinned CI på aktuell
+SHA är grönt.

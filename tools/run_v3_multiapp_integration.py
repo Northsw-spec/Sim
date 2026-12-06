@@ -22,6 +22,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_multiapp_fixture import (  # noqa: E402
     multiapp_document, multiapp_expectations,
     three_family_document, three_family_expectations,
+    repeated_icmp_document, repeated_icmp_expectations,
 )
 
 
@@ -53,6 +54,18 @@ def main() -> int:
           'app[2].typename = "UdpBasicApp"',
           'app[0].typename = "TcpEchoApp"',
           'app[1].typename = "UdpEchoApp"')),
+        ("shared-host-two-pings-udp-positive",
+         repeated_icmp_document(area_mismatch=False),
+         repeated_icmp_expectations(area_mismatch=False),
+         ("numApps = 3", 'app[0].typename = "PingApp"',
+          'app[1].typename = "PingApp"',
+          'app[2].typename = "UdpBasicApp"')),
+        ("shared-host-two-pings-udp-area-mismatch",
+         repeated_icmp_document(area_mismatch=True),
+         repeated_icmp_expectations(area_mismatch=True),
+         ("numApps = 3", 'app[0].typename = "PingApp"',
+          'app[1].typename = "PingApp"',
+          'app[2].typename = "UdpBasicApp"')),
     )
     for label, raw, expected, app_markers in cases:
         document = validate_document(raw, inventory)
@@ -74,7 +87,7 @@ def main() -> int:
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-shared-host-app-composition",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "one StandardHost runs typed ICMP+UDP and ICMP+TCP+UDP with concurrent remote services; area mismatch control",
+        "scope": "one StandardHost runs ICMP+UDP, ICMP+TCP+UDP and two independent ICMP PingApp instances+UDP with area-mismatch controls",
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

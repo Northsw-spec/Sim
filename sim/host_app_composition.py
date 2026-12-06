@@ -1,6 +1,6 @@
 """Deterministic, fail-closed composition of independently bound INET host apps.
 
-A protocol adapter may emit one *provisional* app[0] configuration per host
+A protocol adapter may emit versioned *provisional* app[i] configurations per host
 without owning every app on that host. For hosts shared by distinct trusted
 adapters, preserve each adapter's immutable emitted bundle and only at the
 final compilation boundary assign explicit app[N] slots. No packets are
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import replace
+import re
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
@@ -22,15 +23,15 @@ def multiplexed_hosts(
     document: Mapping[str, Any], schedule: Sequence[Any],
 ) -> frozenset[str]:
     """Find hosts receiving apps from more than one explicit source adapter."""
-    families: dict[str, set[str]] = defaultdict(set)
+    counts: dict[str, int] = defaultdict(int)
     for adapter in schedule:
         if not adapter.emits_host_apps:
             continue
         for fact in document["facts"]:
             kind = fact["kind"] + "@" + str(fact["kindVersion"])
             if kind in adapter.kinds and fact.get("ownerId") is not None:
-                families[fact["ownerId"]].add(adapter.id)
-    return frozenset(host for host, owners in families.items() if len(owners) > 1)
+                counts[fact["ownerId"]] += 1
+    return frozenset(host for host, count in counts.items() if count > 1)
 
 
 def capture_host_app_bundles(
@@ -39,8 +40,8 @@ def capture_host_app_bundles(
 ) -> tuple[EngineIR, tuple[tuple[str, str, tuple[EngineSetting, ...]], ...]]:
     """Extract only owned new settings for hosts requiring multi-app slots.
 
-    An adapter must emit exactly one provisional numApps=1/app[0].typename
-    and cannot combine multiple apps in one undocumented provisional bundle.
+    An adapter must declare exactly one provisional numApps=N with N typed app[i]
+    declarations, and cannot use undocumented index aliases.
     This does NOT remove or rewrite any preexisting source override.
     """
     if not hosts:
@@ -57,14 +58,24 @@ def capture_host_app_bundles(
     for host in sorted(captured):
         settings = captured[host]
         paths = [setting.path for setting in settings]
-        if (paths.count("numApps") != 1
-                or paths.count("app[0].typename") != 1
-                or any(setting.path != "numApps" and not setting.path.startswith("app[0].")
-                       for setting in settings)
-                or len(paths) != len(set(paths))
-                or next(s.value for s in settings if s.path == "numApps") != 1):
+        sizes = [item.value for item in settings if item.path == "numApps"]
+        count = sizes[0] if len(sizes) == 1 else None
+        if (type(count) is not int or count < 1 or count > MAX_TYPED_APPS_PER_HOST
+                or len(paths) != len(set(paths))):
             raise DocumentError("INVALID_APPLICATION_BUNDLE",
-                                adapter_id + " emitted an incomplete multi-app bundle for " + host)
+                                adapter_id + " emitted invalid numApps or duplicate paths for " + host)
+        expected_typenames = {f"app[{index}].typename" for index in range(count)}
+        found_typenames = {path for path in paths if path.endswith(".typename")}
+        if found_typenames != expected_typenames:
+            raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                                adapter_id + " omitted typed INET app declarations for " + host)
+        for setting in settings:
+            if setting.path == "numApps":
+                continue
+            match = re.fullmatch(r"app\[(\d+)\]\.([A-Za-z][A-Za-z0-9_.]*)", setting.path)
+            if match is None or int(match.group(1)) >= count:
+                raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                                    adapter_id + " wrote outside owned provisional app slots")
         result.append((host, adapter_id, tuple(settings)))
     return replace(after, settings=tuple(retained)), tuple(result)
 
@@ -87,20 +98,29 @@ def compose_host_app_bundles(
     additions: list[EngineSetting] = []
     for host in sorted(multi_hosts):
         apps = sorted(by_host[host], key=lambda part: part[0])
-        if len(apps) < 2:
-            raise DocumentError("INVALID_APPLICATION_BUNDLE",
-                                host + " is missing one or more promised protocol apps")
-        if len(apps) > MAX_TYPED_APPS_PER_HOST:
-            raise DocumentError("RESOURCE_LIMIT", "too many concurrently bound apps on " + host)
         owners = [adapter for adapter, _ in apps]
         if len(owners) != len(set(owners)):
             raise DocumentError("INVALID_APPLICATION_BUNDLE",
                                 "multiple provisional app bundles from the same adapter")
-        additions.append(EngineSetting("module", "numApps", len(apps), module_id=host))
-        for index, (_, settings) in enumerate(apps):
+        counts = [next((s.value for s in settings if s.path == "numApps"), 0)
+                  for _, settings in apps]
+        total = sum(counts)
+        if total < 2:
+            raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                                host + " is missing one or more promised protocol apps")
+        if total > MAX_TYPED_APPS_PER_HOST:
+            raise DocumentError("RESOURCE_LIMIT", "too many concurrently bound apps on " + host)
+        additions.append(EngineSetting("module", "numApps", total, module_id=host))
+        offset = 0
+        for (_, settings), count in zip(apps, counts):
             for setting in settings:
                 if setting.path == "numApps":
                     continue
-                new_path = "app[" + str(index) + "]" + setting.path[len("app[0]"):]
+                match = re.fullmatch(r"app\[(\d+)\](\..+)", setting.path)
+                if match is None or int(match.group(1)) >= count:
+                    raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                                        "invalid application offset in registered adapter")
+                new_path = "app[" + str(offset + int(match.group(1))) + "]" + match.group(2)
                 additions.append(replace(setting, path=new_path))
+            offset += count
     return replace(plan, settings=plan.settings + tuple(additions))

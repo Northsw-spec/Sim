@@ -19,7 +19,8 @@ from sim.host_app_composition import (
     MAX_TYPED_APPS_PER_HOST, capture_host_app_bundles,
     compose_host_app_bundles, multiplexed_hosts,
 )
-from tools.typed_v3_multiapp_fixture import multiapp_document, three_family_document
+from tools.typed_v3_multiapp_fixture import (multiapp_document, three_family_document,
+                                             repeated_icmp_document)
 from tools.typed_v3_udp_fixture import typed_udp_echo_document
 from sim.binding_registry import plan_graph_bindings
 
@@ -72,6 +73,66 @@ class HostApplicationCompositionTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             self._plan(doc)
+
+    def test_two_instances_of_same_ping_adapter_get_independent_slots(self):
+        doc = repeated_icmp_document()
+        # This is intentionally a *single* app-family owner for host-a.
+        # It must still allocate two indexed instances, rather than silently
+        # collapsing them or writing numApps twice.
+        doc["facts"] = [
+            fact for fact in doc["facts"]
+            if fact["kind"] not in {"network.traffic.udp-echo",
+                                   "network.service.udp-echo"}
+        ]
+        plan = self._plan(doc)
+        fields = {s.path: s.value for s in plan.settings
+                  if s.scope == "module" and s.module_id == "host-a"}
+        self.assertEqual(fields["numApps"], 2)
+        self.assertEqual(fields["app[0].typename"], "PingApp")
+        self.assertEqual(fields["app[1].typename"], "PingApp")
+        self.assertEqual(fields["app[0].startTime"], {"type": "duration", "value": "35s"})
+        self.assertEqual(fields["app[1].startTime"], {"type": "duration", "value": "36s"})
+
+    def test_two_ping_instances_and_udp_coexist_on_same_physical_host(self):
+        plan = self._plan(repeated_icmp_document())
+        fields = {s.path: s.value for s in plan.settings
+                  if s.scope == "module" and s.module_id == "host-a"}
+        self.assertEqual(fields["numApps"], 3)
+        self.assertEqual([fields[f"app[{index}].typename"] for index in range(3)],
+                         ["PingApp", "PingApp", "UdpBasicApp"])
+        self.assertEqual(fields["app[2].destPort"], 1234)
+
+    def test_more_than_sixteen_probes_on_one_host_fail_before_engine(self):
+        doc = repeated_icmp_document()
+        template = next(f for f in doc["facts"] if f["id"] == "shared-host-second-ping")
+        for index in range(MAX_TYPED_APPS_PER_HOST - 1):
+            fact = copy.deepcopy(template)
+            fact["id"] = f"extra-probe-{index:02d}"
+            doc["facts"].append(fact)
+        with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
+            self._plan(doc)
+
+    def test_invalid_multi_probe_app_bundle_is_not_silently_truncated(self):
+        plan = self._plan(typed_udp_echo_document())
+        bad = replace(plan, settings=plan.settings + (
+            EngineSetting("module", "numApps", 2, module_id="host-a"),
+            EngineSetting("module", "app[0].typename", "PingApp", module_id="host-a"),
+            EngineSetting("module", "app[1].destAddr", "192.168.2.2",
+                          module_id="host-a"),
+        ))
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            capture_host_app_bundles(plan, bad, "invalid-two-probes",
+                                     frozenset({"host-a"}))
+
+    def test_duplicate_ping_facts_reversed_do_not_change_slot_identity(self):
+        doc = repeated_icmp_document()
+        reversed_doc = copy.deepcopy(doc)
+        reversed_doc["facts"].reverse()
+        def own_settings(item):
+            return [(s.path, s.value) for s in self._plan(item).settings
+                    if s.scope == "module" and s.module_id == "host-a"
+                    and (s.path == "numApps" or s.path.startswith("app["))]
+        self.assertEqual(own_settings(doc), own_settings(reversed_doc))
 
     def test_document_fact_order_cannot_reassign_host_app_indices(self):
         original = multiapp_document()

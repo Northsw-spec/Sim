@@ -29,37 +29,47 @@ def _seconds(value: str) -> Decimal:
     return Decimal(match.group(1)) * _UNITS[match.group(2)]
 
 
-def project_v3_icmp_to_ir(document: dict[str, Any], plan: EngineIR,
-                       inventory: Mapping[str, Any]) -> EngineIR:
-    """Bind the explicit @2 fact; older @1 traffic remains document-only."""
-    probes = [f for f in document["facts"] if f["kind"] == KIND and f["kindVersion"] == VERSION]
+def project_v3_icmp_to_ir(
+    document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
+) -> EngineIR:
+    """Bind any number of explicit @2 PingApp facts with stable source slots.
+
+    Single-app documents emit precisely their historical INET settings.
+    Multiple probes on a host receive deterministic provisional app[i] slots,
+    which can be composed with other trusted traffic adapters at the v3/IR
+    boundary. Older @1 traffic remains intentionally document-only.
+    """
+    probes = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] == KIND and fact["kindVersion"] == VERSION),
+        key=lambda fact: fact["id"],
+    )
     if not probes:
         return plan
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", BINDING_ID + " requires pinned INET 4.7.0")
-    elements = {e["id"]: e for e in document["elements"]}
+    from .host_app_composition import MAX_TYPED_APPS_PER_HOST
+
+    elements = {item["id"]: item for item in document["elements"]}
     nodes = {node.identity: node for node in plan.nodes}
     addresses: dict[str, set[str]] = {}
-    for f in document["facts"]:
-        if f["kind"] == "network.ipv4.address" and f["kindVersion"] == 1:
-            port = elements[f["ownerId"]]
+    for fact in document["facts"]:
+        if fact["kind"] == "network.ipv4.address" and fact["kindVersion"] == 1:
+            port = elements[fact["ownerId"]]
             parent = port.get("parentId")
             if parent:
-                addresses.setdefault(parent, set()).add(str(ipaddress.IPv4Address(f["data"]["address"])))
-
-    sources: set[str] = set()
-    extras: list[EngineSetting] = []
+                addresses.setdefault(parent, set()).add(
+                    str(ipaddress.IPv4Address(fact["data"]["address"]))
+                )
+    by_host: dict[str, list[tuple[str, str, str]]] = {}
     for probe in probes:
         source = probe.get("ownerId")
-        if source in sources:
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "multiple PingApp probes require an explicit multi-app contract")
-        sources.add(source)
         node = nodes.get(source)
         if node is None or node.ned_type != NODE_TYPE:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "typed ICMP @2 currently binds only inet StandardHost")
-        destinations = [r["targetId"] for r in probe["references"] if r["role"] == "destination"]
+        destinations = [ref["targetId"] for ref in probe["references"]
+                        if ref["role"] == "destination"]
         if len(destinations) != 1:
             raise DocumentError("INVALID_FACT_REFERENCE", "typed ICMP requires one destination device")
         target = destinations[0]
@@ -70,18 +80,31 @@ def project_v3_icmp_to_ir(document: dict[str, Any], plan: EngineIR,
         start = probe["data"]["startTime"]
         stop = probe["data"]["stopTime"]
         if not (Decimal(0) <= _seconds(start) < _seconds(stop) <= _seconds(plan.time_limit)):
-            raise DocumentError("INVALID_DURATION", "probe must start before stop and finish within simTimeLimit")
+            raise DocumentError("INVALID_DURATION",
+                                "probe must start before stop and finish within simTimeLimit")
         for setting in plan.settings:
             name = setting.path.casefold()
             is_app = name == "numapps" or name.startswith("app[")
             if is_app and (setting.scope != "module" or setting.module_id == source):
                 raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                    "typed ICMP owns the source host application configuration")
-        extras.extend((
-            EngineSetting("module", "numApps", 1, module_id=source),
-            EngineSetting("module", "app[0].typename", "PingApp", module_id=source),
-            EngineSetting("module", "app[0].destAddr", address, module_id=source),
-            EngineSetting("module", "app[0].startTime", {"type": "duration", "value": start}, module_id=source),
-            EngineSetting("module", "app[0].stopTime", {"type": "duration", "value": stop}, module_id=source),
-        ))
+                                    "typed ICMP owns its source-host application configuration")
+        groups = by_host.setdefault(source, [])
+        groups.append((address, start, stop))
+        if len(groups) > MAX_TYPED_APPS_PER_HOST:
+            raise DocumentError("RESOURCE_LIMIT", "too many ICMP probes on one INET host")
+
+    extras: list[EngineSetting] = []
+    for source in sorted(by_host):
+        instances = by_host[source]
+        extras.append(EngineSetting("module", "numApps", len(instances), module_id=source))
+        for index, (address, start, stop) in enumerate(instances):
+            base = f"app[{index}]."
+            extras.extend((
+                EngineSetting("module", base + "typename", "PingApp", module_id=source),
+                EngineSetting("module", base + "destAddr", address, module_id=source),
+                EngineSetting("module", base + "startTime",
+                              {"type": "duration", "value": start}, module_id=source),
+                EngineSetting("module", base + "stopTime",
+                              {"type": "duration", "value": stop}, module_id=source),
+            ))
     return replace(plan, settings=plan.settings + tuple(extras))

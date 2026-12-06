@@ -233,3 +233,27 @@ kör både positiva och negativa OSPF+ICMP+UDP på samma StandardHost
 i riktig INET, inklusive kontroll av separata appskalärer och
 oberoende replay. Motormatrisen på senaste SHA krävs innan
 arkitekturgapet räknas stängt.
+
+## Flera instanser inom en och samma trafikfamilj
+
+En andra arkitekturfälla efter inter-protokoll `app[]`-konflikten
+är att två `network.traffic.icmp@2` på samma host tidigare
+avvisades som dubbel semantisk auktoritet. Ett sådant krav
+hör hemma på *resursinställningar*, inte på legitima
+parallella trafikflöden. ICMP-adaptern kan därför nu,
+inom explicita kapacitetsgränser, avge
+`numApps=N` och flera `app[i]`-parametervärden
+i stabil fakta-ID-ordning. Den generiska app-kompositorn
+validerar hela bundlens indexintervall och förskjuter
+de ursprungliga indexen över adaptergränserna,
+t.ex. två PingApp + en UDP-källa utan överlappande
+INI-ägarskap. Den kräver att varje app i en bundle
+har exakt en `typename`; en rå expert-override
+får fortfarande inte blandas in.
+
+Reella positive/negative ICMP+ICMP+UDP-motorfall
+bevisar bara just den namngivna testtopologin
+på den commit där allt faktiskt passerat.
+Fortsatt öppet: flera TCP/UDP-socketinstanser,
+godtyckliga flerprotokollkombinationer, dynamiska
+länkfel och vendor-OS-exekvering.
