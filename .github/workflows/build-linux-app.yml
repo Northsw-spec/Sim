@@ -128,6 +128,10 @@ jobs:
           nested="$RUNNER_TEMP/Documents & Files/IT/Dan proj"
           mkdir -p "$nested"
           cp -a "$app" "$nested/Sim"
+          # The first smoke already restored app/engine. Remove that copied
+          # tree so this step MUST restore again at the actual spaced path.
+          test -d "$nested/Sim/engine"
+          rm -rf -- "$nested/Sim/engine"
           "$nested/Sim/Sim" --prepare-engine
           test -x "$nested/Sim/engine/opp-env-venv/bin/opp_env"
           echo "PASS: full pinned runtime restores from a path with spaces and ampersand."
