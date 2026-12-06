@@ -1,0 +1,57 @@
+"""Proven G3 802.1Q policy, migrated to explicit versioned v3 source facts."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from sim.semantic_v3 import migrate_v1_to_v3
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def typed_vlan_document():
+    inventory=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+    old=json.loads((ROOT/"tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
+    doc=migrate_v1_to_v3(old,inventory)
+    # Convert only the known explicit IPv4 configurator addresses.
+    doc["facts"].extend([
+        {"id":"vlan-ip-host-a","kind":"network.ipv4.address","kindVersion":1,
+         "ownerId":next(e["id"] for e in doc["elements"]
+                        if e["kind"]=="network.interface" and e["parentId"]=="host-a"),
+         "data":{"address":"10.42.0.1","prefixLength":24},"references":[]},
+        {"id":"vlan-ip-host-b","kind":"network.ipv4.address","kindVersion":1,
+         "ownerId":next(e["id"] for e in doc["elements"]
+                        if e["kind"]=="network.interface" and e["parentId"]=="host-b"),
+         "data":{"address":"10.42.0.2","prefixLength":24},"references":[]},
+    ])
+    policies={}
+    settings=[]
+    names={
+        "bridging.vlanPolicy.inboundFilter.acceptedVlanIds":"inboundFilter",
+        "bridging.vlanPolicy.outboundFilter.acceptedVlanIds":"outboundFilter",
+        "bridging.vlanPolicy.outboundMapper.mappedVlanIds":"outboundMapper",
+    }
+    for entry in doc["inetOverrides"]["settings"]:
+        path=entry["path"]
+        if path=="config" and entry["scope"]=="module" and entry.get("moduleId")=="configurator":
+            continue
+        if path.startswith("bridging.vlanPolicy."):
+            if entry["scope"]!="module":
+                raise ValueError("unexpected global VLAN policy in the G3 reference")
+            device=entry["moduleId"]
+            if path=="bridging.vlanPolicy.typename":
+                if entry["value"]!="VlanPolicyLayer":
+                    raise ValueError("unexpected VLAN policy type in G3 reference")
+                continue
+            if path not in names:
+                raise ValueError("unsupported VLAN configuration field: "+path)
+            policies.setdefault(device,{})[names[path]]=entry["value"]["value"]
+            continue
+        settings.append(entry)
+    doc["inetOverrides"]["settings"]=settings
+    for device,config in sorted(policies.items()):
+        doc["facts"].append({
+            "id":"vlan-policy-"+device,
+            "kind":"network.layer2.vlan.policy","kindVersion":1,
+            "ownerId":device,"data":config,"references":[],
+        })
+    return doc
