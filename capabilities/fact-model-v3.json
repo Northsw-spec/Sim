@@ -330,6 +330,20 @@
         }
       },
       "roles": {}
+    },
+    "network.layer2.stp.instance@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "protocol"
+      ],
+      "fields": {
+        "protocol": {
+          "type": "string"
+        }
+      },
+      "roles": {}
     }
   }
 }
