@@ -60,10 +60,12 @@ class CompoundHierarchyTests(unittest.TestCase):
 
     def test_cross_compound_link_is_refused_not_flattened(self):
         doc = hierarchical_document()
+        # Isolate the hierarchy error from a duplicated destination gate.
+        doc["relations"] = [doc["relations"][0]]
         doc["relations"][0]["targetId"] = "east-in"
-        # west and east are distinct NED compound hierarchies. NED cannot
-        # connect those internals directly, even though IDs are globally valid.
-        self.assertEqual(validate_document(doc, INV), doc)
+        # NED cannot wire the internals of sibling compound modules directly.
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             compile_document(doc, INV)
 
@@ -71,14 +73,21 @@ class CompoundHierarchyTests(unittest.TestCase):
         doc = hierarchical_document()
         resource(doc, "east-source").pop("parentId")
         resource(doc, "east-sink").pop("parentId")
+        doc["relations"] = [doc["relations"][0]]
         doc["relations"][0]["targetId"] = "east-in"
-        self.assertEqual(validate_document(doc, INV), doc)
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             compile_document(doc, INV)
 
     def test_nesting_existing_inet_device_remains_fail_closed(self):
         doc = hierarchical_document()
         resource(doc, "west-source")["kind"] = "network.device"
+        # Scalar gates belong to functional modules, so remove that unrelated
+        # violation to test the physical device hierarchy gate directly.
+        doc["elements"] = [x for x in doc["elements"] if x["id"] != "west-out"]
+        doc["relations"] = [x for x in doc["relations"]
+                            if x["id"] != "west-local-connection"]
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(doc, INV)
 

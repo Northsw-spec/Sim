@@ -193,7 +193,18 @@ class EngineIR:
                                         copy.deepcopy(binding.get("gateSizes", {})),
                                         copy.deepcopy(binding.get("parameters", {})),
                                         "gateSizes" in binding, "parameters" in binding,
-                                        scalar_gates, element.get("parentId")))
+                                        scalar_gates,
+                                        # Other parentId semantics (e.g. a
+                                        # documented device containing another
+                                        # device) remain source-only. The
+                                        # execution registry rejects those
+                                        # hierarchies instead of flattening them;
+                                        # only generated groups become EngineIR
+                                        # parentage.
+                                        element.get("parentId") if (
+                                            element.get("parentId") is not None
+                                            and elements[element["parentId"]]["kind"] == "network.group"
+                                        ) else None))
         groups = tuple(
             EngineGroup(item["id"], item.get("parentId"))
             for item in document["elements"] if item["kind"] == "network.group"

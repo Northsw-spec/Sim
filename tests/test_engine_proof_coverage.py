@@ -33,7 +33,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 12)
+        self.assertEqual(len(suites), 13)
+        self.assertTrue(any(x["id"] == "v3-compound-evidence" for x in suites))
         self.assertTrue(any(x["id"] == "v3-ppp-evidence" for x in suites))
         self.assertTrue(any(x["id"] == "v3-directed-evidence" for x in suites))
         self.assertEqual(
