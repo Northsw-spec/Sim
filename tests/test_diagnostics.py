@@ -44,6 +44,23 @@ class CausalComparisonTests(unittest.TestCase):
         self.assertFalse(result["causalityProven"])
         self.assertEqual(len(result["interventionFactChanges"]),1)
 
+    def test_real_runner_nests_pinned_binary_hashes_under_engine(self):
+        cases=self.cases()
+        inputs=[record(100),record(100),record(0)]
+        for run in inputs:
+            run["engine"]={field:run.pop(field) for field in ("inetLibrarySha256","oppRunSha256")}
+        result=analyze_controlled_intervention(*cases,*inputs,INV,"ping loss rate (%)")
+        self.assertEqual(result["classification"],"CONTROLLED_ASSOCIATION")
+
+    def test_replay_rejects_tampered_nested_engine_hash(self):
+        cases=self.cases()
+        inputs=[record(100),record(100),record(0)]
+        for run in inputs:
+            run["engine"]={field:run.pop(field) for field in ("inetLibrarySha256","oppRunSha256")}
+        inputs[2]["engine"]["inetLibrarySha256"]="0"*64
+        with self.assertRaisesRegex(DocumentError,"EVIDENCE_UNVERIFIED"):
+            analyze_controlled_intervention(*cases,*inputs,INV,"ping loss rate (%)")
+
     def test_unreplayed_case_cannot_claim_evidence(self):
         cases=self.cases()
         unverified=record(0)
