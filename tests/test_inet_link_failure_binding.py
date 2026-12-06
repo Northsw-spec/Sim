@@ -167,6 +167,25 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         self.assertTrue(any(x["scalar"] == "pingRxSeq:count" and x["operator"] == ">"
                             and x["value"] == 4 for x in expected["assertions"]))
 
+    def test_direct_host_recovery_has_same_source_graph_and_seed(self):
+        from tools.typed_v3_fault_fixture import direct_link_document, direct_link_expectations
+        baseline = direct_link_document(broken=False)
+        broken = direct_link_document(broken=True)
+        recovered = direct_link_document(recovered=True)
+        for key in ("elements", "relations", "simulation"):
+            self.assertEqual(baseline[key], broken[key])
+            self.assertEqual(baseline[key], recovered[key])
+        self.assertEqual(baseline["facts"], broken["facts"][:-1])
+        self.assertEqual(broken["facts"], recovered["facts"][:-1])
+        self.assertEqual(len([r for r in recovered["relations"]
+                              if r["kind"] == "network.physical-link"]), 1)
+        ini = self._render(recovered).ini_source
+        self.assertIn("connect", ini)
+        self.assertIn("disconnect", ini)
+        proof = direct_link_expectations(recovered=True)
+        self.assertTrue(any(x["scalar"] == "pingRxSeq:count" and x["operator"] == ">="
+                            and x["value"] == 20 for x in proof["assertions"]))
+
     def test_explicit_recovery_compiles_gate_and_channel_specific_connect(self):
         result = self._render(timed_link_failure_document(recovered=True))
         for marker in ("disconnect", "connect", "41s", "src-gate",

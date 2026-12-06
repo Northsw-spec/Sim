@@ -19,7 +19,7 @@ from tools.typed_v3_mixed_fixture import (
 )
 from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
-from tools.typed_v3_fault_fixture import timed_link_failure_document
+from tools.typed_v3_fault_fixture import timed_link_failure_document, direct_link_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -191,7 +191,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             three_family_document(),
             typed_tcp_vlan_document(bad_tag=False),
             timed_link_failure_document(broken=True),
-            timed_link_failure_document(recovered=True),
+            direct_link_document(recovered=True),
         )
         observed = set()
         for doc in documents:

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Real pinned INET proof for time-varying physical cable breakage.
+"""Real pinned INET proof for cable transitions plus OSPF non-regression.
 
-Same physical graph, OSPF+ICMP workload, random seed and time axis:
-(1) no typed fault => zero packet loss, (2) break host-to-router cable
-at t=39s => partial loss. Only the versioned fault fact differs.
-All packets and link changes occur in actual OMNeT++/INET, never Python.
+Two OSPF control cases preserve the earlier verified link-down behavior.
+Three direct IPv4/ICMP cases independently prove physically reconnected
+traffic returns; no OSPF convergence is silently assumed.
 """
 from __future__ import annotations
 
@@ -22,6 +21,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_fault_fixture import (  # noqa: E402
     timed_link_failure_document, timed_link_failure_expectations,
+    direct_link_document, direct_link_expectations,
 )
 
 
@@ -37,52 +37,66 @@ def main() -> int:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    results = []
-    baseline = timed_link_failure_document(broken=False)
-    broken = timed_link_failure_document(broken=True)
-    recovered = timed_link_failure_document(recovered=True)
+
+    ospf_base = timed_link_failure_document(broken=False)
+    ospf_down = timed_link_failure_document(broken=True)
+    direct_base = direct_link_document(broken=False)
+    direct_down = direct_link_document(broken=True)
+    direct_up = direct_link_document(recovered=True)
     for name in ("elements", "relations", "simulation"):
-        if baseline[name] != broken[name] or baseline[name] != recovered[name]:
-            raise RuntimeError("fault control changed physical topology or simulation seed")
-    if baseline["facts"] != broken["facts"][:-1] or broken["facts"] != recovered["facts"][:-1]:
-        raise RuntimeError("only the scheduled link event may differ")
-    for label, raw, expected, breaking, restoring in (
-        ("link-intact-baseline", baseline, timed_link_failure_expectations(broken=False), False, False),
-        ("link-down-at-39s", broken, timed_link_failure_expectations(broken=True), True, False),
-        ("link-up-at-41s", recovered, timed_link_failure_expectations(recovered=True), True, True),
-    ):
+        if ospf_base[name] != ospf_down[name]:
+            raise RuntimeError("OSPF control changed topology, seed or time axis")
+        if direct_base[name] != direct_down[name] or direct_base[name] != direct_up[name]:
+            raise RuntimeError("direct-link controls changed topology, seed or time axis")
+    if ospf_base["facts"] != ospf_down["facts"][:-1]:
+        raise RuntimeError("OSPF controls differ in more than the disconnect")
+    if (direct_base["facts"] != direct_down["facts"][:-1]
+            or direct_down["facts"] != direct_up["facts"][:-1]):
+        raise RuntimeError("direct-link controls differ in more than link-state events")
+
+    results = []
+    cases = (
+        ("link-intact-baseline", ospf_base, timed_link_failure_expectations(broken=False), False, False),
+        ("link-down-at-39s", ospf_down, timed_link_failure_expectations(broken=True), True, False),
+        ("direct-link-intact-baseline", direct_base, direct_link_expectations(broken=False), False, False),
+        ("direct-link-down-at-39s", direct_down, direct_link_expectations(broken=True), True, False),
+        ("link-up-direct-at-41s", direct_up, direct_link_expectations(recovered=True), True, True),
+    )
+    for label, raw, expected, breaking, restoring in cases:
         document = validate_document(raw, inventory)
         output_model = compile_document(document, inventory)
         if "scenarioManager: ScenarioManager" not in output_model.ned_source:
-            raise RuntimeError("ScenarioManager must be a declared real INET NED instance")
+            raise RuntimeError("explicit ScenarioManager not present in real NED graph")
         if breaking:
-            for marker in ('scenarioManager.script', 'disconnect', '39s',
-                           "PingApp", "OSPFASConfig"):
+            for marker in ('scenarioManager.script', 'disconnect', '39s', 'PingApp'):
                 if marker not in output_model.ini_source:
-                    raise RuntimeError("missing executed link-failure binding: " + marker)
+                    raise RuntimeError("missing executed cable transition binding: " + marker)
         elif 'scenarioManager.script' in output_model.ini_source:
-            raise RuntimeError("control must not contain a link break")
+            raise RuntimeError("intact control contains unexpected fault script")
         if restoring:
             for marker in ('connect', '41s', 'src-gate', 'dest-gate',
                            'inet.node.ethernet.Eth100M'):
                 if marker not in output_model.ini_source:
-                    raise RuntimeError("missing exact gate-level reconnect binding: " + marker)
+                    raise RuntimeError("missing gate-level link-recovery command: " + marker)
+        if label.startswith("link-") and not restoring and "OSPFASConfig" not in output_model.ini_source:
+            raise RuntimeError("OSPF control lost its genuine OSPF configuration")
         report = _verified_case(
             label, document, expected, output=output,
             engine_root=engine_root, inventory_path=inventory_path,
             timeout=args.timeout,
         )
         results.append(report)
-        print(json.dumps({"id":label, "status":report["status"],
-                          "commitSha":report["commitSha"]}, sort_keys=True), flush=True)
+        print(json.dumps({"id": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in results}) != 1 or len({r["seed"] for r in results}) != 1:
-        raise RuntimeError("fault control changed source commit or seed")
+        raise RuntimeError("fault controls changed source commit or seed")
     if not all(r["workingTreeClean"] for r in results):
         raise RuntimeError("INET source tree not clean for fault proof")
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "intact, 39s disconnect and 41s reconnect of the same host/router cable",
+        "scope": "OSPF no-break/down control plus matched direct IPv4/ICMP down/up physical recovery",
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

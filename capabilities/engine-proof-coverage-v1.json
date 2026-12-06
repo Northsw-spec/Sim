@@ -121,13 +121,15 @@
       "id": "v3-fault-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 3,
+      "expectedCases": 5,
       "requiredCaseIds": [
         "link-down-at-39s",
-        "link-up-at-41s"
+        "direct-link-down-at-39s",
+        "link-up-direct-at-41s"
       ],
       "requiredNegativeIds": [
-        "link-intact-baseline"
+        "link-intact-baseline",
+        "direct-link-intact-baseline"
       ]
     }
   ]
