@@ -9,8 +9,9 @@ are required to call the implementation ENGINE_TESTED.
 - Source identity `network.group` with `properties: {}` is an explicit
   generated NED compound *container*, not an existing INET network device.
   Nested groups use `parentId` pointing to another `network.group`.
-- Functional `network.module` resources may reference a generated group
-  with `parentId`. `EngineNode.parent_group` and
+- Functional `network.module` and physical `network.device` resources may
+  reference a generated group with `parentId`, provided that each actual
+  connection stays inside its direct owning group. `EngineNode.parent_group` and
   `EngineIR.groups` retain the hierarchy; legacy/v1/v2 and all ungrouped
   v3 models preserve their existing NED hash and root structure.
 - The NED renderer emits **actual separately declared `module SimGroup_…`**
@@ -27,14 +28,15 @@ are required to call the implementation ENGINE_TESTED.
 
 ## Strict scope and prohibited shortcuts
 
-This first real executable binding is **functional modules with verified
-directed INET gates**, including `ActivePacketSource` and
-`PassivePacketSink`. Existing physical `network.device`/Ethernet/PPP
-objects nested in groups remain **NOT_SEMANTICALLY_BOUND**. Links that
-attempt to jump from one nested compound to another or from the root to
-a nested internal module must fail with `HIERARCHY_BOUNDARY`.
-They require separately implemented explicit compound boundary gates,
-not implicit tunnels or parent flattening.
+Executable bindings now include **functional modules with verified directed
+INET gates** and **physical network devices with version-bound Ethernet/PPP
+interfaces and channels**. A physical cable between two devices directly
+owned by the same generated compound is a normal local NED `<-->`
+connection. Links that attempt to jump from one nested compound to another
+or from the root to a nested internal module still fail with
+`HIERARCHY_BOUNDARY`. Such links require separately implemented explicit
+compound boundary gates, not implicit tunnels or parent flattening.
+Nested placement inside an arbitrary existing INET device remains blocked.
 
 Group parent/ownership cycles, invalid owners, fabricated INET types in
 group metadata and modifications of hierarchy by protocol adapters are
@@ -44,15 +46,19 @@ be extended.
 ## Same-SHA pinned engine test
 
 `tools/run_v3_compound_integration.py` executes two source-driven
-real OMNeT++ 6.4.0/INET 4.7.0 cases:
+real OMNeT++ 6.4.0/INET 4.7.0 cases (four after the physical increment):
 
 - `compound-two-pods-positive`: a generated site compound containing
   nested *west* and *east* compound modules. Both contain an independently
   bound real `ActivePacketSource.out --> PassivePacketSink.in`.
 - `compound-east-slow-control`: same source graph and seed, except east
   source is explicitly slowed from 0.7 seconds to 5 seconds.
+- `compound-ppp-direct-positive`: two INET hosts and a typed IPv4 configurator
+  nested beneath site/physical-pod; a real PPP Cable and ICMP ping.
+- `compound-ethernet-ppp-positive`: nested INET hosts/router with explicit
+  IPv4 routes, Ethernet and PPP cables, plus actual end-to-end ICMP.
 
-Both must have independent raw replay, positive scalar assertions against
+All cases must have independent raw replay, positive scalar assertions against
 the full nested module paths, identical engine binaries and clean SHA.
 They enter the same evidence release gate as the other registered proofs.
 A source-only PASS does not count as engine verification.

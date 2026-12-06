@@ -6,6 +6,7 @@ unverified INET compound types and never have invented boundary gates.
 from __future__ import annotations
 
 from tools.typed_v3_directed_fixture import SOURCE, SINK
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
 
 
 def hierarchical_document(*, east_slow: bool = False) -> dict:
@@ -76,3 +77,23 @@ def hierarchical_expectations(*, east_slow: bool = False) -> dict:
          "operator": "=" if east_slow else ">=",
          "value": 1 if east_slow else 2},
     ]}
+
+def hierarchical_physical_document(*, mixed: bool = False) -> dict:
+    """Actual INET hosts/routers and explicit PPP/Ethernet cables inside one pod.
+
+    Both group boundaries contain the physical modules; every connection stays
+    within the directly owning pod. This fixture never fabricates boundary
+    gates or turns a visual grouping into a network interface.
+    """
+    doc = ethernet_ppp_document() if mixed else ppp_direct_document()
+    doc["id"] = "v3-ned-compound-mixed-physical" if mixed else "v3-ned-compound-ppp-physical"
+    doc["simulation"]["seed"] = 17
+    doc["elements"] = [
+        {"id": "site", "kind": "network.group", "properties": {}},
+        {"id": "physical-pod", "kind": "network.group",
+         "parentId": "site", "properties": {}},
+    ] + doc["elements"]
+    for element in doc["elements"]:
+        if element["kind"] == "network.device":
+            element["parentId"] = "physical-pod"
+    return doc

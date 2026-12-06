@@ -404,10 +404,10 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 and left_node.parent_group != right_node.parent_group):
             raise DocumentError("HIERARCHY_BOUNDARY",
                                 "NED connection cannot skip a compound module boundary", path)
-        if (left_node is not None and left_node.parent_group is not None
-                and link.direction != "directed"):
-            raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                "generated compound group only binds verified directed functional gates", path)
+        # A physical Ethernet/PPP inout connection is legal when both
+        # physical submodules are directly owned by the SAME generated group.
+        # Media and gate shapes are checked independently by the pinned
+        # physical adapter; no compound boundary gates are synthesized.
         for endpoint, expected_direction in ((left, "output"), (right, "input")):
             node = nodes.get(endpoint.node_id)
             if node is None:

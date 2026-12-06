@@ -15,8 +15,9 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_compound_fixture import (  # noqa: E402
-    hierarchical_document, hierarchical_expectations,
+    hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
 )
+from tools.typed_v3_ppp_fixture import ppp_expectations  # noqa: E402
 
 
 def main() -> int:
@@ -55,6 +56,31 @@ def main() -> int:
         print(json.dumps({"id": identity, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # The physical suite must produce real ICMP from nested INET StandardHost
+    # submodules across real Cable/Ethernet links, not just construct NED.
+    for identity, mixed in (
+        ("compound-ppp-direct-positive", False),
+        ("compound-ethernet-ppp-positive", True),
+    ):
+        doc = validate_document(hierarchical_physical_document(mixed=mixed), inventory)
+        model = compile_document(doc, inventory)
+        expected_nodes = ("host-a", "router", "host-b", "ip-config") if mixed else (
+            "host-a", "host-b", "ip-config")
+        if any(model.module_names[node].count(".") != 2 for node in expected_nodes):
+            raise RuntimeError(identity + ": lost nested physical device path")
+        if ("pppg[0]" not in model.ned_source
+                or "Cable { datarate = 100Mbps; delay = 1ms; }" not in model.ned_source
+                or (mixed and "ethg[0]" not in model.ned_source)):
+            raise RuntimeError(identity + ": physical INET ports/channels not preserved")
+        report = _verified_case(
+            identity, doc, ppp_expectations(),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"id": identity, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in results}) != 1 or len({r["seed"] for r in results}) != 1:
         raise RuntimeError("compound test source provenance mismatch")
     if not all(r["workingTreeClean"] for r in results):
@@ -64,7 +90,7 @@ def main() -> int:
         "suite": "v3-real-nested-ned-compound",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "scope": "two nested INET functional pods with independent local directed packets and slower source control",
+        "scope": "two nested functional pods and physically nested real INET PPP/Ethernet node/cable packet flows",
         "results": results,
     }
     (output / "suite-report.json").write_text(

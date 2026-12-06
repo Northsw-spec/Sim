@@ -25,7 +25,8 @@
     "v3-udp-evidence",
     "v3-tcp-evidence",
     "v3-fault-evidence",
-    "v3-ppp-evidence"
+    "v3-ppp-evidence",
+    "v3-compound-evidence"
   ],
   "suites": [
     {
@@ -167,9 +168,11 @@
       "id": "v3-compound-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 4,
       "requiredCaseIds": [
-        "compound-two-pods-positive"
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive"
       ],
       "requiredNegativeIds": [
         "compound-east-slow-control"

@@ -350,15 +350,15 @@ def project_v3_network(
                                     "generated compound groups must have only an optional group parent")
         if element["kind"] in {"network.device", "network.module"}:
             parent = element.get("parentId")
-            if element["kind"] == "network.device" and parent is not None:
+            # A generated compound directly owns both functional and physical
+            # INET submodules. It does NOT allow nesting inside an existing INET
+            # device or create implicit gates between separate groups. The
+            # EngineIR boundary check rejects every cross-group connection.
+            if parent is not None and not any(
+                    item["id"] == parent and item["kind"] == "network.group"
+                    for item in document["elements"]):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "nested network.device requires a separate verified physical NED boundary binding")
-            if parent is not None and (
-                    element["kind"] != "network.module" or not
-                    any(item["id"] == parent and item["kind"] == "network.group"
-                        for item in document["elements"])):
-                raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "only functional modules can be nested in generated compound groups")
+                                    "bound modules may only be nested in generated compound groups")
             if "binding" not in element["properties"]:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "graph module has no explicit engine binding")

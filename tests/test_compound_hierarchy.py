@@ -11,7 +11,9 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineGroup, validate_engine_ir
 from sim.semantic import engine_binding_readiness
-from tools.typed_v3_compound_fixture import hierarchical_document, hierarchical_expectations
+from tools.typed_v3_compound_fixture import (
+    hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -80,14 +82,42 @@ class CompoundHierarchyTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             compile_document(doc, INV)
 
-    def test_nesting_existing_inet_device_remains_fail_closed(self):
-        doc = hierarchical_document()
-        resource(doc, "west-source")["kind"] = "network.device"
-        # Scalar gates belong to functional modules, so remove that unrelated
-        # violation to test the physical device hierarchy gate directly.
-        doc["elements"] = [x for x in doc["elements"] if x["id"] != "west-out"]
-        doc["relations"] = [x for x in doc["relations"]
-                            if x["id"] != "west-local-connection"]
+    def test_real_physical_nodes_can_be_nested_without_flattening(self):
+        for mixed in (False, True):
+            with self.subTest(mixed=mixed):
+                doc = hierarchical_physical_document(mixed=mixed)
+                original = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), original)
+                model = compile_document(doc, INV)
+                self.assertEqual(model.ned_source.count("module SimGroup_"), 2)
+                for node_id in ("host-a", "host-b", "ip-config"):
+                    self.assertEqual(model.module_names[node_id].count("."), 2)
+                if mixed:
+                    self.assertEqual(model.module_names["router"].count("."), 2)
+                    self.assertIn("ethg[0]", model.ned_source)
+                self.assertIn("pppg[0]", model.ned_source)
+                self.assertIn("Cable { datarate = 100Mbps; delay = 1ms; }",
+                              model.ned_source)
+                self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
+                self.assertEqual(doc, original)
+
+    def test_physical_connection_cannot_jump_nested_compound_boundary(self):
+        doc = hierarchical_physical_document()
+        resource(doc, "host-b")["parentId"] = "site"
+        # Valid source facts; invalid NED execution scope. Do not invent
+        # outside/inside compound gates or silently flatten the devices.
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            compile_document(doc, INV)
+
+    def test_existing_inet_device_cannot_own_another_device(self):
+        doc = hierarchical_physical_document()
+        resource(doc, "host-b")["parentId"] = "host-a"
+        # Remove the cable to isolate the illegal parent relationship from
+        # the independently enforced cross-compound wiring prohibition.
+        doc["relations"] = []
+        self.assertEqual(validate_document(doc, INV), doc)
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(doc, INV)
 
