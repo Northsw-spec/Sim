@@ -77,6 +77,9 @@
     "webapp/favicon.svg",
     "webapp/index.html",
     "webapp/styles.css",
-    "webapp/typed-editor.js"
+    "webapp/typed-editor.js",
+    "webapp/v3.css",
+    "webapp/v3.html",
+    "webapp/v3.js"
   ]
 }

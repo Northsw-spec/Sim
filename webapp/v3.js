@@ -246,18 +246,22 @@
   }
 
   function openDevice() {
-    const modelOptions=state.models.length?
-      state.models.map(m=>[m,m]):[
-        ["inet.node.inet.StandardHost","StandardHost"],["inet.node.inet.Router","Router"],
-        ["inet.node.ethernet.EthernetSwitch","EthernetSwitch"],
-        ["inet.node.ospfv2.OspfRouter","OspfRouter"],
-        ["inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator","Ipv4NetworkConfigurator"]
-      ];
+    const modelOptions=[
+      ["inet.node.inet.StandardHost","StandardHost"],
+      ["inet.node.inet.Router","Router"],
+      ["inet.node.ethernet.EthernetSwitch","EthernetSwitch"],
+      ["inet.node.ospfv2.OspfRouter","OspfRouter"],
+      ["inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator","Ipv4NetworkConfigurator"],
+      ["inet.linklayer.configurator.common.L2NetworkConfigurator","L2NetworkConfigurator"]
+    ];
     showForm("Ny fysisk v3-enhet med explicita portar",container=>{
       createField(container,"Stabilt enhets-ID","id",uniqueId("device"));
       createField(container,"Versionbunden NED-modell","type",modelOptions[0][0],"select",modelOptions);
-      createField(container,"Gate-storlekar (JSON-objekt, t.ex. {\\\"ethg\\\":2})","gates",{"ethg":1},"textarea");
+      createField(container,"Gate-storlekar (JSON-objekt, t.ex. ethg:2)","gates",{"ethg":1},"textarea");
       createField(container,"NED-parametrar (JSON-objekt)","params",{},"textarea");
+      $("field-type").addEventListener("change",()=>{
+        if($("field-type").value.includes("Configurator")) $("field-gates").value="{}";
+      });
     },async()=>{
       const id=$("field-id").value.trim(),type=$("field-type").value;
       const gates=jsonField("gates"),params=jsonField("params");
@@ -334,7 +338,7 @@
     },async()=>{
       const rawKind=$("field-kind").value;
       const kindKey=rawKind==="other"?prompt("Ange kind@version, t.ex. vendor.routing.bgp@1"):rawKind;
-      const match=/^([a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+)@([1-9][0-9]*)$/.exec(kindKey||"");
+      const match=/^([a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+)@([1-9][0-9]*)$/.exec(kindKey||"");
       if(!match)throw Error("Faktatyp kräver namnrymd och @version.");
       const record={id:$("field-id").value.trim(),kind:match[1],kindVersion:Number(match[2]),
         data:jsonField("data"),references:jsonField("references")};
@@ -433,7 +437,7 @@
       }
       const result=await validate(d,project.viewLayout||{});
       ensureUnchanged(epoch);
-      setDocument(result,{name:project.name||file.name.replace(/\\.(sim|json)$/i,""),saved:false});
+      setDocument(result,{name:project.name||file.name.replace(/\.(sim|json)$/i,""),saved:false});
       statusText("Projektfil validerad och importerad som v3. Inga nätverksfakta infererades.");
     }catch(e){statusText("Import avvisad: "+e.message);}
     finally{$("import-file").value="";}
@@ -441,7 +445,7 @@
 
   function doExport(){
     const project={schemaVersion:1,name:state.name,document:state.document,viewLayout:state.layout};
-    const blob=new Blob([JSON.stringify(project,null,2)+"\\n"],{type:"application/json"});
+    const blob=new Blob([JSON.stringify(project,null,2)+"\n"],{type:"application/json"});
     const url=URL.createObjectURL(blob),anchor=document.createElement("a");
     anchor.download=(state.name.toLowerCase().replace(/[^a-z0-9_-]+/g,"-")||"sim-v3")+".sim";
     anchor.href=url;document.body.append(anchor);anchor.click();anchor.remove();
@@ -457,7 +461,7 @@
       const result=await api("/api/runs",{document:documentSnapshot});
       ensureUnchanged(epoch);
       state.run={id:result.id,epoch,fingerprint};
-      $("run-status").textContent="Körning köad: "+result.id+"\\n"+"Status: "+result.status;
+      $("run-status").textContent="Körning köad: "+result.id+"\n"+"Status: "+result.status;
       statusText("Verklig motorstart begärd. Körresultat är ännu inte verifierat.");
       pollRun(state.run);
     }catch(e){statusText("Motorstart avvisad: "+e.message);}
@@ -542,7 +546,7 @@
         validate(state.document,state.layout)
       ]);
       state.schema=schema.kinds||{};
-      state.models=(models.items||[]).map(x=>x.type).filter(x=>typeof x==="string");
+      state.models=(models.items||[]).filter(x=>["module","network","simple"].includes(x.kind)).map(x=>x.type);
       updateReadiness(verified);
       state.document=verified.document;state.layout=verified.viewLayout;render();
       statusText("Autentiserad · v3-dokument giltigt.");

@@ -911,8 +911,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.FORBIDDEN, "HOST_REJECTED", "Sim accepts requests only through 127.0.0.1")
             return
         path = urlsplit(self.path).path
-        if path == "/":
-            raw = (ROOT / "webapp" / "index.html").read_text(encoding="utf-8")
+        if path in {"/", "/v3"}:
+            page = "v3.html" if path == "/v3" else "index.html"
+            raw = (ROOT / "webapp" / page).read_text(encoding="utf-8")
             raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
             body = raw.encode("utf-8")
             self.send_response(HTTPStatus.OK)
@@ -922,7 +923,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/favicon.svg": "favicon.svg"}
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/favicon.svg": "favicon.svg"}
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()
@@ -943,6 +944,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/health":
                 self._json(HTTPStatus.OK, {"status": "ready", "engine": self.state.engine_info(), "product": "Sim"})
+            elif path == "/api/fact-schema-v3":
+                from .semantic_v3 import FACT_SCHEMAS_PATH
+                self._json(HTTPStatus.OK, json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8")))
             elif path == "/api/capabilities":
                 self._json(HTTPStatus.OK, self.state.capability_summary())
             elif path == "/api/scenarios":

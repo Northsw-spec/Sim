@@ -66,6 +66,18 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"openTypedEditor", typed_script)
 
+    def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
+        for path, snippet in (("/v3", b"NetworkDocument v3"),
+                              ("/v3.js", b"commit("),
+                              ("/v3.css", b".v3-workspace")):
+            code, content = self.call("GET", path, authenticated=False)
+            self.assertEqual(code, 200, path)
+            self.assertIn(snippet, content)
+        self.assertEqual(self.call("GET", "/api/fact-schema-v3", authenticated=False)[0], 401)
+        code, schema = self.call("GET", "/api/fact-schema-v3")
+        self.assertEqual(code, 200)
+        self.assertIn("network.ipv4.address@1", schema["kinds"])
+
     def test_http_strict_json_rejects_duplicate_fields_and_nan(self):
         for raw in (b'{"document":{},"document":{}}',
                     b'{"value":NaN}', b'{"value":Infinity}'):

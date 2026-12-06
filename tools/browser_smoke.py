@@ -435,6 +435,44 @@ def main(argv: list[str] | None = None) -> int:
                     if canvas_scale["count"] < 200:
                         raise AssertionError("200-node canvas was not rendered")
 
+                    # Native v3 graph workbench: real browser -> authenticated API,
+                    # direct graph edits, validation, save/open, no fake engine pass.
+                    graph_page = page.context.new_page()
+                    graph_page.on("pageerror", lambda error: page_errors.append(str(error)))
+                    graph_page.add_init_script(
+                        "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
+                    graph_page.goto(origin + "/v3", wait_until="domcontentloaded", timeout=20000)
+                    expect(graph_page.locator("#status")).to_contain_text(
+                        "v3-dokument giltigt", timeout=12000)
+                    for device_id in ("v3-host-a", "v3-host-b"):
+                        graph_page.locator("#new-device").click()
+                        graph_page.locator("#field-id").fill(device_id)
+                        graph_page.locator("#confirm-edit").click()
+                        expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    expect(graph_page.locator("#elements-list .v3-record")).to_have_count(4)
+                    graph_page.locator("#new-link").click()
+                    graph_page.locator("#confirm-edit").click()
+                    expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    expect(graph_page.locator("#relations-list .v3-record")).to_have_count(1)
+                    graph_page.locator("#save").click()
+                    expect(graph_page.locator("#status")).to_contain_text("Sparat atomiskt",timeout=12000)
+                    graph_page.locator("#open").click()
+                    graph_page.locator("#confirm-open").click()
+                    expect(graph_page.locator("#status")).to_contain_text("V3-projekt öppnat",timeout=12000)
+                    graph_page.locator("#new-fact").click()
+                    graph_page.locator("#field-kind").select_option("network.ipv4.address@1")
+                    graph_page.locator("#field-owner").select_option(
+                        graph_page.locator("#elements-list .v3-record strong").nth(1).inner_text())
+                    graph_page.locator("#field-data").fill(
+                        '{"address":"192.0.2.15","prefixLength":24}')
+                    graph_page.locator("#confirm-edit").click()
+                    expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(1)
+                    expect(graph_page.locator("#readiness")).to_contain_text("motorblockerat")
+                    expect(graph_page.locator("#run")).to_be_disabled()
+                    graph_page.screenshot(path=str(screenshot_dir / "v3-native-workbench.png"))
+                    graph_page.close()
+
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"browserUi": "PASS", "browser": browser_name,
