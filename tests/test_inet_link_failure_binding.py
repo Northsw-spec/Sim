@@ -181,7 +181,8 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         doc = parallel_link_document(recovered=True)
         second = next(r for r in doc["relations"] if r["id"] == "secondary-cable")
         second["sourceId"] = "if-host-a-eth0"
-        with self.assertRaisesRegex(DocumentError, "GATE_ALREADY_CONNECTED"):
+        # The canonical source graph catches this earlier than EngineIR.
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_INTERFACE_LINK"):
             self._render(doc)
 
     def test_document_only_legacy_link_fault_is_not_marked_executable(self):
