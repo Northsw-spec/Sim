@@ -355,7 +355,7 @@ def check_dependencies(engine_root: Path) -> list[dict[str, Any]]:
                 # ldd prints 'absolute path (0xADDR)'. Never split on the first
                 # space: Linux paths can contain spaces and ampersands.
                 # Parse the address suffix from the RIGHT and fail closed.
-                match = re.fullmatch(r"(?P<path>/.+)\\s+\\(0x[0-9a-fA-F]+\\)", resolution)
+                match = re.fullmatch(r"(?P<path>/.+)\s+\(0x[0-9a-fA-F]+\)", resolution)
                 if match is None:
                     raise RestoreError(f"unrecognized ldd resolution for {soname}: {resolution}")
                 resolved_path = Path(match.group("path")).resolve()

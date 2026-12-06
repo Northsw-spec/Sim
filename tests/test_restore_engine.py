@@ -79,7 +79,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         library = root / "omnetpp-6.4.0" / "lib" / "liboppcmdenv.so"
         library.parent.mkdir(parents=True)
         library.write_bytes(b"stub dependency path")
-        ldd_output = f"liboppcmdenv.so => {library} (0x00007f0123456789)\\n"
+        ldd_output = f"liboppcmdenv.so => {library} (0x00007f0123456789)\n"
         fake = CompletedProcess(args=["ldd"], returncode=0, stdout=ldd_output, stderr="")
         with patch.object(restore_engine.subprocess, "run", return_value=fake) as run:
             report = restore_engine.check_dependencies(root)
@@ -92,7 +92,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         external.parent.mkdir(parents=True)
         external.write_bytes(b"external")
         fake = CompletedProcess(args=["ldd"], returncode=0,
-                                stdout=f"liboppcmdenv.so => {external} (0x00007777)\\n", stderr="")
+                                stdout=f"liboppcmdenv.so => {external} (0x00007777)\n", stderr="")
         with patch.object(restore_engine.subprocess, "run", return_value=fake):
             with self.assertRaisesRegex(restore_engine.RestoreError, "resolved outside"):
                 restore_engine.check_dependencies(root)
@@ -100,7 +100,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_dependency_resolution_rejects_unstructured_ldd_output(self):
         root = self.package / "Documents & Files" / "Sim"
         fake = CompletedProcess(args=["ldd"], returncode=0,
-                                stdout=f"liboppcmdenv.so => {root}/liboppcmdenv.so garbage\\n", stderr="")
+                                stdout=f"liboppcmdenv.so => {root}/liboppcmdenv.so garbage\n", stderr="")
         with patch.object(restore_engine.subprocess, "run", return_value=fake):
             with self.assertRaisesRegex(restore_engine.RestoreError, "unrecognized ldd"):
                 restore_engine.check_dependencies(root)
