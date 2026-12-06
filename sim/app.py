@@ -41,6 +41,8 @@ from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
+from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
+from .model_binding import model_types_for_document
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
@@ -431,7 +433,7 @@ class AppState(ProjectStoreMixin):
             self.extension_lock.release()
 
     def _extension_manifest_for(self, document: dict[str, Any], run_id: str, cancel_file: Path) -> Path | None:
-        used = {module["nedType"] for module in document["modules"]}
+        used = model_types_for_document(document)
         products = {item["type"]: item for item in self.inventory.get("productModules", [])}
         extensions = {products[model].get("extension") for model in used if model in products}
         if not extensions:
@@ -1016,10 +1018,25 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     "document": document, "viewLayout": layout, **readiness,
                 })
             elif path == "/api/projects/migrate":
-                if set(payload) != {"document"}:
-                    raise ValueError("migration requires one document")
-                migrated = migrate_v1_to_v2(payload["document"], self.state.inventory)
-                self._json(HTTPStatus.OK, {"document": migrated, "schemaVersion": 2, "losslessV1Migration": True})
+                if set(payload) not in ({"document"}, {"document", "targetVersion"}):
+                    raise ValueError("migration accepts document and optional targetVersion")
+                source = validate_document(payload["document"], self.state.inventory)
+                target = payload.get("targetVersion", 2)
+                if type(target) is not int or target not in {2, 3}:
+                    raise ValueError("unsupported migration target version")
+                if target == 2 and source["schemaVersion"] == 1:
+                    migrated = migrate_v1_to_v2(source, self.state.inventory)
+                elif target == 3 and source["schemaVersion"] == 1:
+                    migrated = migrate_v1_to_v3(source, self.state.inventory)
+                elif target == 3 and source["schemaVersion"] == 2:
+                    migrated = migrate_v2_to_v3(source, self.state.inventory)
+                elif target == source["schemaVersion"]:
+                    migrated = source
+                else:
+                    raise ValueError("downgrade is not a lossless migration")
+                self._json(HTTPStatus.OK, {"document": migrated, "schemaVersion": target,
+                                           "sourceSchemaVersion": source["schemaVersion"],
+                                           "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1})
             elif path == "/api/projects/save":
                 self._json(HTTPStatus.OK, self.state.save_project(payload))
             elif path == "/api/runs":

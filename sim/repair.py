@@ -19,6 +19,8 @@ from .semantic import project_v2_to_v1
 
 def _legacy(value: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
     validated = validate_document(value, inventory)
+    if validated["schemaVersion"] == 3:
+        raise DocumentError("UNSUPPORTED_REPAIR_POLICY", "legacy XML repair policies cannot certify v3 graph edits")
     return project_v2_to_v1(validated, inventory) if validated["schemaVersion"] == 2 else validated
 
 

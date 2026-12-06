@@ -243,14 +243,16 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 bindings.add((parent, gate, index))
                 physical_ports.add(element["id"])
 
+    resolved: set[str] = set()
     for element_id in parents:
-        visited = set()
+        visited: set[str] = set()
         current = element_id
-        while current in parents:
+        while current in parents and current not in resolved:
             if current in visited:
                 _error("CYCLIC_PARENT", "resource ownership must be acyclic")
             visited.add(current)
             current = parents[current]
+        resolved.update(visited)
     if bindings != gate_expectations:
         # A document may describe non-INET logical resources alongside fully
         # materialized physical INET ports; it may not omit or fabricate gates.

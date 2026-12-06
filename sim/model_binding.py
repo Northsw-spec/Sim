@@ -1,0 +1,26 @@
+"""Version-neutral resolution of explicit NED model bindings.
+
+The engine runner, UI service and extension selector must see exactly the
+same pinned NED types. No guesswork from user-facing device names or protocol.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from .domain import DocumentError
+
+
+def model_types_for_document(document: Mapping[str, Any]) -> set[str]:
+    version = document.get("schemaVersion")
+    if version == 1:
+        return {module["nedType"] for module in document["modules"]}
+    if version == 2:
+        return {device["binding"]["nedType"] for device in document["devices"]}
+    if version == 3:
+        return {
+            entity["properties"]["binding"]["nedType"]
+            for entity in document["elements"]
+            if entity["kind"] == "network.device" and "binding" in entity["properties"]
+        }
+    raise DocumentError("UNSUPPORTED_SCHEMA", "no NED module resolver for document version")

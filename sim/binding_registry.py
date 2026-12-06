@@ -124,10 +124,14 @@ def project_v3_network(
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph entity has no INET adapter: " + element["kind"])
         if element["kind"] == "network.device" and "binding" not in element["properties"]:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph device has no explicit engine binding")
-        if element["kind"] == "network.interface" and (
-            "binding" not in element["properties"] or element["properties"]["adminState"] != "up"
-        ):
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
+        if element["kind"] == "network.interface":
+            props = element["properties"]
+            binding = props.get("binding")
+            if binding is None or props["adminState"] != "up":
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
+            expected_media = "network.ethernet" if binding["gate"] == "ethg" else "network.other"
+            if props["mediaKind"] != expected_media:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "physical media kind disagrees with bound engine gate")
     for relation in document["relations"]:
         if relation["kind"] != "network.physical-link":
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph relation has no INET adapter: " + relation["kind"])
