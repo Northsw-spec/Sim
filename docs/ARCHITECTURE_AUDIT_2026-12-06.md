@@ -483,3 +483,16 @@ finns i [DIRECTED_MODULE_COMPOSITION.md](DIRECTED_MODULE_COMPOSITION.md).
 motorverifiering med positiva och negativa raw replay-fall.
 Hierarkisk compound-NED, trådlösa/delade medier, vendorsemantik
 och generell motorinteraktion är fortfarande öppna.
+
+## Genererade äkta NED-compound hierarkier (2026-12-06)
+
+Kanoniska `network.group`-ägare stöder i produktionskod faktiska,
+hierarkiskt nästlade OMNeT++ `module`-typer för uttryckligt bundna,
+funktionella INET-moduler. `EngineIR.groups` och `parent_group`
+bevarar scope och genererad NED/INI/scalar-identifiering; inga
+korshierarkiska connections skrivs och inga grupper plattas ut.
+Fysisk device-nästling, automagiska boundary gates och INET compound-
+internals är fortsatt avvisade. Verkligt motorbevis och kontrakt:
+[COMPOUND_HIERARCHY_BINDING.md](COMPOUND_HIERARCHY_BINDING.md).
+Den gamla source-/motorbevistäckningen får endast ärvas via
+verklig ny SHA-bunden CI med samtliga testgrindar gröna.

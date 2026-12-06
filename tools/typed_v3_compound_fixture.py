@@ -1,0 +1,78 @@
+"""Explicit generated NED compounds containing true INET functional modules.
+
+Groups are source-identified graph ownership resources. They are NOT
+unverified INET compound types and never have invented boundary gates.
+"""
+from __future__ import annotations
+
+from tools.typed_v3_directed_fixture import SOURCE, SINK
+
+
+def hierarchical_document(*, east_slow: bool = False) -> dict:
+    def module(identity: str, kind: str, owner: str, interval: str = "0.5s") -> dict:
+        return {
+            "id": identity, "kind": "network.module", "parentId": owner,
+            "properties": {"binding": {
+                "engine": "inet", "nedType": SOURCE if kind == "source" else SINK,
+                "gateSizes": {},
+                "parameters": ({
+                    "packetLength": {"type": "quantity", "value": "100B"},
+                    "productionInterval": {"type": "duration", "value": interval},
+                } if kind == "source" else {}),
+            }},
+        }
+
+    def gate(identity: str, owner: str, direction: str) -> dict:
+        return {
+            "id": identity, "kind": "network.gate", "parentId": owner,
+            "properties": {"direction": direction,
+                           "binding": {"gate": "out" if direction == "output" else "in"}},
+        }
+
+    def link(identity: str, source: str, target: str) -> dict:
+        return {"id": identity, "kind": "network.directed-connection",
+                "sourceId": source, "targetId": target, "properties": {}}
+
+    return {
+        "schemaVersion": 3,
+        "id": "v3-ned-compound-slow-east" if east_slow else "v3-ned-compound-two-pods",
+        "revision": 0,
+        "elements": [
+            {"id": "site", "kind": "network.group", "properties": {}},
+            {"id": "west-pod", "kind": "network.group", "parentId": "site",
+             "properties": {}},
+            {"id": "east-pod", "kind": "network.group", "parentId": "site",
+             "properties": {}},
+            module("west-source", "source", "west-pod", "0.5s"),
+            module("west-sink", "sink", "west-pod"),
+            module("east-source", "source", "east-pod",
+                   "5s" if east_slow else "0.7s"),
+            module("east-sink", "sink", "east-pod"),
+            gate("west-out", "west-source", "output"),
+            gate("west-in", "west-sink", "input"),
+            gate("east-out", "east-source", "output"),
+            gate("east-in", "east-sink", "input"),
+        ],
+        "relations": [
+            link("west-local-connection", "west-out", "west-in"),
+            link("east-local-connection", "east-out", "east-in"),
+        ],
+        "facts": [],
+        "simulation": {"simTimeLimit": "3s", "seed": 17},
+        "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+    }
+
+
+def hierarchical_expectations(*, east_slow: bool = False) -> dict:
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": "west-source", "scalar": "packets:count",
+         "operator": ">=", "value": 3},
+        {"moduleId": "west-sink", "scalar": "packets:count",
+         "operator": ">=", "value": 3},
+        {"moduleId": "east-source", "scalar": "packets:count",
+         "operator": "=" if east_slow else ">=",
+         "value": 1 if east_slow else 2},
+        {"moduleId": "east-sink", "scalar": "packets:count",
+         "operator": "=" if east_slow else ">=",
+         "value": 1 if east_slow else 2},
+    ]}

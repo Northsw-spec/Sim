@@ -83,6 +83,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-directed-evidence" \
             --timeout 40
+      - name: Run real nested NED compound module paths and local packet flows
+        run: |
+          python3 tools/run_v3_compound_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-compound-evidence" \
+            --timeout 45
       - name: Run real typed OSPFv2 topology and replay evidence
         run: |
           python3 tools/run_v3_ospf_integration.py \

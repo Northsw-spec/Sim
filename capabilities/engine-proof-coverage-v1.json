@@ -162,6 +162,18 @@
         "source-sink-slower-control",
         "dual-source-mux-slow-control"
       ]
+    },
+    {
+      "id": "v3-compound-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "compound-two-pods-positive"
+      ],
+      "requiredNegativeIds": [
+        "compound-east-slow-control"
+      ]
     }
   ]
 }

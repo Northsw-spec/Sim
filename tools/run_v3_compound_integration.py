@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Real pinned INET proof for nested generated NED compounds and scoped links."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.compiler import compile_document  # noqa: E402
+from sim.domain import validate_document  # noqa: E402
+from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
+from tools.typed_v3_compound_fixture import (  # noqa: E402
+    hierarchical_document, hierarchical_expectations,
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities/inet-4.7.0.json")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=45)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    inventory_path, engine_root = args.inventory.resolve(), args.engine_root.resolve()
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+
+    results: list[dict] = []
+    for identity, slow in (
+        ("compound-two-pods-positive", False),
+        ("compound-east-slow-control", True),
+    ):
+        doc = validate_document(hierarchical_document(east_slow=slow), inventory)
+        model = compile_document(doc, inventory)
+        for node in ("west-source", "west-sink", "east-source", "east-sink"):
+            if model.module_names[node].count(".") != 2:
+                raise RuntimeError(identity + ": lost true two-level module hierarchy")
+        left = model.module_names["west-source"].split(".")[-1]
+        right = model.module_names["west-sink"].split(".")[-1]
+        if (f"{left}.out --> {right}.in;" not in model.ned_source
+                or model.ned_source.count("module SimGroup_") != 3):
+            raise RuntimeError(identity + ": generated nested compounds have invalid local NED links")
+        report = _verified_case(
+            identity, doc, hierarchical_expectations(east_slow=slow),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"id": identity, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
+    if len({r["commitSha"] for r in results}) != 1 or len({r["seed"] for r in results}) != 1:
+        raise RuntimeError("compound test source provenance mismatch")
+    if not all(r["workingTreeClean"] for r in results):
+        raise RuntimeError("unclean compound engine source")
+    result = {
+        "schemaVersion": 1,
+        "suite": "v3-real-nested-ned-compound",
+        "status": "PASS", "cases": len(results),
+        "commitSha": results[0]["commitSha"],
+        "scope": "two nested INET functional pods with independent local directed packets and slower source control",
+        "results": results,
+    }
+    (output / "suite-report.json").write_text(
+        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+    )
+    print(json.dumps({"status": result["status"], "cases": result["cases"],
+                      "commitSha": result["commitSha"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
