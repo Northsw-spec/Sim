@@ -486,6 +486,138 @@
     }catch(e){statusText("Kunde inte läsa körstatus: "+e.message);}
   }
 
+  const sourceImport = {uploads:[],reports:[],candidate:null,epoch:null};
+  const sourceRequired = {
+    elements:["id","kind","properties"],
+    relations:["id","kind","sourceId","targetId","properties"],
+    facts:["id","kind","kindVersion","data","references"]
+  };
+  const sourceOptional = {
+    elements:["parentId","sourceIdentity"],relations:["sourceIdentity"],
+    facts:["ownerId","sourceIdentity"]
+  };
+
+  function resetTablePreview(){
+    sourceImport.candidate=null;sourceImport.epoch=null;
+    $("table-apply").disabled=true;
+    $("table-receipt").textContent="";
+  }
+
+  function tableSource(){
+    const pair=$("table-source").value.split(":").map(Number);
+    const report=sourceImport.reports[pair[0]],table=report?.tables[pair[1]];
+    if(!report||!table)throw Error("Välj en inspekterad källtabell.");
+    return {report,table,index:pair[1]};
+  }
+
+  function renderTableFields(){
+    resetTablePreview();
+    const fields=$("table-fields");fields.replaceChildren();
+    if(!$("table-source").value)return;
+    const source=tableSource(),target=$("table-target").value;
+    for(const field of [...sourceRequired[target],...sourceOptional[target]]){
+      const label=document.createElement("label");label.textContent=
+        field+(sourceRequired[target].includes(field)?" (obligatoriskt)":" (valfritt)");
+      label.htmlFor="table-map-"+field;
+      const selection=document.createElement("select");
+      selection.id="table-map-"+field;selection.dataset.map=field;
+      const blank=document.createElement("option");blank.value="";blank.textContent="— Ej mappad —";
+      selection.append(blank);
+      source.table.headers.forEach((value,i)=>{
+        const option=document.createElement("option");
+        option.value=String(i);option.textContent=(value||"(utan rubrik)")+" [kolumn "+(i+1)+"]";
+        selection.append(option);
+      });
+      selection.addEventListener("change",resetTablePreview);
+      fields.append(label,selection);
+    }
+  }
+
+  function fileToBase64(file){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onerror=()=>reject(Error("Kunde inte läsa källfil: "+file.name));
+      reader.onload=()=>{
+        const result=String(reader.result||"");
+        const comma=result.indexOf(",");
+        if(comma<0)return reject(Error("Felaktig källfilskodning."));
+        resolve(result.slice(comma+1));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function inspectTableFiles(){
+    $("table-error").textContent="";
+    $("table-mapping").hidden=true;
+    resetTablePreview();
+    const files=[...$("table-files").files];
+    if(!files.length||files.length>20)throw Error("Välj 1–20 källfiler.");
+    const total=files.reduce((sum,f)=>sum+f.size,0);
+    if(total>10*1024*1024)throw Error("Välj högst 10 MiB i webbläsaren för säker begäransstorlek.");
+    sourceImport.uploads=await Promise.all(files.map(async file=>({
+      fileName:file.name,contentBase64:await fileToBase64(file)
+    })));
+    const inspected=await api("/api/import/inspect",{files:sourceImport.uploads});
+    sourceImport.reports=inspected.files||[];
+    const options=$("table-source");
+    options.replaceChildren();
+    for(let i=0;i<sourceImport.reports.length;i++){
+      const report=sourceImport.reports[i];
+      report.tables.forEach((table,j)=>{
+        if(!table.headers.length)return;
+        const option=document.createElement("option");option.value=i+":"+j;
+        option.textContent=report.fileName+" · "+table.name+
+          " ("+table.rows.length+" datarader)";
+        options.append(option);
+      });
+    }
+    if(!options.options.length)throw Error("Inga läsbara tabeller med rubriker hittades.");
+    $("table-mapping").hidden=false;
+    renderTableFields();
+  }
+
+  async function previewTableImport(){
+    resetTablePreview();
+    const source=tableSource(),target=$("table-target").value;
+    const columns={};
+    for(const selection of $("table-fields").querySelectorAll("[data-map]")){
+      if(selection.value!=="")columns[selection.dataset.map]=Number(selection.value);
+    }
+    const missing=sourceRequired[target].filter(field=>!(field in columns));
+    if(missing.length)throw Error("Ange källkolumn för obligatoriska fält: "+missing.join(", "));
+    const unique=new Set(Object.values(columns));
+    if(unique.size!==Object.values(columns).length)
+      throw Error("Samma källkolumn får inte användas för flera olika v3-fält.");
+    const epoch=state.epoch;
+    const result=await api("/api/import/apply",{
+      document:state.document,files:sourceImport.uploads,
+      mappings:[{fileName:source.report.fileName,tableIndex:source.index,target,columns}]
+    });
+    ensureUnchanged(epoch);
+    sourceImport.candidate=result;
+    sourceImport.epoch=epoch;
+    $("table-apply").disabled=false;
+    $("table-receipt").textContent=JSON.stringify({
+      previewOnly:true,added:result.added,
+      sourceFiles:result.receipt?.sourceFiles,
+      sourceCells:result.receipt?.objects?.slice(0,20),
+      engineCompilable:result.engineCompilable,
+      engineBlocker:result.engineBlocker,
+      note:"Förhandsgranskningen har INTE ändrat ditt v3-dokument."
+    },null,2);
+  }
+
+  async function applyTableImport(){
+    if(!sourceImport.candidate||sourceImport.epoch!==state.epoch)
+      throw Error("Förhandsgranskningen är inaktuell. Granska igen.");
+    const candidate=clone(sourceImport.candidate.document);
+    await commit(document=>Object.assign(document,candidate));
+    resetTablePreview();
+    $("table-dialog").close();
+    statusText("Källtroget v3-importkvitto verifierat; projektet har osparade ändringar.");
+  }
+
   function bind(){
     $("cancel-edit").addEventListener("click",()=>$("editor-dialog").close());
     $("cancel-open").addEventListener("click",()=>$("projects-dialog").close());
@@ -514,6 +646,25 @@
     $("save").addEventListener("click",doSave);
     $("open").addEventListener("click",doOpen);
     $("confirm-open").addEventListener("click",confirmOpen);
+    $("table-import").addEventListener("click",()=>{
+      $("table-error").textContent="";
+      $("table-dialog").showModal();
+    });
+    $("table-close").addEventListener("click",()=>$("table-dialog").close());
+    $("table-inspect").addEventListener("click",async()=>{
+      try{await inspectTableFiles();}
+      catch(e){$("table-error").textContent=e.message;}
+    });
+    $("table-target").addEventListener("change",renderTableFields);
+    $("table-source").addEventListener("change",renderTableFields);
+    $("table-preview").addEventListener("click",async()=>{
+      try{await previewTableImport();}
+      catch(e){$("table-error").textContent=e.message;}
+    });
+    $("table-apply").addEventListener("click",async()=>{
+      try{await applyTableImport();}
+      catch(e){$("table-error").textContent=e.message;}
+    });
     $("import").addEventListener("click",()=>$("import-file").click());
     $("import-file").addEventListener("change",e=>doImport(e.target.files[0]));
     $("export").addEventListener("click",doExport);
