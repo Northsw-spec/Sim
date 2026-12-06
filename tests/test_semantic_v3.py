@@ -140,6 +140,54 @@ class GraphArchitectureTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
                     validate_document(doc, INVENTORY)
 
+    def test_schema_driven_fact_to_fact_same_owner_reference(self):
+        catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
+        catalogue["kinds"]["network.experimental.pool@1"] = {
+            "ownerKinds": ["network.device"], "fields": {}, "roles": {},
+        }
+        catalogue["kinds"]["network.experimental.client@1"] = {
+            "ownerKinds": ["network.device"], "fields": {},
+            "roles": {"pool": {"targetKinds": ["network.experimental.pool"],
+                                "sameOwner": True, "minimum": 1, "maximum": 1}},
+        }
+        doc = self._graph()
+        nodes = [item["id"] for item in doc["elements"] if item["kind"] == "network.device"]
+        doc["facts"].extend([
+            {"id": "pool", "kind": "network.experimental.pool", "kindVersion": 1,
+             "ownerId": nodes[0], "data": {}, "references": []},
+            {"id": "client", "kind": "network.experimental.client", "kindVersion": 1,
+             "ownerId": nodes[0], "data": {},
+             "references": [{"role": "pool", "targetId": "pool"}]},
+        ])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fact-model.json"
+            path.write_text(json.dumps(catalogue), encoding="utf-8")
+            with patch.object(graph, "FACT_SCHEMAS_PATH", path):
+                validate_document(doc, INVENTORY)
+                doc["facts"][-1]["ownerId"] = nodes[1]
+                with self.assertRaisesRegex(DocumentError, "INVALID_FACT_REFERENCE"):
+                    validate_document(doc, INVENTORY)
+
+    def test_schema_structured_unique_field_fails_closed(self):
+        catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
+        catalogue["kinds"]["network.experimental.payload@1"] = {
+            "ownerKinds": [], "fields": {"config": {"type": "object"}},
+            "required": ["config"], "uniqueFields": [["config"]], "roles": {},
+        }
+        doc = self._graph()
+        for identity, value in [("u1", {"a": 1, "b": [2]}),
+                                ("u2", {"b": [2], "a": 1})]:
+            doc["facts"].append({
+                "id": identity, "kind": "network.experimental.payload",
+                "kindVersion": 1, "data": {"config": value}, "references": [],
+            })
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fact-model.json"
+            path.write_text(json.dumps(catalogue), encoding="utf-8")
+            with patch.object(graph, "FACT_SCHEMAS_PATH", path):
+                with self.assertRaisesRegex(DocumentError, "DUPLICATE_FACT"):
+                    validate_document(doc, INVENTORY)
+
     def test_dangling_ownership_and_cycles_are_rejected(self):
         doc = self._graph()
         doc["elements"].append({"id": "logical-a", "kind": "network.logical-interface",

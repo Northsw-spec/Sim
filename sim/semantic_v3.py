@@ -160,7 +160,11 @@ def _validate_fact(
                 _field(value, fields[key], path + ".data." + key)
         for group in schema.get("uniqueFields", []):
             value_key = (schema_key, ",".join(group))
-            signature = tuple(data.get(key) for key in group)
+            # Canonical, JSON-safe uniqueness works for both scalar and
+            # structured schema fields; dict/list values must not crash the API.
+            signature = tuple(json.dumps(data.get(key), sort_keys=True,
+                                         ensure_ascii=False, separators=(",", ":"))
+                              for key in group)
             if signature in unique_values[value_key]:
                 _error("DUPLICATE_FACT", "fact uniqueness constraint violated", path)
             unique_values[value_key].add(signature)
@@ -188,8 +192,12 @@ def _validate_fact(
             target_kind = elements[target]["kind"] if target in elements else facts[target]["kind"]
             if target_kind not in role_def["targetKinds"]:
                 _error("INVALID_FACT_REFERENCE", "reference target has wrong kind", path)
-            if role_def.get("sameOwner") and elements[target].get("parentId") != owner:
-                _error("INVALID_FACT_REFERENCE", "referenced interface belongs to another device", path)
+            if role_def.get("sameOwner"):
+                target_owner = (elements[target].get("parentId") if target in elements
+                                else facts[target].get("ownerId"))
+                if target_owner != owner:
+                    _error("INVALID_FACT_REFERENCE",
+                           "referenced resource or fact belongs to a different owner", path)
         role_targets[(schema_key, role)].append(target)
     if allowed_roles is not None:
         for role, definition in allowed_roles.items():
