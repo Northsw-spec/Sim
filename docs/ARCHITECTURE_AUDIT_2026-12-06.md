@@ -319,3 +319,36 @@ Detta är en semantisk isoleringsgräns för deklarerade
 källkodskontrollerade adaptrar, inte en säker
 Python-sandbox för godtyckliga externa kodpluginer.
 Den senare kapabiliteten är uttryckligen ännu inte stöd.
+
+## Tidsberoende nätverksfel – faktisk diskret händelse
+
+Den tidigare v3-katalogen hade `network.fault.link-down@1`
+som en dokumenterbar, men ej bindbar, felmarkör. Det
+räcker inte för Packet Tracer-lik felsökning.
+
+`network.fault.link-down@2` deklarerar därför en
+**länk-relation som ägare** och ett strikt, begränsat
+`at`-tidsfält. En existerande
+`inet.common.scenario.ScenarioManager` måste explicit
+finnas i grafen; kompilatorn tillverkar den inte dolt.
+En fristående adapter emitterar ett sorterat,
+escape-säkert XML-skript som OMNeT++/INET
+självt verkställer i samma simuleringsklocka som
+OSPF, Ethernet, IPv4 och ICMP. Endast en otvetydig
+fysisk länk per enhetspar, ett avbrott per länk,
+och händelser strikt inom simuleringsfönstret får
+exekveras; raw ScenarioManager-skript får inte
+ta över det typade ägarskapet.
+
+Två verkliga scenarier krävs på exakt käll-SHA:
+(1) en oförändrad baslinje med noll förlust,
+(2) samma topologi där länken host–router
+fysiskt bryts vid 39s med uppmätt delvis
+paketförlust. Detta verifierar **en tidsstyrd
+länknedkoppling**. Det verifierar inte
+länkreparation, flera parallella kablar,
+periodiska fel, OSPF-konvergens, vendor-CLI
+eller att hela Packet Tracer är ersatt.
+
+Referens för denna smala INET-kapabilitet:
+https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html

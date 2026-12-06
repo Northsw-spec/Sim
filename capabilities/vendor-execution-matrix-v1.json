@@ -100,6 +100,7 @@
     }
   ],
   "currentlyBoundFactFamilies": [
+    "network.fault.link-down@2",
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
     "network.layer2.stp.instance@1",

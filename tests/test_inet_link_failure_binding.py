@@ -4,8 +4,11 @@ from __future__ import annotations
 import copy
 import json
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
+from sim.binding_registry import GRAPH_BINDINGS, _assert_adapter_effects
+from sim.engine_ir import EngineIR, EngineSetting
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from tools.typed_v3_fault_fixture import timed_link_failure_document
@@ -29,6 +32,34 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
         self.assertNotIn("{{module:", output.ini_source)
         self.assertEqual(len([s for s in doc["inetOverrides"]["settings"]
                               if s["path"] == "script"]), 0)
+
+    def test_link_failure_binding_is_scoped_to_the_actual_scenario_controller(self):
+        doc = validate_document(timed_link_failure_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(
+            item for item in GRAPH_BINDINGS if "network.fault.link-down@2" in item.kinds
+        )
+        self.assertEqual(binding.allowed_setting_node_types,
+                         frozenset({"inet.common.scenario.ScenarioManager"}))
+        for setting in (
+            EngineSetting("module", "script", {"type": "xml", "value": "<scenario/>"},
+                          module_id="host-a"),
+            EngineSetting("pattern", "script", {"type": "xml", "value": "<scenario/>"},
+                          pattern="**"),
+        ):
+            with self.subTest(setting=setting):
+                evil = replace(plan, settings=plan.settings + (setting,))
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, plan, evil, doc)
+
+    def test_existing_ned_controller_script_is_not_overridden(self):
+        doc = timed_link_failure_document()
+        scenario = next(e for e in doc["elements"] if e["id"] == "scenario-manager")
+        scenario["properties"]["binding"]["parameters"]["script"] = {
+            "type": "xml", "value": "<scenario/>",
+        }
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            self._render(doc)
 
     def test_baseline_has_same_physical_topology_without_failing_link(self):
         broken = timed_link_failure_document(broken=True)

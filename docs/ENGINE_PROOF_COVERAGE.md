@@ -26,7 +26,7 @@ dubblerade eller oregistrerade faktatyper/sviter.
 Efter de versionslåsta OMNeT++ 6.4.0/INET 4.7.0-körningarna
 kräver `--mode engine` följande samtidiga invarianta bevis:
 
-- Alla nio förväntade svitrapporter finns på aktuell commit.
+- Alla i manifestet förväntade svitrapporter finns på aktuell commit.
 - Antal positiva, negativa och belastningsfall stämmer exakt.
 - Varje funktionellt fall har passerade, entydiga
   skalär-assertioner och verifierad oberoende råreplay.
@@ -73,3 +73,20 @@ Ingen merge eller produkt-release bör ske enbart för att
 denna matris blir grön; även licens, säkerhet, omfattning,
 verklig utrustningsfidelitet och reproducerbar byggkedja
 måste godkännas separat.
+
+## Tidslinjebunden felinjektion som ny körbar familj
+
+Efter att `network.fault.link-down@2` har registrerats
+måste det finnas ett **positivt motortest av själva
+länkavbrottets effekt**, inte endast ett lagrat felobjekt.
+Den typade faktan äger en fysisk länk och en tidpunkt.
+`v3-fault-evidence` innehåller ett verkligt fall utan
+fel och ett med fel, där nätverk, frö, protokollfakta,
+PingApp och topologi är oförändrade. Ett giltigt
+felutfall kräver uppmätt *partiell* paketförlust
+när ScenarioManager bryter kabeln. Originala
+`document.json`, individuella råresultathashar
+och pinned motorbinärer kontrolleras av samma
+generella release-grind. Fall och faktaregister
+har uppdaterats tillsammans för att undvika
+grön CI där arkitekturen bara låtsas stödja fel.
