@@ -149,15 +149,16 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     network_name = "SimNetwork_" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
     group_types = {
         group.identity: "SimGroup_" + hashlib.sha256(
-            (canonical + "\\0" + group.identity).encode("utf-8")).hexdigest()[:12]
+            (canonical + "\0" + group.identity).encode("utf-8")).hexdigest()[:12]
         for group in groups
     }
-    imports = "\\n".join(
+    imports = "\n".join(
         f"import {name};" for name in sorted(used_types)
         if name.rsplit(".", 1)[-1] not in colliding_names
     )
     lines = ["package sim.generated;", "", imports, ""]
 
+    node_scopes = {node.identity: node.parent_group for node in modules}
     def append_scope(parent_group: str | None) -> None:
         # A NED connection must live in the scope that directly owns BOTH
         # endpoint submodules. This is enforced by validate_engine_ir.
@@ -184,9 +185,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
                         lines.append(f"                {gate_name}[{size}];")
                 lines.append("        }")
         scope_links = [
-            link for link in links
-            if (next(node.parent_group for node in modules if node.identity == link.source.node_id)
-                == parent_group)
+            link for link in links if node_scopes[link.source.node_id] == parent_group
         ]
         if scope_links:
             lines.append("    connections:")
@@ -218,7 +217,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     lines.extend([f"network {network_name}", "{"])
     append_scope(None)
     lines.append("}")
-    ned_source = "\\n".join(lines) + "\\n"
+    ned_source = "\n".join(lines) + "\n"
 
     settings: list[tuple[str, str, Any]] = []
     for setting in plan.settings:
