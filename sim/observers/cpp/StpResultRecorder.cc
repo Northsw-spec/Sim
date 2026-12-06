@@ -107,7 +107,7 @@ class StpResultRecorder : public cSimpleModule
             for (int j = 0; j < node->getNumOutLinks(); ++j) {
                 Topology::Link *link = node->getLinkOut(j);
                 const auto remote = nodeIndex.find(link->getLinkOutRemoteNode()->getModule());
-                if (remote == nodeIndex.end() || remote->second == i)
+                if (remote == nodeIndex.end())
                     continue;
                 cGate *localGate = link->getLinkOutLocalGate();
                 cGate *remoteGate = link->getLinkOutRemoteGate();

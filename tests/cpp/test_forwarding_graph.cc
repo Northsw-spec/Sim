@@ -29,6 +29,10 @@ int main()
     const auto single = analyzeForwardingGraph(1, {});
     assert(single.loopFree && single.connected && single.tree);
 
+    // A cable returning to a second port on the same bridge is also a cycle.
+    const auto selfLink = analyzeForwardingGraph(1, {{0, 0}});
+    assert(!selfLink.loopFree && selfLink.connected && !selfLink.tree);
+
     const auto empty = analyzeForwardingGraph(0, {});
     assert(empty.loopFree && !empty.connected && !empty.tree);
 
