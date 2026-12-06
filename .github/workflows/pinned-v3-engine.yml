@@ -71,6 +71,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-rstp-evidence" \
             --timeout 45
+      - name: Run real v3-typed VLAN-policy TCP transfer and evidence replay
+        run: |
+          python3 tools/run_v3_vlan_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-vlan-evidence" \
+            --timeout 45
       - name: Preserve bounded test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,5 +95,9 @@ jobs:
             ${{ runner.temp }}/v3-rstp-evidence/**/*.log
             ${{ runner.temp }}/v3-rstp-evidence/**/*.ini
             ${{ runner.temp }}/v3-rstp-evidence/**/*.ned
+            ${{ runner.temp }}/v3-vlan-evidence/**/*.json
+            ${{ runner.temp }}/v3-vlan-evidence/**/*.log
+            ${{ runner.temp }}/v3-vlan-evidence/**/*.ini
+            ${{ runner.temp }}/v3-vlan-evidence/**/*.ned
           if-no-files-found: warn
           retention-days: 7
