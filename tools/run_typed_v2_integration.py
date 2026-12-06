@@ -384,6 +384,21 @@ def main() -> int:
         result["documentSchemaVersion"] = run_document["schemaVersion"]
         results.append(result)
 
+    if args.document_version == 3:
+        # Ninth real-engine case: versioned v3 PingApp stimulus, not raw INET override.
+        from tools.typed_v3_icmp_fixture import typed_traffic_document
+        native, source_v2 = typed_traffic_document()
+        check = _run_case(
+            "native-v3-icmp-traffic", native, True,
+            engine_root=engine_root, inventory_path=inventory_path,
+            output_root=output_root, timeout=args.timeout, source_v2=source_v2,
+        )
+        check["trafficBinding"] = "network.traffic.icmp@2"
+        check["documentSchemaVersion"] = 3
+        check["staticRouteCount"] = len(source_v2["staticRoutes"])
+        check["addressCount"] = len(source_v2["ipv4Addresses"])
+        results.append(check)
+
     baseline, no_op, repaired_result = results[3:6]
     if not (baseline["seed"] == no_op["seed"] == repaired_result["seed"] == two["simulation"]["seed"]):
         raise RuntimeError("causal repair control did not retain the same simulation seed")
@@ -396,7 +411,8 @@ def main() -> int:
         "branch": results[0]["branch"], "evidencePathBase": "output-root",
         "workingTreeClean": results[0]["workingTreeClean"],
         "status": "PASS" if all(item["status"] == "CUSTOM_ASSERTIONS_PASSED" for item in results) else "FAIL",
-        "trafficBinding": "NOT_TESTED; test traffic is explicitly injected through INET PingApp overrides",
+        "trafficBinding": ("network.traffic.icmp@2: VERIFIED_ON_REAL_ENGINE_FOR_NINTH_CASE" if args.document_version == 3
+                           else "NOT_TESTED; traffic injected via INET PingApp overrides"),
         "causalRepair": {
             "baseline": baseline["id"], "irrelevantChange": no_op["id"], "repaired": repaired_result["id"],
             "sameSeed": True, "sameDocumentId": True,

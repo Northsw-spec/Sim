@@ -52,7 +52,7 @@ jobs:
       - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination "$RUNNER_TEMP/sim-engine"
-      - name: Run real eight-case typed v3 engine matrix with evidence replay
+      - name: Run typed v3 IPv4, static-route and ICMP traffic matrix with evidence replay
         run: |
           python3 tools/run_typed_v2_integration.py \
             --document-version 3 \
