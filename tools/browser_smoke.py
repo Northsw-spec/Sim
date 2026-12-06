@@ -437,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
 
                     # Native v3 graph workbench: real browser -> authenticated API,
                     # direct graph edits, validation, save/open, no fake engine pass.
-                    graph_page = page.context.new_page()
+                    graph_page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
                     graph_page.on("pageerror", lambda error: page_errors.append(str(error)))
                     graph_page.add_init_script(
                         "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
