@@ -480,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
                     })
                     graph_page.locator("#table-inspect").click()
                     expect(graph_page.locator("#table-mapping")).to_be_visible(timeout=12000)
+                    graph_page.locator("#table-target").select_option("facts")
                     for field, column in (
                         ("id", "0"), ("kind", "1"), ("kindVersion", "2"),
                         ("data", "3"), ("references", "4"),
