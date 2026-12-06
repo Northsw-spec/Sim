@@ -129,5 +129,7 @@ jobs:
             ${{ runner.temp }}/v3-*/**/*.sca
             ${{ runner.temp }}/v3-*/**/*.vec
             ${{ runner.temp }}/v3-*/**/*.vci
+            ${{ runner.temp }}/v3-*/**/*.xml
+            ${{ runner.temp }}/v3-*/**/*.so
           if-no-files-found: warn
           retention-days: 7

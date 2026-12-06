@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import tempfile
 import unittest
@@ -10,7 +11,8 @@ from pathlib import Path
 from sim.binding_registry import GRAPH_BINDINGS
 from sim.domain import validate_document
 from tools.audit_engine_coverage import (
-    CoverageError, _check_case, audit_engine, validate_contract,
+    CoverageError, _check_case, _check_original_raw,
+    _index_original_raw_manifests, audit_engine, validate_contract,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
@@ -86,6 +88,68 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     bad["independentReplay"]["oppRunSha256"] = ""
                 with self.assertRaises(CoverageError):
                     _check_case(bad, COMMIT)
+
+    def test_raw_manifest_and_all_claimed_file_hashes_are_rechecked(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            run = directory / "scenario-hash-proof"
+            run.mkdir()
+            source = run / "document.json"
+            source.write_text('{"schemaVersion":3}\n', encoding="utf-8")
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            observations = [{"scalar": "packetReceived:count",
+                             "passed": True, "matches": 1}]
+            manifest = {
+                "commitSha": COMMIT, "seed": 17,
+                "status": "CUSTOM_ASSERTIONS_PASSED",
+                "assertions": observations,
+                "oppRunSha256": "0"*64,
+                "inetLibrarySha256": "1"*64,
+                "rawFilesSha256": {"document.json": digest},
+            }
+            path = run / "manifest.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            case = {
+                "id": "test-evidence", "status": "CUSTOM_ASSERTIONS_PASSED",
+                "seed": 17, "assertions": observations,
+                "manifestSha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "rawFilesSha256": {"document.json": digest},
+                "independentReplay": {
+                    "oppRunSha256": "0"*64, "inetLibrarySha256": "1"*64,
+                },
+            }
+            indexed = _index_original_raw_manifests(directory)
+            _check_original_raw(case, COMMIT, indexed)
+            source.write_text('{"schemaVersion":2}\n', encoding="utf-8")
+            with self.assertRaisesRegex(CoverageError, "SHA-256 mismatch"):
+                _check_original_raw(case, COMMIT, indexed)
+
+    def test_raw_manifest_path_traversal_is_refused_even_when_declared(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            run = directory / "scenario-test"
+            run.mkdir()
+            manifest = {
+                "commitSha": COMMIT, "status": "CUSTOM_ASSERTIONS_PASSED",
+                "seed": 17, "assertions": [],
+                "oppRunSha256": "0"*64, "inetLibrarySha256": "1"*64,
+                "rawFilesSha256": {"../../forbidden": "0"*64},
+            }
+            path = run / "manifest.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            case = {
+                "id": "test-evidence", "status": "CUSTOM_ASSERTIONS_PASSED",
+                "seed": 17, "assertions": [],
+                "manifestSha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "rawFilesSha256": manifest["rawFilesSha256"],
+                "independentReplay": {
+                    "oppRunSha256": "0"*64, "inetLibrarySha256": "1"*64,
+                },
+            }
+            with self.assertRaisesRegex(CoverageError, "outside the engine run"):
+                _check_original_raw(
+                    case, COMMIT, _index_original_raw_manifests(directory),
+                )
 
     def test_missing_real_evidence_cannot_be_substituted_by_a_static_success(self):
         with tempfile.TemporaryDirectory() as root:

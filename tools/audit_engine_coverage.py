@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -44,6 +46,65 @@ def _json(path: Path) -> dict[str, Any]:
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
+    """Bind each evidence assertion to the raw, unhashed source manifest.
+
+    Validate every path's containment, forbid ambiguous identical manifests
+    and avoid an unbounded recursive scan from untrusted filenames.
+    """
+    matches = sorted(folder.rglob("manifest.json"))
+    if not matches or len(matches) > 256:
+        _fail("missing or unbounded raw engine manifests: " + folder.name)
+    indexed: dict[str, Path] = {}
+    for file in matches:
+        try:
+            path = file.resolve(strict=True)
+            path.relative_to(folder)
+        except (OSError, ValueError) as error:
+            raise CoverageError("raw manifest escaped its evidence suite") from error
+        if not path.is_file() or path.stat().st_size > 1024 * 1024:
+            _fail("raw engine manifest is missing or over 1 MiB")
+        sha = _sha(path)
+        if sha in indexed:
+            _fail("ambiguous identical raw engine manifests in " + folder.name)
+        indexed[sha] = path
+    return indexed
+
+
+def _check_original_raw(
+    case: Mapping[str, Any], commit: str,
+    original_manifests: Mapping[str, Path],
+) -> None:
+    """Check original manifest bytes and every referenced raw source artifact."""
+    identity = case.get("id", case.get("documentId", "<unnamed>"))
+    original_path = original_manifests.get(case["manifestSha256"])
+    if original_path is None:
+        _fail("case does not match an original raw manifest SHA: " + identity)
+    raw = _json(original_path)
+    expected_seed = case.get("seed", case["independentReplay"].get("seed"))
+    if (raw.get("commitSha") != commit
+            or raw.get("status") != case.get("status")
+            or raw.get("seed") != expected_seed
+            or raw.get("assertions") != case.get("assertions")
+            or raw.get("rawFilesSha256") != case.get("rawFilesSha256")):
+        _fail("report diverges from original raw engine observations: " + identity)
+    replay = case["independentReplay"]
+    if (raw.get("oppRunSha256") != replay.get("oppRunSha256")
+            or raw.get("inetLibrarySha256") != replay.get("inetLibrarySha256")):
+        _fail("binary source fingerprint diverges from raw engine manifest: " + identity)
+    parent = original_path.parent
+    for name, digest in case["rawFilesSha256"].items():
+        if not isinstance(name, str) or not name or Path(name).is_absolute():
+            _fail("invalid relative raw source path: " + identity)
+        try:
+            target = (parent / name).resolve(strict=True)
+            target.relative_to(parent)
+        except (OSError, ValueError) as error:
+            raise CoverageError("raw evidence referenced outside the engine run") from error
+        if not target.is_file() or _sha(target) != digest:
+            _fail("raw evidence file missing or SHA-256 mismatch: " + identity + " " + name)
 
 
 def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
@@ -146,6 +207,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             raise CoverageError("required evidence suite directory is missing: " + name) from error
         if folder.parent != engine_root:
             _fail("suite report escaped its evidence root")
+        original_manifests = _index_original_raw_manifests(folder)
         report = _json(folder / entry["report"])
         if report.get("status") != "PASS" or report.get("commitSha") != commit:
             _fail("suite not actually passed on this source SHA: " + name)
@@ -185,6 +247,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             if fmt.startswith("primary") and case is cases[0]:
                 case["id"] = identity
             _check_case(case, commit, observation_only=identity in observation_only)
+            _check_original_raw(case, commit, original_manifests)
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             if name in proof_source_suites and identity not in negative:
