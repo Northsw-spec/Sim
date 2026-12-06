@@ -61,6 +61,9 @@ class PppPhysicalArchitectureTests(unittest.TestCase):
     def test_mismatched_ppp_and_ethernet_endpoints_rejected(self):
         doc = ethernet_ppp_document()
         ppp_link = next(r for r in doc["relations"] if r["id"] == "ppp-cable")
+        # Remove the unrelated Ethernet cable before selecting its endpoint;
+        # this isolates the cross-media error from duplicate-port occupancy.
+        doc["relations"] = [ppp_link]
         ppp_link["targetId"] = "host-a-eth"
         validate_document(doc, INV)
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):

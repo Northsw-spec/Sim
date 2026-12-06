@@ -31,7 +31,10 @@ COMMIT = "a" * 40
 class EngineProofCoverageContracts(unittest.TestCase):
     def test_exact_fact_registration_requires_a_declared_motor_proof(self):
         suites = validate_contract(MANIFEST)
-        self.assertEqual(len(suites), 10)
+        # Requiring a named PPP engine-proof suite is a stronger invariant
+        # than freezing the overall count at ten when capabilities expand.
+        self.assertEqual(len(suites), 11)
+        self.assertTrue(any(x["id"] == "v3-ppp-evidence" for x in suites))
         self.assertEqual(
             sorted(MANIFEST["requiredBoundFactKinds"]),
             sorted(kind for item in GRAPH_BINDINGS for kind in item.kinds),
