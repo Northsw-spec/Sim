@@ -93,7 +93,24 @@ class EngineSetting:
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineSetting":
-        return cls(item["scope"], item["path"], copy.deepcopy(item["value"]),
+        from .domain import DocumentError
+        if not isinstance(item, Mapping):
+            raise DocumentError("INVALID_OVERRIDE", "INI setting must be an object")
+        if not {"scope", "path", "value"}.issubset(item):
+            raise DocumentError("INVALID_OVERRIDE", "INI setting is missing mandatory fields")
+        scope = item["scope"]
+        allowed = {"scope", "path", "value"}
+        if scope == "module":
+            allowed.add("moduleId")
+            if "moduleId" not in item:
+                raise DocumentError("INVALID_OVERRIDE", "module INI setting requires moduleId")
+        elif scope == "pattern":
+            allowed.add("pattern")
+            if "pattern" not in item:
+                raise DocumentError("INVALID_OVERRIDE", "pattern INI setting requires pattern")
+        if set(item) - allowed:
+            raise DocumentError("INVALID_OVERRIDE", "unknown INI setting fields")
+        return cls(scope, item["path"], copy.deepcopy(item["value"]),
                    item.get("moduleId"), item.get("pattern"))
 
     def legacy_fingerprint(self) -> dict[str, Any]:
@@ -215,7 +232,7 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         path = f"$.elements[{index}]"
         if not ID_RE.fullmatch(node.identity) or node.identity in nodes:
             raise DocumentError("DUPLICATE_ID", "invalid or repeated physical device ID", path)
-        if not NED_TYPE_RE.fullmatch(node.ned_type):
+        if not isinstance(node.ned_type, str) or not NED_TYPE_RE.fullmatch(node.ned_type):
             raise DocumentError("INVALID_NED_TYPE", "invalid fully qualified NED module type", path)
         if inventory is not None:
             if node.ned_type not in kinds:
@@ -223,11 +240,13 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             if kinds[node.ned_type] not in {"module", "network", "simple"}:
                 raise DocumentError("INVALID_MODULE_TYPE", "NED declaration is not instantiable", path)
         if node.ned_name is not None:
-            if not NED_NAME_RE.fullmatch(node.ned_name):
+            if not isinstance(node.ned_name, str) or not NED_NAME_RE.fullmatch(node.ned_name):
                 raise DocumentError("INVALID_NED_NAME", "invalid bound module name", path)
             if node.ned_name in names:
                 raise DocumentError("DUPLICATE_NED_NAME", "duplicate module projection name", path)
             names.add(node.ned_name)
+        if not isinstance(node.gate_sizes, Mapping):
+            raise DocumentError("INVALID_GATE", "gateSizes must be a mapping", path)
         for gate, size in node.gate_sizes.items():
             if not isinstance(gate, str) or not GATE_RE.fullmatch(gate):
                 raise DocumentError("INVALID_GATE", "invalid NED gate name", path)
@@ -236,6 +255,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             total_gates += size
             if total_gates > MAX_DOCUMENT_INTERFACES:
                 raise DocumentError("RESOURCE_LIMIT", "physical gate budget exceeded", path)
+        if not isinstance(node.parameters, Mapping):
+            raise DocumentError("INVALID_PARAMETER", "NED parameters must be an object", path)
         for param, value in node.parameters.items():
             if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
                 raise DocumentError("INVALID_PARAMETER", "invalid NED parameter", path)
@@ -281,6 +302,8 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                     raise DocumentError("INVALID_CHANNEL_TYPE", "NED declaration is not a channel", path)
         elif link.channel_parameters:
             raise DocumentError("MISSING_CHANNEL_TYPE", "channel parameters require a NED channel type", path)
+        if not isinstance(link.channel_parameters, Mapping):
+            raise DocumentError("INVALID_PARAMETER", "channel parameters must be an object", path)
         for param, value in link.channel_parameters.items():
             if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
                 raise DocumentError("INVALID_PARAMETER", "invalid channel parameter", path)
@@ -290,7 +313,7 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
     for index, setting in enumerate(plan.settings):
         path = f"$.settings[{index}]"
         if setting.scope == "module":
-            if setting.module_id not in nodes:
+            if not isinstance(setting.module_id, str) or setting.module_id not in nodes:
                 raise DocumentError("MISSING_REFERENCE", "INI module target is missing", path)
             target = setting.module_id
         elif setting.scope == "pattern":

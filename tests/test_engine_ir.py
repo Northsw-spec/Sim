@@ -60,6 +60,26 @@ class EngineIRBoundaryTests(unittest.TestCase):
             validate_document(graph, INVENTORY)
             compile_document(graph, INVENTORY)
 
+    def test_malformed_v3_properties_are_controlled_document_errors(self):
+        import copy
+        from sim.domain import validate_document
+        valid = self._executable_graph()
+        first_device = next(x for x in valid["elements"] if x["kind"] == "network.device")
+        first_link = valid["relations"][0]
+        mutations = [
+            ("bad-model", lambda d: d["elements"][0]["properties"]["binding"].__setitem__("nedType", 123)),
+            ("bad-parameters", lambda d: d["elements"][0]["properties"]["binding"].__setitem__("parameters", [1, 2])),
+            ("bad-channel", lambda d: d["relations"][0]["properties"].__setitem__("channelParameters", [1])),
+            ("bad-override", lambda d: d["inetOverrides"]["settings"].append({"scope": "module", "path": "foo", "value": 1})),
+            ("bad-override-type", lambda d: d["inetOverrides"]["settings"].append([1])),
+        ]
+        for label, change in mutations:
+            with self.subTest(case=label):
+                graph = copy.deepcopy(valid)
+                change(graph)
+                with self.assertRaises(DocumentError):
+                    validate_document(graph, INVENTORY)
+
     def test_graph_rejects_noncanonical_physical_binding(self):
         from sim.domain import validate_document
         graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
