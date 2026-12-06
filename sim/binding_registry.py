@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from .domain import DocumentError, validate_document
-from .engine_ir import EngineIR
+from .engine_ir import EngineIR, validate_engine_ir
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
@@ -154,4 +154,4 @@ def project_v3_network(
             if inventory.get("inet", {}).get("version") != binding.inet_version:
                 raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + binding.id)
             plan = binding.renderer(document, plan, inventory)
-    return plan
+    return validate_engine_ir(plan, inventory)

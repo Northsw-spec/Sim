@@ -227,6 +227,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     parents: dict[str, str] = {}
     bindings: set[tuple[str, str, int]] = set()
     gate_expectations: set[tuple[str, str, int]] = set()
+    total_bound_gates = 0
     physical_ports: set[str] = set()
     for element in elements.values():
         _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
@@ -239,11 +240,18 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             parents[element["id"]] = parent
         if kind == "network.device" and "binding" in properties:
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
+            if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters"}:
+                _error("INVALID_BINDING", "unexpected physical engine binding fields")
             if binding.get("engine") != "inet":
                 _error("UNSUPPORTED_BINDING", "only explicit INET bindings are supported")
+            if not isinstance(binding.get("gateSizes", {}), dict):
+                _error("INVALID_GATE", "gateSizes must be an object")
             for gate, count in binding.get("gateSizes", {}).items():
                 if type(count) is not int or count < 0 or count > MAX_DOCUMENT_INTERFACES:
                     _error("INVALID_GATE", "invalid gate count")
+                total_bound_gates += count
+                if total_bound_gates > MAX_DOCUMENT_INTERFACES:
+                    _error("RESOURCE_LIMIT", "physical gate budget exceeded")
                 gate_expectations.update((element["id"], gate, i) for i in range(count))
         if kind == "network.interface":
             if parent is None or elements[parent]["kind"] != "network.device":
@@ -254,6 +262,8 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             binding = properties.get("binding")
             if binding is not None:
                 binding = _mapping(binding, "$.elements.properties.binding")
+                if set(binding) != {"gate", "index"}:
+                    _error("INVALID_BINDING", "physical interface binding needs only gate and index")
                 gate, index = binding.get("gate"), binding.get("index")
                 if not isinstance(gate, str) or type(index) is not int or index < 0:
                     _error("INVALID_GATE", "invalid interface gate")
@@ -275,6 +285,8 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             _error("MISSING_REFERENCE", "relation endpoint missing or identical")
         _mapping(relation["properties"], "$.relations.properties")
         if kind == "network.physical-link":
+            if set(relation["properties"]) - {"channelType", "channelParameters"}:
+                _error("INVALID_LINK", "unsupported physical connection attributes")
             if source not in physical_ports or target not in physical_ports:
                 _error("INVALID_LINK", "cable endpoints require explicit physical INET gates")
             if source in occupied or target in occupied:
@@ -329,10 +341,10 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             other = role_targets.get((kind, right), [])
             if (len(refs) != len(set(refs)) if left == right else bool(set(refs) & set(other))):
                 _error("CONFLICTING_MEMBERSHIP", "declarative reference exclusivity violated")
-    # Validate exactly the physical NED projection even for documents containing
-    # non-executable logical/media resources; never pretend these are compiled.
-    legacy = _legacy_topology(doc)
-    validate_document(legacy, inventory)
+    # Validate native physical IR without the v1 validator or a legacy document.
+    # Unbound logical resources remain preservable but are rejected at execution.
+    from .engine_ir import EngineIR, validate_engine_ir
+    validate_engine_ir(EngineIR.from_graph(doc), inventory)
     return copy.deepcopy(doc)
 
 

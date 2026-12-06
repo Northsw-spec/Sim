@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from sim.compiler import compile_document
@@ -37,6 +38,30 @@ class EngineIRBoundaryTests(unittest.TestCase):
                          compile_document(original, INVENTORY).ned_source)
         self.assertEqual(compile_document(graph, INVENTORY).ini_source,
                          compile_document(original, INVENTORY).ini_source)
+
+    def test_v3_validation_and_execution_never_use_legacy_projection(self):
+        from sim.domain import validate_document
+        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        with patch("sim.semantic_v3._legacy_topology",
+                   side_effect=AssertionError("v1 projection reached")):
+            validate_document(graph, INVENTORY)
+            compile_document(graph, INVENTORY)
+
+    def test_graph_rejects_noncanonical_physical_binding(self):
+        from sim.domain import validate_document
+        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        device = next(x for x in graph["elements"] if x["kind"] == "network.device")
+        device["properties"]["binding"]["mysteryGate"] = "unverified"
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING"):
+            validate_document(graph, INVENTORY)
+
+    def test_graph_physical_gate_budget_is_bounded_before_materializing_ports(self):
+        from sim.domain import validate_document
+        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        device = next(x for x in graph["elements"] if x["kind"] == "network.device")
+        device["properties"]["binding"]["gateSizes"]["ethg"] = 8193
+        with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
+            validate_document(graph, INVENTORY)
 
     def test_v3_cannot_execute_unknown_versioned_fact(self):
         graph = migrate_v1_to_v3(self._fixture(), INVENTORY)

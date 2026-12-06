@@ -178,3 +178,141 @@ class EngineIR:
         if self.provenance is not None:
             result["provenance"] = copy.deepcopy(self.provenance)
         return result
+
+
+def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = None) -> EngineIR:
+    """Validate physical NED/INI contracts without projecting through schema v1.
+
+    Both the v3 graph ingress and the final post-adapter IR pass this gate.
+    This checks syntax, inventory types, connectivity, scoped overrides, safety
+    and resource bounds. It is not a declaration of protocol engine support.
+    """
+    import re
+    from .domain import (
+        DocumentError, GATE_RE, ID_RE, MAX_DOCUMENT_DEVICES,
+        MAX_DOCUMENT_INTERFACES, MAX_DOCUMENT_LINKS, MAX_DOCUMENT_SETTINGS,
+        MODULE_REF_RE, NED_NAME_RE, NED_TYPE_RE, PARAMETER_PATH_RE,
+        PARAMETER_RE, PATTERN_RE, UNSAFE_INI_PATH_PARTS,
+        _scalar, validate_ini_value,
+    )
+
+    if len(plan.nodes) > MAX_DOCUMENT_DEVICES or len(plan.connections) > MAX_DOCUMENT_LINKS:
+        raise DocumentError("RESOURCE_LIMIT", "too many physical devices or links")
+    if len(plan.settings) > MAX_DOCUMENT_SETTINGS:
+        raise DocumentError("RESOURCE_LIMIT", "too many INI settings")
+    kinds: dict[str, str] = {}
+    if inventory is not None:
+        try:
+            kinds.update((entry["type"], entry["kind"]) for entry in inventory["declarations"])
+            kinds.update((entry["type"], entry["kind"]) for entry in inventory.get("productModules", []))
+        except (KeyError, TypeError) as error:
+            raise DocumentError("INVALID_INVENTORY", "invalid NED declarations inventory") from error
+
+    nodes: dict[str, EngineNode] = {}
+    names: set[str] = set()
+    total_gates = 0
+    for index, node in enumerate(plan.nodes):
+        path = f"$.elements[{index}]"
+        if not ID_RE.fullmatch(node.identity) or node.identity in nodes:
+            raise DocumentError("DUPLICATE_ID", "invalid or repeated physical device ID", path)
+        if not NED_TYPE_RE.fullmatch(node.ned_type):
+            raise DocumentError("INVALID_NED_TYPE", "invalid fully qualified NED module type", path)
+        if inventory is not None:
+            if node.ned_type not in kinds:
+                raise DocumentError("UNSUPPORTED_MODEL", "physical model is absent from INET inventory", path)
+            if kinds[node.ned_type] not in {"module", "network", "simple"}:
+                raise DocumentError("INVALID_MODULE_TYPE", "NED declaration is not instantiable", path)
+        if node.ned_name is not None:
+            if not NED_NAME_RE.fullmatch(node.ned_name):
+                raise DocumentError("INVALID_NED_NAME", "invalid bound module name", path)
+            if node.ned_name in names:
+                raise DocumentError("DUPLICATE_NED_NAME", "duplicate module projection name", path)
+            names.add(node.ned_name)
+        for gate, size in node.gate_sizes.items():
+            if not isinstance(gate, str) or not GATE_RE.fullmatch(gate):
+                raise DocumentError("INVALID_GATE", "invalid NED gate name", path)
+            if type(size) is not int or size < 1:
+                raise DocumentError("INVALID_GATE_SIZE", "gate size must be positive", path)
+            total_gates += size
+            if total_gates > MAX_DOCUMENT_INTERFACES:
+                raise DocumentError("RESOURCE_LIMIT", "physical gate budget exceeded", path)
+        for param, value in node.parameters.items():
+            if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
+                raise DocumentError("INVALID_PARAMETER", "invalid NED parameter", path)
+            _scalar(value, path + ".parameters." + param)
+        nodes[node.identity] = node
+
+    occupied: set[tuple[str, str, int]] = set()
+    links: set[str] = set()
+    legacy_ids: set[str] = set()
+    for index, link in enumerate(plan.connections):
+        path = f"$.relations[{index}]"
+        if not ID_RE.fullmatch(link.identity) or link.identity in links:
+            raise DocumentError("DUPLICATE_ID", "invalid or repeated connection ID", path)
+        links.add(link.identity)
+        legacy_id = link.legacy_identity or link.identity
+        if legacy_id in legacy_ids:
+            raise DocumentError("DUPLICATE_SOURCE_IDENTITY", "duplicate legacy link identity", path)
+        legacy_ids.add(legacy_id)
+        left, right = link.source, link.target
+        if left == right:
+            raise DocumentError("SELF_LINK", "connection endpoints must be distinct", path)
+        for endpoint in (left, right):
+            node = nodes.get(endpoint.node_id)
+            if node is None:
+                raise DocumentError("MISSING_REFERENCE", "link references absent physical device", path)
+            if not GATE_RE.fullmatch(endpoint.gate):
+                raise DocumentError("INVALID_GATE", "link gate is invalid", path)
+            if type(endpoint.index) is not int or endpoint.index < 0 or (
+                endpoint.gate not in node.gate_sizes or endpoint.index >= node.gate_sizes[endpoint.gate]
+            ):
+                raise DocumentError("GATE_OUT_OF_RANGE", "link endpoint is not a declared gate", path)
+            key = endpoint.node_id, endpoint.gate, endpoint.index
+            if key in occupied:
+                raise DocumentError("GATE_ALREADY_CONNECTED", "physical gate already connected", path)
+            occupied.add(key)
+        if link.channel_type is not None:
+            if not isinstance(link.channel_type, str) or not NED_TYPE_RE.fullmatch(link.channel_type):
+                raise DocumentError("INVALID_CHANNEL_TYPE", "invalid NED channel type", path)
+            if inventory is not None:
+                if link.channel_type not in kinds:
+                    raise DocumentError("UNSUPPORTED_CHANNEL", "channel is absent from inventory", path)
+                if kinds[link.channel_type] != "channel":
+                    raise DocumentError("INVALID_CHANNEL_TYPE", "NED declaration is not a channel", path)
+        elif link.channel_parameters:
+            raise DocumentError("MISSING_CHANNEL_TYPE", "channel parameters require a NED channel type", path)
+        for param, value in link.channel_parameters.items():
+            if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
+                raise DocumentError("INVALID_PARAMETER", "invalid channel parameter", path)
+            _scalar(value, path + ".channelParameters." + param)
+
+    seen_settings: set[tuple[str, str, str]] = set()
+    for index, setting in enumerate(plan.settings):
+        path = f"$.settings[{index}]"
+        if setting.scope == "module":
+            if setting.module_id not in nodes:
+                raise DocumentError("MISSING_REFERENCE", "INI module target is missing", path)
+            target = setting.module_id
+        elif setting.scope == "pattern":
+            target = setting.pattern
+            if not isinstance(target, str) or not PATTERN_RE.fullmatch(target):
+                raise DocumentError("INVALID_PATTERN", "invalid INI pattern", path)
+        elif setting.scope == "global":
+            target = ""
+        else:
+            raise DocumentError("UNSUPPORTED_SCOPE", "invalid INI setting scope", path)
+        if not isinstance(setting.path, str) or not PARAMETER_PATH_RE.fullmatch(setting.path):
+            raise DocumentError("INVALID_PARAMETER_PATH", "invalid INI option path", path)
+        parts = {piece.casefold() for piece in re.split(r"[.\[\]]", setting.path) if piece}
+        if setting.scope == "global" and parts & UNSAFE_INI_PATH_PARTS:
+            raise DocumentError("UNSAFE_INI_SETTING", "application-owned INI option cannot be set", path)
+        key = setting.scope, target, setting.path
+        if key in seen_settings:
+            raise DocumentError("DUPLICATE_SETTING", "INI setting is defined more than once", path)
+        seen_settings.add(key)
+        validate_ini_value(setting.value, path + ".value")
+        if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
+            for ref in MODULE_REF_RE.findall(setting.value["value"]):
+                if ref not in nodes:
+                    raise DocumentError("MISSING_REFERENCE", "XML module target is missing", path)
+    return plan
