@@ -78,3 +78,34 @@ adapter stöder i denna version högst ett app-faktum per
 protokollfamilj/värd; multicast och blandade
 TCP/UDP-servers i samma portkonfiguration kräver egna
 kapacitets- och integrationsprov.
+
+## Verifieringsgap för OSPF-routerfaktans version @2
+
+Den tidigare positiva OSPF-fixturen använde
+`network.routing.ospfv2.instance@1`, medan `@2`
+med interfaceägt area-ID förekom i en negativ kontroll.
+Detta är inte positiv bevisning för `@2`.
+Ett nytt positivt fall `ospf-instance-v2-icmp-positive`
+binder båda routrarnas `instance@2` till explicita
+interfacemärkningar i samma pinned OMNeT++-motor
+och kräver verkligt mottagen ICMP-trafik.
+Det är en smal positiv `@2`-kontroll, inte en
+generell bekräftelse av all OSPF-ABR-funktionalitet.
+
+## Reellt OSPFv2-ABR-scenario med tre områden
+
+Ett extra positivt `@2`-scenario använder två
+egenkonfigurerade area border routers. Area `0.0.0.0`
+är backbone för transitnätet `192.168.60.0/24`,
+`0.0.0.1` omfattar vänster värdnät och
+`0.0.0.2` höger värdnät. Bägge routrarna får
+area-ID per **typat gränssnitt**, inte som ett enda
+hårdkodat routerfält. En PingApp måste faktiskt
+nå målvärden med verifierade mottagna skalärer
+över dessa area-gränser i den riktiga INET-motorn.
+
+Ett genererat XML-dokument eller en grön
+source-validering räcker inte. Även efter reellt
+PASS av just denna topologi återstår
+andra OSPF-konfigurationer, virtuella länkar,
+omkonvergens och stress-/felkombinationer.

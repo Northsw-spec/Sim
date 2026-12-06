@@ -257,3 +257,35 @@ på den commit där allt faktiskt passerat.
 Fortsatt öppet: flera TCP/UDP-socketinstanser,
 godtyckliga flerprotokollkombinationer, dynamiska
 länkfel och vendor-OS-exekvering.
+
+## Formell evidenstäckning som release-grind
+
+En ny risk återstår även när faktaregistret och alla befintliga
+protokolltester är gröna: en utvecklare eller AI kan registrera en
+ytterligare `@version`-faktatyp utan att lägga till ett verkligt
+motortest för just dess beteende. Därför införs en separat
+release-blockerande, versionslåst
+`capabilities/engine-proof-coverage-v1.json`.
+Static-CI måste verifiera att listan över exekverbart registrerade
+faktatyper **exakt** motsvarar beviskontraktet.
+
+Efter samtliga pinned OMNeT++/INET-motortester validerar
+`tools/audit_engine_coverage.py` varje rapport mot exakt HEAD-SHA,
+förväntat antal testfall, fullständiga rå-evidenshashar, entydiga
+skalär-assertioner och oberoende replay-markörer. Sammansatta
+positiva fall får endast styrka en faktatyp om dess ursprungliga
+`document.json` finns kvar och dess SHA-256 är identisk med
+det verifierade råresultatet. Alla faktatyper registrerade i
+`GRAPH_BINDINGS` måste förekomma i minst ett sådant faktiskt
+positivt motortest. Enbart källkodstester, ett grönmarkerat
+teststatusfält eller ett `document-only`-faktum räcker inte.
+
+För att testa även version `network.routing.ospfv2.instance@2`
+positivt ingår ett eget tvårouter-scenario med all areaägarskap
+explicerat på interfacen och faktiskt uppmätt ICMP-trafik.
+Det bevisar inte alla ABR-mellanområdesfall och får inte
+marknadsföras som all OSPF-teknik. Antalet testfall per svit,
+också negativa kontroller, är uttalat i manifestet och granskas
+som en helhet. Status **Draft** gäller tills detta är grönt
+på aktuell käll-SHA; även därefter återstår de kända
+Packet Tracer-/vendor-scope- och licensblockerarna.

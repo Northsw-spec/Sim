@@ -1,0 +1,75 @@
+# Sim – bevisstyrt protokollregister och releasekontroll
+
+Datum: 2026-12-06. PR #3 ska fortsatt vara Draft.
+
+## Varför en ny release-grind behövs
+
+Ett protokoll kan få en deklarerad faktatyp, ett Python-bindningskontrakt
+och gröna enhetstester utan att någon verklig
+OMNeT++/INET-motor någonsin har bearbetat dess trafik.
+Det räcker inte för en nätverkssimulator avsedd för felsökning
+eller utbildning. Skillnaden mellan **källkodsmässig
+representation**, **körbart motorstöd** och **uppmätt
+verklighetsnära beteende** måste vara maskinellt kontrollerbar.
+
+## Versionerat källkontrakt
+
+`capabilities/engine-proof-coverage-v1.json` innehåller
+**alla exakt registrerade exekverbara faktatyper**, varje
+relevant motorrapport och förväntat antal testfall.
+`tools/audit_engine_coverage.py --mode static` jämför
+källkatalogen med `GRAPH_BINDINGS` och avvisar borttagna,
+dubblerade eller oregistrerade faktatyper/sviter.
+
+## Verklig motorgrind
+
+Efter de versionslåsta OMNeT++ 6.4.0/INET 4.7.0-körningarna
+kräver `--mode engine` följande samtidiga invarianta bevis:
+
+- Alla nio förväntade svitrapporter finns på aktuell commit.
+- Antal positiva, negativa och belastningsfall stämmer exakt.
+- Varje funktionellt fall har passerade, entydiga
+  skalär-assertioner och verifierad oberoende råreplay.
+- Råfils- och manifest-SHA-256 är deklarerade; engine-binärernas
+  SHA-256 är identiska mellan samtliga testfall.
+- Ett uppmätt positivt scenario kan bara styrka
+  `network.*@version` om dess eget `document.json` matchar
+  råkörningens ursprungs-hash och dess faktalista innehåller
+  just den faktatypen.
+- Varje typ som är *körbar* enligt `GRAPH_BINDINGS`
+  måste finnas i minst ett sådant faktiskt positivt motortest.
+- Ett faktiskt observation-only-skaltest redovisas tydligt
+  och får inte byta skepnad till ett funktionellt PASS.
+
+Ny motoradapter utan exekverat bevis måste alltså ge rött
+CI-resultat, inte bara en ny knapp i gränssnittet.
+
+## Exekvering
+
+Källkontrakt:
+
+`python3 tools/audit_engine_coverage.py --mode static`
+
+Verkligt motortest (efter att sviterna har körts):
+
+`python3 tools/audit_engine_coverage.py --mode engine --evidence-root /path/to/runner-temp --commit <exakt-40-teckens-HEAD-SHA> --output /path/to/coverage-report.json`
+
+Det producerade protokollet dokumenterar vilka faktatyper som
+faktiskt styrkts och hur många fall som granskats. Det sparas
+bland övriga hashade evidensartefakter.
+
+## Kända avgränsningar
+
+Bevisgrinden kan inte visa att *alla* giltiga topologier
+fungerar, att Cisco IOS eller FortiOS motsvaras av generiska
+INET-modeller eller att framtida protokoll redan finns.
+Den är ett **minimikrav på efterprövbar verifiering**, inte
+en utsaga om generell Packet Tracer-ekvivalens.
+En positiv OSPF `instance@2`-konfiguration i ett
+enområdesnät är exempelvis inte ett komplett
+ABR-/multi-area-bevis.
+
+Ingen merge eller produkt-release bör ske enbart för att
+denna matris blir grön; även licens, säkerhet, omfattning,
+verklig utrustningsfidelitet och reproducerbar byggkedja
+måste godkännas separat.

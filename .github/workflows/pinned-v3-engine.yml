@@ -107,6 +107,13 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-mixed-evidence" \
             --timeout 55
+      - name: Reject any executable v3 fact without positive same-commit raw engine proof
+        run: |
+          python3 tools/audit_engine_coverage.py \
+            --mode engine \
+            --evidence-root "$RUNNER_TEMP" \
+            --commit "$(git rev-parse HEAD)" \
+            --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
       - name: Preserve bounded test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

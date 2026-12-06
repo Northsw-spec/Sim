@@ -1,0 +1,116 @@
+"""Adversarial release gates against false protocol proof from green source tests."""
+from __future__ import annotations
+
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from sim.binding_registry import GRAPH_BINDINGS
+from sim.domain import validate_document
+from tools.audit_engine_coverage import (
+    CoverageError, _check_case, audit_engine, validate_contract,
+)
+from tools.typed_v3_mixed_fixture import (
+    ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
+)
+from tools.typed_v3_multiapp_fixture import three_family_document
+from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+MANIFEST = json.loads((ROOT / "capabilities/engine-proof-coverage-v1.json")
+                      .read_text(encoding="utf-8"))
+COMMIT = "a" * 40
+
+
+class EngineProofCoverageContracts(unittest.TestCase):
+    def test_exact_fact_registration_requires_a_declared_motor_proof(self):
+        suites = validate_contract(MANIFEST)
+        self.assertEqual(len(suites), 9)
+        self.assertEqual(
+            sorted(MANIFEST["requiredBoundFactKinds"]),
+            sorted(kind for item in GRAPH_BINDINGS for kind in item.kinds),
+        )
+        self.assertTrue(any(x["id"] == "v3-multiapp-evidence" for x in suites))
+
+    def test_missing_registered_fact_kind_is_not_ignored(self):
+        contract = copy.deepcopy(MANIFEST)
+        contract["requiredBoundFactKinds"].pop()
+        with self.assertRaisesRegex(CoverageError, "registry/engine-proof"):
+            validate_contract(contract)
+
+    def test_duplicate_or_untrusted_suite_is_rejected(self):
+        for changed in ("duplicate", "traversal", "wrong_format"):
+            with self.subTest(changed=changed):
+                contract = copy.deepcopy(MANIFEST)
+                if changed == "duplicate":
+                    contract["suites"].append(copy.deepcopy(contract["suites"][0]))
+                elif changed == "traversal":
+                    contract["suites"][0]["id"] = "../../tampered"
+                else:
+                    contract["suites"][0]["format"] = "mock-success"
+                with self.assertRaises(CoverageError):
+                    validate_contract(contract)
+
+    def test_replay_checks_reject_ambiguous_failed_and_fake_assertions(self):
+        case = {
+            "id": "test-evidence", "commitSha": COMMIT,
+            "status": "CUSTOM_ASSERTIONS_PASSED",
+            "assertions": [{"scalar": "packetReceived:count",
+                            "passed": True, "matches": 1}],
+            "independentReplay": {
+                "verified": True, "commitSha": COMMIT,
+                "status": "CUSTOM_ASSERTIONS_PASSED",
+                "rawFiles": 10, "assertions": 1,
+                "oppRunSha256": "0"*64, "inetLibrarySha256": "1"*64,
+            },
+            "manifestSha256": "2"*64,
+            "rawFilesSha256": {"document.json": "3"*64},
+        }
+        _check_case(case, COMMIT)
+        for method in ("lied_about_replay", "ambiguous_match", "wrong_source",
+                       "pretend_idle", "missing_binary_hash"):
+            with self.subTest(case=method):
+                bad = copy.deepcopy(case)
+                if method == "lied_about_replay":
+                    bad["independentReplay"]["verified"] = False
+                elif method == "ambiguous_match":
+                    bad["assertions"][0]["matches"] = 2
+                elif method == "wrong_source":
+                    bad["independentReplay"]["commitSha"] = "b"*40
+                elif method == "pretend_idle":
+                    bad["status"] = "ENGINE_TESTED"
+                else:
+                    bad["independentReplay"]["oppRunSha256"] = ""
+                with self.assertRaises(CoverageError):
+                    _check_case(bad, COMMIT)
+
+    def test_missing_real_evidence_cannot_be_substituted_by_a_static_success(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises((CoverageError, OSError)):
+                audit_engine(MANIFEST, Path(root), COMMIT)
+
+    def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
+        documents = (
+            ospf_icmp_document(area_mismatch=False),
+            ospf_v2_instance_icmp_document(),
+            vlan_rstp_icmp_document(bad_tag=False),
+            three_family_document(),
+            typed_tcp_vlan_document(bad_tag=False),
+        )
+        observed = set()
+        for doc in documents:
+            validated = validate_document(doc, INV)
+            self.assertEqual(validated["schemaVersion"], 3)
+            observed.update(
+                fact["kind"] + "@" + str(fact["kindVersion"])
+                for fact in validated["facts"]
+            )
+        required = {kind for adapter in GRAPH_BINDINGS for kind in adapter.kinds}
+        self.assertEqual(observed, required)
+
+
+if __name__ == "__main__":
+    unittest.main()

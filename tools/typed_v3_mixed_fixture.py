@@ -25,6 +25,59 @@ def ospf_icmp_document(*, area_mismatch: bool = False):
     return doc
 
 
+def ospf_v2_instance_icmp_document():
+    """Positive per-interface-area OSPF @2 contract on real two-router INET."""
+    doc = ospf_icmp_document(area_mismatch=False)
+    doc["id"] = "typed-v3-mixed-ospfv2-instance2-icmp-positive"
+    found = 0
+    for fact in doc["facts"]:
+        if fact["kind"] == "network.routing.ospfv2.instance":
+            if fact["kindVersion"] != 1:
+                raise ValueError("unexpected OSPF router fact schema")
+            fact["kindVersion"] = 2
+            del fact["data"]["areaId"]
+            found += 1
+    if found != 2:
+        raise ValueError("the positive OSPF @2 fixture must have exactly two routers")
+    return doc
+
+
+def ospf_multiarea_abr_icmp_document():
+    """Two genuine OSPF ABRs: areas 1 and 2 meet across backbone area 0."""
+    doc = ospf_v2_instance_icmp_document()
+    doc["id"] = "typed-v3-mixed-ospfv2-multiarea-abr-icmp-positive"
+    transit = next(fact for fact in doc["facts"]
+                   if fact["kind"] == "network.routing.ospfv2.area")
+    transit["data"]["ranges"] = ["192.168.60.0/24"]
+    doc["facts"].extend([
+        {
+            "id": "ospf-area-1", "kind": "network.routing.ospfv2.area",
+            "kindVersion": 1,
+            "data": {"areaId": "0.0.0.1", "ranges": ["192.168.1.0/24"]},
+            "references": [],
+        },
+        {
+            "id": "ospf-area-2", "kind": "network.routing.ospfv2.area",
+            "kindVersion": 1,
+            "data": {"areaId": "0.0.0.2", "ranges": ["192.168.2.0/24"]},
+            "references": [],
+        },
+    ])
+    changed = 0
+    for fact in doc["facts"]:
+        if fact["kind"] != "network.routing.ospfv2.interface":
+            continue
+        if fact["id"] == "ospf-router-a-eth0":
+            fact["data"]["areaId"] = "0.0.0.1"
+            changed += 1
+        elif fact["id"] == "ospf-router-b-eth1":
+            fact["data"]["areaId"] = "0.0.0.2"
+            changed += 1
+    if changed != 2:
+        raise ValueError("the two ABRs must have precisely two non-backbone Ethernet ports")
+    return doc
+
+
 def vlan_rstp_icmp_document(*, bad_tag: bool = False):
     """Three distinct typed adapters on the same Ethernet topology."""
     doc = typed_vlan_bad_tag_document() if bad_tag else typed_vlan_document()

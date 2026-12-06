@@ -21,6 +21,7 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from tools.typed_v3_mixed_fixture import (  # noqa: E402
     expectations, ospf_icmp_document, vlan_rstp_icmp_document,
+    ospf_v2_instance_icmp_document, ospf_multiarea_abr_icmp_document,
 )
 
 
@@ -125,6 +126,10 @@ def main() -> int:
          ("VlanPolicyLayer", "PingApp", "mappedVlanIds")),
         ("vlan-rstp-icmp-bad-tag", vlan_rstp_icmp_document(bad_tag=True), True,
          ("VlanPolicyLayer", "PingApp", "81")),
+        ("ospf-instance-v2-icmp-positive", ospf_v2_instance_icmp_document(), False,
+         ("OSPFASConfig", "PingApp", "RFC1583Compatible")),
+        ("ospf-multiarea-abr-icmp-positive", ospf_multiarea_abr_icmp_document(), False,
+         ("OSPFASConfig", "PingApp", "0.0.0.1", "0.0.0.2", "areaID")),
     )
     reports: list[dict] = []
     for label, raw, negative, markers in cases:
@@ -153,7 +158,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2+IPv4+ICMP, and VLAN-policy+RSTP+IPv4+ICMP, each with a negative control",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), and VLAN+RSTP+IPv4+ICMP, with negative controls",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

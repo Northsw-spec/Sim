@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "engine": "OMNeT++ 6.4.0 / INET 4.7.0 (SHA256-verified pinned binaries)",
+  "description": "Release-blocking evidence coverage. Registering a fact adapter is not proof; a matching same-commit, replay-verified positive engine case with source document must exercise every executable fact kind. A green report does not imply Cisco/Fortinet or all Packet Tracer behaviors.",
+  "requiredBoundFactKinds": [
+    "network.ipv4.address@1",
+    "network.ipv4.static-route@1",
+    "network.layer2.stp.instance@1",
+    "network.layer2.vlan.policy@1",
+    "network.routing.ospfv2.area@1",
+    "network.routing.ospfv2.instance@1",
+    "network.routing.ospfv2.instance@2",
+    "network.routing.ospfv2.interface@1",
+    "network.service.tcp-echo@1",
+    "network.service.udp-echo@1",
+    "network.traffic.icmp@2",
+    "network.traffic.tcp-session@1",
+    "network.traffic.udp-echo@1"
+  ],
+  "proofSourceSuiteIds": [
+    "v3-mixed-evidence",
+    "v3-multiapp-evidence",
+    "v3-udp-evidence",
+    "v3-tcp-evidence"
+  ],
+  "suites": [
+    {
+      "id": "v3-engine-evidence",
+      "report": "suite-report.json",
+      "format": "matrix",
+      "expectedCases": 9,
+      "requiredCaseIds": [
+        "two-router-positive",
+        "missing-route-baseline",
+        "missing-route-repaired",
+        "native-v3-icmp-traffic"
+      ]
+    },
+    {
+      "id": "v3-ospf-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative",
+      "expectedCases": 2
+    },
+    {
+      "id": "v3-rstp-evidence",
+      "report": "suite-report.json",
+      "format": "primary",
+      "expectedCases": 1
+    },
+    {
+      "id": "v3-vlan-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative",
+      "expectedCases": 2
+    },
+    {
+      "id": "v3-scale-evidence",
+      "report": "scale-report.json",
+      "format": "results",
+      "expectedCases": 7,
+      "observationOnlyIds": [
+        "one-switch-25-idle"
+      ],
+      "requiredCaseIds": [
+        "two-switch-100-ping10",
+        "two-switch-100-ping",
+        "one-switch-25-idle"
+      ]
+    },
+    {
+      "id": "v3-udp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "udp-ospf-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-tcp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "tcp-vlan-bad-tag"
+      ]
+    },
+    {
+      "id": "v3-mixed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredNegativeIds": [
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-bad-tag"
+      ],
+      "requiredCaseIds": [
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ]
+    },
+    {
+      "id": "v3-multiapp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 5,
+      "requiredNegativeIds": [
+        "shared-host-ospf-area-mismatch",
+        "shared-host-two-pings-udp-area-mismatch"
+      ],
+      "requiredCaseIds": [
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive"
+      ]
+    }
+  ]
+}

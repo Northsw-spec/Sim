@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Fail-closed, same-commit proof ledger for every executable v3 fact kind.
+
+Static mode compares the authoritative adapter registry with the checked-in
+acceptance contract. Engine mode verifies actual pinned INET suite reports,
+all case replay markers and source-document hashes, then checks that EVERY
+registered fact kind occurs in a replay-verified *positive* engine case.
+This is evidence coverage, not Cisco or complete Packet Tracer fidelity.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any, Mapping
+
+ROOT = Path(__file__).resolve().parents[1]
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX40 = re.compile(r"^[0-9a-f]{40}$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+FORMATS = {"matrix", "primary-negative", "primary", "results"}
+
+
+class CoverageError(RuntimeError):
+    """A missing or inconsistent proof must never be treated as PASS."""
+
+
+def _fail(message: str) -> None:
+    raise CoverageError(message)
+
+
+def _json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise CoverageError("required evidence file missing or invalid: " + str(path)) from error
+    if not isinstance(data, dict):
+        _fail("expected a JSON object in " + str(path))
+    return data
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
+    from sim.binding_registry import GRAPH_BINDINGS
+
+    if manifest.get("schemaVersion") != 1:
+        _fail("unknown proof contract schema")
+    expected = manifest.get("requiredBoundFactKinds")
+    registered = sorted({kind for adapter in GRAPH_BINDINGS for kind in adapter.kinds})
+    if (not isinstance(expected, list) or not expected
+            or sorted(set(expected)) != registered or len(expected) != len(set(expected))):
+        _fail("registry/engine-proof coverage drift: all executable v3 kinds require a declared proof")
+    suites = manifest.get("suites")
+    if not isinstance(suites, list) or not suites:
+        _fail("at least one pinned engine suite must be declared")
+    indexed: dict[str, dict[str, Any]] = {}
+    for entry in suites:
+        if not isinstance(entry, dict):
+            _fail("malformed evidence suite entry")
+        name, fmt, report, cases = (entry.get("id"), entry.get("format"),
+                                   entry.get("report"), entry.get("expectedCases"))
+        if (not isinstance(name, str) or not NAME.fullmatch(name)
+                or name in indexed or fmt not in FORMATS
+                or report not in {"suite-report.json", "scale-report.json"}
+                or type(cases) is not int or not (1 <= cases <= 256)):
+            _fail("ambiguous or invalid suite report declaration")
+        for field in ("requiredCaseIds", "requiredNegativeIds", "observationOnlyIds"):
+            ids = entry.get(field, [])
+            if (not isinstance(ids, list)
+                    or any(not isinstance(item, str) or not NAME.fullmatch(item) for item in ids)
+                    or len(ids) != len(set(ids))):
+                _fail("invalid suite case ID contract: " + name)
+        indexed[name] = entry
+    sources = manifest.get("proofSourceSuiteIds")
+    if (not isinstance(sources, list) or not sources
+            or len(sources) != len(set(sources))
+            or any(name not in indexed or indexed[name]["format"] != "results"
+                   for name in sources)):
+        _fail("proof sources must name distinct declared per-case report suites")
+    return tuple(suites)
+
+
+def _check_case(case: Mapping[str, Any], commit: str,
+                *, observation_only: bool = False) -> None:
+    identity = case.get("id", case.get("documentId", "<unnamed>"))
+    if case.get("commitSha", commit) != commit:
+        _fail("scenario source commit differs from checked out revision: " + identity)
+    status = case.get("status")
+    if status != ("ENGINE_TESTED" if observation_only else "CUSTOM_ASSERTIONS_PASSED"):
+        _fail("non-verifying or unexpectedly unasserted scenario: " + identity + " " + str(status))
+    replay = case.get("independentReplay")
+    if (not isinstance(replay, dict) or replay.get("verified") is not True
+            or replay.get("commitSha") != commit
+            or replay.get("status") != status
+            or not isinstance(replay.get("rawFiles"), int)
+            or replay["rawFiles"] < 4
+            or not HEX64.fullmatch(str(replay.get("oppRunSha256", "")))
+            or not HEX64.fullmatch(str(replay.get("inetLibrarySha256", "")))):
+        _fail("missing, forged or stale independent raw replay: " + identity)
+    assertions = case.get("assertions")
+    if (not isinstance(assertions, list)
+            or (not observation_only and not assertions)
+            or (observation_only and assertions)):
+        _fail("untrusted or empty assertion rubric: " + identity)
+    for assertion in assertions:
+        if (not isinstance(assertion, dict) or assertion.get("passed") is not True
+                or assertion.get("matches") != 1
+                or not isinstance(assertion.get("scalar"), str)):
+            _fail("failed or ambiguous scalar assertion: " + identity)
+    if replay.get("assertions") != len(assertions):
+        _fail("raw-replay assertion count mismatch: " + identity)
+    if not HEX64.fullmatch(str(case.get("manifestSha256", ""))):
+        _fail("missing original engine manifest checksum: " + identity)
+    hashes = case.get("rawFilesSha256")
+    if (not isinstance(hashes, dict) or not hashes
+            or any(not HEX64.fullmatch(str(sha)) for sha in hashes.values())):
+        _fail("missing or malformed raw-file SHA-256 evidence: " + identity)
+    if case.get("workingTreeClean") is False:
+        _fail("uncommitted source tree contaminated an engine observation: " + identity)
+
+
+def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
+                 commit: str) -> dict[str, Any]:
+    suites = validate_contract(manifest)
+    if not HEX40.fullmatch(commit):
+        _fail("exact 40-character source commit SHA required")
+    if not evidence_root.is_dir():
+        _fail("engine evidence root is missing")
+
+    observed: set[str] = set()
+    suite_counts: dict[str, int] = {}
+    engine_binary_pairs: set[tuple[str, str]] = set()
+    proof_source_suites = set(manifest["proofSourceSuiteIds"])
+    engine_root = evidence_root.resolve(strict=True)
+    for entry in suites:
+        name, fmt = entry["id"], entry["format"]
+        try:
+            folder = (engine_root / name).resolve(strict=True)
+        except OSError as error:
+            raise CoverageError("required evidence suite directory is missing: " + name) from error
+        if folder.parent != engine_root:
+            _fail("suite report escaped its evidence root")
+        report = _json(folder / entry["report"])
+        if report.get("status") != "PASS" or report.get("commitSha") != commit:
+            _fail("suite not actually passed on this source SHA: " + name)
+        if fmt == "matrix":
+            cases = report.get("cases")
+            if not isinstance(cases, list):
+                _fail("invalid typed IPv4 matrix structure")
+        elif fmt == "results":
+            cases = report.get("results")
+            if not isinstance(cases, list) or report.get("cases") != len(cases):
+                _fail("report result list count does not match declared cases: " + name)
+        else:
+            primary = dict(report)
+            primary["status"] = primary.get("independentReplay", {}).get("status")
+            cases = [primary]
+            if fmt == "primary-negative":
+                secondary = report.get("negativeControl")
+                if not isinstance(secondary, dict):
+                    _fail("missing negative engine control in " + name)
+                cases.append(secondary)
+        if len(cases) != entry["expectedCases"]:
+            _fail("required engine case count was reduced or inflated: " + name)
+        ids = [case.get("id", case.get("documentId")) for case in cases]
+        if (any(not isinstance(identity, str) or not NAME.fullmatch(identity) for identity in ids)
+                or len(ids) != len(set(ids))):
+            _fail("missing or duplicate engine scenario identities: " + name)
+        required = set(entry.get("requiredCaseIds", []))
+        negative = set(entry.get("requiredNegativeIds", []))
+        if not (required | negative).issubset(set(ids)):
+            _fail("mandatory positive or negative control missing: " + name)
+        observation_only = set(entry.get("observationOnlyIds", []))
+        if not observation_only.issubset(set(ids)):
+            _fail("declared observation-only case was removed: " + name)
+        for case, identity in zip(cases, ids):
+            if not isinstance(case, dict):
+                _fail("invalid case object in " + name)
+            if fmt.startswith("primary") and case is cases[0]:
+                case["id"] = identity
+            _check_case(case, commit, observation_only=identity in observation_only)
+            replay = case["independentReplay"]
+            engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
+            if name in proof_source_suites and identity not in negative:
+                # A verified assertion is not enough to prove a *fact kind*:
+                # tie it to the exact source document whose SHA was preserved.
+                try:
+                    path = (folder / identity / "document.json").resolve(strict=True)
+                except OSError as error:
+                    raise CoverageError("missing source document in real proof: " + identity) from error
+                if (path.parent.parent != folder
+                        or not path.is_file()
+                        or case.get("rawFilesSha256", {}).get("document.json") != _sha(path)):
+                    _fail("verified scenario document source hash missing or changed: " + identity)
+                doc = _json(path)
+                if doc.get("schemaVersion") != 3 or doc.get("id") != case.get("documentId"):
+                    _fail("positive source document identity/version mismatch: " + identity)
+                facts = doc.get("facts")
+                if not isinstance(facts, list):
+                    _fail("positive source document missing facts: " + identity)
+                for fact in facts:
+                    if not isinstance(fact, dict) or not isinstance(fact.get("kind"), str):
+                        _fail("malformed versioned fact in verified source")
+                    kind = fact["kind"] + "@" + str(fact.get("kindVersion"))
+                    observed.add(kind)
+        suite_counts[name] = len(cases)
+
+    if len(engine_binary_pairs) != 1:
+        _fail("engine binary hashes drifted between supposedly comparable experiments")
+    required = set(manifest["requiredBoundFactKinds"])
+    missing = required - observed
+    if missing:
+        _fail("executable fact kinds without any positive raw-replayed INET proof: "
+              + ", ".join(sorted(missing)))
+    return {
+        "schemaVersion": 1, "status": "PASS", "commitSha": commit,
+        "engine": manifest["engine"], "totalCases": sum(suite_counts.values()),
+        "suites": suite_counts,
+        "engineBinaries": {"oppRunSha256": next(iter(engine_binary_pairs))[0],
+                           "inetLibrarySha256": next(iter(engine_binary_pairs))[1]},
+        "boundFactKinds": sorted(required),
+        "positiveProofKinds": sorted(observed & required),
+        "claim": "actual checked-in positive cases and raw replay, not all protocol states or vendor correctness",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("static", "engine"), required=True)
+    parser.add_argument("--manifest", type=Path,
+                        default=ROOT / "capabilities/engine-proof-coverage-v1.json")
+    parser.add_argument("--evidence-root", type=Path)
+    parser.add_argument("--commit")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    try:
+        manifest = _json(args.manifest)
+        suites = validate_contract(manifest)
+        if args.mode == "static":
+            print(json.dumps({"status": "SOURCE_CONTRACT_VERIFIED",
+                              "suites": len(suites),
+                              "boundFactKinds": len(manifest["requiredBoundFactKinds"])},
+                             sort_keys=True))
+            return 0
+        if args.evidence_root is None or args.commit is None:
+            _fail("engine mode requires exact --evidence-root and --commit")
+        result = audit_engine(manifest, args.evidence_root, args.commit)
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",
+                                   encoding="utf-8")
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    except CoverageError as error:
+        print(json.dumps({"status": "FAIL", "reason": str(error)}, sort_keys=True),
+              file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
