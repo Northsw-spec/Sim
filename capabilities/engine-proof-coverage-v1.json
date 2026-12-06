@@ -4,6 +4,7 @@
   "description": "Release-blocking evidence coverage. Registering a fact adapter is not proof; a matching same-commit, replay-verified positive engine case with source document must exercise every executable fact kind. A green report does not imply Cisco/Fortinet or all Packet Tracer behaviors.",
   "requiredBoundFactKinds": [
     "network.fault.link-down@2",
+    "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
     "network.layer2.stp.instance@1",
@@ -120,9 +121,10 @@
       "id": "v3-fault-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 3,
       "requiredCaseIds": [
-        "link-down-at-39s"
+        "link-down-at-39s",
+        "link-up-at-41s"
       ],
       "requiredNegativeIds": [
         "link-intact-baseline"

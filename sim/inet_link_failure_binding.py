@@ -15,8 +15,9 @@ from .engine_ir import EngineIR, EngineSetting
 from .inet_icmp_traffic_binding import _seconds
 
 INET_VERSION = "4.7.0"
-BINDING_ID = "inet-4.7.0-timed-link-down-v1"
+BINDING_ID = "inet-4.7.0-timed-link-transitions-v2"
 FACT_KIND = "network.fault.link-down@2"
+RECOVERY_KIND = "network.fault.link-up@1"
 SCENARIO_TYPE = "inet.common.scenario.ScenarioManager"
 
 
@@ -24,7 +25,7 @@ def project_v3_link_failure_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:
     events = [fact for fact in document["facts"]
-              if fact["kind"] == "network.fault.link-down" and fact["kindVersion"] == 2]
+              if (fact["kind"], fact["kindVersion"]) in {("network.fault.link-down", 2), ("network.fault.link-up", 1)}]
     if not events:
         return plan
     if inventory.get("inet", {}).get("version") != INET_VERSION:
@@ -66,35 +67,63 @@ def project_v3_link_failure_to_ir(
         pair = frozenset((src, dst))
         seen_pairs[pair] = seen_pairs.get(pair, 0) + 1
 
-    scheduled: list[tuple[Any, str, str, str]] = []
-    used_links: set[str] = set()
+    # One deterministic event timeline, state transitions owned by the cable.
+    ordered = []
+    time_limit = _seconds(plan.time_limit)
     for fact in events:
         link_id = fact["ownerId"]
         if link_id not in links:
             raise DocumentError("INVALID_FACT_OWNER",
-                                "a timed link failure must own a physical-link relation")
-        if link_id in used_links:
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "the same link has more than one break without a recovery contract")
-        used_links.add(link_id)
+                                "link event must own a physical-link relation")
         src, dst = endpoints[link_id]
         if seen_pairs[frozenset((src, dst))] != 1:
             raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING",
-                                "multiple parallel links need a separately verified gate-level fault adapter")
-        when = fact["data"]["at"]
-        seconds = _seconds(when)
-        if not 0 < seconds < _seconds(plan.time_limit):
+                                "parallel cables require gate-addressed disconnect")
+        at = fact["data"]["at"]
+        when = _seconds(at)
+        if not 0 < when < time_limit:
             raise DocumentError("INVALID_DURATION",
-                                "link failure must occur strictly inside simulated time")
-        # Stable tie-breaks when independent link failures occur at same time.
-        scheduled.append((seconds, link_id, src, dst))
+                                "link event must be strictly inside simulation interval")
+        operation = "connect" if fact["kind"] == "network.fault.link-up" else "disconnect"
+        ordered.append((when, link_id, fact["id"], operation, at))
+
     root = ET.Element("scenario")
-    for seconds, link_id, src, dst in sorted(scheduled):
-        at = next(f["data"]["at"] for f in events if f["ownerId"] == link_id)
-        ET.SubElement(root, "disconnect", {
-            "t": at, "src-module": "{{module:" + src + "}}",
-            "dest-module": "{{module:" + dst + "}}",
+    states = {}
+    last_times = {}
+    for when, link_id, fact_id, operation, at in sorted(ordered):
+        if link_id in last_times and when <= last_times[link_id]:
+            raise DocumentError("INVALID_FAULT_SEQUENCE",
+                                "one cable cannot change state twice at the same time")
+        last_times[link_id] = when
+        previous = states.get(link_id, "up")
+        if operation == "disconnect":
+            if previous != "up":
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "link is already disconnected")
+            src, dst = endpoints[link_id]
+            ET.SubElement(root, "disconnect", {
+                "t": at, "src-module": "{{module:" + src + "}}",
+                "dest-module": "{{module:" + dst + "}}",
+            })
+            states[link_id] = "down"
+            continue
+
+        if previous != "down":
+            raise DocumentError("INVALID_FAULT_SEQUENCE",
+                                "reconnect requires a preceding disconnect")
+        connection = engine_links[link_id]
+        if not connection.channel_type or connection.channel_parameters:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "reconnect requires explicit channel type without custom parameters")
+        # INET reconnects this bidirectional inout-gate pair, not a guessed link.
+        ET.SubElement(root, "connect", {
+            "t": at, "src-module": "{{module:" + connection.source.node_id + "}}",
+            "src-gate": connection.source.gate + "[" + str(connection.source.index) + "]",
+            "dest-module": "{{module:" + connection.target.node_id + "}}",
+            "dest-gate": connection.target.gate + "[" + str(connection.target.index) + "]",
+            "channel-type": connection.channel_type,
         })
+        states[link_id] = "up"
     payload = ET.tostring(root, encoding="unicode", short_empty_elements=True)
     return replace(plan, settings=plan.settings + (
         EngineSetting("module", "script", {"type": "xml", "value": payload},

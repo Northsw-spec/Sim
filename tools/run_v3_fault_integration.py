@@ -40,12 +40,16 @@ def main() -> int:
     results = []
     baseline = timed_link_failure_document(broken=False)
     broken = timed_link_failure_document(broken=True)
+    recovered = timed_link_failure_document(recovered=True)
     for name in ("elements", "relations", "simulation"):
-        if baseline[name] != broken[name]:
+        if baseline[name] != broken[name] or baseline[name] != recovered[name]:
             raise RuntimeError("fault control changed physical topology or simulation seed")
-    for label, raw, expected, breaking in (
-        ("link-intact-baseline", baseline, timed_link_failure_expectations(broken=False), False),
-        ("link-down-at-39s", broken, timed_link_failure_expectations(broken=True), True),
+    if baseline["facts"] != broken["facts"][:-1] or broken["facts"] != recovered["facts"][:-1]:
+        raise RuntimeError("only the scheduled link event may differ")
+    for label, raw, expected, breaking, restoring in (
+        ("link-intact-baseline", baseline, timed_link_failure_expectations(broken=False), False, False),
+        ("link-down-at-39s", broken, timed_link_failure_expectations(broken=True), True, False),
+        ("link-up-at-41s", recovered, timed_link_failure_expectations(recovered=True), True, True),
     ):
         document = validate_document(raw, inventory)
         output_model = compile_document(document, inventory)
@@ -58,6 +62,11 @@ def main() -> int:
                     raise RuntimeError("missing executed link-failure binding: " + marker)
         elif 'scenarioManager.script' in output_model.ini_source:
             raise RuntimeError("control must not contain a link break")
+        if restoring:
+            for marker in ('connect', '41s', 'src-gate', 'dest-gate',
+                           'inet.node.ethernet.Eth100M'):
+                if marker not in output_model.ini_source:
+                    raise RuntimeError("missing exact gate-level reconnect binding: " + marker)
         report = _verified_case(
             label, document, expected, output=output,
             engine_root=engine_root, inventory_path=inventory_path,
@@ -71,9 +80,9 @@ def main() -> int:
     if not all(r["workingTreeClean"] for r in results):
         raise RuntimeError("INET source tree not clean for fault proof")
     suite = {
-        "schemaVersion": 1, "suite": "v3-native-inet-timed-link-down",
+        "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "physical cable disconnect at 39s vs same-node, same-seed OSPF+ICMP baseline",
+        "scope": "intact, 39s disconnect and 41s reconnect of the same host/router cable",
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

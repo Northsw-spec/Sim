@@ -154,5 +154,55 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
             self._render(doc)
 
 
+    def test_explicit_recovery_compiles_gate_and_channel_specific_connect(self):
+        result = self._render(timed_link_failure_document(recovered=True))
+        for marker in ("disconnect", "connect", "41s", "src-gate",
+                       "dest-gate", "ethg[0]", "inet.node.ethernet.Eth100M"):
+            self.assertIn(marker, result.ini_source)
+        self.assertNotIn("{{module:", result.ini_source)
+
+    def test_recovery_without_down_is_rejected(self):
+        doc = timed_link_failure_document(recovered=True)
+        doc["facts"] = [f for f in doc["facts"] if f["kind"] != "network.fault.link-down"]
+        with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_SEQUENCE"):
+            self._render(doc)
+
+    def test_recovery_before_or_at_same_time_is_rejected(self):
+        for at in ("38s", "39s"):
+            with self.subTest(at=at):
+                doc = timed_link_failure_document(recovered=True)
+                doc["facts"][-1]["data"]["at"] = at
+                with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_SEQUENCE"):
+                    self._render(doc)
+
+    def test_double_recovery_is_rejected(self):
+        doc = timed_link_failure_document(recovered=True)
+        extra = copy.deepcopy(doc["facts"][-1])
+        extra["id"] = "duplicate-recovery"
+        extra["data"]["at"] = "43s"
+        doc["facts"].append(extra)
+        with self.assertRaisesRegex(DocumentError, "INVALID_FAULT_SEQUENCE"):
+            self._render(doc)
+
+    def test_recovery_requires_explicit_channel(self):
+        doc = timed_link_failure_document(recovered=True)
+        relation = next(r for r in doc["relations"] if r["id"] == doc["facts"][-1]["ownerId"])
+        relation["properties"].pop("channelType", None)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            self._render(doc)
+
+    def test_recovery_refuses_unrestorable_channel_parameters(self):
+        doc = timed_link_failure_document(recovered=True)
+        relation = next(r for r in doc["relations"] if r["id"] == doc["facts"][-1]["ownerId"])
+        relation["properties"]["channelParameters"] = {"delay": "1ms"}
+        with self.assertRaises(DocumentError):
+            self._render(doc)
+
+    def test_recovery_timeline_is_independent_of_source_fact_order(self):
+        doc = timed_link_failure_document(recovered=True)
+        original = self._render(doc).ini_source
+        doc["facts"].reverse()
+        self.assertEqual(self._render(doc).ini_source, original)
+
 if __name__ == "__main__":
     unittest.main()

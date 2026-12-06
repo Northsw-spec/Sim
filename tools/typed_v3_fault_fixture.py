@@ -11,9 +11,11 @@ from tools.typed_v3_mixed_fixture import ospf_icmp_document
 SCENARIO_TYPE = "inet.common.scenario.ScenarioManager"
 
 
-def timed_link_failure_document(*, broken: bool = True):
+def timed_link_failure_document(*, broken: bool = True, recovered: bool = False):
+    if recovered and not broken:
+        raise ValueError('recovery requires a preceding break')
     doc = ospf_icmp_document(area_mismatch=False)
-    doc["id"] = "typed-v3-timed-link-down-" + ("broken" if broken else "baseline")
+    doc["id"] = "typed-v3-timed-link-down-" + ("recovered" if recovered else ("broken" if broken else "baseline"))
     doc["elements"].append({
         "id": "scenario-manager", "kind": "network.device",
         "properties": {"binding": {
@@ -38,10 +40,19 @@ def timed_link_failure_document(*, broken: bool = True):
             "ownerId": matching[0]["id"],
             "data": {"at": "39s"}, "references": [],
         })
+    if recovered:
+        doc["facts"].append({
+            "id": "restore-host-a-router-a-at-41s",
+            "kind": "network.fault.link-up", "kindVersion": 1,
+            "ownerId": matching[0]["id"],
+            "data": {"at": "41s"}, "references": [],
+        })
     return doc
 
 
-def timed_link_failure_expectations(*, broken: bool = True):
+def timed_link_failure_expectations(*, broken: bool = True, recovered: bool = False):
+    if recovered and not broken:
+        raise ValueError("recovery requires a preceding break")
     assertions = [
         {"moduleId": "host-a", "moduleSuffix": "app[0]",
          "scalar": "Pings sent", "operator": ">=", "value": 5},
@@ -54,6 +65,6 @@ def timed_link_failure_expectations(*, broken: bool = True):
     if broken:
         assertions.append({
             "moduleId": "host-a", "moduleSuffix": "app[0]",
-            "scalar": "ping loss rate (%)", "operator": "<", "value": 100,
+            "scalar": "ping loss rate (%)", "operator": "<", "value": 60 if recovered else 100,
         })
     return {"schemaVersion": 1, "assertions": assertions}

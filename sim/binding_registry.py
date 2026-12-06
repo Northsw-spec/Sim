@@ -108,6 +108,7 @@ from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
     FACT_KIND as LINK_FAILURE_KIND,
+    RECOVERY_KIND as LINK_RECOVERY_KIND,
     SCENARIO_TYPE as SCENARIO_MANAGER_NED,
     project_v3_link_failure_to_ir,
 )
@@ -188,7 +189,7 @@ GRAPH_BINDINGS = (
     ),
     GraphBindingContract(
         id=LINK_FAILURE_BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({LINK_FAILURE_KIND}),
+        kinds=frozenset({LINK_FAILURE_KIND, LINK_RECOVERY_KIND}),
         renderer=project_v3_link_failure_to_ir,
         setting_claims=frozenset({"script"}),
         allowed_setting_scopes=frozenset({"module"}),
