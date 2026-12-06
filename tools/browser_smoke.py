@@ -475,8 +475,8 @@ def main(argv: list[str] | None = None) -> int:
                     graph_page.locator("#table-import").click()
                     graph_page.locator("#table-files").set_input_files({
                         "name": "facts.csv", "mimeType": "text/csv",
-                        "buffer": b"id,kind,kindVersion,data,references\\n"
-                                  b"bgp-csv,network.routing.bgp,1,{},[]\\n",
+                        "buffer": b"id,kind,kindVersion,data,references\n"
+                                  b"bgp-csv,network.routing.bgp,1,{},[]\n",
                     })
                     graph_page.locator("#table-inspect").click()
                     expect(graph_page.locator("#table-mapping")).to_be_visible(timeout=12000)
