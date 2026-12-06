@@ -365,7 +365,7 @@ def engine_binding_readiness(document: dict[str, Any], inventory: Mapping[str, A
     try:
         compile_document(document, inventory)
     except DocumentError as error:
-        if document.get("schemaVersion") != 2 or error.code not in DOCUMENT_ONLY_ENGINE_ERRORS:
+        if document.get("schemaVersion") not in {2, 3} or error.code not in DOCUMENT_ONLY_ENGINE_ERRORS:
             raise
         return {"engineCompilable": False,
                 "engineBlocker": {"code": error.code, "message": error.message}}

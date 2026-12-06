@@ -88,3 +88,61 @@ def project_v2_network(
                 raise DocumentError("UNSUPPORTED_BINDING", item.id + " requires its pinned INET version")
             legacy = item.renderer(document, legacy, inventory)
     return validate_document(legacy, inventory)
+
+
+# Protocol-neutral v3: adapters own fact families and emit engine configuration.
+# The central graph validator does not branch on protocol types.
+from .inet_ipv4_binding import project_v3_ipv4_to_inet
+
+@dataclass(frozen=True)
+class GraphBindingContract:
+    id: str
+    inet_version: str
+    kinds: frozenset[str]
+    renderer: Callable[[dict[str, Any], dict[str, Any], Mapping[str, Any]], dict[str, Any]]
+
+
+GRAPH_BINDINGS = (
+    GraphBindingContract(
+        id=IPV4_BINDING_ID,
+        inet_version=INET_VERSION,
+        kinds=frozenset({"network.ipv4.address", "network.ipv4.static-route"}),
+        renderer=project_v3_ipv4_to_inet,
+    ),
+)
+all_graph_kinds = [kind for binding in GRAPH_BINDINGS for kind in binding.kinds]
+if len(all_graph_kinds) != len(set(all_graph_kinds)):
+    raise RuntimeError("graph binding registry has ambiguous fact ownership")
+
+
+def project_v3_network(
+    document: dict[str, Any], legacy: dict[str, Any], inventory: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Fail closed for unsupported graph entities, relations, and facts."""
+    for element in document["elements"]:
+        if element["kind"] not in {"network.device", "network.interface"}:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph entity has no INET adapter: " + element["kind"])
+        if element["kind"] == "network.device" and "binding" not in element["properties"]:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph device has no explicit engine binding")
+        if element["kind"] == "network.interface" and (
+            "binding" not in element["properties"] or element["properties"]["adminState"] != "up"
+        ):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
+    for relation in document["relations"]:
+        if relation["kind"] != "network.physical-link":
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "graph relation has no INET adapter: " + relation["kind"])
+    owned = set(all_graph_kinds)
+    unbound = sorted({fact["kind"] for fact in document["facts"]} - owned)
+    if unbound:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "no verified INET adapter for " + ", ".join(unbound))
+    if not document["facts"] and any(
+        has_legacy_configurator_config(legacy, item["id"])
+        for item in legacy["modules"] if item["nedType"] == CONFIGURATOR
+    ):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
+    for binding in GRAPH_BINDINGS:
+        if any(fact["kind"] in binding.kinds for fact in document["facts"]):
+            if inventory.get("inet", {}).get("version") != binding.inet_version:
+                raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + binding.id)
+            legacy = binding.renderer(document, legacy, inventory)
+    return validate_document(legacy, inventory)

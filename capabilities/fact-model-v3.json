@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
+  "kinds": {
+    "network.ipv4.address": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "required": [
+        "address",
+        "prefixLength"
+      ],
+      "fields": {
+        "address": {
+          "type": "ipv4"
+        },
+        "prefixLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        }
+      },
+      "roles": {}
+    },
+    "network.ipv4.static-route": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destination",
+        "nextHop"
+      ],
+      "fields": {
+        "destination": {
+          "type": "cidr4"
+        },
+        "nextHop": {
+          "type": "ipv4"
+        },
+        "metric": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "roles": {
+        "outgoing-interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "maximum": 1,
+          "sameOwner": true
+        }
+      }
+    },
+    "network.layer2.vlan": {
+      "ownerKinds": [],
+      "required": [
+        "vlanId"
+      ],
+      "fields": {
+        "vlanId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4094
+        }
+      },
+      "uniqueFields": [
+        [
+          "vlanId"
+        ]
+      ],
+      "roles": {
+        "member.access": {
+          "targetKinds": [
+            "network.interface"
+          ]
+        },
+        "member.trunk": {
+          "targetKinds": [
+            "network.interface"
+          ]
+        }
+      },
+      "exclusiveRoles": [
+        {
+          "role": "member.access",
+          "conflictsWith": "member.trunk"
+        },
+        {
+          "role": "member.access",
+          "conflictsWith": "member.access"
+        }
+      ]
+    },
+    "network.routing.ospfv2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "routerId",
+        "areaId"
+      ],
+      "fields": {
+        "routerId": {
+          "type": "ipv4"
+        },
+        "areaId": {
+          "type": "ipv4"
+        }
+      },
+      "roles": {
+        "participating-interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true
+        }
+      }
+    },
+    "network.service.dhcp-server": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.dhcp-client": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.dns-server": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.ntp-server": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.traffic.icmp": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.traffic.tcp": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.traffic.udp": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.fault.interface-down": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.wrong-ipv4": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.wrong-vlan": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.route-missing": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.ospf-area-mismatch": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.link-down": {
+      "ownerKinds": [
+        "network.physical-link"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    }
+  }
+}

@@ -27,7 +27,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/cpp/test_forwarding_graph.cc -o "$tmp/forwarding-graph-test"
           "$tmp/forwarding-graph-test"
       - name: Compile Python sources
-        run: python -m py_compile sim/app.py sim/projects.py sim/import_service.py sim/import_v2.py sim/domain.py sim/semantic.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
+        run: python -m py_compile sim/app.py sim/projects.py sim/import_service.py sim/import_v2.py sim/domain.py sim/semantic.py sim/semantic_v3.py sim/assess.py sim/importers.py sim/compiler.py sim/sca.py tools/run_local.py tools/run_scenario.py tools/verify_evidence.py
       - name: Check browser JavaScript syntax
         run: node --check webapp/app.js && node --check webapp/typed-editor.js
 

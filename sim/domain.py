@@ -60,7 +60,7 @@ class DocumentError(ValueError):
 
 def document_seed(document: Mapping[str, Any]) -> int:
     """Return the canonical seed from either NetworkDocument version."""
-    if document.get("schemaVersion") == 2:
+    if document.get("schemaVersion") in {2, 3}:
         simulation = document.get("simulation")
         if not isinstance(simulation, Mapping):
             raise DocumentError("INVALID_SEED", "v2 simulation settings are missing", "$.simulation")
@@ -177,6 +177,9 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
     if doc.get("schemaVersion") == 2:
         from .semantic import validate_v2
         return validate_v2(doc, inventory)
+    if doc.get("schemaVersion") == 3:
+        from .semantic_v3 import validate_v3
+        return validate_v3(doc, inventory)
     _fields(doc, {"schemaVersion", "id", "revision", "modules", "links", "settings", "simTimeLimit", "seed", "provenance"}, "$")
     if doc.get("schemaVersion") != SCHEMA_VERSION:
         raise DocumentError("UNSUPPORTED_SCHEMA", f"expected schemaVersion {SCHEMA_VERSION}", "$.schemaVersion")

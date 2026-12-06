@@ -1,0 +1,408 @@
+"""NetworkDocument v3: protocol-neutral graph and schema-driven network facts.
+
+One canonical identity/relationship model describes physical and logical network
+resources. Protocol models are data in a versioned fact schema catalogue, never
+hardcoded top-level collections. Engine adapters are independently registered.
+Unknown kinds remain source-faithful documentation and always fail closed when
+compiled. No Python network simulation takes place here.
+"""
+from __future__ import annotations
+
+import copy
+import ipaddress
+import json
+import re
+from collections import defaultdict
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from .domain import (
+    DocumentError, ID_RE, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
+    MAX_DOCUMENT_LINKS, TIME_RE, validate_document,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+FACT_SCHEMAS_PATH = ROOT / "capabilities" / "fact-model-v3.json"
+KIND_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
+ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
+MAX_GRAPH_FACTS = 50_000
+MAX_GRAPH_REFS = 100_000
+
+
+def _error(code: str, message: str, path: str = "$") -> None:
+    raise DocumentError(code, message, path)
+
+
+def _mapping(value: Any, path: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        _error("INVALID_GRAPH", "expected object", path)
+    return value
+
+
+def _shape(value: dict[str, Any], required: set[str], optional: set[str], path: str) -> None:
+    unknown = set(value) - required - optional
+    missing = required - set(value)
+    if unknown or missing:
+        _error("INVALID_GRAPH_FIELDS", f"missing {sorted(missing)}; unexpected {sorted(unknown)}", path)
+
+
+def _id(value: Any, path: str) -> str:
+    if not isinstance(value, str) or not ID_RE.fullmatch(value):
+        _error("INVALID_IDENTIFIER", "identifier must be stable ASCII", path)
+    return value
+
+
+def _kind(value: Any, path: str) -> str:
+    if not isinstance(value, str) or not KIND_RE.fullmatch(value) or len(value) > 160:
+        _error("INVALID_KIND", "type must be a namespaced lower-case identifier", path)
+    return value
+
+
+def _unique(items: Any, path: str, ids: set[str]) -> dict[str, dict[str, Any]]:
+    if not isinstance(items, list):
+        _error("INVALID_GRAPH", "expected array", path)
+    result: dict[str, dict[str, Any]] = {}
+    for index, value in enumerate(items):
+        item = _mapping(value, f"{path}[{index}]")
+        identity = _id(item.get("id"), f"{path}[{index}].id")
+        if identity in ids:
+            _error("DUPLICATE_ID", "graph IDs are globally unique across elements, relations and facts", path)
+        ids.add(identity)
+        result[identity] = item
+    return result
+
+
+def _schema_catalogue() -> dict[str, Any]:
+    catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
+    if catalogue.get("schemaVersion") != 1 or not isinstance(catalogue.get("kinds"), dict):
+        _error("INVALID_FACT_CATALOGUE", "unsupported fact catalogue format")
+    return catalogue["kinds"]
+
+
+def _field(value: Any, definition: dict[str, Any], path: str) -> None:
+    kind = definition.get("type")
+    if kind == "string":
+        if not isinstance(value, str) or not value or len(value) > 8192:
+            _error("INVALID_FACT_VALUE", "expected non-empty bounded string", path)
+    elif kind == "integer":
+        if type(value) is not int or value < definition.get("minimum", 0) or value > definition.get("maximum", 2**31 - 1):
+            _error("INVALID_FACT_VALUE", "invalid integer range", path)
+    elif kind in {"ipv4", "cidr4"}:
+        try:
+            if not isinstance(value, str):
+                raise ValueError("not a string")
+            if kind == "ipv4":
+                ipaddress.IPv4Address(value)
+            else:
+                ipaddress.IPv4Network(value, strict=True)
+        except ValueError as error:
+            _error("INVALID_FACT_VALUE", str(error), path)
+    elif kind == "boolean":
+        if type(value) is not bool:
+            _error("INVALID_FACT_VALUE", "expected boolean", path)
+    elif kind == "object":
+        _mapping(value, path)
+    elif kind == "array":
+        if not isinstance(value, list):
+            _error("INVALID_FACT_VALUE", "expected array", path)
+    else:
+        _error("INVALID_FACT_CATALOGUE", "unknown catalogue field type", path)
+
+
+def _validate_fact(
+    fact: dict[str, Any], elements: dict[str, dict[str, Any]],
+    relations: dict[str, dict[str, Any]], facts: dict[str, dict[str, Any]], catalogue: dict[str, Any],
+    unique_values: dict[tuple[str, str], set[tuple[Any, ...]]],
+    role_targets: dict[tuple[str, str], list[str]],
+    path: str,
+) -> None:
+    _shape(fact, {"id", "kind", "data", "references"}, {"ownerId"}, path)
+    kind = _kind(fact["kind"], path + ".kind")
+    data = _mapping(fact["data"], path + ".data")
+    refs = fact["references"]
+    if not isinstance(refs, list):
+        _error("INVALID_FACT_REFERENCE", "references must be an array", path)
+    owner = fact.get("ownerId")
+    if owner is not None and owner not in elements and owner not in relations and owner not in facts:
+        _error("MISSING_REFERENCE", "fact owner does not exist", path)
+    schema = catalogue.get(kind)
+    if schema is not None:
+        allowed_owners = schema.get("ownerKinds", [])
+        if owner is None and allowed_owners or owner is not None and (
+            (elements.get(owner) or relations.get(owner) or {}).get("kind") not in allowed_owners
+        ):
+            _error("INVALID_FACT_OWNER", "fact has an incompatible owner", path)
+        fields = schema.get("fields", {})
+        if (not schema.get("arbitraryData") and set(data) - set(fields)) or set(schema.get("required", [])) - set(data):
+            _error("INVALID_FACT_VALUE", "unknown or missing fact data properties", path)
+        for key, value in data.items():
+            if key in fields:
+                _field(value, fields[key], path + ".data." + key)
+        for group in schema.get("uniqueFields", []):
+            value_key = (kind, ",".join(group))
+            signature = tuple(data.get(key) for key in group)
+            if signature in unique_values[value_key]:
+                _error("DUPLICATE_FACT", "fact uniqueness constraint violated", path)
+            unique_values[value_key].add(signature)
+
+    seen_refs: set[tuple[str, str]] = set()
+    allowed_roles = schema.get("roles", {}) if schema is not None else None
+    role_counts: dict[str, int] = defaultdict(int)
+    for index, reference in enumerate(refs):
+        ref = _mapping(reference, f"{path}.references[{index}]")
+        _shape(ref, {"role", "targetId"}, set(), path + ".references")
+        role = reference["role"]
+        if not isinstance(role, str) or not ROLE_RE.fullmatch(role):
+            _error("INVALID_FACT_REFERENCE", "reference role must be a stable name", path)
+        target = _id(reference["targetId"], path + ".references.targetId")
+        if target not in elements and target not in facts:
+            _error("MISSING_REFERENCE", "fact reference target does not exist", path)
+        if (role, target) in seen_refs:
+            _error("DUPLICATE_FACT_REFERENCE", "duplicate role-target reference", path)
+        seen_refs.add((role, target))
+        role_counts[role] += 1
+        if allowed_roles is not None:
+            role_def = allowed_roles.get(role)
+            if role_def is None:
+                _error("INVALID_FACT_REFERENCE", "reference role is not in the fact schema", path)
+            target_kind = elements[target]["kind"] if target in elements else facts[target]["kind"]
+            if target_kind not in role_def["targetKinds"]:
+                _error("INVALID_FACT_REFERENCE", "reference target has wrong kind", path)
+            if role_def.get("sameOwner") and elements[target].get("parentId") != owner:
+                _error("INVALID_FACT_REFERENCE", "referenced interface belongs to another device", path)
+        role_targets[(kind, role)].append(target)
+    if allowed_roles is not None:
+        for role, definition in allowed_roles.items():
+            count = role_counts[role]
+            if count < definition.get("minimum", 0) or count > definition.get("maximum", MAX_GRAPH_REFS):
+                _error("INVALID_FACT_REFERENCE", "incorrect reference cardinality", path)
+
+
+def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Fail closed on graph corruption, source loss and malformed known facts.
+
+    Unknown namespaced kinds are preservable, not asserted to be supported.
+    """
+    doc = _mapping(value, "$")
+    _shape(doc, {"schemaVersion", "id", "revision", "elements", "relations", "facts",
+                 "simulation", "inetOverrides"}, {"provenance"}, "$")
+    if doc["schemaVersion"] != 3:
+        _error("UNSUPPORTED_SCHEMA", "expected NetworkDocument version 3")
+    _id(doc["id"], "$.id")
+    if type(doc["revision"]) is not int or doc["revision"] < 0:
+        _error("INVALID_REVISION", "invalid document revision")
+    if not isinstance(doc["elements"], list) or len(doc["elements"]) > MAX_DOCUMENT_DEVICES + MAX_DOCUMENT_INTERFACES + MAX_GRAPH_FACTS:
+        _error("RESOURCE_LIMIT", "too many graph elements")
+    if not isinstance(doc["relations"], list) or len(doc["relations"]) > MAX_DOCUMENT_LINKS + MAX_GRAPH_REFS:
+        _error("RESOURCE_LIMIT", "too many graph relations")
+    if not isinstance(doc["facts"], list) or len(doc["facts"]) > MAX_GRAPH_FACTS:
+        _error("RESOURCE_LIMIT", "too many graph facts")
+    ids: set[str] = set()
+    elements = _unique(doc["elements"], "$.elements", ids)
+    relations = _unique(doc["relations"], "$.relations", ids)
+    facts = _unique(doc["facts"], "$.facts", ids)
+    if len(elements) + len(relations) + len(facts) > MAX_GRAPH_FACTS + MAX_GRAPH_REFS:
+        _error("RESOURCE_LIMIT", "graph exceeds total object budget")
+
+    parents: dict[str, str] = {}
+    bindings: set[tuple[str, str, int]] = set()
+    gate_expectations: set[tuple[str, str, int]] = set()
+    physical_ports: set[str] = set()
+    for element in elements.values():
+        _shape(element, {"id", "kind", "properties"}, {"parentId"}, "$.elements")
+        kind = _kind(element["kind"], "$.elements.kind")
+        properties = _mapping(element["properties"], "$.elements.properties")
+        parent = element.get("parentId")
+        if parent is not None:
+            if parent not in elements or parent == element["id"]:
+                _error("MISSING_REFERENCE", "element parent is missing or self-referential")
+            parents[element["id"]] = parent
+        if kind == "network.device" and "binding" in properties:
+            binding = _mapping(properties["binding"], "$.elements.properties.binding")
+            if binding.get("engine") != "inet":
+                _error("UNSUPPORTED_BINDING", "only explicit INET bindings are supported")
+            for gate, count in binding.get("gateSizes", {}).items():
+                if type(count) is not int or count < 0 or count > MAX_DOCUMENT_INTERFACES:
+                    _error("INVALID_GATE", "invalid gate count")
+                gate_expectations.update((element["id"], gate, i) for i in range(count))
+        if kind == "network.interface":
+            if parent is None or elements[parent]["kind"] != "network.device":
+                _error("INVALID_INTERFACE", "network interfaces must belong to a device")
+            if not isinstance(properties.get("adminState"), str) or properties["adminState"] not in {"up", "down"}:
+                _error("INVALID_INTERFACE", "invalid administrative state")
+            _kind(properties.get("mediaKind"), "$.elements.properties.mediaKind")
+            binding = properties.get("binding")
+            if binding is not None:
+                binding = _mapping(binding, "$.elements.properties.binding")
+                gate, index = binding.get("gate"), binding.get("index")
+                if not isinstance(gate, str) or type(index) is not int or index < 0:
+                    _error("INVALID_GATE", "invalid interface gate")
+                if (parent, gate, index) in bindings:
+                    _error("DUPLICATE_BINDING", "two interfaces bind the same INET gate")
+                bindings.add((parent, gate, index))
+                physical_ports.add(element["id"])
+
+    for element_id in parents:
+        visited = set()
+        current = element_id
+        while current in parents:
+            if current in visited:
+                _error("CYCLIC_PARENT", "resource ownership must be acyclic")
+            visited.add(current)
+            current = parents[current]
+    if bindings != gate_expectations:
+        # A document may describe non-INET logical resources alongside fully
+        # materialized physical INET ports; it may not omit or fabricate gates.
+        _error("UNBOUND_INTERFACE", "INET gate objects must match declared gates exactly")
+    occupied: set[str] = set()
+    for relation in relations.values():
+        _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, set(), "$.relations")
+        kind = _kind(relation["kind"], "$.relations.kind")
+        source, target = relation["sourceId"], relation["targetId"]
+        if source not in elements or target not in elements or source == target:
+            _error("MISSING_REFERENCE", "relation endpoint missing or identical")
+        _mapping(relation["properties"], "$.relations.properties")
+        if kind == "network.physical-link":
+            if source not in physical_ports or target not in physical_ports:
+                _error("INVALID_LINK", "cable endpoints require explicit physical INET gates")
+            if source in occupied or target in occupied:
+                _error("DUPLICATE_INTERFACE_LINK", "physical INET port already cabled")
+            occupied.update((source, target))
+
+    simulation = _mapping(doc["simulation"], "$.simulation")
+    _shape(simulation, {"simTimeLimit", "seed"}, set(), "$.simulation")
+    if not isinstance(simulation["simTimeLimit"], str) or not TIME_RE.fullmatch(simulation["simTimeLimit"]):
+        _error("INVALID_DURATION", "invalid simulation duration")
+    if type(simulation["seed"]) is not int or simulation["seed"] < 0:
+        _error("INVALID_SEED", "invalid simulation seed")
+    overrides = _mapping(doc["inetOverrides"], "$.inetOverrides")
+    _shape(overrides, {"settings", "status"}, set(), "$.inetOverrides")
+    if not isinstance(overrides["settings"], list) or overrides["status"] not in {"NO_OVERRIDES", "NOT_SEMANTICALLY_BOUND"}:
+        _error("INVALID_OVERRIDE", "invalid override contract")
+    if overrides["status"] == "NO_OVERRIDES" and overrides["settings"]:
+        _error("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain settings")
+
+    catalogue = _schema_catalogue()
+    unique_values: dict[tuple[str, str], set[tuple[Any, ...]]] = defaultdict(set)
+    role_targets: dict[tuple[str, str], list[str]] = defaultdict(list)
+    ref_count = sum(len(f["references"]) for f in facts.values() if isinstance(f.get("references"), list))
+    if ref_count > MAX_GRAPH_REFS:
+        _error("RESOURCE_LIMIT", "too many graph references")
+    for fact in facts.values():
+        _validate_fact(fact, elements, relations, facts, catalogue, unique_values, role_targets, "$.facts")
+    # Cross-fact constraints remain declarative and attach to schema entries.
+    for kind, schema in catalogue.items():
+        for rule in schema.get("exclusiveRoles", []):
+            left, right = rule["role"], rule["conflictsWith"]
+            refs = role_targets.get((kind, left), [])
+            other = role_targets.get((kind, right), [])
+            if (len(refs) != len(set(refs)) if left == right else bool(set(refs) & set(other))):
+                _error("CONFLICTING_MEMBERSHIP", "declarative reference exclusivity violated")
+    # Validate exactly the physical NED projection even for documents containing
+    # non-executable logical/media resources; never pretend these are compiled.
+    legacy = _legacy_topology(doc)
+    validate_document(legacy, inventory)
+    return copy.deepcopy(doc)
+
+
+def _legacy_topology(doc: dict[str, Any]) -> dict[str, Any]:
+    elements = {item["id"]: item for item in doc["elements"]}
+    modules = []
+    for element in doc["elements"]:
+        if element["kind"] == "network.device" and "binding" in element["properties"]:
+            binding = element["properties"]["binding"]
+            modules.append({"id": element["id"], **copy.deepcopy({k: v for k, v in binding.items() if k != "engine"})})
+    links = []
+    for item in doc["relations"]:
+        if item["kind"] != "network.physical-link":
+            continue
+        def endpoint(port_id: str) -> dict[str, Any]:
+            port = elements[port_id]
+            return {"moduleId": port["parentId"], "gate": port["properties"]["binding"]["gate"],
+                    "index": port["properties"]["binding"]["index"]}
+        links.append({"id": item["id"], "source": endpoint(item["sourceId"]),
+                      "destination": endpoint(item["targetId"]), **copy.deepcopy(item["properties"])})
+    legacy = {"schemaVersion": 1, "id": doc["id"], "revision": doc["revision"],
+              "modules": modules, "links": links,
+              "settings": copy.deepcopy(doc["inetOverrides"]["settings"]),
+              "simTimeLimit": doc["simulation"]["simTimeLimit"], "seed": doc["simulation"]["seed"]}
+    if "provenance" in doc:
+        legacy["provenance"] = copy.deepcopy(doc["provenance"])
+    return legacy
+
+
+def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Lossless, nonmutating v2 migration; retains all seven fact families."""
+    from .semantic import validate_v2
+    old = validate_v2(document, inventory)
+    elements = [
+        {"id": d["id"], "kind": "network.device", "properties": {"binding": copy.deepcopy(d["binding"])}}
+        for d in old["devices"]
+    ]
+    elements += [
+        {"id": p["id"], "kind": "network.interface", "parentId": p["deviceId"],
+         "properties": {"mediaKind": "network.ethernet" if p["kind"] == "ethernet" else "network.other",
+                        "adminState": p["adminState"], "binding": copy.deepcopy(p["binding"])}}
+        for p in old["interfaces"]
+    ]
+    relations = [
+        {"id": link["id"], "kind": "network.physical-link",
+         "sourceId": link["sourceInterfaceId"], "targetId": link["destinationInterfaceId"],
+         "properties": copy.deepcopy(link["binding"])}
+        for link in old["links"]
+    ]
+    facts = []
+    for address in old["ipv4Addresses"]:
+        facts.append({"id": address["id"], "kind": "network.ipv4.address", "ownerId": address["interfaceId"],
+                      "data": {"address": address["address"], "prefixLength": address["prefixLength"]},
+                      "references": []})
+    for route in old["staticRoutes"]:
+        facts.append({"id": route["id"], "kind": "network.ipv4.static-route", "ownerId": route["deviceId"],
+                      "data": {key: copy.deepcopy(route[key]) for key in ("destination", "nextHop", "metric") if key in route},
+                      "references": ([{"role": "outgoing-interface", "targetId": route["outgoingInterfaceId"]}]
+                                     if route.get("outgoingInterfaceId") is not None else [])})
+    for vlan in old["vlans"]:
+        facts.append({"id": vlan["id"], "kind": "network.layer2.vlan",
+                      "data": {"vlanId": vlan["vlanId"]},
+                      "references": [{"role": "member." + m["mode"], "targetId": m["interfaceId"]}
+                                     for m in vlan["memberships"]]})
+    for ospf in old["ospfInstances"]:
+        facts.append({"id": ospf["id"], "kind": "network.routing.ospfv2", "ownerId": ospf["deviceId"],
+                      "data": {"routerId": ospf["routerId"], "areaId": ospf["areaId"]},
+                      "references": [{"role": "participating-interface", "targetId": port}
+                                     for port in ospf["interfaceIds"]]})
+    for service in old["services"]:
+        facts.append({"id": service["id"], "kind": "network.service." + service["kind"],
+                      "ownerId": service["deviceId"], "data": copy.deepcopy(service["configuration"]),
+                      "references": []})
+    for traffic in old["traffic"]:
+        facts.append({"id": traffic["id"], "kind": "network.traffic." + traffic["kind"],
+                      "ownerId": traffic["sourceDeviceId"], "data": copy.deepcopy(traffic["parameters"]),
+                      "references": [{"role": "destination", "targetId": traffic["destinationDeviceId"]}]})
+    for fault in old["faults"]:
+        facts.append({"id": fault["id"], "kind": "network.fault." + fault["kind"],
+                      "ownerId": fault["target"]["id"], "data": copy.deepcopy(fault["parameters"]),
+                      "references": []})
+    new = {"schemaVersion": 3, "id": old["id"], "revision": old["revision"],
+           "elements": elements, "relations": relations, "facts": facts,
+           "simulation": copy.deepcopy(old["simulation"]), "inetOverrides": copy.deepcopy(old["inetOverrides"])}
+    if "provenance" in old:
+        new["provenance"] = copy.deepcopy(old["provenance"])
+    return validate_v3(new, inventory)
+
+
+def migrate_v1_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    from .semantic import migrate_v1_to_v2
+    return migrate_v2_to_v3(migrate_v1_to_v2(document, inventory), inventory)
+
+
+def project_v3_for_engine(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
+    doc = validate_v3(document, inventory)
+    from .binding_registry import project_v3_network
+    return project_v3_network(doc, _legacy_topology(doc), inventory)
+
+
+def project_v3_physical_only(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
+    """For exact v1 fixture roundtrip proof; *not* an executable endorsement."""
+    return validate_document(_legacy_topology(validate_v3(document, inventory)), inventory)

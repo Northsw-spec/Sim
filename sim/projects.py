@@ -39,6 +39,8 @@ def _finite_number(value: Any) -> bool:
 
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:
+    if document.get("schemaVersion") == 3:
+        return {entry["id"] for entry in document["elements"] if entry["kind"] == "network.device"}
     key = "devices" if document.get("schemaVersion") == 2 else "modules"
     return {entry["id"] for entry in document[key]}
 

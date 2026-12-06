@@ -1,0 +1,200 @@
+"""Adversarial architecture contracts for NetworkDocument v3.
+
+No OMNeT++ process is simulated in these tests. Engine execution is checked
+separately by the real hosted motor gate.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, document_seed, validate_document
+from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
+from sim.semantic_v3 import (
+    FACT_SCHEMAS_PATH, migrate_v1_to_v3, migrate_v2_to_v3,
+    project_v3_physical_only, validate_v3,
+)
+import sim.semantic_v3 as graph
+
+ROOT = Path(__file__).resolve().parents[1]
+INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+class GraphArchitectureTests(unittest.TestCase):
+    def _v2(self):
+        source = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        return migrate_v1_to_v2(source, INVENTORY)
+
+    def _graph(self):
+        return migrate_v2_to_v3(self._v2(), INVENTORY)
+
+    def _first_port(self, doc):
+        return next(e for e in doc["elements"] if e["kind"] == "network.interface")
+
+    def test_v1_fixtures_migrate_without_changing_engine_topology(self):
+        for path in sorted([*ROOT.glob("tests/fixtures/g2/*.json"), *ROOT.glob("tests/fixtures/g3/*.json")]):
+            if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):
+                continue
+            with self.subTest(path=path.name):
+                old = json.loads(path.read_text(encoding="utf-8"))
+                original = copy.deepcopy(old)
+                graph_doc = migrate_v1_to_v3(old, INVENTORY)
+                self.assertEqual(graph_doc["schemaVersion"], 3)
+                self.assertEqual(project_v3_physical_only(graph_doc, INVENTORY), old)
+                self.assertEqual(old, original)
+                self.assertEqual(document_seed(graph_doc), old["seed"])
+                self.assertNotIn("ipv4Addresses", graph_doc)
+                self.assertNotIn("ospfInstances", graph_doc)
+
+    def test_every_v2_fact_family_survives_generic_graph_migration(self):
+        original = self._v2()
+        devices = original["devices"]
+        ports = original["interfaces"]
+        p = ports[0]["id"]
+        d = ports[0]["deviceId"]
+        original["ipv4Addresses"].append({"id": "a1", "interfaceId": p, "address": "192.0.2.10", "prefixLength": 24})
+        original["staticRoutes"].append({"id": "r1", "deviceId": d,
+                                         "destination": "203.0.113.0/24", "nextHop": "192.0.2.1",
+                                         "outgoingInterfaceId": p, "metric": 10})
+        original["vlans"].append({"id": "v1", "vlanId": 201,
+                                  "memberships": [{"interfaceId": p, "mode": "trunk"}]})
+        original["ospfInstances"].append({"id": "ospf1", "deviceId": d, "routerId": "1.1.1.1",
+                                          "areaId": "0.0.0.0", "interfaceIds": [p]})
+        original["services"].append({"id": "dhcp1", "kind": "dhcp-server", "deviceId": d,
+                                     "configuration": {"pool": "192.0.2.0/24"}})
+        original["traffic"].append({"id": "traffic1", "kind": "icmp",
+                                    "sourceDeviceId": d, "destinationDeviceId": devices[-1]["id"],
+                                    "parameters": {"payload": 25}})
+        original["faults"].append({"id": "fault1", "kind": "interface-down",
+                                  "target": {"entity": "interface", "id": p}, "parameters": {"start": "1s"}})
+        original = validate_document(original, INVENTORY)
+        before = copy.deepcopy(original)
+        migrated = migrate_v2_to_v3(original, INVENTORY)
+        self.assertEqual(before, original)
+        self.assertEqual(
+            {f["kind"] for f in migrated["facts"]},
+            {"network.ipv4.address", "network.ipv4.static-route", "network.layer2.vlan",
+             "network.routing.ospfv2", "network.service.dhcp-server",
+             "network.traffic.icmp", "network.fault.interface-down"},
+        )
+        self.assertEqual(len(migrated["facts"]), 7)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(migrated, INVENTORY)
+        self.assertFalse(engine_binding_readiness(migrated, INVENTORY)["engineCompilable"])
+
+    def test_typed_ipv4_compiles_identically_without_protocol_root_fields(self):
+        v2 = self._v2()
+        v2["inetOverrides"]["settings"] = [
+            setting for setting in v2["inetOverrides"]["settings"] if setting["path"] != "config"
+        ]
+        port = next(p for p in v2["interfaces"] if p["kind"] == "ethernet")
+        v2["ipv4Addresses"].append({"id": "typed-ip", "interfaceId": port["id"],
+                                    "address": "192.0.2.40", "prefixLength": 24})
+        a = compile_document(v2, INVENTORY)
+        migrated = migrate_v2_to_v3(v2, INVENTORY)
+        b = compile_document(migrated, INVENTORY)
+        self.assertEqual((a.ned_source, a.ini_source), (b.ned_source, b.ini_source))
+        self.assertEqual(b.module_names, a.module_names)
+        self.assertNotIn("ipv4Addresses", migrated)
+        self.assertEqual(engine_binding_readiness(migrated, INVENTORY)["engineCompilable"], True)
+
+    def test_unknown_prototype_features_preserved_but_never_executed(self):
+        doc = self._graph()
+        device = next(x for x in doc["elements"] if x["kind"] == "network.device")
+        doc["facts"].append({"id": "bgp-1", "kind": "network.routing.bgp",
+                             "ownerId": device["id"], "references": [],
+                             "data": {"asn": 64512, "timers": {"hold": 180}}})
+        doc["elements"].append({"id": "medium-1", "kind": "network.wireless-medium",
+                                "properties": {"frequencyHz": 2412000000}})
+        validate_document(doc, INVENTORY)
+        self.assertEqual(doc["facts"][0]["data"]["asn"], 64512)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(doc, INVENTORY)
+
+    def test_new_kind_schema_is_data_not_central_if_chain(self):
+        catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
+        catalogue["kinds"]["network.routing.bgp"] = {
+            "ownerKinds": ["network.device"], "required": ["asn"],
+            "fields": {"asn": {"type": "integer", "minimum": 1, "maximum": 4294967295}},
+            "roles": {"peer": {"targetKinds": ["network.device"]}},
+        }
+        doc = self._graph()
+        device = next(x for x in doc["elements"] if x["kind"] == "network.device")
+        doc["facts"].append({"id": "bgp-1", "kind": "network.routing.bgp",
+                             "ownerId": device["id"], "references": [],
+                             "data": {"asn": 64512}})
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fact-model.json"
+            path.write_text(json.dumps(catalogue), encoding="utf-8")
+            with patch.object(graph, "FACT_SCHEMAS_PATH", path):
+                validate_document(doc, INVENTORY)
+                doc["facts"][0]["data"]["asn"] = -1
+                with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+                    validate_document(doc, INVENTORY)
+
+    def test_dangling_ownership_and_cycles_are_rejected(self):
+        doc = self._graph()
+        doc["elements"].append({"id": "logical-a", "kind": "network.logical-interface",
+                                "parentId": "logical-b", "properties": {}})
+        doc["elements"].append({"id": "logical-b", "kind": "network.logical-interface",
+                                "parentId": "logical-a", "properties": {}})
+        with self.assertRaisesRegex(DocumentError, "CYCLIC_PARENT"):
+            validate_document(doc, INVENTORY)
+        doc["elements"][-1]["parentId"] = "missing"
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            validate_document(doc, INVENTORY)
+
+    def test_global_identity_and_missing_reference_fail_closed(self):
+        doc = self._graph()
+        doc["facts"].append({"id": doc["elements"][0]["id"], "kind": "network.custom.unsupported",
+                             "data": {}, "references": []})
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_ID"):
+            validate_document(doc, INVENTORY)
+        doc["facts"][0]["id"] = "new-fact"
+        doc["facts"][0]["references"].append({"role": "peer", "targetId": "missing"})
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            validate_document(doc, INVENTORY)
+
+    def test_vlan_uniqueness_and_cross_fact_access_conflicts(self):
+        doc = self._graph()
+        port = self._first_port(doc)["id"]
+        doc["facts"] = [
+            {"id": "vlan-a", "kind": "network.layer2.vlan",
+             "data": {"vlanId": 10}, "references": [{"role": "member.access", "targetId": port}]},
+            {"id": "vlan-b", "kind": "network.layer2.vlan",
+             "data": {"vlanId": 10}, "references": []},
+        ]
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_FACT"):
+            validate_document(doc, INVENTORY)
+        doc["facts"][1]["data"]["vlanId"] = 20
+        doc["facts"][1]["references"] = [{"role": "member.access", "targetId": port}]
+        with self.assertRaisesRegex(DocumentError, "CONFLICTING_MEMBERSHIP"):
+            validate_document(doc, INVENTORY)
+
+    def test_cross_device_interface_reference_is_rejected(self):
+        doc = self._graph()
+        port = self._first_port(doc)
+        other = next(x for x in doc["elements"] if x["kind"] == "network.device" and x["id"] != port["parentId"])
+        doc["facts"].append({"id": "route-a", "kind": "network.ipv4.static-route",
+                             "ownerId": other["id"],
+                             "data": {"destination": "198.51.100.0/24", "nextHop": "192.0.2.1"},
+                             "references": [{"role": "outgoing-interface", "targetId": port["id"]}]})
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_REFERENCE"):
+            validate_document(doc, INVENTORY)
+
+    def test_link_down_fault_owns_relation_not_an_interface(self):
+        old = self._v2()
+        link = old["links"][0]["id"]
+        old["faults"].append({"id": "f-link", "kind": "link-down",
+                              "target": {"entity": "link", "id": link}, "parameters": {}})
+        doc = migrate_v2_to_v3(old, INVENTORY)
+        self.assertEqual(next(f for f in doc["facts"] if f["id"] == "f-link")["ownerId"], link)
+
+
+if __name__ == "__main__":
+    unittest.main()

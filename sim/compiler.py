@@ -89,7 +89,10 @@ def _validate_runner_owned_result_options(document: Mapping[str, Any]) -> None:
 
 def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedModel:
     """Compile a neutral document to NED and INI without simulating behavior."""
-    if isinstance(document, Mapping) and document.get("schemaVersion") == 2:
+    if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
+        from .semantic_v3 import project_v3_for_engine
+        doc = project_v3_for_engine(document, inventory)
+    elif isinstance(document, Mapping) and document.get("schemaVersion") == 2:
         from .semantic import project_v2_for_engine
         doc = project_v2_for_engine(document, inventory)
     else:
