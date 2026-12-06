@@ -1,0 +1,132 @@
+"""Adversarial multi-application composition of independently registered protocols.
+
+These tests prove deterministic *configuration*, not packet delivery; the
+pinned OMNeT++/INET replay suite supplies actual behavior evidence.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from sim.binding_registry import project_v3_network
+from sim.compiler import compile_document
+from sim.domain import DocumentError, validate_document
+from sim.engine_ir import EngineIR, EngineSetting
+from sim.host_app_composition import (
+    MAX_TYPED_APPS_PER_HOST, capture_host_app_bundles,
+    compose_host_app_bundles, multiplexed_hosts,
+)
+from tools.typed_v3_multiapp_fixture import multiapp_document
+from tools.typed_v3_udp_fixture import typed_udp_echo_document
+from sim.binding_registry import plan_graph_bindings
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+class HostApplicationCompositionTests(unittest.TestCase):
+    def _plan(self, doc):
+        validated = validate_document(doc, INV)
+        return project_v3_network(validated, EngineIR.from_graph(validated), INV)
+
+    def test_two_protocols_share_one_physical_host_without_duplicate_ini(self):
+        plan = self._plan(multiapp_document())
+        source = [s for s in plan.settings if s.scope == "module" and s.module_id == "host-a"]
+        values = {s.path: s.value for s in source}
+        self.assertEqual(values["numApps"], 2)
+        self.assertEqual(values["app[0].typename"], "PingApp")
+        self.assertEqual(values["app[1].typename"], "UdpBasicApp")
+        self.assertEqual(values["app[1].destPort"], 1234)
+        self.assertEqual(values["app[1].sendInterval"], {"type": "duration", "value": "1s"})
+        listener = {s.path: s.value for s in plan.settings
+                    if s.scope == "module" and s.module_id == "host-b"}
+        self.assertEqual(listener["numApps"], 1)
+        self.assertEqual(listener["app[0].typename"], "UdpEchoApp")
+        self.assertEqual(len(values), len(source))
+
+    def test_document_fact_order_cannot_reassign_host_app_indices(self):
+        original = multiapp_document()
+        shuffled = copy.deepcopy(original)
+        shuffled["facts"].reverse()
+        first = self._plan(original)
+        second = self._plan(shuffled)
+        def apps(plan):
+            return tuple((s.module_id, s.path, s.value) for s in plan.settings
+                         if s.scope == "module"
+                         and (s.path == "numApps" or s.path.startswith("app[")))
+        self.assertEqual(apps(first), apps(second))
+        first_output = compile_document(original, INV).ini_source
+        second_output = compile_document(shuffled, INV).ini_source
+        self.assertIn('app[1].typename = "UdpBasicApp"', first_output)
+        self.assertIn('app[1].typename = "UdpBasicApp"', second_output)
+
+    def test_single_app_legacy_projection_is_unchanged(self):
+        doc = typed_udp_echo_document()
+        self.assertEqual(multiplexed_hosts(doc, plan_graph_bindings(doc)), frozenset())
+        plan = self._plan(doc)
+        client = {s.path: s.value for s in plan.settings
+                  if s.scope == "module" and s.module_id == "host-a"}
+        self.assertEqual(client["numApps"], 1)
+        self.assertEqual(client["app[0].typename"], "UdpBasicApp")
+        self.assertNotIn("app[1].typename", client)
+
+    def test_raw_source_app_override_is_never_silently_reindexed(self):
+        doc = multiapp_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "module", "moduleId": "host-a",
+            "path": "app[7].typename", "value": "UdpBasicApp",
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            self._plan(doc)
+
+    def test_raw_pattern_app_override_also_rejected(self):
+        doc = multiapp_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**",
+            "path": "app[0].typename", "value": "PingApp",
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            self._plan(doc)
+
+    def test_invalid_or_partial_application_emission_is_rejected(self):
+        before = self._plan(typed_udp_echo_document())
+        for new_settings in (
+            (EngineSetting("module", "app[0].typename", "PingApp", module_id="host-a"),),
+            (EngineSetting("module", "numApps", 2, module_id="host-a"),
+             EngineSetting("module", "app[0].typename", "PingApp", module_id="host-a")),
+            (EngineSetting("module", "numApps", 1, module_id="host-a"),
+             EngineSetting("module", "app[1].typename", "PingApp", module_id="host-a")),
+        ):
+            with self.subTest(settings=new_settings):
+                corrupted = replace(before, settings=before.settings + new_settings)
+                with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+                    capture_host_app_bundles(before, corrupted, "invalid-test",
+                                             frozenset({"host-a"}))
+
+    def test_missing_one_adapter_bundle_fails_closed(self):
+        plan = self._plan(typed_udp_echo_document())
+        entry = (
+            "host-a", "one-adapter",
+            (EngineSetting("module", "numApps", 1, module_id="host-a"),
+             EngineSetting("module", "app[0].typename", "UdpBasicApp", module_id="host-a")),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            compose_host_app_bundles(plan, frozenset({"host-a"}), [entry])
+
+    def test_bounded_host_app_count_is_enforced(self):
+        plan = self._plan(typed_udp_echo_document())
+        bundles = [
+            ("host-a", "adapter-" + str(i),
+             (EngineSetting("module", "numApps", 1, module_id="host-a"),
+              EngineSetting("module", "app[0].typename", "PingApp", module_id="host-a")))
+            for i in range(MAX_TYPED_APPS_PER_HOST + 1)
+        ]
+        with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
+            compose_host_app_bundles(plan, frozenset({"host-a"}), bundles)
+
+
+if __name__ == "__main__":
+    unittest.main()

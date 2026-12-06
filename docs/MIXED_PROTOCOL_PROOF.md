@@ -59,3 +59,22 @@ kräver nu denna deklarerade inställning med rätt omfång och typ;
 den kombinerade testfixturen ersätter det gamla tomma värdet med
 det explicita, bevisat använda värdet. Ingen dold gissning
 görs i kompilatorn. Motoracceptans återstår på ny HEAD.
+
+## Multi-app-komposition som nytt självständigt samverkansprov
+
+Ett enda INET StandardHost kan deklarera både typad
+`network.traffic.icmp@2` och `network.traffic.udp-echo@1`,
+samtidigt som en annan värd lyssnar på UDP-ekotjänsten.
+Varje adapter skriver sin egna bundna `app[0]`-mall.
+Kompositionen reserverar det slutliga `app[0]` för ICMP
+och `app[1]` för UDP på samma fysiska host, och skriver
+exakt `numApps=2`. Felaktiga/saknade app-bundles
+eller raw app-overrides stoppas. **Två faktiska INET-fall**
+måste bevisa både respons och area-mismatch-paketförlust
+med oberoende källhashad råreplay.
+
+Detta är inte en full generell app-socketmodell: varje
+adapter stöder i denna version högst ett app-faktum per
+protokollfamilj/värd; multicast och blandade
+TCP/UDP-servers i samma portkonfiguration kräver egna
+kapacitets- och integrationsprov.

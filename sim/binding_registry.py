@@ -121,6 +121,7 @@ class GraphBindingContract:
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
+    emits_host_apps: bool = False
 
 
 GRAPH_BINDINGS = (
@@ -138,6 +139,7 @@ GRAPH_BINDINGS = (
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True,
     ),
     GraphBindingContract(
         id=OSPF_BINDING_ID, inet_version=INET_VERSION,
@@ -164,6 +166,7 @@ GRAPH_BINDINGS = (
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True,
     ),
     GraphBindingContract(
         id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,
@@ -172,6 +175,7 @@ GRAPH_BINDINGS = (
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True,
     ),
 
 )
@@ -296,6 +300,11 @@ def project_v3_network(
         for item in plan.nodes if item.ned_type == CONFIGURATOR
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
+    from .host_app_composition import (
+        capture_host_app_bundles, compose_host_app_bundles, multiplexed_hosts,
+    )
+    multi_hosts = multiplexed_hosts(document, schedule)
+    app_bundles = []
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
             raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
@@ -305,5 +314,11 @@ def project_v3_network(
         before = deepcopy(plan)
         next_plan = item.renderer(deepcopy(document), deepcopy(plan), inventory)
         _assert_adapter_effects(item, before, next_plan)
+        if item.emits_host_apps and multi_hosts:
+            next_plan, emitted = capture_host_app_bundles(
+                before, next_plan, item.id, multi_hosts,
+            )
+            app_bundles.extend(emitted)
         plan = next_plan
+    plan = compose_host_app_bundles(plan, multi_hosts, app_bundles)
     return validate_engine_ir(plan, inventory)

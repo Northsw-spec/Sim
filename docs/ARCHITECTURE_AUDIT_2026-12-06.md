@@ -211,3 +211,25 @@ Detta använder samma kanoniska v3-fakta, EngineIR, inställnings-
 negativt VLAN-motorbevis. Det är inte en Python-TCP-stack,
 ingen generell TCP socket-API-implementation och inte bevis
 för Cisco/Fortinet-fidelitet.
+
+## Protokollövergripande applikationskomposition på samma nätverksvärd
+
+Tidigare ägde varje protokolladapter `app[0]` och `numApps=1`,
+vilket förhindrade samtidig ICMP- och UDP-trafik på samma INET-värd.
+`sim/host_app_composition.py` tillför därför en strikt, opt-in,
+källkodskontrollerad kompositionsgräns. En versionerad adapter
+deklarerar `emits_host_apps`, och först om minst två skilda
+adaptrar explicit äger app-fakta på samma `network.device`
+väljer kärnan temporär app-bundle-avskiljning. Originala råa
+`inetOverrides` ändras **aldrig**; ofullständiga app-bundles,
+två skrivare i samma adapter och okända app-index avvisas.
+Därefter genereras en enda `numApps=N` och separata `app[i]`
+i deterministisk adapterordning. Inget Python-kodad
+nätverksprotokollstöd tillkommer.
+
+Single-app-fixturer tar den existerande kompileringsvägen och
+ska vara binärt och beteendemässigt oförändrade. Regressionen
+kör både positiva och negativa OSPF+ICMP+UDP på samma StandardHost
+i riktig INET, inklusive kontroll av separata appskalärer och
+oberoende replay. Motormatrisen på senaste SHA krävs innan
+arkitekturgapet räknas stängt.

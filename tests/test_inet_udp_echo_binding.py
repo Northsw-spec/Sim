@@ -83,7 +83,7 @@ class UdpEchoBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 
-    def test_app_family_collision_on_same_host_rejected_without_emulation(self):
+    def test_multiple_typed_app_families_on_same_host_use_distinct_slots(self):
         doc = self._doc()
         doc["facts"].append({
             "id": "extra-icmp-app", "kind": "network.traffic.icmp", "kindVersion": 2,
@@ -92,8 +92,10 @@ class UdpEchoBindingTests(unittest.TestCase):
                      "startTime": "35s", "stopTime": "40s"},
             "references": [{"role": "destination", "targetId": "host-b"}],
         })
-        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
-            compile_document(doc, INV)
+        generated = compile_document(doc, INV)
+        self.assertIn("numApps = 2", generated.ini_source)
+        self.assertIn('app[0].typename = "PingApp"', generated.ini_source)
+        self.assertIn('app[1].typename = "UdpBasicApp"', generated.ini_source)
 
     def test_duplicate_server_ownership_is_rejected(self):
         doc = self._doc()
