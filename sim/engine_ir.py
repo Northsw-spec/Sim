@@ -56,9 +56,15 @@ class EngineNode:
 class EngineGroup:
     identity: str
     parent_group: str | None = None
+    # Explicit, user-declared NED scalar ports, oriented from the OUTSIDE.
+    # An output is an input on the inside, and vice versa.
+    scalar_gates: Mapping[str, str] | None = None
 
     def stable_fingerprint(self) -> dict[str, Any]:
-        return {"id": self.identity, "parentGroup": self.parent_group}
+        record: dict[str, Any] = {"id": self.identity, "parentGroup": self.parent_group}
+        if self.scalar_gates:
+            record["scalarGates"] = dict(sorted(self.scalar_gates.items()))
+        return record
 
 
 @dataclass(frozen=True)
@@ -88,6 +94,10 @@ class EngineConnection:
     legacy_identity: str | None = None
     channel_parameters_present: bool = False
     direction: str = "bidirectional"
+    # The NED compound declaring this arc (None is the network root). This
+    # must be explicit whenever either endpoint is a generated group gate.
+    scope_group: str | None = None
+    scope_declared: bool = False
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineConnection":
@@ -108,6 +118,8 @@ class EngineConnection:
             item["channelParameters"] = copy.deepcopy(self.channel_parameters)
         if self.direction == "directed":
             item["direction"] = "directed"
+        if self.scope_declared:
+            item["scopeGroupId"] = self.scope_group
         return item
 
 
@@ -207,7 +219,14 @@ class EngineIR:
                                             and elements[element["parentId"]]["kind"] == "network.group"
                                         ) else None))
         groups = tuple(
-            EngineGroup(item["id"], item.get("parentId"))
+            EngineGroup(
+                item["id"], item.get("parentId"), {
+                    part["properties"]["binding"]["gate"]: part["properties"]["direction"]
+                    for part in document["elements"]
+                    if part["kind"] == "network.gate"
+                    and part.get("parentId") == item["id"]
+                },
+            )
             for item in document["elements"] if item["kind"] == "network.group"
         )
         connections = []
@@ -227,6 +246,7 @@ class EngineIR:
                 relation.get("sourceIdentity", {}).get("id"),
                 "channelParameters" in props,
                 "directed" if directed else "bidirectional",
+                props.get("scopeGroupId"), "scopeGroupId" in props,
             ))
         return cls(
             document["id"], document["revision"], document["simulation"]["seed"],
@@ -344,6 +364,14 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
     for group in plan.groups:
         if group.parent_group is not None and group.parent_group not in groups:
             raise DocumentError("MISSING_REFERENCE", "compound group parent does not exist")
+        if group.scalar_gates is not None:
+            if not isinstance(group.scalar_gates, Mapping):
+                raise DocumentError("INVALID_BOUNDARY_GATE", "group gates must be a mapping")
+            for gate, direction in group.scalar_gates.items():
+                if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
+                        or direction not in {"input", "output"}):
+                    raise DocumentError("INVALID_BOUNDARY_GATE",
+                                        "only explicit input/output scalar group gates are supported")
         visited: set[str] = set()
         current: str | None = group.identity
         while current is not None:
@@ -355,7 +383,9 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             current = groups[current].parent_group
     nodes: dict[str, EngineNode] = {}
     names: set[str] = set()
-    total_gates = 0
+    total_gates = sum(len(group.scalar_gates or {}) for group in plan.groups)
+    if total_gates > MAX_DOCUMENT_INTERFACES:
+        raise DocumentError("RESOURCE_LIMIT", "generated compound gate budget exceeded")
     for index, node in enumerate(plan.nodes):
         path = f"$.elements[{index}]"
         if not ID_RE.fullmatch(node.identity) or node.identity in nodes:
@@ -411,7 +441,9 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         # owns the separate restriction on nesting real network.device nodes.
         nodes[node.identity] = node
 
-    occupied: set[tuple[str, str, int | None]] = set()
+    # Each source-declared boundary gate has independent inside and outside
+    # connection resources. Ordinary module gates have only one side.
+    occupied: set[tuple[str, str, int | None, str]] = set()
     links: set[str] = set()
     legacy_ids: set[str] = set()
     for index, link in enumerate(plan.connections):
@@ -428,45 +460,73 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             raise DocumentError("INVALID_LINK", "unknown NED connection direction", path)
         if left == right:
             raise DocumentError("SELF_LINK", "connection endpoints must be distinct", path)
-        # NED connections are defined in the compound that DIRECTLY owns
-        # both connected submodules. Cross-boundary links need explicit
-        # boundary gates, which this binding intentionally does not invent.
-        left_node = nodes.get(left.node_id)
-        right_node = nodes.get(right.node_id)
-        if (left_node is not None and right_node is not None
-                and left_node.parent_group != right_node.parent_group):
+        # A link's NED scope must be precisely the owning compound of
+        # BOTH endpoints. Boundary gates have one inside and one outside
+        # resource and must use an explicit scopeGroupId, even for root.
+        group_endpoint = left.node_id in groups or right.node_id in groups
+        if group_endpoint and (link.direction != "directed" or not link.scope_declared):
             raise DocumentError("HIERARCHY_BOUNDARY",
-                                "NED connection cannot skip a compound module boundary", path)
-        # A physical Ethernet/PPP inout connection is legal when both
-        # physical submodules are directly owned by the SAME generated group.
-        # Media and gate shapes are checked independently by the pinned
-        # physical adapter; no compound boundary gates are synthesized.
+                                "group boundary arcs need explicit directed scopeGroupId", path)
+        if link.scope_declared:
+            if (not group_endpoint or link.direction != "directed"
+                    or (link.scope_group is not None and link.scope_group not in groups)):
+                raise DocumentError("INVALID_LINK_SCOPE", "unexpected or unknown NED link scope", path)
+            scope = link.scope_group
+        else:
+            if link.scope_group is not None:
+                raise DocumentError("INVALID_LINK_SCOPE", "undeclared NED scope", path)
+            first = nodes.get(left.node_id)
+            if first is None:
+                raise DocumentError("MISSING_REFERENCE", "link source module does not exist", path)
+            scope = first.parent_group
         for endpoint, expected_direction in ((left, "output"), (right, "input")):
             node = nodes.get(endpoint.node_id)
-            if node is None:
-                raise DocumentError("MISSING_REFERENCE", "link references absent physical device", path)
-            if not GATE_RE.fullmatch(endpoint.gate):
+            group = groups.get(endpoint.node_id)
+            if node is None and group is None:
+                raise DocumentError("MISSING_REFERENCE", "link references absent NED module", path)
+            if not isinstance(endpoint.gate, str) or not GATE_RE.fullmatch(endpoint.gate):
                 raise DocumentError("INVALID_GATE", "link gate is invalid", path)
-            if link.direction == "directed":
-                if (not node.scalar_gates or
-                        node.scalar_gates.get(endpoint.gate) != expected_direction):
+            if group is not None:
+                if scope == group.identity:
+                    side = "inside"
+                    # Inside a compound, its output gate is an input and
+                    # its input gate is an output (NED boundary inversion).
+                    required = "input" if expected_direction == "output" else "output"
+                elif scope == group.parent_group:
+                    side = "outside"
+                    required = expected_direction
+                else:
+                    raise DocumentError("HIERARCHY_BOUNDARY",
+                                        "NED connection would skip an owning compound", path)
+                if (not group.scalar_gates or group.scalar_gates.get(endpoint.gate) != required
+                        or endpoint.index is not None):
                     raise DocumentError("INVALID_GATE_DIRECTION",
-                                        "directed connection requires a registered output -> input gate", path)
-                if endpoint.gate in node.gate_sizes:
-                    if (type(endpoint.index) is not int or endpoint.index < 0
-                            or endpoint.index >= node.gate_sizes[endpoint.gate]):
-                        raise DocumentError("GATE_OUT_OF_RANGE",
-                                            "directed gate vector index is out of declared bounds", path)
-                elif endpoint.index is not None:
-                    raise DocumentError("INVALID_GATE_DIRECTION",
-                                        "scalar directed NED gate must not have a vector index", path)
-            elif (type(endpoint.index) is not int or endpoint.index < 0 or
-                  endpoint.gate not in node.gate_sizes or
-                  endpoint.index >= node.gate_sizes[endpoint.gate]):
-                raise DocumentError("GATE_OUT_OF_RANGE", "link endpoint is not a declared gate", path)
-            key = endpoint.node_id, endpoint.gate, endpoint.index
+                                        "compound boundary port has incorrect direction/shape", path)
+                key = (endpoint.node_id, endpoint.gate, None, side)
+            else:
+                if node.parent_group != scope:
+                    raise DocumentError("HIERARCHY_BOUNDARY",
+                                        "NED connection would skip a compound module", path)
+                if link.direction == "directed":
+                    if (not node.scalar_gates or
+                            node.scalar_gates.get(endpoint.gate) != expected_direction):
+                        raise DocumentError("INVALID_GATE_DIRECTION",
+                                            "directed connection requires output -> input gates", path)
+                    if endpoint.gate in node.gate_sizes:
+                        if (type(endpoint.index) is not int or endpoint.index < 0
+                                or endpoint.index >= node.gate_sizes[endpoint.gate]):
+                            raise DocumentError("GATE_OUT_OF_RANGE",
+                                                "directed gate vector index out of bounds", path)
+                    elif endpoint.index is not None:
+                        raise DocumentError("INVALID_GATE_DIRECTION",
+                                            "scalar NED gate must not have a vector index", path)
+                elif (type(endpoint.index) is not int or endpoint.index < 0 or
+                      endpoint.gate not in node.gate_sizes or
+                      endpoint.index >= node.gate_sizes[endpoint.gate]):
+                    raise DocumentError("GATE_OUT_OF_RANGE", "link endpoint is not a declared gate", path)
+                key = (endpoint.node_id, endpoint.gate, endpoint.index, "module")
             if key in occupied:
-                raise DocumentError("GATE_ALREADY_CONNECTED", "physical gate already connected", path)
+                raise DocumentError("GATE_ALREADY_CONNECTED", "NED gate side already connected", path)
             occupied.add(key)
         if link.channel_type is not None:
             if not isinstance(link.channel_type, str) or not NED_TYPE_RE.fullmatch(link.channel_type):
@@ -485,6 +545,14 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("INVALID_PARAMETER", "invalid channel parameter", path)
             validate_ini_value(value, path + ".channelParameters." + param)
 
+    # A boundary gate must form a complete path: no ghost/floating gates
+    # that quietly connect only on one side of a compound.
+    for group in plan.groups:
+        for gate in group.scalar_gates or {}:
+            for side in ("inside", "outside"):
+                if (group.identity, gate, None, side) not in occupied:
+                    raise DocumentError("UNBOUND_BOUNDARY_GATE",
+                                        "generated compound gate is disconnected on " + side)
     seen_settings: set[tuple[str, str, str]] = set()
     for index, setting in enumerate(plan.settings):
         path = f"$.settings[{index}]"

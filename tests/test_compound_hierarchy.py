@@ -13,6 +13,7 @@ from sim.engine_ir import EngineIR, EngineGroup, validate_engine_ir
 from sim.semantic import engine_binding_readiness
 from tools.typed_v3_compound_fixture import (
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
+    cross_pod_document, cross_pod_expectations,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +82,71 @@ class CompoundHierarchyTests(unittest.TestCase):
             validate_document(doc, INV)
         with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
             compile_document(doc, INV)
+
+    def test_explicit_compound_port_chain_in_three_local_ned_scopes(self):
+        doc = cross_pod_document()
+        original = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), original)
+        result = compile_document(doc, INV)
+        self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
+        self.assertEqual(result.ned_source.count("module SimGroup_"), 3)
+        source = result.module_names["west-source"].split(".")[-1]
+        sink = result.module_names["east-sink"].split(".")[-1]
+        west_group = result.module_names["west-source"].split(".")[-2]
+        east_group = result.module_names["east-sink"].split(".")[-2]
+        self.assertIn(f"{source}.out --> toEast;", result.ned_source)
+        self.assertIn(f"{west_group}.toEast --> {east_group}.fromWest;", result.ned_source)
+        self.assertIn(f"fromWest --> {sink}.in;", result.ned_source)
+        self.assertIn("output toEast;", result.ned_source)
+        self.assertIn("input fromWest;", result.ned_source)
+        self.assertEqual(cross_pod_expectations(slow=True)["assertions"][1]["value"], 1)
+        self.assertEqual(doc, original)
+        shuffled = copy.deepcopy(doc)
+        shuffled["elements"].reverse()
+        shuffled["relations"].reverse()
+        other = compile_document(shuffled, INV)
+        self.assertEqual((result.network_type, result.ned_source, result.ini_source),
+                         (other.network_type, other.ned_source, other.ini_source))
+
+    def test_boundary_missing_or_skipped_scope_refused(self):
+        doc = cross_pod_document()
+        doc["relations"][1]["properties"].clear()
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
+        doc = cross_pod_document()
+        doc["relations"][1]["properties"]["scopeGroupId"] = "west-pod"
+        with self.assertRaisesRegex(DocumentError, "HIERARCHY_BOUNDARY"):
+            validate_document(doc, INV)
+        doc = cross_pod_document()
+        doc["relations"][0]["properties"]["scopeGroupId"] = "invented"
+        with self.assertRaisesRegex(DocumentError, "INVALID_LINK_SCOPE"):
+            validate_document(doc, INV)
+
+    def test_boundary_gate_is_scalar_complete_and_single_use_per_side(self):
+        doc = cross_pod_document()
+        doc["relations"] = doc["relations"][:2]
+        with self.assertRaisesRegex(DocumentError, "UNBOUND_BOUNDARY_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_document()
+        resource(doc, "west-egress")["properties"]["binding"]["index"] = 0
+        with self.assertRaisesRegex(DocumentError, "INVALID_BOUNDARY_GATE"):
+            validate_document(doc, INV)
+        doc = cross_pod_document()
+        resource(doc, "west-egress")["properties"]["direction"] = "input"
+        with self.assertRaisesRegex(DocumentError, "INVALID_GATE_DIRECTION"):
+            validate_document(doc, INV)
+        doc = cross_pod_document()
+        repeated = copy.deepcopy(doc["relations"][1])
+        repeated["id"] = "repeat-west-to-east"
+        doc["relations"].append(repeated)
+        with self.assertRaisesRegex(DocumentError, "GATE_ALREADY_CONNECTED"):
+            validate_document(doc, INV)
+
+    def test_physical_cables_cannot_use_unverified_directed_group_gate(self):
+        doc = cross_pod_document()
+        doc["relations"][1]["kind"] = "network.physical-link"
+        with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
+            validate_document(doc, INV)
 
     def test_real_physical_nodes_can_be_nested_without_flattening(self):
         for mixed in (False, True):

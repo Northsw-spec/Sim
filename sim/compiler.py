@@ -111,6 +111,19 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
         raise DocumentError("IDENTITY_COLLISION", "stable NED name collision detected")
     if len(set(group_names.values())) != len(group_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED group name collision detected")
+    # Local module names share a namespace with generated child group names.
+    # An explicit nedName must never shadow a generated compound instance.
+    scopes: dict[str | None, set[str]] = {}
+    for node in modules:
+        names = scopes.setdefault(node.parent_group, set())
+        if local_names[node.identity] in names:
+            raise DocumentError("IDENTITY_COLLISION", "duplicate module name in NED scope")
+        names.add(local_names[node.identity])
+    for group in groups:
+        names = scopes.setdefault(group.parent_group, set())
+        if group_names[group.identity] in names:
+            raise DocumentError("IDENTITY_COLLISION", "generated group collides with NED module name")
+        names.add(group_names[group.identity])
 
     # Full paths feed scalar assertions, scoped INI settings, INET module
     # references and XML selectors. Connections still use local NED names.
@@ -141,11 +154,19 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     lines = ["package sim.generated;", "", imports, ""]
 
     node_scopes = {node.identity: node.parent_group for node in modules}
+    group_by_id = {group.identity: group for group in groups}
+
     def append_scope(parent_group: str | None) -> None:
-        # A NED connection must live in the scope that directly owns BOTH
-        # endpoint submodules. This is enforced by validate_engine_ir.
+        # A NED connection is always defined by its directly owning
+        # compound; a generated gate allows one checked interior connection
+        # and a separate exterior connection at the parent's level.
         children = [node for node in modules if node.parent_group == parent_group]
         nested = [group for group in groups if group.parent_group == parent_group]
+        current = group_by_id.get(parent_group)
+        if current and current.scalar_gates:
+            lines.append("    gates:")
+            for gate, direction in sorted(current.scalar_gates.items()):
+                lines.append(f"        {direction} {gate};")
         if children or nested:
             lines.append("    submodules:")
             for index, (local_name, ned_type, parameters, gates) in enumerate(
@@ -167,16 +188,26 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
                         lines.append(f"                {gate_name}[{size}];")
                 lines.append("        }")
         scope_links = [
-            link for link in links if node_scopes[link.source.node_id] == parent_group
+            link for link in links
+            if (link.scope_group if link.scope_declared
+                else node_scopes[link.source.node_id]) == parent_group
         ]
         if scope_links:
             lines.append("    connections:")
             for link in scope_links:
                 source, destination = link.source, link.target
-                left = (f"{local_names[source.node_id]}.{source.gate}"
-                        + (f"[{source.index}]" if source.index is not None else ""))
-                right = (f"{local_names[destination.node_id]}.{destination.gate}"
-                         + (f"[{destination.index}]" if destination.index is not None else ""))
+                def ned_gate(endpoint: Any) -> str:
+                    if endpoint.node_id in group_by_id:
+                        # Inside the owning group, refer to the gate directly;
+                        # outside, refer to the generated child group instance.
+                        prefix = ("" if endpoint.node_id == parent_group
+                                  else group_names[endpoint.node_id] + ".")
+                    else:
+                        prefix = local_names[endpoint.node_id] + "."
+                    return (prefix + endpoint.gate +
+                            (f"[{endpoint.index}]" if endpoint.index is not None else ""))
+                left = ned_gate(source)
+                right = ned_gate(destination)
                 arrow = " --> " if link.direction == "directed" else " <--> "
                 if link.channel_type:
                     channel = type_reference(link.channel_type)

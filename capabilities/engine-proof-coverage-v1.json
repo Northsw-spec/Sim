@@ -168,14 +168,16 @@
       "id": "v3-compound-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 4,
+      "expectedCases": 6,
       "requiredCaseIds": [
         "compound-two-pods-positive",
         "compound-ppp-direct-positive",
-        "compound-ethernet-ppp-positive"
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive"
       ],
       "requiredNegativeIds": [
-        "compound-east-slow-control"
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control"
       ]
     }
   ]

@@ -1,7 +1,7 @@
 """Explicit generated NED compounds containing true INET functional modules.
 
 Groups are source-identified graph ownership resources. They are NOT
-unverified INET compound types and never have invented boundary gates.
+unverified INET compound types. Boundary gates must be explicitly authored.
 """
 from __future__ import annotations
 
@@ -97,3 +97,49 @@ def hierarchical_physical_document(*, mixed: bool = False) -> dict:
         if element["kind"] == "network.device":
             element["parentId"] = "physical-pod"
     return doc
+
+
+def cross_pod_document(*, slow: bool = False) -> dict:
+    """Three explicitly scoped NED arcs cross sibling groups via real ports.
+
+    The generated compound gates are source resources, not invented links or
+    submodules of any existing INET type. Scope is declared for EACH arc.
+    """
+    doc = hierarchical_document()
+    doc["id"] = "v3-ned-compound-cross-pod-slow" if slow else "v3-ned-compound-cross-pod"
+    removed = {"west-sink", "west-in", "east-source", "east-out"}
+    doc["elements"] = [element for element in doc["elements"]
+                       if element["id"] not in removed]
+    if slow:
+        for element in doc["elements"]:
+            if element["id"] == "west-source":
+                element["properties"]["binding"]["parameters"]["productionInterval"] = {
+                    "type": "duration", "value": "5s",
+                }
+    doc["elements"].extend([
+        {"id": "west-egress", "kind": "network.gate", "parentId": "west-pod",
+         "properties": {"direction": "output", "binding": {"gate": "toEast"}}},
+        {"id": "east-ingress", "kind": "network.gate", "parentId": "east-pod",
+         "properties": {"direction": "input", "binding": {"gate": "fromWest"}}},
+    ])
+    doc["relations"] = [
+        {"id": "source-west-egress", "kind": "network.directed-connection",
+         "sourceId": "west-out", "targetId": "west-egress",
+         "properties": {"scopeGroupId": "west-pod"}},
+        {"id": "west-east-bridge", "kind": "network.directed-connection",
+         "sourceId": "west-egress", "targetId": "east-ingress",
+         "properties": {"scopeGroupId": "site"}},
+        {"id": "east-ingress-sink", "kind": "network.directed-connection",
+         "sourceId": "east-ingress", "targetId": "east-in",
+         "properties": {"scopeGroupId": "east-pod"}},
+    ]
+    return doc
+
+
+def cross_pod_expectations(*, slow: bool = False) -> dict:
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": "west-source", "scalar": "packets:count",
+         "operator": "=" if slow else ">=", "value": 1 if slow else 3},
+        {"moduleId": "east-sink", "scalar": "packets:count",
+         "operator": "=" if slow else ">=", "value": 1 if slow else 3},
+    ]}

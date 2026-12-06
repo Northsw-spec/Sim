@@ -17,7 +17,9 @@ are required to call the implementation ENGINE_TESTED.
 - The NED renderer emits **actual separately declared `module SimGroup_…`**
   compound types, with child compound instances and real INET functional
   submodules. Each `connections:` block contains only connections whose
-  two endpoint modules are direct children of that compound.
+  two endpoint modules are direct children of that compound, or one endpoint
+  is an explicit gate of the owning group (inside) / a direct child compound
+  instance (outside). Both sides are separately validated.
 - `EngineIR.resolved_ned_names()` supplies **one shared, full dotted
   nested path** to the NED compiler and protocol adapters, including
   `Ipv4NodeConfigurator.networkConfiguratorModule`. This avoids the
@@ -35,11 +37,23 @@ Executable bindings now include **functional modules with verified directed
 INET gates** and **physical network devices with version-bound Ethernet/PPP
 interfaces and channels**. A physical cable between two devices directly
 owned by the same generated compound is a normal local NED `<-->`
-connection. Links that attempt to jump from one nested compound to another
-or from the root to a nested internal module still fail with
-`HIERARCHY_BOUNDARY`. Such links require separately implemented explicit
-compound boundary gates, not implicit tunnels or parent flattening.
-Nested placement inside an arbitrary existing INET device remains blocked.
+connection. Direct cross-group links without explicit source-declared
+boundary gates **still fail** with `HIERARCHY_BOUNDARY`.
+
+The new `network.gate` on a generated `network.group` declares a
+*scalar*, NED `input` or `output` **compound boundary** port.
+Every directed `network.directed-connection` touching a group gate must
+declare `properties.scopeGroupId` (group ID, or null for root).
+Exactly one inside and one outside arc must connect each boundary port.
+The inside direction is the inverse of the exterior direction, according
+to OMNeT++ NED semantics. A group gate can **never** silently become an
+Ethernet/PPP port, have an index, synthesize a channel or skip an owning
+compound level. Both source schema and post-adapter EngineIR enforce this.
+
+Group boundaries with explicit directed functional gates are supported;
+physical Ethernet/PPP inout cross-group gates still require a separately
+proven physical-media binding. Nested placement inside arbitrary existing
+INET device types remains blocked.
 
 Group parent/ownership cycles, invalid owners, fabricated INET types in
 group metadata and modifications of hierarchy by protocol adapters are
@@ -49,7 +63,7 @@ be extended.
 ## Same-SHA pinned engine test
 
 `tools/run_v3_compound_integration.py` executes two source-driven
-real OMNeT++ 6.4.0/INET 4.7.0 cases (four after the physical increment):
+real OMNeT++ 6.4.0/INET 4.7.0 cases (six after directed boundary increment):
 
 - `compound-two-pods-positive`: a generated site compound containing
   nested *west* and *east* compound modules. Both contain an independently
@@ -60,6 +74,11 @@ real OMNeT++ 6.4.0/INET 4.7.0 cases (four after the physical increment):
   nested beneath site/physical-pod; a real PPP Cable and ICMP ping.
 - `compound-ethernet-ppp-positive`: nested INET hosts/router with explicit
   IPv4 routes, Ethernet and PPP cables, plus actual end-to-end ICMP.
+- `compound-cross-pod-positive`: a real INET ActivePacketSource feeds an
+  east-pod PassivePacketSink via west output and east input boundary gates,
+  each source-declared connection scoped at its correct NED compound.
+- `compound-cross-pod-slow-control`: same source topology with an explicitly
+  slower west source; independent packet observations must change.
 
 All cases must have independent raw replay, positive scalar assertions against
 the full nested module paths, identical engine binaries and clean SHA.

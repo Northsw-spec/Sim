@@ -160,6 +160,17 @@ def validate_physical_execution(
             props = item["properties"]
             binding = props.get("binding")
             owner = elements[item["parentId"]]
+            if owner["kind"] == "network.group":
+                # These gates are generated from the source document, rather
+                # than claims about an arbitrary INET model's port inventory.
+                # EngineIR validates the declared gate's shape, side, scope
+                # and complete inside/outside connection pair.
+                if (not isinstance(binding, dict) or set(binding) != {"gate"}
+                        or props.get("direction") not in {"input", "output"}):
+                    raise DocumentError("INVALID_BOUNDARY_GATE",
+                                        "unbound generated compound gate")
+                scalar.add(item["id"])
+                continue
             parent_binding = owner["properties"].get("binding")
             if not isinstance(binding, dict) or not isinstance(parent_binding, dict):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
@@ -199,11 +210,18 @@ def validate_physical_execution(
         if relation["kind"] == "network.directed-connection":
             # Physical network links remain separate from directed functional
             # packet-processing arcs. No inferred Ethernet or cable.
-            if (relation["sourceId"] not in scalar or
-                    relation["targetId"] not in scalar or
-                    relation["properties"]):
+            props = relation["properties"]
+            group_boundary = any(
+                elements[port]["kind"] == "network.gate"
+                and elements[elements[port]["parentId"]]["kind"] == "network.group"
+                for port in (relation["sourceId"], relation["targetId"])
+            )
+            if (relation["sourceId"] not in scalar
+                    or relation["targetId"] not in scalar
+                    or set(props) - ({"scopeGroupId"} if group_boundary else set())
+                    or (group_boundary and "scopeGroupId" not in props)):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "directed NED link needs two verified scalar gates and no channel")
+                                    "directed connection requires verified gates and explicit boundary scope")
             continue
         if relation["kind"] != "network.physical-link":
             raise DocumentError("NOT_SEMANTICALLY_BOUND",

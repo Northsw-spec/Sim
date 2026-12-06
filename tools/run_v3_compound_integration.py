@@ -16,6 +16,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_compound_fixture import (  # noqa: E402
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
+    cross_pod_document, cross_pod_expectations,
 )
 from tools.typed_v3_ppp_fixture import ppp_expectations  # noqa: E402
 
@@ -81,6 +82,26 @@ def main() -> int:
         print(json.dumps({"id": identity, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    for identity, slow in (
+        ("compound-cross-pod-positive", False),
+        ("compound-cross-pod-slow-control", True),
+    ):
+        doc = validate_document(cross_pod_document(slow=slow), inventory)
+        model = compile_document(doc, inventory)
+        if (model.ned_source.count("module SimGroup_") != 3
+                or "output toEast;" not in model.ned_source
+                or "input fromWest;" not in model.ned_source
+                or " --> " not in model.ned_source):
+            raise RuntimeError(identity + ": missing explicit NED boundary ports")
+        report = _verified_case(
+            identity, doc, cross_pod_expectations(slow=slow),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"id": identity, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in results}) != 1 or len({r["seed"] for r in results}) != 1:
         raise RuntimeError("compound test source provenance mismatch")
     if not all(r["workingTreeClean"] for r in results):
@@ -90,7 +111,7 @@ def main() -> int:
         "suite": "v3-real-nested-ned-compound",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "scope": "two nested functional pods and physically nested real INET PPP/Ethernet node/cable packet flows",
+        "scope": "nested functional/physical INET groups plus explicit source-declared directed cross-group boundary gate chains",
         "results": results,
     }
     (output / "suite-report.json").write_text(

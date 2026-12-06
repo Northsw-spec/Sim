@@ -357,8 +357,9 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                             else functional_vector_expectations)
                 expected.update((element["id"], gate, i) for i in range(count))
         if kind == "network.gate":
-            if parent is None or elements[parent]["kind"] != "network.module":
-                _error("INVALID_GATE", "scalar NED gates must belong to a functional network.module")
+            if parent is None or elements[parent]["kind"] not in {"network.module", "network.group"}:
+                _error("INVALID_GATE", "NED gates must belong to a functional module or generated group")
+            group_boundary = elements[parent]["kind"] == "network.group"
             if set(properties) != {"direction", "binding"}:
                 _error("INVALID_GATE", "scalar NED gate requires explicit direction and binding")
             direction = properties["direction"]
@@ -373,6 +374,8 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             index = binding.get("index")
             if has_index and (type(index) is not int or index < 0):
                 _error("INVALID_GATE", "NED vector gate index must be a nonnegative integer")
+            if group_boundary and has_index:
+                _error("INVALID_BOUNDARY_GATE", "generated group boundaries support explicit scalar gates only")
             key = (parent, binding["gate"], index)
             if key in scalar_gate_bindings:
                 _error("DUPLICATE_BINDING", "same functional module gate/index bound twice")
@@ -420,20 +423,41 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             _error("MISSING_REFERENCE", "relation endpoint missing or identical")
         _mapping(relation["properties"], "$.relations.properties")
         if kind in {"network.physical-link", "network.directed-connection"}:
-            if set(relation["properties"]) - {"channelType", "channelParameters"}:
+            props = relation["properties"]
+            if set(props) - {"channelType", "channelParameters", "scopeGroupId"}:
                 _error("INVALID_LINK", "unsupported NED connection attributes")
+            boundary_endpoints = [
+                identity for identity in (source, target)
+                if elements[identity]["kind"] == "network.gate"
+                and elements[elements[identity]["parentId"]]["kind"] == "network.group"
+            ]
+            if "scopeGroupId" in props:
+                scope = props["scopeGroupId"]
+                if (kind != "network.directed-connection" or not boundary_endpoints
+                        or (scope is not None and
+                            (not isinstance(scope, str) or scope not in elements
+                             or elements[scope]["kind"] != "network.group"))):
+                    _error("INVALID_LINK_SCOPE", "boundary link requires a declared generated group scope")
+            elif boundary_endpoints:
+                _error("HIERARCHY_BOUNDARY", "every group-boundary arc needs an explicit scopeGroupId")
             if kind == "network.physical-link":
                 if source not in physical_ports or target not in physical_ports:
                     _error("INVALID_LINK", "cable endpoints require explicit physical INET gates")
             else:
                 if source not in scalar_ports or target not in scalar_ports:
                     _error("INVALID_LINK", "directed NED connections require explicit scalar gates")
-                if (elements[source]["properties"]["direction"] != "output"
-                        or elements[target]["properties"]["direction"] != "input"):
-                    _error("INVALID_GATE_DIRECTION", "directed NED source must be output and target input")
-            if source in occupied or target in occupied:
+                for port_id, direction in ((source, "output"), (target, "input")):
+                    if (port_id not in boundary_endpoints
+                            and elements[port_id]["properties"]["direction"] != direction):
+                        _error("INVALID_GATE_DIRECTION",
+                               "directed NED source must be output and target input")
+            # A generated compound gate is allowed exactly one *inside* and
+            # one *outside* connection. EngineIR separately validates these
+            # two sides against the explicit scope; it cannot be flattened.
+            regular = (set((source, target)) - set(boundary_endpoints))
+            if occupied & regular:
                 _error("DUPLICATE_INTERFACE_LINK", "one NED gate has multiple simultaneous connections")
-            occupied.update((source, target))
+            occupied.update(regular)
 
     simulation = _mapping(doc["simulation"], "$.simulation")
     _shape(simulation, {"simTimeLimit", "seed"}, set(), "$.simulation")
