@@ -133,9 +133,9 @@ class InetIpv4BindingTests(unittest.TestCase):
         })
         configurator = next(item for item in doc["devices"] if
                             item["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
-        configurator["binding"]["parameters"]["config"] = {
-            "type": "xml", "value": "<config/>",
-        }
+        # NED submodule parameters are scalar in v2; a scalar config remains
+        # a conflicting configurator authority and must fail closed.
+        configurator["binding"]["parameters"]["config"] = "<config/>"
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 

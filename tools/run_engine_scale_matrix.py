@@ -151,6 +151,11 @@ def run_case(name: str, document: dict[str, Any], expectations: dict[str, Any], 
         "id": name, "hostCount": len([item for item in document["modules"] if item["nedType"] == "inet.node.inet.StandardHost"]),
         "topology": "two-switch" if sum(item["nedType"] == "inet.node.ethernet.EthernetSwitch" for item in document["modules"]) == 2 else "one-switch",
         "traffic": bool(expectations["assertions"]),
+        "activePingAppSources": [
+            item["moduleId"] for item in document["settings"]
+            if item["scope"] == "module" and item["path"] == "app[0].typename" and item["value"] == "PingApp"
+        ],
+        "simTimeLimit": document["simTimeLimit"],
         "status": manifest["status"], "commitSha": manifest["commitSha"], "seed": manifest["seed"],
         "workingTreeClean": manifest["workingTreeClean"],
         "addressSpaceLimitBytes": manifest["resourceLimits"]["addressSpaceBytes"],
@@ -191,6 +196,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "inet-real-engine-scale", "commitSha": results[0]["commitSha"],
         "workingTreeClean": all(item["workingTreeClean"] for item in results),
         "resultsAreSampledNotGuaranteedPeaks": True,
+        "workloadScope": "At most one PingApp source per topology; this is a bounded topology/ICMP probe, not a simultaneous 200-client or mixed-protocol stress test.",
         "status": "PASS" if all(
             item["status"] == ("CUSTOM_ASSERTIONS_PASSED" if item["traffic"] else "ENGINE_TESTED")
             for item in results

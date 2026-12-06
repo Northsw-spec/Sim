@@ -271,7 +271,7 @@ def _run_case(name: str, document: dict[str, Any], reachable: bool, *, engine_ro
     replay_json = json.loads(replay.stdout)
     config_observations = _check_config_dump(manifest_path.parent, document, document["staticRoutes"])
     return {
-        "id": name, "behaviorExpectation": "REACHABLE" if reachable else "EXPECTED_UNREACHABLE",
+        "id": name, "documentId": document["id"], "behaviorExpectation": "REACHABLE" if reachable else "EXPECTED_UNREACHABLE",
         "status": manifest["status"], "commitSha": manifest["commitSha"],
         "workingTreeClean": manifest["workingTreeClean"], "seed": manifest["seed"],
         "engine": {"omnetppVersion": manifest["omnetppVersion"], "omnetppBuild": manifest["omnetppBuild"],
@@ -337,13 +337,13 @@ def main() -> int:
     missing["id"] = "typed-v2-missing-route"
     missing["staticRoutes"] = [route for route in missing["staticRoutes"] if route["id"] != "router-a-right-net"]
     irrelevant = copy.deepcopy(missing)
-    irrelevant["id"] = "typed-v2-missing-route-irrelevant-change"
+    irrelevant["id"] = missing["id"]  # Hold scenario identity fixed for the causal comparison.
     for setting in irrelevant["inetOverrides"]["settings"]:
         if setting.get("path") == "app[0].startTime":
             setting["value"] = {"type": "duration", "value": "2s"}
             break
     repaired = copy.deepcopy(two)
-    repaired["id"] = "typed-v2-missing-route-repaired"
+    repaired["id"] = missing["id"]  # Same identity, seed and topology; only route differs.
     repaired["staticRoutes"] = [route for route in repaired["staticRoutes"] if route["id"] != "router-a-right-net"]
     missing_route = next(route for route in two["staticRoutes"] if route["id"] == "router-a-right-net")
     repaired["staticRoutes"].append(copy.deepcopy(missing_route))
@@ -378,6 +378,8 @@ def main() -> int:
     baseline, no_op, repaired_result = results[3:6]
     if not (baseline["seed"] == no_op["seed"] == repaired_result["seed"] == two["simulation"]["seed"]):
         raise RuntimeError("causal repair control did not retain the same simulation seed")
+    if len({baseline["documentId"], no_op["documentId"], repaired_result["documentId"]}) != 1:
+        raise RuntimeError("causal repair control changed the scenario document identity")
     if baseline["assertions"][-1]["actual"] != "100" or repaired_result["assertions"][-1]["actual"] != "0":
         raise RuntimeError("causal repair did not change observed ping loss from 100% to 0%")
     report = {
@@ -387,7 +389,9 @@ def main() -> int:
         "trafficBinding": "NOT_TESTED; test traffic is explicitly injected through INET PingApp overrides",
         "causalRepair": {
             "baseline": baseline["id"], "irrelevantChange": no_op["id"], "repaired": repaired_result["id"],
-            "sameSeed": True, "baselineLossPercent": baseline["assertions"][-1]["actual"],
+            "sameSeed": True, "sameDocumentId": True,
+            "documentId": baseline["documentId"],
+            "baselineLossPercent": baseline["assertions"][-1]["actual"],
             "irrelevantChangeLossPercent": no_op["assertions"][-1]["actual"],
             "repairedLossPercent": repaired_result["assertions"][-1]["actual"],
             "repairChange": "one explicit router-a route added; topology and typed addresses unchanged",

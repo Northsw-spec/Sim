@@ -80,6 +80,11 @@ class TypedV2IntegrationSuiteTests(unittest.TestCase):
         self.assertEqual(len(two_switch["links"]), 26)
         self.assertEqual(len(active_assertions["assertions"]), 3)
         self.assertEqual(inactive_assertions["assertions"], [])
+        self.assertEqual(sum(setting["path"] == "app[0].typename"
+                             for setting in star["settings"]), 1)
+        self.assertEqual(sum(setting["path"] == "app[0].typename"
+                             for setting in two_switch["settings"]), 0)
+        self.assertEqual(star["simTimeLimit"], "2s")
 
 
 if __name__ == "__main__":
