@@ -1,0 +1,70 @@
+name: Pinned v3 engine proof
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/pinned-v3-engine.yml"
+      - "sim/**"
+      - "tools/**"
+      - "tests/**"
+      - "capabilities/**"
+      - "third_party/sim_engine_linux_x86_64/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v3-real-engine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pinned-v3-engine:
+    name: Real OMNeT++/INET v3 integration (not an emulator)
+    if: github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3'
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 12
+    steps:
+      - name: Install pinned-runtime Linux dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            bash ca-certificates git python3 xz-utils coreutils file \
+            libavcodec61 libavformat61 libavutil59 libzmq5 \
+            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Assert source provenance and verify all six binary parts
+        run: |
+          printf 'tested commit: %s\n' "$GITHUB_SHA"
+          git status --porcelain
+          ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
+      - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
+        run: |
+          python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination "$RUNNER_TEMP/sim-engine"
+      - name: Run real eight-case typed v3 engine matrix with evidence replay
+        run: |
+          python3 tools/run_typed_v2_integration.py \
+            --document-version 3 \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-engine-evidence" \
+            --timeout 25
+      - name: Preserve bounded test evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v3-pinned-engine-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/v3-engine-evidence/**/*.json
+            ${{ runner.temp }}/v3-engine-evidence/**/*.log
+            ${{ runner.temp }}/v3-engine-evidence/**/*.ini
+            ${{ runner.temp }}/v3-engine-evidence/**/*.ned
+          if-no-files-found: warn
+          retention-days: 7
