@@ -51,9 +51,15 @@ def _verified_case(
     path = manifests[0]
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if execute.returncode or manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+        # OMNeT++ writes its engine diagnostics into a dedicated run.log,
+        # not to the Python wrapper's stdout/stderr. Never hide those errors.
+        engine_log_path = path.parent / "run.log"
+        engine_error = (engine_log_path.read_text(encoding="utf-8", errors="replace")[-7000:]
+                        if engine_log_path.is_file() else "<engine run.log unavailable>")
         raise RuntimeError(label + ": INET observations contradict the rubric: "
                            + str(manifest.get("status")) + "\n"
-                           + execute.stderr[-2500:] + "\n" + execute.stdout[-2500:])
+                           + "ENGINE LOG:\n" + engine_error + "\n"
+                           + execute.stderr[-1500:] + "\n" + execute.stdout[-1500:])
     verify = subprocess.run([
         sys.executable, str(ROOT / "tools/verify_evidence.py"), str(path),
         "--inventory", str(inventory_path), "--engine-root", str(engine_root),

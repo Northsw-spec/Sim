@@ -93,3 +93,14 @@ För verklig v3-native körning av skalmatrisen avlägsnas uttryckligen det
 legacy-migreringsmetadata som sattes när en äldre fysisk topologi användes
 som startfixtur; alla exekverbara IP- och trafiksemantiker är fortfarande
 typade v3-fakta. Därmed verifierar motormatrisen även den kanoniska namnvägen.
+
+## Fysiska media och leverantörsspecifik beteendeprofil
+
+`network.device.properties.vendorProfile` är valfri, strikt versionsmärkt
+dokumentdata. Det ändrar inte i sig hur INET simulerar enheten.
+Exekvering kräver en explicit registrerad profil i `sim/vendor_binding.py`.
+Endast `inet.generic@1` är i dagsläget körbar; Cisco/Fortinet-profilerna
+är oförändrade dokument men blockerar motorstart. En separat versionerad
+fysisk portadapter måste matcha NED-typ, gate och medium för varje
+körbart gränssnitt. Detta frigör kärngrafen från antagandet att alla
+framtida portfamiljer råkar heta `ethg`.

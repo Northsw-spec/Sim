@@ -124,3 +124,27 @@ Dessa begränsningar påstår inte att alla INET-protokoll är kompatibla.
 Testerna injicerar tillförlitliga syntetiska adapterobjekt **endast i test**
 för att kontrollera schemaläggning och fail-closed sidoeffekter; det är
 inte bevis på verklig DNS/BGP- eller Cisco/Fortinet-emulering.
+
+## Oberoende fysiska bindningar och fabrikatssemantik
+
+Den kanoniska grafmodellen avgör *vilka* enheter, gränssnitt, relationer
+och protokollfakta som finns, men den får **inte** sluta sig till fysisk
+porttyp eller Cisco/Fortinet-beteende från en godtycklig NED-typ.
+
+`sim/physical_bindings.py` registrerar uttryckliga kombinationer av
+INET-version, NED-modulfamilj, gate, interface-översättning och medietyp.
+Vid exekvering avvisas alla oregistrerade eller tvetydiga kombinationer,
+samt kablar som kopplar olika/obundna medier. Detta är ingen generell
+implementation av WiFi, PPP, MPLS eller radio. För dem måste en separat
+fysisk adapter med egen motorverifiering registreras.
+
+`sim/vendor_binding.py` skiljer explicit generisk INET (`inet.generic@1`)
+från operativsystemsspecifik semantik. Ett valfritt
+`properties.vendorProfile` får bevaras i dokumentet; om någon begär
+`cisco.ios@1`, `fortinet.fortios@1` eller okänd framtida profil och ingen
+source-controlled **beteendeadapter med egen evidens** finns stoppas körningen
+med `VENDOR_BEHAVIOR_NOT_VERIFIED`. En INET-router eller INET-switch får
+aldrig marknadsföras som bevis för Cisco IOS, NX-OS eller FortiOS.
+`capabilities/vendor-execution-matrix-v1.json` skiljer verkligt registrerade
+kontrakt från framtida funktionsfamiljer. Denna matris är **inventering**,
+inte något intyg på Packet Tracer-ekvivalens.

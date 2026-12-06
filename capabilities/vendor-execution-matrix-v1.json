@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "engine": "omnetpp-6.4.0/inet-4.7.0",
+  "semantics": "Per-feature source bindings are not product completeness or Cisco/Fortinet equivalence. Actual engine evidence requires matching immutable commit and replay.",
+  "profiles": [
+    {
+      "id": "inet.generic@1",
+      "role": "generic hardware-independent INET model",
+      "executable": true,
+      "behavior": "generic-inet-model-not-a-real-vendor",
+      "equivalentToVendor": false
+    },
+    {
+      "id": "cisco.ios@1",
+      "role": "Cisco IOS vendor behavior",
+      "executable": false,
+      "behavior": "DOCUMENT_ONLY",
+      "requires": [
+        "separate IOS grammar and configuration semantics",
+        "real or independently validated conformance observations",
+        "vendor-supported NED mapping",
+        "source and license review"
+      ]
+    },
+    {
+      "id": "cisco.nxos@1",
+      "role": "Cisco NX-OS vendor behavior",
+      "executable": false,
+      "behavior": "DOCUMENT_ONLY",
+      "requires": [
+        "platform-specific CLI and control-plane semantics",
+        "conformance evidence"
+      ]
+    },
+    {
+      "id": "fortinet.fortios@1",
+      "role": "Fortinet FortiOS vendor behavior",
+      "executable": false,
+      "behavior": "DOCUMENT_ONLY",
+      "requires": [
+        "separate FortiOS CLI/firewall and policy engine semantics",
+        "conformance evidence"
+      ]
+    },
+    {
+      "id": "juniper.junos@1",
+      "role": "Juniper Junos vendor behavior",
+      "executable": false,
+      "behavior": "DOCUMENT_ONLY",
+      "requires": [
+        "separate Junos CLI and commit configuration model",
+        "conformance evidence"
+      ]
+    }
+  ],
+  "architectureCapabilities": [
+    {
+      "id": "canonical-graph",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "versioned-declarative-fact-schemas",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "protocol-adapter-dependency-DAG",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "per-adapter-INI/NED-effect-ownership",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "versioned-physical-port-media-adapters",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "vendor-behavior-execution-gate",
+      "state": "IMPLEMENTED_SOURCE_TESTED"
+    },
+    {
+      "id": "separate-vendor-command-parsers",
+      "state": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "multi-protocol-runtime",
+      "state": "ENGINE_EVIDENCE_PER_COMMIT_REQUIRED"
+    },
+    {
+      "id": "general-config-transactions",
+      "state": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "arbitrary-protocol-plug-ins",
+      "state": "REQUIRES_TRUSTED_SOURCE_REGISTRATION"
+    },
+    {
+      "id": "virtual-machines-or-packet-tracer-emulator",
+      "state": "NOT_A_GOAL"
+    }
+  ],
+  "currentlyBoundFactFamilies": [
+    "network.ipv4.address@1",
+    "network.ipv4.static-route@1",
+    "network.traffic.icmp@2",
+    "network.routing.ospfv2.area@1",
+    "network.routing.ospfv2.instance@1",
+    "network.routing.ospfv2.instance@2",
+    "network.routing.ospfv2.interface@1",
+    "network.layer2.stp.instance@1",
+    "network.layer2.vlan.policy@1"
+  ],
+  "familiesRequiringFutureAdapters": [
+    "802.11 wireless",
+    "IPv6 and ICMPv6",
+    "DHCPv4/v6",
+    "DNS",
+    "NTP",
+    "BGP",
+    "OSPFv3",
+    "RIP",
+    "EIGRP vendor semantics",
+    "IS-IS",
+    "MPLS",
+    "VXLAN/EVPN",
+    "802.1X",
+    "NAT/PAT",
+    "stateful firewalls",
+    "ACLs",
+    "VPN/IPsec",
+    "QoS",
+    "VRF",
+    "LLDP/CDP",
+    "EtherChannel/LACP",
+    "SNMP/syslog",
+    "dynamic link faults and device faults",
+    "vendor CLI"
+  ]
+}

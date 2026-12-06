@@ -260,14 +260,12 @@ def project_v3_network(
             binding = props.get("binding")
             if binding is None or props["adminState"] != "up":
                 raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
-            expected_media = "network.ethernet" if binding["gate"] == "ethg" else "network.other"
-            if props["mediaKind"] != expected_media:
-                raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "physical media kind disagrees with bound engine gate")
-    for relation in document["relations"]:
-        if relation["kind"] != "network.physical-link":
-            raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                "graph relation has no INET adapter: " + relation["kind"])
+    # Physical media/gate ownership and manufacturer behavior are separate
+    # adapter gates; the protocol-independent graph must never infer either.
+    from .physical_bindings import validate_physical_execution
+    from .vendor_binding import validate_vendor_execution
+    validate_physical_execution(document, inventory)
+    validate_vendor_execution(document, inventory)
     schedule = plan_graph_bindings(document, bindings)
     if not document["facts"] and any(
         has_legacy_configurator_config(

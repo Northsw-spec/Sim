@@ -94,30 +94,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: v3-pinned-engine-evidence-${{ github.run_id }}
+          # Capture ALL engine suites, including raw .sca/.vec/.vci for
+          # offline replay; previous upload glob omitted mixed-suite failures.
           path: |
-            ${{ runner.temp }}/v3-engine-evidence/**/*.json
-            ${{ runner.temp }}/v3-engine-evidence/**/*.log
-            ${{ runner.temp }}/v3-engine-evidence/**/*.ini
-            ${{ runner.temp }}/v3-engine-evidence/**/*.ned
-            ${{ runner.temp }}/v3-ospf-evidence/**/*.json
-            ${{ runner.temp }}/v3-ospf-evidence/**/*.log
-            ${{ runner.temp }}/v3-ospf-evidence/**/*.ini
-            ${{ runner.temp }}/v3-ospf-evidence/**/*.ned
-            ${{ runner.temp }}/v3-rstp-evidence/**/*.json
-            ${{ runner.temp }}/v3-rstp-evidence/**/*.log
-            ${{ runner.temp }}/v3-rstp-evidence/**/*.ini
-            ${{ runner.temp }}/v3-rstp-evidence/**/*.ned
-            ${{ runner.temp }}/v3-vlan-evidence/**/*.json
-            ${{ runner.temp }}/v3-vlan-evidence/**/*.log
-            ${{ runner.temp }}/v3-vlan-evidence/**/*.ini
-            ${{ runner.temp }}/v3-vlan-evidence/**/*.ned
-            ${{ runner.temp }}/v3-scale-evidence/**/*.json
-            ${{ runner.temp }}/v3-scale-evidence/**/*.log
-            ${{ runner.temp }}/v3-scale-evidence/**/*.ini
-            ${{ runner.temp }}/v3-scale-evidence/**/*.ned
-            ${{ runner.temp }}/v3-mixed-evidence/**/*.json
-            ${{ runner.temp }}/v3-mixed-evidence/**/*.log
-            ${{ runner.temp }}/v3-mixed-evidence/**/*.ini
-            ${{ runner.temp }}/v3-mixed-evidence/**/*.ned
+            ${{ runner.temp }}/v3-*/**/*.json
+            ${{ runner.temp }}/v3-*/**/*.log
+            ${{ runner.temp }}/v3-*/**/*.ini
+            ${{ runner.temp }}/v3-*/**/*.ned
+            ${{ runner.temp }}/v3-*/**/*.sca
+            ${{ runner.temp }}/v3-*/**/*.vec
+            ${{ runner.temp }}/v3-*/**/*.vci
           if-no-files-found: warn
           retention-days: 7

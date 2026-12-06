@@ -317,6 +317,13 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if parent not in elements or parent == element["id"]:
                 _error("MISSING_REFERENCE", "element parent is missing or self-referential")
             parents[element["id"]] = parent
+        if kind == "network.device" and "vendorProfile" in properties:
+            from .vendor_binding import PROFILE_RE
+            profile = properties["vendorProfile"]
+            if not isinstance(profile, str) or not PROFILE_RE.fullmatch(profile):
+                _error("INVALID_VENDOR_PROFILE",
+                       "vendor behavior profile must have a versioned namespaced identifier",
+                       "$.elements.properties.vendorProfile")
         if kind == "network.device" and "binding" in properties:
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
             if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters"}:
