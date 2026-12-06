@@ -21,6 +21,7 @@
       <button id="new" class="tool-button" type="button">Nytt v3</button>
       <button id="open" class="tool-button" type="button">Öppna</button>
       <button id="import" class="tool-button" type="button">Importera / migrera</button>
+      <button id="table-import" class="tool-button" type="button">CSV / XLSX / ODS till v3</button>
       <button id="export" class="tool-button" type="button">Exportera</button>
       <button id="save" class="primary-button" type="button">Spara</button>
       <button id="run" class="run-button" type="button">Kör verklig motor</button>
@@ -103,6 +104,32 @@
       <button id="cancel-open" class="secondary-button" type="button">Avbryt</button>
       <button id="confirm-open" class="primary-button" type="button">Öppna projekt</button>
     </div>
+  </dialog>
+  <dialog id="table-dialog" class="app-dialog v3-modal">
+    <h2>Explicit v3-tabellimport</h2>
+    <p>Välj källfiler, granska ett ark och mappa varje obligatoriskt fält till rätt kolumn.
+      Inga länkar, adresser eller protokollfakta skapas automatiskt.</p>
+    <label for="table-files">CSV / XLSX / ODS – högst 20 filer, max 16 MiB totalt</label>
+    <input id="table-files" type="file" accept=".csv,.xlsx,.ods" multiple>
+    <button id="table-inspect" class="secondary-button" type="button">Inspektera källtabeller</button>
+    <div id="table-mapping" hidden>
+      <label for="table-source">Källfil och tabell</label>
+      <select id="table-source" class="text-input"></select>
+      <label for="table-target">V3-målobjekt</label>
+      <select id="table-target" class="text-input">
+        <option value="elements">elements · resurser</option>
+        <option value="relations">relations · relationer</option>
+        <option value="facts">facts · versionerade fakta</option>
+      </select>
+      <div id="table-fields" class="v3-fields"></div>
+      <div class="dialog-actions">
+        <button id="table-preview" class="secondary-button" type="button">Granska kandidat</button>
+        <button id="table-apply" class="primary-button" type="button" disabled>Tillämpa validerad kandidat</button>
+      </div>
+      <pre id="table-receipt" aria-live="polite"></pre>
+    </div>
+    <p id="table-error" class="form-error" role="alert"></p>
+    <button id="table-close" class="secondary-button" type="button">Stäng</button>
   </dialog>
 </body>
 </html>
