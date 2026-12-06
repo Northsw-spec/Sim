@@ -104,34 +104,16 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     modules = sorted(plan.nodes, key=lambda item: item.identity)
     links = sorted(plan.connections, key=lambda item: item.identity)
     groups = sorted(plan.groups, key=lambda item: item.identity)
-    local_names = {
-        module.identity: module.ned_name or ("m_" + hashlib.sha256(module.identity.encode("utf-8")).hexdigest()[:12])
-        for module in modules
-    }
-    group_names = {
-        group.identity: "g_" + hashlib.sha256(group.identity.encode("utf-8")).hexdigest()[:12]
-        for group in groups
-    }
+    # The same names are used by INET adapters that target nested modules
+    # (notably Ipv4NodeConfigurator's absolute configurator path).
+    local_names, group_names, module_names = plan.resolved_ned_names()
     if len(set(local_names.values())) != len(local_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED name collision detected")
     if len(set(group_names.values())) != len(group_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED group name collision detected")
 
-    groups_by_id = {group.identity: group for group in groups}
-    def group_chain(parent_id: str | None) -> list[str]:
-        names: list[str] = []
-        while parent_id is not None:
-            names.append(group_names[parent_id])
-            parent_id = groups_by_id[parent_id].parent_group
-        return list(reversed(names))
-
-    # Full paths are required by the runner's scalar assertions, module
-    # scoped INI settings and XML module references. Generated NED connections
-    # below use LOCAL names within the unique owning compound scope.
-    module_names = {
-        node.identity: ".".join(group_chain(node.parent_group) + [local_names[node.identity]])
-        for node in modules
-    }
+    # Full paths feed scalar assertions, scoped INI settings, INET module
+    # references and XML selectors. Connections still use local NED names.
     used_types = {module.ned_type for module in modules}
     used_types.update(link.channel_type for link in links if link.channel_type)
     by_short_name: dict[str, set[str]] = {}

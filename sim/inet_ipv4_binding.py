@@ -86,6 +86,7 @@ def _ipv4_settings(
     devices: dict[str, dict[str, Any]], ports: dict[str, dict[str, Any]],
     modules: list[dict[str, Any]], settings: list[dict[str, Any]],
     inventory: Mapping[str, Any],
+    *, config_module_path: str | None = None,
 ) -> list[dict[str, Any]]:
     """One typed IPv4-to-INET lowering; both legacy and graph adapters use it."""
     if not addresses and not routes:
@@ -97,7 +98,8 @@ def _ipv4_settings(
     if len(configurators) != 1:
         raise DocumentError("MISSING_BINDING", "typed IPv4 requires exactly one Ipv4NetworkConfigurator")
     config_id = configurators[0]["id"]
-    config_name = configurators[0].get("nedName") or (
+    config_name = config_module_path if config_module_path is not None else (
+        configurators[0].get("nedName") or
         "m_" + hashlib.sha256(config_id.encode("utf-8")).hexdigest()[:12]
     )
     node_devices = {
@@ -226,13 +228,21 @@ def project_v3_ipv4_to_ir(
     from dataclasses import replace
     from .engine_ir import EngineSetting
 
+    config_nodes = [node for node in plan.nodes if node.ned_type == CONFIGURATOR]
+    # cModule::findModuleByPath treats unprefixed strings as absolute paths
+    # from the simulation root, not as names local to the containing pod.
+    # A nested configurator must be addressed with its complete generated
+    # path. Flat v3 and legacy sources retain their historical short names.
+    module_paths = plan.resolved_ned_names()[2]
+    config_module_path = (module_paths[config_nodes[0].identity]
+                          if len(config_nodes) == 1 else None)
     extras = _ipv4_settings(
         ipv4_addresses, static_routes,
         {item["id"]: item for item in devices},
         {item["id"]: item for item in interfaces},
         [node.legacy_fingerprint() for node in plan.nodes],
         [setting.legacy_fingerprint() for setting in plan.settings],
-        inventory,
+        inventory, config_module_path=config_module_path,
     )
     return replace(plan, settings=plan.settings +
                    tuple(EngineSetting.from_legacy(item) for item in extras))

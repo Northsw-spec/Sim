@@ -96,6 +96,9 @@ class CompoundHierarchyTests(unittest.TestCase):
                     self.assertEqual(model.module_names["router"].count("."), 2)
                     self.assertIn("ethg[0]", model.ned_source)
                 self.assertIn("pppg[0]", model.ned_source)
+                self.assertIn(
+                    "networkConfiguratorModule = " + json.dumps(
+                        model.module_names["ip-config"]), model.ini_source)
                 self.assertIn("Cable { datarate = 100Mbps; delay = 1ms; }",
                               model.ned_source)
                 self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])

@@ -18,8 +18,11 @@ are required to call the implementation ENGINE_TESTED.
   compound types, with child compound instances and real INET functional
   submodules. Each `connections:` block contains only connections whose
   two endpoint modules are direct children of that compound.
-- `GeneratedModel.module_names` retains **full dotted nested paths** for
-  OMNeT++ scalars/INI settings and replay. A source `site→west-pod→source`
+- `EngineIR.resolved_ned_names()` supplies **one shared, full dotted
+  nested path** to the NED compiler and protocol adapters, including
+  `Ipv4NodeConfigurator.networkConfiguratorModule`. This avoids the
+  incorrect short-name reference to a configurator inside a pod.
+  A source `site→west-pod→source`
   is compiled as a true `g_site.g_west.m_source` hierarchy rather than
   emitted as a root module.
 - Source graph ownership and link topology participate in canonical naming,

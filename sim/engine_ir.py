@@ -7,6 +7,7 @@ converted at the compatibility ingress, not used as the compiler's data model.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -235,6 +236,38 @@ class EngineIR:
             "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
             groups,
         )
+
+    def resolved_ned_names(self) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+        """One deterministic NED name mapping for renderer and protocol adapters.
+
+        Return local module names, generated group instance names and full
+        paths relative to the network root. All runtime module references
+        (including INET IPv4 configurator paths) must use these exact paths.
+        """
+        local_names = {
+            node.identity: node.ned_name or (
+                "m_" + hashlib.sha256(node.identity.encode("utf-8")).hexdigest()[:12])
+            for node in self.nodes
+        }
+        group_names = {
+            group.identity: "g_" + hashlib.sha256(
+                group.identity.encode("utf-8")).hexdigest()[:12]
+            for group in self.groups
+        }
+        parents = {group.identity: group.parent_group for group in self.groups}
+
+        def chain(parent: str | None) -> list[str]:
+            names: list[str] = []
+            while parent is not None:
+                names.append(group_names[parent])
+                parent = parents[parent]
+            return list(reversed(names))
+
+        paths = {
+            node.identity: ".".join(chain(node.parent_group) + [local_names[node.identity]])
+            for node in self.nodes
+        }
+        return local_names, group_names, paths
 
     def stable_fingerprint(self) -> dict[str, Any]:
         """Versioned naming policy; not a legacy document or protocol ingress.
