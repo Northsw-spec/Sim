@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Real pinned INET OSPFv2 v3-typed scenario and independent evidence replay.
+
+Source compilation and observed packet behavior are distinct acceptance gates.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.compiler import compile_document  # noqa: E402
+from sim.domain import validate_document  # noqa: E402
+from tools.typed_v3_ospf_fixture import typed_ospf_document  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path, default=ROOT/"capabilities/inet-4.7.0.json")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=60)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
+    document = validate_document(typed_ospf_document(), inventory)
+    generated = compile_document(document, inventory)
+    if "OSPFASConfig" not in generated.ini_source:
+        raise RuntimeError("no typed OSPF configuration was compiled")
+    document_path = output / "typed-ospf.document.json"
+    expectations_path = output / "typed-ospf.expectations.json"
+    document_path.write_text(json.dumps(document, indent=2, sort_keys=True)+"\n", encoding="utf-8")
+    expectations_path.write_bytes((ROOT/"tests/fixtures/g3/ospfv2-path.expected.json").read_bytes())
+    run_root = output / "runtime"
+    run_root.mkdir(exist_ok=True)
+    run = subprocess.run([
+        sys.executable, str(ROOT/"tools/run_scenario.py"), str(document_path), str(expectations_path),
+        "--engine-root", str(args.engine_root.resolve()), "--inventory", str(args.inventory.resolve()),
+        "--output", str(run_root), "--timeout", str(args.timeout),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout+100)
+    manifests = sorted(run_root.glob("scenario-*/manifest.json"))
+    if len(manifests)!=1:
+        raise RuntimeError("OSPF scenario did not produce exactly one evidence manifest: "+run.stderr[-3000:])
+    manifest_path=manifests[0]
+    manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+    if run.returncode!=0 or manifest.get("status")!="CUSTOM_ASSERTIONS_PASSED":
+        raise RuntimeError("actual OSPF engine scenario failed: "+str(manifest.get("status"))+
+                           "\n"+run.stderr[-3000:]+"\n"+run.stdout[-3000:])
+    replay = subprocess.run([
+        sys.executable,str(ROOT/"tools/verify_evidence.py"),str(manifest_path),
+        "--inventory",str(args.inventory.resolve()),"--engine-root",str(args.engine_root.resolve()),
+    ],cwd=ROOT,capture_output=True,text=True,timeout=args.timeout+70)
+    if replay.returncode:
+        raise RuntimeError("independent OSPF raw evidence replay failed: "+replay.stderr[-3000:])
+    verification=json.loads(replay.stdout)
+    if verification.get("verified") is not True or verification.get("commitSha")!=manifest["commitSha"]:
+        raise RuntimeError("OSPF evidence replay provenance mismatch")
+    report={
+        "status":"PASS","suite":"v3-ospfv2-typed-inet-real-engine",
+        "commitSha":manifest["commitSha"],"seed":manifest["seed"],
+        "documentId":document["id"],"assertions":manifest["assertions"],
+        "independentReplay":verification,
+        "manifestSha256":hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "rawFilesSha256":manifest["rawFilesSha256"],
+    }
+    (output/"suite-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",
+                                            encoding="utf-8")
+    print(json.dumps({"status":"PASS","cases":1,"commitSha":manifest["commitSha"],
+                      "report":str(output/"suite-report.json")},sort_keys=True))
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
