@@ -57,3 +57,21 @@ provisorisk app per värd. Flera instanser av samma
 app-familj, dynamiskt skapade applikationer och
 full CLI-/fabrikatsbeteende är fortfarande separata
 kommande kontrakt, inte dolda genvägar.
+
+## Tre samtidiga protokollapplikationer – fortsatt prövning
+
+Den gemensamma kompositionsgrinden prövas även med **tre**
+separata source-appar på samma StandardHost:
+`PingApp`, `TcpSessionApp` och `UdpBasicApp` i
+deterministisk ordning. Den andra värden kör både
+`TcpEchoApp` och `UdpEchoApp`, vardera med explicit
+lyssnarport och eget `app[i]`-index.
+
+`tests/test_host_app_composition.py` kontrollerar
+all INI-platstilldelning, även simultana source- och
+service-kontrakt. Det tredje verkliga nätverksfallet
+i `tools/run_v3_multiapp_integration.py` kräver
+sju separata skalärer som bevis för faktiskt skickad
+och mottagen ICMP-, UDP- och TCP-trafik.
+Fallet är **inte godkänt** förrän pinned motor-CI
+på samma SHA har verifierat dem och råevidensen.

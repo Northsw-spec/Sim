@@ -19,7 +19,7 @@ from sim.host_app_composition import (
     MAX_TYPED_APPS_PER_HOST, capture_host_app_bundles,
     compose_host_app_bundles, multiplexed_hosts,
 )
-from tools.typed_v3_multiapp_fixture import multiapp_document
+from tools.typed_v3_multiapp_fixture import multiapp_document, three_family_document
 from tools.typed_v3_udp_fixture import typed_udp_echo_document
 from sim.binding_registry import plan_graph_bindings
 
@@ -46,6 +46,32 @@ class HostApplicationCompositionTests(unittest.TestCase):
         self.assertEqual(listener["numApps"], 1)
         self.assertEqual(listener["app[0].typename"], "UdpEchoApp")
         self.assertEqual(len(values), len(source))
+
+    def test_three_application_families_share_source_and_both_listeners_share_target(self):
+        plan = self._plan(three_family_document())
+        source = {s.path: s.value for s in plan.settings
+                  if s.scope == "module" and s.module_id == "host-a"}
+        target = {s.path: s.value for s in plan.settings
+                  if s.scope == "module" and s.module_id == "host-b"}
+        self.assertEqual(source["numApps"], 3)
+        self.assertEqual([source[f"app[{index}].typename"] for index in range(3)],
+                         ["PingApp", "TcpSessionApp", "UdpBasicApp"])
+        self.assertEqual(target["numApps"], 2)
+        self.assertEqual([target[f"app[{index}].typename"] for index in range(2)],
+                         ["TcpEchoApp", "UdpEchoApp"])
+        self.assertEqual(source["app[1].connectPort"], 1000)
+        self.assertEqual(source["app[2].destPort"], 1234)
+        self.assertEqual(target["app[0].localPort"], 1000)
+        self.assertEqual(target["app[1].localPort"], 1234)
+
+    def test_shared_target_rejects_competing_expert_application_settings(self):
+        doc = three_family_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "module", "moduleId": "host-b",
+            "path": "app[7].typename", "value": "TcpEchoApp",
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            self._plan(doc)
 
     def test_document_fact_order_cannot_reassign_host_app_indices(self):
         original = multiapp_document()

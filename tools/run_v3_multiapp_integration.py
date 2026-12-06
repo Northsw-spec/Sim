@@ -21,6 +21,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_multiapp_fixture import (  # noqa: E402
     multiapp_document, multiapp_expectations,
+    three_family_document, three_family_expectations,
 )
 
 
@@ -36,20 +37,30 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     results = []
-    for label, negative in (("shared-host-positive", False),
-                            ("shared-host-ospf-area-mismatch", True)):
-        document = validate_document(multiapp_document(area_mismatch=negative), inventory)
+    cases = (
+        ("shared-host-positive", multiapp_document(area_mismatch=False),
+         multiapp_expectations(area_mismatch=False),
+         ("numApps = 2", 'app[0].typename = "PingApp"',
+          'app[1].typename = "UdpBasicApp"')),
+        ("shared-host-ospf-area-mismatch", multiapp_document(area_mismatch=True),
+         multiapp_expectations(area_mismatch=True),
+         ("numApps = 2", 'app[0].typename = "PingApp"',
+          'app[1].typename = "UdpBasicApp"')),
+        ("shared-host-three-families", three_family_document(),
+         three_family_expectations(),
+         ("numApps = 3", 'app[0].typename = "PingApp"',
+          'app[1].typename = "TcpSessionApp"',
+          'app[2].typename = "UdpBasicApp"',
+          'app[0].typename = "TcpEchoApp"',
+          'app[1].typename = "UdpEchoApp"')),
+    )
+    for label, raw, expected, app_markers in cases:
+        document = validate_document(raw, inventory)
         generated = compile_document(document, inventory).ini_source
-        required = (
-            'app[0].typename = "PingApp"',
-            'app[1].typename = "UdpBasicApp"',
-            "numApps = 2",
-            "OSPFASConfig",
-        )
-        if any(marker not in generated for marker in required):
+        if any(marker not in generated for marker in app_markers + ("OSPFASConfig",)):
             raise RuntimeError(label + ": INET multi-application configuration is incomplete")
         report = _verified_case(
-            label, document, multiapp_expectations(area_mismatch=negative),
+            label, document, expected,
             output=output, engine_root=engine_root, inventory_path=inventory_path,
             timeout=args.timeout,
         )
@@ -63,7 +74,7 @@ def main() -> int:
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-shared-host-app-composition",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "one actual INET StandardHost runs typed ICMP and UDP alongside OSPF; area mismatch control",
+        "scope": "one StandardHost runs typed ICMP+UDP and ICMP+TCP+UDP with concurrent remote services; area mismatch control",
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

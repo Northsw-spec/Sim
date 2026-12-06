@@ -23,6 +23,56 @@ def multiapp_document(*, area_mismatch: bool = False):
     return doc
 
 
+def three_family_document():
+    """ICMP+UDP+TCP concurrently on source; TCP+UDP listeners on target."""
+    doc = multiapp_document(area_mismatch=False)
+    doc["id"] = "v3-ospf-shared-host-icmp-udp-tcp-positive"
+    doc["facts"].extend([
+        {
+            "id": "shared-host-tcp-listener",
+            "kind": "network.service.tcp-echo", "kindVersion": 1,
+            "ownerId": "host-b",
+            "data": {"listenPort": 1000}, "references": [],
+        },
+        {
+            "id": "shared-host-tcp-session",
+            "kind": "network.traffic.tcp-session", "kindVersion": 1,
+            "ownerId": "host-a",
+            "data": {
+                "destinationAddress": "192.168.2.2",
+                "destinationPort": 1000,
+                "sendBytes": 2048,
+                "tOpen": "35s",
+                "tSend": "38s",
+            },
+            "references": [{"role": "destination", "targetId": "host-b"}],
+        },
+    ])
+    return doc
+
+
+def three_family_expectations():
+    return {
+        "schemaVersion": 1,
+        "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "Pings sent", "operator": ">=", "value": 5},
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
+            {"moduleId": "host-a", "moduleSuffix": "app[1]",
+             "scalar": "bytesSent", "operator": ">=", "value": 2048},
+            {"moduleId": "host-b", "moduleSuffix": "app[0]",
+             "scalar": "bytesRcvd", "operator": ">=", "value": 2048},
+            {"moduleId": "host-a", "moduleSuffix": "app[2]",
+             "scalar": "packetSent:count", "operator": ">=", "value": 5},
+            {"moduleId": "host-a", "moduleSuffix": "app[2]",
+             "scalar": "packetReceived:count", "operator": ">=", "value": 5},
+            {"moduleId": "host-b", "moduleSuffix": "app[1]",
+             "scalar": "echoedPk:count", "operator": ">=", "value": 5},
+        ],
+    }
+
+
 def multiapp_expectations(*, area_mismatch: bool = False):
     received_op = "=" if area_mismatch else ">="
     received = 0 if area_mismatch else 5
