@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .domain import DocumentError, MODULE_REF_RE, validate_document
+from .engine_ir import EngineIR
 
 OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
 OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
@@ -75,10 +76,10 @@ def _list_literal(value: list[Any]) -> str:
     return "[" + ", ".join(_data_literal(child) for child in value) + "]"
 
 
-def _validate_runner_owned_result_options(document: Mapping[str, Any]) -> None:
+def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
-    for index, setting in enumerate(document["settings"]):
-        parts = {part.casefold() for part in re.split(r"[.\[\]]", setting["path"]) if part}
+    for index, setting in enumerate(plan.settings):
+        parts = {part.casefold() for part in re.split(r"[.\\[\\]]", setting.path) if part}
         if parts & RUNNER_OWNED_RESULT_PATHS:
             raise DocumentError(
                 "UNSAFE_INI_SETTING",
@@ -88,29 +89,29 @@ def _validate_runner_owned_result_options(document: Mapping[str, Any]) -> None:
 
 
 def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedModel:
-    """Compile a neutral document to NED and INI without simulating behavior."""
+    """Compile the validated, typed engine IR to NED/INI; no simulator here."""
     if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
         from .semantic_v3 import project_v3_for_engine
-        doc = project_v3_for_engine(document, inventory)
+        plan = project_v3_for_engine(document, inventory)
     elif isinstance(document, Mapping) and document.get("schemaVersion") == 2:
         from .semantic import project_v2_for_engine
-        doc = project_v2_for_engine(document, inventory)
+        plan = EngineIR.from_legacy(project_v2_for_engine(document, inventory))
     else:
-        doc = validate_document(document, inventory)
-    _validate_runner_owned_result_options(doc)
+        plan = EngineIR.from_legacy(validate_document(document, inventory))
+    _validate_runner_owned_result_options(plan)
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
-    modules = sorted(doc["modules"], key=lambda item: item["id"])
-    links = sorted(doc["links"], key=lambda item: item["id"])
+    modules = sorted(plan.nodes, key=lambda item: item.identity)
+    links = sorted(plan.connections, key=lambda item: item.identity)
     module_names = {
-        module["id"]: module.get("nedName", "m_" + hashlib.sha256(module["id"].encode("utf-8")).hexdigest()[:12])
+        module.identity: module.ned_name or ("m_" + hashlib.sha256(module.identity.encode("utf-8")).hexdigest()[:12])
         for module in modules
     }
     if len(set(module_names.values())) != len(module_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED name collision detected")
 
-    used_types = {module["nedType"] for module in modules}
-    used_types.update(link["channelType"] for link in links if link.get("channelType"))
+    used_types = {module.ned_type for module in modules}
+    used_types.update(link.channel_type for link in links if link.channel_type)
     basenames: dict[str, str] = {}
     for full_name in sorted(used_types):
         short = full_name.rsplit(".", 1)[-1]
@@ -119,7 +120,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
             raise DocumentError("AMBIGUOUS_TYPE_NAME", f"NED types {previous!r} and {full_name!r} share the name {short!r}")
         basenames[short] = full_name
 
-    canonical = _canonical_json(doc)
+    canonical = _canonical_json(plan.stable_fingerprint())
     network_name = "SimNetwork_" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
     imports = "\n".join(f"import {name};" for name in sorted(used_types))
     lines = ["package sim.generated;", "", imports, "", f"network {network_name}", "{"]
@@ -128,15 +129,15 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
         for index, module in enumerate(modules):
             if index:
                 lines.append("")
-            local_name = module_names[module["id"]]
-            short_type = module["nedType"].rsplit(".", 1)[-1]
+            local_name = module_names[module.identity]
+            short_type = module.ned_type.rsplit(".", 1)[-1]
             lines.append(f"        {local_name}: {short_type} {{")
-            parameters = module.get("parameters", {})
+            parameters = module.parameters
             if parameters:
                 lines.append("            parameters:")
                 for param_name, param_value in sorted(parameters.items()):
                     lines.append(f"                {param_name} = {_literal(param_value)};")
-            gates = module.get("gateSizes", {})
+            gates = module.gate_sizes
             if gates:
                 lines.append("            gates:")
                 for gate_name, size in sorted(gates.items()):
@@ -145,14 +146,14 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     if links:
         lines.append("    connections:")
         for link in links:
-            source = link["source"]
-            destination = link["destination"]
-            left = f"{module_names[source['moduleId']]}.{source['gate']}[{source['index']}]"
-            right = f"{module_names[destination['moduleId']]}.{destination['gate']}[{destination['index']}]"
-            channel_type = link.get("channelType")
+            source = link.source
+            destination = link.target
+            left = f"{module_names[source.node_id]}.{source.gate}[{source.index}]"
+            right = f"{module_names[destination.node_id]}.{destination.gate}[{destination.index}]"
+            channel_type = link.channel_type
             if channel_type:
                 channel = channel_type.rsplit(".", 1)[-1]
-                parameters = link.get("channelParameters", {})
+                parameters = link.channel_parameters
                 if parameters:
                     channel += " { " + "; ".join(f"{name} = {_literal(value)}" for name, value in sorted(parameters.items())) + "; }"
                 lines.append(f"        {left} <--> {channel} <--> {right};")
@@ -162,16 +163,16 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     ned_source = "\n".join(lines) + "\n"
 
     settings: list[tuple[str, str, Any]] = []
-    for setting in doc["settings"]:
-        if setting["scope"] == "module":
-            target = "*." + module_names[setting["moduleId"]] + "."
-        elif setting["scope"] == "pattern":
-            target = setting["pattern"] + "."
+    for setting in plan.settings:
+        if setting.scope == "module":
+            target = "*." + module_names[setting.module_id] + "."
+        elif setting.scope == "pattern":
+            target = setting.pattern + "."
         else:
             target = ""
-        settings.append((target + setting["path"], _canonical_json(setting["value"]), setting["value"]))
+        settings.append((target + setting.path, _canonical_json(setting.value), setting.value))
     settings.sort(key=lambda item: (item[0], item[1]))
-    ini = ["[General]", f"network = sim.generated.{network_name}", f"sim-time-limit = {doc['simTimeLimit']}", f"seed-set = {doc['seed']}"]
+    ini = ["[General]", f"network = sim.generated.{network_name}", f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}"]
     for path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]
@@ -193,10 +194,10 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
     # Keep a last check next to code generation so invalid module/channel kinds
     # can never be silently downgraded into strings in the generated model.
     for module in modules:
-        if type_kinds.get(module["nedType"]) not in {"module", "network", "simple"}:
-            raise DocumentError("INVALID_MODULE_TYPE", f"{module['nedType']!r} is not instantiable as a NED module")
+        if type_kinds.get(module.ned_type) not in {"module", "network", "simple"}:
+            raise DocumentError("INVALID_MODULE_TYPE", f"{module.ned_type!r} is not instantiable as a NED module")
     for link in links:
-        channel = link.get("channelType")
+        channel = link.channel_type
         if channel and type_kinds.get(channel) != "channel":
             raise DocumentError("INVALID_CHANNEL_TYPE", f"{channel!r} is not a NED channel")
 

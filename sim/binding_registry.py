@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from .domain import DocumentError, validate_document
+from .engine_ir import EngineIR
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
@@ -92,14 +93,14 @@ def project_v2_network(
 
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
-from .inet_ipv4_binding import project_v3_ipv4_to_inet
+from .inet_ipv4_binding import project_v3_ipv4_to_ir
 
 @dataclass(frozen=True)
 class GraphBindingContract:
     id: str
     inet_version: str
     kinds: frozenset[str]
-    renderer: Callable[[dict[str, Any], dict[str, Any], Mapping[str, Any]], dict[str, Any]]
+    renderer: Callable[[dict[str, Any], EngineIR, Mapping[str, Any]], EngineIR]
 
 
 GRAPH_BINDINGS = (
@@ -107,7 +108,7 @@ GRAPH_BINDINGS = (
         id=IPV4_BINDING_ID,
         inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
-        renderer=project_v3_ipv4_to_inet,
+        renderer=project_v3_ipv4_to_ir,
     ),
 )
 all_graph_kinds = [kind for binding in GRAPH_BINDINGS for kind in binding.kinds]
@@ -116,8 +117,8 @@ if len(all_graph_kinds) != len(set(all_graph_kinds)):
 
 
 def project_v3_network(
-    document: dict[str, Any], legacy: dict[str, Any], inventory: Mapping[str, Any],
-) -> dict[str, Any]:
+    document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
+) -> EngineIR:
     """Fail closed for unsupported graph entities, relations, and facts."""
     for element in document["elements"]:
         if element["kind"] not in {"network.device", "network.interface"}:
@@ -141,8 +142,10 @@ def project_v3_network(
     if unbound:
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "no verified INET adapter for " + ", ".join(unbound))
     if not document["facts"] and any(
-        has_legacy_configurator_config(legacy, item["id"])
-        for item in legacy["modules"] if item["nedType"] == CONFIGURATOR
+        has_legacy_configurator_config(
+            {"modules": [n.legacy_fingerprint() for n in plan.nodes],
+             "settings": [s.legacy_fingerprint() for s in plan.settings]}, item.identity)
+        for item in plan.nodes if item.ned_type == CONFIGURATOR
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
     for binding in GRAPH_BINDINGS:
@@ -150,5 +153,5 @@ def project_v3_network(
                for fact in document["facts"]):
             if inventory.get("inet", {}).get("version") != binding.inet_version:
                 raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + binding.id)
-            legacy = binding.renderer(document, legacy, inventory)
-    return validate_document(legacy, inventory)
+            plan = binding.renderer(document, plan, inventory)
+    return plan

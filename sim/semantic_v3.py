@@ -472,10 +472,11 @@ def migrate_v1_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
     return migrate_v2_to_v3(migrate_v1_to_v2(document, inventory), inventory)
 
 
-def project_v3_for_engine(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
+def project_v3_for_engine(document: Any, inventory: Mapping[str, Any]) -> "EngineIR":
     doc = validate_v3(document, inventory)
     from .binding_registry import project_v3_network
-    return project_v3_network(doc, _legacy_topology(doc), inventory)
+    from .engine_ir import EngineIR
+    return project_v3_network(doc, EngineIR.from_graph(doc), inventory)
 
 
 def project_v3_physical_only(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
