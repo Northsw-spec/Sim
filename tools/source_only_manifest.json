@@ -79,6 +79,7 @@
     "tools/run_local.py",
     "tools/run_scenario.py",
     "tools/run_v3_ospf_integration.py",
+    "tools/run_v3_stp_integration.py",
     "tools/source_only_manifest.json",
     "tools/typed_v3_icmp_fixture.py",
     "tools/typed_v3_ospf_fixture.py",

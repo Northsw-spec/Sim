@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - name: Install pinned-runtime Linux dependencies
         env:
@@ -65,6 +65,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ospf-evidence" \
             --timeout 45
+      - name: Run real v3-typed RSTP ring with compiled C++ observer and evidence replay
+        run: |
+          python3 tools/run_v3_stp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-rstp-evidence" \
+            --timeout 45
       - name: Preserve bounded test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,5 +85,9 @@ jobs:
             ${{ runner.temp }}/v3-ospf-evidence/**/*.log
             ${{ runner.temp }}/v3-ospf-evidence/**/*.ini
             ${{ runner.temp }}/v3-ospf-evidence/**/*.ned
+            ${{ runner.temp }}/v3-rstp-evidence/**/*.json
+            ${{ runner.temp }}/v3-rstp-evidence/**/*.log
+            ${{ runner.temp }}/v3-rstp-evidence/**/*.ini
+            ${{ runner.temp }}/v3-rstp-evidence/**/*.ned
           if-no-files-found: warn
           retention-days: 7
