@@ -137,6 +137,23 @@ def _verified_case(
                    < ping_observation["pingRepliesObserved"]
                 or ping_observation["rttVerified"] is not False):
             raise RuntimeError(label + ": real INET PingApp receiver scalar proof failed")
+        # Same original, independently replayed .sca: these exact INET
+        # ipv4.arp node counters are observable in the live direct-link
+        # baseline. This is NOT a paired ARP request/reply or a session trace.
+        arp = ping_observation["arpObservations"]
+        source_arp, dest_arp = arp["source"], arp["destination"]
+        if (arp["claim"] != "REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY"
+                or source_arp["status"] != "OBSERVED"
+                or dest_arp["status"] != "OBSERVED"
+                or source_arp["sourceModuleId"] != "host-a"
+                or dest_arp["sourceModuleId"] != "host-b"
+                or source_arp["counters"]["arpResolutionInitiated:count"] < 1
+                or source_arp["counters"]["arpRequestSent:count"] < 1
+                or dest_arp["counters"]["arpReplySent:count"] < 1
+                or arp["arpSessionVerified"] is not False
+                or arp["requestReplyPaired"] is not False
+                or arp["neighborMappingVerified"] is not False):
+            raise RuntimeError(label + ": real INET ARP endpoint counters were not independently observed")
     return {
         "pingAppReplySummary":ping_observation,
         "kernelCableHops":traced_hops,
