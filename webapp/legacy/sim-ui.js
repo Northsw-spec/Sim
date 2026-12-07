@@ -20,7 +20,7 @@ const state={
   document:null,layout:{positions:{},zoom:1},name:"Nytt Sim-nätverk",
   projectId:null,baseRevision:null,sourceRevision:0,epoch:0,
   selected:null,pending:null,view:null,preview:null,abort:null,
-  dirty:false,busy:false,lastRun:null
+  dirty:false,networkDirty:true,baseLayoutRevision:0,busy:false,lastRun:null
 };
 let canvas;
 let importer;
@@ -125,6 +125,8 @@ function setSource(verified,name,info={},autoLayout=false){
   state.layout=verified.viewLayout;
   state.name=name||"Sim-projekt";
   state.sourceRevision=state.document.revision;
+  state.baseLayoutRevision=state.layout.layoutRevision||0;
+  state.networkDirty=!info.saved;
   state.projectId=info.projectId||null;
   state.baseRevision=info.baseRevision??null;
   state.epoch++;
@@ -588,11 +590,39 @@ async function doImport(files){
 async function doSave(){
   if(!state.document)return;
   capturePresentation();
+  const epoch=state.epoch;
+  if(state.projectId&&!state.networkDirty){
+    const snapshot=JSON.stringify(state.layout);
+    const reply=await api("/api/projects/layout",{
+      projectId:state.projectId,baseDocumentRevision:state.sourceRevision,
+      baseLayoutRevision:state.baseLayoutRevision,viewLayout:clone(state.layout)
+    });
+    if(epoch!==state.epoch)throw Error("Layoutsvaret hör till en äldre arbetsyta.");
+    if(reply.document.id!==state.document.id||
+       reply.document.revision!==state.sourceRevision)
+      throw Error("Layoutsvaret ändrade otillåtet nätverksrevisionen.");
+    if(JSON.stringify(state.layout)!==snapshot){
+      state.baseLayoutRevision=reply.layoutRevision;
+      throw Error("Layouten flyttades under sparningen. Spara den nya placeringen igen.");
+    }
+    state.layout=reply.viewLayout;
+    state.baseLayoutRevision=reply.layoutRevision;
+    state.dirty=false;
+    notice("Sparat atomiskt: layoutrevision "+reply.layoutRevision+
+      " · nätverksrevision oförändrad ("+reply.revision+").");
+    await listProjects();
+    return;
+  }
   const payload={name:state.name,document:state.document,viewLayout:state.layout};
-  if(state.projectId){payload.projectId=state.projectId;payload.baseRevision=state.baseRevision;}
+  if(state.projectId){
+    payload.projectId=state.projectId;
+    payload.baseRevision=state.baseRevision;
+    payload.baseLayoutRevision=state.baseLayoutRevision;
+  }
   const response=await api("/api/projects/save",payload);
-  // Updating the persisted document revision is not a network edit.
+  if(epoch!==state.epoch)throw Error("Sparsvaret hör till en äldre arbetsyta.");
   const verified=await validateSource(response.document,response.viewLayout);
+  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under kontroll av sparsvaret.");
   setSource(verified,response.name,{saved:true,projectId:response.id,
     baseRevision:response.revision});
   details("Sparat atomiskt: revision "+response.revision);
