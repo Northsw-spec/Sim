@@ -17,8 +17,8 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
     def setUp(self):
         self.document=direct_link_document(broken=False)
         model=compile_document(self.document,INV,record_eventlog=True)
-        self.app="sim.generated."+model.network_type.rsplit(".",1)[-1]+
-            "."+model.module_names["host-a"]+".app[0]"
+        self.app=("sim.generated."+model.network_type.rsplit(".",1)[-1]+
+                  "."+model.module_names["host-a"]+".app[0]")
         self.binding={
             "kind":"ICMP", "sourceDocumentId":self.document["id"],
             "sourceRevision":self.document["revision"],"probeSourceId":"host-a",
