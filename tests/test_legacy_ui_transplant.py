@@ -202,6 +202,20 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn("EJ motorobserverad",controller)
         self.assertNotIn("route lookup succeeded",controller)
 
+    def test_kernel_replay_verifies_exact_validated_source_digest(self):
+        app=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        replay=(ASSET/"sim-kernel-replay.js").read_text(encoding="utf-8")
+        fault=(ASSET/"sim-fault-lab.js").read_text(encoding="utf-8")
+        for marker in ('sourceDocumentSha256=verified.sourceDocumentSha256',
+                       'run.sourceDocumentSha256!==state.sourceDocumentSha256',
+                       'getSourceSha:()=>state.sourceDocumentSha256'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,app)
+        self.assertIn('sourceSha256!==getSourceSha()',replay)
+        self.assertIn('result.sourceDocumentSha256!==sourceSha256',replay)
+        self.assertIn('receipt.sourceDocumentSha256!==getSourceSha()',fault)
+        self.assertIn('receipt.sourceDocumentSha256',fault)
+
     def test_kernel_cable_replay_requires_real_eventlog_port_pair(self):
         main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         lab=(ASSET/"sim-kernel-replay.js").read_text(encoding="utf-8")

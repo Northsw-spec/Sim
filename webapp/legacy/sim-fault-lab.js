@@ -14,7 +14,7 @@ function element(tag,text,cls){
   if(cls)node.className=cls;
   return node;
 }
-export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence,showCableEvidence}){
+export function attachSimFaultLab({api,getDocument,getEpoch,getSourceSha,downloadEvidence,showCableEvidence}){
   let generation=0,localEpoch=0;
   const panel=document.querySelector("#probe-panel");
   const section=element("section",undefined,"panel-section");
@@ -88,6 +88,7 @@ export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence,sho
       if(token!==generation||epoch!==getEpoch())return;
       if(receipt.sourceDocumentId!==source.id||
          receipt.sourceRevision!==source.revision||
+         receipt.sourceDocumentSha256!==getSourceSha()||
          receipt.linkId!==selected.id||
          receipt.sourcePortId!==selected.sourceId||
          receipt.targetPortId!==selected.targetId||
@@ -128,7 +129,8 @@ export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence,sho
             "btn btn-outline");
           cable.type="button";
           cable.addEventListener("click",()=>showCableEvidence(
-            receipt.id,result.status,source.id,source.revision
+            receipt.id,result.status,source.id,source.revision,
+            receipt.sourceDocumentSha256
           ).catch(error=>{status.textContent="Kabelbevis avvisat: "+error.message;}));
           evidence.append(cable);
         }

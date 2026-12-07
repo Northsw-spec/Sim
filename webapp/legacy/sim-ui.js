@@ -21,7 +21,8 @@ const SIM_STATUSES=new Set([
 ]);
 const state={
   document:null,layout:{positions:{},zoom:1},name:"Nytt Sim-nätverk",
-  projectId:null,baseRevision:null,sourceRevision:0,epoch:0,
+  projectId:null,baseRevision:null,sourceRevision:0,
+  sourceDocumentSha256:null,epoch:0,
   selected:null,pending:null,view:null,preview:null,abort:null,
   dirty:false,networkDirty:true,baseLayoutRevision:0,busy:false,
   lastRun:null,observedTimeline:null,observedIndex:-1
@@ -148,6 +149,8 @@ function updateView(){
     +"Originalets nätverksfakta har inte ändrats.");
 }
 function setSource(verified,name,info={},autoLayout=false){
+  if(!/^[a-f0-9]{64}$/.test(verified?.sourceDocumentSha256||""))
+    throw Error("Valideringskvittot saknar ett källbundet SHA-256.");
   cancelPreview();
   kernelReplay?.reset();
   faultLab?.reset();
@@ -157,6 +160,7 @@ function setSource(verified,name,info={},autoLayout=false){
   $("probe-replay").textContent="Spela upp igen";
   $("observed-timeline")?.remove();
   state.document=verified.document;
+  state.sourceDocumentSha256=verified.sourceDocumentSha256;
   state.layout=verified.viewLayout;
   state.name=name||"Sim-projekt";
   state.sourceRevision=state.document.revision;
@@ -934,7 +938,8 @@ function displayProbeResult(record,runId){
     kernel.type="button";kernel.className="btn btn-outline";
     kernel.textContent="Visa verkliga kernel-SendHop på kablar";
     kernel.addEventListener("click",()=>kernelReplay.load(
-      runId,record.status,state.document.id,state.document.revision
+      runId,record.status,state.document.id,state.document.revision,
+      state.sourceDocumentSha256
     ).catch(error=>details("Kabelhändelser avvisades: "+error.message)));
     area.append(kernel);
   }
@@ -1056,6 +1061,7 @@ async function sendProbe(){
     if(epoch!==state.epoch)return; // A stale request never updates a new project.
     if(run.sourceDocumentId!==state.document.id||
        run.sourceRevision!==state.document.revision||
+       run.sourceDocumentSha256!==state.sourceDocumentSha256||
        run.probeSourceInterfaceId!==request.sourceInterfaceId||
        run.probeSourceIPv4!==request.sourceIPv4||
        run.probeDestinationIPv4!==request.destinationIPv4||
@@ -1063,7 +1069,7 @@ async function sendProbe(){
        run.claim!=="REAL_INET_RUN_WITHOUT_VERIFIED_PORT_TO_PORT_TRACE")
       throw Error("Probe-kvittot saknar korrekt källbindning eller överdriver motorbeviset.");
     state.lastRun={id:run.id,epoch,sourceId:run.sourceDocumentId,
-      revision:run.sourceRevision};
+      revision:run.sourceRevision,sourceDocumentSha256:run.sourceDocumentSha256};
     const token=state.lastRun;
     $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
     for(let n=0;n<150;n++){
@@ -1284,6 +1290,7 @@ function bind(){
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
+    getSourceSha:()=>state.sourceDocumentSha256,
     getView:()=>state.view,
     highlightPath:relationId=>{
       for(const path of canvas.svg.querySelectorAll("path.network-edge"))
@@ -1300,6 +1307,7 @@ function bind(){
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
+    getSourceSha:()=>state.sourceDocumentSha256,
     downloadEvidence:downloadProbeEvidence,
     showCableEvidence:kernelReplay.load
   });

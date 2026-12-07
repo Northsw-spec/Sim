@@ -34,7 +34,7 @@ export function kernelFramesFromEvidence(source, renderedLinks, hops){
       sourcePortId:h.sourcePortId,targetPortId:h.targetPortId,eventNumber:h.eventNumber};
   });
 }
-export function attachSimKernelReplay({api,getDocument,getEpoch,getView,
+export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,getView,
   highlight,highlightPath,playMarker,stopMarker}){
   let observations=null,index=-1,generation=0;
   const section=make("section",undefined,"panel-section");
@@ -92,16 +92,20 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getView,
     section.hidden=true;summary.textContent="";current.textContent="";
     next.disabled=true;play.disabled=true;highlight(null);
   }
-  async function load(runId,status,sourceId,sourceRevision){
+  async function load(runId,status,sourceId,sourceRevision,sourceSha256){
     if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt INET-run-ID.");
     const epoch=getEpoch(),source=getDocument(),request=++generation;
-    if(!source||source.id!==sourceId||source.revision!==sourceRevision)
-      throw Error("Kabelhändelsernas dokumentrevision är inaktuell.");
+    if(!/^[a-f0-9]{64}$/.test(sourceSha256||"")||
+       sourceSha256!==getSourceSha()||
+       !source||source.id!==sourceId||source.revision!==sourceRevision)
+      throw Error("Kabelbevisets källinnehåll eller dokumentrevision matchar inte.");
     const result=await api("/api/runs/"+runId+"/cable-hops");
     if(epoch!==getEpoch()||request!==generation||source!==getDocument())return;
     if(result.runId!==runId||result.status!==status||
+       sourceSha256!==getSourceSha()||
        result.sourceDocumentId!==source.id||
        result.sourceRevision!==source.revision||
+       result.sourceDocumentSha256!==sourceSha256||
        result.claim!=="ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY"||
        result.packetDeliveryVerified!==false||result.icmpSuccessVerified!==false||
        result.messageClassIsProtocolProof!==false||

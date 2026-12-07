@@ -892,6 +892,9 @@ class AppState(ProjectStoreMixin):
                     raise RuntimeError("no finished isolated probe with verified kernel eventlog")
                 manifest_value = record.get("manifestPath")
                 status = record["status"]
+                source_sha256 = binding.get("sourceDocumentSha256")
+            if not isinstance(source_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", source_sha256):
+                raise RuntimeError("isolated probe has no verified source content SHA-256")
             if not isinstance(manifest_value, str):
                 raise RuntimeError("verified kernel evidence manifest is missing")
             run_root = self.runs_root / run_id
@@ -941,6 +944,7 @@ class AppState(ProjectStoreMixin):
             return {
                 "runId":run_id, "status":status,
                 "sourceDocumentId":source["id"], "sourceRevision":source["revision"],
+                "sourceDocumentSha256":source_sha256,
                 "manifestSha256":hashlib.sha256(raw).hexdigest(),
                 "engineCommit":verified["commitSha"],
                 **observations,
@@ -1312,8 +1316,13 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                         {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])},
                         document["id"])
                 readiness = engine_binding_readiness(document, self.state.inventory)
+                source_sha256 = hashlib.sha256(json.dumps(
+                    document, sort_keys=True, ensure_ascii=False,
+                    separators=(",", ":"), allow_nan=False,
+                ).encode("utf-8")).hexdigest()
                 self._json(HTTPStatus.OK, {
-                    "document": document, "viewLayout": layout, **readiness,
+                    "document": document, "viewLayout": layout,
+                    "sourceDocumentSha256": source_sha256, **readiness,
                 })
             elif path == "/api/projects/migrate":
                 if set(payload) not in ({"document"}, {"document", "targetVersion"}):

@@ -287,6 +287,33 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_validate_returns_same_source_sha_for_layout_only_changes(self):
+        import hashlib
+        from tools.typed_v3_fault_fixture import direct_link_document
+        document=direct_link_document(broken=False)
+        request={"project":{"document":document,"viewLayout":{}}}
+        status, first=self.call("POST","/api/projects/validate",request)
+        self.assertEqual(status,200)
+        digest=hashlib.sha256(json.dumps(
+            first["document"],sort_keys=True,ensure_ascii=False,
+            separators=(",",":"),allow_nan=False
+        ).encode("utf-8")).hexdigest()
+        self.assertEqual(first["sourceDocumentSha256"],digest)
+        status, second=self.call("POST","/api/projects/validate",{
+            "project":{"document":document,"viewLayout":{"zoom":1.5}}
+        })
+        self.assertEqual(status,200)
+        self.assertEqual(second["sourceDocumentSha256"],digest)
+        modified=json.loads(json.dumps(document))
+        modified["simulation"]["seed"]+=1
+        self.assertEqual(modified["id"],document["id"])
+        self.assertEqual(modified["revision"],document["revision"])
+        status, third=self.call("POST","/api/projects/validate",{
+            "project":{"document":modified,"viewLayout":{}}
+        })
+        self.assertEqual(status,200)
+        self.assertNotEqual(third["sourceDocumentSha256"],digest)
+
     def test_kernel_cable_hops_uses_archived_source_and_detects_raw_tamper(self):
         # The independent engine verifier is mocked in this *HTTP contract*
         # test only. Pinned real-engine CI tests actual INET eventlogs.
@@ -328,7 +355,8 @@ class HttpApiTests(unittest.TestCase):
         record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
                 "runDirectory":str(folder),
                 "sourceBinding":{"kind":"LINK_FAULT","kernelEventlogRequested":True,
-                    "sourceDocumentId":doc["id"],"sourceRevision":doc["revision"]}}
+                    "sourceDocumentId":doc["id"],"sourceRevision":doc["revision"],
+                    "sourceDocumentSha256":"a"*64}}
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only"}
@@ -336,6 +364,7 @@ class HttpApiTests(unittest.TestCase):
             status,out=self.call("GET",f"/api/runs/{run_id}/cable-hops")
             self.assertEqual(status,200)
             self.assertEqual(out["claim"],"ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY")
+            self.assertEqual(out["sourceDocumentSha256"],"a"*64)
             self.assertEqual(out["matchedHops"],1)
             self.assertEqual(out["receiverModuleArrivals"],0)
             self.assertFalse(out["observations"][0]["receiverModuleArrivalObserved"])
