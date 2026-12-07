@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import tarfile
+import zipfile
 import os
 import sys
 import tempfile
@@ -215,6 +216,24 @@ def main(argv: list[str] | None = None) -> int:
                         screenshot_dir / "legacy-sim-100-host-elk-1440x900.png"),
                         full_page=True)
 
+                    # Two original legacy spreadsheet export buttons must
+                    # produce real valid binary Office documentation of the
+                    # currently canonical Sim v3 graph, with NO layouts or
+                    # fabricated engine claims.
+                    for extension in ("xlsx","ods"):
+                        with legacy.expect_download(timeout=16000) as exported_download:
+                            legacy.locator("#export-"+extension).click()
+                        download=exported_download.value
+                        if download.suggested_filename!="network-documentation."+extension:
+                            raise AssertionError("incorrect network document filename")
+                        with zipfile.ZipFile(Path(download.path())) as workbook:
+                            if workbook.testzip() is not None:
+                                raise AssertionError("corrupt source-only workbook")
+                            member=("xl/workbook.xml" if extension=="xlsx" else "content.xml")
+                            contents=workbook.read(member)
+                            if b"Devices" not in contents or b"Interfaces" not in contents:
+                                raise AssertionError("spreadsheet lost source network entities")
+
                     # Actual legacy probe panel: reject incorrect user-entered
                     # From address; then submit a real Sim v3 ICMP run through
                     # the authenticated API, never a fake legacy probe engine.
@@ -400,10 +419,16 @@ def main(argv: list[str] | None = None) -> int:
                     # never auto-delete evidence as a side effect of exercise loading.
                     page.locator("#run-history-open").click()
                     expect(page.locator("#run-history-dialog")).to_be_visible(timeout=12000)
-                    expect(page.locator("#run-history-list .typed-record")).to_have_count(1, timeout=12000)
-                    expect(page.locator("#run-history-list")).to_contain_text(unavailable_status)
+                    expect(page.locator("#run-history-list")).to_contain_text(
+                        unavailable_status, timeout=12000)
+                    # The prior real legacy probe and this classic scenario
+                    # share the SAME persistent Sim run store, intentionally.
+                    # Both must remain available, never silently overwritten.
+                    if page.locator("#run-history-list .typed-record").count() < 2:
+                        raise AssertionError("shared run history lost the legacy probe")
                     with page.expect_download(timeout=12000) as archive_download:
-                        page.locator("#run-history-list .typed-record button").filter(has_text="Hämta råbevis").click()
+                        page.locator("#run-history-list .typed-record button").filter(
+                            has_text="Hämta råbevis").first.click()
                     with tarfile.open(Path(archive_download.value.path()), mode="r:gz") as raw_archive:
                         paths = raw_archive.getnames()
                         if not any(path.endswith("/run.json") for path in paths):

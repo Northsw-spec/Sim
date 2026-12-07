@@ -103,6 +103,15 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertNotIn("/api/import/xlsx",module)
         self.assertNotIn("network_core",module)
 
+    def test_export_controls_replay_only_source_documentation(self):
+        ui=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn('click("export-xlsx"',ui)
+        self.assertIn('click("export-ods"',ui)
+        self.assertIn('"/api/export/spreadsheet"',ui)
+        self.assertIn("SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",ui)
+        self.assertIn("response.sha256",ui)
+        self.assertIn("excludesViewLayout",ui)
+
     def test_legacy_frontend_cannot_import_old_network_core(self):
         source="\n".join(p.read_text(encoding="utf-8") for p in
                          [ASSET/"sim-ui.js",ASSET/"sim-adapter.js"])

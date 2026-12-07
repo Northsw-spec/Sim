@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import io
 import json
+import zipfile
 import tempfile
 import threading
 import time
@@ -84,6 +87,30 @@ class HttpApiTests(unittest.TestCase):
         code, schema = self.call("GET", "/api/fact-schema-v3")
         self.assertEqual(code, 200)
         self.assertIn("network.ipv4.address@1", schema["kinds"])
+
+    def test_exact_v3_source_only_xlsx_and_ods_export(self):
+        from tools.legacy_ui_100_fixture import hundred_host_document
+        network=hundred_host_document()
+        for fmt in ("xlsx","ods"):
+            with self.subTest(format=fmt):
+                status,result=self.call("POST","/api/export/spreadsheet",{
+                    "document":network,"format":fmt,
+                })
+                self.assertEqual(status,200)
+                self.assertEqual(result["filename"],"network-documentation."+fmt)
+                self.assertEqual(result["sourceDocumentId"],network["id"])
+                self.assertTrue(result["excludesViewLayout"])
+                self.assertEqual(result["claim"],
+                                 "SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE")
+                raw=base64.b64decode(result["contentBase64"],validate=True)
+                self.assertEqual(result["sha256"],hashlib.sha256(raw).hexdigest())
+                with zipfile.ZipFile(io.BytesIO(raw)) as workbook:
+                    self.assertIsNone(workbook.testzip())
+                    self.assertIn("content.xml" if fmt=="ods"
+                                  else "xl/workbook.xml",workbook.namelist())
+        self.assertEqual(self.call("POST","/api/export/spreadsheet",{
+            "document":network,"format":"csv",
+        })[0],400)
 
     def test_http_strict_json_rejects_duplicate_fields_and_nan(self):
         for raw in (b'{"document":{},"document":{}}',

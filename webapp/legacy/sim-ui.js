@@ -382,6 +382,39 @@ async function openSaved(){
     baseRevision:saved?p.document.revision:null,saved},false);
   details(saved?"Sparat v3-projekt öppnat.":"Äldre projekt migrerat till ny osparad v3-kopia.");
 }
+async function exportSpreadsheet(format){
+  if(format!=="xlsx"&&format!=="ods")throw Error("Okänt dokumentationsformat.");
+  const epoch=state.epoch;
+  const response=await api("/api/export/spreadsheet",{
+    document:clone(state.document),format
+  });
+  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under exporten.");
+  if(response.filename!=="network-documentation."+format ||
+     response.sourceDocumentId!==state.document.id ||
+     response.sourceRevision!==state.document.revision ||
+     response.claim!=="SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE" ||
+     response.excludesViewLayout!==true ||
+     !/^[0-9a-f]{64}$/.test(response.sha256)){
+    throw Error("Servern returnerade ett felaktigt eller otillräckligt exportkvitto.");
+  }
+  const bytes=Uint8Array.from(atob(response.contentBase64),
+    c=>c.charCodeAt(0));
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  const actual=[...digest].map(n=>n.toString(16).padStart(2,"0")).join("");
+  if(actual!==response.sha256)throw Error("Dokumentationsfilens SHA-256 är felaktig.");
+  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades före nedladdningen.");
+  const mime=format==="xlsx"?
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+    "application/vnd.oasis.opendocument.spreadsheet";
+  const blob=new Blob([bytes],{type:mime});
+  const link=document.createElement("a");
+  const url=URL.createObjectURL(blob);
+  link.href=url;link.download=response.filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+  notice("XLSX/ODS-dokumentation skapad med SHA-256-kontroll, utan X/Y. "+
+    "Detta är källfakta, INTE en observerad nätverkssimulering.");
+}
 function downloadProject(){
   const payload=exportedProject(state.document,state.layout,state.name);
   const blob=new Blob([JSON.stringify(payload,null,2)+"\n"],{type:"application/json"});
@@ -568,7 +601,8 @@ async function addZone(){
 }
 function chooseSupportedAction(){
   const supported=new Set([
-    "new-project","import-project","export-project","save-project",
+    "new-project","import-project","export-project","export-xlsx","export-ods",
+    "save-project",
     "open-project","layout-preview","layout-apply","layout-cancel",
     "toggle-dropdowns","zoom-in","zoom-out","zoom-fit",
     "probe-toggle","probe-send","probe-replay","run-trace",
@@ -617,6 +651,8 @@ function bind(){
   click("load-example",()=>window.location.assign("/advanced"));
   click("save-project",doSave);
   click("export-project",downloadProject);
+  click("export-xlsx",()=>exportSpreadsheet("xlsx"));
+  click("export-ods",()=>exportSpreadsheet("ods"));
   click("open-project",openSaved);
   click("import-project",()=>$("import-file").click());
   click("preview-tables",()=>$("preview-dialog").showModal());

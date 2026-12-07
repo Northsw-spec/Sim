@@ -8,6 +8,7 @@ version-pinned OMNeT++/INET runner.
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import fcntl
 import hashlib
@@ -1128,6 +1129,26 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                                            "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1})
             elif path == "/api/projects/save":
                 self._json(HTTPStatus.OK, self.state.save_project(payload))
+            elif path == "/api/export/spreadsheet":
+                if set(payload) != {"document","format"}:
+                    raise ValueError("documentation export requires a source document and format")
+                fmt=payload["format"]
+                if not isinstance(fmt,str) or fmt not in {"xlsx","ods"}:
+                    raise ValueError("supported documentation formats: xlsx, ods")
+                source=validate_document(payload["document"],self.state.inventory)
+                if source["schemaVersion"]!=3:
+                    raise ValueError("source-only XLSX/ODS export requires v3")
+                from .documentation_workbook import export_documentation
+                raw=export_documentation(source,fmt)
+                self._json(HTTPStatus.OK,{
+                    "filename":"network-documentation."+fmt,
+                    "contentBase64":base64.b64encode(raw).decode("ascii"),
+                    "sha256":hashlib.sha256(raw).hexdigest(),
+                    "sourceDocumentId":source["id"],
+                    "sourceRevision":source["revision"],
+                    "claim":"SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",
+                    "excludesViewLayout":True
+                })
             elif path == "/api/runs":
                 self._json(HTTPStatus.ACCEPTED, self.state.start_run(payload))
             elif path == "/api/import/inspect":
