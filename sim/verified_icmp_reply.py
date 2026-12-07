@@ -74,7 +74,10 @@ def summarize_verified_ping_app(
     # to this probe when the intended PingApp has no observable results.
     # Require the exact generated network + scoped NED module + app[0].
     expected_suffix = "." + name + ".app[0]"
-    expected_module = generated.network_type + expected_suffix
+    # OMNeT++ .sca uses the root network *instance* name, not the
+    # package-qualified NED type (e.g. SimNetwork_hash, not
+    # sim.generated.SimNetwork_hash). Checked against real pinned INET .sca.
+    expected_module = generated.network_type.rsplit(".", 1)[-1] + expected_suffix
     expected_ping_setting = f'*.{name}.app[0].typename = "PingApp"'
     if generated.ini_source.splitlines().count(expected_ping_setting) != 1:
         raise ValueError("isolated probe did not compile to exactly one source PingApp at app[0]")
