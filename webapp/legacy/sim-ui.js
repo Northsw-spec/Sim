@@ -1058,6 +1058,12 @@ async function showVerifiedEthernetPcap(runId,status){
        !/^[a-f0-9]{64}$/.test(entry.rawSha256)||
        !Number.isSafeInteger(entry.packetRecords)||entry.packetRecords<0||
        !Number.isSafeInteger(entry.arpFrames)||entry.arpFrames<0||
+       entry.arpFrames>entry.packetRecords||
+       !Number.isSafeInteger(entry.truncatedPacketRecords)||
+       entry.truncatedPacketRecords<0||
+       entry.truncatedPacketRecords>entry.packetRecords||
+       typeof entry.truncatedForDisplay!=="boolean"||
+       entry.truncatedForDisplay!==(entry.arpFrames>observations?.length)||
        !Array.isArray(observations)||observations.length>500||
        observations.length>entry.arpFrames)
       throw Error("PCAP-port eller ARP-ram saknar verifierbart motorunderlag.");
@@ -1070,6 +1076,11 @@ async function showVerifiedEthernetPcap(runId,status){
     rows.push(capture.sourceModuleId+" · "+capture.sourcePortId+
       " · Ethernet["+capture.interfaceIndex+
       "] · "+entry.packetRecords+" ramar · "+entry.arpFrames+" ARP"+
+      (entry.truncatedPacketRecords>0?
+       " · "+entry.truncatedPacketRecords+
+       " ofullständiga PCAP-poster (ingen unikhetsgaranti)":"")+
+      (entry.truncatedForDisplay?
+       " · ARP-vyn är avkortad (ingen unikhetsgaranti)":"")+
       "\n SHA-256: "+entry.rawSha256);
     for(const frame of observations.slice(0,20)){
       if(!["request","reply"].includes(frame.opcode)||

@@ -272,6 +272,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',main)
         self.assertIn('cableEcho.comparisonComplete',main)
         self.assertIn('cableBytes.incompleteCables',main)
+        self.assertIn('entry.truncatedPacketRecords',main)
+        self.assertIn('ingen unikhetsgaranti',main)
         self.assertIn('matched.comparisonComplete',main)
         self.assertIn('EJ VERIFIERBART – ofullständig ARP-inspelning',main)
         self.assertIn('cableEcho.incompleteCables',main)
