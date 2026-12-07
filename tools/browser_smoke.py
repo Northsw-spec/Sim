@@ -413,6 +413,14 @@ def main(argv: list[str] | None = None) -> int:
                     if response.status!=409:
                         raise AssertionError(
                             "missing engine was allowed to expose verified vector observations")
+                    kernel=legacy.request.get(
+                        origin+"/api/runs/"+terminal+"/cable-hops",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        })
+                    if kernel.status!=409:
+                        raise AssertionError("no-engine probe fabricated kernel cable hops")
+                    if legacy.locator("#verified-kernel-hops").is_visible():
+                        raise AssertionError("no-engine probe displayed cable animation")
 
                     # Original YadiLab table-preview button must invoke
                     # Sim's REAL source-aware CSV/XLSX/ODS inspector. A

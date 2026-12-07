@@ -202,6 +202,23 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn("EJ motorobserverad",controller)
         self.assertNotIn("route lookup succeeded",controller)
 
+    def test_kernel_cable_replay_requires_real_eventlog_port_pair(self):
+        main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        lab=(ASSET/"sim-kernel-replay.js").read_text(encoding="utf-8")
+        self.assertIn('attachSimKernelReplay(',main)
+        self.assertIn('showCableEvidence:kernelReplay.load',main)
+        for marker in ('"/api/runs/"+runId+"/cable-hops"',
+                       'ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY',
+                       'packetDeliveryVerified!==false',
+                       'icmpSuccessVerified!==false',
+                       'relation.sourceId===h.sourcePortId',
+                       'highlight(h.relationId)',
+                       'Stoppa och ta bort markering'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,lab)
+        self.assertNotIn('documentedGraphPath(',lab)
+        self.assertNotIn('packetJourneyFrames(',lab)
+
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('"/api/probes/icmp"',controller)

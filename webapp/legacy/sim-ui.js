@@ -3,6 +3,7 @@
 import {TopologyCanvas} from "./canvas.js";
 import {attachSimImport} from "./sim-import.js";
 import {attachSimFaultLab} from "./sim-fault-lab.js";
+import {attachSimKernelReplay} from "./sim-kernel-replay.js";
 import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
@@ -29,6 +30,7 @@ let playbackGeneration=0;
 let canvas;
 let importer;
 let faultLab;
+let kernelReplay;
 let trainingLab;
 function notice(message){
   const node=$("save-indicator");
@@ -147,6 +149,7 @@ function updateView(){
 }
 function setSource(verified,name,info={},autoLayout=false){
   cancelPreview();
+  kernelReplay?.reset();
   faultLab?.reset();
   playbackGeneration++;
   state.observedTimeline=null;state.observedIndex=-1;
@@ -927,6 +930,13 @@ function displayProbeResult(record,runId){
     observe.addEventListener("click",()=>loadObservedTimeline(runId,record.status)
       .catch(error=>details("Tidslinjen är inte verifierbar: "+error.message)));
     area.append(observe);
+    const kernel=document.createElement("button");
+    kernel.type="button";kernel.className="btn btn-outline";
+    kernel.textContent="Visa verkliga kernel-SendHop på kablar";
+    kernel.addEventListener("click",()=>kernelReplay.load(
+      runId,record.status,state.document.id,state.document.revision
+    ).catch(error=>details("Kabelhändelser avvisades: "+error.message)));
+    area.append(kernel);
   }
   if(record.error)details("Motorstatus "+record.status+": "+record.error);
 }
@@ -1270,11 +1280,21 @@ function chooseSupportedAction(){
 function bind(){
   setupWorkspacePanels();
   setupRunArchive();
+  kernelReplay=attachSimKernelReplay({
+    api,
+    getDocument:()=>state.document,
+    getEpoch:()=>state.epoch,
+    highlight:relationId=>{
+      if(!canvas||!state.view)return;
+      drawCurrent(relationId?[relationId]:[]);
+    }
+  });
   faultLab=attachSimFaultLab({
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
-    downloadEvidence:downloadProbeEvidence
+    downloadEvidence:downloadProbeEvidence,
+    showCableEvidence:kernelReplay.load
   });
   trainingLab=attachSimTraining({
     api,

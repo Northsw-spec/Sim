@@ -14,7 +14,7 @@ function element(tag,text,cls){
   if(cls)node.className=cls;
   return node;
 }
-export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence}){
+export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence,showCableEvidence}){
   let generation=0,localEpoch=0;
   const panel=document.querySelector("#probe-panel");
   const section=element("section",undefined,"panel-section");
@@ -122,6 +122,16 @@ export function attachSimFaultLab({api,getDocument,getEpoch,downloadEvidence}){
         download.addEventListener("click",()=>downloadEvidence(receipt.id)
           .catch(error=>{status.textContent="Evidenshämtning avvisad: "+error.message;}));
         evidence.append(download);
+        if(result.manifest&&["ENGINE_TESTED","SCENARIO_VERIFIED",
+            "CUSTOM_ASSERTIONS_PASSED","CUSTOM_ASSERTIONS_FAILED"].includes(result.status)){
+          const cable=element("button","Visa motorbevisade kabelsändningar",
+            "btn btn-outline");
+          cable.type="button";
+          cable.addEventListener("click",()=>showCableEvidence(
+            receipt.id,result.status,source.id,source.revision
+          ).catch(error=>{status.textContent="Kabelbevis avvisat: "+error.message;}));
+          evidence.append(cable);
+        }
         return;
       }
       status.textContent="INET-körningen är ännu aktiv. Ingen leverans har antagits.";
