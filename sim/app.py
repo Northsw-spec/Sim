@@ -43,6 +43,7 @@ from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_devic
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
+from .pcap import verify_pcap_capture_set
 from .evidence_io import read_bounded_regular_bytes
 from .sca import MAX_SCA_BYTES
 from .link_fault_probes import prepare_link_fault_probe
@@ -497,7 +498,7 @@ class AppState(ProjectStoreMixin):
         return document, document_path, expectations_path
 
     def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path,
-                    record_eventlog: bool = False) -> None:
+                    record_eventlog: bool = False, record_pcap: bool = False) -> None:
         cancel_file = run_root / "cancel.request"
         process: subprocess.Popen[Any] | None = None
         final_status: str | None = None
@@ -509,7 +510,7 @@ class AppState(ProjectStoreMixin):
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
             document, document_path, expectations_path = self._materialize_run_inputs(request, run_root)
-            compile_document(document, self.inventory)
+            compile_document(document, self.inventory, record_pcap=record_pcap)
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
             extension_manifest = self._extension_manifest_for(document, run_id, cancel_file)
@@ -525,6 +526,8 @@ class AppState(ProjectStoreMixin):
                 run_args.extend(["--extensions", str(extension_manifest)])
             if record_eventlog:
                 run_args.append("--record-eventlog")
+            if record_pcap:
+                run_args.append("--record-pcap")
             runner_output.parent.mkdir(parents=True, exist_ok=True)
             reason: str | None = None
             started = time.monotonic()
@@ -692,14 +695,21 @@ class AppState(ProjectStoreMixin):
             "probeDestinationIPv4", "claim")}
         run = self.start_run({"document": candidate},
                              source_binding={"kind": "ICMP", **binding},
-                             record_eventlog=True)
+                             record_eventlog=True,
+                             record_pcap=metadata["captureEthernetPcapRequested"])
         return {**run, **metadata}
 
     def start_run(self, request: dict[str, Any],
                   *, source_binding: dict[str, Any] | None = None,
-                  record_eventlog: bool = False) -> dict[str, Any]:
+                  record_eventlog: bool = False,
+                  record_pcap: bool = False) -> dict[str, Any]:
         if type(record_eventlog) is not bool:
             raise ValueError("only a private explicit probe can request kernel event logging")
+        if type(record_pcap) is not bool:
+            raise ValueError("PCAP capture request must be a boolean")
+        if record_pcap and (not record_eventlog or source_binding is None
+                            or source_binding.get("kind") != "ICMP"):
+            raise ValueError("PCAP capture reserved for explicit source-bound ICMP probes")
         if record_eventlog and (source_binding is None or
             source_binding.get("kind") not in {"ICMP", "LINK_FAULT"}):
             raise ValueError("kernel eventlog reserved for source-bound isolated probes")
@@ -729,7 +739,8 @@ class AppState(ProjectStoreMixin):
             requested_document = validate_document(
                 json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
             )
-        generated = compile_document(requested_document, self.inventory)
+        generated = compile_document(requested_document, self.inventory,
+                                     record_pcap=record_pcap)
         if has_scenario and has_document:
             validate_repair_candidate(scenario, requested_document, root=ROOT, inventory=self.inventory)
         if has_scenario:
@@ -762,12 +773,15 @@ class AppState(ProjectStoreMixin):
                 # internally generated, validated probe receipts are recorded.
                 record["sourceBinding"] = copy.deepcopy(source_binding)
                 record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
+                record["sourceBinding"]["pcapCaptureRequested"] = record_pcap
             self.runs[run_id] = record
             self._persist_run(record)
             # Preserve the three-argument worker contract for ordinary
             # runs; only explicit, source-bound probes need the opt-in flag.
             worker_args = (run_id, copy.deepcopy(request), run_root)
             if record_eventlog:
+                worker_args += (True,)
+            if record_pcap:
                 worker_args += (True,)
             worker = threading.Thread(target=self._run_worker, args=worker_args,
                                       name=f"sim-run-{run_id[:8]}", daemon=False)
@@ -1053,6 +1067,77 @@ class AppState(ProjectStoreMixin):
     def observed_arp_counters(self, run_id: str) -> dict[str, Any]:
         """Independent source-bound native INET ARP counters, not protocol sessions."""
         return self._observed_isolated_icmp_probe(run_id, summarize_verified_arp_counters)
+
+    def observed_ethernet_pcap(self, run_id: str) -> dict[str, Any]:
+        """Actual signed per-interface Ethernet PCAP bytes, never a fake journey."""
+        if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}",run_id):
+            raise KeyError("run was not found")
+        with self._run_operation(run_id):
+            with self.lock:
+                record=self.runs.get(run_id)
+                if record is None:
+                    raise KeyError("run was not found")
+                binding=copy.deepcopy(record.get("sourceBinding"))
+                if (record.get("status") not in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
+                        or run_id in self.workers or not isinstance(binding,dict)
+                        or binding.get("kind")!="ICMP"
+                        or binding.get("kernelEventlogRequested") is not True
+                        or binding.get("pcapCaptureRequested") is not True):
+                    raise RuntimeError("no finished opt-in ICMP run with native PCAP evidence")
+                manifest_value=record.get("manifestPath")
+                status=record["status"]
+            if not isinstance(manifest_value,str):
+                raise RuntimeError("PCAP evidence manifest is missing")
+            run_root=self.runs_root/run_id
+            evidence_root=run_root/"engine-evidence"
+            manifest_path=Path(manifest_value)
+            if (run_root.is_symlink() or evidence_root.is_symlink()
+                    or manifest_path.parent.is_symlink()
+                    or manifest_path.is_symlink() or manifest_path.name!="manifest.json"
+                    or not manifest_path.is_file()
+                    or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
+                raise RuntimeError("PCAP evidence manifest is outside the protected run")
+            try:
+                verified,raw,manifest=self._verified_manifest_snapshot(
+                    manifest_path,status)
+                if manifest.get("pcapCaptureRequested") is not True:
+                    raise ValueError("the independently verified run never requested PCAP")
+                document_path=manifest_path.parent/"document.json"
+                if document_path.is_symlink():
+                    raise ValueError("PCAP source document is symlinked")
+                document_bytes=read_bounded_regular_bytes(document_path,32*1024*1024)
+                hashes=manifest.get("rawFilesSha256",{})
+                if hashlib.sha256(document_bytes).hexdigest()!=hashes.get("document.json"):
+                    raise ValueError("PCAP source document does not match the engine archive")
+                document=loads_strict(document_bytes)
+                if (document["schemaVersion"]!=3
+                        or document["id"]!=binding.get("sourceDocumentId")
+                        or document["revision"]!=binding.get("sourceRevision")):
+                    raise ValueError("PCAP document differs from the original probe binding")
+                compiled=compile_document(document,self.inventory,
+                                          record_eventlog=True,record_pcap=True)
+                if manifest.get("pcapCaptures")!=list(compiled.pcap_captures):
+                    raise ValueError("PCAP capture modules differ from compiled source")
+                observations=verify_pcap_capture_set(
+                    manifest_path.parent,compiled.pcap_captures,hashes)
+                if observations!=manifest.get("pcapObservations"):
+                    raise ValueError("PCAP data differ from independently replayed archive")
+            except (EvidenceVerificationError,OSError,ValueError,TypeError,KeyError) as error:
+                raise RuntimeError("native Ethernet PCAP is not verifiable: "+str(error)) from error
+            return {
+                "runId":run_id,"status":status,
+                "claim":"REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY",
+                "sourceDocumentId":document["id"],
+                "sourceRevision":document["revision"],
+                "sourceDocumentSha256":binding["sourceDocumentSha256"],
+                "manifestSha256":hashlib.sha256(raw).hexdigest(),
+                "engineCommit":verified["commitSha"],
+                "captures":observations,
+                "requestReplyPaired":False,
+                "packetPathVerified":False,
+                "neighborMappingVerified":False,
+                "deliveredAtDestinationVerified":False,
+            }
 
     def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
         """Source-bound, independently verified packet-signal readings only."""
@@ -1361,6 +1446,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/runs/") and path.endswith("/arp-counters"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_arp_counters(run_id))
+            elif path.startswith("/api/runs/") and path.endswith("/ethernet-pcap"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.observed_ethernet_pcap(run_id))
             elif path.startswith("/api/runs/") and path.endswith("/cable-hops"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_run_cable_hops(run_id))

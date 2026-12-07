@@ -482,6 +482,14 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("missing engine fabricated native ARP counters")
                     if legacy.locator("#verified-arp-counters").count():
                         raise AssertionError("no-engine UI fabricated ARP observations")
+                    pcap=legacy.request.get(
+                        origin+"/api/runs/"+terminal+"/ethernet-pcap",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        })
+                    if pcap.status!=409:
+                        raise AssertionError("missing engine fabricated native Ethernet frames")
+                    if legacy.locator("#verified-pcap-evidence").count():
+                        raise AssertionError("no-engine UI fabricated native PCAP packets")
                     if legacy.locator("#verified-kernel-hops").is_visible():
                         raise AssertionError("no-engine probe displayed cable animation")
 

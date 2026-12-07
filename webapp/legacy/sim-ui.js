@@ -886,7 +886,8 @@ function probeRequest(){
   // Never synthesize packet hops, ARP events, or PingApp TTL in the UI.
   return {document:clone(state.document),sourceInterfaceId:sourceId,
     sourceIPv4:selectedAddress,destinationIPv4:to,requestTtl:ttl,
-    replyTtl:reply,acknowledgeUnboundTtl:true};
+    replyTtl:reply,acknowledgeUnboundTtl:true,
+    captureEthernetPcap:$("probe-capture-pcap").checked};
 }
 async function downloadProbeEvidence(runId){
   if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt körnings-ID.");
@@ -1019,6 +1020,75 @@ async function showVerifiedArpCounters(runId,status){
   $("probe-status").append(panel);
 }
 
+async function showVerifiedEthernetPcap(runId,status){
+  const token=state.lastRun,epoch=state.epoch;
+  if(!token?.pcapRequested||token.id!==runId||token.epoch!==epoch||
+     token.sourceId!==state.document?.id||
+     token.revision!==state.document?.revision||
+     token.sourceDocumentSha256!==state.sourceDocumentSha256)
+    throw Error("PCAP tillhör inte den uttryckligen valda källrevisionen.");
+  const verified=await api("/api/runs/"+runId+"/ethernet-pcap");
+  if(token!==state.lastRun||epoch!==state.epoch)return;
+  if(verified.runId!==runId||verified.status!==status||
+     verified.sourceDocumentId!==token.sourceId||
+     verified.sourceRevision!==token.revision||
+     verified.sourceDocumentSha256!==token.sourceDocumentSha256||
+     verified.claim!=="REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY"||
+     verified.requestReplyPaired!==false||verified.packetPathVerified!==false||
+     verified.neighborMappingVerified!==false||
+     verified.deliveredAtDestinationVerified!==false||
+     !/^[a-f0-9]{64}$/.test(verified.manifestSha256)||
+     !Array.isArray(verified.captures)||verified.captures.length<1||
+     verified.captures.length>8)
+    throw Error("PCAP-evidensens källa, omfång eller bevisnivå är ogiltig.");
+  const rows=[];
+  const frameLines=[];
+  for(const entry of verified.captures){
+    const capture=entry?.capture,observations=entry?.observations;
+    if(entry.claim!=="ENGINE_CAPTURED_ETHERNET_ARP_FRAMES_ONLY"||
+       entry.packetPathVerified!==false||entry.requestReplyPaired!==false||
+       entry.neighborMappingVerified!==false||
+       entry.deliveredAtDestinationVerified!==false||
+       !capture||typeof capture.sourceModuleId!=="string"||
+       !state.document.elements.some(e=>e.id===capture.sourceModuleId)||
+       !Number.isSafeInteger(capture.interfaceIndex)||capture.interfaceIndex<0||
+       !/^SimNetwork_[a-f0-9]{12}\./.test(capture.engineInterfaceModule)||
+       !capture.engineInterfaceModule.endsWith(".eth["+capture.interfaceIndex+"]")||
+       !/^results\/sim-ethernet-[a-f0-9]{20}\.pcap$/.test(capture.relativePath)||
+       !/^[a-f0-9]{64}$/.test(entry.rawSha256)||
+       !Number.isSafeInteger(entry.packetRecords)||entry.packetRecords<0||
+       !Number.isSafeInteger(entry.arpFrames)||entry.arpFrames<0||
+       !Array.isArray(observations)||observations.length>500||
+       observations.length>entry.arpFrames)
+      throw Error("PCAP-port eller ARP-ram saknar verifierbart motorunderlag.");
+    rows.push(capture.sourceModuleId+" · Ethernet["+capture.interfaceIndex+
+      "] · "+entry.packetRecords+" ramar · "+entry.arpFrames+" ARP"+
+      "\n SHA-256: "+entry.rawSha256);
+    for(const frame of observations.slice(0,20)){
+      if(!["request","reply"].includes(frame.opcode)||
+         typeof frame.senderIPv4!=="string"||typeof frame.targetIPv4!=="string"||
+         !/^\d+\.\d{6,9}$/.test(frame.timeSeconds)||
+         !/^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(frame.senderMac)||
+         !/^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(frame.targetMac))
+        throw Error("ARP-råfält i PCAP är inte validerbara.");
+      frameLines.push(frame.timeSeconds+" s · "+capture.sourceModuleId+
+        ".eth["+capture.interfaceIndex+"] · ARP "+frame.opcode+
+        " · "+frame.senderIPv4+" ("+frame.senderMac+") → "+
+        frame.targetIPv4+" ("+frame.targetMac+")");
+    }
+  }
+  $("verified-pcap-evidence")?.remove();
+  const panel=document.createElement("pre");
+  panel.id="verified-pcap-evidence";panel.className="trace-result";
+  panel.textContent="VERKLIG INET Ethernet-PCAP · endast inspelade råramar"+
+    "\n"+rows.join("\n")+
+    "\n\nTidsstämplade ARP-ramar (högst 20 per port):\n"+
+    (frameLines.join("\n")||"Inga inspelade ARP-ramar.")+
+    "\n\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
+    "paketleverans eller fullständig genomgående paketresa.";
+  $("probe-status").append(panel);
+}
+
 function displayProbeResult(record,runId){
   const area=$("probe-status");
   area.replaceChildren();
@@ -1064,6 +1134,15 @@ function displayProbeResult(record,runId){
     arpButton.addEventListener("click",()=>showVerifiedArpCounters(runId,record.status)
       .catch(error=>details("ARP-räknarna är inte verifierbara: "+error.message)));
     area.append(arpButton);
+    if(record.sourceBinding?.pcapCaptureRequested===true){
+      const pcap=document.createElement("button");
+      pcap.type="button";pcap.className="btn btn-outline";
+      pcap.id="verified-pcap-button";
+      pcap.textContent="Visa verkligt inspelade Ethernet-/ARP-ramar (PCAP)";
+      pcap.addEventListener("click",()=>showVerifiedEthernetPcap(runId,record.status)
+        .catch(error=>details("PCAP-resultatet är inte verifierbart: "+error.message)));
+      area.append(pcap);
+    }
     const kernel=document.createElement("button");
     kernel.type="button";kernel.className="btn btn-outline";
     kernel.textContent="Visa verkliga kernel-SendHop på kablar";
@@ -1196,12 +1275,14 @@ async function sendProbe(){
        run.probeSourceIPv4!==request.sourceIPv4||
        run.probeDestinationIPv4!==request.destinationIPv4||
        run.ttlApplied!==false||run.packetPathObservable!==false||
+       run.captureEthernetPcapRequested!==request.captureEthernetPcap||
        run.claim!=="REAL_INET_RUN_WITHOUT_VERIFIED_PORT_TO_PORT_TRACE")
       throw Error("Probe-kvittot saknar korrekt källbindning eller överdriver motorbeviset.");
     state.lastRun={id:run.id,epoch,sourceId:run.sourceDocumentId,
       revision:run.sourceRevision,sourceDocumentSha256:run.sourceDocumentSha256,
       sourceInterfaceId:run.probeSourceInterfaceId,
-      sourceIPv4:run.probeSourceIPv4,destinationIPv4:run.probeDestinationIPv4};
+      sourceIPv4:run.probeSourceIPv4,destinationIPv4:run.probeDestinationIPv4,
+      pcapRequested:request.captureEthernetPcap};
     const token=state.lastRun;
     $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
     for(let n=0;n<150;n++){

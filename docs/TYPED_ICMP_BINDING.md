@@ -147,3 +147,16 @@ på exakt förväntad filväg och ha rätt hash och tolkat innehåll.
 avvisar saknade/extra PCAP-filer och återtolkar dess råbytes självständigt.
 Utan opt-in är PCAP-filer förbjudna i verifierbar körning.
 Utebliven fångst leder till **underkänt bevis**, inte påhittad trafik.
+
+## Explicit användarval och verifierat PCAP-API
+
+Den isolerade ICMP-probens valfria booleska `captureEthernetPcap` är
+**avstängd från början**. Enbart källbunden ICMP-probe får begära inspelning,
+och källkoden avvisar fler än åtta versionsbundna Ethernetportar innan
+någon motor startas. Godkänd förfrågan (202) är ingen paketobservation.
+`GET /api/runs/{id}/ethernet-pcap` kräver självständigt godkänd motorkörning,
+hashad dokumentkandidat, exakt källrevision, manifest- och råfilshash
+samt återtolkade, porterade PCAP-ramar. Legacy-gränssnittet erbjuder en
+uttrycklig checkbox och visar endast verifierade MAC-/IP-ARP-råfält.
+Ingen individuell session, grannskapsrelation, framkomlighet eller paketväg
+får härledas ur råfältet.

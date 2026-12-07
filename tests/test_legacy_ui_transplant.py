@@ -264,6 +264,9 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('"/api/runs/"+runId+"/arp-counters"',main)
         self.assertIn('REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY',main)
         self.assertIn('verified-arp-counters-button',main)
+        self.assertIn('showVerifiedEthernetPcap(runId,status)',main)
+        self.assertIn('"/api/runs/"+runId+"/ethernet-pcap"',main)
+        self.assertIn('verified-pcap-button',main)
         self.assertIn('verkligt observerade ICMP-ekosvar',main)
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):

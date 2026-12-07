@@ -588,6 +588,10 @@ class HttpApiTests(unittest.TestCase):
                                   {**base,"acknowledgeUnboundTtl":False})[0],400)
         self.assertEqual(self.call("POST","/api/probes/icmp",
                                   {**base,"sourceIPv4":"10.77.0.123"})[0],422)
+        self.assertEqual(self.call("POST","/api/probes/icmp",
+                                  {**base,"captureEthernetPcap":"yes"})[0],400)
+        self.assertEqual(self.call("POST","/api/probes/icmp",
+                                  {**base,"captureEthernetPcap":True})[0],422)
         self.assertEqual(self.state.list_runs(),[])
         status,run=self.call("POST","/api/probes/icmp",base)
         self.assertEqual(status,202)
@@ -596,7 +600,26 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(run["probeSourceInterfaceId"],"host-000-ethg-000")
         self.assertFalse(run["ttlApplied"])
         self.assertFalse(run["packetPathObservable"])
+        self.assertFalse(run["captureEthernetPcapRequested"])
+        self.assertEqual(self.call("GET",f"/api/runs/{run['id']}/ethernet-pcap")[0],409)
         self.assertIn(run["id"],self.state.runs)
+
+    def test_explicit_small_network_native_pcap_opt_in_records_only_an_intent(self):
+        from tools.typed_v3_fault_fixture import direct_link_document
+        base={"document":direct_link_document(broken=False),
+              "sourceInterfaceId":"if-host-a-eth0",
+              "sourceIPv4":"192.168.42.1","destinationIPv4":"192.168.42.2",
+              "requestTtl":8,"replyTtl":64,"acknowledgeUnboundTtl":True,
+              "captureEthernetPcap":True}
+        status,run=self.call("POST","/api/probes/icmp",base)
+        self.assertEqual(status,202)
+        self.assertIs(run["captureEthernetPcapRequested"],True)
+        saved=self.state.get_run(run["id"])
+        self.assertIs(saved["sourceBinding"]["pcapCaptureRequested"],True)
+        self.assertIs(saved["sourceBinding"]["kernelEventlogRequested"],True)
+        self.assertEqual(self.call("GET",f"/api/runs/{run['id']}/ethernet-pcap")[0],409)
+        # 202 means queued only. No raw packet frame is asserted without
+        # independent real engine verification.
 
     def test_authenticated_run_history_and_explicit_evidence_delete(self):
         run_id = "a" * 32

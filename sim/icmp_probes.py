@@ -23,8 +23,10 @@ REQUIRED = frozenset({
 
 def prepare_icmp_probe(payload: dict[str, Any], inventory: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Construct and validate a real PingApp stimulus without asserting delivery."""
-    if not isinstance(payload, dict) or set(payload) != REQUIRED:
+    if not isinstance(payload, dict) or set(payload) not in (REQUIRED, REQUIRED | {"captureEthernetPcap"}):
         raise ValueError("isolated probe requires a document, exact source/destination and explicit TTL acknowledgement")
+    if type(payload.get("captureEthernetPcap", False)) is not bool:
+        raise ValueError("captureEthernetPcap must be an explicit boolean")
     for field in ("requestTtl", "replyTtl"):
         value = payload[field]
         if type(value) is not int or not 1 <= value <= 255:
@@ -94,6 +96,7 @@ def prepare_icmp_probe(payload: dict[str, Any], inventory: Mapping[str, Any]) ->
         "probeSourceInterfaceId": port_id, "probeSourceIPv4": source_ip,
         "probeDestinationIPv4": dest_ip, "excludedExistingTrafficFacts": previous_traffic,
         "ttlApplied": False, "packetPathObservable": False,
+        "captureEthernetPcapRequested": payload.get("captureEthernetPcap", False),
         "claim": "REAL_INET_RUN_WITHOUT_VERIFIED_PORT_TO_PORT_TRACE",
     }
     return candidate, metadata

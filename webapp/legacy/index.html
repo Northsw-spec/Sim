@@ -148,6 +148,7 @@
             <label for="probe-reply-ttl">Echo Reply TTL (simulerat, 1–255)</label>
             <input id="probe-reply-ttl" class="control" type="number" min="1" max="255" step="1" value="64">
             <p class="muted tiny">64 är en labbinställning, inte uppmätt TTL eller en tillverkares standard.</p>
+            <label class="check-line"><input id="probe-capture-pcap" type="checkbox"> Spela in verklig Ethernet-PCAP från INET:s portar (högst 8, extra rådata, endast vid aktivt val)</label>
             <div class="probe-actions">
               <button id="probe-send" class="btn btn-soft" type="button" disabled>Skicka ICMP-probe</button>
               <button id="probe-replay" class="btn btn-outline" type="button" disabled>Spela upp igen</button>
