@@ -113,3 +113,14 @@ De motorverifierade .vec-byten förblir enda underlaget för tidslinjen.
 
 Källor: https://inet.omnetpp.org/inet/docs/4.7/api/files/src-inet-networklayer-arp-ipv4-Arp.ned.html
 samt https://doc.omnetpp.org/manual/appendix-result-file-formats .
+
+## Grund för rå Ethernet-PCAP (2026-12-07)
+
+`sim/pcap.py` tillför en bounded, strict raw byte-läsare för klassisk PCAP
+med Ethernet DLT 1 och ARP opcode 1/2, inklusive upp till två VLAN-taggar.
+Parsern accepterar inte PCAPng, okända länklager, korta fångade ramar eller
+felaktiga fångstlängder. Den rapporterar källramens MAC-/IPv4-fält,
+simuleringstid från inspelningsfilen och rå paketlängd, inte härledda
+protokollsessioner. Den är *källkodstestad*, men en faktisk motorproducerad
+PCAP och dess bindning till en INET-port är ett separat beviskrav och får inte
+deklareras av parserns enhetstester.

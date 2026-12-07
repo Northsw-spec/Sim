@@ -25,6 +25,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_ipv4_binding.py",
     "sim/host_app_composition.py",
     "sim/physical_bindings.py",
+    "sim/pcap.py",
     "sim/vendor_binding.py",
     "capabilities/vendor-execution-matrix-v1.json",
     "sim/inet_ospfv2_binding.py",
