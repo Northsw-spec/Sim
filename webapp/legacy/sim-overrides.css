@@ -14,3 +14,16 @@
 .object-list .object-item{text-align:left;overflow-wrap:anywhere}
 #topology [data-node-id]{cursor:grab}
 #topology [data-node-id]:active{cursor:grabbing}
+
+/* Native Sim v3 import reports projected in the original YadiLab panels. */
+.sim-source-preview{border-collapse:collapse;width:100%;font-size:.77rem;
+  table-layout:fixed;margin:8px 0;max-width:100%;overflow:auto}
+.sim-source-preview td,.sim-source-preview th{
+  border:1px solid #53667c;padding:5px;text-align:left;
+  word-break:break-word;vertical-align:top}
+.sim-source-preview th{background:#243953;font-weight:600}
+.sim-mapping-view{border:1px solid #55708b;border-radius:8px;margin:10px 0;padding:13px;
+  max-width:100%;display:grid;gap:8px}
+.sim-mapping-view .v3-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.sim-mapping-view label{display:block;font-size:.81rem}
+.sim-mapping-view label select{display:block;width:100%}

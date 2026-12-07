@@ -170,6 +170,7 @@
     "webapp/legacy/index.html",
     "webapp/legacy/model.js",
     "webapp/legacy/sim-adapter.js",
+    "webapp/legacy/sim-import.js",
     "webapp/legacy/sim-overrides.css",
     "webapp/legacy/sim-ui.js",
     "webapp/legacy/styles.css",

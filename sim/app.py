@@ -930,6 +930,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         """Explicit same-origin legacy UI assets; no arbitrary path traversal."""
         allowed = {
             "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
+            "sim-import.js",
             "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
             "features/layout/elk.js", "vendor/elk-api.js",
             "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",

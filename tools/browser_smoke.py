@@ -243,6 +243,41 @@ def main(argv: list[str] | None = None) -> int:
                     } for item in probe_runs):
                         raise AssertionError("probe claimed a successful run with no engine")
 
+                    # Original YadiLab table-preview button must invoke
+                    # Sim's REAL source-aware CSV/XLSX/ODS inspector. A
+                    # preview must never alter network facts.
+                    csv_data=b'id,kind,properties\nui-imported-zone,network.group,{}\n'
+                    legacy.locator("#preview-tables").click()
+                    expect(legacy.locator("#preview-dialog")).to_be_visible(timeout=12000)
+                    legacy.locator("#preview-file").set_input_files({
+                        "name":"legacy-import.csv","mimeType":"text/csv","buffer":csv_data
+                    })
+                    expect(legacy.locator("#preview-result")).to_contain_text(
+                        "ui-imported-zone",timeout=12000)
+                    expect(legacy.locator("#count-zones")).to_have_text("0")
+                    legacy.locator("#preview-close").click()
+                    legacy.locator("#external-import").click()
+                    expect(legacy.locator("#external-dialog")).to_be_visible(timeout=12000)
+                    legacy.locator("#external-files").set_input_files({
+                        "name":"legacy-import.csv","mimeType":"text/csv","buffer":csv_data
+                    })
+                    legacy.locator("#external-inspect-files").click()
+                    expect(legacy.locator("#external-sources")).to_contain_text(
+                        "ui-imported-zone",timeout=12000)
+                    legacy.locator("#external-add-view").click()
+                    expect(legacy.locator(".sim-mapping-view")).to_have_count(1)
+                    legacy.locator("#external-plan-button").click()
+                    expect(legacy.locator("#external-plan-result")).to_contain_text(
+                        "Kandidat granskningsbar",timeout=12000)
+                    expect(legacy.locator("#count-zones")).to_have_text("0")
+                    legacy.locator("#external-candidate-button").click()
+                    legacy.locator("#external-warning").check()
+                    legacy.locator("#external-apply").click()
+                    expect(legacy.locator("#external-dialog")).to_be_hidden(timeout=12000)
+                    expect(legacy.locator("#count-zones")).to_have_text("1",timeout=12000)
+                    expect(legacy.locator("#count-nodes")).to_have_text("103")
+                    expect(legacy.locator("#count-links")).to_have_text("101")
+
                     # Follow the full human workflow on a small validated
                     # network: import -> ELK -> actual pointer drag -> save ->
                     # reload. Only the view layout may change, not INET facts.

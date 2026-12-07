@@ -93,6 +93,16 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('Paketresa animeras först efter verifierade',controller)
         self.assertNotIn('hopLimit",8',controller)
 
+    def test_legacy_tabular_import_maps_explicit_sources_through_sim(self):
+        module=(ASSET/"sim-import.js").read_text(encoding="utf-8")
+        self.assertIn('"/api/import/inspect"',module)
+        self.assertIn('"/api/import/apply"',module)
+        self.assertIn("MappingView",module)
+        self.assertIn('candidateEpoch===getEpoch()',module)
+        self.assertIn('external-warning',module)
+        self.assertNotIn("/api/import/xlsx",module)
+        self.assertNotIn("network_core",module)
+
     def test_legacy_frontend_cannot_import_old_network_core(self):
         source="\n".join(p.read_text(encoding="utf-8") for p in
                          [ASSET/"sim-ui.js",ASSET/"sim-adapter.js"])

@@ -1,6 +1,7 @@
 /* YadiLab legacy UI shell, bound exclusively to Sim v3 + real INET.
    No legacy network/protocol simulator, no fake probe or packet animation. */
 import {TopologyCanvas} from "./canvas.js";
+import {attachSimImport} from "./sim-import.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
@@ -22,6 +23,7 @@ const state={
   dirty:false,busy:false,lastRun:null
 };
 let canvas;
+let importer;
 function notice(message){
   const node=$("save-indicator");
   if(node)node.textContent=String(message);
@@ -91,6 +93,7 @@ function setSource(verified,name,info={},autoLayout=false){
   state.baseRevision=info.baseRevision??null;
   state.epoch++;
   state.selected=null;state.pending=null;state.lastRun=null;
+  $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
   state.dirty=!info.saved;
   $("breadcrumb").textContent=state.name;
   $("save-indicator").textContent=state.dirty?"Ändrat – ej sparat":"Sparat";
@@ -317,6 +320,17 @@ function applyELK(){
 }
 async function doImport(files){
   const file=files?.[0];if(!file)return;
+  const incoming=[...files];
+  if(incoming.some(f=>!/.(json|sim)$/i.test(f.name))){
+    // CSV/XLSX/ODS are inspected under the ORIGINAL legacy review dialog.
+    // No source facts are imported until a MappingView and explicit
+    // approval have passed the Sim native /api/import/apply boundary.
+    $("external-dialog").showModal();
+    $("external-file-choices").textContent=incoming.map(x=>x.name).join("\n");
+    await importer.inspect(incoming);
+    return;
+  }
+  if(incoming.length!==1)throw Error("Importera en projektfil per gång.");
   if(state.dirty && state.view?.nodes.length &&
       !window.confirm("Ersätta osparade ändringar med den importerade filen?"))return;
   if(file.size>4*1024*1024)throw Error("Projektfilen överskrider 4 MiB.");
@@ -483,6 +497,7 @@ function displayProbeResult(record,runId){
   if(record.error)details("Motorstatus "+record.status+": "+record.error);
 }
 async function sendProbe(){
+  const epoch=state.epoch;
   const doc=probeCandidates();
   if(!window.confirm(
     "INET:s ICMP@2-adapter har ännu ingen källa för Request/Reply TTL. "+
@@ -493,12 +508,13 @@ async function sendProbe(){
   $("probe-status").textContent="Verifierar isolerad probe-kandidat…";
   try{
     const run=await api("/api/runs",{document:doc});
-    state.lastRun={id:run.id,epoch:state.epoch};
+    if(epoch!==state.epoch)return; // A stale request never updates a new project.
+    state.lastRun={id:run.id,epoch};
     const token=state.lastRun;
     $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
     for(let n=0;n<150;n++){
       await new Promise(resolve=>setTimeout(resolve,750));
-      if(token!==state.lastRun||token.epoch!==state.epoch)throw Error("Proben hör till äldre nätverksrevision.");
+      if(token!==state.lastRun||token.epoch!==state.epoch)return; // stale run: no UI feedback
       const record=await api("/api/runs/"+run.id);
       if(!SIM_STATUSES.has(record.status)){
         $("probe-status").textContent="INET: "+record.status+" · "+run.id;
@@ -508,7 +524,9 @@ async function sendProbe(){
       return;
     }
     $("probe-status").textContent="Motorkörning fortfarande aktiv. Ingen leverans har antagits.";
-  }finally{$("probe-send").disabled=false;}
+  }finally{
+    $("probe-send").disabled=!state.view?.nodes.some(n=>n.ports.some(p=>p.ipv4));
+  }
 }
 function runDocumentedTrace(){
   const start=$("trace-source").value,end=$("trace-target").value;
@@ -556,7 +574,9 @@ function chooseSupportedAction(){
     "probe-toggle","probe-send","probe-replay","run-trace",
     "add-node","add-zone","empty-add","load-example",
     "local-api-auth-submit","preview-close","external-close",
-    "preview-tables","preview-choose","external-import"
+    "preview-tables","preview-choose","external-import",
+    "external-inspect-files","external-add-view","external-plan-button",
+    "external-candidate-button","external-apply"
   ]);
   document.addEventListener("click",e=>{
     const button=e.target.closest?.("button,a");
@@ -602,13 +622,24 @@ function bind(){
   click("preview-tables",()=>$("preview-dialog").showModal());
   click("preview-close",()=>$("preview-dialog").close());
   click("preview-choose",()=>$("preview-file").click());
-  $("preview-file").addEventListener("change",e=>{
-    if(e.target.files?.length)details("Tabell valdes. Förhandsgranskning och mappning "
-      +"är tills vidare tillgängliga i den bevarade v3-arbetsytan. "+
-      "Ingen fil har importerats eller nätverksdata ändrats.");
-  });
   click("external-import",()=>$("external-dialog").showModal());
   click("external-close",()=>$("external-dialog").close());
+  importer=attachSimImport({
+    api,
+    getDocument:()=>state.document,
+    getEpoch:()=>state.epoch,
+    notify:details,
+    applyCandidate:async candidate=>{
+      const epoch=state.epoch;
+      const verified=await validateSource(candidate);
+      if(epoch!==state.epoch)throw Error("Föråldrad importerad kandidat.");
+      const entered=$("external-project-name").value.trim();
+      setSource(verified,entered||state.name,{
+        projectId:state.projectId,baseRevision:state.baseRevision,saved:false
+      },!Object.keys(verified.viewLayout.positions).length);
+      dirty();
+    }
+  });
   $("import-file").addEventListener("change",async e=>{
     try{await doImport(e.target.files);}catch(ex){details("Import avvisad: "+ex.message);}
     finally{e.target.value="";}
