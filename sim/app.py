@@ -878,6 +878,26 @@ class AppState(ProjectStoreMixin):
                 output.close()
                 raise
 
+    def _verified_manifest_snapshot(
+        self, manifest_path: Path, expected_status: str,
+    ) -> tuple[dict[str, Any], bytes, dict[str, Any]]:
+        """One protocol-neutral verified read gate for every observation API.
+
+        The exact manifest bytes must match the independent verifier's
+        recorded digest. Callers still separately bind their run identity,
+        document, and chosen raw scalar/vector/kernel evidence.
+        """
+        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+        if not verified.get("verified") or verified.get("status") != expected_status:
+            raise ValueError("the independent verifier rejected this engine run")
+        raw = read_bounded_regular_bytes(manifest_path, 32 * 1024 * 1024)
+        if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
+            raise ValueError("evidence manifest changed after independent verification")
+        manifest = loads_strict(raw, validate_complexity=False)
+        if not isinstance(manifest, dict):
+            raise ValueError("verified evidence manifest is not a JSON object")
+        return verified, raw, manifest
+
     def observed_run_cable_hops(self, run_id: str) -> dict[str, Any]:
         """Only independently verified, SHA-bound kernel sends on exact v3 cables."""
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
@@ -910,15 +930,7 @@ class AppState(ProjectStoreMixin):
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("kernel evidence manifest is outside the protected run")
             try:
-                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
-                if not verified.get("verified") or verified["status"] != status:
-                    raise ValueError("the independent verifier rejected this engine run")
-                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
-                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
-                    raise ValueError("evidence manifest changed after independent verification")
-                if len(raw) > 32*1024*1024:
-                    raise ValueError("kernel evidence manifest exceeds size limit")
-                meta = loads_strict(raw, validate_complexity=False)
+                verified, raw, meta = self._verified_manifest_snapshot(manifest_path, status)
                 if meta.get("kernelEventlogRequested") is not True:
                     raise ValueError("archived INET kernel eventlog was not requested")
                 source_path = manifest_path.parent / "document.json"
@@ -994,15 +1006,7 @@ class AppState(ProjectStoreMixin):
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("ICMP evidence manifest is outside the protected run")
             try:
-                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
-                if not verified.get("verified") or verified["status"] != status:
-                    raise ValueError("the independent verifier rejected this ICMP run")
-                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
-                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
-                    raise ValueError("evidence manifest changed after independent verification")
-                if len(raw) > 32*1024*1024:
-                    raise ValueError("verified ICMP manifest exceeds the size limit")
-                evidence = loads_strict(raw, validate_complexity=False)
+                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, status)
                 hashes = evidence.get("rawFilesSha256", {})
                 source_path = manifest_path.parent / "document.json"
                 results = manifest_path.parent / "results"
@@ -1075,15 +1079,7 @@ class AppState(ProjectStoreMixin):
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("manifest is outside the protected run evidence")
             try:
-                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
-                if not verified.get("verified") or verified["status"] != record["status"]:
-                    raise ValueError("independent engine verifier disagreed with the retained run")
-                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
-                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
-                    raise ValueError("evidence manifest changed after independent verification")
-                if len(raw) > 32*1024*1024:
-                    raise ValueError("verified manifest exceeds size limit")
-                evidence = loads_strict(raw, validate_complexity=False)
+                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, record["status"])
                 results = manifest_path.parent / "results"
                 if results.is_symlink() or not results.is_dir():
                     raise ValueError("verified results directory is unavailable")
