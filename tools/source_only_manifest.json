@@ -64,6 +64,7 @@
     "sim/inet_vlan_binding.py",
     "sim/json_contract.py",
     "sim/model_binding.py",
+    "sim/observed_timeline.py",
     "sim/observers/StpResultRecorder.ned",
     "sim/observers/cpp/ForwardingGraph.h",
     "sim/observers/cpp/StpResultRecorder.cc",

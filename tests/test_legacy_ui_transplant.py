@@ -213,6 +213,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
                     "import {simulate", "legacyNetworkEngine"):
             self.assertNotIn(bad,source)
         self.assertIn('"/api/probes/icmp"',source)
+        self.assertIn('ENGINE_VECTOR_OBSERVATION_ONLY',source)
         self.assertIn('"/api/runs/"',source)
         self.assertIn('"/api/projects/validate"',source)
 

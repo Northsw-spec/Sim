@@ -1,0 +1,66 @@
+"""Vector observations are traceable raw signal samples, never packet hops."""
+from __future__ import annotations
+import tempfile
+import unittest
+from pathlib import Path
+from sim.observed_timeline import observed_packet_vectors, MAX_VISIBLE_SAMPLES
+
+
+class ObservedTimelineTests(unittest.TestCase):
+    def write(self, text):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        path=Path(self.temp.name)/"run.vec"
+        path.write_text(text,encoding="utf-8")
+        return path
+
+    def test_real_vector_records_are_sorted_and_not_claimed_as_hops(self):
+        path=self.write(
+            "version 3\n"
+            'vector 1 "net.host-a.app[0]" "pingTxSeq:vector" ETV\n'
+            'vector 2 "net.switch-a.ethg[0]" "rxPkOk:vector(packetBytes)" ETV\n'
+            "1 5 0.250 1\n"
+            "2 4 0.100 64\n"
+            "1 8 0.500 2\n"
+            'vector 3 "net.random" "temperature:vector" ETV\n'
+            "3 10 0.600 90\n"
+        )
+        result=observed_packet_vectors(path)
+        self.assertEqual(result["claim"],"ENGINE_VECTOR_OBSERVATION_ONLY")
+        self.assertFalse(result["packetHopObserved"])
+        self.assertFalse(result["portToPortBinding"])
+        self.assertEqual(result["matchingSamples"],3)
+        self.assertEqual([x["engineModule"] for x in result["observations"]],
+                         ["net.switch-a.ethg[0]","net.host-a.app[0]","net.host-a.app[0]"])
+        self.assertEqual([x["simTimeSeconds"] for x in result["observations"]],
+                         ["0.100","0.250","0.500"])
+        self.assertEqual(result["observations"][0]["rawValue"],"64")
+        self.assertEqual(result["observations"][0]["eventNumber"],4)
+        self.assertFalse(result["truncated"])
+
+    def test_bounded_replay_discloses_truncation(self):
+        path=self.write("version 3\nvector 1 n txPk:vector ETV\n"+
+                        "".join(f"1 {i} {i/10} 64\n" for i in range(MAX_VISIBLE_SAMPLES+1)))
+        result=observed_packet_vectors(path)
+        self.assertEqual(len(result["observations"]),MAX_VISIBLE_SAMPLES)
+        self.assertEqual(result["matchingSamples"],MAX_VISIBLE_SAMPLES+1)
+        self.assertTrue(result["truncated"])
+
+    def test_invalid_or_nonfinite_packet_samples_fail_closed(self):
+        for body in ("1 1 not-a-time 4\n","1 1 NaN 4\n",
+                     "1 1 0.1 Infinity\n", "1 1 -0.5 5\n",
+                     "1 -5 0.1 2\n", "1 1 0.1\n"):
+            with self.subTest(body=body):
+                path=self.write("version 3\nvector 1 a txPk:vector ETV\n"+body)
+                with self.assertRaises(ValueError):
+                    observed_packet_vectors(path)
+
+    def test_no_packet_signals_does_not_invent_packet_activity(self):
+        path=self.write("version 3\nvector 1 host otherTelemetry:vector ETV\n1 9 2.5 17\n")
+        result=observed_packet_vectors(path)
+        self.assertEqual(result["observations"],[])
+        self.assertEqual(result["matchingSamples"],0)
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -42,6 +42,7 @@ from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
+from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
 from .model_binding import model_types_for_document
@@ -831,6 +832,68 @@ class AppState(ProjectStoreMixin):
                 output.close()
                 raise
 
+    def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
+        """Source-bound, independently verified packet-signal readings only."""
+        if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
+            raise KeyError("run was not found")
+        with self._run_operation(run_id):
+            with self.lock:
+                record = self.runs.get(run_id)
+                if record is None:
+                    raise KeyError("run was not found")
+                if (record.get("status") not in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
+                        or run_id in self.workers):
+                    raise RuntimeError("run has no independently verified completed engine evidence")
+                manifest_value = record.get("manifestPath")
+            if not isinstance(manifest_value, str):
+                raise RuntimeError("verified evidence manifest is missing")
+            manifest_path = Path(manifest_value)
+            run_root = self.runs_root / run_id
+            evidence_root = run_root / "engine-evidence"
+            if (manifest_path.name != "manifest.json" or manifest_path.is_symlink()
+                    or not manifest_path.is_file()
+                    or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
+                raise RuntimeError("manifest is outside the protected run evidence")
+            try:
+                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                if not verified.get("verified") or verified["status"] != record["status"]:
+                    raise ValueError("independent engine verifier disagreed with the retained run")
+                raw = manifest_path.read_bytes()
+                if len(raw) > 32*1024*1024:
+                    raise ValueError("verified manifest exceeds size limit")
+                evidence = loads_strict(raw, validate_complexity=False)
+                results = manifest_path.parent / "results"
+                if results.is_symlink() or not results.is_dir():
+                    raise ValueError("verified results directory is unavailable")
+                vector_paths = list(results.glob("*.vec"))
+                if len(vector_paths) != 1 or vector_paths[0].is_symlink():
+                    raise ValueError("verified result set does not have one regular vector")
+                vector_path = vector_paths[0]
+                if vector_path.stat().st_size > MAX_TIMELINE_VECTOR_BYTES:
+                    raise ValueError("vector exceeds interactive replay limit")
+                name = vector_path.relative_to(manifest_path.parent).as_posix()
+                expected_digest = evidence.get("rawFilesSha256", {}).get(name)
+                if not isinstance(expected_digest, str):
+                    raise ValueError("vector file has no evidence manifest digest")
+                # Recheck the raw source hash at request time, not only when
+                # the runner originally classified the terminal run.
+                digest = hashlib.sha256()
+                with vector_path.open("rb") as stream:
+                    for part in iter(lambda: stream.read(1024*1024), b""):
+                        digest.update(part)
+                if digest.hexdigest() != expected_digest:
+                    raise ValueError("raw vector hash differs from archived engine evidence")
+                observations = observed_packet_vectors(vector_path)
+            except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
+                raise RuntimeError("engine evidence is not currently verifiable: " + str(error)) from error
+            return {
+                "runId": run_id, "status": record["status"],
+                "manifestSha256": hashlib.sha256(raw).hexdigest(),
+                "documentSha256": evidence.get("documentSha256"),
+                "engineCommit": verified["commitSha"],
+                **observations,
+            }
+
     def get_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
             raise KeyError("run was not found")
@@ -1077,6 +1140,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/projects/"):
                 project_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.load_project(project_id))
+            elif path.startswith("/api/runs/") and path.endswith("/observations"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.observed_run_timeline(run_id))
             elif path.startswith("/api/runs/") and path.endswith("/evidence"):
                 run_id = path.split("/")[-2]
                 with self.state.archive_run_evidence(run_id) as archive:

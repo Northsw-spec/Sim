@@ -287,6 +287,21 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_vector_timeline_api_fails_closed_without_verified_engine_output(self):
+        run_id = "c"*32
+        folder = self.state.runs_root/run_id
+        folder.mkdir()
+        record={"id":run_id,"status":"ENGINE_ERROR","runDirectory":str(folder)}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        self.assertEqual(self.call("GET",f"/api/runs/{run_id}/observations",
+                                   authenticated=False)[0],401)
+        status,result=self.call("GET",f"/api/runs/{run_id}/observations")
+        self.assertEqual(status,409)
+        self.assertEqual(result["error"]["code"],"EVIDENCE_UNAVAILABLE")
+        self.assertEqual(self.call("GET","/api/runs/not-a-run/observations")[0],404)
+        self.assertFalse(any(folder.rglob("*.vec")))
+
     def test_isolated_icmp_probe_api_requires_auth_origin_and_exact_source(self):
         from tools.legacy_ui_100_fixture import hundred_host_document
         base={"document":hundred_host_document(),
