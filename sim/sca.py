@@ -33,6 +33,8 @@ _VEC_VERSION_HEADER = re.compile(r"^version ([0-9]+)\s*$")
 
 
 def parse_scalars(path: Path) -> list[dict[str, Any]]:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("scalar evidence must be a regular, non-symlink file")
     if path.stat().st_size > MAX_SCA_BYTES:
         raise ValueError("scalar evidence exceeds the configured file-size limit")
     records: list[dict[str, Any]] = []
@@ -45,6 +47,15 @@ def parse_scalars(path: Path) -> list[dict[str, Any]]:
             line_number += 1
             if len(line) > MAX_SCA_LINE_LENGTH:
                 raise ValueError(f"scalar evidence line is too long at {path}:{line_number}")
+            # Native .sca scalar declarations start at column zero with a
+            # literal "scalar " prefix. Never silently skip a shadow record
+            # with indentation or a tab after the keyword: that could hide a
+            # duplicate count from the exact PingApp observation filter.
+            unindented = line.lstrip(" \t")
+            if (unindented.startswith("scalar") and
+                    (len(unindented) == 6 or unindented[6].isspace()) and
+                    not line.startswith("scalar ")):
+                raise ValueError(f"noncanonical scalar record at {path}:{line_number}")
             if not line.startswith("scalar "):
                 continue
             fields = shlex.split(line, posix=True)
