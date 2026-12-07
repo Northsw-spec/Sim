@@ -311,6 +311,45 @@ def main(argv: list[str] | None = None) -> int:
                         1, timeout=16000)
                     expect(legacy.locator("#save-indicator")).to_contain_text(
                         "Automatisk ELK-layout tillämpad", timeout=30000)
+                    # The transplanted inspector must perform real, validated
+                    # source edits, not merely display the legacy fields.
+                    legacy.locator("#toggle-dropdowns").click()
+                    host = legacy.locator("#topology [data-node-id='host-a']")
+                    hit = host.bounding_box()
+                    if not hit:
+                        raise AssertionError("inspector host hit target missing")
+                    hx,hy=hit["x"]+hit["width"]/2,hit["y"]+hit["height"]/2
+                    legacy.mouse.move(hx,hy)
+                    legacy.mouse.down(button="left")
+                    legacy.mouse.up(button="left")
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "Lägg till IPv4-adress",timeout=12000)
+                    edit_ip=legacy.locator("#inspector label").filter(
+                        has_text="IPv4/CIDR").locator("input").first
+                    expect(edit_ip).to_have_value("10.77.2.1/24")
+                    edit_ip.fill("10.77.2.10/24")
+                    legacy.locator("#inspector button").filter(
+                        has_text="Spara IPv4/CIDR").first.click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "10.77.2.10/24",timeout=12000)
+                    # Preserve the selected source element across a validated
+                    # edit, then undo the change before the save/open hash check.
+                    edit_ip=legacy.locator("#inspector label").filter(
+                        has_text="IPv4/CIDR").locator("input").first
+                    edit_ip.fill("10.77.2.1/24")
+                    legacy.locator("#inspector button").filter(
+                        has_text="Spara IPv4/CIDR").first.click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "10.77.2.1/24",timeout=12000)
+                    legacy.locator("#inspector button").filter(
+                        has_text="Stäng port administrativt").first.click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "admin: down",timeout=12000)
+                    legacy.locator("#inspector button").filter(
+                        has_text="Aktivera port administrativt").first.click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "admin: up",timeout=12000)
+                    legacy.locator("#toggle-dropdowns").click()
                     host = legacy.locator("#topology [data-node-id='host-a']")
                     old_transform = host.get_attribute("transform")
                     rect = host.bounding_box()
