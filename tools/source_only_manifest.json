@@ -82,6 +82,7 @@
     "sim/semantic_v3.py",
     "sim/source_provenance.py",
     "sim/vendor_binding.py",
+    "sim/verified_arp_observation.py",
     "sim/verified_icmp_reply.py",
     "tests/fixtures/g2/direct-hosts.expected.json",
     "tests/fixtures/g2/direct-hosts.json",

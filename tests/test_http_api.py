@@ -359,6 +359,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(out["pingRequestsSent"],60)
             self.assertEqual(out["pingRepliesObserved"],55)
             self.assertEqual(out["sourceAppModule"],app)
+            self.assertEqual(out["arpObservations"]["source"]["status"],"NOT_OBSERVABLE")
             self.assertTrue(out["somePingRepliesObserved"])
             self.assertFalse(out["packetPathVerified"])
             self.assertFalse(out["rttVerified"])

@@ -48,3 +48,19 @@ exakt aktuell HEAD. Motorbundna ARP-/DHCP-sessioner behöver egna
 typade kontrakt, observatörer och positiva/negativa motortester.
 ICMP-räknare får inte lyftas till ARP-/DHCP-bevis. Denna begränsade
 funktion bevisar inte Cisco Packet Tracer-paritet eller vendor-fidelitet.
+
+## Verkliga ARP-räknare som separat begränsad observation
+
+Den verifierade isolerade ICMP-probens ursprungliga .sca används även för att
+läsa fem exakta INET 4.7.0-räknare från källnodens respektive målnodens
+ipv4.arp-modul: arpResolutionInitiated:count, arpResolutionCompleted:count,
+arpResolutionFailed:count, arpRequestSent:count och arpReplySent:count.
+Käll- och målidentitet hämtas från validerade v3-fakta, inte från topologins
+visuella avstånd. Modulnamn matchas exakt och duplicerade, saknade delar,
+ogiltiga eller orimligt stora skalärvärden underkänns. Om en nod saknar
+samtliga ARP-skalärer rapporteras NOT_OBSERVABLE, aldrig automatiskt noll.
+
+Det är **inte** ett ARP-sessionstest. Dessa räknare är per INET-nod och
+bevisar inte vilken port eller IPv4/MAC-granne som var inblandad, att en
+viss request parats med en viss reply eller en fullständig paketresa.
+En faktisk motorbunden ARP-session fordrar ytterligare rå paket-/signalbevis.

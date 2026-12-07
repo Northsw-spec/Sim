@@ -937,6 +937,29 @@ async function showVerifiedIcmpReplies(runId,status){
      verified.sourceIPv4!==token.sourceIPv4||
      verified.destinationIPv4!==token.destinationIPv4)
     throw Error("PingApp-räknarna motsäger källrevisionen eller uppger obestyrkt resultat.");
+  const arp=verified.arpObservations;
+  const arpKeys=["arpResolutionInitiated:count","arpResolutionCompleted:count",
+    "arpResolutionFailed:count","arpRequestSent:count","arpReplySent:count"];
+  const validArpEndpoint=endpoint=>{
+    if(!endpoint||typeof endpoint.engineModule!=="string"||
+       !/^SimNetwork_[a-f0-9]{12}\./.test(endpoint.engineModule)||
+       !endpoint.engineModule.endsWith(".ipv4.arp"))return false;
+    if(endpoint.status==="NOT_OBSERVABLE")return endpoint.counters===undefined;
+    return endpoint.status==="OBSERVED"&&endpoint.counters&&
+      arpKeys.every(key=>Number.isSafeInteger(endpoint.counters[key])&&
+        endpoint.counters[key]>=0&&endpoint.counters[key]<=1000000000);
+  };
+  if(!arp||arp.claim!=="REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY"||
+     arp.arpSessionVerified!==false||arp.requestReplyPaired!==false||
+     arp.neighborMappingVerified!==false||arp.perInterfaceArpVerified!==false||
+     arp.packetPathVerified!==false||!validArpEndpoint(arp.source)||
+     !validArpEndpoint(arp.destination)||
+     arp.source.engineModule!==verified.sourceAppModule.slice(0,-7)+".ipv4.arp")
+    throw Error("ARP-räknare saknar komplett, källbunden motorevidens.");
+  const arpRow=(label,endpoint)=>endpoint.status==="OBSERVED" ?
+    "\n"+label+" ("+endpoint.engineModule+"):\n  "+
+      arpKeys.map(key=>key+" = "+endpoint.counters[key]).join("\n  "):
+    "\n"+label+": INGA VERIFIERBARA ARP-RÄKNARE (inte noll).";
   $("verified-ping-replies")?.remove();
   const panel=document.createElement("pre");panel.id="verified-ping-replies";
   panel.className="trace-result";
@@ -949,6 +972,8 @@ async function showVerifiedIcmpReplies(runId,status){
     "\nRåa scalar-rader: "+verified.sourceScalarLines["Pings sent"]+
     ", "+verified.sourceScalarLines["pingRxSeq:count"]+
     "\nSHA-256 (.sca): "+verified.scalarSha256+
+    "\n\nARP · verkliga INET ipv4.arp-räknare, INTE sessioner eller parade paket:"+
+    arpRow("Källnod",arp.source)+arpRow("Målnod",arp.destination)+
     "\nDetta bekräftar bara källvärdens applikationsräknare. "+
     "Det bevisar INTE individuellt parade request/reply-paket, "+
     "hela paketvägen, RTT, tillämpad TTL eller framkomlighet för alla paket.";

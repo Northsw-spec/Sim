@@ -39,6 +39,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/processes.py",
     "sim/repair.py",
     "sim/sca.py",
+    "sim/verified_arp_observation.py",
     "sim/scenario_provenance.py",
     "sim/source_provenance.py",
     "sim/semantic.py",

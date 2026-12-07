@@ -50,6 +50,9 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         self.assertTrue(result["somePingRepliesObserved"])
         self.assertEqual(result["sourceScalarLines"],{"Pings sent":1,"pingRxSeq:count":2})
         self.assertEqual(result["sourceAppModule"],self.app)
+        self.assertEqual(result["arpObservations"]["claim"],"REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY")
+        self.assertEqual(result["arpObservations"]["source"]["status"],"NOT_OBSERVABLE")
+        self.assertFalse(result["arpObservations"]["arpSessionVerified"])
         for forbidden in ("packetPathVerified","allPacketsDelivered",
                           "perRequestReplyMatched","rttVerified","ttlApplied"):
             self.assertFalse(result[forbidden])
@@ -89,6 +92,69 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         self.path.symlink_to(original)
         with self.assertRaisesRegex(ValueError, "non-symlink"):
             self.summary()
+
+    def test_exact_native_arp_endpoint_counters_are_not_packet_sessions(self):
+        self.scalar()
+        model=compile_document(self.document,INV,record_eventlog=True)
+        root=model.network_type.rsplit(".",1)[-1]
+        modules={node:root+"."+model.module_names[node]+".ipv4.arp"
+                 for node in ("host-a","host-b")}
+        names=("arpResolutionInitiated:count","arpResolutionCompleted:count",
+               "arpResolutionFailed:count","arpRequestSent:count",
+               "arpReplySent:count")
+        with self.path.open("a",encoding="utf-8") as file:
+            for node,values in (
+                ("host-a",(1,1,0,1,0)),("host-b",(0,1,0,0,1))
+            ):
+                for name,value in zip(names,values):
+                    file.write(f"scalar {modules[node]} {name} {value}\n")
+        result=self.summary()["arpObservations"]
+        self.assertEqual(result["claim"],"REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY")
+        self.assertEqual(result["source"]["engineModule"],modules["host-a"])
+        self.assertEqual(result["destination"]["engineModule"],modules["host-b"])
+        self.assertEqual(result["source"]["counters"]["arpRequestSent:count"],1)
+        self.assertEqual(result["destination"]["counters"]["arpReplySent:count"],1)
+        for flag in ("requestReplyPaired","arpSessionVerified",
+                     "neighborMappingVerified","perInterfaceArpVerified"):
+            self.assertFalse(result[flag])
+        with self.path.open("a",encoding="utf-8") as file:
+            file.write(f"scalar {modules['host-a']} arpReplySent:count 0\n")
+        with self.assertRaisesRegex(ValueError,"duplicate native ARP scalar"):
+            self.summary()
+
+    def test_missing_partial_or_tampered_arp_readings_fail_closed(self):
+        self.scalar()
+        model=compile_document(self.document,INV,record_eventlog=True)
+        module=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-a"]+".ipv4.arp"
+        with self.path.open("a",encoding="utf-8") as file:
+            file.write(f"scalar {module} arpRequestSent:count 1\n")
+        with self.assertRaisesRegex(ValueError,"incomplete native ARP counter set"):
+            self.summary()
+        for bad in ("NaN","-1","1.25","1000000001"):
+            with self.subTest(bad=bad):
+                self.scalar()
+                with self.path.open("a",encoding="utf-8") as file:
+                    for name in (
+                        "arpResolutionInitiated:count","arpResolutionCompleted:count",
+                        "arpResolutionFailed:count","arpRequestSent:count",
+                        "arpReplySent:count",
+                    ):
+                        value=bad if name=="arpRequestSent:count" else "0"
+                        file.write(f"scalar {module} {name} {value}\n")
+                with self.assertRaises(ValueError):
+                    self.summary()
+
+    def test_foreign_network_arp_counters_never_attribute_to_source(self):
+        self.scalar()
+        for name in (
+            "arpResolutionInitiated:count","arpResolutionCompleted:count",
+            "arpResolutionFailed:count","arpRequestSent:count",
+            "arpReplySent:count",
+        ):
+            with self.path.open("a",encoding="utf-8") as file:
+                file.write(f"scalar ForeignNetwork.host-a.ipv4.arp {name} 3\n")
+        self.assertEqual(self.summary()["arpObservations"]["source"]["status"],
+                         "NOT_OBSERVABLE")
 
     def test_zero_replies_must_be_real_zero_not_missing_scalar(self):
         self.scalar(received="0")

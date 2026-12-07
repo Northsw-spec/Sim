@@ -13,6 +13,7 @@ from typing import Any, Mapping
 from .compiler import compile_document
 from .domain import validate_document
 from .sca import parse_scalars
+from .verified_arp_observation import summarize_arp_observations
 
 _MAX_PINGS = 1_000_000_000
 
@@ -108,6 +109,7 @@ def summarize_verified_ping_app(
         "sourceAppModule": expected_module,
         "pingRequestsSent": sent,
         "pingRepliesObserved": received,
+        "arpObservations": summarize_arp_observations(document, binding, generated, records),
         "somePingRepliesObserved": received > 0,
         "sourceScalarLines": {
             "Pings sent": sent_record["line"],

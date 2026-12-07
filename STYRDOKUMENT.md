@@ -154,6 +154,14 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 ## 8. GITHUB, CODEX OCH EN PR ÅT GÅNGEN
 
+**Stående användarbeslut 2026-12-07 (projekt Sim):** Fortsatt utveckling och
+arkitekturhärdning ska ALLTID ske i den befintliga Draft PR #3 på branchen
+`feature/protocol-neutral-domain-v3` medan användaren inte uttryckligen
+beslutar något annat. Skapa ingen ny branch eller PR, merga inte, ändra inte
+`main` och force-pusha inte. Denna projektregel gäller även när ett nytt
+chatt-/Codex-uppdrag återupptar arbetet: kontrollera först aktuell PR-HEAD.
+
+
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 
 1. Innan varje ny uppgift: hämta aktuell `origin/main`, inventera alla öppna PR:er (även draft/branchberoenden), kontrollera konflikter, required checks och tidigare arbetsstatus.
