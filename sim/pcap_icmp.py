@@ -161,6 +161,17 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
     samples=icmp["observations"]
     if len(samples)>MAX_VISIBLE_ECHO_FRAMES:
         raise ValueError("ICMP comparison exceeds bounded visible samples")
+    # Visibility is not completeness: samples after the first 500 could
+    # duplicate an apparent unique request or reply. Never turn a display
+    # prefix into a positive full-capture uniqueness assertion.
+    if icmp.get("truncatedForDisplay") is not False:
+        return {
+            "claim": "UNIQUE_ICMP_ECHO_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY",
+            "uniqueHeaderCandidates": 0, "observations": [],
+            "truncatedForDisplay": True, "comparisonComplete": False,
+            "packetPathVerified": False, "packetIdentityVerified": False,
+            "rttVerified": False, "causalRequestReplyVerified": False,
+        }
     requests=[s for s in samples if s["opcode"]=="request"]
     replies=[s for s in samples if s["opcode"]=="reply"]
     def key(s: dict[str,Any],reverse: bool=False):
@@ -198,7 +209,8 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
         "claim": "UNIQUE_ICMP_ECHO_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY",
         "uniqueHeaderCandidates": len(candidates),
         "observations": candidates,
-        "truncatedForDisplay": icmp["truncatedForDisplay"],
+        "truncatedForDisplay": False,
+        "comparisonComplete": True,
         "packetPathVerified": False,
         "packetIdentityVerified": False,
         "rttVerified": False,

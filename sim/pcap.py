@@ -202,6 +202,7 @@ def compare_two_ethernet_arp_capture_points(
         return {
             "claim": "NO_TWO_PORT_BYTE_COMPARISON",
             "matches": [], "rawByteMatches": 0,
+            "comparisonComplete": False,
             "packetIdentityVerified": False, "packetPathVerified": False,
             "arpSessionVerified": False, "requestReplyPaired": False,
         }
@@ -215,6 +216,18 @@ def compare_two_ethernet_arp_capture_points(
         if not isinstance(row.get("frameSha256"), str) or not re.fullmatch(
                 r"[a-f0-9]{64}", row["frameSha256"]):
             raise ValueError("ARP frame lacks immutable raw-byte digest")
+    # The parser retains only the earliest 500 frames per interface. A later
+    # repeated frame might invalidate uniqueness, so refuse comparisons over
+    # any incomplete capture instead of using a display prefix as all frames.
+    if first["truncatedForDisplay"] or second["truncatedForDisplay"]:
+        return {
+            "claim": "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY",
+            "matches": [], "rawByteMatches": 0,
+            "declaredDirectCableId": None,
+            "truncatedForDisplay": True, "comparisonComplete": False,
+            "packetIdentityVerified": False, "packetPathVerified": False,
+            "arpSessionVerified": False, "requestReplyPaired": False,
+        }
     ac, bc = Counter(x["frameSha256"] for x in aa), Counter(x["frameSha256"] for x in bb)
     declared_cable_id = None
     if document is not None:
@@ -260,7 +273,8 @@ def compare_two_ethernet_arp_capture_points(
         "claim": "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY",
         "matches": matches, "rawByteMatches": len(matches),
         "declaredDirectCableId": declared_cable_id,
-        "truncatedForDisplay": first["truncatedForDisplay"] or second["truncatedForDisplay"],
+        "truncatedForDisplay": False,
+        "comparisonComplete": True,
         "packetIdentityVerified": False, "packetPathVerified": False,
         "arpSessionVerified": False, "requestReplyPaired": False,
     }
@@ -293,6 +307,7 @@ def compare_declared_cable_arp_capture_bytes(
     links = set()
     observations = []
     compared = 0
+    incomplete_cables = 0
     count = 0
     for relation in document["relations"]:
         if relation["kind"] != "network.physical-link":
@@ -304,6 +319,14 @@ def compare_declared_cable_arp_capture_bytes(
         if link_id in links:
             raise ValueError("duplicate canonical cable identity in PCAP evidence")
         links.add(link_id)
+        # A capture truncated for display may hide repeated ARP frames.
+        # Skip only affected cables; other fully observed cables may still
+        # report genuine byte matches without claiming complete topology.
+        if (by_port[left]["truncatedForDisplay"] or
+                by_port[right]["truncatedForDisplay"]):
+            incomplete_cables += 1
+            compared += 1
+            continue
         left_samples, right_samples = (
             by_port[left]["observations"], by_port[right]["observations"])
         for sample in left_samples + right_samples:
@@ -347,6 +370,8 @@ def compare_declared_cable_arp_capture_bytes(
         "observations": observations,
         "truncatedForDisplay": count > len(observations)
             or any(entry["truncatedForDisplay"] for entry in captures),
+        "comparisonComplete": incomplete_cables == 0,
+        "incompleteCables": incomplete_cables,
         "packetIdentityVerified": False,
         "packetPathVerified": False,
         "forwardingVerified": False,

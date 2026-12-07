@@ -219,6 +219,30 @@ class TwoPortFrameByteComparisonTests(unittest.TestCase):
             left["observations"][0]["frameSha256"]="0"*63
             compare_two_ethernet_arp_capture_points([left,right])
 
+    def test_hidden_duplicate_after_500_frames_cannot_fake_cross_port_uniqueness(self):
+        from sim.pcap import (
+            compare_two_ethernet_arp_capture_points, MAX_VISIBLE_ARP_FRAMES)
+        one=_arp()
+        # The first 500 captured left frames are all different; the 501st
+        # repeats frame #1, whose duplicate is absent from the UI prefix.
+        variants=[]
+        for i in range(1, MAX_VISIBLE_ARP_FRAMES):
+            frame=bytearray(one)
+            frame[:2]=i.to_bytes(2,"big")
+            variants.append(bytes(frame))
+        left_bytes=_pcap(one)
+        for i,frame in enumerate(variants,1):
+            left_bytes+=struct.pack("<IIII",14+i,0,len(frame),len(frame))+frame
+        left_bytes+=struct.pack("<IIII",1000,0,len(one),len(one))+one
+        left=self._record(left_bytes,"net.a.eth[0]","a")
+        right=self._record(_pcap(one),"net.b.eth[0]","b")
+        self.assertEqual(left["arpFrames"],MAX_VISIBLE_ARP_FRAMES+1)
+        self.assertTrue(left["truncatedForDisplay"])
+        result=compare_two_ethernet_arp_capture_points([left,right])
+        self.assertFalse(result["comparisonComplete"])
+        self.assertEqual(result["rawByteMatches"],0)
+        self.assertEqual(result["matches"],[])
+
     def test_comparison_requires_exactly_two_capture_points(self):
         from sim.pcap import compare_two_ethernet_arp_capture_points
         self.assertEqual(compare_two_ethernet_arp_capture_points(
@@ -288,6 +312,22 @@ class DeclaredCableFrameByteEvidenceTests(unittest.TestCase):
             self.assertFalse(result[key])
         self.assertFalse(result["truncatedForDisplay"])
         self.assertEqual(result["observations"][0]["sourcePortId"],"a")
+
+    def test_incomplete_capture_skips_affected_cables_but_not_other_cables(self):
+        from sim.pcap import compare_declared_cable_arp_capture_bytes
+        document={"schemaVersion":3,"relations":[
+            {"id":"ab","kind":"network.physical-link","sourceId":"a","targetId":"b"},
+            {"id":"cd","kind":"network.physical-link","sourceId":"c","targetId":"d"},
+        ]}
+        captures=[self._capture(port,_arp(),port) for port in ("a","b","c","d")]
+        captures[0]["truncatedForDisplay"]=True
+        result=compare_declared_cable_arp_capture_bytes(captures,document)
+        self.assertFalse(result["comparisonComplete"])
+        self.assertEqual(result["incompleteCables"],1)
+        self.assertEqual(result["declaredCablesCompared"],2)
+        self.assertEqual(result["rawByteMatches"],1)
+        self.assertEqual(result["observations"][0]["relationId"],"cd")
+        self.assertFalse(result["packetPathVerified"])
 
     def test_missing_port_repeated_bytes_or_truncated_arp_does_not_invent_cable(self):
         from sim.pcap import compare_declared_cable_arp_capture_bytes

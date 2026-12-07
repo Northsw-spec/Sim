@@ -100,6 +100,22 @@ class NativeIcmpEchoPcapTests(unittest.TestCase):
         self.assertEqual(result["echoReplies"],1)
         self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
 
+    def test_hidden_duplicate_after_display_limit_cannot_be_called_unique(self):
+        # 500 visible Echo frames contain one apparent request/reply pair;
+        # frame 501 repeats the request and invalidates whole-capture
+        # uniqueness. Never infer a unique header from the visible prefix.
+        from sim.pcap_icmp import MAX_VISIBLE_ECHO_FRAMES
+        record=_pcap(_frame(seq=7),_frame(reply=True,seq=7),
+                     *(_frame(seq=100+i) for i in range(MAX_VISIBLE_ECHO_FRAMES-2)),
+                     _frame(seq=7))
+        parsed=inspect_ethernet_ipv4_icmp_pcap(record)
+        self.assertEqual(len(parsed["observations"]),MAX_VISIBLE_ECHO_FRAMES)
+        self.assertTrue(parsed["truncatedForDisplay"])
+        result=unique_echo_header_candidates(parsed)
+        self.assertFalse(result["comparisonComplete"])
+        self.assertEqual(result["uniqueHeaderCandidates"],0)
+        self.assertEqual(result["observations"],[])
+
     def test_unsupported_classic_pcap_and_malformed_ipv4_are_rejected(self):
         for raw in (b"",b"\x0a\x0d\x0d\x0a",_pcap(_frame())[:-2]):
             with self.subTest(raw=raw[:12]),self.assertRaises(ValueError):
