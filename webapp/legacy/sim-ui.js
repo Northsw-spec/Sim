@@ -2,6 +2,7 @@
    No legacy network/protocol simulator, no fake probe or packet animation. */
 import {TopologyCanvas} from "./canvas.js";
 import {attachSimImport} from "./sim-import.js";
+import {attachSimFaultLab} from "./sim-fault-lab.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
@@ -26,6 +27,7 @@ const state={
 let playbackGeneration=0;
 let canvas;
 let importer;
+let faultLab;
 function notice(message){
   const node=$("save-indicator");
   if(node)node.textContent=String(message);
@@ -136,12 +138,14 @@ function updateView(){
   if(!state.selected && !state.dirty && !state.layout.pan)canvas.fit();
   renderInventory();
   updateProbeSources();
+  faultLab?.refresh();
   if(coverage.omittedRelations.length)details(
     coverage.omittedRelations.length+" relationer är ännu inte visuellt projekterbara. "
     +"Originalets nätverksfakta har inte ändrats.");
 }
 function setSource(verified,name,info={},autoLayout=false){
   cancelPreview();
+  faultLab?.reset();
   playbackGeneration++;
   state.observedTimeline=null;state.observedIndex=-1;
   $("probe-replay").disabled=true;
@@ -1249,6 +1253,12 @@ function chooseSupportedAction(){
 function bind(){
   setupWorkspacePanels();
   setupRunArchive();
+  faultLab=attachSimFaultLab({
+    api,
+    getDocument:()=>state.document,
+    getEpoch:()=>state.epoch,
+    downloadEvidence:downloadProbeEvidence
+  });
   canvas=new TopologyCanvas($("topology"),{
     onSelect:select,onPort:selectPort,onMove:move,onEndMove:endMove,
     onScale:n=>$("scale-label").textContent=n+" %"

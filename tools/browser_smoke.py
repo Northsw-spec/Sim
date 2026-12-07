@@ -701,6 +701,41 @@ def main(argv: list[str] | None = None) -> int:
                         has_text="Spara VLAN-policy inboundFilter").first.click()
                     expect(legacy.locator("#sim-engine-info")).to_contain_text(
                         "Ange strikt JSON",timeout=12000)
+                    # Dedicated real-INET link-fault lab, deliberately run
+                    # without an engine in Chromium smoke; no fake recovery.
+                    from tools.typed_v3_fault_fixture import direct_link_document
+                    fault_source=direct_link_document(broken=False)
+                    legacy.locator("#import-file").set_input_files({
+                        "name":"timed-real-inet-fault.sim",
+                        "mimeType":"application/json",
+                        "buffer":json.dumps(fault_source,sort_keys=True).encode("utf-8"),
+                    })
+                    expect(legacy.locator("#count-nodes")).to_have_text(
+                        str(len([e for e in fault_source["elements"]
+                                 if e["kind"]=="network.device"])),timeout=16000)
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Automatisk ELK-layout tillämpad",timeout=30000)
+                    if not legacy.locator("#fault-run-link").is_visible():
+                        legacy.locator("#probe-toggle").click()
+                    expect(legacy.locator("#fault-run-link")).to_be_visible(timeout=12000)
+                    legacy.locator("#fault-run-link").select_option("access-cable")
+                    legacy.locator("#fault-run-down").fill("39s")
+                    legacy.locator("#fault-run-restore").fill("41s")
+                    legacy.locator("#fault-run-submit").click()
+                    expect(legacy.locator("#fault-run-status")).to_contain_text(
+                        "INET-felprov",timeout=12000)
+                    fault_runs=legacy.request.get(origin+"/api/runs",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    if not fault_runs:
+                        raise AssertionError("link fault never reached real INET run manager")
+                    if any(item["status"] in {
+                        "SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED","ENGINE_TESTED"
+                    } for item in fault_runs):
+                        raise AssertionError("missing engine reported a verified cable result")
+                    if "Återhämtning verifierad" in legacy.locator(
+                            "#fault-run-status").inner_text():
+                        raise AssertionError("link fault UI invented engine recovery")
                     legacy.close()
 
                     for node_id in ("host-a", "host-b"):

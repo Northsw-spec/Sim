@@ -154,6 +154,18 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('Lägg till VLAN-medlemskap',controller)
         self.assertNotIn('/api/dhcp/dora',controller)
 
+    def test_isolated_inet_link_fault_lab_rejects_fabricated_packet_outcomes(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        lab=(ASSET/"sim-fault-lab.js").read_text(encoding="utf-8")
+        self.assertIn('attachSimFaultLab',controller)
+        for marker in ('fault-run-submit','fault-run-link','fault-run-down',
+                       'fault-run-restore', '"/api/probes/link-fault"',
+                       'packetLossObserved!==false','recoveryVerified!==false',
+                       'REAL_INET_LINK_FAULT_RUN_WITHOUT_PACKET_DELIVERY_PROOF'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,lab)
+        self.assertNotIn('network_core/',lab)
+
     def test_run_archive_uses_local_sim_history_without_faking_inet_evidence(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         for marker in ('setupRunArchive()', 'run-archive-refresh',
