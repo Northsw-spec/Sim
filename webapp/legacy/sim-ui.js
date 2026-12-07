@@ -29,6 +29,9 @@ const state={
   lastRun:null,observedTimeline:null,observedIndex:-1
 };
 let playbackGeneration=0;
+// A presentation-only guided reading of source links. It NEVER invokes
+// TopologyCanvas.playJourney (reserved for verified engine cable events).
+let documentationWalk=null;
 let canvas;
 let importer;
 let faultLab;
@@ -110,6 +113,7 @@ function sourceBoundPaths(){
   return result;
 }
 function drawCurrent(highlight=[]){
+  stopDocumentationWalk();
   const selected=state.selected;
   const relevant=sourceDocumentationMode()&&selected && selected.type==="node"?
     state.view.links.filter(l=>l.a.node===selected.id||l.b.node===selected.id)
@@ -329,6 +333,10 @@ function setSource(verified,name,info={},autoLayout=false){
   state.epoch++;
   trainingLab?.onWorkspaceChange(state.document,!!info.trainingContinuation);
   state.selected=null;state.pending=null;state.lastRun=null;
+  const walkPlay=$("documentation-walk-play");
+  if(walkPlay){walkPlay.disabled=true;walkPlay.dataset.routeReady="false";}
+  if($("documentation-walk-status"))$("documentation-walk-status").textContent=
+    "Ingen aktiv illustration. Inga paket skickas.";
   if($("documentation-probe-result"))$("documentation-probe-result").textContent=
     "Ingen dokumentationsprobe utförd i detta källnät.";
   $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
@@ -865,6 +873,25 @@ function updateProbeSources(){
   $("probe-send").disabled=!state.view.nodes.some(n=>n.ports.some(p=>p.ipv4));
 }
 
+// Only transient CSS classes and a timer are modified. No source, network,
+// run history, replay evidence, or canvas packet marker is ever created.
+function stopDocumentationWalk({keepMessage=false}={}){
+  const run=documentationWalk;
+  documentationWalk=null;
+  if(run?.timer!==null&&run?.timer!==undefined)clearTimeout(run.timer);
+  const svg=$("topology");
+  if(svg)for(const item of svg.querySelectorAll(
+    ".documentation-walk-active,.documentation-walk-completed,.documentation-walk-waiting")){
+    item.classList.remove("documentation-walk-active",
+      "documentation-walk-completed","documentation-walk-waiting");
+  }
+  const stop=$("documentation-walk-stop"),play=$("documentation-walk-play");
+  if(stop)stop.disabled=true;
+  if(play && play.dataset.routeReady==="true")play.disabled=false;
+  if(!keepMessage&&run && $("documentation-walk-status"))
+    $("documentation-walk-status").textContent=
+      "Illustrationen avbruten. Den markerade källvägen finns kvar. Inga paket skickades.";
+}
 function openDocumentationProbe(){
   if(!sourceDocumentationMode())return;
   const panel=$("probe-panel");
@@ -928,22 +955,37 @@ function mountDocumentationProbe(){
   const send=document.createElement("button");send.type="button";
   send.id="documentation-probe-send";send.className="btn btn-primary";
   send.textContent="Kontrollera dokumenterad väg";send.disabled=true;
+  const play=document.createElement("button");play.type="button";
+  play.id="documentation-walk-play";play.className="btn btn-outline";
+  play.textContent="Visa väg stegvis";play.disabled=true;play.dataset.routeReady="false";
+  play.title="Illustrerad genomgång av källrelationer. Ingen pakettrafik.";
+  const stop=document.createElement("button");stop.type="button";
+  stop.id="documentation-walk-stop";stop.className="btn btn-ghost";
+  stop.textContent="Avbryt genomgång";stop.disabled=true;
   const clear=document.createElement("button");clear.type="button";
   clear.id="documentation-probe-clear";clear.className="btn btn-ghost";
   clear.textContent="Rensa vägen";
-  buttons.append(send,clear);
+  buttons.append(send,play,stop,clear);
   const result=document.createElement("pre");result.id="documentation-probe-result";
   result.className="trace-result";result.setAttribute("role","status");
   result.setAttribute("aria-live","polite");result.textContent=
     "Välj två dokumenterade noder och kontrollera relationerna.";
+  const walkStatus=document.createElement("p");
+  walkStatus.id="documentation-walk-status";walkStatus.className="source-note";
+  walkStatus.setAttribute("role","status");walkStatus.setAttribute("aria-live","polite");
+  walkStatus.textContent="Stegvis visning är en schematisk illustration, inte animerade nätverkspaket.";
   const limitation=document.createElement("p");limitation.className="source-note";
   limitation.textContent="För riktig INET ICMP Echo krävs en separat körbar "+
     "nätverksmodell med uttryckligen valda NED-enhetstyper, fysiska portar, "+
     "kabeländar och IP-konfiguration. Dessa uppgifter finns inte i "+
     "Arvidsjaur-källdokumentet. Källnätet ändras inte av denna kontroll.";
-  section.append(heading,explanation,selectors,buttons,result,limitation);
+  section.append(heading,explanation,selectors,buttons,result,walkStatus,limitation);
   panel.prepend(section);
+  let lastChecked=null;
   const reset=()=>{
+    stopDocumentationWalk({keepMessage:true});
+    lastChecked=null;play.dataset.routeReady="false";play.disabled=true;
+    walkStatus.textContent="Ingen aktiv illustration. Inga paket skickas.";
     result.textContent="Ingen aktuell dokumentationsprobe. "+
       "Tidigare grafväg är inte längre vald.";
     if(sourceDocumentationMode()&&state.view)drawCurrent();
@@ -951,8 +993,83 @@ function mountDocumentationProbe(){
   from.addEventListener("change",reset);
   to.addEventListener("change",reset);
   clear.addEventListener("click",reset);
+  stop.addEventListener("click",()=>stopDocumentationWalk());
+  play.addEventListener("click",()=>{
+    if(!sourceDocumentationMode()||!state.view||!state.document||!lastChecked)return;
+    try{
+    stopDocumentationWalk({keepMessage:true});
+    const epoch=state.epoch,documentBefore=JSON.stringify(state.document);
+    const answer=documentedConnectivityProbe(
+      state.document,state.view,from.value,to.value);
+    if(!answer.path?.links.length || epoch!==lastChecked.epoch ||
+       documentBefore!==lastChecked.source ||
+       answer.sourceId!==lastChecked.from||answer.targetId!==lastChecked.to ||
+       JSON.stringify(answer.path)!==JSON.stringify(lastChecked.path))
+      throw Error("Källvägen ändrades. Kontrollera dokumentationsproben på nytt.");
+    if(answer.claim!=="DOCUMENTED_CONNECTIVITY_ONLY"||
+       answer.packetsSent!==0||answer.engineExecuted!==false)
+      throw Error("Källvägen är inte verifierad för illustrativ genomgång.");
+    const links=answer.path.links,nodes=answer.path.nodes;
+    const displayed=new Map([...document.querySelectorAll(
+      "#topology path.documentation-edge")].map(el=>[el.dataset.linkId,el]));
+    if(links.some(id=>!displayed.has(id)))
+      throw Error("Källrelationen saknas i den ritade topologin.");
+    // Freeze the source-derived sequence; no network-side timers or packets.
+    const run={epoch,source:documentBefore,path:structuredClone(answer.path),
+      timer:null,position:0};
+    documentationWalk=run;
+    play.disabled=true;stop.disabled=false;
+    const tick=()=>{
+      if(documentationWalk!==run)return;
+      if(state.epoch!==run.epoch||!sourceDocumentationMode()||
+        JSON.stringify(state.document)!==run.source){
+        stopDocumentationWalk();
+        return;
+      }
+      const index=run.position;
+      if(index>=links.length){
+        stopDocumentationWalk({keepMessage:true});
+        walkStatus.textContent="Källvägen genomgången: "+links.length+
+          " deklarerade samband. ICMP-paket skickade: 0. INGET motorbevis.";
+        return;
+      }
+      const linkId=links[index],left=nodes[index],right=nodes[index+1];
+      if(!displayed.get(linkId)?.isConnected){
+        stopDocumentationWalk();return;
+      }
+      for(const path of document.querySelectorAll("#topology path.documentation-edge")){
+        path.classList.toggle("documentation-walk-active",path.dataset.linkId===linkId);
+        path.classList.toggle("documentation-walk-completed",
+          links.slice(0,index).includes(path.dataset.linkId));
+        path.classList.toggle("documentation-walk-waiting",
+          links.slice(index+1).includes(path.dataset.linkId));
+      }
+      for(const node of document.querySelectorAll("#topology g.documentation-node")){
+        node.classList.toggle("documentation-walk-active",
+          node.dataset.nodeId===right||index===0&&node.dataset.nodeId===left);
+      }
+      for(const marker of document.querySelectorAll("#topology .documentation-junction")){
+        marker.classList.toggle("documentation-walk-active",
+          marker.dataset.documentationLinkId===linkId);
+      }
+      walkStatus.textContent="ILLUSTRATION – steg "+(index+1)+" av "+links.length+
+        ": "+left+" → "+right+" · dokumenterad relation "+linkId+
+        ". Inga paket skickas.";
+      run.position++;
+      run.timer=setTimeout(tick,850);
+    };
+    tick();
+    }catch(error){
+      stopDocumentationWalk({keepMessage:true});
+      lastChecked=null;play.disabled=true;play.dataset.routeReady="false";
+      walkStatus.textContent="Illustrationen avvisades: "+error.message;
+    }
+  });
   send.addEventListener("click",()=>{
     if(!sourceDocumentationMode()||!state.view||!state.document)return;
+    stopDocumentationWalk({keepMessage:true});
+    lastChecked=null;play.disabled=true;play.dataset.routeReady="false";
+    walkStatus.textContent="Ingen aktiv illustration. Inga paket skickas.";
     const epoch=state.epoch,documentBefore=JSON.stringify(state.document);
     try{
       const answer=documentedConnectivityProbe(
@@ -984,7 +1101,16 @@ function mountDocumentationProbe(){
       ];
       result.textContent=lines.join("\n");
       drawCurrent(answer.path?.links||[]);
+      if(answer.path?.links.length){
+        lastChecked={epoch,source:documentBefore,from:answer.sourceId,
+          to:answer.targetId,path:structuredClone(answer.path)};
+        play.dataset.routeReady="true";play.disabled=false;
+        walkStatus.textContent="Källvägen är markerad. "+
+          "Klicka Visa väg stegvis för en illustration utan nätverkspaket.";
+      }
+
     }catch(error){
+      lastChecked=null;play.dataset.routeReady="false";play.disabled=true;
       result.textContent="Dokumentationsprobe avvisad: "+error.message;
       drawCurrent();
     }
@@ -2064,7 +2190,8 @@ function chooseSupportedAction(){
     "external-candidate-button","external-apply",
     "preview-documentation-build","preview-documentation-approve",
     "preview-continue-to-import","documentation-reset","documentation-toggle-edit",
-    "documentation-probe-open","documentation-probe-send","documentation-probe-clear"
+    "documentation-probe-open","documentation-probe-send","documentation-probe-clear",
+    "documentation-walk-play","documentation-walk-stop"
   ]);
   document.addEventListener("click",e=>{
     const button=e.target.closest?.("button,a");

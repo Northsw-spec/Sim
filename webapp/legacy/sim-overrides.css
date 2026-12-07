@@ -191,3 +191,31 @@
   border:1px solid #32758d;background:#071c2b;color:#e0f6fc;
   padding:12px;border-radius:8px;line-height:1.65}
 @media(max-width:700px){.documentation-probe-selectors{grid-template-columns:1fr}}
+
+
+/* Optional STEP-BY-STEP READING of documented relations only.
+   These classes never draw a packet glyph, latency, TTL or ICMP events.
+   The source-based physical port/junction symbols remain unchanged. */
+#documentation-walk-play,#documentation-walk-stop{min-height:40px}
+#documentation-walk-status{min-height:1.55em}
+#topology path.documentation-edge.documentation-walk-active{
+  stroke:#f5fdff;stroke-width:5.3;stroke-dasharray:none;opacity:1;
+  filter:drop-shadow(0 0 5px #46e8ff);
+}
+#topology path.documentation-edge.documentation-walk-completed{
+  stroke:#5cddd2;stroke-width:3.3;opacity:.82;
+}
+#topology path.documentation-edge.documentation-walk-waiting{
+  opacity:.22;stroke-width:2;
+}
+#topology g.documentation-node.documentation-walk-active .node-box{
+  stroke:#fcffff;stroke-width:3.2;
+  filter:drop-shadow(0 0 5px #54ddea);
+}
+#topology .documentation-junction.documentation-walk-active{
+  opacity:1;stroke:#ffffff;stroke-width:3;
+}
+@media (prefers-reduced-motion: reduce){
+  #topology .documentation-walk-active,
+  #topology .documentation-walk-completed{transition:none!important;animation:none!important}
+}

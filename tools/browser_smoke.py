@@ -974,6 +974,43 @@ def main(argv: list[str] | None = None) -> int:
                         "DEKLARERAD KEDJA FINNS (2 samband)")
                     expect(source_ui.locator(
                         "#topology path.documentation-edge.highlight")).to_have_count(2)
+                    # Explicit visual walkthrough, never a fake packet or
+                    # motor timeline. Real Chromium should step link-by-link,
+                    # announce source IDs and stop/cancel without mutations.
+                    source_ui.locator("#documentation-walk-play").click()
+                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
+                        "ILLUSTRATION – steg 1 av 2",timeout=5000)
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.documentation-walk-active")).to_have_count(1)
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.documentation-walk-waiting")).to_have_count(1)
+                    expect(source_ui.locator("#documentation-walk-play")).to_be_disabled()
+                    expect(source_ui.locator("#documentation-walk-stop")).to_be_enabled()
+                    if source_ui.locator("#topology .packet-marker").count():
+                        raise AssertionError("documentation walk fabricated a packet marker")
+                    source_ui.screenshot(path=str(screenshot_dir / "legacy-documentation-walk-step-1.png"))
+                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
+                        "ILLUSTRATION – steg 2 av 2",timeout=6000)
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.documentation-walk-completed")).to_have_count(1)
+                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
+                        "Källvägen genomgången",timeout=6000)
+                    expect(source_ui.locator("#documentation-walk-play")).to_be_enabled()
+                    expect(source_ui.locator("#documentation-walk-stop")).to_be_disabled()
+                    expect(source_ui.locator(
+                        "#topology .documentation-walk-active")).to_have_count(0)
+                    source_ui.locator("#documentation-walk-play").click()
+                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
+                        "ILLUSTRATION – steg 1 av 2",timeout=5000)
+                    source_ui.locator("#documentation-walk-stop").click()
+                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
+                        "Illustrationen avbruten",timeout=5000)
+                    expect(source_ui.locator(
+                        "#topology .documentation-walk-active")).to_have_count(0)
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.highlight")).to_have_count(2)
+                    if source_ui.locator("#topology .packet-marker").count():
+                        raise AssertionError("documentation walkthrough created fake ICMP packets")
                     source_ui.locator("#documentation-probe-clear").click()
                     expect(source_ui.locator(
                         "#topology path.documentation-edge.highlight")).to_have_count(0)
