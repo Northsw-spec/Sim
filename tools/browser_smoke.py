@@ -216,6 +216,43 @@ def main(argv: list[str] | None = None) -> int:
                         screenshot_dir / "legacy-sim-100-host-elk-1440x900.png"),
                         full_page=True)
 
+                    # Save the exact 100-host layout and check persisted,
+                    # port-bound ELK bend paths; a fresh user session must not
+                    # silently replace them with a grid or diagonals.
+                    legacy.locator("#save-project").click()
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Sparat atomiskt",timeout=12000)
+                    stored_projects=legacy.request.get(origin+"/api/projects",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    large_project=next((x for x in stored_projects
+                        if x["name"]=="Sim_100_hostar_2_switchar_ICMP"),None)
+                    if large_project is None:
+                        raise AssertionError("100-host layout was not saved")
+                    stored_large=legacy.request.get(
+                        origin+"/api/projects/"+large_project["id"],headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()
+                    routes=stored_large["viewLayout"].get("routes",{})
+                    if len(routes)!=101:
+                        raise AssertionError(f"saved ELK routes not complete: {len(routes)}")
+                    core=routes["core-switch-a-switch-b"]
+                    if (core["sourcePortId"]!="switch-a-ethg-050"
+                        or core["targetPortId"]!="switch-b-ethg-050"
+                        or core["documentId"]!=stored_large["document"]["id"]):
+                        raise AssertionError("cached ELK core relation lost source port identity")
+                    if stored_large["viewLayout"].get("layoutRevision",0)<1:
+                        raise AssertionError("layout revision was not recorded")
+                    legacy_viewbox=legacy.locator("#topology").get_attribute("viewBox")
+                    legacy.locator("#toggle-dropdowns").click()
+                    legacy.locator("#saved-projects").select_option(large_project["id"])
+                    legacy.locator("#open-project").click()
+                    expect(legacy.locator("#topology")).to_have_attribute(
+                        "viewBox",legacy_viewbox,timeout=12000)
+                    expect(legacy.locator("#topology path.network-edge")).to_have_count(
+                        101,timeout=12000)
+                    legacy.locator("#toggle-dropdowns").click()
+
                     # Two original legacy spreadsheet export buttons must
                     # produce real valid binary Office documentation of the
                     # currently canonical Sim v3 graph, with NO layouts or
