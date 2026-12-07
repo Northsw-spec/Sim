@@ -28,7 +28,8 @@ API-svaret för /api/runs/{id}/icmp-replies tillåts endast för en avslutad,
 källbunden motorprobe vars originalfiler har verifierats oberoende.
 Kontrollen kräver exakt en Pings sent- och en pingRxSeq:count-post
 på den **fullständiga, kompilerade** modulsökvägen
-sim.generated.<network>.<node>.app[0], samt exakt en PingApp
+SimNetwork_<hash>.<node>.app[0] (rotnodens instansnamn i .sca,
+inte det paketkvalificerade NED-typnamnet), samt exakt en PingApp
 INI-bindning för källans app[0]. Saknade, dubbla, icke-kanoniska,
 felaktiga, negativa eller orimliga räknare och symboliska länkar
 till skalärfilen avvisas. Den exakta källmodulen och .sca-filens
