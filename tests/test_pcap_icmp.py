@@ -79,6 +79,18 @@ class NativeIcmpEchoPcapTests(unittest.TestCase):
             with self.subTest(frame=frame[-12:]),self.assertRaisesRegex(ValueError,"checksum"):
                 inspect_ethernet_ipv4_icmp_pcap(_pcap(frame))
 
+    def test_ipv4_reserved_flag_is_rejected_even_with_recomputed_checksum(self):
+        # RFC 791: highest-order flag bit MUST be zero. The test deliberately
+        # recomputes the IPv4 checksum to avoid relying on checksum rejection.
+        frame=bytearray(_frame(seq=3))
+        ip_start=14
+        frame[ip_start+6] |= 0x80
+        frame[ip_start+10:ip_start+12]=b"\x00\x00"
+        frame[ip_start+10:ip_start+12]=struct.pack(
+            "!H",_checksum(bytes(frame[ip_start:ip_start+20])))
+        with self.assertRaisesRegex(ValueError,"reserved fragmentation flag"):
+            inspect_ethernet_ipv4_icmp_pcap(_pcap(bytes(frame)))
+
     def test_fragmented_or_incomplete_captures_do_not_forge_complete_icmp(self):
         fragmented=inspect_ethernet_ipv4_icmp_pcap(_pcap(_frame(fragmented=True)))
         self.assertEqual(fragmented["observations"],[])

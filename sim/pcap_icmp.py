@@ -54,6 +54,10 @@ def _decode_icmp_echo(frame: bytes) -> dict[str, Any] | None:
     if total_len < ihl or len(frame) < start + total_len:
         raise ValueError("IPv4 datagram is truncated or has invalid total length")
     fragment = int.from_bytes(frame[start+6:start+8], "big")
+    if fragment & 0x8000:
+        # RFC 791 Flags bit 0 is reserved and MUST be zero. A checksum-
+        # corrected malformed datagram is still not a valid IPv4 Echo claim.
+        raise ValueError("IPv4 reserved fragmentation flag is set")
     if fragment & 0x3fff:
         # Without reassembly an ICMP header is not a complete echo message.
         return None
