@@ -1090,7 +1090,12 @@ async function showVerifiedEthernetPcap(runId,status){
      !Number.isSafeInteger(matched.rawByteMatches)||matched.rawByteMatches<0||
      matched.packetIdentityVerified!==false||matched.packetPathVerified!==false||
      matched.arpSessionVerified!==false||matched.requestReplyPaired!==false||
-     !Array.isArray(matched.matches)||matched.rawByteMatches!==matched.matches.length)
+     !Array.isArray(matched.matches)||matched.rawByteMatches!==matched.matches.length||
+     typeof matched.comparisonComplete!=="boolean"||
+     (matched.claim==="IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY"&&
+      (typeof matched.truncatedForDisplay!=="boolean"||
+       matched.comparisonComplete===matched.truncatedForDisplay||
+       (!matched.comparisonComplete&&matched.rawByteMatches!==0))))
     throw Error("Jämförelsen av ARP-råramar är inte tillförlitligt verifierad.");
   if(matched.declaredDirectCableId!==null&&matched.declaredDirectCableId!==undefined){
     const sourcePorts=verified.captures.map(x=>x.capture.sourcePortId);
@@ -1115,6 +1120,14 @@ async function showVerifiedEthernetPcap(runId,status){
      cableBytes.claim!=="IDENTICAL_ARP_CAPTURE_BYTES_ON_DECLARED_CABLES_ONLY"||
      !Number.isSafeInteger(cableBytes.rawByteMatches)||cableBytes.rawByteMatches<0||
      !Number.isSafeInteger(cableBytes.declaredCablesCompared)||
+     cableBytes.declaredCablesCompared<0||
+     !Number.isSafeInteger(cableBytes.incompleteCables)||
+     cableBytes.incompleteCables<0||
+     cableBytes.incompleteCables>cableBytes.declaredCablesCompared||
+     typeof cableBytes.comparisonComplete!=="boolean"||
+     cableBytes.comparisonComplete!==(cableBytes.incompleteCables===0)||
+     typeof cableBytes.truncatedForDisplay!=="boolean"||
+     (cableBytes.incompleteCables>0&&!cableBytes.truncatedForDisplay)||
      !Array.isArray(cableBytes.observations)||
      cableBytes.observations.length>400||
      cableBytes.observations.length>cableBytes.rawByteMatches||
@@ -1200,11 +1213,18 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n"+rows.join("\n")+
     "\n\nTidsstämplade ARP-ramar (högst 20 per port):\n"+
     (frameLines.join("\n")||"Inga inspelade ARP-ramar.")+
-    "\n\nIdentiska råbyte vid två inspelningsportar: "+matched.rawByteMatches+
+    "\n\nIdentiska råbyte vid två inspelningsportar: "+
+      (matched.claim==="NO_TWO_PORT_BYTE_COMPARISON"?
+       "INTE TILLÄMPLIGT – fler eller färre än två portar":
+       matched.comparisonComplete?matched.rawByteMatches:
+       "EJ VERIFIERBART – ofullständig ARP-inspelning")+
     (matched.declaredDirectCableId?"\nDeklarerad direktkabel: "+matched.declaredDirectCableId:"")+
     "\n"+matchedText.join("\n")+
     "\n\nDeklarerade kabeländar med identiska kompletta ARP-ramars råbyte: "+
       cableBytes.rawByteMatches+
+    "\nJämförda kablar: "+cableBytes.declaredCablesCompared+
+    " · ej fullständigt observerbara kablar: "+cableBytes.incompleteCables+
+    (cableBytes.comparisonComplete?"": "\nENDAST HELT OBSERVERADE ARP-KABLAR HAR JÄMFÖRTS.")+
     "\n"+cableLines.join("\n")+
     "\n\nICMP Echo · unika headerkandidater på källporten: "+
       sourceEcho.uniqueHeaderCandidates+
