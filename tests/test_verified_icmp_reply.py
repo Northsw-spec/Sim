@@ -48,9 +48,27 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         self.assertEqual(result["pingRepliesObserved"],45)
         self.assertTrue(result["somePingRepliesObserved"])
         self.assertEqual(result["sourceScalarLines"],{"Pings sent":1,"pingRxSeq:count":2})
+        self.assertEqual(result["sourceAppModule"],self.app)
         for forbidden in ("packetPathVerified","allPacketsDelivered",
                           "perRequestReplyMatched","rttVerified","ttlApplied"):
             self.assertFalse(result[forbidden])
+
+    def test_full_network_module_identity_is_required_not_just_suffix(self):
+        # Both modules end with the same local compiled host.app[0] suffix.
+        # Neither is the source PingApp in the generated OMNeT++ network.
+        for impostor in ("other." + self.app, self.app.replace(
+                "sim.generated.", "sim.unrelated.", 1)):
+            with self.subTest(impostor=impostor):
+                self.scalar(module=impostor)
+                with self.assertRaisesRegex(ValueError,"0 matches"):
+                    self.summary()
+        # A foreign result must not make an otherwise missing source result
+        # observable, even when it reports a high positive reply count.
+        self.scalar(module="other." + self.app)
+        self.assertFalse(any("sourceAppModule" in line for line in
+                             self.path.read_text().splitlines()))
+        with self.assertRaisesRegex(ValueError,"0 matches"):
+            self.summary()
 
     def test_zero_replies_must_be_real_zero_not_missing_scalar(self):
         self.scalar(received="0")
