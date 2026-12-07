@@ -112,9 +112,16 @@ def _ipv4_settings(
     # parameters and INI overrides must not silently restore defaults.
     policy = {"addStaticRoutes": False, "assignAddresses": True}
     config_parameters = configurators[0].get("parameters", {})
-    if any(field in config_parameters for field in policy):
+    if any(field in config_parameters and (
+            type(config_parameters[field]) is not bool
+            or config_parameters[field] is not value)
+            for field, value in policy.items()):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                            "typed IPv4 must own configurator route/address policy")
+                            "configurator NED parameter contradicts manual IPv4 policy")
+    # Previously proven source fixtures deliberately set
+    # addStaticRoutes=false in the NED module declaration. Agreeing
+    # source parameters are legal, and the same exact value may also be
+    # emitted in INI. Only contradicting authorities are blocked.
     for field, value in policy.items():
         matches = [s for s in settings
                    if s["path"].casefold().split(".")[-1] == field.casefold()
