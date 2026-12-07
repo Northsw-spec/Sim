@@ -39,7 +39,12 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
       " · namn: "+h.messageName+
       "\nKernel channelDiscarded: "+h.channelDiscarded+
       "\nRåkälla: .elog rad "+h.eventlogLine+
-      "\nDetta visar en verklig SendHop, INTE slutlig paketmottagning.";
+      (h.receiverModuleArrivalObserved?
+        "\nObserverad kernel-mottagarhändelse: E #"+h.receiverEventNumber+
+        " vid "+h.receiverTimeSeconds+" s · modul-ID "+h.receiverModuleId+
+        " · gate-ID "+h.receiverGateId:
+        "\nIngen korrelerad kernel-mottagarhändelse konstaterad")+
+      "\nDetta är INTE bevis för IP-/applikationsleverans eller ICMP-RTT.";
     highlight(h.relationId);
   }
   function stopPlayback(){
@@ -69,13 +74,22 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
        !Array.isArray(result.observations)||result.observations.length>400||
        !Number.isInteger(result.matchedHops)||
        result.matchedHops<result.observations.length||
+       !Number.isInteger(result.receiverModuleArrivals)||
+       result.receiverModuleArrivals<0||
+       result.receiverModuleArrivals>result.observations.length||
        result.observations.some(h=>{
          if(!h||typeof h.relationId!=="string"||
             typeof h.simTimeSeconds!=="string"||
             !Number.isInteger(h.eventNumber)||
             !Number.isInteger(h.messageId)||
             typeof h.messageClass!=="string"||
-            typeof h.channelDiscarded!=="boolean")return true;
+            typeof h.channelDiscarded!=="boolean"||
+            typeof h.receiverModuleArrivalObserved!=="boolean"||
+            (h.receiverModuleArrivalObserved&&(
+              !Number.isInteger(h.receiverEventNumber)||
+              !Number.isInteger(h.receiverModuleId)||
+              !Number.isInteger(h.receiverGateId)||
+              typeof h.receiverTimeSeconds!=="string")))return true;
          const relation=source.relations.find(r=>
            r.id===h.relationId&&r.kind==="network.physical-link");
          return !relation||!(
@@ -86,6 +100,7 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
     observations=result.observations;index=-1;
     section.hidden=false;
     summary.textContent="Matchande kernel-SendHop: "+result.matchedHops+
+      " · Korrelerade mottagarmodulhändelser: "+result.receiverModuleArrivals+
       " · Visas: "+observations.length+
       (result.truncatedForDisplay?" · Skärmvisningen begränsad":"")+
       (result.simulationEndedInLog?" · Kernel SE finns":" · Kernel SE saknas")+

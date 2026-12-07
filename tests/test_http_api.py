@@ -337,6 +337,8 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(status,200)
             self.assertEqual(out["claim"],"ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY")
             self.assertEqual(out["matchedHops"],1)
+            self.assertEqual(out["receiverModuleArrivals"],0)
+            self.assertFalse(out["observations"][0]["receiverModuleArrivalObserved"])
             self.assertEqual(out["observations"][0]["relationId"],"access-cable")
             self.assertFalse(out["packetDeliveryVerified"])
             self.assertEqual(verifier.call_count,1)

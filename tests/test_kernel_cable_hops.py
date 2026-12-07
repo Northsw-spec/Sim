@@ -59,7 +59,71 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(hop["simTimeSeconds"],"0.25")
         self.assertEqual(hop["messageClass"],"inet::Packet")
         self.assertFalse(hop["channelDiscarded"])
+        self.assertFalse(hop["receiverModuleArrivalObserved"])
+        self.assertEqual(result["receiverModuleArrivals"],0)
         self.assertEqual((hop["sourceGateId"],hop["targetGateId"]),(11,21))
+
+
+    def test_end_send_plus_actual_receiver_event_confirms_only_kernel_module_arrival(self):
+        doc,content=self.fixture_log()
+        # Real INET pattern: top-level SH through ethg, ES scheduling into
+        # destination NIC MAC, then a later E dispatch with EXACT msg/ce/t/m.
+        content=content.replace("E # 7",
+            "MC id 6 c inet::EthernetMac pid 4 n mac\nE # 7")
+        receipt=(
+            "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
+            "E # 8 t 0.25002 m 6 ce 7 msg 99\n"
+        )
+        content=content.replace("SE e 0",receipt+"SE e 0")
+        result=parse_declared_kernel_hops(self.make_log(content),doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+        self.assertEqual(result["receiverModuleArrivals"],1)
+        hop=result["observations"][0]
+        self.assertTrue(hop["receiverModuleArrivalObserved"])
+        self.assertEqual(hop["receiverEventNumber"],8)
+        self.assertEqual(hop["receiverTimeSeconds"],"0.25002")
+        self.assertEqual(hop["receiverModuleId"],6)
+        self.assertEqual(hop["receiverGateId"],4)
+        self.assertFalse(result["packetDeliveryVerified"])
+        self.assertFalse(result["icmpSuccessVerified"])
+
+        # A purported receipt with the same message but the wrong parent
+        # device, timestamp, causal event or message ID cannot establish
+        # an arrival through the selected physical cable.
+        for changed in (
+            content.replace("E # 8 t 0.25002","E # 8 t 0.25003"),
+            content.replace("E # 8 t 0.25002 m 6","E # 8 t 0.25002 m 3"),
+            content.replace("ce 7 msg 99","ce 1 msg 99"),
+            content.replace("ce 7 msg 99","ce 7 msg 100"),
+            content.replace("MC id 6 c inet::EthernetMac pid 4",
+                            "MC id 6 c inet::EthernetMac pid 3"),
+            content.replace("E # 8 t 0.25002 m 6 ce 7 msg 99\n",""),
+        ):
+            with self.subTest(changed=changed[-160:]):
+                result=parse_declared_kernel_hops(self.make_log(changed),doc,INV)
+                self.assertEqual(result["matchedHops"],1)
+                self.assertEqual(result["receiverModuleArrivals"],0)
+                self.assertFalse(result["observations"][0]["receiverModuleArrivalObserved"])
+
+        # Even a matched ES/E on a discarded physical channel does not
+        # prove that the receiving interface got a real frame.
+        discarded=content.replace("td 0.01 d 0","td 0.01 d 1")
+        result=parse_declared_kernel_hops(self.make_log(discarded),doc,INV)
+        self.assertEqual(result["receiverModuleArrivals"],0)
+
+    def test_truncated_eventlog_without_simulation_end_is_rejected(self):
+        doc,content=self.fixture_log()
+        with self.assertRaisesRegex(ValueError,"SimulationEnd"):
+            parse_declared_kernel_hops(
+                self.make_log(content.replace("SE e 0 c 0 m completed\n","")),
+                doc,INV)
+
+    def test_es_provenance_mismatch_cannot_claim_receiver_event(self):
+        doc,content=self.fixture_log()
+        malformed=content.replace("SE e 0",
+            "ES id 102 c inet::Packet am 4 ag 21 at 0.25002 pe 7\nSE e 0")
+        with self.assertRaisesRegex(ValueError,"EndSend"):
+            parse_declared_kernel_hops(self.make_log(malformed),doc,INV)
 
     def test_wrong_gate_or_module_name_has_zero_claims(self):
         doc,text=self.fixture_log()

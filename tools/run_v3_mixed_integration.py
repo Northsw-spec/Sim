@@ -113,6 +113,11 @@ def _verified_case(
             eventlog,document,json.loads(inventory_path.read_text(encoding="utf-8")))
         if traced_hops["matchedHops"]<1:
             raise RuntimeError(label + ": real INET eventlog had no source-bound cable SendHop")
+        if traced_hops["receiverModuleArrivals"]<1:
+            raise RuntimeError(label + ": no real INET E event reached the declared receiver node")
+        if (traced_hops["packetDeliveryVerified"] is not False
+                or traced_hops["icmpSuccessVerified"] is not False):
+            raise RuntimeError(label + ": kernel receipt falsely asserted application delivery")
     return {
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
