@@ -269,6 +269,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('verified-pcap-button',main)
         self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',main)
         self.assertIn('cableEcho.comparisonComplete',main)
+        self.assertIn('cableEcho.incompleteCables',main)
+        self.assertIn('ENDAST HELT OBSERVERADE KABLAR HAR JÄMFÖRTS',main)
         self.assertIn('ICMP-ramarnas bytejämförelse bevisar INTE paketidentitet',main)
         self.assertIn('mountProbeCaptureOption()',main)
         self.assertIn('actions.before(label)',main)

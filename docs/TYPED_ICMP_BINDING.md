@@ -270,3 +270,12 @@ kontrollerar konkreta råbytesjämförelser på direktlänk och tre VLAN-
 /RSTP-kablar, med hashade original-PCAP som underlag.
 
 Protokollspecifikationer: RFC 791, RFC 792 och RFC 1071.
+
+### Delvis fullständiga, oberoende kabelobservationer
+
+För flera fysiska kablar gäller `comparisonComplete=false` om **minst en**
+kabeländas ICMP-källa är ofullständig. `incompleteCables` anger antalet
+sådana kablar, medan `rawFrameByteMatches` fortfarande får redovisa
+faktiskt kompletta, unika råbytesobservationer på **andra, oberoende**
+kablar. UI får inte nollställa dessa eller överdriva dem till ett helt
+verifierat nätverk. Ingen paketleverans eller väg bevisas.

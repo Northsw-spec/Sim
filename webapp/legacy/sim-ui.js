@@ -1143,15 +1143,17 @@ async function showVerifiedEthernetPcap(runId,status){
      cableEcho.observations.length>cableEcho.rawFrameByteMatches||
      typeof cableEcho.comparisonComplete!=="boolean"||
      typeof cableEcho.truncatedForDisplay!=="boolean"||
+     !Number.isSafeInteger(cableEcho.incompleteCables)||
+     cableEcho.incompleteCables<0||
+     cableEcho.incompleteCables>cableEcho.declaredCablesCompared||
+     cableEcho.comparisonComplete!==(cableEcho.incompleteCables===0)||
      cableEcho.packetIdentityVerified!==false||
      cableEcho.packetPathVerified!==false||
      cableEcho.cableDeliveryVerified!==false||
      cableEcho.icmpRequestReplyPaired!==false||
      cableEcho.rttVerified!==false||
      (!cableEcho.comparisonComplete&&
-      (cableEcho.rawFrameByteMatches!==0||
-       cableEcho.observations.length!==0||
-       cableEcho.truncatedForDisplay!==true)))
+       cableEcho.truncatedForDisplay!==true))
     throw Error("Checksum-verifierade ICMP-ramars kabelobservation är ogiltig.");
   const cableEchoLines=cableEcho.observations.slice(0,20).map(item=>{
     if(!/^[a-f0-9]{64}$/.test(item.frameSha256)||
@@ -1208,8 +1210,10 @@ async function showVerifiedEthernetPcap(runId,status){
       sourceEcho.uniqueHeaderCandidates+
     "\n"+echoLines.join("\n")+
     "\n\nICMP Echo · kompletta, checksumverifierade och identiska Ethernetbytes på deklarerade kabeländar: "+
-      (cableEcho.comparisonComplete?cableEcho.rawFrameByteMatches:
-       "EJ VERIFIERBART – ofullständig PCAP-inspelning")+
+      cableEcho.rawFrameByteMatches+
+    "\nJämförda kablar: "+cableEcho.declaredCablesCompared+
+    " · ej fullständigt observerbara kablar: "+cableEcho.incompleteCables+
+    (cableEcho.comparisonComplete?"": "\nENDAST HELT OBSERVERADE KABLAR HAR JÄMFÖRTS; ej ett påstående om övriga.")+
     "\n"+cableEchoLines.join("\n")+
     "\nICMP-ramarnas bytejämförelse bevisar INTE paketidentitet, leverans, RTT eller en komplett väg."+
     "\nID/sekvens/payload kan matcha på en port, men bevisar inte RTT eller kausal leverans."+
