@@ -246,7 +246,7 @@ function renderInspector(){
         notice("Dokumenterade adresser kopierade.");}
       catch(e){notice("Klippbord nekade: "+e.message);}
     });
-    action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/v3"));
+    action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/advanced"));
   }else {
     paragraph(box,"network.group – visuell zon bygger endast på deklarerat parentId.");
   }
@@ -538,7 +538,7 @@ function bind(){
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
-  click("load-example",()=>window.location.assign("/v3"));
+  click("load-example",()=>window.location.assign("/advanced"));
   click("save-project",doSave);
   click("export-project",downloadProject);
   click("open-project",openSaved);

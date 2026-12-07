@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
                     page.on("pageerror", lambda error: page_errors.append(str(error)))
-                    page.goto(origin, wait_until="domcontentloaded", timeout=20000)
+                    page.goto(origin + "/classic", wait_until="domcontentloaded", timeout=20000)
                     expect(page.locator("#access-dialog")).to_be_visible()
                     page.locator("#access-key").fill("browser-test-key")
                     page.locator("#unlock-app").click()
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
                     # network. Playwright otherwise dismisses confirm() by
                     # default, meaning the import never even starts.
                     v3page.on("dialog", lambda dialog: dialog.accept())
-                    v3page.goto(origin + "/v3", wait_until="domcontentloaded", timeout=20000)
+                    v3page.goto(origin + "/advanced", wait_until="domcontentloaded", timeout=20000)
                     expect(v3page.locator("#auth-dialog")).to_be_visible(timeout=12000)
                     v3page.locator("#access-key").fill("browser-test-key")
                     v3page.locator("#unlock").click()
@@ -167,7 +167,13 @@ def main(argv: list[str] | None = None) -> int:
                     legacy.add_init_script(
                         "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
                     legacy.on("dialog", lambda dialog: dialog.accept())
-                    legacy.goto(origin + "/legacy", wait_until="domcontentloaded", timeout=25000)
+                    legacy.goto(origin + "/v3", wait_until="domcontentloaded", timeout=25000)
+                    # '/' is now the same YadiLab legacy UI, not Sim's former
+                    # two-panel entry screen. Preserve separate /classic and
+                    # /advanced compatibility routes for regression fixtures.
+                    root_html=legacy.request.get(origin).text()
+                    if 'id="topology"' not in root_html or 'id="layout-preview"' not in root_html:
+                        raise AssertionError("Sim default page did not switch to legacy UI")
                     expect(legacy.locator("#topology")).to_be_visible(timeout=12000)
                     expect(legacy.locator("#count-nodes")).to_have_text("0", timeout=12000)
                     legacy.locator("#import-file").set_input_files({
@@ -635,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
                     graph_page.on("pageerror", lambda error: page_errors.append(str(error)))
                     graph_page.add_init_script(
                         "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
-                    graph_page.goto(origin + "/v3", wait_until="domcontentloaded", timeout=20000)
+                    graph_page.goto(origin + "/advanced", wait_until="domcontentloaded", timeout=20000)
                     expect(graph_page.locator("#status")).to_contain_text(
                         "v3-dokument giltigt", timeout=12000)
                     for device_id in ("v3-host-a", "v3-host-b"):

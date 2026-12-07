@@ -954,8 +954,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.FORBIDDEN, "HOST_REJECTED", "Sim accepts requests only through 127.0.0.1")
             return
         path = urlsplit(self.path).path
-        if path in {"/", "/v3", "/legacy"}:
-            if path == "/legacy":
+        if path in {"/", "/v3", "/legacy", "/classic", "/advanced"}:
+            if path in {"/", "/v3", "/legacy"}:
                 # Original YadiLab HTML and CSS are loaded intact. Only
                 # same-origin URLs, product branding, CSRF and the module
                 # entrypoint are rebound to Sim (never the Python legacy API).
@@ -981,7 +981,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     '<body data-csrf-token="{{CSRF_TOKEN}}">'
                 )
             else:
-                page = "v3.html" if path == "/v3" else "index.html"
+                page = "v3.html" if path == "/advanced" else "index.html"
                 raw = (ROOT / "webapp" / page).read_text(encoding="utf-8")
             raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
             body = raw.encode("utf-8")
