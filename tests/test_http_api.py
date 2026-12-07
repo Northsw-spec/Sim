@@ -296,16 +296,16 @@ class HttpApiTests(unittest.TestCase):
         model=compile_document(doc,self.state.inventory,record_eventlog=True)
         a=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-a"]
         b=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-b"]
-        log=("SB ov 0x0604 ev 2 rid real-test-fixture\\n"+
-             f"MC id 1 n {a} c inet::StandardHost\\n"+
-             f"MC id 2 n {b} c inet::StandardHost\\n"+
-             "GC m 1 g 11 n ethg$o i 0 o 1\\n"+
-             "GC m 2 g 21 n ethg$i i 0 o 0\\n"+
-             "CC sm 1 sg 11 dm 2 dg 21\\n"+
-             "E # 7 t 0.25 m 1 ce -1 msg 90\\n"+
-             "BS id 99 c inet::Packet n ping pe 7\\n"+
-             "SH sm 1 sg 11 pd 0.001 td 0.01 d 0\\n"+
-             "SE e 0 c 0 m completed\\n")
+        log=("SB ov 0x0604 ev 2 rid real-test-fixture\n"+
+             f"MC id 1 n {a} c inet::StandardHost\n"+
+             f"MC id 2 n {b} c inet::StandardHost\n"+
+             "GC m 1 g 11 n ethg$o i 0 o 1\n"+
+             "GC m 2 g 21 n ethg$i i 0 o 0\n"+
+             "CC sm 1 sg 11 dm 2 dg 21\n"+
+             "E # 7 t 0.25 m 1 ce -1 msg 90\n"+
+             "BS id 99 c inet::Packet n ping pe 7\n"+
+             "SH sm 1 sg 11 pd 0.001 td 0.01 d 0\n"+
+             "SE e 0 c 0 m completed\n")
         import hashlib
         run_id="a"*32
         folder=self.state.runs_root/run_id
