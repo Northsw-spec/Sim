@@ -363,3 +363,13 @@ identifiera exakt en signerad `sourcePortId`; övriga hostportar är separata
 källor. Svaret innehåller `sourceIcmpPortId` och legacy-vyn kontrollerar att
 den matchar det ursprungligen valda, oförändrade källgränssnittet.
 Ingen packet-identitet eller gränssnittsleverans härleds från MAC-adresserna.
+
+### Samma källfakta för PCAP och skalära protokollobservationer
+
+`validate_isolated_probe_source` kontrollerar nu före PCAP-attribution att
+`probeSourceInterfaceId` faktiskt tillhör den deklarerade källnoden, har
+exakt rätt IPv4, och att kandidatdokumentet innehåller precis en isolerad
+`network.traffic.icmp@2` med rätt destination. Kontrollen delas med
+PingApp- och ARP-räknarläsningen, utan att förväxla bevisnivåerna.
+En manipulerad källbindning med korrekt PCAP-hash men fel source-IP,
+destination eller port underkänns.

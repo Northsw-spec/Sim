@@ -711,6 +711,17 @@ class HttpApiTests(unittest.TestCase):
             record["sourceBinding"]=binding
             self.state._persist_run(record)
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],200)
+            # A matching capture port cannot legitimize a false source IP
+            # or a destination different from the one actually compiled.
+            for field,value in (("probeSourceIPv4","192.168.42.99"),
+                                ("probeDestinationIPv4","192.168.42.99")):
+                with self.subTest(field=field):
+                    record["sourceBinding"]={**binding,field:value}
+                    self.state._persist_run(record)
+                    self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
+            record["sourceBinding"]=binding
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],200)
             with mock.patch("sim.app.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)

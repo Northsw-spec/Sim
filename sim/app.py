@@ -45,6 +45,7 @@ from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
 from .pcap_arp import unique_arp_header_candidates
+from .verified_isolated_probe import validate_isolated_probe_source
 from .pcap import (verify_pcap_capture_set, compare_two_ethernet_arp_capture_points,
                    compare_declared_cable_arp_capture_bytes, select_exact_pcap_probe_source)
 from .evidence_io import read_bounded_regular_bytes
@@ -1117,6 +1118,9 @@ class AppState(ProjectStoreMixin):
                         or document["id"]!=binding.get("sourceDocumentId")
                         or document["revision"]!=binding.get("sourceRevision")):
                     raise ValueError("PCAP document differs from the original probe binding")
+                # Bind immutable source interface/IP, unique ICMP fact and
+                # destination before attributing any native PCAP observation.
+                validate_isolated_probe_source(document,self.inventory,binding)
                 compiled=compile_document(document,self.inventory,
                                           record_eventlog=True,record_pcap=True)
                 if manifest.get("pcapCaptures")!=list(compiled.pcap_captures):

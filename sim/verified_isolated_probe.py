@@ -14,11 +14,14 @@ from .domain import validate_document
 from .sca import parse_scalars, parse_scalars_bytes
 
 
-def read_isolated_probe_scalars(
+def validate_isolated_probe_source(
     candidate: dict[str, Any], inventory: Mapping[str, Any],
-    binding: Mapping[str, Any], scalar_path: Path,
+    binding: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Validate provenance of a prepared isolated probe before any counters."""
+    """Require one typed ICMP probe, exact v3 source port/IP and destination.
+
+    Shared by native scalar and PCAP observers; claims remain independent.
+    """
     if binding.get("kind") != "ICMP":
         raise ValueError("PingApp summary requires an isolated ICMP source binding")
     document = validate_document(candidate, inventory)
@@ -51,6 +54,26 @@ def read_isolated_probe_scalars(
             or ping_facts[0]["ownerId"] != source_id
             or ping_facts[0]["data"]["destinationAddress"] != dest_ipv4):
         raise ValueError("isolated PingApp candidate has extra or mismatched traffic")
+    return {
+        "document": document,
+        "source_id": source_id,
+        "port_id": port_id,
+        "source_ipv4": source_ipv4,
+        "dest_ipv4": dest_ipv4,
+    }
+
+
+def read_isolated_probe_scalars(
+    candidate: dict[str, Any], inventory: Mapping[str, Any],
+    binding: Mapping[str, Any], scalar_path: Path,
+) -> dict[str, Any]:
+    """Validate provenance of a prepared isolated probe before any counters."""
+    source = validate_isolated_probe_source(candidate, inventory, binding)
+    document = source["document"]
+    source_id = source["source_id"]
+    port_id = source["port_id"]
+    source_ipv4 = source["source_ipv4"]
+    dest_ipv4 = source["dest_ipv4"]
     generated = compile_document(document, inventory, record_eventlog=True)
     name = generated.module_names.get(source_id)
     if not name:
