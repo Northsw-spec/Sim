@@ -253,6 +253,93 @@ def main(argv: list[str] | None = None) -> int:
                         101,timeout=12000)
                     legacy.locator("#toggle-dropdowns").click()
 
+                    # Mandatory 100-host real-pointer matrix: move FIVE
+                    # distinct hosts and a 51-port switch, verifying EVERY
+                    # declared port center and orthogonal cable after each.
+                    moved={}
+                    for node_id in ("host-000","host-023","host-049",
+                                    "host-050","host-099","switch-a"):
+                        legacy.locator("#zoom-fit").click()
+                        node=legacy.locator(
+                            f"#topology [data-node-id='{node_id}']")
+                        rect=node.bounding_box()
+                        if not rect or rect["width"]<=1 or rect["height"]<=1:
+                            raise AssertionError(f"unusable 100-host drag hit target: {node_id}")
+                        x,y=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
+                        original=node.get_attribute("transform")
+                        legacy.mouse.move(x,y)
+                        legacy.mouse.down(button="left")
+                        legacy.mouse.move(x+26,y+16,steps=6)
+                        legacy.mouse.up(button="left")
+                        expect(node).not_to_have_attribute(
+                            "transform",original,timeout=12000)
+                        moved[node_id]=node.get_attribute("transform")
+                        geometry=legacy.locator(
+                            "#topology path.network-edge").evaluate_all(
+                            """paths => {
+                              const nodes = new Map([...document.querySelectorAll(
+                                '#topology g[data-node-id]')].map(n => [n.dataset.nodeId,n]));
+                              const at = (nodeId,portId) => {
+                                const node=nodes.get(nodeId);
+                                if(!node)return null;
+                                const circle=[...node.querySelectorAll('circle.port-dot')]
+                                  .find(p=>p.dataset.portId===portId);
+                                if(!circle)return null;
+                                const transform=node.getAttribute('transform')||'';
+                                if(!transform.startsWith('translate('))return null;
+                                const pos=transform.slice(10,-1).split(' ').map(Number);
+                                return [pos[0]+Number(circle.getAttribute('cx')),
+                                        pos[1]+Number(circle.getAttribute('cy'))];
+                              };
+                              if(paths.length!==101)return 'wrong link count '+paths.length;
+                              for(const path of paths){
+                                const id=path.dataset.linkId;
+                                const coords=(path.getAttribute('d')||'')
+                                  .replaceAll('M','').replaceAll('L','')
+                                  .trim().split(' ').filter(Boolean).map(Number);
+                                if(coords.length<4||coords.length%2||
+                                   coords.some(n=>!Number.isFinite(n)))
+                                  return id+' invalid SVG path';
+                                const from=at(path.dataset.fromNode,path.dataset.fromPort);
+                                const to=at(path.dataset.toNode,path.dataset.toPort);
+                                if(!from||!to)return id+' missing exact endpoint';
+                                if(Math.abs(coords[0]-from[0])>0.001||
+                                   Math.abs(coords[1]-from[1])>0.001||
+                                   Math.abs(coords.at(-2)-to[0])>0.001||
+                                   Math.abs(coords.at(-1)-to[1])>0.001)
+                                  return id+' cable left its declared port center';
+                                for(let i=2;i<coords.length;i+=2)
+                                  if(coords[i]!==coords[i-2]&&coords[i+1]!==coords[i-1])
+                                    return id+' diagonal cable segment';
+                              }
+                              return 'PASS';
+                            }""")
+                        if geometry!="PASS":
+                            raise AssertionError(
+                                f"100-host geometry after {node_id} drag: {geometry}")
+
+                    legacy.locator("#save-project").click()
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "nätverksrevision oförändrad",timeout=12000)
+                    after_drag=legacy.request.get(
+                        origin+"/api/projects/"+large_project["id"],headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()
+                    if after_drag["document"]!=stored_large["document"]:
+                        raise AssertionError("100-host drag mutated original Sim network facts")
+                    if not all(name in after_drag["viewLayout"]["positions"]
+                               for name in moved):
+                        raise AssertionError("100-host moved layout positions not all stored")
+                    legacy.locator("#saved-projects").select_option(large_project["id"])
+                    legacy.locator("#open-project").click()
+                    for name,position in moved.items():
+                        expect(legacy.locator(
+                            f"#topology [data-node-id='{name}']")).to_have_attribute(
+                                "transform",position,timeout=12000)
+                    legacy.screenshot(path=str(
+                        screenshot_dir / "legacy-sim-six-drags-100-hosts.png"),
+                        full_page=True)
+
                     # Two original legacy spreadsheet export buttons must
                     # produce real valid binary Office documentation of the
                     # currently canonical Sim v3 graph, with NO layouts or
