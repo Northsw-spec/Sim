@@ -105,6 +105,40 @@ class NativeIcmpEchoPcapTests(unittest.TestCase):
         self.assertEqual(result["echoRequests"],0)
         self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
 
+    def test_truncated_unrelated_packet_refuses_apparently_unique_echo_pair(self):
+        # Both Echo frames are visible and intact. A third, unrelated-looking
+        # Ethernet prefix was snaplen-clipped and could conceal a duplicate.
+        request,reply=_frame(seq=19),_frame(reply=True,seq=19)
+        prefix=bytes.fromhex("ffffffffffff0200000000010806")
+        raw=(_pcap(request,reply)+
+             struct.pack("<IIII",20,0,len(prefix),60)+prefix)
+        parsed=inspect_ethernet_ipv4_icmp_pcap(raw)
+        self.assertFalse(parsed["truncatedForDisplay"])
+        self.assertEqual(parsed["truncatedPacketRecords"],1)
+        self.assertEqual((parsed["echoRequests"],parsed["echoReplies"]),(1,1))
+        result=unique_echo_header_candidates(parsed)
+        self.assertFalse(result["comparisonComplete"])
+        self.assertEqual(result["uniqueHeaderCandidates"],0)
+
+    def test_missing_or_inconsistent_echo_completeness_metadata_fails_closed(self):
+        parsed=inspect_ethernet_ipv4_icmp_pcap(
+            _pcap(_frame(seq=5),_frame(reply=True,seq=5)))
+        self.assertEqual(unique_echo_header_candidates(parsed)["uniqueHeaderCandidates"],1)
+        for key,value in (("truncatedPacketRecords",None),
+                          ("truncatedPacketRecords",-1),
+                          ("echoRequests",2),
+                          ("echoReplies",None),
+                          ("truncatedForDisplay",None)):
+            with self.subTest(key=key,value=value):
+                changed=dict(parsed)
+                if value is None:
+                    changed.pop(key)
+                else:
+                    changed[key]=value
+                candidate=unique_echo_header_candidates(changed)
+                self.assertFalse(candidate["comparisonComplete"])
+                self.assertEqual(candidate["uniqueHeaderCandidates"],0)
+
     def test_repeated_identical_echo_request_is_not_a_unique_header_candidate(self):
         result=inspect_ethernet_ipv4_icmp_pcap(
             _pcap(_frame(seq=3),_frame(seq=3),_frame(reply=True,seq=3)))

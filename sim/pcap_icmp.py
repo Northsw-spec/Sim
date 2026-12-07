@@ -162,13 +162,21 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
     """
     if icmp.get("claim") != "ENGINE_CAPTURED_CHECKSUM_VALID_IPV4_ICMP_ECHO_BYTES_ONLY":
         raise ValueError("ICMP Echo comparison requires checked native PCAP samples")
-    samples=icmp["observations"]
-    if len(samples)>MAX_VISIBLE_ECHO_FRAMES:
-        raise ValueError("ICMP comparison exceeds bounded visible samples")
-    # Visibility is not completeness: samples after the first 500 could
-    # duplicate an apparent unique request or reply. Never turn a display
-    # prefix into a positive full-capture uniqueness assertion.
-    if icmp.get("truncatedForDisplay") is not False:
+    samples=icmp.get("observations")
+    if not isinstance(samples,list) or len(samples)>MAX_VISIBLE_ECHO_FRAMES:
+        raise ValueError("ICMP comparison requires bounded native observations")
+    # Visibility is not completeness: either a hidden 501st Echo or a
+    # snaplen-truncated *non-Echo* frame can conceal a duplicate request
+    # or reply. The UI prefix and the parser's decoder counts alone cannot
+    # authorize uniqueness. Missing or inconsistent parser counters fail
+    # closed as well.
+    if (icmp.get("truncatedForDisplay") is not False
+            or type(icmp.get("truncatedPacketRecords")) is not int
+            or icmp["truncatedPacketRecords"] != 0
+            or type(icmp.get("echoRequests")) is not int
+            or type(icmp.get("echoReplies")) is not int
+            or icmp["echoRequests"] < 0 or icmp["echoReplies"] < 0
+            or icmp["echoRequests"] + icmp["echoReplies"] != len(samples)):
         return {
             "claim": "UNIQUE_ICMP_ECHO_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY",
             "uniqueHeaderCandidates": 0, "observations": [],

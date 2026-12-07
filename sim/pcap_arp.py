@@ -26,14 +26,18 @@ def unique_arp_header_candidates(observation: Mapping[str, Any]) -> dict[str, An
             "rttVerified": False,
         }
 
-    # A hidden 501st ARP packet or one snaplen-truncated non-ARP record
-    # could contain a duplicate: never assert uniqueness on that prefix.
-    if observation.get("truncatedForDisplay") or observation.get("truncatedPacketRecords", 0):
-        return report([], False)
     samples = observation.get("observations")
     if not isinstance(samples, list) or len(samples) > 500:
         raise ValueError("ARP source contains invalid or unbounded observations")
-    if any(row["capturedBytes"] != row["originalBytes"] for row in samples):
+    # A hidden 501st ARP packet or snaplen-truncated non-ARP packet may
+    # conceal a duplicate. Missing or contradictory completeness counters
+    # must not silently turn a partial result into a positive candidate.
+    if (observation.get("truncatedForDisplay") is not False
+            or type(observation.get("truncatedPacketRecords")) is not int
+            or observation["truncatedPacketRecords"] != 0
+            or type(observation.get("arpFrames")) is not int
+            or observation["arpFrames"] != len(samples)
+            or any(row["capturedBytes"] != row["originalBytes"] for row in samples)):
         return report([], False)
 
     def valid(row: Mapping[str, Any]) -> bool:

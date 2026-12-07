@@ -74,6 +74,23 @@ class ArpHeaderCandidatesTests(unittest.TestCase):
         self.assertEqual(check(frame(sender="192.0.2.2",target="192.0.2.2"),
                                frame(reply=True))["uniqueHeaderCandidates"],0)
 
+    def test_missing_or_inconsistent_arp_completeness_metadata_fails_closed(self):
+        observed=inspect_ethernet_pcap(pcap(frame(),frame(reply=True)))
+        self.assertEqual(unique_arp_header_candidates(observed)["uniqueHeaderCandidates"],1)
+        for key,value in (("truncatedPacketRecords",None),
+                          ("truncatedPacketRecords",-1),
+                          ("arpFrames",3),
+                          ("truncatedForDisplay",None)):
+            with self.subTest(key=key,value=value):
+                changed=dict(observed)
+                if value is None:
+                    changed.pop(key)
+                else:
+                    changed[key]=value
+                candidate=unique_arp_header_candidates(changed)
+                self.assertFalse(candidate["comparisonComplete"])
+                self.assertEqual(candidate["uniqueHeaderCandidates"],0)
+
     def test_late_hidden_duplicate_and_truncated_record_fail_closed(self):
         req,reply=frame(),frame(reply=True)
         obs=inspect_ethernet_pcap(pcap(req,reply,*([frame(vlan=True)]*498),req))
