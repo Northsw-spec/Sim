@@ -1131,6 +1131,45 @@ async function showVerifiedEthernetPcap(runId,status){
       throw Error("Den rapporterade PCAP-kabeln saknas i källdokumentet.");
     return item.relationId+" · "+item.opcode+" · "+item.frameSha256.slice(0,18)+"…";
   });
+  const cableEcho=verified.declaredCableIcmpEchoBytes;
+  if(!cableEcho||
+     cableEcho.claim!=="IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY"||
+     !Number.isSafeInteger(cableEcho.rawFrameByteMatches)||
+     cableEcho.rawFrameByteMatches<0||
+     !Number.isSafeInteger(cableEcho.declaredCablesCompared)||
+     cableEcho.declaredCablesCompared<0||
+     !Array.isArray(cableEcho.observations)||
+     cableEcho.observations.length>250||
+     cableEcho.observations.length>cableEcho.rawFrameByteMatches||
+     typeof cableEcho.comparisonComplete!=="boolean"||
+     typeof cableEcho.truncatedForDisplay!=="boolean"||
+     cableEcho.packetIdentityVerified!==false||
+     cableEcho.packetPathVerified!==false||
+     cableEcho.cableDeliveryVerified!==false||
+     cableEcho.icmpRequestReplyPaired!==false||
+     cableEcho.rttVerified!==false||
+     (!cableEcho.comparisonComplete&&
+      (cableEcho.rawFrameByteMatches!==0||
+       cableEcho.observations.length!==0||
+       cableEcho.truncatedForDisplay!==true)))
+    throw Error("Checksum-verifierade ICMP-ramars kabelobservation är ogiltig.");
+  const cableEchoLines=cableEcho.observations.slice(0,20).map(item=>{
+    if(!/^[a-f0-9]{64}$/.test(item.frameSha256)||
+       !/^[a-f0-9]{64}$/.test(item.payloadSha256)||
+       !["request","reply"].includes(item.opcode)||
+       !Number.isSafeInteger(item.identifier)||item.identifier<0||
+       item.identifier>65535||
+       !Number.isSafeInteger(item.sequence)||item.sequence<0||
+       item.sequence>65535||
+       !state.document.relations.some(relation=>
+         relation.id===item.relationId&&relation.kind==="network.physical-link"&&
+         ((relation.sourceId===item.firstPortId&&relation.targetId===item.secondPortId)||
+          (relation.sourceId===item.secondPortId&&relation.targetId===item.firstPortId))))
+      throw Error("ICMP-ramens två inspelningsportar är inte en deklarerad kabel.");
+    return item.relationId+" · "+item.opcode+
+      " · id="+item.identifier+" seq="+item.sequence+
+      " · "+item.frameSha256.slice(0,18)+"…";
+  });
   const sourceEcho=verified.sourceIcmpEchoCandidates;
   const sourcePort=state.document.elements.find(e=>e.id===token.sourceInterfaceId);
   if(!sourcePort||sourcePort.parentId!==verified.sourceIcmpModuleId||
@@ -1168,6 +1207,11 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n\nICMP Echo · unika headerkandidater på källporten: "+
       sourceEcho.uniqueHeaderCandidates+
     "\n"+echoLines.join("\n")+
+    "\n\nICMP Echo · kompletta, checksumverifierade och identiska Ethernetbytes på deklarerade kabeländar: "+
+      (cableEcho.comparisonComplete?cableEcho.rawFrameByteMatches:
+       "EJ VERIFIERBART – ofullständig PCAP-inspelning")+
+    "\n"+cableEchoLines.join("\n")+
+    "\nICMP-ramarnas bytejämförelse bevisar INTE paketidentitet, leverans, RTT eller en komplett väg."+
     "\nID/sekvens/payload kan matcha på en port, men bevisar inte RTT eller kausal leverans."+
     "\n\nIdentiska råbyte bevisar inte samma fysiska paketinstans eller dess väg."+
     "\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
