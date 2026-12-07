@@ -1,19 +1,49 @@
 # Typad ICMP-trafik @2 – pinnad INET 4.7.0
 
-`network.traffic.icmp@2` är ett protokollfaktum vars uttryckliga
-`destinationAddress`, `destination`, `startTime` och `stopTime` binds
-till INET `PingApp`. Det finns ingen Python- eller JavaScript-implementation
-av ICMP; paket skickas och observeras endast i verklig OMNeT++/INET-motor.
+network.traffic.icmp@2 binder explicit destinationAddress, destination,
+startTime och stopTime till riktig INET PingApp. Python och legacy-gränssnittet
+implementerar inte ICMP-forwarding och får inte hitta på paketleverans.
 
-Adaptern tillåter en explicit prob per `StandardHost` och kräver en
-versionsbunden, explicit IPv4-adress på exakt refererad destinationsenhet.
-Tidsfönster måste ligga inom simuleringens varaktighet. Överlappande
-`numApps` / `app[*]`-inställningar eller felaktiga node-/adressbindningar
-avvisas fail-closed. Det äldre `network.traffic.icmp@1`-kontraktet
-fortsätter att vara dokumentation, inte en exekveringsadapter.
+## Versionerat app-ägarskap
 
-Källkompilering är aldrig protokollbevis. Den versionslåsta verkliga
-motormatrisen innehåller därför ett separat nionde ICMP-trafikfall samt
-oberoende återspelad råevidens. Fullständigt ICMP-stöd (andra
-nodfamiljer, flera appar och andra ICMP-typer) omfattas inte av detta
-begränsade kontrakt.
+- Adaptern stödjer flera ICMP-trafikfakta per StandardHost, upp till gränsen
+  MAX_TYPED_APPS_PER_HOST. Stabil faktaordning ger bestämda preliminära app[i].
+  Komposition med UDP/TCP sker endast via host_app_composition och dess
+  explicita ägarskapskontroller.
+- Destinationens IPv4 måste vara källfaktabunden till rätt målenhet och
+  simuleringstiderna ligga inom dokumentets körfönster. Överlappande
+  app- eller INI-auktoritet avvisas innan körning.
+- network.traffic.icmp@1 är fortfarande dokument-only och körs inte som @2.
+
+## Isolerad ICMP-probe i legacy-UI
+
+En tillfällig NetworkDocument v3-kandidat skapas med en ICMP-trafikpost.
+Befintliga network.traffic.*-fakta utesluts från kandidatens belastning,
+men användarens sparade dokument ändras aldrig. Källgränssnittet måste
+ha en enda dokumenterad IPv4-adress och målet vara entydigt identifierat.
+Begärda TTL-värden tillämpas ännu inte av PingApp-bindningen; en
+uttrycklig bekräftelse krävs.
+
+API-svaret för /api/runs/{id}/icmp-replies tillåts endast för en avslutad,
+källbunden motorprobe vars originalfiler har verifierats oberoende.
+Kontrollen kräver exakt en Pings sent- och en pingRxSeq:count-post
+på den **fullständiga, kompilerade** modulsökvägen
+sim.generated.<network>.<node>.app[0], samt exakt en PingApp
+INI-bindning för källans app[0]. Saknade, dubbla, icke-kanoniska,
+felaktiga, negativa eller orimliga räknare och symboliska länkar
+till skalärfilen avvisas. Den exakta källmodulen och .sca-filens
+SHA-256 visas i UI.
+
+**Bevisgräns:** Dessa INET-applikationsräknare visar observerade
+pingförfrågningar och ekosvar, inte komplett paketväg, individuellt
+matchade request/reply, RTT, tillämpad TTL, ARP eller DHCP.
+Kernel SendHop är en separat fysisk kabelobservation, inte en
+protokollspårning.
+
+## Kvarstående arkitekturacceptans
+
+Verkliga OMNeT++/INET-motorfall och oberoende råevidensreplay krävs på
+exakt aktuell HEAD. Motorbundna ARP-/DHCP-sessioner behöver egna
+typade kontrakt, observatörer och positiva/negativa motortester.
+ICMP-räknare får inte lyftas till ARP-/DHCP-bevis. Denna begränsade
+funktion bevisar inte Cisco Packet Tracer-paritet eller vendor-fidelitet.
