@@ -621,6 +621,84 @@ class HttpApiTests(unittest.TestCase):
         # 202 means queued only. No raw packet frame is asserted without
         # independent real engine verification.
 
+    def test_native_pcap_http_replays_only_exact_signed_bytes_and_source_ports(self):
+        # The independent verifier is mocked for this HTTP integration fixture
+        # ONLY. The pinned real-engine matrix proves native INET PCAP output.
+        import struct
+        from sim.compiler import compile_document
+        from sim.pcap import verify_pcap_capture_set
+        from tools.typed_v3_fault_fixture import direct_link_document
+
+        doc=direct_link_document(broken=False)
+        model=compile_document(doc,self.state.inventory,
+                               record_eventlog=True,record_pcap=True)
+        self.assertEqual(len(model.pcap_captures),2)
+        run_id="9"*32
+        folder=self.state.runs_root/run_id
+        runtime=folder/"engine-evidence"/"case"
+        (runtime/"results").mkdir(parents=True)
+        source=runtime/"document.json"
+        source.write_text(json.dumps(doc),encoding="utf-8")
+        src_mac=bytes.fromhex("020000000001")
+        arp=(struct.pack("!HHBBH",1,0x0800,6,4,1)+src_mac+
+             bytes([192,168,42,1])+bytes(6)+bytes([192,168,42,2]))
+        frame=bytes.fromhex("ffffffffffff")+src_mac+b"\x08\x06"+arp
+        raw=(bytes.fromhex("d4c3b2a1")+struct.pack("<HHIIII",2,4,0,0,65535,1)+
+             struct.pack("<IIII",1,125,len(frame),len(frame))+frame)
+        digest=lambda data:hashlib.sha256(data).hexdigest()
+        raw_hashes={"document.json":digest(source.read_bytes())}
+        for item in model.pcap_captures:
+            filename=runtime/item["relativePath"]
+            filename.write_bytes(raw)
+            raw_hashes[item["relativePath"]]=digest(raw)
+        captures=verify_pcap_capture_set(runtime,model.pcap_captures,raw_hashes)
+        manifest=runtime/"manifest.json"
+        manifest.write_text(json.dumps({
+            "pcapCaptureRequested":True,
+            "pcapCaptures":list(model.pcap_captures),
+            "pcapObservations":captures,
+            "rawFilesSha256":raw_hashes,
+        }),encoding="utf-8")
+        binding={"kind":"ICMP","sourceDocumentId":doc["id"],
+                 "sourceRevision":doc["revision"],
+                 "sourceDocumentSha256":"a"*64,
+                 "probeSourceInterfaceId":"if-host-a-eth0",
+                 "probeSourceIPv4":"192.168.42.1",
+                 "probeDestinationIPv4":"192.168.42.2",
+                 "kernelEventlogRequested":True,
+                 "pcapCaptureRequested":True}
+        record={"id":run_id,"status":"ENGINE_TESTED",
+                "manifestPath":str(manifest),
+                "runDirectory":str(folder),"sourceBinding":binding}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        proof={"verified":True,"status":"ENGINE_TESTED",
+               "commitSha":"mocked-http-contract-only",
+               "manifestSha256":digest(manifest.read_bytes())}
+        with mock.patch("sim.app.verify_evidence",return_value=proof):
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap",
+                                       authenticated=False)[0],401)
+            status,out=self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")
+            self.assertEqual(status,200)
+            self.assertEqual(out["claim"],"REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY")
+            self.assertEqual(out["sourceDocumentId"],doc["id"])
+            self.assertEqual(out["sourceDocumentSha256"],"a"*64)
+            self.assertEqual(len(out["captures"]),2)
+            self.assertTrue(all(x["arpFrames"]==1 for x in out["captures"]))
+            self.assertFalse(out["requestReplyPaired"])
+            self.assertFalse(out["packetPathVerified"])
+            self.assertFalse(out["deliveredAtDestinationVerified"])
+            first=runtime/model.pcap_captures[0]["relativePath"]
+            first.write_bytes(raw+b"x")
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
+            first.write_bytes(raw)
+            with mock.patch("sim.app.verify_evidence",
+                            return_value={**proof,"manifestSha256":"0"*64}):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
+            record["sourceBinding"]={**binding,"pcapCaptureRequested":False}
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
+
     def test_authenticated_run_history_and_explicit_evidence_delete(self):
         run_id = "a" * 32
         folder = self.state.runs_root / run_id
