@@ -158,6 +158,47 @@ class KernelCableHopTests(unittest.TestCase):
         result=parse_declared_kernel_hops(self.make_log(disconnected),doc,INV)
         self.assertEqual(result["matchedHops"],0)
 
+    def test_deleted_destination_gate_invalidates_the_connection_until_new_cc(self):
+        doc,content=self.fixture_log()
+        # A re-created destination gate with the SAME numeric identity is
+        # not enough: OMNeT++ must explicitly record a NEW ConnectionCreated.
+        # Old behavior retained connections[(source-module,gate)] after GD
+        # of the remote endpoint and falsely counted the next SendHop.
+        reintroduced_gate = (
+            "GD m 4 g 21\n"
+            "GC m 4 g 21 n ethg$i i 0 o 0\n"
+        )
+        stale=content.replace("E # 7",reintroduced_gate+"E # 7")
+        evidence=parse_declared_kernel_hops(self.make_log(stale),doc,INV)
+        self.assertEqual(evidence["matchedHops"],0)
+        self.assertEqual(evidence["observations"],[])
+        reconnected=content.replace("E # 7",
+            reintroduced_gate+"CC sm 3 sg 11 dm 4 dg 21\nE # 7")
+        evidence=parse_declared_kernel_hops(self.make_log(reconnected),doc,INV)
+        self.assertEqual(evidence["matchedHops"],1)
+        self.assertEqual(evidence["observations"][0]["relationId"],"access-cable")
+
+    def test_event_numbers_and_simulation_clock_obey_omnet_eventlog_contract(self):
+        doc,content=self.fixture_log()
+        # Official format: events increase in event number and in
+        # NONDECREASING simulation time, even at simultaneous timestamps.
+        for insertion in (
+            "E # 7 t 0.30 m 4 ce 7 msg 99\n",  # repeat
+            "E # 6 t 0.30 m 4 ce 7 msg 99\n",  # backwards event number
+            "E # 8 t 0.20 m 4 ce 7 msg 99\n",  # backwards time
+        ):
+            with self.subTest(insertion=insertion), self.assertRaisesRegex(
+                    ValueError,"strictly increasing|time moved backwards"):
+                parse_declared_kernel_hops(
+                    self.make_log(content.replace("SE e 0",insertion+"SE e 0")),
+                    doc,INV)
+        same_time=content.replace("SE e 0",
+            "E # 8 t 0.25 m 4 ce 7 msg 99\n"
+            "E # 9 t 0.25 m 4 ce 8 msg 100\nSE e 0")
+        evidence=parse_declared_kernel_hops(self.make_log(same_time),doc,INV)
+        self.assertEqual(evidence["matchedHops"],1)
+        self.assertEqual(evidence["observations"][0]["eventNumber"],7)
+
     def test_kernel_channel_discard_is_not_end_to_end_packet_loss_claim(self):
         doc,text=self.fixture_log()
         discarded=text.replace("td 0.01 d 0","td 0.01 d 1")

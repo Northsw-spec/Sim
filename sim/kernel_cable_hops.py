@@ -221,7 +221,12 @@ def parse_declared_kernel_hops(
             elif kind == "GD":
                 key = (_positive_id(fields.get("m")), _positive_id(fields.get("g")))
                 gates.pop(key, None)
-                connections.pop(key, None)
+                # A connection dies when EITHER gate endpoint is deleted.
+                # Previously only deletion of the sender removed it. A later
+                # recreated destination gate with the same numerical ID could
+                # falsely inherit the old physical cable without a new CC.
+                connections = {source: dest for source, dest in connections.items()
+                               if source != key and dest != key}
             elif kind == "CC":
                 source_key = (_positive_id(fields.get("sm")),
                               _positive_id(fields.get("sg")))
@@ -235,6 +240,14 @@ def parse_declared_kernel_hops(
             elif kind == "E":
                 new_number = _nonnegative_id(fields.get("#"))
                 new_time = _time(fields.get("t"))
+                # The OMNeT++ eventlog specification requires increasing
+                # event numbers and nondecreasing simulation timestamps.
+                # A partially reordered/tampered file cannot authorize any
+                # claimed physical send or receiver arrival.
+                if event_number is not None and new_number <= event_number:
+                    raise ValueError("kernel event numbers are not strictly increasing")
+                if sim_time is not None and Decimal(new_time) < Decimal(sim_time):
+                    raise ValueError("kernel simulation time moved backwards")
                 receiver = _positive_id(fields.get("m"))
                 msg_text, causal_text = fields.get("msg"), fields.get("ce")
                 if (msg_text is not None and msg_text.isascii() and msg_text.isdecimal()

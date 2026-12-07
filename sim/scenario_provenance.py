@@ -25,6 +25,11 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_ipv4_binding.py",
     "sim/host_app_composition.py",
     "sim/physical_bindings.py",
+    # Raw engine observations are interpreted by these two readers. Their
+    # source versions must be pinned in each independently replayed run,
+    # even when an older run manifest had no eventlog visualization.
+    "sim/kernel_cable_hops.py",
+    "sim/observed_timeline.py",
     "sim/pcap.py",
     "sim/pcap_arp.py",
     "sim/pcap_icmp.py",

@@ -496,3 +496,51 @@ internals är fortsatt avvisade. Verkligt motorbevis och kontrakt:
 [COMPOUND_HIERARCHY_BINDING.md](COMPOUND_HIERARCHY_BINDING.md).
 Den gamla source-/motorbevistäckningen får endast ärvas via
 verklig ny SHA-bunden CI med samtliga testgrindar gröna.
+
+## Tillägg 2026-12-07 – falsifierbar integritet i motorns händelselogg
+
+Denna riktade granskning av `sim/kernel_cable_hops.py` fann tre
+källkodsbaserade brister vid presentation av faktisk motorevidens.
+Detta är **inte** ett slutgodkännande av arkitekturens bredd.
+
+1. **Borttagen mottagargate lämnade föräldralös förbindelse.**
+   Vid `GD` rensades bara anslutningar som hade gaten som *sändare*.
+   En ny `GC` med samma mottagar-ID kunde därför återanvända det gamla
+   `CC`-tillståndet och låta `SH` se ut att ha passerat en fysisk kabel
+   som aldrig återskapats. Nu ogiltigförklaras anslutningar där **antingen**
+   käll- eller mottagargaten har raderats. Ny `CC` krävs.
+2. **Händelselogg utan korrekt tidsordning kunde beskriva en ”verklig” hop.**
+   OMNeT++ kräver stigande `E.#` och icke-minskande `E.t`; parsern
+   kontrollerade tidigare varken dubbletter, minskande eventnummer eller
+   tillbakagång i simuleringstid. Parsern avvisar dessa fall före
+   attributering till motorkabel. Flera händelser på exakt samma
+   simuleringstid är fortfarande giltiga.
+3. **Källbevislistan var inte fullständig för motorobservationers läsare.**
+   `EVIDENCE_SOURCE_FILES` i `sim/scenario_provenance.py` omfattar nu
+   också `sim/kernel_cable_hops.py` och `sim/observed_timeline.py`.
+   Motorevidensens `sourceSha256` kan därmed inte utelämna dessa
+   observationsläsare utan att den oberoende verifieraren upptäcker
+   avvikelsen. Gammal evidens får inte okritiskt ärva en ny tolkningsversion.
+
+**Falsifierande tester:** `tests/test_kernel_cable_hops.py` skapar en
+`GD → GC → SH`-sekvens utan ny `CC` (måste ge noll identifierade
+kabelförmedlingar), samma sekvens **med** ny `CC` (tillåten observation),
+samt dubblett-/bakåtgående eventnummer och tidsregression (måste ge
+`ValueError`). Samtidiga, korrekt ordnade events förblir tillåtna.
+`tests/test_scenario_provenance.py` kräver de relevanta källläsarna i
+proveniensregistret. Dessa source-/teständringar ger **ingen ny PingApp-,
+TCP-, OSPF-, VLAN- eller INET-exekveringsförmåga**; verklig motorverifiering
+på exakt HEAD är en separat grind.
+
+**Versionsrelevant uppströmskontrakt:**
+[OMNeT++ Eventlog File Format](https://doc.omnetpp.org/manual/appendix-eventlog-file-format)
+föreskriver eventordning, `GD` (GateDeleted), `CC` (ConnectionCreated),
+`SH` (SendHop) och deras identiteter. Se även
+[OMNeT++ Eventlog](https://doc.omnetpp.org/manual/ch-eventlog) om
+motorns loggning och granskningsbar historik.
+
+**Kvarstår:** den appomfattande arkitekturgrinden i `MASTERPROMPT.md`
+§6.1, större NED-/mediegeneralitet, versionsbunden råmotorevidens
+för nya kombinationer, och negativa bevis för korrekt återspelning
+av just den observerade INET-motorkörningen. Dessa får inte beskrivas
+som gröna för att parsern har nya enhetstester.

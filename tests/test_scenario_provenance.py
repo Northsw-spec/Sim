@@ -6,13 +6,35 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sim.scenario_provenance import bind_scenario_sources, bind_verified_status, sha256_file
+from sim.scenario_provenance import (
+    EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status, sha256_file,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ScenarioProvenanceTests(unittest.TestCase):
+    def test_all_engine_evidence_interpreters_are_source_pinned(self):
+        # A change in the parser that attributes a kernel SendHop or a native
+        # vector sample changes the meaning of displayed engine evidence.
+        # All such readers must be part of the authenticated source set;
+        # omission previously allowed an incomplete sourceSha256 record.
+        required = {
+            "sim/kernel_cable_hops.py",
+            "sim/observed_timeline.py",
+            "sim/verified_isolated_probe.py",
+            "sim/pcap.py",
+            "sim/sca.py",
+            "tools/verify_evidence.py",
+        }
+        self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))
+        self.assertEqual(len(EVIDENCE_SOURCE_FILES), len(set(EVIDENCE_SOURCE_FILES)))
+        for relative in required:
+            with self.subTest(relative=relative):
+                self.assertTrue((ROOT / relative).is_file())
+                self.assertEqual(len(sha256_file(ROOT / relative)), 64)
+
     def test_reference_evidence_binds_exact_catalogue_inputs(self):
         document = ROOT / "tests/fixtures/g2/direct-hosts.json"
         expectations = ROOT / "tests/fixtures/g2/direct-hosts.expected.json"
