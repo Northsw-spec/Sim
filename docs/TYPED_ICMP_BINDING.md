@@ -279,3 +279,51 @@ sådana kablar, medan `rawFrameByteMatches` fortfarande får redovisa
 faktiskt kompletta, unika råbytesobservationer på **andra, oberoende**
 kablar. UI får inte nollställa dessa eller överdriva dem till ett helt
 verifierat nätverk. Ingen paketleverans eller väg bevisas.
+
+
+## PCAP-evidens och adversariella unikhetsgränser (2026-12-07)
+
+Det opt-in-aktiverade INET 4.7.0 `PcapRecorder` producerar klassiska
+Ethernet-PCAP med faktiska byte från explicita, källbundna v3-portar.
+Endast filer som återspelats mot originalmanifestet och verifierat
+SHA-256 får ge en observation. Råa ARP-request/reply, ICMP Echo,
+IPv4/ICMP-checksummor, tidsstämplar och bytehashar är **observationer
+vid inspelningsportarna**, inte bevis för leverans, identisk fysisk
+paketinstans, kausal request/reply-parning, RTT eller komplett paketväg.
+
+Säkerhetsinvarianter som kod och regressioner kräver:
+
+- Högst 500 ARP- respektive ICMP Echo-ramar exponeras per inspelningspunkt.
+  Om fler ramar finns kan en dold sen dubblett göra en skenbart unik bytehash
+  eller Echo-header icke-unik. Ingen unikhetsjämförelse får ge positivt
+  resultat från en avkortad vy.
+- Kablar jämförs **oberoende**: en ofullständig ARP/ICMP-inspelning
+  blockerar berörd kabels unikhetsbevis, men inte fullständigt observerade
+  *andra* kablar. `comparisonComplete=false` och `incompleteCables`
+  måste framgå även när andra kablar har positiva byteobservationer.
+- Ett deklarerat portpar måste vara unikt och bestå av två **olika**
+  kanoniska portar. Två relationer för samma par, omvänd riktning,
+  eller en självkopplad port får inte skapa dubbla kabelbevis.
+- Användarens INI-mönster och parameter **sammanslås** innan spärren
+  för runner-ägd PCAP-/eventloggkonfiguration kontrolleras; annars kan
+  `pattern="**.pcapRecorder", path="fileFormat"` kringgå spärren.
+- IPv4 Echo kräver fullständiga råbyte och giltiga IPv4-/ICMP-checksummor.
+  RFC 791:s reserverade fragmentflagga måste vara 0 även om en manipulerad
+  IPv4-header har en matematiskt giltig checksumma.
+
+**Nästa verkliga acceptansgrind, inte genomförd här:** bevisa enskilda
+paketinstanser över portar och protokollager genom att binda rå Ethernet-PCAP
+till identiteter och kausala meddelande-/eventrelationer från *samma*
+OMNeT++-körnings eventlogg. Tidsstämpel, lika payload eller samma SHA-256
+över en Ethernet-ram räcker inte ensamma för en sådan korrelation.
+Läsning måste fortfarande ske från immutabla, hashkontrollerade råfiler,
+inkludera explicita negativa fall med duplicerade paket, retransmissioner,
+VLAN-omtaggning, kö-/kanalförlust samt käll- och målportar. Ingen
+`packetPathVerified=true`, `rttVerified=true` eller ARP-session
+får sättas innan verkliga motorfall och oberoende replay uppfyller
+respektive kontrakt. Full Packet Tracer-paritet kan inte härledas ur PCAP.
+
+Primärkällor: INET 4.7.0 `PcapRecorder`
+https://inet.omnetpp.org/docs/4.7/api/types/inet.common.packet.recorder.PcapRecorder.html ;
+IETF PCAP-format https://www.ietf.org/ietf-ftp/internet-drafts/draft-ietf-opsawg-pcap-09.html ;
+RFC 791 https://www.rfc-editor.org/rfc/rfc791.html .
