@@ -235,8 +235,17 @@ def _verified_case(
                 or matching["packetIdentityVerified"] is not False
                 or matching["packetPathVerified"] is not False):
             raise RuntimeError(label + ": exact ARP Ethernet frame bytes not observed at both real ports")
+        from sim.pcap import compare_declared_cable_arp_capture_bytes
+        cable_matches=compare_declared_cable_arp_capture_bytes(checked,document)
+        if (cable_matches["declaredCablesCompared"]!=1
+                or cable_matches["rawByteMatches"]<2
+                or {item["opcode"] for item in cable_matches["observations"]}!={"request","reply"}
+                or cable_matches["packetPathVerified"] is not False
+                or cable_matches["cableDeliveryVerified"] is not False):
+            raise RuntimeError(label + ": exact ARP bytes absent at both declared direct-link ports")
         arp_pcap_frames={
             "identicalArpFrameBytes":matching,
+            "declaredCableArpFrameBytes":cable_matches,
             "claim":"REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY",
             "sourceRequestSamples":source_requests[:20],
             "destinationReplySamples":destination_replies[:20],

@@ -261,3 +261,92 @@ def compare_two_ethernet_arp_capture_points(
         "packetIdentityVerified": False, "packetPathVerified": False,
         "arpSessionVerified": False, "requestReplyPaired": False,
     }
+
+
+MAX_VISIBLE_LINK_BYTE_MATCHES = 400
+
+
+def compare_declared_cable_arp_capture_bytes(
+    captures: list[dict[str, Any]], document: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Cross-reference complete, unique captured ARP bytes at v3 cable ends.
+
+    It is intentionally an observation join, NOT a forwarding algorithm.
+    The declared link is a source fact; matching frame bytes on its two
+    independently configured capture interfaces are engine observations.
+    Neither fact alone, nor their combination, is an end-to-end hop proof.
+    """
+    if document.get("schemaVersion") != 3:
+        raise ValueError("multi-port capture comparison requires v3 source facts")
+    if len(captures) > 8:
+        raise ValueError("more than eight PCAP interfaces cannot be compared")
+    by_port = {}
+    for entry in captures:
+        capture = entry["capture"]
+        port = capture.get("sourcePortId")
+        if not isinstance(port, str) or not port or port in by_port:
+            raise ValueError("duplicate or missing canonical PCAP port identity")
+        by_port[port] = entry
+    links = set()
+    observations = []
+    compared = 0
+    count = 0
+    for relation in document["relations"]:
+        if relation["kind"] != "network.physical-link":
+            continue
+        left, right = relation["sourceId"], relation["targetId"]
+        if left not in by_port or right not in by_port:
+            continue
+        link_id = relation["id"]
+        if link_id in links:
+            raise ValueError("duplicate canonical cable identity in PCAP evidence")
+        links.add(link_id)
+        left_samples, right_samples = (
+            by_port[left]["observations"], by_port[right]["observations"])
+        for sample in left_samples + right_samples:
+            if (not isinstance(sample.get("frameSha256"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", sample["frameSha256"])):
+                raise ValueError("capture frame lacks immutable raw-byte digest")
+        left_counts = Counter(sample["frameSha256"] for sample in left_samples)
+        right_counts = Counter(sample["frameSha256"] for sample in right_samples)
+        right_unique = {sample["frameSha256"]: sample for sample in right_samples
+                        if right_counts[sample["frameSha256"]] == 1}
+        for sample in left_samples:
+            digest = sample["frameSha256"]
+            if (left_counts[digest] != 1 or digest not in right_unique
+                    or sample["capturedBytes"] != sample["originalBytes"]):
+                continue
+            other = right_unique[digest]
+            if other["capturedBytes"] != other["originalBytes"]:
+                continue
+            if (sample["opcode"] != other["opcode"]
+                    or sample["senderIPv4"] != other["senderIPv4"]
+                    or sample["targetIPv4"] != other["targetIPv4"]):
+                raise ValueError("equal frame digest has contradictory ARP fields")
+            count += 1
+            if len(observations) < MAX_VISIBLE_LINK_BYTE_MATCHES:
+                observations.append({
+                    "relationId": link_id,
+                    "sourcePortId": left, "targetPortId": right,
+                    "frameSha256": digest,
+                    "opcode": sample["opcode"],
+                    "senderIPv4": sample["senderIPv4"],
+                    "targetIPv4": sample["targetIPv4"],
+                    "sourceTimeSeconds": sample["timeSeconds"],
+                    "targetTimeSeconds": other["timeSeconds"],
+                })
+        compared += 1
+    return {
+        "schemaVersion": 1,
+        "claim": "IDENTICAL_ARP_CAPTURE_BYTES_ON_DECLARED_CABLES_ONLY",
+        "declaredCablesCompared": compared,
+        "rawByteMatches": count,
+        "observations": observations,
+        "truncatedForDisplay": count > len(observations)
+            or any(entry["truncatedForDisplay"] for entry in captures),
+        "packetIdentityVerified": False,
+        "packetPathVerified": False,
+        "forwardingVerified": False,
+        "arpSessionVerified": False,
+        "cableDeliveryVerified": False,
+    }

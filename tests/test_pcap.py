@@ -246,3 +246,70 @@ class TruncatedCaptureComparisonTests(unittest.TestCase):
             })
         self.assertEqual(entries[0]["arpFrames"],1)
         self.assertEqual(compare_two_ethernet_arp_capture_points(entries)["rawByteMatches"],0)
+
+
+class DeclaredCableFrameByteEvidenceTests(unittest.TestCase):
+    def _capture(self, port, frame, suffix):
+        from sim.pcap import inspect_ethernet_pcap
+        return {
+            "capture":{
+                "sourceModuleId":"host-"+port,
+                "sourcePortId":port,
+                "interfaceIndex":0,
+                "engineInterfaceModule":"net."+port+".eth[0]",
+                "relativePath":"results/sim-ethernet-"+suffix*20+".pcap",
+            }, **inspect_ethernet_pcap(_pcap(frame)),
+        }
+
+    def test_multiple_declared_cables_are_independent_byte_observations(self):
+        from sim.pcap import compare_declared_cable_arp_capture_bytes
+        document={
+            "schemaVersion":3,
+            "relations":[
+                {"kind":"network.physical-link","id":"cable-a-b",
+                 "sourceId":"a","targetId":"b"},
+                {"kind":"network.physical-link","id":"cable-b-c",
+                 "sourceId":"b","targetId":"c"},
+                {"kind":"network.physical-link","id":"cable-c-d",
+                 "sourceId":"c","targetId":"d"},
+            ],
+        }
+        captures=[self._capture("a",_arp(),"a"),
+                  self._capture("b",_arp(),"b"),
+                  self._capture("c",_arp(),"c")]
+        result=compare_declared_cable_arp_capture_bytes(captures,document)
+        self.assertEqual(result["declaredCablesCompared"],2)
+        self.assertEqual(result["rawByteMatches"],2)
+        self.assertEqual({x["relationId"] for x in result["observations"]},
+                         {"cable-a-b","cable-b-c"})
+        for key in ("packetIdentityVerified","packetPathVerified",
+                    "forwardingVerified","arpSessionVerified",
+                    "cableDeliveryVerified"):
+            self.assertFalse(result[key])
+        self.assertFalse(result["truncatedForDisplay"])
+        self.assertEqual(result["observations"][0]["sourcePortId"],"a")
+
+    def test_missing_port_repeated_bytes_or_truncated_arp_does_not_invent_cable(self):
+        from sim.pcap import compare_declared_cable_arp_capture_bytes
+        doc={"schemaVersion":3,"relations":[{
+            "kind":"network.physical-link","id":"link","sourceId":"a","targetId":"b"}]}
+        a=self._capture("a",_arp(),"a")
+        b=self._capture("b",_arp(2),"b")
+        self.assertEqual(compare_declared_cable_arp_capture_bytes(
+            [a,b],doc)["rawByteMatches"],0)
+        b=self._capture("b",_arp(),"b")
+        doubled=_pcap(_arp())
+        # Duplicate the identical native record: same bytes do not uniquely
+        # identify an on-wire packet instance or a specific send.
+        duplicate=doubled+doubled[24:]
+        from sim.pcap import inspect_ethernet_pcap
+        a={**a,**inspect_ethernet_pcap(duplicate)}
+        self.assertEqual(compare_declared_cable_arp_capture_bytes(
+            [a,b],doc)["rawByteMatches"],0)
+        a=self._capture("a",_arp(),"a")
+        b["capture"]["sourcePortId"]="nonexistent"
+        self.assertEqual(compare_declared_cable_arp_capture_bytes(
+            [a,b],doc)["declaredCablesCompared"],0)
+        with self.assertRaisesRegex(ValueError,"duplicate or missing"):
+            compare_declared_cable_arp_capture_bytes([a,a],doc)
+

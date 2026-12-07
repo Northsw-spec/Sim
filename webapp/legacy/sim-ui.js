@@ -1110,6 +1110,27 @@ async function showVerifiedEthernetPcap(runId,status){
     return m.opcode+" · "+m.frameSha256.slice(0,18)+"… · "+
       m.firstInterfaceModule+" / "+m.secondInterfaceModule;
   });
+  const cableBytes=verified.declaredCableArpFrameBytes;
+  if(!cableBytes||
+     cableBytes.claim!=="IDENTICAL_ARP_CAPTURE_BYTES_ON_DECLARED_CABLES_ONLY"||
+     !Number.isSafeInteger(cableBytes.rawByteMatches)||cableBytes.rawByteMatches<0||
+     !Number.isSafeInteger(cableBytes.declaredCablesCompared)||
+     !Array.isArray(cableBytes.observations)||
+     cableBytes.observations.length>400||
+     cableBytes.observations.length>cableBytes.rawByteMatches||
+     cableBytes.packetIdentityVerified!==false||cableBytes.packetPathVerified!==false||
+     cableBytes.forwardingVerified!==false||cableBytes.arpSessionVerified!==false||
+     cableBytes.cableDeliveryVerified!==false)
+    throw Error("Bytejämförelsen på deklarerade kablar är inte verifierbar.");
+  const cableLines=cableBytes.observations.slice(0,20).map(item=>{
+    if(!/^[a-f0-9]{64}$/.test(item.frameSha256)||
+       !state.document.relations.some(relation=>
+         relation.id===item.relationId&&relation.kind==="network.physical-link"&&
+         ((relation.sourceId===item.sourcePortId&&relation.targetId===item.targetPortId)||
+          (relation.sourceId===item.targetPortId&&relation.targetId===item.sourcePortId))))
+      throw Error("Den rapporterade PCAP-kabeln saknas i källdokumentet.");
+    return item.relationId+" · "+item.opcode+" · "+item.frameSha256.slice(0,18)+"…";
+  });
   $("verified-pcap-evidence")?.remove();
   const panel=document.createElement("pre");
   panel.id="verified-pcap-evidence";panel.className="trace-result";
@@ -1120,6 +1141,9 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n\nIdentiska råbyte vid två inspelningsportar: "+matched.rawByteMatches+
     (matched.declaredDirectCableId?"\nDeklarerad direktkabel: "+matched.declaredDirectCableId:"")+
     "\n"+matchedText.join("\n")+
+    "\n\nDeklarerade kabeländar med identiska kompletta ARP-ramars råbyte: "+
+      cableBytes.rawByteMatches+
+    "\n"+cableLines.join("\n")+
     "\n\nIdentiska råbyte bevisar inte samma fysiska paketinstans eller dess väg."+
     "\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
     "paketleverans eller fullständig genomgående paketresa.";

@@ -690,6 +690,9 @@ class HttpApiTests(unittest.TestCase):
             self.assertFalse(out["deliveredAtDestinationVerified"])
             self.assertEqual(out["identicalArpFrameBytes"]["rawByteMatches"],1)
             self.assertEqual(out["identicalArpFrameBytes"]["declaredDirectCableId"],"access-cable")
+            self.assertEqual(out["declaredCableArpFrameBytes"]["rawByteMatches"],1)
+            self.assertEqual(out["declaredCableArpFrameBytes"]["declaredCablesCompared"],1)
+            self.assertFalse(out["declaredCableArpFrameBytes"]["cableDeliveryVerified"])
             self.assertFalse(out["identicalArpFrameBytes"]["packetPathVerified"])
             first=runtime/model.pcap_captures[0]["relativePath"]
             first.write_bytes(raw+b"x")

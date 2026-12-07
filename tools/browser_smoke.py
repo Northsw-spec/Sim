@@ -422,6 +422,12 @@ def main(argv: list[str] | None = None) -> int:
                     # the authenticated API, never a fake legacy probe engine.
                     legacy.locator("#probe-toggle").click()
                     expect(legacy.locator("#probe-panel")).to_be_visible(timeout=12000)
+                    capture_control=legacy.locator("#probe-capture-pcap")
+                    expect(capture_control).to_have_count(1)
+                    expect(capture_control).not_to_be_checked()
+                    capture_control.check()
+                    expect(capture_control).to_be_checked()
+                    capture_control.uncheck()
                     legacy.locator("#probe-source").select_option("host-000-ethg-000")
                     expect(legacy.locator("#probe-from-ip")).to_have_value("10.77.0.1")
                     legacy.locator("#probe-from-ip").fill("10.77.0.200")

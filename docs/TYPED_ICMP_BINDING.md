@@ -186,3 +186,16 @@ direkt fysisk länk mellan dessa två port-ID:n. Det är en källrelation,
 inte ett observerat kabelhopp eller en tillverkarberoende vidarebefordran.
 En fångad ramprefix med `capturedBytes < originalBytes` kan inte
 presenteras som ett fingeravtryck över hela originalramen.
+
+## Generellt begränsat bytebevis per deklarerad v3-kabel
+
+`compare_declared_cable_arp_capture_bytes(captures, document)` kopplar
+ihop för varje *uttryckligen deklarerad* `network.physical-link`
+de två inspelningsportarna (kanoniska v3-port-ID). Om ett fullständigt
+ARP-Ethernet-ramfingeravtryck finns **exakt en gång på varje port**,
+rapporteras en råbyte-match märkt med kabel-ID och de båda råa
+simuleringstiderna. Jämförelsen fungerar för upp till åtta fångstportar
+och hanterar varje kabel separat; en sammanhängande väg, riktning,
+switchbeslut, leverans och ARP-session **härleds inte**.
+Endast de först sparade högst 500 ARP-ramarna per fil jämförs,
+och `truncatedForDisplay` redovisas om observationer uteslutits.
