@@ -120,10 +120,11 @@ def _verified_case(
             raise RuntimeError(label + ": kernel receipt falsely asserted application delivery")
     ping_observation = None
     arp_observation = None
+    arp_packet_vectors = None
     if record_eventlog and label == "direct-link-intact-baseline":
         from sim.verified_icmp_reply import summarize_verified_ping_app
         from sim.sca import inspect_result_set
-        scalar_path, _vectors, _index, _vector_meta = inspect_result_set(
+        scalar_path, vector_path, _index, _vector_meta = inspect_result_set(
             path.parent/"results")
         ping_observation=summarize_verified_ping_app(document,
             json.loads(inventory_path.read_text(encoding="utf-8")),{
@@ -164,9 +165,40 @@ def _verified_case(
                 or arp["requestReplyPaired"] is not False
                 or arp["neighborMappingVerified"] is not False):
             raise RuntimeError(label + ": real INET ARP endpoint counters were not independently observed")
+        # INET 4.7.0 Arp.ned writes these real timestamped E/T/V samples.
+        # Independently validate the exact .vec raw digest against the
+        # replayed manifest. An ARP count cannot substitute for signal samples.
+        from sim.evidence_io import read_bounded_regular_bytes
+        from sim.observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
+        vector_rel=vector_path.relative_to(path.parent).as_posix()
+        vector_raw=read_bounded_regular_bytes(vector_path,MAX_TIMELINE_VECTOR_BYTES)
+        if hashlib.sha256(vector_raw).hexdigest()!=manifest["rawFilesSha256"].get(vector_rel):
+            raise RuntimeError(label + ": ARP vector raw bytes differ from verified engine manifest")
+        timeline=observed_packet_vectors(vector_raw)
+        if timeline["claim"]!="ENGINE_VECTOR_OBSERVATION_ONLY":
+            raise RuntimeError(label + ": ARP vector data is not native engine evidence")
+        source_samples=[s for s in timeline["observations"]
+                        if s["engineModule"]==source_arp["engineModule"]
+                        and s["signal"]=="arpRequestSent:vector(packetBytes)"
+                        and float(s["rawValue"])>0]
+        dest_samples=[s for s in timeline["observations"]
+                      if s["engineModule"]==dest_arp["engineModule"]
+                      and s["signal"]=="arpReplySent:vector(packetBytes)"
+                      and float(s["rawValue"])>0]
+        if not source_samples or not dest_samples:
+            raise RuntimeError(label + ": exact INET ARP request/reply vector samples not independently observed")
+        arp_packet_vectors={
+            "claim":"REAL_INET_ARP_PACKET_BYTES_VECTOR_SAMPLES_ONLY",
+            "source":source_samples, "destination":dest_samples,
+            "perPacketIdentityVerified":False, "arpSessionVerified":False,
+            "requestReplyPaired":False, "packetPathVerified":False,
+            "boundedTimelineTruncated":timeline["truncated"],
+            "sourceRawVectorSha256":hashlib.sha256(vector_raw).hexdigest(),
+        }
     return {
         "pingAppReplySummary":ping_observation,
         "arpEndpointCounterSummary":arp_observation,
+        "arpPacketSignalVectorProof":arp_packet_vectors,
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],
