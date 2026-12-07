@@ -1165,8 +1165,8 @@ function setupRunArchive(){
   const title=document.createElement("h4");title.textContent="Lokal INET-körningshistorik";
   const explanation=document.createElement("p");explanation.className="muted tiny";
   explanation.textContent="Alla sparade körningar i detta lokala Sim-labb, "+
-    "oberoende av öppet projekt. Status är en arkivuppgift, inte ett nytt "+
-    "motorbevis. En råevidensnedladdning innebär ingen automatisk verifiering.";
+    "oberoende av öppet projekt. Status är en arkivuppgift, "+
+    "inte ett nytt motorbevis. En råevidensnedladdning innebär ingen automatisk verifiering.";
   const refresh=document.createElement("button");
   refresh.id="run-archive-refresh";refresh.type="button";
   refresh.className="btn btn-outline";refresh.textContent="Visa sparade körningar";
