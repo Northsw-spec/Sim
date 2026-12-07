@@ -1084,15 +1084,12 @@ class AppState(ProjectStoreMixin):
                 expected_digest = evidence.get("rawFilesSha256", {}).get(name)
                 if not isinstance(expected_digest, str):
                     raise ValueError("vector file has no evidence manifest digest")
-                # Recheck the raw source hash at request time, not only when
-                # the runner originally classified the terminal run.
-                digest = hashlib.sha256()
-                with vector_path.open("rb") as stream:
-                    for part in iter(lambda: stream.read(1024*1024), b""):
-                        digest.update(part)
-                if digest.hexdigest() != expected_digest:
+                # Parse only the exact immutable bytes whose SHA-256 is
+                # checked, not a path reopened after that check (TOCTOU).
+                vector_bytes = vector_path.read_bytes()
+                if hashlib.sha256(vector_bytes).hexdigest() != expected_digest:
                     raise ValueError("raw vector hash differs from archived engine evidence")
-                observations = observed_packet_vectors(vector_path)
+                observations = observed_packet_vectors(vector_bytes)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
                 raise RuntimeError("engine evidence is not currently verifiable: " + str(error)) from error
             return {

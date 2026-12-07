@@ -38,6 +38,21 @@ class ObservedTimelineTests(unittest.TestCase):
         self.assertEqual(result["observations"][0]["eventNumber"],4)
         self.assertFalse(result["truncated"])
 
+    def test_verified_byte_snapshot_does_not_follow_later_file_replacement(self):
+        path=self.write(
+            "version 3\nvector 1 net.host pingTxSeq:vector ETV\n1 2 0.125 1\n")
+        verified_bytes=path.read_bytes()
+        path.write_text(
+            "version 3\nvector 1 net.host pingTxSeq:vector ETV\n1 2 0.125 999\n",
+            encoding="utf-8")
+        self.assertEqual(observed_packet_vectors(verified_bytes)["observations"][0]["rawValue"],"1")
+        self.assertEqual(observed_packet_vectors(path)["observations"][0]["rawValue"],"999")
+        with self.assertRaises((UnicodeError, ValueError)):
+            observed_packet_vectors(bytes([255]))
+        with self.assertRaisesRegex(ValueError,"exceeds"):
+            from sim.observed_timeline import MAX_TIMELINE_VECTOR_BYTES
+            observed_packet_vectors(b"x"*(MAX_TIMELINE_VECTOR_BYTES+1))
+
     def test_bounded_replay_discloses_truncation(self):
         # .vec may group vectors rather than samples chronologically.
         # A late-listed but earlier-timestamped real sample must be retained.

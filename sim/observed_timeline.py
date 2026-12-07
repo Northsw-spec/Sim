@@ -7,6 +7,7 @@ remain string values from the actual .vec output. Playback speed is UI-only.
 from __future__ import annotations
 
 import heapq
+import io
 import re
 import shlex
 from decimal import Decimal, InvalidOperation
@@ -21,11 +22,24 @@ _MAX_VECTOR_DEFINITIONS = 20_000
 _VECTOR_RE = re.compile(r"^[0-9]+$")
 
 
-def observed_packet_vectors(vector_file: Path) -> dict[str, Any]:
-    """Return bounded native E/T/V samples, never a reconstructed packet hop."""
-    if (vector_file.is_symlink() or not vector_file.is_file()
-            or vector_file.stat().st_size > MAX_TIMELINE_VECTOR_BYTES):
-        raise ValueError("verified vector file is unavailable or exceeds replay inspection size")
+def observed_packet_vectors(vector_file: Path | bytes) -> dict[str, Any]:
+    """Return bounded native E/T/V samples, never a reconstructed packet hop.
+
+    A verified API supplies exactly the raw bytes whose SHA-256 was checked.
+    Standalone file tooling may still pass a Path, but must not claim that
+    separate pre-read digest and reopened path constitute immutable evidence.
+    """
+    if isinstance(vector_file, bytes):
+        if len(vector_file) > MAX_TIMELINE_VECTOR_BYTES:
+            raise ValueError("verified vector snapshot exceeds replay inspection size")
+        stream = io.StringIO(vector_file.decode("utf-8", errors="strict"))
+    elif isinstance(vector_file, Path):
+        if (vector_file.is_symlink() or not vector_file.is_file()
+                or vector_file.stat().st_size > MAX_TIMELINE_VECTOR_BYTES):
+            raise ValueError("verified vector file is unavailable or exceeds replay inspection size")
+        stream = vector_file.open("r", encoding="utf-8", errors="strict")
+    else:
+        raise TypeError("vector source must be a Path or immutable bytes")
     declarations: dict[int, tuple[str, str, str]] = {}
     # A bounded max-heap retains the earliest observed samples by genuine
     # simulator time, even when .vec groups signals by vector ID rather than
@@ -33,7 +47,7 @@ def observed_packet_vectors(vector_file: Path) -> dict[str, Any]:
     earliest: list[tuple[Decimal, int, int, int, dict[str, Any]]] = []
     observed_count = 0
     count = 0
-    with vector_file.open("r", encoding="utf-8", errors="strict") as source:
+    with stream as source:
         for line_number, raw in enumerate(source, 1):
             if len(raw) > MAX_VEC_LINE_LENGTH:
                 raise ValueError("vector evidence line exceeds the bounded parser limit")

@@ -488,7 +488,10 @@ class HttpApiTests(unittest.TestCase):
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only"}
-        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+        # Verified .vec bytes must be parsed without reopening the path.
+        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.observed_timeline.Path.open",
+                         side_effect=AssertionError("reopened verified vector path"))):
             status,observed=self.call("GET",f"/api/runs/{run_id}/observations")
             self.assertEqual(status,200)
             self.assertEqual(observed["claim"],"ENGINE_VECTOR_OBSERVATION_ONLY")
