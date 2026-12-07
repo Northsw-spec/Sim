@@ -49,6 +49,7 @@
     "sim/engine_ir.py",
     "sim/engine_memory.py",
     "sim/host_app_composition.py",
+    "sim/icmp_probes.py",
     "sim/import_service.py",
     "sim/import_v2.py",
     "sim/import_v3.py",

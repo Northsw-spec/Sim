@@ -184,7 +184,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         for bad in ("/api/icmp/echo","/api/dhcp/dora","network_core/",
                     "import {simulate", "legacyNetworkEngine"):
             self.assertNotIn(bad,source)
-        self.assertIn('"/api/runs"',source)
+        self.assertIn('"/api/probes/icmp"',source)
+        self.assertIn('"/api/runs/"',source)
         self.assertIn('"/api/projects/validate"',source)
 
 
