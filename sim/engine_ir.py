@@ -29,6 +29,9 @@ class EngineNode:
     # Only generated, explicitly owned compound groups may parent nodes.
     # This is not permission to append submodules inside arbitrary INET types.
     parent_group: str | None = None
+    # Source-authored NED @display p=x,y. Distinct from UI view coordinates:
+    # some (not all) INET mobility modules can use this as a physical seed.
+    ned_position: tuple[int, int] | None = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
@@ -49,6 +52,10 @@ class EngineNode:
             record["scalarGates"] = dict(sorted(self.scalar_gates.items()))
         if self.parent_group is not None:
             record["parentGroup"] = self.parent_group
+        if self.ned_position is not None:
+            record["nedPosition"] = {
+                "x": self.ned_position[0], "y": self.ned_position[1],
+            }
         return record
 
 
@@ -222,7 +229,10 @@ class EngineIR:
                                         element.get("parentId") if (
                                             element.get("parentId") is not None
                                             and elements[element["parentId"]]["kind"] == "network.group"
-                                        ) else None))
+                                        ) else None,
+                                        (binding["nedPosition"]["x"],
+                                         binding["nedPosition"]["y"])
+                                        if "nedPosition" in binding else None))
         groups = tuple(
             EngineGroup(
                 item["id"], item.get("parentId"), {
@@ -444,6 +454,18 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             total_gates += size
             if total_gates > MAX_DOCUMENT_INTERFACES:
                 raise DocumentError("RESOURCE_LIMIT", "physical gate budget exceeded", path)
+        # The annotation is a *declared NED placement input*, not proof
+        # of a distance, a wireless link or an INET mobility interpretation.
+        # Reject NaN/floats/bools/negative and unbounded coordinates so NED
+        # cannot receive arbitrary injected @display fragments.
+        if node.ned_position is not None and (
+            type(node.ned_position) is not tuple
+            or len(node.ned_position) != 2
+            or any(type(value) is not int or not (0 <= value <= 100000)
+                   for value in node.ned_position)
+        ):
+            raise DocumentError("INVALID_NED_POSITION",
+                                "explicit NED position requires two bounded integer coordinates", path)
         if not isinstance(node.parameters, Mapping):
             raise DocumentError("INVALID_PARAMETER", "NED parameters must be an object", path)
         for param, value in node.parameters.items():

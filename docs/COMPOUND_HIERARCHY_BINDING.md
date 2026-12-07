@@ -162,3 +162,40 @@ change**. Do not claim engine acceptance before that run passes.
 
 Upstream: [OMNeT++ NED connections and module scopes](https://doc.omnetpp.org/manual/ch-ned-lang)
 and [NED reference – submodules](https://doc.omnetpp.org/manual/appendix-ned-ref).
+
+
+
+## 2026-12-08 – Explicit engine-side NED position, not UI coordinates
+
+The canonical v3 `network.device` / `network.module` binding may now
+declare an optional `nedPosition: {x, y}`, where both values must be
+explicit bounded nonnegative integers (0–100000). The typed `EngineIR`
+preserves the position as versioned **engine input** and the compiler
+emits the exact NED annotation `@display("p=x,y");` for that submodule.
+It participates in the canonical model naming hash. Changing drag/zoom/
+zone layout in the graphical user interface **must not** change this
+physical model input.
+
+This lays a principled groundwork for physical wireless mobility and
+radio placement, because INET modules may optionally initialize mobility
+from NED `@display` position. It is **not** by itself a functioning Wi-Fi
+radio, a declared PHY, a wireless association, a coverage prediction, or
+an automatically inferred radio connection. INET requires an explicitly
+configured radio-medium model for shared wireless connectivity; a
+wireless device never acquires an Ethernet/PPP physical cable by virtue
+of display proximity. A future real radio-model binding must provide
+the medium/interface/mobility configuration and independently replay
+real OMNeT++/INET runs with negative controls before receiving any
+wireless capability claim.
+
+Typed validation rejects malformed/missing/extra coordinate fields,
+booleans, decimals, negative and unbounded values, and attempted NED
+annotation injection. The adapter effect guard rejects mutation of
+these source-owned coordinates by protocol plugins. Tests cover
+source determinism, changed canonical model hash and unchanged
+absolute module paths. The pinned real-engine `compound-two-pods-scoped-names`
+case now also requires real INET acceptance of four explicitly authored
+position annotations, under the **same-HEAD evidence gate**.
+
+Sources: [INET 4.7 network configuration](https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html),
+[INET 4.7 interface differences](https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-interfaces.html).

@@ -338,8 +338,18 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                        "$.elements.properties.vendorProfile")
         if kind in {"network.device", "network.module"} and "binding" in properties:
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
-            if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters"}:
+            if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters", "nedPosition"}:
                 _error("INVALID_BINDING", "unexpected physical engine binding fields")
+            if "nedPosition" in binding:
+                # A NED placement input is a model fact, not the draggable
+                # UI/presentation layout. No inferred radio connectivity.
+                position = binding["nedPosition"]
+                if (not isinstance(position, dict) or set(position) != {"x", "y"}
+                        or any(type(position[axis]) is not int
+                               or not 0 <= position[axis] <= 100000
+                               for axis in ("x", "y"))):
+                    _error("INVALID_NED_POSITION",
+                           "NED placement requires authored bounded integer x/y")
             if binding.get("engine") != "inet":
                 _error("UNSUPPORTED_BINDING", "only explicit INET bindings are supported")
             if not isinstance(binding.get("gateSizes", {}), dict):

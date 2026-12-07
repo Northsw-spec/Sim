@@ -59,6 +59,15 @@ EVIDENCE_SOURCE_FILES = (
     "tools/run_engine_scale_matrix.py",
     "tools/run_v3_scale_integration.py",
     "tools/run_v3_mixed_integration.py",
+    # The proof harness and source fixtures themselves affect which raw
+    # INET runs are claimed. Include the historical omission, not just
+    # the runtime/compiler source modules.
+    "tools/run_v3_compound_integration.py",
+    "tools/run_v3_directed_integration.py",
+    "tools/run_v3_ppp_integration.py",
+    "tools/typed_v3_compound_fixture.py",
+    "tools/typed_v3_directed_fixture.py",
+    "tools/typed_v3_ppp_fixture.py",
     "tools/audit_engine_coverage.py",
     "tools/run_v3_multiapp_integration.py",
     "tools/typed_v3_multiapp_fixture.py",

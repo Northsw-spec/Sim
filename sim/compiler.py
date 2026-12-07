@@ -216,10 +216,11 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 lines.append(f"        {direction} {gate};")
         if children or nested:
             lines.append("    submodules:")
-            for index, (local_name, ned_type, parameters, gates) in enumerate(
+            for index, (local_name, ned_type, parameters, gates, position) in enumerate(
                 [(local_names[node.identity], type_reference(node.ned_type),
-                  node.parameters, node.gate_sizes) for node in children]
-                + [(group_names[group.identity], group_types[group.identity], {}, {})
+                  node.parameters, node.gate_sizes, node.ned_position)
+                 for node in children]
+                + [(group_names[group.identity], group_types[group.identity], {}, {}, None)
                    for group in nested]
             ):
                 if index:
@@ -229,6 +230,10 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                     lines.append("            parameters:")
                     for param_name, param_value in sorted(parameters.items()):
                         lines.append(f"                {param_name} = {_literal(param_value)};")
+                if position is not None:
+                    # Only explicit engine-side NED coordinates affect this
+                    # annotation. UI drag/pan/zone layout never alters it.
+                    lines.append(f'            @display("p={position[0]},{position[1]}");')
                 if gates:
                     lines.append("            gates:")
                     for gate_name, size in sorted(gates.items()):

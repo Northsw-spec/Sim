@@ -314,6 +314,7 @@ def _assert_adapter_effects(
             or original.gate_sizes != updated.gate_sizes
             or original.scalar_gates != updated.scalar_gates
             or original.parent_group != updated.parent_group
+            or original.ned_position != updated.ned_position
             or original.gate_sizes_present != updated.gate_sizes_present
             or original.parameters_present != updated.parameters_present
             or any(name not in updated.parameters or updated.parameters[name] != value

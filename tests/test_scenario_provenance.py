@@ -27,6 +27,12 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/pcap.py",
             "sim/sca.py",
             "tools/verify_evidence.py",
+            "tools/run_v3_compound_integration.py",
+            "tools/run_v3_directed_integration.py",
+            "tools/run_v3_ppp_integration.py",
+            "tools/typed_v3_compound_fixture.py",
+            "tools/typed_v3_directed_fixture.py",
+            "tools/typed_v3_ppp_fixture.py",
         }
         self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))
         self.assertEqual(len(EVIDENCE_SOURCE_FILES), len(set(EVIDENCE_SOURCE_FILES)))

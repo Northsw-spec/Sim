@@ -78,6 +78,89 @@ class CompoundHierarchyTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
             compile_document(doc, INV)
 
+    def test_explicit_ned_position_is_model_data_not_view_layout(self):
+        doc = hierarchical_document()
+        position = {"x": 180, "y": 45}
+        resource(doc, "west-source")["properties"]["binding"]["nedPosition"] = position
+        original = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), original)
+        model = compile_document(doc, INV)
+        self.assertIn('@display("p=180,45");', model.ned_source)
+        self.assertEqual(doc, original)
+        moved = copy.deepcopy(doc)
+        resource(moved, "west-source")["properties"]["binding"]["nedPosition"] = {
+            "x": 181, "y": 45}
+        other = compile_document(moved, INV)
+        self.assertNotEqual(model.network_type, other.network_type)
+        self.assertNotEqual(model.ned_source, other.ned_source)
+        self.assertEqual(model.module_names, other.module_names)
+        shuffled = copy.deepcopy(doc)
+        shuffled["elements"].reverse()
+        shuffled["relations"].reverse()
+        shuffled_model = compile_document(shuffled, INV)
+        self.assertEqual((model.network_type, model.ned_source, model.ini_source),
+                         (shuffled_model.network_type, shuffled_model.ned_source,
+                          shuffled_model.ini_source))
+
+    def test_invalid_engine_ned_position_fails_closed(self):
+        for invalid in (
+            {}, {"x": 1}, {"x": 1, "y": 2, "z": 3},
+            {"x": False, "y": 3}, {"x": 1.1, "y": 2},
+            {"x": -1, "y": 2}, {"x": 0, "y": 100001},
+            {"x": '1); bad()', "y": 1}, [100, 200],
+        ):
+            with self.subTest(invalid=invalid):
+                doc = hierarchical_document()
+                resource(doc, "west-source")["properties"]["binding"][
+                    "nedPosition"] = invalid
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_POSITION"):
+                    validate_document(doc, INV)
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_POSITION"):
+                    compile_document(doc, INV)
+
+    def test_explicit_wireless_medium_is_a_module_not_an_inferred_cable(self):
+        # INET 4.7 uses radioMedium + wireless interfaces, not an ordinary
+        # NED DatarateChannel between hosts. This is a COMPILE-ONLY contract,
+        # not evidence that Wi-Fi association or IP traffic has succeeded.
+        doc = hierarchical_document()
+        doc["id"] = "wireless-medium-architecture-only"
+        doc["elements"] = [
+            {"id": "wifi-a", "kind": "network.device", "properties": {
+                "binding": {"engine": "inet",
+                    "nedType": "inet.node.inet.WirelessHost",
+                    "nedName": "wifiA", "gateSizes": {}, "parameters": {},
+                    "nedPosition": {"x": 180, "y": 120}}}},
+            {"id": "wifi-b", "kind": "network.device", "properties": {
+                "binding": {"engine": "inet",
+                    "nedType": "inet.node.inet.WirelessHost",
+                    "nedName": "wifiB", "gateSizes": {}, "parameters": {},
+                    "nedPosition": {"x": 220, "y": 120}}}},
+            {"id": "radio-medium", "kind": "network.module", "properties": {
+                "binding": {"engine": "inet",
+                    "nedType": ("inet.physicallayer.wireless.ieee80211."
+                                "packetlevel.Ieee80211ScalarRadioMedium"),
+                    "nedName": "radioMedium", "gateSizes": {}, "parameters": {}}}},
+        ]
+        doc["relations"] = []
+        original = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), original)
+        model = compile_document(doc, INV)
+        self.assertIn("radioMedium: Ieee80211ScalarRadioMedium", model.ned_source)
+        self.assertIn('@display("p=180,120");', model.ned_source)
+        self.assertIn('@display("p=220,120");', model.ned_source)
+        self.assertIn("wifiA: WirelessHost", model.ned_source)
+        self.assertIn("wifiB: WirelessHost", model.ned_source)
+        self.assertNotIn("    connections:", model.ned_source)
+        self.assertEqual(doc, original)
+        # A caller cannot turn proximity into a wire or radio link. Physical
+        # links require an explicitly declared and verified wired port pair.
+        bogus = copy.deepcopy(doc)
+        bogus["relations"] = [{"id": "invented-air-cable",
+            "kind": "network.physical-link", "sourceId": "wifi-a",
+            "targetId": "wifi-b", "properties": {}}]
+        with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
+            compile_document(bogus, INV)
+
     def test_native_v3_hierarchy_is_canonical_and_deterministic(self):
         doc = hierarchical_document()
         shuffled = copy.deepcopy(doc)

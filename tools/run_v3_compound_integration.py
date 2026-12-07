@@ -48,9 +48,14 @@ def main() -> int:
             source_doc["id"] = "v3-ned-compound-reused-local-names"
             local_names = {"west-source": "source", "east-source": "source",
                            "west-sink": "sink", "east-sink": "sink"}
+            positions = {"west-source": (180, 90), "west-sink": (220, 90),
+                         "east-source": (440, 90), "east-sink": (480, 90)}
             for node in source_doc["elements"]:
                 if node["id"] in local_names:
                     node["properties"]["binding"]["nedName"] = local_names[node["id"]]
+                    x, y = positions[node["id"]]
+                    node["properties"]["binding"]["nedPosition"] = {
+                        "x": x, "y": y}
         doc = validate_document(source_doc, inventory)
         model = compile_document(doc, inventory)
         if reused_local_names:
@@ -59,6 +64,8 @@ def main() -> int:
                     model.module_names["west-source"] ==
                         model.module_names["east-source"]):
                 raise RuntimeError(identity + ": same-name scoped modules were aliased")
+            if model.ned_source.count('@display("p=') != 4:
+                raise RuntimeError(identity + ": NED position annotations not preserved")
         for node in ("west-source", "west-sink", "east-source", "east-sink"):
             if model.module_names[node].count(".") != 2:
                 raise RuntimeError(identity + ": lost true two-level module hierarchy")
