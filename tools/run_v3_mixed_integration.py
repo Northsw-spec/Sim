@@ -33,6 +33,7 @@ def _write(path: Path, data: object) -> None:
 def _verified_case(
     label: str, document: dict, expected: dict, *,
     output: Path, engine_root: Path, inventory_path: Path, timeout: int,
+    record_eventlog: bool = False,
 ) -> dict:
     run = output / label
     run.mkdir(parents=True, exist_ok=False)
@@ -40,12 +41,16 @@ def _verified_case(
     rubric_path = run / "expectations.json"
     _write(doc_path, document)
     _write(rubric_path, expected)
-    execute = subprocess.run([
+    command=[
         sys.executable, str(ROOT / "tools/run_scenario.py"), str(doc_path),
         str(rubric_path), "--engine-root", str(engine_root),
         "--inventory", str(inventory_path), "--output", str(run),
         "--timeout", str(timeout),
-    ], cwd=ROOT, capture_output=True, text=True, timeout=timeout + 90)
+    ]
+    if record_eventlog:
+        command.append("--record-eventlog")
+    execute = subprocess.run(
+        command,cwd=ROOT,capture_output=True,text=True,timeout=timeout+90)
     manifests = sorted(run.glob("scenario-*/manifest.json"))
     if len(manifests) != 1:
         raise RuntimeError(label + ": no unique raw engine manifest: " + execute.stderr[-2500:])
@@ -96,7 +101,20 @@ def _verified_case(
             or verified.get("commitSha") != manifest["commitSha"]
             or verified.get("seed") != manifest["seed"]):
         raise RuntimeError(label + ": raw replay contradicts original evidence")
+    traced_hops = None
+    if record_eventlog:
+        # Positive LIVE INET proof for the new kernel-to-v3 cable binding,
+        # not a unit-test substitution. Distinct from pure compiler checks.
+        if manifest.get("kernelEventlogRequested") is not True:
+            raise RuntimeError(label + ": eventlog opt-in not recorded in raw proof")
+        from sim.kernel_cable_hops import parse_declared_kernel_hops
+        eventlog=path.parent/"results"/"sim-kernel.elog"
+        traced_hops=parse_declared_kernel_hops(
+            eventlog,document,json.loads(inventory_path.read_text(encoding="utf-8")))
+        if traced_hops["matchedHops"]<1:
+            raise RuntimeError(label + ": real INET eventlog had no source-bound cable SendHop")
     return {
+        "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],
         "seed": manifest["seed"], "assertions": manifest["assertions"],
