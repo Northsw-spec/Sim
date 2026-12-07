@@ -1685,6 +1685,7 @@ async function unlock() {
   sessionStorage.setItem(accessKeyName, key);
   try {
     await api("/api/auth/check", { method: "POST", body: {} });
+    window.dispatchEvent(new Event("sim-authenticated"));
     closeDialog("access-dialog");
     await loadStartupData();
     renderAll();

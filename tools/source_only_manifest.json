@@ -86,6 +86,7 @@
     "sim/semantic.py",
     "sim/semantic_v3.py",
     "sim/source_provenance.py",
+    "sim/ui_lifecycle.py",
     "sim/vendor_binding.py",
     "sim/verified_arp_observation.py",
     "sim/verified_icmp_reply.py",
@@ -138,6 +139,7 @@
     "tests/test_pcap_icmp.py",
     "tests/test_protocol_plan.py",
     "tests/test_source_provenance.py",
+    "tests/test_ui_lifecycle.py",
     "tests/test_v3_naming_policy.py",
     "tests/test_v3_scale_integration.py",
     "tests/test_v3_scenario_provenance.py",
@@ -233,6 +235,7 @@
     "webapp/legacy/vendor/elk-worker-part-24.txt",
     "webapp/styles.css",
     "webapp/typed-editor.js",
+    "webapp/ui-lifecycle.js",
     "webapp/v3.css",
     "webapp/v3.html",
     "webapp/v3.js"

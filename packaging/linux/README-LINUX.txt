@@ -37,7 +37,27 @@ Motorns installationskatalog måste sakna mellanslag och & eftersom den
 medföljande opp_env-startkedjan annars inte klarar den sökvägen.
 Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.
 Appen använder http://127.0.0.1:8765/v3; öppna i Firefox/Chromium.
-Engångsnyckeln skrivs ut i terminalen. Stoppa med Ctrl+C.
+Engångsnyckeln skrivs ut i terminalen.
+
+AVSLUTA APPEN
+-------------
+- Ctrl+C eller att stänga startterminalen: Sim tar emot SIGINT/SIGHUP/SIGTERM
+  och avslutar sin egen lokala server och Sina egna aktiva körprocessgrupper.
+- När den SIST öppna Sim-fliken stängs: ./Sim avslutas automatiskt efter
+  en kort frist på ungefär 12 sekunder. En uppdatering/navigering inom Sim
+  kan därför fortsätta utan att servern hinner stängas. Flera öppna Sim-flikar
+  hindrar avstängning. Normalt pågående motorjobb får avslutas först.
+- Vid webbläsarkrasch eller om pagehide-paketet uteblir: efter ungefär
+  tio minuter utan livstecken löper flikens session ut, därefter gäller fristen.
+- Enbart Sim:s egna processer påverkas; andra processer på port 8765 dödas
+  ALDRIG automatiskt. Om porten upptas av ett gammalt bygge behöver det
+  stängas manuellt en gång. Status i terminalen är auktoritativ.
+- Spara ditt projekt innan du stänger webbläsarfliken. Osparade
+  presentationer sparas inte automatiskt.
+- Denna livscykel gäller installerat ./Sim; utvecklarstarten via
+  tools/run_local.py stannar kvar tills den avbryts.
+
+Stoppa även manuellt med Ctrl+C.
 
 Alternativ port: ./Sim --port 9000
 Projekten och körresultaten ligger som standard i ~/.local/share/Sim/.

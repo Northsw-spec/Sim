@@ -62,6 +62,7 @@ from .importers import ImportError as DocumentImportError, decode_upload, inspec
 from .assess import validate_expectations
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
+from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
 from .binding_registry import describe_binding_contracts
 from .json_contract import loads_strict
@@ -1389,6 +1390,10 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             else:
                 page = "v3.html" if path == "/advanced" else "index.html"
                 raw = (ROOT / "webapp" / page).read_text(encoding="utf-8")
+            # Same-origin, source-pinned lifecycle script, independent of the
+            # original Legacy HTML. Every editor tab owns its own lease.
+            raw = raw.replace("</body>",
+                '<script defer src="/ui-lifecycle.js"></script>\n</body>')
             raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
             body = raw.encode("utf-8")
             self.send_response(HTTPStatus.OK)
@@ -1413,7 +1418,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/favicon.svg": "favicon.svg"}
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()
@@ -1516,6 +1521,11 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             payload = self._body()
             if path == "/api/auth/check":
                 self._json(HTTPStatus.OK, {"authenticated": True, "engine": self.state.engine_info()})
+            elif path == "/api/ui/session":
+                if set(payload) != {"action", "tabId"}:
+                    raise ValueError("browser lease accepts only action and tabId")
+                result = self.server.ui_tabs.update(payload["action"], payload["tabId"])
+                self._json(HTTPStatus.OK, result)
             elif path == "/api/projects/validate":
                 if set(payload) != {"project"} or not isinstance(payload["project"], dict):
                     raise ValueError("project validation requires one project object")
@@ -1636,11 +1646,38 @@ class SimHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, address: tuple[str, int], state: AppState):
         self.app_state = state
+        self.ui_tabs = BrowserTabLeases()
+        self._ui_watcher_stop = threading.Event()
+        self._ui_watcher: threading.Thread | None = None
         super().__init__(address, SimRequestHandler)
 
+    def watch_last_tab(self) -> None:
+        """Opt in only for packaged local ./Sim, never web tests by default."""
+        if self._ui_watcher is not None:
+            return
+
+        def run() -> None:
+            while not self._ui_watcher_stop.wait(1.0):
+                with self.app_state.lock:
+                    active = self.app_state._active_run_count()
+                if self.ui_tabs.claim_exit_if_idle(active_runs=active):
+                    print("Last Sim browser tab closed; stopping owned service and runs.",
+                          flush=True)
+                    # Called from a DIFFERENT thread from serve_forever, as
+                    # required by BaseServer.shutdown's threading contract.
+                    self.shutdown()
+                    return
+
+        self._ui_watcher = threading.Thread(target=run,
+            daemon=True, name="sim-last-tab-watch")
+        self._ui_watcher.start()
+
     def server_close(self) -> None:
-        self.app_state.shutdown()
-        super().server_close()
+        self._ui_watcher_stop.set()
+        try:
+            self.app_state.shutdown()
+        finally:
+            super().server_close()
 
     def shutdown(self) -> None:
         super().shutdown()
@@ -1656,15 +1693,33 @@ def serve(host: str = "127.0.0.1", port: int = 8765, engine_root: Path | None = 
     csrf_token = secrets.token_urlsafe(32)
     state = AppState(engine, storage, access_key, csrf_token)
     server = SimHTTPServer((host, port), state)
+    # A forked/test server must not stop itself merely because a browser tab
+    # visited it. Only the trusted packaged Linux launcher opts in.
+    if os.environ.get("SIM_EXIT_WITH_LAST_TAB") == "1":
+        server.watch_last_tab()
     print(f"Sim local URL: http://127.0.0.1:{server.server_port}", flush=True)
     print(f"Sim temporary access key: {access_key}", flush=True)
     print(f"Sim data directory: {state.data_root}", flush=True)
     print(f"Sim engine available: {state.engine_info()['available']}", flush=True)
+    # Closing a Linux terminal delivers SIGHUP; service managers usually
+    # deliver SIGTERM. Default Python termination would skip server_close()
+    # and strand the native runner's process group. Convert both to a normal
+    # unwind, restoring previous signal handlers before returning.
+    previous_handlers = {}
+    if threading.current_thread() is threading.main_thread():
+        def stop_from_terminal(_signal_number: int, _frame: Any) -> None:
+            raise KeyboardInterrupt
+
+        for signum in (signal.SIGHUP, signal.SIGTERM):
+            previous_handlers[signum] = signal.getsignal(signum)
+            signal.signal(signum, stop_from_terminal)
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
-        print("\nStopping Sim local service.", flush=True)
+        print("\nStopping Sim local service and its owned subprocesses.", flush=True)
     finally:
+        for signum, previous in previous_handlers.items():
+            signal.signal(signum, previous)
         server.server_close()
 
 

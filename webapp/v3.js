@@ -908,7 +908,9 @@
     });
     $("unlock").addEventListener("click",async()=>{
       sessionStorage.setItem(ACCESS_KEY,$("access-key").value);
-      try{await api("/api/auth/check",{});$("auth-dialog").close();await initialize();}
+      try{await api("/api/auth/check",{});$("auth-dialog").close();
+        window.dispatchEvent(new Event("sim-authenticated"));
+        await initialize();}
       catch(e){$("auth-error").textContent=e.message;}
     });
     window.addEventListener("beforeunload",e=>{

@@ -2057,6 +2057,7 @@ function bind(){
     }
     sessionStorage.setItem(KEY,key);
     try{await api("/api/auth/check",{});$("local-api-auth-dialog").close();
+      window.dispatchEvent(new Event("sim-authenticated"));
       $("local-api-access-key").value="";await initialize();}
     catch(error){$("local-api-auth-feedback").textContent=error.message;
       sessionStorage.removeItem(KEY);}

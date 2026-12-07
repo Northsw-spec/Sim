@@ -59,6 +59,9 @@ else
 fi
 mkdir -p -- "$DATA_DIR"
 export SIM_ENGINE_ROOT="$ENGINE" SIM_DATA_DIR="$DATA_DIR"
+# Only the packaged local launcher opts into last-tab shutdown. The source
+# development server and CI browser harness remain explicitly persistent.
+export SIM_EXIT_WITH_LAST_TAB=1
 echo "Local app: http://127.0.0.1:8765/v3" >&2
 echo "Enter the temporary access key printed by the server in your browser." >&2
 exec python3 "$HERE/tools/run_local.py" --host 127.0.0.1 --port 8765 \
