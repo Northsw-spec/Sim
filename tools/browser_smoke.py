@@ -119,6 +119,16 @@ def main(argv: list[str] | None = None) -> int:
                             if item["kind"] in {"network.gate", "network.interface"}
                         }
                         expected_relations = {item["id"] for item in document["relations"]}
+                        # Import is asynchronous; on the next fixture the
+                        # previous success status can remain visible until
+                        # validation completes. Wait for the NEW source graph,
+                        # not for an unchanged notification from the last one.
+                        expect(v3page.locator("#graph [data-node-id]")).to_have_count(
+                            len(expected_nodes), timeout=12000)
+                        expect(v3page.locator("#graph circle[data-port-id]")).to_have_count(
+                            len(expected_ports), timeout=12000)
+                        expect(v3page.locator("#graph [data-relation-id]")).to_have_count(
+                            len(expected_relations), timeout=12000)
                         actual_nodes = set(v3page.locator(
                             "#graph [data-node-id]").evaluate_all(
                             "(items) => items.map(e => e.dataset.nodeId)"))
