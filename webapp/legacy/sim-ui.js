@@ -928,6 +928,11 @@ async function showVerifiedIcmpReplies(runId,status){
      verified.pingRequestsSent<0||verified.pingRepliesObserved<0||
      verified.pingRepliesObserved>verified.pingRequestsSent||
      verified.somePingRepliesObserved!==(verified.pingRepliesObserved>0)||
+     typeof verified.sourceAppModule!=="string"||
+     typeof verified.sourceAppModuleSuffix!=="string"||
+     !/^sim\.generated\.[A-Za-z0-9_]+\./.test(verified.sourceAppModule)||
+     !/^\.[A-Za-z0-9_.]+\.app\[0\]$/.test(verified.sourceAppModuleSuffix)||
+     !verified.sourceAppModule.endsWith(verified.sourceAppModuleSuffix)||
      verified.sourceInterfaceId!==token.sourceInterfaceId||
      verified.sourceIPv4!==token.sourceIPv4||
      verified.destinationIPv4!==token.destinationIPv4)
@@ -938,6 +943,7 @@ async function showVerifiedIcmpReplies(runId,status){
   panel.textContent="VERKLIG INET PingApp · verifierad .sca" +
     "\nKälla: "+verified.sourceIPv4+" · port "+verified.sourceInterfaceId+
     "\nMål: "+verified.destinationIPv4+
+    "\nVerifierad INET-applikationsmodul: "+verified.sourceAppModule+
     "\nObserverade pingförfrågningar: "+verified.pingRequestsSent+
     "\nObserverade PingApp-ekosvar: "+verified.pingRepliesObserved+
     "\nRåa scalar-rader: "+verified.sourceScalarLines["Pings sent"]+
