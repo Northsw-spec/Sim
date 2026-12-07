@@ -17,7 +17,8 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
     def setUp(self):
         self.document=direct_link_document(broken=False)
         model=compile_document(self.document,INV,record_eventlog=True)
-        self.app=("sim.generated."+model.network_type.rsplit(".",1)[-1]+
+        # Real INET .sca uses the root instance name, without NED package.
+        self.app=(model.network_type.rsplit(".",1)[-1]+
                   "."+model.module_names["host-a"]+".app[0]")
         self.binding={
             "kind":"ICMP", "sourceDocumentId":self.document["id"],
@@ -56,8 +57,8 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
     def test_full_network_module_identity_is_required_not_just_suffix(self):
         # Both modules end with the same local compiled host.app[0] suffix.
         # Neither is the source PingApp in the generated OMNeT++ network.
-        for impostor in ("other." + self.app, self.app.replace(
-                "sim.generated.", "sim.unrelated.", 1)):
+        for impostor in ("other." + self.app, "ForeignNetwork." +
+                         self.app.split(".", 1)[1]):
             with self.subTest(impostor=impostor):
                 self.scalar(module=impostor)
                 with self.assertRaisesRegex(ValueError,"0 matches"):
