@@ -250,7 +250,7 @@ function editorForNode(box,node){
       f.kind==="network.ipv4.address"&&f.ownerId===port.id);
     for(const fact of addressFacts){
       inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
-        const parts=/^([0-9.]+)\\/(\\d{1,2})$/.exec(value);
+        const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);
         if(!parts)throw Error("IPv4/CIDR krävs, t.ex. 10.77.0.1/24.");
         return changeSource(d=>{
           const f=d.facts.find(x=>x.id===fact.id);
@@ -264,7 +264,7 @@ function editorForNode(box,node){
     action(section,"Lägg till IPv4-adress",()=>{
       const raw=window.prompt("IPv4/CIDR, exempel 10.77.0.1/24:");
       if(raw===null)return;
-      const parts=/^([0-9.]+)\\/(\\d{1,2})$/.exec(raw.trim());
+      const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(raw.trim());
       if(!parts)throw Error("Felaktig IPv4/CIDR.");
       return changeSource(d=>d.facts.push({
         id:"ui-ipv4-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
