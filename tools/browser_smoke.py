@@ -901,6 +901,68 @@ def main(argv: list[str] | None = None) -> int:
                         "workspace documentation-overview-mode")
                     if source_ui.locator("#topology circle.documentation-port").count()!=92:
                         raise AssertionError("documentation connectors lost distinct UI-only identity")
+                    junctions=source_ui.evaluate(r"""() => {
+                      const wires=[...document.querySelectorAll('#topology path.documentation-edge')];
+                      const ports=[...document.querySelectorAll('#topology circle.documentation-port')];
+                      const sockets=[...document.querySelectorAll('#topology circle.documentation-junction-socket')];
+                      const leads=[...document.querySelectorAll('#topology line.documentation-junction-lead')];
+                      const byLink=new Map(wires.map(wire=>[wire.dataset.linkId,wire]));
+                      const key=el=>JSON.stringify([el.dataset.documentationLinkId,
+                        el.dataset.junctionNode,el.dataset.junctionPort]);
+                      const portKeys=new Set(ports.map(key)),socketKeys=new Set(sockets.map(key)),
+                        leadKeys=new Set(leads.map(key));
+                      const errors=[];
+                      for(const item of [...ports,...sockets,...leads]){
+                        const wire=byLink.get(item.dataset.documentationLinkId);
+                        const isEnd=wire&&(
+                          wire.dataset.fromNode===item.dataset.junctionNode&&
+                          wire.dataset.fromPort===item.dataset.junctionPort ||
+                          wire.dataset.toNode===item.dataset.junctionNode&&
+                          wire.dataset.toPort===item.dataset.junctionPort);
+                        if(!isEnd)errors.push('false junction '+key(item));
+                      }
+                      for(const lead of leads){
+                        const id=key(lead);
+                        const dot=ports.find(port=>key(port)===id);
+                        const socket=sockets.find(marker=>key(marker)===id);
+                        if(!dot||!socket){errors.push('missing matched glyph '+id);continue;}
+                        const x1=+lead.getAttribute('x1'),y1=+lead.getAttribute('y1');
+                        const x2=+lead.getAttribute('x2'),y2=+lead.getAttribute('y2');
+                        if(x1!==+dot.getAttribute('cx')||y1!==+dot.getAttribute('cy')||
+                          x2!==+socket.getAttribute('cx')||y2!==+socket.getAttribute('cy')||
+                          !((Math.abs(x1-x2)===11&&y1===y2)||
+                            (Math.abs(y1-y2)===11&&x1===x2)))
+                          errors.push('junction not perpendicular or detached '+id);
+                      }
+                      return {wires:wires.length,ports:ports.length,sockets:sockets.length,
+                        leads:leads.length,uniquePorts:portKeys.size,uniqueSockets:socketKeys.size,
+                        uniqueLeads:leadKeys.size,errors};
+                    }""")
+                    if junctions!={"wires":46,"ports":92,"sockets":92,"leads":92,
+                                  "uniquePorts":92,"uniqueSockets":92,"uniqueLeads":92,
+                                  "errors":[]}:
+                        raise AssertionError("false source endpoint/junction UI: "+str(junctions))
+                    # Hover must reveal only the exact declared wire and its
+                    # two attachment glyphs. Merely passing near a node does
+                    # not create a third source endpoint.
+                    source_ui.locator('#topology path[data-link-hit="link000"]').dispatch_event(
+                        "pointerenter")
+                    hover=source_ui.evaluate(r"""() => ({
+                      links:[...document.querySelectorAll(
+                        '#topology path.documentation-edge.documentation-hover-active')]
+                        .map(w=>w.dataset.linkId),
+                      activeDots:document.querySelectorAll(
+                        '#topology circle.documentation-port.documentation-hover-active').length,
+                      mutedDots:document.querySelectorAll(
+                        '#topology circle.documentation-port.documentation-hover-muted').length,
+                      activeSockets:document.querySelectorAll(
+                        '#topology circle.documentation-junction-socket.documentation-hover-active').length
+                    })""")
+                    if hover!={"links":["link000"],"activeDots":2,
+                               "mutedDots":90,"activeSockets":2}:
+                        raise AssertionError("hover created a false documentation junction: "+str(hover))
+                    source_ui.locator('#topology path[data-link-hit="link000"]').dispatch_event(
+                        "pointerleave")
                     checks=source_ui.evaluate(r"""() => {
                       const nodes=[...document.querySelectorAll('#topology [data-node-id]')]
                         .map(n=>({id:n.dataset.nodeId,

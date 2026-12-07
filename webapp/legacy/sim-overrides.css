@@ -89,3 +89,31 @@
 #topology .network-node.documentation-node:hover .node-box{
   stroke:#64dbe7;stroke-width:2;
 }
+
+/* Source-only connection grammar: the bright inward socket + perpendicular
+   stem denote an ACTUAL documented link endpoint; parallel pass-by rails do
+   not get a socket. Nothing is painted on executable INET interfaces. */
+#topology .network-node.documentation-node .node-box{
+  filter:drop-shadow(0 0 7px #03131f);
+}
+#topology .documentation-junction-lead{
+  stroke:#d4ffff;stroke-width:2.6;stroke-linecap:round;
+}
+#topology .documentation-junction-socket{
+  fill:#baffff;stroke:#07405c;stroke-width:1.65;
+}
+#topology .documentation-port{
+  fill:#8fffee;stroke:#06192b;stroke-width:2.2;
+}
+#topology path.documentation-edge.documentation-hover-muted,
+#topology .documentation-junction.documentation-hover-muted{opacity:.13}
+#topology path.documentation-edge.documentation-hover-active{
+  stroke:#ffffff;stroke-width:4.7;opacity:1;stroke-dasharray:none;
+  filter:drop-shadow(0 0 3px #4be7f6)
+}
+#topology .documentation-junction.documentation-hover-active{
+  opacity:1;stroke:#e6ffff;stroke-width:2.7;
+}
+#topology g.documentation-node.documentation-hover-active .node-box{
+  stroke:#b0ffff;stroke-width:2.3;
+}

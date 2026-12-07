@@ -203,7 +203,9 @@ function mountDocumentationOverview(){
   heading.textContent="Nätverksöversikt";
   const note=document.createElement("p");note.className="source-note";
   note.textContent="KÄLLDOKUMENTATION – INTE VERIFIERAD KABEL-, VLAN- ELLER INET-TOPOLOGI. "+
-    "Streckade samband saknar kända fysiska portar.";
+    "Ljus anslutningsprick med kort streck IN i noden = dokumenterat samband. "+
+    "En linje som bara passerar förbi saknar anslutningsmarkör. "+
+    "Fysiska INET-portar är inte verifierade.";
   const controls=document.createElement("div");controls.className="sim-overview-controls";
   const add=(id,label,tag,placeholder)=>{
     const holder=document.createElement("label");holder.textContent=label;

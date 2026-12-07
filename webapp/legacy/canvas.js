@@ -158,6 +158,7 @@ export class TopologyCanvas {
     this.highlight = [];
     this.interaction = null;
     this.playback = null;
+    this.documentationHover = null;
     this.setView();
     // On Linux/X11, middle-click requests PRIMARY selection, not the regular
     // Ctrl+C clipboard. Chromium can route that paste to the previously
@@ -417,12 +418,52 @@ export class TopologyCanvas {
     this.render();
   }
 
+  // Hover is a read-only visual lens. Only actual, declared relation IDs and
+  // their exactly two virtual source endpoints can be highlighted. Passing
+  // strokes near a node receive NO junction badge or inferred attachment.
+  setDocumentationHover(hover = null) {
+    this.documentationHover = hover;
+    const project = this.presentation?.project || this.project;
+    if (!project?.links?.some(link => link.documentationOnly)) return;
+    let related = null;
+    if (hover?.linkId) related = new Set([hover.linkId]);
+    else if (hover?.nodeId) related = new Set(project.links.filter(link =>
+      link.documentationOnly &&
+      (link.a.node === hover.nodeId || link.b.node === hover.nodeId))
+      .map(link => link.id));
+    const links = this.svg.querySelectorAll('path.documentation-edge');
+    for (const path of links) {
+      const active = related?.has(path.dataset.linkId) || false;
+      path.classList.toggle('documentation-hover-active',!!related && active);
+      path.classList.toggle('documentation-hover-muted',!!related && !active);
+    }
+    for (const marker of this.svg.querySelectorAll('.documentation-junction')) {
+      const active = related?.has(marker.dataset.documentationLinkId) || false;
+      marker.classList.toggle('documentation-hover-active',!!related && active);
+      marker.classList.toggle('documentation-hover-muted',!!related && !active);
+    }
+    for (const node of this.svg.querySelectorAll('g.documentation-node')) {
+      const active = !!hover?.nodeId && node.dataset.nodeId === hover.nodeId ||
+        !!hover?.linkId && project.links.some(link => link.id === hover.linkId &&
+          (link.a.node === node.dataset.nodeId || link.b.node === node.dataset.nodeId));
+      node.classList.toggle('documentation-hover-active',!!related && active);
+    }
+  }
+
   render() {
     this.stopJourney();
     const project = this.presentation?.project || this.project;
     if (!project) return;
     const {membersByZone, endpointAt, documentationPaths} = createRenderIndex(project);
     const highlightedIds = new Set(this.highlight);
+    const documentedEnds = new Map();
+    const docKey = (end) => JSON.stringify([end.node,end.port]);
+    for (const link of project.links) if (link.documentationOnly) {
+      if (documentedEnds.has(docKey(link.a)) || documentedEnds.has(docKey(link.b)))
+        throw Error('Samma dokumentationskontakt används av flera olika relationer.');
+      documentedEnds.set(docKey(link.a),link);
+      documentedEnds.set(docKey(link.b),link);
+    }
     const children = [];
     const zoneHeaders = []; // Draw AFTER documentation connections, BEFORE nodes.
     // Zones are derived from explicitly assigned membership. They are
@@ -468,6 +509,17 @@ export class TopologyCanvas {
       }
       children.push(p);
       const hit = svgElement('path', {d, class: 'edge-hit', 'data-link-hit': link.id});
+      if (link.documentationOnly) {
+        const title = svgElement('title');
+        title.textContent = p.querySelector('title')?.textContent ||
+          'Dokumenterat samband: '+link.a.node+' ↔ '+link.b.node;
+        hit.append(title);
+        hit.addEventListener('pointerenter', () =>
+          this.setDocumentationHover({linkId:link.id}));
+        hit.addEventListener('pointerleave', () => {
+          if(this.documentationHover?.linkId===link.id)this.setDocumentationHover(null);
+        });
+      }
       hit.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
         event.stopPropagation();
@@ -507,12 +559,39 @@ export class TopologyCanvas {
           x: pt.side === 'right' ? WIDTH - 15 : 15, y: py + 4,
           class: `node-port${port.enabled ? '' : ' offline'}`,
           'text-anchor': pt.side === 'right' ? 'end' : 'start'}, truncate(port.name, 23)));
+        if (port.documentationVirtual) {
+          // A branch exists ONLY for the declared relation to this exact
+          // virtual port. The marker is drawn *inside* the device, with a
+          // perpendicular lead from the border: unlike a wire travelling
+          // alongside the box, this is an unambiguous node termination.
+          const link=documentedEnds.get(docKey({node:node.id,port:port.id}));
+          if(!link)throw Error('Dokumentationsport saknar verifierad källrelation.');
+          const innerX=px+(pt.side==='left'?11:pt.side==='right'?-11:0);
+          const innerY=py+(pt.side==='top'?11:pt.side==='bottom'?-11:0);
+          const lead=svgElement('line',{
+            x1:px,y1:py,x2:innerX,y2:innerY,
+            class:'documentation-junction-lead documentation-junction',
+            'data-documentation-link-id':link.id,'data-junction-node':node.id,
+            'data-junction-port':port.id,'pointer-events':'none'});
+          const socket=svgElement('circle',{
+            cx:innerX,cy:innerY,r:4,
+            class:'documentation-junction-socket documentation-junction',
+            'data-documentation-link-id':link.id,'data-junction-node':node.id,
+            'data-junction-port':port.id,'pointer-events':'none'});
+          group.append(lead,socket);
+        }
         const dot = svgElement('circle', {cx: px, cy: py,
-          r: port.documentationVirtual ? 3 : 6,
+          r: port.documentationVirtual ? 4.25 : 6,
           class: `port-dot${port.documentationVirtual ? ' documentation-port' : ''}${port.enabled ? '' : ' offline'}${this.pending?.node === node.id && this.pending?.port === port.id ? ' pending' : ''}`,
           'data-port-node': node.id, 'data-port-id': port.id});
         if(port.documentationVirtual){
-          dot.setAttribute('aria-label','Visuell ändpunkt – fysisk port är inte dokumenterad');
+          const link=documentedEnds.get(docKey({node:node.id,port:port.id}));
+          dot.classList.add('documentation-junction');
+          dot.setAttribute('data-documentation-link-id',link.id);
+          dot.setAttribute('data-junction-node',node.id);
+          dot.setAttribute('data-junction-port',port.id);
+          dot.setAttribute('aria-label','Dokumenterad anslutning: '+link.id+
+            ' – fysisk INET-port är inte verifierad');
           dot.setAttribute('pointer-events','none');
         }
         dot.addEventListener('pointerdown', event => {
@@ -522,6 +601,13 @@ export class TopologyCanvas {
         this.callbacks.onPort({node: node.id, port: port.id});
         });
         group.append(dot);
+      }
+      if (node.documentationOnly) {
+        group.addEventListener('pointerenter', () =>
+          this.setDocumentationHover({nodeId:node.id}));
+        group.addEventListener('pointerleave', () => {
+          if(this.documentationHover?.nodeId===node.id)this.setDocumentationHover(null);
+        });
       }
       group.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
@@ -540,5 +626,6 @@ export class TopologyCanvas {
     const fragment = document.createDocumentFragment();
     for (const child of children) fragment.appendChild(child);
     this.svg.replaceChildren(fragment);
+    if(this.documentationHover)this.setDocumentationHover(this.documentationHover);
   }
 }
