@@ -81,6 +81,17 @@ class LegacyUiTransplantTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assertIn(f'id="{identity}"',html)
 
+    def test_inspector_uses_validated_source_edits_for_ipv4_ports_and_routes(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        for label in ("Lägg till Ethernetport", "Ta bort sista oanvända port",
+                      "Lägg till IPv4-adress", "Stäng port administrativt",
+                      "Lägg till statisk route", "Ta bort statisk route",
+                      "Ta bort enhet"):
+            with self.subTest(label=label):
+                self.assertIn(label, controller)
+        self.assertIn("await validateSource(candidate,validLayout)", controller)
+        self.assertNotIn("network_core/", controller)
+
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('"/api/runs"',controller)
