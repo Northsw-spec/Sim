@@ -558,8 +558,8 @@ def main(argv: list[str] | None = None) -> int:
                     # INET VLAN policy. Add and remove atomically.
                     expect(legacy.locator("#inspector")).to_contain_text(
                         "KÄLLFAKTA, inte INET-policy",timeout=12000)
-                    member=legacy.locator("#inspector fieldset").filter(
-                        has_text="host-a-ethg-000").first
+                    member=legacy.locator("#inspector fieldset").first
+                    expect(member).to_contain_text("KÄLLFAKTA, inte INET-policy")
                     member.locator('input[type="number"]').fill("42")
                     member.locator("select").select_option("member.access")
                     member.locator("button").filter(
