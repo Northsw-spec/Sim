@@ -1228,6 +1228,10 @@ async function showVerifiedEthernetPcap(runId,status){
      sourceEcho.uniqueHeaderCandidates<0||
      !Array.isArray(sourceEcho.observations)||
      sourceEcho.observations.length!==sourceEcho.uniqueHeaderCandidates||
+     typeof sourceEcho.comparisonComplete!=="boolean"||
+     (!sourceEcho.comparisonComplete&&sourceEcho.uniqueHeaderCandidates!==0)||
+     typeof sourceEcho.truncatedForDisplay!=="boolean"||
+     sourceEcho.comparisonComplete===sourceEcho.truncatedForDisplay||
      sourceEcho.packetPathVerified!==false||sourceEcho.packetIdentityVerified!==false||
      sourceEcho.rttVerified!==false||sourceEcho.causalRequestReplyVerified!==false)
     throw Error("Källnodens ICMP-headerbevis saknas eller överdriver råevidensen.");
@@ -1267,7 +1271,8 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n"+sourceArpLines.join("\n")+
     "\nARP-rubrikmatchning bevisar INTE en session, granne eller kausal paketleverans."+
     "\n\nICMP Echo · unika headerkandidater på källporten: "+
-      sourceEcho.uniqueHeaderCandidates+
+      (sourceEcho.comparisonComplete?sourceEcho.uniqueHeaderCandidates:
+       "EJ VERIFIERBART – ofullständig ICMP-inspelning")+
     "\n"+echoLines.join("\n")+
     "\n\nICMP Echo · kompletta, checksumverifierade och identiska Ethernetbytes på deklarerade kabeländar: "+
       cableEcho.rawFrameByteMatches+

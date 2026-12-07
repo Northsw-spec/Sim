@@ -272,6 +272,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('ARP-rubrikmatchning bevisar INTE en session',main)
         self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',main)
         self.assertIn('cableEcho.comparisonComplete',main)
+        self.assertIn('sourceEcho.comparisonComplete',main)
+        self.assertIn('EJ VERIFIERBART – ofullständig ICMP-inspelning',main)
         self.assertIn('cableBytes.incompleteCables',main)
         self.assertIn('entry.truncatedPacketRecords',main)
         self.assertIn('ingen unikhetsgaranti',main)
