@@ -123,9 +123,29 @@ def parse_declared_kernel_hops(
                 return ".".join(reversed(segments))
             current = parent
         return None
+
+    def inside_device(inner_id: int, owner_id: int) -> bool:
+        """A receiver event must occur INSIDE the exact observed dest node."""
+        seen: set[int] = set()
+        current: int | None = inner_id
+        for _ in range(10):
+            if current == owner_id:
+                return True
+            if current is None or current not in modules or current in seen:
+                return False
+            seen.add(current)
+            current = modules[current][1]
+        return False
+
     gates: dict[tuple[int, int], tuple[str, int | None, bool]] = {}
     connections: dict[tuple[int, int], tuple[int, int]] = {}
     candidates: list[dict[str, Any]] = []
+    # Each candidate is captured at the exact SH, and may be upgraded to a
+    # kernel RECEIVER MODULE event only after an ES and a later matching E.
+    # This proves neither packet delivery to IP nor a successful ping.
+    current_send_candidates: list[dict[str, Any]] = []
+    pending_receivers: dict[tuple[int, int], list[tuple[dict[str, Any], int, int, str]]] = {}
+    receiver_module_arrivals = 0
     observed = 0
     line_count = 0
     event_number: int | None = None
@@ -147,6 +167,8 @@ def parse_declared_kernel_hops(
                 if not line.startswith("SB "):
                     raise ValueError("missing initial OMNeT++ SimulationBegin; eventlog may be truncated")
             kind, fields = _entry(line)
+            if saw_end:
+                raise ValueError("kernel eventlog has records after SimulationEnd")
             if kind == "SB":
                 if saw_begin:
                     raise ValueError("multiple eventlog simulation starts")
@@ -198,12 +220,33 @@ def parse_declared_kernel_hops(
                               _positive_id(fields.get("sg")))
                 connections.pop(source_key, None)
             elif kind == "E":
-                event_number = _nonnegative_id(fields.get("#"))
-                sim_time = _time(fields.get("t"))
+                new_number = _nonnegative_id(fields.get("#"))
+                new_time = _time(fields.get("t"))
+                receiver = _positive_id(fields.get("m"))
+                msg_text, causal_text = fields.get("msg"), fields.get("ce")
+                if (msg_text is not None and msg_text.isascii() and msg_text.isdecimal()
+                        and causal_text is not None and causal_text.isascii()
+                        and causal_text.isdecimal()):
+                    for hop, expected_module, expected_gate, expected_time in pending_receivers.pop(
+                            (int(msg_text), int(causal_text)), []):
+                        if (not hop["channelDiscarded"]
+                                and receiver == expected_module
+                                and Decimal(new_time) == Decimal(expected_time)
+                                and inside_device(receiver, hop["targetModuleId"])):
+                            hop["receiverModuleArrivalObserved"] = True
+                            hop["receiverEventNumber"] = new_number
+                            hop["receiverTimeSeconds"] = new_time
+                            hop["receiverModuleId"] = receiver
+                            hop["receiverGateId"] = expected_gate
+                            receiver_module_arrivals += 1
+                event_number = new_number
+                sim_time = new_time
                 message = None
+                current_send_candidates = []
             elif kind == "BS":
                 # Pair only a fully described BeginSend within a current event.
                 message = fields if event_number is not None else None
+                current_send_candidates = []
             elif kind == "SH":
                 if not saw_begin or event_number is None or sim_time is None or not message:
                     continue
@@ -246,7 +289,7 @@ def parse_declared_kernel_hops(
                     raise ValueError("untyped kernel message; cannot claim packet identity")
                 observed += 1
                 if len(candidates) < MAX_VISIBLE_CABLE_HOPS:
-                    candidates.append({
+                    hop = {
                         "relationId": relation_id,
                         "sourcePortId": source_port, "targetPortId": dest_port,
                         "eventNumber": event_number, "simTimeSeconds": sim_time,
@@ -256,14 +299,42 @@ def parse_declared_kernel_hops(
                         "eventlogLine": line_number,
                         "sourceModuleId": src[0], "sourceGateId": src[1],
                         "targetModuleId": dest[0], "targetGateId": dest[1],
-                    })
+                        "receiverModuleArrivalObserved": False,
+                    }
+                    candidates.append(hop)
+                    current_send_candidates.append(hop)
+            elif kind == "ES":
+                if message is not None and current_send_candidates:
+                    # An ES is only an intended delivery. The subsequent
+                    # E event must prove the receiver module was dispatched.
+                    es_message = _nonnegative_id(fields.get("id"))
+                    begin_message = _nonnegative_id(message.get("id"))
+                    send_event = _nonnegative_id(fields.get("pe"))
+                    if es_message != begin_message or send_event != event_number:
+                        raise ValueError("kernel EndSend does not match the physical SendHop")
+                    arrival_module = _positive_id(fields.get("am"))
+                    arrival_gate = _positive_id(fields.get("ag"))
+                    arrival_time = _time(fields.get("at"))
+                    if sim_time is None or Decimal(arrival_time) < Decimal(sim_time):
+                        raise ValueError("kernel EndSend arrives before the physical SendHop")
+                    # All entries share the same BS ID and event; a send may
+                    # traverse multiple NED gates in the kernel.
+                    pending_receivers.setdefault((es_message, send_event), []).extend(
+                        (hop, arrival_module, arrival_gate, arrival_time)
+                        for hop in current_send_candidates
+                    )
+                message = None
+                current_send_candidates = []
     if not saw_begin or not first_nonempty:
         raise ValueError("eventlog is empty or missing SimulationBegin")
+    if not saw_end:
+        raise ValueError("kernel eventlog has no SimulationEnd; it may be truncated")
     return {
         "schemaVersion": 1, "claim": "ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY",
         "packetDeliveryVerified": False, "icmpSuccessVerified": False,
         "messageClassIsProtocolProof": False,
         "observations": candidates, "matchedHops": observed,
+        "receiverModuleArrivals": receiver_module_arrivals,
         "truncatedForDisplay": observed > len(candidates),
         "simulationEndedInLog": saw_end,
         "recordedEventlogLines": line_count,
