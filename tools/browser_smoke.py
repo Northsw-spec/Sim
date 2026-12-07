@@ -963,6 +963,8 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("hover created a false documentation junction: "+str(hover))
                     source_ui.locator('#topology path[data-link-hit="link000"]').dispatch_event(
                         "pointerleave")
+                    if source_ui.locator("#topology .documentation-hover-muted").count():
+                        raise AssertionError("documentation link hover was not cleared after pointerleave")
                     checks=source_ui.evaluate(r"""() => {
                       const nodes=[...document.querySelectorAll('#topology [data-node-id]')]
                         .map(n=>({id:n.dataset.nodeId,
@@ -1114,6 +1116,9 @@ def main(argv: list[str] | None = None) -> int:
                     source_ui.mouse.move(x+36,y+24,steps=5)
                     source_ui.mouse.up()
                     resized_move=assert_moving_links("drag after viewport resize")
+                    source_ui.mouse.move(2,2)
+                    if source_ui.locator("#topology .documentation-hover-muted").count():
+                        raise AssertionError("stale hover lens remained after node drag/resize")
                     if resized_move==after_move:
                         raise AssertionError("resized SVG prevented dragging")
                     # The true SVG matrix must govern both world-axis deltas.

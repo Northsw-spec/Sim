@@ -278,6 +278,9 @@ export class TopologyCanvas {
   }
 
   capture(event, state) {
+    // Pointer capture and complete redraws can suppress pointerleave on the
+    // old SVG element; never carry a stale hover highlight into a drag.
+    if(this.documentationHover)this.setDocumentationHover(null);
     this.interaction = {...state, pointerId: event.pointerId};
     this.svg.setPointerCapture(event.pointerId);
   }
@@ -366,6 +369,8 @@ export class TopologyCanvas {
   }
 
   setView(rect = this.svg.getBoundingClientRect()) {
+    // A changed viewport invalidates a transient mouse hover highlight.
+    if(this.documentationHover)this.setDocumentationHover(null);
     // Obtain the CSS viewport before touching viewBox; callers reuse their
     // pre-write rect to avoid redundant forced SVG layout measurements.
     this.svg.setAttribute('viewBox', `${this.view.x} ${this.view.y} ${this.view.w} ${this.view.h}`);
@@ -625,7 +630,9 @@ export class TopologyCanvas {
     // This preserves element order, selectors, hit targets and packet paths.
     const fragment = document.createDocumentFragment();
     for (const child of children) fragment.appendChild(child);
+    // Render replaces the hovered element itself; relying on its old
+    // pointerleave would leave unrelated links incorrectly faded after drag.
+    this.documentationHover = null;
     this.svg.replaceChildren(fragment);
-    if(this.documentationHover)this.setDocumentationHover(this.documentationHover);
   }
 }
