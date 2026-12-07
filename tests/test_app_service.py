@@ -88,7 +88,14 @@ class AppServiceTests(unittest.TestCase):
                     "baseLayoutRevision":0,
                     "viewLayout":{"positions":{"host-000":{"x":100,"y":200}},
                                   "zoom":1,"layoutRevision":0}}
+            from sim.compiler import compile_document
+            before=compile_document(first["document"],state.inventory)
             second=state.save_project_layout(change)
+            after=compile_document(second["document"],state.inventory)
+            self.assertEqual(hashlib.sha256(before.ned_source.encode()).digest(),
+                             hashlib.sha256(after.ned_source.encode()).digest())
+            self.assertEqual(hashlib.sha256(before.ini_source.encode()).digest(),
+                             hashlib.sha256(after.ini_source.encode()).digest())
             self.assertEqual(second["document"]["revision"],first["document"]["revision"])
             self.assertEqual(second["layoutRevision"],1)
             self.assertEqual(state.load_project(first["id"])["viewLayout"]["positions"]["host-000"],

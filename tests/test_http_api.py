@@ -140,6 +140,28 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(fresh["revision"], 2)
         self.assertEqual(self.call("POST", "/api/projects/save", {**payload, "projectId": saved["id"], "baseRevision": 1})[0], 409)
 
+    def test_layout_only_http_requires_auth_and_both_revision_guards(self):
+        document=self.fixture()
+        status,saved=self.call("POST","/api/projects/save",{
+            "name":"layout-auth","document":document,"viewLayout":{}
+        })
+        self.assertEqual(status,200)
+        request={"projectId":saved["id"],"baseDocumentRevision":saved["revision"],
+                 "baseLayoutRevision":0,
+                 "viewLayout":{"positions":{},"zoom":1,"layoutRevision":0}}
+        self.assertEqual(self.call("POST","/api/projects/layout",request,
+                                   authenticated=False)[0],401)
+        self.assertEqual(self.call("POST","/api/projects/layout",request,
+                                   origin=False)[0],403)
+        status,result=self.call("POST","/api/projects/layout",request)
+        self.assertEqual(status,200)
+        self.assertEqual(result["document"]["revision"],saved["revision"])
+        self.assertEqual(result["layoutRevision"],1)
+        self.assertEqual(self.call("POST","/api/projects/layout",request)[0],409)
+        self.assertEqual(self.call("POST","/api/projects/layout",
+                                  {**request,"baseDocumentRevision":-1,
+                                   "baseLayoutRevision":1})[0],409)
+
     def test_api_never_reports_success_when_saved_project_fails_load_validation(self):
         payload = {"name": "Must not be reported saved", "document": self.fixture(), "viewLayout": {}}
         with mock.patch.object(self.state, "_read_project_at", side_effect=ValueError("injected Load rejection")):
