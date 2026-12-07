@@ -43,7 +43,7 @@ from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_devic
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
-from .pcap_icmp import unique_echo_header_candidates
+from .pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
 from .pcap import (verify_pcap_capture_set, compare_two_ethernet_arp_capture_points,
                    compare_declared_cable_arp_capture_bytes)
 from .evidence_io import read_bounded_regular_bytes
@@ -1129,6 +1129,7 @@ class AppState(ProjectStoreMixin):
                 if len(source_capture)!=1:
                     raise ValueError("ICMP PCAP has no unique canonical source interface")
                 source_echo=unique_echo_header_candidates(source_capture[0]["icmpEcho"])
+                cable_echo=compare_declared_cable_icmp_echo_capture_bytes(observations,document)
             except (EvidenceVerificationError,OSError,ValueError,TypeError,KeyError) as error:
                 raise RuntimeError("native Ethernet PCAP is not verifiable: "+str(error)) from error
             return {
@@ -1142,6 +1143,7 @@ class AppState(ProjectStoreMixin):
                 "captures":observations,
                 "sourceIcmpModuleId":binding["probeSourceId"],
                 "sourceIcmpEchoCandidates":source_echo,
+                "declaredCableIcmpEchoBytes":cable_echo,
                 "identicalArpFrameBytes":compare_two_ethernet_arp_capture_points(observations,document),
                 "declaredCableArpFrameBytes":compare_declared_cable_arp_capture_bytes(observations,document),
                 "requestReplyPaired":False,

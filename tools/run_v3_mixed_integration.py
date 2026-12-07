@@ -244,7 +244,7 @@ def _verified_case(
                 or cable_matches["packetPathVerified"] is not False
                 or cable_matches["cableDeliveryVerified"] is not False):
             raise RuntimeError(label + ": exact ARP bytes absent at both declared direct-link ports")
-        from sim.pcap_icmp import unique_echo_header_candidates
+        from sim.pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
         source_echo=data["host-a"]["icmpEcho"]
         echo_candidates=unique_echo_header_candidates(source_echo)
         if (source_echo["echoRequests"]<1 or source_echo["echoReplies"]<1
@@ -252,7 +252,18 @@ def _verified_case(
                 or echo_candidates["causalRequestReplyVerified"] is not False
                 or echo_candidates["rttVerified"] is not False):
             raise RuntimeError(label + ": checksum-verified ICMP Echo bytes absent from real source PCAP")
+        # A stronger, still strictly limited evidence join: exact whole
+        # checksum-valid ICMP Echo bytes at both ends of a physical cable.
+        # This is NOT a causal packet journey or end-to-end hop proof.
+        cable_echo=compare_declared_cable_icmp_echo_capture_bytes(checked,document)
+        if (cable_echo["declaredCablesCompared"]!=1
+                or cable_echo["rawFrameByteMatches"]<2
+                or {item["opcode"] for item in cable_echo["observations"]}!={"request","reply"}
+                or cable_echo["packetPathVerified"] is not False
+                or cable_echo["cableDeliveryVerified"] is not False):
+            raise RuntimeError(label + ": exact checksum-valid ICMP bytes absent at both real cable ports")
         arp_pcap_frames={
+            "declaredCableIcmpEchoBytes":cable_echo,
             "sourceIcmpEcho":source_echo,
             "sourceIcmpEchoHeaderCandidates":echo_candidates,
             "identicalArpFrameBytes":matching,
@@ -285,7 +296,16 @@ def _verified_case(
                 or cables["forwardingVerified"] is not False
                 or cables["packetPathVerified"] is not False):
             raise RuntimeError(label + ": native L2 ARP bytes not observed across declared switch cables")
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        echo_cables=compare_declared_cable_icmp_echo_capture_bytes(replay,document)
+        if (echo_cables["declaredCablesCompared"]!=3
+                or echo_cables["rawFrameByteMatches"]<3
+                or len({row["relationId"] for row in echo_cables["observations"]})!=3
+                or echo_cables["packetPathVerified"] is not False
+                or echo_cables["cableDeliveryVerified"] is not False):
+            raise RuntimeError(label + ": exact ICMP Echo bytes absent on one or more native switch cables")
         multi_cable_pcap={
+            "declaredCableIcmpEchoBytes":echo_cables,
             "claim":"REAL_INET_MULTIPORT_ARP_CAPTURE_BYTES_ONLY",
             "captures":replay,
             "cableByteObservations":cables,

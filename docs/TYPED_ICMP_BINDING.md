@@ -249,3 +249,24 @@ från INET 4.7.0; enbart källkodstester ger inte motorbevis.
 Specifikationer:
 https://datatracker.ietf.org/doc/html/rfc791
 https://datatracker.ietf.org/doc/html/rfc792
+
+## Checksumverifierad ICMP Echo-byteobservation på deklarerad kabel (2026-12-07)
+
+`sim.pcap_icmp.compare_declared_cable_icmp_echo_capture_bytes` jämför
+**hela Ethernetramars SHA-256** och konservativt validerade IPv4- och
+ICMP-checksummor mellan inspelningar på båda ändarna av samma deklarerade
+`network.physical-link`. Jämförelsen inkluderar ICMP identifierare,
+sekvens, exakt payload-hash och VLAN-fält; dubbletter gör matchen tvetydig
+på den kabeln. Om de inspelade ekoposterna är ofullständiga (fler än
+500 ramar i ett synligt prefix, eller `captured_len < original_len` i en
+enskild PCAP-post) underkänns unik jämförelse genom
+`comparisonComplete=false` och noll konstaterade unika bytematcher.
+
+`IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY` betyder
+**identiska bytes observerade på två deklarerade kabelportar**, inte att
+samma pakets identitet, riktning, kausala leverans, routerförmedling,
+request/reply-parning eller RTT har bevisats. Den verkliga INET-grinden
+kontrollerar konkreta råbytesjämförelser på direktlänk och tre VLAN-
+/RSTP-kablar, med hashade original-PCAP som underlag.
+
+Protokollspecifikationer: RFC 791, RFC 792 och RFC 1071.

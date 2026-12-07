@@ -124,5 +124,96 @@ class NativeIcmpEchoPcapTests(unittest.TestCase):
             inspect_ethernet_ipv4_icmp_pcap("not bytes")
 
 
+
+
+class CableIcmpEchoByteObservationTests(unittest.TestCase):
+    def _capture(self, port: str, *frames: bytes) -> dict:
+        return {
+            "capture": {
+                "sourcePortId": port, "sourceModuleId": "node-" + port,
+                "engineInterfaceModule": "net.node_" + port + ".eth[0]",
+                "relativePath": "results/sim-ethernet-" + port * 20 + ".pcap",
+            },
+            "icmpEcho": inspect_ethernet_ipv4_icmp_pcap(_pcap(*frames)),
+        }
+
+    def _document(self) -> dict:
+        return {"schemaVersion": 3, "relations": [
+            {"id": "cable-a-b", "kind": "network.physical-link",
+             "sourceId": "a", "targetId": "b"},
+            {"id": "cable-b-c", "kind": "network.physical-link",
+             "sourceId": "b", "targetId": "c"},
+        ]}
+
+    def test_exact_native_echo_request_and_reply_bytes_on_declared_cable(self):
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        request=_frame(seq=11)
+        reply=_frame(reply=True,seq=11)
+        left=self._capture("a",request,reply)
+        right=self._capture("b",request,reply)
+        observed=compare_declared_cable_icmp_echo_capture_bytes(
+            [left,right],self._document())
+        self.assertEqual(observed["declaredCablesCompared"],1)
+        self.assertEqual(observed["rawFrameByteMatches"],2)
+        self.assertEqual({x["opcode"] for x in observed["observations"]},
+                         {"request","reply"})
+        self.assertEqual({x["relationId"] for x in observed["observations"]},
+                         {"cable-a-b"})
+        self.assertTrue(observed["comparisonComplete"])
+        for flag in ("packetIdentityVerified","packetPathVerified",
+                     "cableDeliveryVerified","icmpRequestReplyPaired","rttVerified"):
+            self.assertFalse(observed[flag])
+
+    def test_multiple_declared_cables_compare_independently_not_as_route(self):
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        request=_frame(seq=77)
+        captures=[self._capture(port,request) for port in ("a","b","c")]
+        result=compare_declared_cable_icmp_echo_capture_bytes(
+            captures,self._document())
+        self.assertEqual(result["declaredCablesCompared"],2)
+        self.assertEqual(result["rawFrameByteMatches"],2)
+        self.assertEqual({x["relationId"] for x in result["observations"]},
+                         {"cable-a-b","cable-b-c"})
+        self.assertFalse(result["packetPathVerified"])
+
+    def test_duplicates_vlan_differences_and_missing_ports_refuse_match(self):
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        request=_frame(seq=21)
+        left=self._capture("a",request,request)
+        right=self._capture("b",request)
+        self.assertEqual(compare_declared_cable_icmp_echo_capture_bytes(
+            [left,right],self._document())["rawFrameByteMatches"],0)
+        left=self._capture("a",_frame(seq=21,vlan=True))
+        self.assertEqual(compare_declared_cable_icmp_echo_capture_bytes(
+            [left,right],self._document())["rawFrameByteMatches"],0)
+        self.assertEqual(compare_declared_cable_icmp_echo_capture_bytes(
+            [self._capture("a",request),self._capture("c",request)],
+            self._document())["declaredCablesCompared"],0)
+        with self.assertRaisesRegex(ValueError,"duplicate or missing source port"):
+            compare_declared_cable_icmp_echo_capture_bytes(
+                [right,right],self._document())
+
+    def test_hidden_late_duplicate_and_truncated_packet_fail_closed(self):
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        request=_frame(seq=1)
+        other=_frame(seq=2)
+        right=self._capture("b",request)
+        left=self._capture("a",request,*([other]*499),request)
+        self.assertEqual(left["icmpEcho"]["echoRequests"],501)
+        self.assertTrue(left["icmpEcho"]["truncatedForDisplay"])
+        result=compare_declared_cable_icmp_echo_capture_bytes(
+            [left,right],self._document())
+        self.assertEqual(result["rawFrameByteMatches"],0)
+        self.assertFalse(result["comparisonComplete"])
+        # A truncated prefix might contain an identical request; it must
+        # not help establish uniqueness for a different visible frame.
+        clipped=self._capture("a",request)
+        clipped["icmpEcho"]["truncatedPacketRecords"]=1
+        result=compare_declared_cable_icmp_echo_capture_bytes(
+            [clipped,right],self._document())
+        self.assertEqual(result["rawFrameByteMatches"],0)
+        self.assertFalse(result["comparisonComplete"])
+
+
 if __name__=="__main__":
     unittest.main()

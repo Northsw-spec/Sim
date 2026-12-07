@@ -216,3 +216,133 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
         "rttVerified": False,
         "causalRequestReplyVerified": False,
     }
+
+
+MAX_VISIBLE_CABLE_ECHO_BYTE_MATCHES = 250
+
+
+def compare_declared_cable_icmp_echo_capture_bytes(
+    captures: list[dict[str, Any]], document: dict[str, Any],
+) -> dict[str, Any]:
+    """Cross-reference complete, checksum-valid ICMP Echo Ethernet bytes.
+
+    Every capture must already be bound to a source-v3 physical interface and
+    replayed from the engine's hashed raw PCAP. An identical Ethernet-frame
+    digest on two distinct ends of one declared cable is an observation at
+    both ports, NOT causal delivery, packet identity, RTT or a hop sequence.
+
+    Unique frame-byte matches are considered ONLY when the two complete
+    capture observation sets are available: late hidden duplicates or
+    snaplen-truncated records must not manufacture uniqueness.
+    """
+    claim = "IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY"
+    if not isinstance(document, dict) or document.get("schemaVersion") != 3:
+        raise ValueError("ICMP cable comparison requires a canonical v3 source")
+    if not isinstance(captures, list) or len(captures) > 8:
+        raise ValueError("ICMP cable comparison needs at most eight capture points")
+
+    def result(*, compared: int = 0, count: int = 0,
+               observations: list[dict[str, Any]] | None = None,
+               truncated: bool = False, complete: bool = True) -> dict[str, Any]:
+        return {
+            "schemaVersion": 1,
+            "claim": claim,
+            "declaredCablesCompared": compared,
+            "rawFrameByteMatches": count,
+            "observations": observations if observations is not None else [],
+            "truncatedForDisplay": truncated,
+            "comparisonComplete": complete,
+            "packetIdentityVerified": False,
+            "packetPathVerified": False,
+            "cableDeliveryVerified": False,
+            "icmpRequestReplyPaired": False,
+            "rttVerified": False,
+        }
+
+    by_port: dict[str, dict[str, Any]] = {}
+    incomplete = False
+    for entry in captures:
+        if not isinstance(entry, dict):
+            raise ValueError("ICMP cable capture must be an observation record")
+        capture = entry.get("capture")
+        echo = entry.get("icmpEcho")
+        if not isinstance(capture, dict) or not isinstance(echo, dict):
+            raise ValueError("ICMP cable capture lacks native input identity")
+        port = capture.get("sourcePortId")
+        if not isinstance(port, str) or not port or port in by_port:
+            raise ValueError("ICMP cable capture has duplicate or missing source port")
+        if echo.get("claim") != "ENGINE_CAPTURED_CHECKSUM_VALID_IPV4_ICMP_ECHO_BYTES_ONLY":
+            raise ValueError("ICMP cable capture has no native checksum-verified evidence")
+        if (type(echo.get("truncatedForDisplay")) is not bool
+                or type(echo.get("truncatedPacketRecords")) is not int):
+            raise ValueError("ICMP cable capture has ambiguous completeness markers")
+        incomplete |= echo["truncatedForDisplay"] or echo["truncatedPacketRecords"] > 0
+        by_port[port] = echo
+
+    # No unique match may be asserted from a visible prefix when the unseen
+    # tail could contain identical frame bytes. No "zero packets" is inferred.
+    if incomplete:
+        return result(truncated=True, complete=False)
+
+    compared, total = 0, 0
+    observations: list[dict[str, Any]] = []
+    relation_ids: set[str] = set()
+    seen_pairs: set[frozenset[str]] = set()
+    for relation in document["relations"]:
+        if relation["kind"] != "network.physical-link":
+            continue
+        left_port, right_port = relation["sourceId"], relation["targetId"]
+        if left_port not in by_port or right_port not in by_port:
+            continue
+        pair = frozenset((left_port, right_port))
+        if (left_port == right_port or pair in seen_pairs
+                or relation["id"] in relation_ids):
+            raise ValueError("ambiguous physical cable for ICMP capture points")
+        seen_pairs.add(pair)
+        relation_ids.add(relation["id"])
+        compared += 1
+        left_samples = by_port[left_port]["observations"]
+        right_samples = by_port[right_port]["observations"]
+        if (len(left_samples) > MAX_VISIBLE_ECHO_FRAMES
+                or len(right_samples) > MAX_VISIBLE_ECHO_FRAMES):
+            raise ValueError("ICMP cable samples exceed the inspection limit")
+
+        for sample in left_samples + right_samples:
+            digest = sample.get("frameSha256")
+            if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise ValueError("ICMP cable sample lacks a valid frame digest")
+            if not sample.get("ipv4HeaderChecksumValid") or not sample.get("icmpChecksumValid"):
+                raise ValueError("ICMP cable sample has no validated IPv4 and ICMP checksums")
+        left_counts = Counter(sample["frameSha256"] for sample in left_samples)
+        right_counts = Counter(sample["frameSha256"] for sample in right_samples)
+        right_unique = {sample["frameSha256"]: sample for sample in right_samples
+                        if right_counts[sample["frameSha256"]] == 1}
+        for sample in left_samples:
+            digest = sample["frameSha256"]
+            if left_counts[digest] != 1 or digest not in right_unique:
+                continue
+            other = right_unique[digest]
+            for field in ("opcode", "sourceIPv4", "destinationIPv4",
+                          "icmpIdentifier", "icmpSequence", "payloadSha256",
+                          "vlanIds", "capturedBytes"):
+                if sample[field] != other[field]:
+                    raise ValueError("identical ICMP frame hash has contradictory fields")
+            total += 1
+            if len(observations) < MAX_VISIBLE_CABLE_ECHO_BYTE_MATCHES:
+                observations.append({
+                    "relationId": relation["id"],
+                    "firstPortId": left_port, "secondPortId": right_port,
+                    "frameSha256": digest,
+                    "opcode": sample["opcode"],
+                    "sourceIPv4": sample["sourceIPv4"],
+                    "destinationIPv4": sample["destinationIPv4"],
+                    "identifier": sample["icmpIdentifier"],
+                    "sequence": sample["icmpSequence"],
+                    "payloadSha256": sample["payloadSha256"],
+                    "firstCaptureIndex": sample["captureIndex"],
+                    "secondCaptureIndex": other["captureIndex"],
+                    "firstTimeSeconds": sample["timeSeconds"],
+                    "secondTimeSeconds": other["timeSeconds"],
+                })
+    return result(compared=compared, count=total, observations=observations,
+                  truncated=total > len(observations))
