@@ -71,12 +71,31 @@ function closeMenu(){$("canvas-context-menu").hidden=true;}
 function sourceBoundPaths(){
   const result={};
   if(!state.view||!state.document)return result;
+  const nodes=new Map(state.view.nodes.map(n=>[n.id,n]));
+  const portCenter=(end,remoteEnd)=>{
+    const node=nodes.get(end.node),remote=nodes.get(remoteEnd.node);
+    if(!node||!remote)return null;
+    const index=node.ports.findIndex(p=>p.id===end.port);
+    if(index<0)return null;
+    return {x:node.x+(remote.x<node.x?0:202),
+      y:node.y+66+index*23+5};
+  };
   for(const link of state.view.links){
     const entry=state.layout.routes?.[link.id];
-    if(entry?.documentId===state.document.id &&
+    if(!(entry?.documentId===state.document.id &&
        entry?.sourcePortId===link.a.port &&
        entry?.targetPortId===link.b.port &&
-       entry.layoutVersion==="elkjs-0.13.0")result[link.id]=entry.path;
+       entry.layoutVersion==="elkjs-0.13.0"))continue;
+    const numbers=entry.path.match(/-?[0-9]+(?:[.][0-9]+)?/g)?.map(Number);
+    const start=portCenter(link.a,link.b),end=portCenter(link.b,link.a);
+    if(!start||!end||!numbers||numbers.length<4||
+       numbers[0]!==start.x||numbers[1]!==start.y||
+       numbers.at(-2)!==end.x||numbers.at(-1)!==end.y){
+      // A stale saved bend path is never shown with fake endpoints.
+      delete state.layout.routes[link.id];
+      continue;
+    }
+    result[link.id]=entry.path;
   }
   return result;
 }

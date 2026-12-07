@@ -100,8 +100,8 @@ def _project_layout(
     if "lockedPositions" in value:
         locked = value["lockedPositions"]
         if (not isinstance(locked, list) or len(locked) > len(module_ids)
-                or len(set(locked)) != len(locked)
-                or any(not isinstance(x, str) or x not in module_ids for x in locked)):
+                or any(not isinstance(x, str) or x not in module_ids for x in locked)
+                or len(set(locked)) != len(locked)):
             raise ValueError("invalid viewLayout.lockedPositions")
         result["lockedPositions"] = locked[:]
     if "routes" in value:
