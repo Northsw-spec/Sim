@@ -444,6 +444,33 @@ def main(argv: list[str] | None = None) -> int:
                     legacy.screenshot(path=str(
                         screenshot_dir / "legacy-sim-drag-orthogonal-save-open.png"),
                         full_page=True)
+                    # A second view-only edit on a SAVED project must use the
+                    # dedicated layout endpoint and preserve document revision.
+                    previous_document_revision=record["document"]["revision"]
+                    host=legacy.locator("#topology [data-node-id='host-a']")
+                    rect=host.bounding_box()
+                    if not rect:
+                        raise AssertionError("saved host has no SVG hit target")
+                    cx,cy=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
+                    legacy.mouse.move(cx,cy)
+                    legacy.mouse.down(button="left")
+                    legacy.mouse.move(cx+28,cy+18,steps=6)
+                    legacy.mouse.up(button="left")
+                    legacy.locator("#save-project").click()
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "nätverksrevision oförändrad",timeout=12000)
+                    after_layout=legacy.request.get(
+                        origin+"/api/projects/"+saved["id"],headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()
+                    if after_layout["document"]["revision"]!=previous_document_revision:
+                        raise AssertionError("layout-only save changed network revision")
+                    if after_layout["viewLayout"].get("layoutRevision",0)<1:
+                        raise AssertionError("layout-only save lost layout revision")
+                    if (after_layout["document"]["elements"]!=small["elements"]
+                        or after_layout["document"]["relations"]!=small["relations"]
+                        or after_layout["document"]["facts"]!=small["facts"]):
+                        raise AssertionError("layout-only save mutated network facts")
                     legacy.close()
 
                     for node_id in ("host-a", "host-b"):
