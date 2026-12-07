@@ -1222,6 +1222,7 @@ async function showVerifiedEthernetPcap(runId,status){
   const sourceEcho=verified.sourceIcmpEchoCandidates;
   const sourcePort=state.document.elements.find(e=>e.id===token.sourceInterfaceId);
   if(!sourcePort||sourcePort.parentId!==verified.sourceIcmpModuleId||
+     verified.sourceIcmpPortId!==token.sourceInterfaceId||
      !sourceEcho||sourceEcho.claim!=="UNIQUE_ICMP_ECHO_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY"||
      !Number.isSafeInteger(sourceEcho.uniqueHeaderCandidates)||
      sourceEcho.uniqueHeaderCandidates<0||

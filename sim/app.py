@@ -46,7 +46,7 @@ from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
 from .pcap_arp import unique_arp_header_candidates
 from .pcap import (verify_pcap_capture_set, compare_two_ethernet_arp_capture_points,
-                   compare_declared_cable_arp_capture_bytes)
+                   compare_declared_cable_arp_capture_bytes, select_exact_pcap_probe_source)
 from .evidence_io import read_bounded_regular_bytes
 from .sca import MAX_SCA_BYTES
 from .link_fault_probes import prepare_link_fault_probe
@@ -1125,12 +1125,11 @@ class AppState(ProjectStoreMixin):
                     manifest_path.parent,compiled.pcap_captures,hashes)
                 if observations!=manifest.get("pcapObservations"):
                     raise ValueError("PCAP data differ from independently replayed archive")
-                source_capture=[capture for capture in observations
-                                if capture["capture"]["sourceModuleId"]==binding.get("probeSourceId")]
-                if len(source_capture)!=1:
-                    raise ValueError("ICMP PCAP has no unique canonical source interface")
-                source_echo=unique_echo_header_candidates(source_capture[0]["icmpEcho"])
-                source_arp=unique_arp_header_candidates(source_capture[0])
+                source_capture=select_exact_pcap_probe_source(
+                    observations,binding.get("probeSourceId"),
+                    binding.get("probeSourceInterfaceId"))
+                source_echo=unique_echo_header_candidates(source_capture["icmpEcho"])
+                source_arp=unique_arp_header_candidates(source_capture)
                 cable_echo=compare_declared_cable_icmp_echo_capture_bytes(observations,document)
             except (EvidenceVerificationError,OSError,ValueError,TypeError,KeyError) as error:
                 raise RuntimeError("native Ethernet PCAP is not verifiable: "+str(error)) from error
@@ -1144,6 +1143,7 @@ class AppState(ProjectStoreMixin):
                 "engineCommit":verified["commitSha"],
                 "captures":observations,
                 "sourceIcmpModuleId":binding["probeSourceId"],
+                "sourceIcmpPortId":binding["probeSourceInterfaceId"],
                 "sourceIcmpEchoCandidates":source_echo,
                 "sourceArpHeaderCandidates":source_arp,
                 "declaredCableIcmpEchoBytes":cable_echo,

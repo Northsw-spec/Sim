@@ -353,3 +353,13 @@ som ARP får den inte lämna en falskt *unik* ARP-ram bland de övriga posterna.
 Därför underkänns tvåports-jämförelsen och endast berörda kabeljämförelser
 markeras ofullständiga när `truncatedPacketRecords > 0`, även om antalet synliga
 ARP-ramar är högst 500. Andra kablar med kompletta fångster förblir tillåtna.
+
+### Exakt källportsidentitet i flerportshost (2026-12-07)
+
+Den källbundna PCAP-API:n väljer inte längre första inspelningen på en
+`sourceModuleId` eller vägrar en host bara för att flera Ethernetportar
+spelas in. `sourceModuleId` och `probeSourceInterfaceId` måste tillsammans
+identifiera exakt en signerad `sourcePortId`; övriga hostportar är separata
+källor. Svaret innehåller `sourceIcmpPortId` och legacy-vyn kontrollerar att
+den matchar det ursprungligen valda, oförändrade källgränssnittet.
+Ingen packet-identitet eller gränssnittsleverans härleds från MAC-adresserna.

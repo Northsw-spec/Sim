@@ -392,3 +392,29 @@ def compare_declared_cable_arp_capture_bytes(
         "arpSessionVerified": False,
         "cableDeliveryVerified": False,
     }
+
+
+def select_exact_pcap_probe_source(
+    captures: list[dict[str, Any]], source_module_id: str, source_port_id: str,
+) -> dict[str, Any]:
+    """Select the immutable v3 source *interface*, not merely its parent host.
+
+    An INET StandardHost may own several Ethernet capture points. The
+    original probe binding gives one exact sourcePortId, and only that
+    capture can be used to attribute ARP/ICMP header observations.
+    """
+    if not isinstance(source_module_id, str) or not source_module_id:
+        raise ValueError("PCAP probe lacks exact source device identity")
+    if not isinstance(source_port_id, str) or not source_port_id:
+        raise ValueError("PCAP probe lacks exact source interface identity")
+    if not isinstance(captures, list) or len(captures) > 8:
+        raise ValueError("PCAP probe capture count is not bounded")
+    matches=[
+        x for x in captures if isinstance(x,dict)
+        and isinstance(x.get("capture"),dict)
+        and x["capture"].get("sourceModuleId")==source_module_id
+        and x["capture"].get("sourcePortId")==source_port_id
+    ]
+    if len(matches)!=1:
+        raise ValueError("PCAP probe source is not one uniquely bound native interface")
+    return matches[0]

@@ -686,6 +686,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(out["sourceDocumentSha256"],"a"*64)
             self.assertEqual(len(out["captures"]),2)
             self.assertEqual(out["sourceIcmpModuleId"],"host-a")
+            self.assertEqual(out["sourceIcmpPortId"],"if-host-a-eth0")
             self.assertEqual(out["sourceIcmpEchoCandidates"]["uniqueHeaderCandidates"],0)
             self.assertFalse(out["sourceIcmpEchoCandidates"]["rttVerified"])
             self.assertTrue(all(x["arpFrames"]==1 for x in out["captures"]))

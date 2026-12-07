@@ -28,6 +28,27 @@ def _pcap(frame: bytes, *, endian="<", nanos=False, linktype=1, incl=None, orig=
     return header+packet+frame
 
 
+
+class ExactPcapProbeSourceTests(unittest.TestCase):
+    def test_exact_v3_interface_not_just_host_name(self):
+        from sim.pcap import select_exact_pcap_probe_source
+        captures=[
+            {"capture":{"sourceModuleId":"host-a","sourcePortId":"if-host-a-eth0"},"arpFrames":1},
+            {"capture":{"sourceModuleId":"host-a","sourcePortId":"if-host-a-eth1"},"arpFrames":5},
+            {"capture":{"sourceModuleId":"host-b","sourcePortId":"if-host-b-eth0"},"arpFrames":2},
+        ]
+        first=select_exact_pcap_probe_source(captures,"host-a","if-host-a-eth0")
+        second=select_exact_pcap_probe_source(captures,"host-a","if-host-a-eth1")
+        self.assertEqual(first["arpFrames"],1)
+        self.assertEqual(second["arpFrames"],5)
+        for node,port in (("host-a","missing"),("host-b","if-host-a-eth0"),
+                          ("host-a",None),(None,"if-host-a-eth0")):
+            with self.subTest(node=node,port=port),self.assertRaises(ValueError):
+                select_exact_pcap_probe_source(captures,node,port)
+        with self.assertRaisesRegex(ValueError,"not one uniquely"):
+            select_exact_pcap_probe_source([captures[0],captures[0]],"host-a",
+                                           "if-host-a-eth0")
+
 class PcapEvidenceTests(unittest.TestCase):
     def test_exact_ethernet_arp_request_and_vlan_and_nanosecond(self):
         for nanos,endian,vlan in ((False,"<",False),(True,">",True)):

@@ -267,6 +267,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('showVerifiedEthernetPcap(runId,status)',main)
         self.assertIn('"/api/runs/"+runId+"/ethernet-pcap"',main)
         self.assertIn('verified-pcap-button',main)
+        self.assertIn('verified.sourceIcmpPortId!==token.sourceInterfaceId',main)
         self.assertIn('UNIQUE_ARP_REQUEST_REPLY_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY',main)
         self.assertIn('ARP-rubrikmatchning bevisar INTE en session',main)
         self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',main)
