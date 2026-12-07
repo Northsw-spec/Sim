@@ -68,6 +68,42 @@ function cancelPreview(){
   $("layout-cancel").disabled=true;
 }
 function closeMenu(){$("canvas-context-menu").hidden=true;}
+function sourceBoundPaths(){
+  const result={};
+  if(!state.view||!state.document)return result;
+  for(const link of state.view.links){
+    const entry=state.layout.routes?.[link.id];
+    if(entry?.documentId===state.document.id &&
+       entry?.sourcePortId===link.a.port &&
+       entry?.targetPortId===link.b.port &&
+       entry.layoutVersion==="elkjs-0.13.0")result[link.id]=entry.path;
+  }
+  return result;
+}
+function drawCurrent(highlight=[]){
+  canvas.setData(state.view,state.selected,state.pending,highlight,
+    {project:state.view,paths:sourceBoundPaths(),preview:false});
+}
+function capturePresentation(){
+  if(!state.document)return;
+  state.layout.pan={...canvas.view};
+  state.layout.panelStates=[...document.querySelectorAll(
+    '.dropdown-card[data-dropdown-card="true"]')].map(e=>e.open);
+}
+function restorePresentation(){
+  const cards=[...document.querySelectorAll('.dropdown-card[data-dropdown-card="true"]')];
+  if(Array.isArray(state.layout.panelStates)&&
+      state.layout.panelStates.length===cards.length){
+    state.restoringLayout=true;
+    cards.forEach((card,i)=>{card.open=state.layout.panelStates[i];});
+    state.restoringLayout=false;
+  }
+  if(state.layout.pan){
+    canvas.view={...state.layout.pan};
+    canvas.zoomOutLimit=Math.max(9000,canvas.view.w*1.5);
+    canvas.setView();
+  }else canvas.fit();
+}
 function updateView(){
   if(!state.document)return;
   const {project,coverage}=projectFromV3(state.document,state.layout,state.name);
@@ -75,8 +111,8 @@ function updateView(){
   // after source edits preserves only explicit, validated viewLayout positions.
   state.view=project;
   state.coverage=coverage;
-  canvas.setData(project,state.selected,state.pending);
-  if(!state.selected && !state.dirty)canvas.fit();
+  drawCurrent();
+  if(!state.selected && !state.dirty && !state.layout.pan)canvas.fit();
   renderInventory();
   updateProbeSources();
   if(coverage.omittedRelations.length)details(
@@ -98,7 +134,7 @@ function setSource(verified,name,info={},autoLayout=false){
   $("breadcrumb").textContent=state.name;
   $("save-indicator").textContent=state.dirty?"Ändrat – ej sparat":"Sparat";
   updateView();
-  canvas.fit();
+  restorePresentation();
   if(autoLayout && state.view.nodes.length){
     proposeELK({automatic:true}).catch(e=>details(e.message));
   }
@@ -117,6 +153,13 @@ async function changeSource(modify){
     const validLayout=clone(state.layout);
     validLayout.positions=Object.fromEntries(Object.entries(validLayout.positions||{})
       .filter(([id])=>surviving.has(id)));
+    const relations=new Map(candidate.relations.map(r=>[r.id,r]));
+    validLayout.routes=Object.fromEntries(Object.entries(validLayout.routes||{})
+      .filter(([id,route])=>{
+        const link=relations.get(id);
+        return link&&link.sourceId===route.sourcePortId&&
+          link.targetId===route.targetPortId&&route.documentId===candidate.id;
+      }));
     const verified=await validateSource(candidate,validLayout);
     if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
     const priorName=state.name, selection=state.selected;
@@ -132,7 +175,7 @@ async function changeSource(modify){
 }
 function select(record){
   state.selected=record;state.pending=null;closeMenu();
-  canvas.setData(state.view,record,null);
+  drawCurrent();
   renderInspector();
 }
 function move(id,x,y){
@@ -140,27 +183,32 @@ function move(id,x,y){
   const node=state.view?.nodes.find(n=>n.id===id);
   if(!node)return;
   node.x=x;node.y=y;
-  // Source document deliberately remains untouched; routes are recalculated
-  // orthogonally by the original YadiLab canvas after every pointer move.
-  canvas.setData(state.view,state.selected,state.pending);
+  // Invalidate only the cached ELK routes incident to the moved node.
+  // All other port-bound paths remain valid, with the original endpoints.
+  for(const link of state.view.links){
+    if(link.a.node===id||link.b.node===id)delete state.layout.routes?.[link.id];
+  }
+  drawCurrent();
   state.dirty=true;
   $("save-indicator").textContent="Placering ändrad – ej sparad";
 }
 async function endMove(){
   if(!state.view||!state.document)return;
-  state.layout=positionsFromProjection(state.view,state.document,state.layout.zoom);
+  state.layout={...state.layout,...positionsFromProjection(
+    state.view,state.document,state.layout.zoom),
+    layoutRevision:(state.layout.layoutRevision||0)+1};
   renderInspector();
   // No network rerun: presentation has changed, NOT network facts.
   notice("Nod flyttad. Fysiska kablar omritade; inga motorkonfigurationer ändrades.");
 }
 async function selectPort(end){
   if(!state.pending){
-    state.pending=end;canvas.setData(state.view,state.selected,end);
+    state.pending=end;drawCurrent();
     notice("Port "+end.port+" vald. Välj en annan, ledig port för en kabel.");
     return;
   }
   const first=state.pending;
-  state.pending=null;canvas.setData(state.view,state.selected,null);
+  state.pending=null;drawCurrent();
   if(first.node===end.node){notice("En fysisk kabel kräver två olika noder.");return;}
   const a=state.document.elements.find(e=>e.id===first.port);
   const b=state.document.elements.find(e=>e.id===end.port);
@@ -469,8 +517,15 @@ async function proposeELK({automatic=false}={}){
 function applyELK(){
   if(!state.preview)return;
   state.view=state.preview.project;
-  state.layout=positionsFromProjection(state.view,state.document,state.layout.zoom);
   const paths=state.preview.paths;
+  state.layout={...state.layout,...positionsFromProjection(
+    state.view,state.document,state.layout.zoom),
+    layoutRevision:(state.layout.layoutRevision||0)+1,
+    routes:Object.fromEntries(state.view.links.filter(l=>paths[l.id]).map(l=>[
+      l.id,{sourcePortId:l.a.port,targetPortId:l.b.port,
+        documentId:state.document.id,layoutVersion:"elkjs-0.13.0",
+        path:paths[l.id]}
+    ]))};
   state.preview=null;
   $("layout-controls").hidden=true;
   canvas.setData(state.view,state.selected,state.pending,[],
@@ -507,6 +562,7 @@ async function doImport(files){
 }
 async function doSave(){
   if(!state.document)return;
+  capturePresentation();
   const payload={name:state.name,document:state.document,viewLayout:state.layout};
   if(state.projectId){payload.projectId=state.projectId;payload.baseRevision=state.baseRevision;}
   const response=await api("/api/projects/save",payload);
@@ -575,6 +631,7 @@ async function exportSpreadsheet(format){
     "Detta är källfakta, INTE en observerad nätverkssimulering.");
 }
 function downloadProject(){
+  capturePresentation();
   const payload=exportedProject(state.document,state.layout,state.name);
   const blob=new Blob([JSON.stringify(payload,null,2)+"\n"],{type:"application/json"});
   const link=document.createElement("a");const url=URL.createObjectURL(blob);
@@ -727,7 +784,7 @@ function runDocumentedTrace(){
     "Endast deklarerad grafväg: "+trace.nodes.join(" → ")+
     ". INTE motorobserverad routing eller paketleverans.":
     "Ingen deklarerad grafväg. INGET påstående om nätverkstrafik.";
-  canvas.setData(state.view,state.selected,state.pending,trace?.links||[]);
+  drawCurrent(trace?.links||[]);
 }
 async function addNode(){
   const id=window.prompt("Nytt ID (bokstäver, siffror, bindestreck), max 128 tecken:");
@@ -791,13 +848,13 @@ function bind(){
   const click=(id,func)=>$(id)?.addEventListener("click",e=>{
     Promise.resolve().then(()=>func(e)).catch(err=>details("Åtgärd avvisad: "+err.message));
   });
-  click("zoom-in",()=>canvas.zoom(1.18));
-  click("zoom-out",()=>canvas.zoom(1/1.18));
-  click("zoom-fit",()=>canvas.fit());
+  click("zoom-in",()=>{canvas.zoom(1.18);dirty();});
+  click("zoom-out",()=>{canvas.zoom(1/1.18);dirty();});
+  click("zoom-fit",()=>{canvas.fit();dirty();});
   click("layout-preview",()=>proposeELK());
   click("layout-apply",applyELK);
   click("layout-cancel",()=>{
-    cancelPreview();canvas.setData(state.view,state.selected,state.pending);
+    cancelPreview();drawCurrent();
     notice("ELK-förhandsvisningen avbröts. Nätverket ändrades inte.");
   });
   click("new-project",async()=>{
@@ -871,6 +928,17 @@ function bind(){
     catch(error){$("local-api-auth-feedback").textContent=error.message;
       sessionStorage.removeItem(KEY);}
   });
+  // Pan and wheel-zoom are independent of NetworkDocument facts.
+  $("topology").addEventListener("wheel",()=>{
+    if(state.document&&!state.preview)dirty();
+  },{passive:true});
+  $("topology").addEventListener("pointerup",e=>{
+    if(e.button===1&&state.document)dirty();
+  });
+  document.addEventListener("toggle",e=>{
+    if(e.target.matches?.(".dropdown-card[data-dropdown-card]") &&
+       state.document&&!state.restoringLayout)dirty();
+  },true);
   chooseSupportedAction();
   window.addEventListener("beforeunload",e=>{
     if(!state.dirty)return;
