@@ -287,6 +287,19 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_kernel_cable_hops_requires_real_verified_run_and_valid_source(self):
+        run_id = "e"*32
+        folder = self.state.runs_root/run_id
+        folder.mkdir()
+        record={"id":run_id,"status":"ENGINE_ERROR","runDirectory":str(folder)}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops",
+                                   authenticated=False)[0],401)
+        self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
+        self.assertEqual(self.call("GET","/api/runs/bad-id/cable-hops")[0],404)
+        self.assertFalse(any(folder.rglob("*.elog")))
+
     def test_timeline_exposes_raw_vec_only_after_verification_and_hash_check(self):
         # The verifier is deliberately mocked here: this test is for HTTP,
         # source attestation and tamper gates, NOT a real engine success.

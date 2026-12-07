@@ -42,6 +42,7 @@ from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
+from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .link_fault_probes import prepare_link_fault_probe
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
@@ -869,6 +870,78 @@ class AppState(ProjectStoreMixin):
                 output.close()
                 raise
 
+    def observed_run_cable_hops(self, run_id: str) -> dict[str, Any]:
+        """Only independently verified, SHA-bound kernel sends on exact v3 cables."""
+        if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
+            raise KeyError("run was not found")
+        with self._run_operation(run_id):
+            with self.lock:
+                record = self.runs.get(run_id)
+                if record is None:
+                    raise KeyError("run was not found")
+                binding = record.get("sourceBinding")
+                if (record.get("status") not in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
+                        or run_id in self.workers
+                        or not isinstance(binding, dict)
+                        or binding.get("kind") not in {"ICMP", "LINK_FAULT"}
+                        or binding.get("kernelEventlogRequested") is not True):
+                    raise RuntimeError("no finished isolated probe with verified kernel eventlog")
+                manifest_value = record.get("manifestPath")
+                status = record["status"]
+            if not isinstance(manifest_value, str):
+                raise RuntimeError("verified kernel evidence manifest is missing")
+            run_root = self.runs_root / run_id
+            evidence_root = run_root / "engine-evidence"
+            manifest_path = Path(manifest_value)
+            if (run_root.is_symlink() or evidence_root.is_symlink()
+                    or manifest_path.parent.is_symlink() or manifest_path.is_symlink()
+                    or manifest_path.name != "manifest.json" or not manifest_path.is_file()
+                    or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
+                raise RuntimeError("kernel evidence manifest is outside the protected run")
+            try:
+                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                if not verified.get("verified") or verified["status"] != status:
+                    raise ValueError("the independent verifier rejected this engine run")
+                raw = manifest_path.read_bytes()
+                if len(raw) > 32*1024*1024:
+                    raise ValueError("kernel evidence manifest exceeds size limit")
+                meta = loads_strict(raw, validate_complexity=False)
+                if meta.get("kernelEventlogRequested") is not True:
+                    raise ValueError("archived INET kernel eventlog was not requested")
+                source_path = manifest_path.parent / "document.json"
+                eventlog = manifest_path.parent / "results" / "sim-kernel.elog"
+                if (source_path.is_symlink() or eventlog.is_symlink()
+                        or eventlog.parent.is_symlink() or not source_path.is_file()
+                        or not eventlog.is_file()
+                        or eventlog.stat().st_size > MAX_KERNEL_ELOG_BYTES):
+                    raise ValueError("kernel eventlog or compiled source document is unavailable")
+                hashes = meta.get("rawFilesSha256", {})
+                def verify_bytes(file: Path, label: str, expected_hash: str | None) -> bytes:
+                    if not isinstance(expected_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
+                        raise ValueError(label + " has no valid raw-file hash")
+                    data = file.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != expected_hash:
+                        raise ValueError(label + " differs from the verified engine run")
+                    return data
+                source_bytes = verify_bytes(source_path,"document",
+                                            hashes.get("document.json"))
+                verify_bytes(eventlog,"eventlog",hashes.get("results/sim-kernel.elog"))
+                source = loads_strict(source_bytes)
+                if (source["schemaVersion"] != 3
+                        or source["id"] != binding["sourceDocumentId"]
+                        or source["revision"] != binding["sourceRevision"]):
+                    raise ValueError("kernel eventlog no longer matches the probe source identity")
+                observations = parse_declared_kernel_hops(eventlog, source, self.inventory)
+            except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
+                raise RuntimeError("kernel cable evidence not independently verifiable: "+str(error)) from error
+            return {
+                "runId":run_id, "status":status,
+                "sourceDocumentId":source["id"], "sourceRevision":source["revision"],
+                "manifestSha256":hashlib.sha256(raw).hexdigest(),
+                "engineCommit":verified["commitSha"],
+                **observations,
+            }
+
     def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
         """Source-bound, independently verified packet-signal readings only."""
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
@@ -1179,6 +1252,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/projects/"):
                 project_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.load_project(project_id))
+            elif path.startswith("/api/runs/") and path.endswith("/cable-hops"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.observed_run_cable_hops(run_id))
             elif path.startswith("/api/runs/") and path.endswith("/observations"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_run_timeline(run_id))
