@@ -226,3 +226,32 @@ References:
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.mobility.static.StationaryMobility.html
+
+
+## 2026-12-08 – First real ad-hoc WLAN falsification suite (ENGINE PROOF REQUIRED)
+
+\`tools/run_v3_wireless_integration.py\` now requires two pinned engine
+runs using real INET 4.7.0 \`AdhocHost\`,
+\`Ieee80211ScalarRadioMedium\` and \`Ipv4NetworkConfigurator\`:
+a short-range positive (20 NED position units), and a very distant
+negative control (89,820 units). Both use the same sourced UDP workload,
+stationary mobility policy, seed, and no physical NED cables. The positive
+must show sender **and** receiver application packet counters. The
+negative must show sent packets but **zero** received packets. Every
+case must pass the canonical runner and independent raw replay on the
+*same* commit. The registered engine-proof coverage contract now
+requires both cases, with no possible silent omission.
+
+IMPORTANT: These source inputs are \`NOT_SEMANTICALLY_BOUND\` experimental
+INI/NED overrides, not a new product-level, typed Wi-Fi interface/IPv4
+adapter. The configured IPv4 auto-assignment in this isolated upstream
+research test does not alter Sim's supported typed/manual IPv4 rules.
+A passing radio experiment is narrow empirical evidence, not proof of
+arbitrary Wi-Fi, AP association, vendor behavior, realistic RF calibration,
+802.11 packet-level fidelity or product release readiness. Until the
+new exact-commit real INET suite passes, even these two observed
+radio outcomes remain unverified.
+
+Upstream:
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.AdhocHost.html
