@@ -6,7 +6,7 @@ remain string values from the actual .vec output. Playback speed is UI-only.
 """
 from __future__ import annotations
 
-import math
+import heapq
 import re
 import shlex
 from decimal import Decimal, InvalidOperation
@@ -27,7 +27,10 @@ def observed_packet_vectors(vector_file: Path) -> dict[str, Any]:
             or vector_file.stat().st_size > MAX_TIMELINE_VECTOR_BYTES):
         raise ValueError("verified vector file is unavailable or exceeds replay inspection size")
     declarations: dict[int, tuple[str, str, str]] = {}
-    observations: list[dict[str, Any]] = []
+    # A bounded max-heap retains the earliest observed samples by genuine
+    # simulator time, even when .vec groups signals by vector ID rather than
+    # listing all vectors in globally chronological order.
+    earliest: list[tuple[Decimal, int, int, int, dict[str, Any]]] = []
     observed_count = 0
     count = 0
     with vector_file.open("r", encoding="utf-8", errors="strict") as source:
@@ -79,13 +82,20 @@ def observed_packet_vectors(vector_file: Path) -> dict[str, Any]:
                                      or len(event) > 20):
                 raise ValueError("packet vector event number is malformed")
             observed_count += 1
-            if len(observations) < MAX_VISIBLE_SAMPLES:
-                observations.append({
-                    "engineModule": module[:300], "signal": signal[:300],
-                    "vectorId": index, "eventNumber": int(event) if event else None,
-                    "simTimeSeconds": str(timestamp), "rawValue": str(magnitude),
-                    "sourceLine": line_number,
-                })
+            event_number = int(event) if event is not None else None
+            datum = {
+                "engineModule": module[:300], "signal": signal[:300],
+                "vectorId": index, "eventNumber": event_number,
+                "simTimeSeconds": str(timestamp), "rawValue": str(magnitude),
+                "sourceLine": line_number,
+            }
+            key = (-timestamp, -(event_number if event_number is not None else -1),
+                   -index, -line_number, datum)
+            if len(earliest) < MAX_VISIBLE_SAMPLES:
+                heapq.heappush(earliest, key)
+            elif key > earliest[0]:
+                heapq.heapreplace(earliest, key)
+    observations = [item[4] for item in earliest]
     observations.sort(key=lambda entry: (Decimal(entry["simTimeSeconds"]),
                        entry["eventNumber"] if entry["eventNumber"] is not None else -1,
                        entry["vectorId"], entry["sourceLine"]))
