@@ -155,6 +155,7 @@ function setSource(verified,name,info={},autoLayout=false){
   $("breadcrumb").textContent=state.name;
   $("save-indicator").textContent=state.dirty?"Ändrat – ej sparat":"Sparat";
   updateView();
+  importer?.refreshHistory();
   restorePresentation();
   if(autoLayout && state.view.nodes.length){
     proposeELK({automatic:true}).catch(e=>details(e.message));

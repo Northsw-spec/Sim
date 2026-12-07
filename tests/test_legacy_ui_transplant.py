@@ -144,6 +144,19 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertNotIn("/api/import/xlsx",module)
         self.assertNotIn("network_core",module)
 
+
+    def test_import_ui_rebinds_profiles_and_validates_reattached_sources(self):
+        module=(ASSET/"sim-import.js").read_text(encoding="utf-8")
+        for marker in ('"external-profile-export"', '"external-profile-confirm"',
+                       '"external-bundle-export"', '"external-reattach-files"',
+                       '"external-bundle-file"', 'matchingSources(', 'profileRules(',
+                       'profileEpoch!==getEpoch()', 'refreshHistory()'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,module)
+        self.assertIn('"/api/import/inspect"',module)
+        self.assertIn("SHA-256",module)
+        self.assertNotIn("eval(",module)
+
     def test_export_controls_replay_only_source_documentation(self):
         ui=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('click("export-xlsx"',ui)
