@@ -19,6 +19,8 @@ def digest(path: Path) -> str:
 
 
 def fake_bundle(root: Path) -> dict:
+    for dirname in ("sim", "tools", "webapp", "packaging"):
+        (root / dirname).mkdir(parents=True, exist_ok=True)
     names = sorted(REQUIRED_SOURCES)
     for name in names:
         if name == "tools/source_only_manifest.json":
@@ -70,6 +72,19 @@ class SourceProvenanceTests(unittest.TestCase):
             item.unlink()
             self.assertFalse(source_provenance(root)["sourceStateVerified"])
             item.symlink_to(root / "tools/run_scenario.py")
+            self.assertFalse(source_provenance(root)["sourceStateVerified"])
+
+    def test_package_rejects_unhashed_bytecode_and_injected_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fake_bundle(root)
+            cache = root / "sim/__pycache__"
+            cache.mkdir()
+            (cache / "app.cpython-312.pyc").write_bytes(b"untracked bytecode")
+            self.assertFalse(source_provenance(root)["sourceStateVerified"])
+            (cache / "app.cpython-312.pyc").unlink()
+            cache.rmdir()
+            (root / "tools/injected.py").write_text("print('untrusted')", encoding="utf-8")
             self.assertFalse(source_provenance(root)["sourceStateVerified"])
 
     def test_package_rejects_forged_hash_listing_and_mismatched_commit(self):

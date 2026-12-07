@@ -63,3 +63,26 @@ artifact.
 No mock packets and no substitution of repository-source Python for
 package-source Python are permitted. These two examples do not prove
 every scenario, protocol or release environment works.
+
+## Bytecode and unlisted-code quarantine
+
+One more release gap was found: the old packaging job ran
+`compileall` and **shipped generated `.pyc` files** even though only
+`.py` sources were present in its hash allowlist. CPython can execute
+cache bytecode instead of the corresponding `.py` when metadata matches.
+A verified source hash was therefore not sufficient to prove the bytes
+actually executed by the installed Python interpreter.
+
+The release job now removes `__pycache__` after the syntax pass.
+The Linux launcher exports `PYTHONDONTWRITEBYTECODE=1`; the extracted
+engine proof also sets it for direct Python subprocesses. Both package
+verification and runtime provenance reject ANY bytecode cache,
+`.pyc`/`.pyo` file, unexpected Python extension executable,
+unmanifested executable source or symlink under the code tree. Unit tests
+inject these specific artifacts and require fail-closed verification.
+
+This restricts the supported release execution environment: a user who
+intentionally runs Python without the launcher and generates bytecode
+under the installation must remove that cache and reverify the source
+before it can again claim `VERIFIED_LINUX_BUNDLE`. No signed supply-chain
+attestation is implied.

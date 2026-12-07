@@ -3,6 +3,9 @@
 set -Eeuo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# The shipped archive contains only hash-verified Python source, no .pyc
+# caches. Do not generate unmanifested importable bytecode during startup.
+export PYTHONDONTWRITEBYTECODE=1
 if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
   printf '%s\n' "Sim requires Linux x86_64." >&2; exit 2
 fi

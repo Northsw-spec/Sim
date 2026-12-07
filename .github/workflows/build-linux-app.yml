@@ -84,6 +84,11 @@ jobs:
           printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim"}\n' \
             "$VERIFIED_HEAD_SHA" > "$stage/build-info.json"
           python3 -m compileall -q "$stage/sim" "$stage/tools" "$stage/packaging"
+          # Validate syntax but NEVER ship executable bytecode outside the
+          # source SHA256 allowlist. PYTHONDONTWRITEBYTECODE is also set by
+          # the launcher for all subsequently started app/runner processes.
+          find "$stage/sim" "$stage/tools" "$stage/packaging" \
+            -type d -name '__pycache__' -prune -exec rm -rf {} +
           "$stage/Sim" --verify-package
           mkdir -p "$RUNNER_TEMP/dist"
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
@@ -138,7 +143,7 @@ jobs:
           # source manifest must verify as a release, not pretend to be a
           # clean Git worktree. Source, runner and independent replay all
           # execute from the UNPACKED distribution rather than checkout.
-          export PYTHONPATH="$app"
+          export PYTHONPATH="$app" PYTHONDONTWRITEBYTECODE=1
           python3 - "$app" "$work" "$VERIFIED_HEAD_SHA" <<'PY'
           import json, sys
           from pathlib import Path

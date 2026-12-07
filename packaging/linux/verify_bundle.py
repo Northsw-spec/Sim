@@ -44,6 +44,31 @@ def main(root: Path) -> None:
             raise ValueError("invalid source allowlist")
         if sha(checked(root, rel)) != expected:
             raise ValueError(f"source hash mismatch: {rel}")
+    # Package integrity must not be bypassed via importable but unlisted
+    # .pyc or Python extension modules. Only explicit launcher/verifier
+    # wrappers are outside the source-only archive allowlist.
+    executable_suffixes = {
+        ".py", ".js", ".html", ".css", ".json", ".svg", ".ned",
+        ".cpp", ".h", ".c", ".cxx", ".m", ".sh", ".bash",
+        ".so", ".dylib", ".dll", ".pyd", ".pth", ".whl", ".egg",
+    }
+    wrapper_exceptions = {"packaging/linux/Sim", "packaging/linux/verify_bundle.py"}
+    for dirname in ("sim", "tools", "webapp", "packaging"):
+        directory = root / dirname
+        if not directory.is_dir() or directory.is_symlink():
+            raise ValueError("missing or symlinked release code directory")
+        for candidate in directory.rglob("*"):
+            if candidate.is_symlink() or "__pycache__" in candidate.parts:
+                raise ValueError("unverified release bytecode cache or symlink")
+            if not candidate.is_file():
+                continue
+            relative = candidate.relative_to(root).as_posix()
+            if candidate.suffix.lower() in {".pyc", ".pyo"}:
+                raise ValueError("unverified Python bytecode is forbidden")
+            if (candidate.suffix.lower() in executable_suffixes
+                    and relative not in files
+                    and relative not in wrapper_exceptions):
+                raise ValueError("unmanifested executable code: " + relative)
     bundle = root / "third_party/sim_engine_linux_x86_64"
     sums = checked(root, "third_party/sim_engine_linux_x86_64/SHA256SUMS")
     names = []
