@@ -20,8 +20,10 @@ const state={
   document:null,layout:{positions:{},zoom:1},name:"Nytt Sim-nätverk",
   projectId:null,baseRevision:null,sourceRevision:0,epoch:0,
   selected:null,pending:null,view:null,preview:null,abort:null,
-  dirty:false,networkDirty:true,baseLayoutRevision:0,busy:false,lastRun:null
+  dirty:false,networkDirty:true,baseLayoutRevision:0,busy:false,
+  lastRun:null,observedTimeline:null,observedIndex:-1
 };
+let playbackGeneration=0;
 let canvas;
 let importer;
 function notice(message){
@@ -140,6 +142,10 @@ function updateView(){
 }
 function setSource(verified,name,info={},autoLayout=false){
   cancelPreview();
+  playbackGeneration++;
+  state.observedTimeline=null;state.observedIndex=-1;
+  $("probe-replay").disabled=true;
+  $("observed-timeline")?.remove();
   state.document=verified.document;
   state.layout=verified.viewLayout;
   state.name=name||"Sim-projekt";
@@ -907,11 +913,111 @@ function displayProbeResult(record,runId){
     download.addEventListener("click",()=>downloadProbeEvidence(runId)
       .catch(error=>details(error.message)));
     area.append(download);
+    const observe=document.createElement("button");
+    observe.type="button";observe.className="btn btn-outline";
+    observe.textContent="Visa motorobserverade .vec-signaler";
+    observe.addEventListener("click",()=>loadObservedTimeline(runId,record.status)
+      .catch(error=>details("Tidslinjen är inte verifierbar: "+error.message)));
+    area.append(observe);
   }
   if(record.error)details("Motorstatus "+record.status+": "+record.error);
 }
+
+function observedSampleDescription(sample,index,total){
+  return "ENGINE VECTOR · "+(index+1)+"/"+total+"\n"+
+    "Simuleringstid (från .vec): "+sample.simTimeSeconds+" s\n"+
+    "INET-modul: "+sample.engineModule+"\n"+
+    "Registrerad signal: "+sample.signal+"\n"+
+    "Originalvärde: "+sample.rawValue+"\n"+
+    "Eventnummer: "+(sample.eventNumber??"saknas")+" · vektor: "+
+    sample.vectorId+" · .vec-rad: "+sample.sourceLine+"\n"+
+    "INTE port-till-port-hopp, paketleverans, RTT eller fastställd kabelförbindelse.";
+}
+function showObservedSample(index){
+  const timeline=state.observedTimeline;
+  if(!timeline?.observations?.length)return;
+  if(!Number.isInteger(index)||index<0||index>=timeline.observations.length)return;
+  state.observedIndex=index;
+  const output=$("observed-timeline-current");
+  if(output)output.textContent=observedSampleDescription(
+    timeline.observations[index],index,timeline.observations.length);
+}
+async function loadObservedTimeline(runId,status){
+  if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt INET-körnings-ID.");
+  const current=state.lastRun,epoch=state.epoch;
+  if(!current||current.id!==runId)throw Error("Körningen är inte längre aktuell.");
+  const data=await api("/api/runs/"+runId+"/observations");
+  if(current!==state.lastRun||epoch!==state.epoch)return;
+  if(data.runId!==runId||data.status!==status||
+     data.claim!=="ENGINE_VECTOR_OBSERVATION_ONLY"||
+     data.packetHopObserved!==false||data.portToPortBinding!==false||
+     data.packetDeliveryVerifiedByTimeline!==false||
+     data.playbackTimeIsSimulationTime!==false||
+     !/^[a-f0-9]{64}$/.test(data.manifestSha256)||
+     !Array.isArray(data.observations)||data.observations.length>250||
+     data.observations.some(x=>typeof x.engineModule!=="string"||
+       typeof x.signal!=="string"||typeof x.simTimeSeconds!=="string"||
+       typeof x.rawValue!=="string"||!Number.isInteger(x.vectorId)))
+    throw Error("Tidslinjen saknar verifierbar källa eller påstår obestyrkt paketväg.");
+  state.observedTimeline=data;state.observedIndex=-1;playbackGeneration++;
+  const prior=$("observed-timeline");prior?.remove();
+  const section=document.createElement("section");section.id="observed-timeline";
+  section.className="panel-section";
+  const title=document.createElement("h4");title.textContent=
+    "Verifierade INET-vektorsignaler · källbunden observation";
+  const disclaimer=document.createElement("p");disclaimer.className="muted tiny";
+  disclaimer.textContent="Visar endast registrerade .vec-signalvärden från "+
+    "oberoende verifierad körning. Ingen paketanimation över kablar, "+
+    "ingen RTT eller garanterad leverans. Uppspelningens 180 ms/steg "+
+    "är skärmtid, inte simulerad tid. Källa: "+data.manifestSha256+".";
+  const stats=document.createElement("p");stats.className="muted tiny";
+  stats.textContent="Matchande råsignaler: "+data.matchingSamples+
+    " · Visade: "+data.observations.length+
+    (data.truncated?" · OBS: källan är avkortad för skärmvisning":"");
+  const pre=document.createElement("pre");pre.id="observed-timeline-current";
+  pre.className="trace-result";
+  pre.textContent=data.observations.length?
+    "Signalernas observationstid kommer från INET. Tryck Spela upp igen eller Nästa.":
+    "Inga tidssatta paketsignaler finns i denna verifierade vektorkälla.";
+  const step=document.createElement("button");step.type="button";
+  step.className="btn btn-outline";step.textContent="Nästa observerade signal";
+  step.disabled=data.observations.length===0;
+  step.addEventListener("click",()=>{
+    playbackGeneration++;
+    showObservedSample((state.observedIndex+1)%data.observations.length);
+  });
+  const stop=document.createElement("button");stop.type="button";
+  stop.className="btn btn-ghost";stop.textContent="Stoppa visuell uppspelning";
+  stop.addEventListener("click",()=>{playbackGeneration++;});
+  section.append(title,disclaimer,stats,pre,step,stop);
+  $("probe-panel").append(section);
+  $("probe-replay").disabled=data.observations.length===0;
+  if(data.observations.length)showObservedSample(0);
+}
+async function replayObservedTimeline(){
+  const timeline=state.observedTimeline,epoch=state.epoch;
+  if(!timeline?.observations?.length)
+    throw Error("Ingen verifierad INET-vektortidslinje är tillgänglig.");
+  const generation=++playbackGeneration;
+  $("probe-replay").disabled=true;
+  try{
+    for(let i=0;i<timeline.observations.length;i++){
+      if(generation!==playbackGeneration||epoch!==state.epoch||
+         state.observedTimeline!==timeline)return;
+      showObservedSample(i);
+      await new Promise(resolve=>setTimeout(resolve,180));
+    }
+  }finally{
+    if(generation===playbackGeneration&&epoch===state.epoch)
+      $("probe-replay").disabled=false;
+  }
+}
 async function sendProbe(){
   const epoch=state.epoch;
+  playbackGeneration++;
+  state.observedTimeline=null;state.observedIndex=-1;
+  $("probe-replay").disabled=true;
+  $("observed-timeline")?.remove();
   const request=probeRequest();
   if(!window.confirm(
     "INET:s ICMP@2-adapter har ännu ingen källa för Request/Reply TTL. "+
@@ -1135,7 +1241,7 @@ function bind(){
       "Dokumenterad IPv4: "+port.ipv4:"Ingen dokumenterad källadress.";
   });
   click("probe-send",sendProbe);
-  click("probe-replay",()=>details("Paketuppspelning kräver verifierad motorhändelse per kabel. Inte implementerad."));
+  click("probe-replay",replayObservedTimeline);
   click("run-trace",runDocumentedTrace);
   click("run-route-lookup",runSourceRouteLookup);
   $("topology").addEventListener("contextmenu",showContext);
