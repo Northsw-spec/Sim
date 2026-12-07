@@ -1095,7 +1095,12 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("click-only falsely registered a node move")
                     source_ui.mouse.move(x,y)
                     source_ui.mouse.down()
-                    source_ui.mouse.move(x+42,y+28,steps=6)
+                    # Move only within the still-unobstructed central area.
+                    # At fit-to-window scale, +42/+28px can place this hub
+                    # *under* node045, so the subsequent mouse gesture hits
+                    # node045 instead of the hub. That tests z-order overlap,
+                    # not a responsive SVG drag.
+                    source_ui.mouse.move(x+20,y+12,steps=6)
                     source_ui.mouse.up()
                     after_move=assert_moving_links("first drag")
                     if after_move==before_move:
@@ -1107,6 +1112,13 @@ def main(argv: list[str] | None = None) -> int:
                     if not rect:raise AssertionError("hub vanished after viewport resize")
                     x=rect["x"]+rect["width"]/2
                     y=rect["y"]+rect["height"]/2
+                    target=source_ui.evaluate("""([x,y]) =>
+                      document.elementFromPoint(x,y)?.closest('[data-node-id]')?.dataset.nodeId
+                    """,[x,y])
+                    if target!="node000":
+                        raise AssertionError(
+                            "second drag target is occluded by "+str(target)+
+                            "; cannot test resize-picking on an overlapped node")
                     scale=source_ui.evaluate(
                         "() => document.querySelector('#topology').getScreenCTM().a")
                     if not 0.01<scale<20:
