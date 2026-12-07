@@ -1087,6 +1087,12 @@ def main(argv: list[str] | None = None) -> int:
                     x=rect["x"]+rect["width"]/2
                     y=rect["y"]+rect["height"]/2
                     original_notice=source_ui.locator("#save-indicator").inner_text()
+                    def status_geometry():
+                        return source_ui.evaluate("""() => ({
+                          height:document.querySelector('.subbar').getBoundingClientRect().height,
+                          svgTop:document.querySelector('#topology').getBoundingClientRect().top
+                        })""")
+                    original_status_geometry=status_geometry()
                     source_ui.mouse.move(x,y)
                     source_ui.mouse.down()
                     source_ui.mouse.up()
@@ -1103,6 +1109,10 @@ def main(argv: list[str] | None = None) -> int:
                     source_ui.mouse.move(x+20,y+12,steps=6)
                     source_ui.mouse.up()
                     after_move=assert_moving_links("first drag")
+                    if status_geometry()!=original_status_geometry:
+                        raise AssertionError("status-bar reflow shifted the SVG during node drag")
+                    if source_ui.locator("#save-indicator").inner_text()!="Placering ändrad – ej sparad":
+                        raise AssertionError("node drag did not preserve the unsaved indicator")
                     if after_move==before_move:
                         raise AssertionError("actual pointer drag did not move node000")
                     source_ui.set_viewport_size({"width":1000,"height":1000})
@@ -1119,6 +1129,7 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError(
                             "second drag target is occluded by "+str(target)+
                             "; cannot test resize-picking on an overlapped node")
+                    status_after_resize=status_geometry()
                     scale=source_ui.evaluate(
                         "() => document.querySelector('#topology').getScreenCTM().a")
                     if not 0.01<scale<20:
@@ -1128,6 +1139,8 @@ def main(argv: list[str] | None = None) -> int:
                     source_ui.mouse.move(x+36,y+24,steps=5)
                     source_ui.mouse.up()
                     resized_move=assert_moving_links("drag after viewport resize")
+                    if status_geometry()!=status_after_resize:
+                        raise AssertionError("status bar changed height during resized node drag")
                     source_ui.mouse.move(2,2)
                     if source_ui.locator("#topology .documentation-hover-muted").count():
                         raise AssertionError("stale hover lens remained after node drag/resize")

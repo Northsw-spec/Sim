@@ -117,3 +117,14 @@
 #topology g.documentation-node.documentation-hover-active .node-box{
   stroke:#b0ffff;stroke-width:2.3;
 }
+
+/* Keep the status bar single-height when import/drag messages change. A
+   wrapping status tag shifts the SVG screen CTM mid-gesture and makes nodes
+   jump in the user's view. The complete message remains in element.title. */
+.subbar .system-tag{white-space:nowrap;flex-shrink:0}
+.subbar #save-indicator{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:min(45vw,430px);flex-shrink:1}
+.subbar #breadcrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:40vw}
+.subbar #sim-engine-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:min(36vw,480px);flex:0 1 auto}

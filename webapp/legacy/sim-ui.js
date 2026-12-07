@@ -35,7 +35,7 @@ let kernelReplay;
 let trainingLab;
 function notice(message){
   const node=$("save-indicator");
-  if(node)node.textContent=String(message);
+  if(node){node.textContent=String(message);node.title=String(message);}
   const indicator=$("canvas-mode");if(indicator)indicator.title=String(message);
 }
 function details(message){
@@ -417,9 +417,13 @@ function endMove(){
     layoutRevision:(state.layout.layoutRevision||0)+1};
   renderInspector();
   // No network rerun: presentation has changed, NOT network facts.
-  notice(sourceDocumentationMode()?
+  // A long notice would wrap the status bar during pointerup and move the
+  // SVG beneath the cursor. Keep the explicit unsaved indicator stable.
+  $("canvas-mode").title=sourceDocumentationMode()?
     "Nod flyttad. Dokumenterade samband omritade ortogonalt; inga INET-kablar eller motordata ändrades.":
-    "Nod flyttad. Fysiska kablar omritade; inga motorkonfigurationer ändrades.");
+    "Nod flyttad. Fysiska kablar omritade; inga motorkonfigurationer ändrades.";
+  $("save-indicator").textContent="Placering ändrad – ej sparad";
+  $("save-indicator").title="Placering ändrad – ej sparad";
 }
 async function selectPort(end){
   if(!state.pending){
