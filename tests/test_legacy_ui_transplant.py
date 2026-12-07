@@ -73,6 +73,28 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertEqual(doc["relations"][0]["targetId"],"switch-b-ethg-050")
         self.assertEqual(doc["facts"][-1]["data"]["destinationAddress"],"10.77.0.100")
 
+    def test_vlan_source_membership_is_valid_alongside_typed_inet_policy(self):
+        import json
+        from sim.domain import validate_document
+        from sim.semantic import engine_binding_readiness
+        from tools.typed_v3_vlan_fixture import typed_vlan_document
+        document=typed_vlan_document()
+        port=next(e["id"] for e in document["elements"]
+                  if e["kind"]=="network.interface" and e.get("parentId")=="host-a"
+                  and e.get("properties",{}).get("mediaKind")=="network.ethernet")
+        document["facts"].append({
+            "id":"ui-vlan-00000000000000000001",
+            "kind":"network.layer2.vlan","kindVersion":1,
+            "data":{"vlanId":42},
+            "references":[{"role":"member.access","targetId":port}],
+        })
+        inventory=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text())
+        verified=validate_document(document,inventory)
+        self.assertIn("ui-vlan-00000000000000000001",
+                      [fact["id"] for fact in verified["facts"]])
+        readiness=engine_binding_readiness(verified,inventory)
+        self.assertIn("engineCompilable",readiness)
+
     def test_versioned_presentation_layout_preserves_source_bound_routes(self):
         from sim.projects import _document_device_ids, _project_layout
         doc=hundred_host_document()

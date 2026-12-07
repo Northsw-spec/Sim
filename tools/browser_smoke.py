@@ -663,8 +663,14 @@ def main(argv: list[str] | None = None) -> int:
                     member.locator("select").select_option("member.access")
                     member.locator("button").filter(
                         has_text="Lägg till VLAN-medlemskap").click()
-                    expect(legacy.locator("#inspector")).to_contain_text(
-                        "42 [member.access]",timeout=12000)
+                    try:
+                        expect(legacy.locator("#inspector")).to_contain_text(
+                            "42 [member.access]",timeout=12000)
+                    except AssertionError as error:
+                        raise AssertionError(
+                            "VLAN membership rejected; source validator/UI: "+
+                            legacy.locator("#sim-engine-info").inner_text()
+                        ) from error
                     legacy.locator("#inspector button").filter(
                         has_text="Ta bort VLAN 42 member.access").first.click()
                     expect(legacy.locator("#inspector")).not_to_contain_text(
