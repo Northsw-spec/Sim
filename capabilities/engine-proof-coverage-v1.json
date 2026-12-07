@@ -186,6 +186,18 @@
         "compound-cross-mixed-missing-route",
         "compound-cross-ethernet-missing-route"
       ]
+    },
+    {
+      "id": "v3-wireless-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "wireless-adhoc-near-positive"
+      ],
+      "requiredNegativeIds": [
+        "wireless-adhoc-far-negative"
+      ]
     }
   ]
 }
