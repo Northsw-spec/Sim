@@ -2,6 +2,15 @@
    source-aware CSV/XLSX/ODS inspector and explicit mapping transactions.
    No legacy file parser, no inferred topology, no importer-side simulation. */
 const $ = id => document.getElementById(id);
+const DOCUMENTATION_SHEETS = ["Nodes","Interfaces","Links","Zones","Layout","Metadata"];
+function recognizedDocumentationProfile(reports) {
+  if(reports.length!==1 || !reports[0].fileName?.toLowerCase().endsWith(".xlsx"))return false;
+  const tables=reports[0].tables||[];
+  // A single, complete, explicitly named workbook profile is required.
+  // Never infer that unrelated tables form a network from column positions.
+  return ["" ,"SRC "].some(prefix=>DOCUMENTATION_SHEETS.every(name=>
+    tables.filter(t=>t.name===prefix+name).length===1));
+}
 const SOURCE_REQUIRED = {
   elements:["id","kind","properties"],
   relations:["id","kind","sourceId","targetId","properties"],
@@ -217,16 +226,127 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     files:[],reports:[],choices:[],candidate:null,
     candidateEpoch:null,previewed:false,lastReceipt:null,
     pendingProfile:null,profileEpoch:null,rowDecisions:[],
-    previewFiles:[],previewCandidate:null,previewEpoch:null
+    previewFiles:[],previewCandidate:null,previewEpoch:null,
+    externalDocumentCandidate:null,externalDocumentEpoch:null,
+    inspectionGeneration:0,externalDocumentationRecognized:false
   };
   const error=e=>notify("Källgranskning avvisad: "+(e?.message||String(e)));
   const bind=(id,fn)=>$(id)?.addEventListener("click",()=>Promise.resolve()
     .then(fn).catch(error));
+  // The Legacy "Extern dokumentation" dialog originally exposed ONLY the
+  // advanced MappingView path. Place a first-class, explicit approval route
+  // near its file picker, before the long tables and history section.
+  const guide=document.createElement("section");
+  guide.id="external-documentation-guide";
+  guide.className="sim-documentation-import sim-guided-external-import";
+  guide.append(txt("h3","Importera dokumentet som nätverkstopologi"),
+    txt("p","1. Välj en XLSX-fil ovan. 2. Klicka Inspektera valda filer. "+
+      "3. Bygg dokumentationskandidat. 4. Godkänn och visa nätverket.",
+      "source-note"));
+  const guidedStatus=txt("p",
+    "Ingen fil inspekterad ännu. Knappen för godkännande aktiveras först när "+
+    "källprofilen och en granskbar kandidat har verifierats.","source-note");
+  guidedStatus.id="external-documentation-status";
+  guidedStatus.setAttribute("role","status");
+  guidedStatus.setAttribute("aria-live","polite");
+  const guidedBuild=txt("button","Bygg dokumentationskandidat");
+  guidedBuild.id="external-documentation-build";
+  guidedBuild.type="button";guidedBuild.className="btn btn-primary";
+  guidedBuild.disabled=true;
+  const guidedResult=document.createElement("div");
+  guidedResult.id="external-documentation-result";
+  guidedResult.setAttribute("role","status");
+  guidedResult.setAttribute("aria-live","polite");
+  const guidedApprove=txt("button","Godkänn och visa dokumentationsnätet");
+  guidedApprove.id="external-documentation-approve";
+  guidedApprove.type="button";guidedApprove.className="btn btn-primary";
+  guidedApprove.disabled=true;
+  guide.append(guidedStatus,guidedBuild,guidedResult,guidedApprove,
+    txt("p","Den gamla knappen 'Godkänn och ersätt arbetsytan' längre ned "+
+      "hör till avancerad MappingView-import och behövs INTE för detta "+
+      "dokument. Dokumenterade samband blir inte automatiskt körbara "+
+      "INET-kablar.","source-note"));
+  $("external-inspect-files").after(guide);
+
+  function resetGuidedImport(message) {
+    info.externalDocumentCandidate=null;
+    info.externalDocumentEpoch=null;
+    info.externalDocumentationRecognized=false;
+    guidedBuild.disabled=true;
+    guidedApprove.disabled=true;
+    guidedResult.replaceChildren();
+    guidedStatus.textContent=message||"Välj och inspektera en källfil.";
+  }
+
+  bind("external-documentation-build",async()=>{
+    if(!info.externalDocumentationRecognized || info.files.length!==1)
+      throw Error("Inspektera först en komplett XLSX-källprofil.");
+    guidedBuild.disabled=true;
+    guidedApprove.disabled=true;
+    guidedResult.replaceChildren();
+    guidedStatus.textContent="Validerar dokumentet och bygger en granskningskandidat…";
+    const generation=info.inspectionGeneration,epoch=getEpoch();
+    try{
+      const candidate=await api("/api/import/apply",{
+        document:makeEmptyDocument(),files:info.files,
+        mode:"documentation-topology-v1"
+      });
+      if(generation!==info.inspectionGeneration||epoch!==getEpoch())
+        throw Error("Filen eller arbetsytan ändrades under granskningen.");
+      if(candidate.documentationOnly!==true||candidate.engineCompilable!==false||
+        candidate.added?.facts!==0||!candidate.receipt?.sourceFiles?.length)
+        throw Error("Kandidaten saknar källkvitto eller korrekt dokumentationsgräns.");
+      info.externalDocumentCandidate=candidate;
+      info.externalDocumentEpoch=epoch;
+      guidedResult.append(txt("h4","Kandidat klar – ingen import har utförts"),
+        txt("p",candidate.added.elements+" noder, "+
+          candidate.added.relations+" dokumenterade samband och "+
+          candidate.zoneCount+" zoner."),
+        txt("p","Verifierat dokumentationsnät. Inga fysiska INET-portar "+
+          "eller körbara kablar har hittats på.","source-note"),
+        txt("p",candidate.sourceNotice||"","source-note"));
+      guidedStatus.textContent="Granska sammanfattningen. Godkännandeknappen är nu aktiv.";
+      guidedApprove.disabled=false;
+      guidedApprove.focus();
+    }catch(e){
+      if(generation===info.inspectionGeneration){
+        guidedBuild.disabled=false;
+        guidedStatus.textContent="Kandidaten kunde inte byggas: "+e.message;
+      }
+      error(e);
+    }
+  });
+  bind("external-documentation-approve",async()=>{
+    const candidate=info.externalDocumentCandidate;
+    if(!candidate||info.externalDocumentEpoch!==getEpoch()||
+       !info.externalDocumentationRecognized)
+      throw Error("Kandidaten har blivit inaktuell. Inspektera dokumentet på nytt.");
+    if(!confirmReplace())return;
+    guidedApprove.disabled=true;
+    try{
+      await applyCandidate(candidate.document,{documentationOnly:true,
+        sourceTitle:candidate.sourceTitle});
+      $("external-dialog").close();
+      info.lastReceipt=candidate.receipt;
+      info.externalDocumentCandidate=null;
+      resetGuidedImport("Dokumentationsnätet importerades. "+
+        "Spara projektet för att behålla det.");
+      refreshHistory();
+      notify("Dokumentationsnätet importerades. "+
+        "Spara projektet för att bevara topologin.");
+    }catch(e){guidedApprove.disabled=false;throw e;}
+  });
+
   async function inspect(files,previewOnly=false){
+    const inspection=++info.inspectionGeneration;
     info.candidate=null;info.previewed=false;
     info.previewCandidate=null;info.previewEpoch=null;
+    resetGuidedImport(previewOnly?
+      "Förhandsgranskning öppnad. Avancerad import behöver ny källinspektion.":
+      "Inspekterar originalfilen…");
     const uploads=await uploadsFrom(files);
     const response=await api("/api/import/inspect",{files:uploads});
+    if(inspection!==info.inspectionGeneration)return;
     const reports=response.files||[];
     if(!reports.length)throw Error("Ingen validerad tabell kunde inspekteras.");
     if(previewOnly){
@@ -236,11 +356,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       const controls=document.createElement("section");
       controls.className="sim-documentation-import";
       controls.append(txt("h3","Importera efter förhandsgranskning"));
-      const recognize=reports.length===1 &&
-        (["Nodes","Interfaces","Links","Zones","Layout","Metadata"]
-          .every(name=>reports[0].tables.some(t=>t.name===name)) ||
-         ["Nodes","Interfaces","Links","Zones","Layout","Metadata"]
-          .every(name=>reports[0].tables.some(t=>t.name==="SRC "+name)));
+      const recognize=recognizedDocumentationProfile(reports);
       controls.append(txt("p",recognize?
         "Källprofilen känns igen. Bygg först en granskbar DOKUMENTATIONSKANDIDAT. "+
         "Noder, zoner och dokumenterade samband kan visas utan att påstå fysiska "+
@@ -308,6 +424,15 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       notify("Källfil granskad. Använd knappen för att godkänna import efter kandidatkontroll.");
     }else{
       info.files=uploads;info.reports=reports;info.choices=mappedSources(reports);
+      info.externalDocumentationRecognized=recognizedDocumentationProfile(reports);
+      guidedBuild.disabled=!info.externalDocumentationRecognized;
+      guidedStatus.textContent=info.externalDocumentationRecognized?
+        "Komplett XLSX-källprofil hittad i "+reports[0].fileName+
+        ". Klicka Bygg dokumentationskandidat, granska antalet noder och "+
+        "samband och godkänn därefter importen. Ingen MappingView behövs.":
+        "Ingen komplett Nodes/Interfaces/Links/Zones/Layout/Metadata-profil "+
+        "hittades. Använd avancerade MappingViews nedan för andra dokument.";
+      $("external-dialog").scrollTop=0;
       info.pendingProfile=null;info.profileEpoch=null;info.lastReceipt=null;
       info.rowDecisions=[];
       $("external-profile-bindings").replaceChildren();
@@ -401,7 +526,12 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     renderRowEditor();
   };
   $("external-files").addEventListener("change",e=>{
+    ++info.inspectionGeneration;
     const files=[...e.target.files];
+    resetGuidedImport(files.length?
+      "Vald fil: "+files.map(f=>f.name).join(", ")+
+      ". Klicka Inspektera valda filer för att aktivera importen.":
+      "Välj en XLSX-fil för att börja.");
     $("external-inspect-files").disabled=!files.length;
     $("external-file-choices").textContent=files.map(x=>x.name+" · "+x.size+" B").join("\n");
     info.pendingProfile=null;info.profileEpoch=null;info.rowDecisions=[];

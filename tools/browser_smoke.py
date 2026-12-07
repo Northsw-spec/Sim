@@ -867,10 +867,12 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("missing engine reported a verified training result")
                     legacy.close()
 
-                    # Spreadsheet/documentation UI regression: a 22-sheet
-                    # consultant workbook must offer an explicit APPROVE action
-                    # from the *preview*, preserve zone membership/links and
-                    # keep source-only relationships NON-EXECUTABLE.
+                    # Spreadsheet/documentation UI regression: users who
+                    # choose the original "Extern dokumentation" dialog must
+                    # get the SAME explicit candidate/approval path as table
+                    # preview. Do not require advanced MappingView controls.
+                    # Test both entrypoints, including replacing an inspected
+                    # source and never enabling a stale approval.
                     from tools.documentation_source_fixture import workbook_bytes
                     source_bytes=workbook_bytes(report_wrapper=True,hub_topology=True)
                     source_ui=browser.new_page(viewport={"width": 1440, "height": 900})
@@ -891,9 +893,47 @@ def main(argv: list[str] | None = None) -> int:
                     source_ui.locator("#preview-documentation-build").click()
                     expect(source_ui.locator("#preview-import-result")).to_contain_text(
                         "47 noder, 46 dokumenterade samband och 15 zoner",timeout=15000)
-                    expect(source_ui.locator("#preview-documentation-approve")).to_be_visible(timeout=12000)
-                    source_ui.locator("#preview-documentation-approve").click()
-                    expect(source_ui.locator("#preview-dialog")).to_be_hidden(timeout=12000)
+                    expect(source_ui.locator("#preview-documentation-approve")).to_be_enabled(timeout=12000)
+                    # Preview candidate is NOT applied here. Open the dialog
+                    # the user actually used in the screenshot and approve
+                    # only after inspecting its source file explicitly.
+                    source_ui.locator("#preview-close").click()
+                    source_ui.locator("#external-import").click()
+                    expect(source_ui.locator("#external-dialog")).to_be_visible(timeout=12000)
+                    expect(source_ui.locator("#external-documentation-approve")).to_be_disabled()
+                    source_ui.locator("#external-files").set_input_files({
+                        "name":"consultant-report.xlsx",
+                        "mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "buffer":source_bytes
+                    })
+                    source_ui.locator("#external-inspect-files").click()
+                    expect(source_ui.locator("#external-documentation-build")).to_be_enabled(timeout=12000)
+                    expect(source_ui.locator("#external-documentation-status")).to_contain_text(
+                        "Komplett XLSX-källprofil",timeout=10000)
+                    expect(source_ui.locator("#external-apply")).to_be_disabled()
+                    source_ui.locator("#external-documentation-build").click()
+                    expect(source_ui.locator("#external-documentation-result")).to_contain_text(
+                        "47 noder, 46 dokumenterade samband och 15 zoner",timeout=15000)
+                    expect(source_ui.locator("#external-documentation-approve")).to_be_enabled(timeout=12000)
+                    # A different newly-selected file invalidates the first
+                    # candidate before any document can be overwritten.
+                    source_ui.locator("#external-files").set_input_files({
+                        "name":"different-document.csv",
+                        "mimeType":"text/csv",
+                        "buffer":b'id,kind,properties\\nnot-a-network,network.group,{}\\n'
+                    })
+                    expect(source_ui.locator("#external-documentation-approve")).to_be_disabled()
+                    source_ui.locator("#external-files").set_input_files({
+                        "name":"consultant-report.xlsx",
+                        "mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "buffer":source_bytes
+                    })
+                    source_ui.locator("#external-inspect-files").click()
+                    expect(source_ui.locator("#external-documentation-build")).to_be_enabled(timeout=12000)
+                    source_ui.locator("#external-documentation-build").click()
+                    expect(source_ui.locator("#external-documentation-approve")).to_be_enabled(timeout=15000)
+                    source_ui.locator("#external-documentation-approve").click()
+                    expect(source_ui.locator("#external-dialog")).to_be_hidden(timeout=12000)
                     expect(source_ui.locator("#topology [data-node-id]")).to_have_count(47)
                     expect(source_ui.locator("#topology [data-link-id]")).to_have_count(46)
                     expect(source_ui.locator("#topology [data-zone-id]")).to_have_count(15)

@@ -924,6 +924,7 @@ async function doImport(files){
     // No source facts are imported until a MappingView and explicit
     // approval have passed the Sim native /api/import/apply boundary.
     $("external-dialog").showModal();
+    $("external-dialog").scrollTop=0;
     $("external-file-choices").textContent=incoming.map(x=>x.name).join("\n");
     await importer.inspect(incoming);
     return;
@@ -1998,7 +1999,12 @@ function bind(){
   click("preview-tables",()=>$("preview-dialog").showModal());
   click("preview-close",()=>$("preview-dialog").close());
   click("preview-choose",()=>$("preview-file").click());
-  click("external-import",()=>$("external-dialog").showModal());
+  $("external-import").textContent="Importera dokument";
+  $("external-import").title="Välj en XLSX-källfil, granska kandidaten och godkänn topologin.";
+  click("external-import",()=>{
+    $("external-dialog").showModal();
+    $("external-dialog").scrollTop=0;
+  });
   click("external-close",()=>$("external-dialog").close());
   importer=attachSimImport({
     api,
