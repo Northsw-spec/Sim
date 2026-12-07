@@ -99,7 +99,9 @@ class RunEvidenceTests(unittest.TestCase):
             path=Path(temp)/"manifest.json"
             for raw in (b'{"schemaVersion":2,"schemaVersion":2}',
                         b'{"schemaVersion":NaN}',
-                        b'{"schemaVersion":Infinity}'):
+                        b'{"schemaVersion":Infinity}',
+                        b'{"schemaVersion":1e400}',
+                        b'{"schemaVersion":1e-4000}'):
                 with self.subTest(raw=raw):
                     path.write_bytes(raw)
                     with self.assertRaisesRegex(

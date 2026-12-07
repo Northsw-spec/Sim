@@ -10,9 +10,17 @@ from sim.json_contract import check_json_complexity, loads_strict
 class JsonContractTests(unittest.TestCase):
     def test_duplicate_fields_and_nonfinite_constants_are_rejected(self):
         for value in (b'{"a":1,"a":2}', b'{"x":{"a":1,"a":2}}',
-                      b'{"x":NaN}', b'{"x":Infinity}', b'{"x":-Infinity}'):
+                      b'{"x":NaN}', b'{"x":Infinity}', b'{"x":-Infinity}',
+                      b'{"x":1e400}', b'{"x":-1e400}',
+                      b'{"x":1e-4000}', b'{"x":-1e-4000}'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 loads_strict(value)
+
+    def test_finite_exact_zero_and_normal_json_floats_remain_accepted(self):
+        value=loads_strict(b'{"rate":0.5,"zero":0e+9999,"tiny":5e-324}')
+        self.assertEqual(value["rate"],0.5)
+        self.assertEqual(value["zero"],0.0)
+        self.assertGreater(value["tiny"],0.0)
 
     def test_deep_containers_fail_before_recursive_validators_are_called(self):
         nested = {}
