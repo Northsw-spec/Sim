@@ -247,7 +247,8 @@ def compare_declared_cable_icmp_echo_capture_bytes(
 
     def result(*, compared: int = 0, count: int = 0,
                observations: list[dict[str, Any]] | None = None,
-               truncated: bool = False, complete: bool = True) -> dict[str, Any]:
+               truncated: bool = False, complete: bool = True,
+               incomplete_cables: int = 0) -> dict[str, Any]:
         return {
             "schemaVersion": 1,
             "claim": claim,
@@ -256,6 +257,7 @@ def compare_declared_cable_icmp_echo_capture_bytes(
             "observations": observations if observations is not None else [],
             "truncatedForDisplay": truncated,
             "comparisonComplete": complete,
+            "incompleteCables": incomplete_cables,
             "packetIdentityVerified": False,
             "packetPathVerified": False,
             "cableDeliveryVerified": False,
@@ -264,7 +266,6 @@ def compare_declared_cable_icmp_echo_capture_bytes(
         }
 
     by_port: dict[str, dict[str, Any]] = {}
-    incomplete = False
     for entry in captures:
         if not isinstance(entry, dict):
             raise ValueError("ICMP cable capture must be an observation record")
@@ -280,15 +281,12 @@ def compare_declared_cable_icmp_echo_capture_bytes(
         if (type(echo.get("truncatedForDisplay")) is not bool
                 or type(echo.get("truncatedPacketRecords")) is not int):
             raise ValueError("ICMP cable capture has ambiguous completeness markers")
-        incomplete |= echo["truncatedForDisplay"] or echo["truncatedPacketRecords"] > 0
         by_port[port] = echo
 
-    # No unique match may be asserted from a visible prefix when the unseen
-    # tail could contain identical frame bytes. No "zero packets" is inferred.
-    if incomplete:
-        return result(truncated=True, complete=False)
-
-    compared, total = 0, 0
+    # Compare each physical cable independently. A missing capture suffix on
+    # one unrelated port cannot create a false match, nor should it erase
+    # fully observed frame-byte matches on a separate physical cable.
+    compared, incomplete_cables, total = 0, 0, 0
     observations: list[dict[str, Any]] = []
     relation_ids: set[str] = set()
     seen_pairs: set[frozenset[str]] = set()
@@ -305,6 +303,11 @@ def compare_declared_cable_icmp_echo_capture_bytes(
         seen_pairs.add(pair)
         relation_ids.add(relation["id"])
         compared += 1
+        if any(by_port[port]["truncatedForDisplay"] or
+               by_port[port]["truncatedPacketRecords"] > 0
+               for port in (left_port, right_port)):
+            incomplete_cables += 1
+            continue
         left_samples = by_port[left_port]["observations"]
         right_samples = by_port[right_port]["observations"]
         if (len(left_samples) > MAX_VISIBLE_ECHO_FRAMES
@@ -349,4 +352,6 @@ def compare_declared_cable_icmp_echo_capture_bytes(
                     "secondTimeSeconds": other["timeSeconds"],
                 })
     return result(compared=compared, count=total, observations=observations,
-                  truncated=total > len(observations))
+                  truncated=total > len(observations) or incomplete_cables > 0,
+                  complete=incomplete_cables == 0,
+                  incomplete_cables=incomplete_cables)

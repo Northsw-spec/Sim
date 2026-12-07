@@ -205,6 +205,31 @@ class CableIcmpEchoByteObservationTests(unittest.TestCase):
             compare_declared_cable_icmp_echo_capture_bytes(
                 [right,right],self._document())
 
+    def test_incomplete_capture_skips_only_its_declared_cable(self):
+        from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
+        document={"schemaVersion":3,"relations":[
+            {"id":"ab","kind":"network.physical-link",
+             "sourceId":"a","targetId":"b"},
+            {"id":"cd","kind":"network.physical-link",
+             "sourceId":"c","targetId":"d"},
+        ]}
+        frame=_frame(seq=13)
+        many=self._capture("a",frame,*([_frame(seq=27)]*499),frame)
+        self.assertTrue(many["icmpEcho"]["truncatedForDisplay"])
+        captures=[
+            many,self._capture("b",frame),
+            self._capture("c",_frame(seq=45)),
+            self._capture("d",_frame(seq=45)),
+        ]
+        observed=compare_declared_cable_icmp_echo_capture_bytes(captures,document)
+        self.assertEqual(observed["declaredCablesCompared"],2)
+        self.assertEqual(observed["incompleteCables"],1)
+        self.assertFalse(observed["comparisonComplete"])
+        self.assertTrue(observed["truncatedForDisplay"])
+        self.assertEqual(observed["rawFrameByteMatches"],1)
+        self.assertEqual(observed["observations"][0]["relationId"],"cd")
+        self.assertFalse(observed["packetPathVerified"])
+
     def test_hidden_late_duplicate_and_truncated_packet_fail_closed(self):
         from sim.pcap_icmp import compare_declared_cable_icmp_echo_capture_bytes
         request=_frame(seq=1)
