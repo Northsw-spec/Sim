@@ -318,6 +318,12 @@ def main(argv: list[str] | None = None) -> int:
                         legacy.locator("#zoom-fit").click()
                         node=legacy.locator(
                             f"#topology [data-node-id='{node_id}']")
+                        # Zoom-fit and ELK's SVG scene layout may complete
+                        # asynchronously. A bounding-box read immediately
+                        # after the button click races with rendering on
+                        # loaded CI browsers; visibility means a nonempty
+                        # rendered target and is the actual drag precondition.
+                        expect(node).to_be_visible(timeout=10000)
                         rect=node.bounding_box()
                         if not rect or rect["width"]<=1 or rect["height"]<=1:
                             raise AssertionError(f"unusable 100-host drag hit target: {node_id}")
