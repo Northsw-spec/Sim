@@ -99,6 +99,9 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         raise ValueError("kernel eventlog recording must be an explicit bool")
     if type(record_pcap) is not bool:
         raise ValueError("Ethernet PCAP recording must be an explicit bool")
+    if record_pcap and (not isinstance(document, Mapping) or document.get("schemaVersion") != 3):
+        raise DocumentError("UNSUPPORTED_PCAP_SCOPE",
+                            "source-bound PCAP requires canonical NetworkDocument v3 port IDs")
     if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
         from .semantic_v3 import project_v3_for_engine
         plan = project_v3_for_engine(document, inventory)
@@ -279,6 +282,20 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             and contract.inet_version == inventory.get("inet", {}).get("version")
         ))
         node_type = {node.identity: node.ned_type for node in modules}
+        bound_ports: dict[tuple[str, int], str] = {}
+        for entry in document["elements"]:
+            if entry["kind"] != "network.interface":
+                continue
+            binding = entry.get("properties", {}).get("binding")
+            if not isinstance(binding, Mapping) or binding.get("gate") != "ethg":
+                continue
+            index = binding.get("index")
+            if type(index) is not int or index < 0:
+                raise DocumentError("UNSUPPORTED_PCAP_SCOPE", "invalid Ethernet capture index")
+            key = (entry.get("parentId"), index)
+            if key in bound_ports:
+                raise DocumentError("UNSUPPORTED_PCAP_SCOPE", "ambiguous source Ethernet capture port")
+            bound_ports[key] = entry["id"]
         endpoints: set[tuple[str, int]] = set()
         for link in links:
             for endpoint in (link.source, link.target):
@@ -291,12 +308,17 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 "UNSUPPORTED_PCAP_SCOPE",
                 "bounded Ethernet capture requires between one and eight explicitly bound INET ports")
         for node_id, index in sorted(endpoints):
+            port_id=bound_ports.get((node_id,index))
+            if not isinstance(port_id,str):
+                raise DocumentError("UNSUPPORTED_PCAP_SCOPE",
+                                    "engine Ethernet gate has no exact source document port")
             scope = f"*.{module_names[node_id]}.eth[{index}]"
             filename = "sim-ethernet-" + hashlib.sha256(
                 (node_id + "\0" + str(index)).encode("utf-8")
             ).hexdigest()[:20] + ".pcap"
             captures.append({
                 "sourceModuleId": node_id,
+                "sourcePortId": port_id,
                 "interfaceIndex": index,
                 "engineInterfaceModule": network_name + "." + module_names[node_id] + f".eth[{index}]",
                 "relativePath": "results/" + filename,

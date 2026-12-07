@@ -174,3 +174,15 @@ paketobjekt, riktningen över en kabel, fullständig nätverksväg, ARP-session
 eller applikationsleverans. Duplicerade bytefingeravtryck underkänns som
 unik jämförelse. Om fler eller färre än två fångstpunkter finns rapporteras
 `NO_TWO_PORT_BYTE_COMPARISON`, inte gissade par.
+
+## Exakt källport och full ram vid bytejämförelse
+
+`pcapCaptures[].sourcePortId` måste komma från den kanoniska v3-portens
+uttryckliga `ethg[i]`-bindning. Opt-in tillåts inte för äldre schemas
+utan samma källportkontrakt. När exakt två olika portar har samma
+ARP-ramhash och ramen inte är PCAP-trunkerad visas dessutom relationens
+kanoniska kabel-ID **endast om** originaldokumentet deklarerar en
+direkt fysisk länk mellan dessa två port-ID:n. Det är en källrelation,
+inte ett observerat kabelhopp eller en tillverkarberoende vidarebefordran.
+En fångad ramprefix med `capturedBytes < originalBytes` kan inte
+presenteras som ett fingeravtryck över hela originalramen.

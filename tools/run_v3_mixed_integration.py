@@ -228,8 +228,9 @@ def _verified_case(
         if not source_requests or not destination_replies:
             raise RuntimeError(label + ": native Ethernet PCAP lacks actual ARP request/reply bytes")
         from sim.pcap import compare_two_ethernet_arp_capture_points
-        matching=compare_two_ethernet_arp_capture_points(checked)
-        if (matching["rawByteMatches"]<2
+        matching=compare_two_ethernet_arp_capture_points(checked,document)
+        if (matching["declaredDirectCableId"]!="access-cable"
+                or matching["rawByteMatches"]<2
                 or {item["opcode"] for item in matching["matches"]}!={"request","reply"}
                 or matching["packetIdentityVerified"] is not False
                 or matching["packetPathVerified"] is not False):

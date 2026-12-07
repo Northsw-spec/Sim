@@ -186,7 +186,7 @@ def verify_pcap_capture_set(
 
 
 def compare_two_ethernet_arp_capture_points(
-    captures: list[dict[str, Any]],
+    captures: list[dict[str, Any]], document: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Report only identical ARP Ethernet *bytes* at two trusted ports.
 
@@ -213,13 +213,28 @@ def compare_two_ethernet_arp_capture_points(
                 r"[a-f0-9]{64}", row["frameSha256"]):
             raise ValueError("ARP frame lacks immutable raw-byte digest")
     ac, bc = Counter(x["frameSha256"] for x in aa), Counter(x["frameSha256"] for x in bb)
+    declared_cable_id = None
+    if document is not None:
+        first_port, second_port = a.get("sourcePortId"), b.get("sourcePortId")
+        if not isinstance(first_port,str) or not isinstance(second_port,str):
+            raise ValueError("capture must provide exact canonical source port identities")
+        links=[r["id"] for r in document["relations"]
+               if r["kind"] == "network.physical-link"
+               and {r["sourceId"],r["targetId"]} == {first_port,second_port}]
+        if len(links)>1:
+            raise ValueError("ambiguous physical link between captured source ports")
+        if links:
+            declared_cable_id=links[0]
     right_unique = {x["frameSha256"]: x for x in bb if bc[x["frameSha256"]] == 1}
     matches = []
     for row in aa:
         digest = row["frameSha256"]
-        if ac[digest] != 1 or digest not in right_unique:
+        if (ac[digest] != 1 or digest not in right_unique
+                or row["capturedBytes"] != row["originalBytes"]):
             continue
         other = right_unique[digest]
+        if other["capturedBytes"] != other["originalBytes"]:
+            continue
         # SHA-256 is over the entire captured Ethernet byte string; still
         # validate the independently parsed source fields for consistency.
         if any(row[key] != other[key] for key in
@@ -241,6 +256,7 @@ def compare_two_ethernet_arp_capture_points(
     return {
         "claim": "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY",
         "matches": matches, "rawByteMatches": len(matches),
+        "declaredDirectCableId": declared_cable_id,
         "truncatedForDisplay": first["truncatedForDisplay"] or second["truncatedForDisplay"],
         "packetIdentityVerified": False, "packetPathVerified": False,
         "arpSessionVerified": False, "requestReplyPaired": False,

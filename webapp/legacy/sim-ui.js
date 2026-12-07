@@ -1061,7 +1061,14 @@ async function showVerifiedEthernetPcap(runId,status){
        !Array.isArray(observations)||observations.length>500||
        observations.length>entry.arpFrames)
       throw Error("PCAP-port eller ARP-ram saknar verifierbart motorunderlag.");
-    rows.push(capture.sourceModuleId+" · Ethernet["+capture.interfaceIndex+
+    const sourcePort=state.document.elements.find(e=>e.id===capture.sourcePortId);
+    if(!sourcePort||sourcePort.kind!=="network.interface"||
+       sourcePort.parentId!==capture.sourceModuleId||
+       sourcePort.properties?.binding?.gate!=="ethg"||
+       sourcePort.properties?.binding?.index!==capture.interfaceIndex)
+      throw Error("Fångstpunkten är inte knuten till en exakt deklarerad v3-port.");
+    rows.push(capture.sourceModuleId+" · "+capture.sourcePortId+
+      " · Ethernet["+capture.interfaceIndex+
       "] · "+entry.packetRecords+" ramar · "+entry.arpFrames+" ARP"+
       "\n SHA-256: "+entry.rawSha256);
     for(const frame of observations.slice(0,20)){
@@ -1085,6 +1092,15 @@ async function showVerifiedEthernetPcap(runId,status){
      matched.arpSessionVerified!==false||matched.requestReplyPaired!==false||
      !Array.isArray(matched.matches)||matched.rawByteMatches!==matched.matches.length)
     throw Error("Jämförelsen av ARP-råramar är inte tillförlitligt verifierad.");
+  if(matched.declaredDirectCableId!==null&&matched.declaredDirectCableId!==undefined){
+    const sourcePorts=verified.captures.map(x=>x.capture.sourcePortId);
+    if(sourcePorts.length!==2||
+       !state.document.relations.some(r=>r.id===matched.declaredDirectCableId&&
+         r.kind==="network.physical-link"&&
+         ((r.sourceId===sourcePorts[0]&&r.targetId===sourcePorts[1])||
+          (r.sourceId===sourcePorts[1]&&r.targetId===sourcePorts[0]))))
+      throw Error("Deklarerad PCAP-kabel stämmer inte med källmodellen.");
+  }
   const matchedText=matched.matches.slice(0,20).map(m=>{
     if(!/^[a-f0-9]{64}$/.test(m.frameSha256)||
        !["request","reply"].includes(m.opcode)||
@@ -1102,6 +1118,7 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n\nTidsstämplade ARP-ramar (högst 20 per port):\n"+
     (frameLines.join("\n")||"Inga inspelade ARP-ramar.")+
     "\n\nIdentiska råbyte vid två inspelningsportar: "+matched.rawByteMatches+
+    (matched.declaredDirectCableId?"\nDeklarerad direktkabel: "+matched.declaredDirectCableId:"")+
     "\n"+matchedText.join("\n")+
     "\n\nIdentiska råbyte bevisar inte samma fysiska paketinstans eller dess väg."+
     "\nInga påståenden om ihopparade ARP-sessioner, mottagen "+

@@ -1133,7 +1133,7 @@ class AppState(ProjectStoreMixin):
                 "manifestSha256":hashlib.sha256(raw).hexdigest(),
                 "engineCommit":verified["commitSha"],
                 "captures":observations,
-                "identicalArpFrameBytes":compare_two_ethernet_arp_capture_points(observations),
+                "identicalArpFrameBytes":compare_two_ethernet_arp_capture_points(observations,document),
                 "requestReplyPaired":False,
                 "packetPathVerified":False,
                 "neighborMappingVerified":False,

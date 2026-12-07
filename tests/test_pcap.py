@@ -101,6 +101,8 @@ class ScopedPcapCompilerTests(unittest.TestCase):
         self.assertEqual({x["sourceModuleId"] for x in capture.pcap_captures},
                          {"host-a","host-b"})
         self.assertEqual({x["interfaceIndex"] for x in capture.pcap_captures},{0})
+        self.assertEqual({x["sourcePortId"] for x in capture.pcap_captures},
+                         {"if-host-a-eth0","if-host-b-eth0"})
         self.assertEqual(len({x["relativePath"] for x in capture.pcap_captures}),2)
         for target in capture.pcap_captures:
             node=capture.module_names[target["sourceModuleId"]]
@@ -223,3 +225,24 @@ class TwoPortFrameByteComparisonTests(unittest.TestCase):
             [])["claim"],"NO_TWO_PORT_BYTE_COMPARISON")
         self.assertEqual(compare_two_ethernet_arp_capture_points(
             [{}])["matches"],[])
+
+
+class TruncatedCaptureComparisonTests(unittest.TestCase):
+    def test_partial_original_frame_cannot_claim_complete_same_byte_observation(self):
+        from sim.pcap import inspect_ethernet_pcap, compare_two_ethernet_arp_capture_points
+        complete=_arp()
+        # The captured prefix still carries a valid 28-byte ARP header,
+        # but the original frame was longer than the captured snapshot.
+        partial=_pcap(complete[:42],orig=len(complete))
+        entries=[]
+        for name in ("left","right"):
+            entries.append({
+                "capture":{
+                    "engineInterfaceModule":"net."+name+".eth[0]",
+                    "relativePath":"results/sim-ethernet-"+("a" if name=="left" else "b")*20+".pcap",
+                    "sourceModuleId":name,"interfaceIndex":0,
+                },
+                **inspect_ethernet_pcap(partial),
+            })
+        self.assertEqual(entries[0]["arpFrames"],1)
+        self.assertEqual(compare_two_ethernet_arp_capture_points(entries)["rawByteMatches"],0)
