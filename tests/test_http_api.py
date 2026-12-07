@@ -362,7 +362,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status,202)
         self.assertEqual(run["sourceDocumentId"],base["document"]["id"])
         self.assertEqual(run["linkId"],base["linkId"])
-        self.assertEqual(run["sourcePortId"],"host-a-ethg-0")
+        self.assertEqual(run["sourcePortId"],"if-host-a-eth0")
         self.assertFalse(run["packetLossObserved"])
         self.assertFalse(run["recoveryVerified"])
         self.assertFalse(run["originalNetworkModified"])

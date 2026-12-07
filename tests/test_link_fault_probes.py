@@ -40,8 +40,10 @@ class LinkFaultProbeTests(unittest.TestCase):
         generated=compile_document(candidate,INV)
         self.assertIn("disconnect",generated.ini_source)
         self.assertIn("connect",generated.ini_source)
-        self.assertIn("host-a",generated.ini_source)
-        self.assertIn("host-b",generated.ini_source)
+        self.assertIn('src-module=\\\"HHosta\\\"',generated.ini_source)
+        self.assertIn('dest-module=\\\"HHostb\\\"',generated.ini_source)
+        self.assertIn('src-gate=\\\"ethg[0]\\\"',generated.ini_source)
+        self.assertIn('dest-gate=\\\"ethg[0]\\\"',generated.ini_source)
 
     def test_source_has_no_scenario_manager_then_temporary_manager_is_explicit(self):
         payload=self.request()
