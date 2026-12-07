@@ -322,7 +322,8 @@ class HttpApiTests(unittest.TestCase):
         from sim.compiler import compile_document
         doc=direct_link_document(broken=False)
         model=compile_document(doc,self.state.inventory,record_eventlog=True)
-        app="sim.generated."+model.network_type.rsplit(".",1)[-1]+\
+        # Match the raw OMNeT++ .sca root instance (without NED package).
+        app=model.network_type.rsplit(".",1)[-1]+\
             "."+model.module_names["host-a"]+".app[0]"
         run_id="b"*32
         folder=self.state.runs_root/run_id
@@ -357,6 +358,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(code,200)
             self.assertEqual(out["pingRequestsSent"],60)
             self.assertEqual(out["pingRepliesObserved"],55)
+            self.assertEqual(out["sourceAppModule"],app)
             self.assertTrue(out["somePingRepliesObserved"])
             self.assertFalse(out["packetPathVerified"])
             self.assertFalse(out["rttVerified"])
