@@ -339,3 +339,34 @@ class SwitchedVlanCaptureSourceTests(unittest.TestCase):
         self.assertTrue(all(
             "*.{}.".format(model.module_names[item["sourceModuleId"]])
             in model.ini_source for item in model.pcap_captures))
+
+
+class RecorderOwnershipSecurityTests(unittest.TestCase):
+    def test_untrusted_case_variants_cannot_inject_native_pcap_or_kernel_recording(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from sim.domain import DocumentError
+        from tools.typed_v3_fault_fixture import direct_link_document
+        inv=json.loads((Path(__file__).resolve().parents[1]/
+                        "capabilities/inet-4.7.0.json").read_text())
+        for forbidden in (
+            "eth[0].recordPcap", "eth[0].ReCoRdPcAp",
+            "eth[0].pcapRecorder[0].pcapFile",
+            "eth[0].pcapRecorder[0].fileFormat",
+            "eth[0].numPcapRecorders", "record-eventlog",
+            "eventlog-file", "eventlog-max-size",
+        ):
+            with self.subTest(path=forbidden):
+                doc=direct_link_document(broken=False)
+                doc["inetOverrides"]["settings"].append({
+                    "scope":"pattern","pattern":"**",
+                    "path":forbidden,"value":True,
+                })
+                with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
+                    compile_document(doc,inv)
+        # Opt-in PCAP is emitted by the compiler's own private flag, never
+        # through a user-authored expert INI setting.
+        doc=direct_link_document(broken=False)
+        model=compile_document(doc,inv,record_eventlog=True,record_pcap=True)
+        self.assertEqual(len(model.pcap_captures),2)

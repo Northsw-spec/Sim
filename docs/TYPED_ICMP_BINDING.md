@@ -212,3 +212,15 @@ att en switch valde en viss route eller att paketet nådde slutprogrammet.
 Om inspelaren inte fungerar på en verklig switchport måste motortestet
 underkännas och bindningen rättas; provet får aldrig ersättas av en
 härledd topologisk väg.
+
+## Säkerhetsrättning för körägd INI-konfiguration
+
+En kodgranskning hittade att `_validate_runner_owned_result_options`
+normaliserar varje inställningssegment med `casefold()`, medan tidigare
+spärrlistan innehöll CamelCase-nycklar för PCAP. Spärrlistan innehåller nu
+endast redan normaliserade namn och inkluderar även `record-eventlog`
+och dess utfil/size-parametrar. Användarens explicita råa
+`inetOverrides.settings` får aldrig tilldela `recordPcap`,
+`pcapRecorder`, `pcapFile` eller eventloggparametrar; de hör till
+körhanteraren och källverifieringen. Negativa källtester prövar olika
+skiftlägen och hela nästlade parametrar.

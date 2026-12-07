@@ -14,8 +14,12 @@ from .physical_bindings import PHYSICAL_PORTS
 
 OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
 OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
-RUNNER_OWNED_RESULT_PATHS = {"vector-buffer", "output-vectors-memory-limit",
-                             "pcapRecorder", "recordPcap", "numPcapRecorders", "pcapFile"}
+RUNNER_OWNED_RESULT_PATHS = frozenset({
+    "vector-buffer", "output-vectors-memory-limit",
+    "record-eventlog", "eventlog-file", "eventlog-max-size",
+    "eventlog-min-truncated-size",
+    "pcaprecorder", "recordpcap", "numpcaprecorders", "pcapfile",
+})
 
 
 @dataclass(frozen=True)
@@ -86,7 +90,7 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
         if parts & RUNNER_OWNED_RESULT_PATHS:
             raise DocumentError(
                 "UNSAFE_INI_SETTING",
-                "per-vector and total output-vector memory budgets are owned by the application runner",
+                "native result recording, PCAP and eventlog options are owned by the application runner",
                 f"$.settings[{index}].path",
             )
 
