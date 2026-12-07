@@ -703,6 +703,14 @@ class HttpApiTests(unittest.TestCase):
             first.write_bytes(raw+b"x")
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
             first.write_bytes(raw)
+            # Even with intact hashes and the same parent host, a different
+            # canonical source port may not inherit this port's PCAP.
+            record["sourceBinding"]={**binding,"probeSourceInterfaceId":"if-host-b-eth0"}
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
+            record["sourceBinding"]=binding
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],200)
             with mock.patch("sim.app.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
