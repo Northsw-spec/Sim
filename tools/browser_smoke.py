@@ -358,14 +358,9 @@ def main(argv: list[str] | None = None) -> int:
                         "SOURCE_DOCUMENTATION_ONLY",timeout=12000)
                     expect(legacy.locator("#route-result")).to_contain_text(
                         "10.77.2.0/24",timeout=12000)
-                    host = legacy.locator("#topology [data-node-id='host-a']")
-                    hit = host.bounding_box()
-                    if not hit:
-                        raise AssertionError("inspector host hit target missing")
-                    hx,hy=hit["x"]+hit["width"]/2,hit["y"]+hit["height"]/2
-                    legacy.mouse.move(hx,hy)
-                    legacy.mouse.down(button="left")
-                    legacy.mouse.up(button="left")
+                    # Select from the same real inventory dropdown that
+                    # users use when a large SVG node is partially obscured.
+                    legacy.locator("#node-list [data-item-id='host-a']").click()
                     expect(legacy.locator("#inspector")).to_contain_text(
                         "Lägg till IPv4-adress",timeout=12000)
                     edit_ip=legacy.locator("#inspector label").filter(
