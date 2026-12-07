@@ -3,6 +3,7 @@
 Real interactions/ELK worker need Chrome; these tests do not claim packets.
 """
 import hashlib
+import json
 import unittest
 from pathlib import Path
 
@@ -57,7 +58,12 @@ class LegacyUiTransplantTests(unittest.TestCase):
                          "275e6caf4af71c06f5afd673939bdb4c9a0edf6ad97b32476cb7bc6cfdc09d86")
 
     def test_supplied_large_topology_shape_exact(self):
-        doc=hundred_host_document()
+        path=ROOT/"tests/fixtures/ui/Sim_100_hostar_2_switchar_ICMP(1).json"
+        data=path.read_bytes()
+        self.assertEqual(len(data),145572)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "b4e2a7878e778664c805d2ced11b3c590a8e3d513f16133f357461068662cb89")
+        doc=json.loads(data)
         devices=[x for x in doc["elements"] if x["kind"]=="network.device"]
         ports=[x for x in doc["elements"] if x["kind"]=="network.interface"]
         self.assertEqual((len(devices),len(ports),len(doc["relations"]),len(doc["facts"])),

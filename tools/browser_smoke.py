@@ -9,6 +9,7 @@ Requires Playwright for Python and any supported installed browser.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import tarfile
 import zipfile
@@ -161,8 +162,13 @@ def main(argv: list[str] | None = None) -> int:
                     # browser test imports the user's 100-host/2-switch case,
                     # checks exact source identity, a real Web Worker ELK
                     # result, orthogonal paths and native context-menu IP.
-                    from tools.legacy_ui_100_fixture import hundred_host_document
-                    large = hundred_host_document()
+                    exact_fixture=ROOT/"tests/fixtures/ui/Sim_100_hostar_2_switchar_ICMP(1).json"
+                    original_bytes=exact_fixture.read_bytes()
+                    if hashlib.sha256(original_bytes).hexdigest()!=(
+                        "b4e2a7878e778664c805d2ced11b3c590a8e3d513f16133f357461068662cb89"
+                    ):
+                        raise AssertionError("original 100-host input SHA-256 differs from signed plan")
+                    large=json.loads(original_bytes)
                     legacy = browser.new_page(viewport={"width": 1440, "height": 900})
                     legacy.on("pageerror", lambda error: page_errors.append(str(error)))
                     legacy.add_init_script(
@@ -178,9 +184,9 @@ def main(argv: list[str] | None = None) -> int:
                     expect(legacy.locator("#topology")).to_be_visible(timeout=12000)
                     expect(legacy.locator("#count-nodes")).to_have_text("0", timeout=12000)
                     legacy.locator("#import-file").set_input_files({
-                        "name": "Sim_100_hostar_2_switchar_ICMP.json",
+                        "name": "Sim_100_hostar_2_switchar_ICMP(1).json",
                         "mimeType": "application/json",
-                        "buffer": json.dumps(large, sort_keys=True).encode("utf-8"),
+                        "buffer": original_bytes,
                     })
                     expect(legacy.locator("#count-nodes")).to_have_text("103", timeout=20000)
                     expect(legacy.locator("#count-links")).to_have_text("101", timeout=20000)
@@ -226,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                         "X-Sim-Access-Key":"browser-test-key"
                     }).json()["items"]
                     large_project=next((x for x in stored_projects
-                        if x["name"]=="Sim_100_hostar_2_switchar_ICMP"),None)
+                        if x["name"]=="Sim_100_hostar_2_switchar_ICMP(1)"),None)
                     if large_project is None:
                         raise AssertionError("100-host layout was not saved")
                     stored_large=legacy.request.get(
