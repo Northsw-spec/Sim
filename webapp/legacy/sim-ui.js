@@ -937,29 +937,6 @@ async function showVerifiedIcmpReplies(runId,status){
      verified.sourceIPv4!==token.sourceIPv4||
      verified.destinationIPv4!==token.destinationIPv4)
     throw Error("PingApp-räknarna motsäger källrevisionen eller uppger obestyrkt resultat.");
-  const arp=verified.arpObservations;
-  const arpKeys=["arpResolutionInitiated:count","arpResolutionCompleted:count",
-    "arpResolutionFailed:count","arpRequestSent:count","arpReplySent:count"];
-  const validArpEndpoint=endpoint=>{
-    if(!endpoint||typeof endpoint.engineModule!=="string"||
-       !/^SimNetwork_[a-f0-9]{12}\./.test(endpoint.engineModule)||
-       !endpoint.engineModule.endsWith(".ipv4.arp"))return false;
-    if(endpoint.status==="NOT_OBSERVABLE")return endpoint.counters===undefined;
-    return endpoint.status==="OBSERVED"&&endpoint.counters&&
-      arpKeys.every(key=>Number.isSafeInteger(endpoint.counters[key])&&
-        endpoint.counters[key]>=0&&endpoint.counters[key]<=1000000000);
-  };
-  if(!arp||arp.claim!=="REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY"||
-     arp.arpSessionVerified!==false||arp.requestReplyPaired!==false||
-     arp.neighborMappingVerified!==false||arp.perInterfaceArpVerified!==false||
-     arp.packetPathVerified!==false||!validArpEndpoint(arp.source)||
-     !validArpEndpoint(arp.destination)||
-     arp.source.engineModule!==verified.sourceAppModule.slice(0,-7)+".ipv4.arp")
-    throw Error("ARP-räknare saknar komplett, källbunden motorevidens.");
-  const arpRow=(label,endpoint)=>endpoint.status==="OBSERVED" ?
-    "\n"+label+" ("+endpoint.engineModule+"):\n  "+
-      arpKeys.map(key=>key+" = "+endpoint.counters[key]).join("\n  "):
-    "\n"+label+": INGA VERIFIERBARA ARP-RÄKNARE (inte noll).";
   $("verified-ping-replies")?.remove();
   const panel=document.createElement("pre");panel.id="verified-ping-replies";
   panel.className="trace-result";
@@ -972,11 +949,73 @@ async function showVerifiedIcmpReplies(runId,status){
     "\nRåa scalar-rader: "+verified.sourceScalarLines["Pings sent"]+
     ", "+verified.sourceScalarLines["pingRxSeq:count"]+
     "\nSHA-256 (.sca): "+verified.scalarSha256+
-    "\n\nARP · verkliga INET ipv4.arp-räknare, INTE sessioner eller parade paket:"+
-    arpRow("Källnod",arp.source)+arpRow("Målnod",arp.destination)+
     "\nDetta bekräftar bara källvärdens applikationsräknare. "+
     "Det bevisar INTE individuellt parade request/reply-paket, "+
     "hela paketvägen, RTT, tillämpad TTL eller framkomlighet för alla paket.";
+  $("probe-status").append(panel);
+}
+
+async function showVerifiedArpCounters(runId,status){
+  const token=state.lastRun,epoch=state.epoch;
+  if(!token||token.id!==runId||token.epoch!==epoch||
+     token.sourceId!==state.document?.id||
+     token.revision!==state.document?.revision||
+     token.sourceDocumentSha256!==state.sourceDocumentSha256)
+    throw Error("ARP-resultatet hör till en annan källrevision.");
+  const verified=await api("/api/runs/"+runId+"/arp-counters");
+  if(token!==state.lastRun||epoch!==state.epoch)return;
+  if(verified.runId!==runId||verified.status!==status||
+     verified.sourceDocumentId!==token.sourceId||
+     verified.sourceRevision!==token.revision||
+     verified.sourceDocumentSha256!==token.sourceDocumentSha256||
+     !/^[a-f0-9]{64}$/.test(verified.scalarSha256)||
+     !/^[a-f0-9]{64}$/.test(verified.manifestSha256))
+    throw Error("ARP-evidensens källa, revision eller råhash matchar inte.");
+  const arpKeys=["arpResolutionInitiated:count","arpResolutionCompleted:count",
+    "arpResolutionFailed:count","arpRequestSent:count","arpReplySent:count"];
+  const validArpEndpoint=endpoint=>{
+    if(!endpoint||typeof endpoint.sourceModuleId!=="string"||
+       typeof endpoint.engineModule!=="string"||
+       !/^SimNetwork_[a-f0-9]{12}\./.test(endpoint.engineModule)||
+       !endpoint.engineModule.endsWith(".ipv4.arp"))return false;
+    if(endpoint.status==="NOT_OBSERVABLE")
+      return endpoint.counters===undefined&&endpoint.sourceScalarLines===undefined;
+    return endpoint.status==="OBSERVED"&&endpoint.counters&&
+      endpoint.sourceScalarLines&&
+      Object.keys(endpoint.counters).length===arpKeys.length&&
+      Object.keys(endpoint.sourceScalarLines).length===arpKeys.length&&
+      arpKeys.every(key=>Number.isSafeInteger(endpoint.counters[key])&&
+        endpoint.counters[key]>=0&&endpoint.counters[key]<=1000000000&&
+        Number.isSafeInteger(endpoint.sourceScalarLines[key])&&
+        endpoint.sourceScalarLines[key]>=1);
+  };
+  const expectedSource=state.document?.elements?.find(
+    element=>element.id===token.sourceInterfaceId)?.parentId;
+  if(verified.claim!=="REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY"||
+     verified.arpSessionVerified!==false||verified.requestReplyPaired!==false||
+     verified.neighborMappingVerified!==false||
+     verified.perInterfaceArpVerified!==false||
+     verified.packetPathVerified!==false||
+     !validArpEndpoint(verified.source)||
+     !validArpEndpoint(verified.destination)||
+     !expectedSource||verified.source.sourceModuleId!==expectedSource||
+     verified.destination.sourceModuleId===expectedSource||
+     verified.source.engineModule.split(".")[0]!==verified.destination.engineModule.split(".")[0])
+    throw Error("ARP-räknare saknar komplett, källbunden motorevidens.");
+  const arpRow=(label,endpoint)=>endpoint.status==="OBSERVED" ?
+    "\n"+label+" ("+endpoint.engineModule+"):\n  "+
+      arpKeys.map(key=>key+" = "+endpoint.counters[key]+
+        " · rå rad "+endpoint.sourceScalarLines[key]).join("\n  "):
+    "\n"+label+": INGA VERIFIERBARA ARP-RÄKNARE (inte noll).";
+  $("verified-arp-counters")?.remove();
+  const panel=document.createElement("pre");panel.id="verified-arp-counters";
+  panel.className="trace-result";
+  panel.textContent="VERKLIG INET ipv4.arp · verifierad .sca"+
+    "\nKälla: "+token.sourceIPv4+" · mål: "+token.destinationIPv4+
+    "\nSHA-256 (.sca): "+verified.scalarSha256+
+    arpRow("Källnod",verified.source)+arpRow("Målnod",verified.destination)+
+    "\nDessa per-nod-räknare bevisar INTE en ARP-session, MAC/IP-granne, "+
+    "individuellt parade request/reply, portfördelning eller en paketresa.";
   $("probe-status").append(panel);
 }
 
@@ -1018,6 +1057,13 @@ function displayProbeResult(record,runId){
     ping.addEventListener("click",()=>showVerifiedIcmpReplies(runId,record.status)
       .catch(error=>details("PingApp-räknarna är inte verifierbara: "+error.message)));
     area.append(ping);
+    const arpButton=document.createElement("button");
+    arpButton.type="button";arpButton.className="btn btn-outline";
+    arpButton.id="verified-arp-counters-button";
+    arpButton.textContent="Visa verkligt observerade ARP-räknare";
+    arpButton.addEventListener("click",()=>showVerifiedArpCounters(runId,record.status)
+      .catch(error=>details("ARP-räknarna är inte verifierbara: "+error.message)));
+    area.append(arpButton);
     const kernel=document.createElement("button");
     kernel.type="button";kernel.className="btn btn-outline";
     kernel.textContent="Visa verkliga kernel-SendHop på kablar";

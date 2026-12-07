@@ -260,6 +260,10 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('rttVerified!==false',main)
         self.assertIn('sourceDocumentSha256!==token.sourceDocumentSha256',main)
         self.assertIn('verified-icmp-replies-button',main)
+        self.assertIn('showVerifiedArpCounters(runId,status)',main)
+        self.assertIn('"/api/runs/"+runId+"/arp-counters"',main)
+        self.assertIn('REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY',main)
+        self.assertIn('verified-arp-counters-button',main)
         self.assertIn('verkligt observerade ICMP-ekosvar',main)
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):

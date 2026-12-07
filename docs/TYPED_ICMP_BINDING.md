@@ -64,3 +64,26 @@ Det är **inte** ett ARP-sessionstest. Dessa räknare är per INET-nod och
 bevisar inte vilken port eller IPv4/MAC-granne som var inblandad, att en
 viss request parats med en viss reply eller en fullständig paketresa.
 En faktisk motorbunden ARP-session fordrar ytterligare rå paket-/signalbevis.
+
+## Separation av ICMP- och ARP-observationer (2026-12-07)
+
+Tidigare exponerades ARP-räknarna som ett fält i svaret för
+`/api/runs/{id}/icmp-replies`. Detta var fel gräns: partiell eller ogiltig
+ARP-telemetri kunde därmed göra ett annars verifierat ICMP-svar oåtkomligt.
+Nu finns två **oberoende** käll- och resultatbundna läsoperationer:
+`/api/runs/{id}/icmp-replies` för PingApp-räknare och
+`/api/runs/{id}/arp-counters` för native INET ipv4.arp-räknare.
+Båda använder `sim/verified_isolated_probe.py` för samma exakta
+v3-källa, kompilerade NED/INI-instans, `.sca`-läsning och
+applikationsidentitet, men respektive protokollobserverare har sin egen
+positiva/negativa giltighetskontroll. Backendens gemensamma
+`SimState._observed_isolated_icmp_probe` återverifierar oberoende
+run-manifest, ursprungsdokument, råfilernas SHA-256 och motorkällan
+före varje användning. Resultaten får inte höja varandras bevisnivå.
+
+Legacy-gränssnittet har separata knappar och kvitton. Varken ARP-räknarna
+eller PingApp-räknarna bevisar en unik ARP-session, L2/L3-paketspårning,
+parad ICMP request/reply, TTL eller RTT. Underkänd ARP-källa avvisar
+ARP-vyn **utan** att underkänna redan verifierade ICMP-värden; motsatsen
+gäller också. Den verkliga positivgrinden för intakt direktlänk är
+fortfarande obligatorisk för ARP på exakt versionslåst INET-motor.

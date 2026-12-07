@@ -1,0 +1,81 @@
+"""Shared identity and engine-source checks for an isolated ICMP probe.
+
+Both ICMP application counts and ARP node counters use this same validated
+run candidate and exact native .sca source. A valid claim for either protocol
+does not require a measurement from the other protocol.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Mapping
+
+from .compiler import compile_document
+from .domain import validate_document
+from .sca import parse_scalars
+
+
+def read_isolated_probe_scalars(
+    candidate: dict[str, Any], inventory: Mapping[str, Any],
+    binding: Mapping[str, Any], scalar_path: Path,
+) -> dict[str, Any]:
+    """Validate provenance of a prepared isolated probe before any counters."""
+    if binding.get("kind") != "ICMP":
+        raise ValueError("PingApp summary requires an isolated ICMP source binding")
+    document = validate_document(candidate, inventory)
+    if document["schemaVersion"] != 3:
+        raise ValueError("PingApp summary needs NetworkDocument v3")
+    if (binding.get("sourceDocumentId") != document["id"] or
+            binding.get("sourceRevision") != document["revision"]):
+        raise ValueError("engine document identity differs from probe source")
+    source_id = binding.get("probeSourceId")
+    port_id = binding.get("probeSourceInterfaceId")
+    source_ipv4 = binding.get("probeSourceIPv4")
+    dest_ipv4 = binding.get("probeDestinationIPv4")
+    elements = {entry["id"]: entry for entry in document["elements"]}
+    port = elements.get(port_id)
+    if (not isinstance(source_id, str)
+            or not port or port["kind"] != "network.interface"
+            or port.get("parentId") != source_id):
+        raise ValueError("probe source port is not bound to the PingApp host")
+    addresses = [
+        f for f in document["facts"] if
+        f["kind"] == "network.ipv4.address" and f["kindVersion"] == 1
+        and f["ownerId"] == port_id
+    ]
+    if len(addresses) != 1 or addresses[0]["data"]["address"] != source_ipv4:
+        raise ValueError("probe source IP does not match the typed source interface")
+    ping_facts = [f for f in document["facts"] if
+                  f["kind"] == "network.traffic.icmp" and f["kindVersion"] == 2]
+    all_traffic = [f for f in document["facts"] if f["kind"].startswith("network.traffic.")]
+    if (len(ping_facts) != 1 or len(all_traffic) != 1
+            or ping_facts[0]["ownerId"] != source_id
+            or ping_facts[0]["data"]["destinationAddress"] != dest_ipv4):
+        raise ValueError("isolated PingApp candidate has extra or mismatched traffic")
+    generated = compile_document(document, inventory, record_eventlog=True)
+    name = generated.module_names.get(source_id)
+    if not name:
+        raise ValueError("source PingApp has no compiled INET module")
+    # OMNeT++ records fully qualified module paths in .sca. Comparing only a
+    # suffix could attribute another (possibly nested) application's scalars
+    # to this probe when the intended PingApp has no observable results.
+    # Require the exact generated network + scoped NED module + app[0].
+    expected_suffix = "." + name + ".app[0]"
+    # OMNeT++ .sca uses the root network *instance* name, not the
+    # package-qualified NED type (e.g. SimNetwork_hash, not
+    # sim.generated.SimNetwork_hash). Checked against real pinned INET .sca.
+    expected_module = generated.network_type.rsplit(".", 1)[-1] + expected_suffix
+    expected_ping_setting = f'*.{name}.app[0].typename = "PingApp"'
+    if generated.ini_source.splitlines().count(expected_ping_setting) != 1:
+        raise ValueError("isolated probe did not compile to exactly one source PingApp at app[0]")
+    records = parse_scalars(scalar_path)
+    return {
+        "document": document,
+        "generated": generated,
+        "records": records,
+        "source_id": source_id,
+        "port_id": port_id,
+        "source_ipv4": source_ipv4,
+        "dest_ipv4": dest_ipv4,
+        "app_suffix": expected_suffix,
+        "app_module": expected_module,
+    }

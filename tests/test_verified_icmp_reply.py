@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from sim.compiler import compile_document
 from sim.verified_icmp_reply import summarize_verified_ping_app
+from sim.verified_arp_observation import summarize_verified_arp_counters
 from tools.typed_v3_fault_fixture import direct_link_document
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -41,6 +42,10 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
     def summary(self):
         return summarize_verified_ping_app(self.document,INV,self.binding,self.path)
 
+    def arp_summary(self):
+        return summarize_verified_arp_counters(
+            self.document, INV, self.binding, self.path)
+
     def test_exact_application_responses_not_full_packet_journey(self):
         self.scalar()
         result=self.summary()
@@ -50,9 +55,8 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         self.assertTrue(result["somePingRepliesObserved"])
         self.assertEqual(result["sourceScalarLines"],{"Pings sent":1,"pingRxSeq:count":2})
         self.assertEqual(result["sourceAppModule"],self.app)
-        self.assertEqual(result["arpObservations"]["claim"],"REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY")
-        self.assertEqual(result["arpObservations"]["source"]["status"],"NOT_OBSERVABLE")
-        self.assertFalse(result["arpObservations"]["arpSessionVerified"])
+        self.assertNotIn("arpObservations",result)
+        self.assertEqual(self.arp_summary()["source"]["status"],"NOT_OBSERVABLE")
         for forbidden in ("packetPathVerified","allPacketsDelivered",
                           "perRequestReplyMatched","rttVerified","ttlApplied"):
             self.assertFalse(result[forbidden])
@@ -108,7 +112,7 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
             ):
                 for name,value in zip(names,values):
                     file.write(f"scalar {modules[node]} {name} {value}\n")
-        result=self.summary()["arpObservations"]
+        result=self.arp_summary()
         self.assertEqual(result["claim"],"REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY")
         self.assertEqual(result["source"]["engineModule"],modules["host-a"])
         self.assertEqual(result["destination"]["engineModule"],modules["host-b"])
@@ -120,7 +124,8 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         with self.path.open("a",encoding="utf-8") as file:
             file.write(f"scalar {modules['host-a']} arpReplySent:count 0\n")
         with self.assertRaisesRegex(ValueError,"duplicate native ARP scalar"):
-            self.summary()
+            self.arp_summary()
+        self.assertEqual(self.summary()["pingRepliesObserved"],45)
 
     def test_missing_partial_or_tampered_arp_readings_fail_closed(self):
         self.scalar()
@@ -129,7 +134,9 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         with self.path.open("a",encoding="utf-8") as file:
             file.write(f"scalar {module} arpRequestSent:count 1\n")
         with self.assertRaisesRegex(ValueError,"incomplete native ARP counter set"):
-            self.summary()
+            self.arp_summary()
+        # The independent PingApp evidence is still valid.
+        self.assertEqual(self.summary()["pingRepliesObserved"],45)
         for bad in ("NaN","-1","1.25","1000000001"):
             with self.subTest(bad=bad):
                 self.scalar()
@@ -142,7 +149,7 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
                         value=bad if name=="arpRequestSent:count" else "0"
                         file.write(f"scalar {module} {name} {value}\n")
                 with self.assertRaises(ValueError):
-                    self.summary()
+                    self.arp_summary()
 
     def test_foreign_network_arp_counters_never_attribute_to_source(self):
         self.scalar()
@@ -153,8 +160,23 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         ):
             with self.path.open("a",encoding="utf-8") as file:
                 file.write(f"scalar ForeignNetwork.host-a.ipv4.arp {name} 3\n")
-        self.assertEqual(self.summary()["arpObservations"]["source"]["status"],
+        self.assertEqual(self.arp_summary()["source"]["status"],
                          "NOT_OBSERVABLE")
+
+    def test_arp_observation_does_not_depend_on_any_pingapp_scalar(self):
+        model=compile_document(self.document,INV,record_eventlog=True)
+        module=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-a"]+".ipv4.arp"
+        self.path.write_text("".join(
+            f"scalar {module} {key} {value}\n" for key,value in (
+                ("arpResolutionInitiated:count",1),
+                ("arpResolutionCompleted:count",1),
+                ("arpResolutionFailed:count",0),
+                ("arpRequestSent:count",1),
+                ("arpReplySent:count",0),
+            )),encoding="utf-8")
+        self.assertEqual(self.arp_summary()["source"]["counters"]["arpRequestSent:count"],1)
+        with self.assertRaisesRegex(ValueError,"PingApp scalar"):
+            self.summary()
 
     def test_zero_replies_must_be_real_zero_not_missing_scalar(self):
         self.scalar(received="0")

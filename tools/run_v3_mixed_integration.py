@@ -119,6 +119,7 @@ def _verified_case(
                 or traced_hops["icmpSuccessVerified"] is not False):
             raise RuntimeError(label + ": kernel receipt falsely asserted application delivery")
     ping_observation = None
+    arp_observation = None
     if record_eventlog and label == "direct-link-intact-baseline":
         from sim.verified_icmp_reply import summarize_verified_ping_app
         from sim.sca import inspect_result_set
@@ -140,7 +141,16 @@ def _verified_case(
         # Same original, independently replayed .sca: these exact INET
         # ipv4.arp node counters are observable in the live direct-link
         # baseline. This is NOT a paired ARP request/reply or a session trace.
-        arp = ping_observation["arpObservations"]
+        from sim.verified_arp_observation import summarize_verified_arp_counters
+        arp = summarize_verified_arp_counters(document,
+            json.loads(inventory_path.read_text(encoding="utf-8")),{
+                "kind":"ICMP","sourceDocumentId":document["id"],
+                "sourceRevision":document["revision"],"probeSourceId":"host-a",
+                "probeSourceInterfaceId":"if-host-a-eth0",
+                "probeSourceIPv4":"192.168.42.1",
+                "probeDestinationIPv4":"192.168.42.2",
+            },scalar_path)
+        arp_observation = arp
         source_arp, dest_arp = arp["source"], arp["destination"]
         if (arp["claim"] != "REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY"
                 or source_arp["status"] != "OBSERVED"
@@ -156,6 +166,7 @@ def _verified_case(
             raise RuntimeError(label + ": real INET ARP endpoint counters were not independently observed")
     return {
         "pingAppReplySummary":ping_observation,
+        "arpEndpointCounterSummary":arp_observation,
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],

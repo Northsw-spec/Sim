@@ -474,6 +474,14 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("no-engine probe fabricated PingApp ICMP replies")
                     if legacy.locator("#verified-ping-replies").count():
                         raise AssertionError("no-engine UI fabricated ICMP replies")
+                    arp=legacy.request.get(
+                        origin+"/api/runs/"+terminal+"/arp-counters",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        })
+                    if arp.status!=409:
+                        raise AssertionError("missing engine fabricated native ARP counters")
+                    if legacy.locator("#verified-arp-counters").count():
+                        raise AssertionError("no-engine UI fabricated ARP observations")
                     if legacy.locator("#verified-kernel-hops").is_visible():
                         raise AssertionError("no-engine probe displayed cable animation")
 

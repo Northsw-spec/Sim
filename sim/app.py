@@ -46,6 +46,7 @@ from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .link_fault_probes import prepare_link_fault_probe
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .verified_icmp_reply import summarize_verified_ping_app
+from .verified_arp_observation import summarize_verified_arp_counters
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
 from .model_binding import model_types_for_document
@@ -951,8 +952,8 @@ class AppState(ProjectStoreMixin):
                 **observations,
             }
 
-    def observed_icmp_replies(self, run_id: str) -> dict[str, Any]:
-        """Actual PingApp source reply counts, not inferred packet delivery.
+    def _observed_isolated_icmp_probe(self, run_id: str, summarizer) -> dict[str, Any]:
+        """Shared hash-verified input boundary for independent read-side claims.
 
         Only an independently verified terminal engine run with exact candidate
         document and .sca hashes can produce this response. The run's source
@@ -1015,10 +1016,10 @@ class AppState(ProjectStoreMixin):
                 source_bytes = verified_bytes(source_path,"document",hashes.get("document.json"))
                 scalar_bytes = verified_bytes(scalar_path,"scalars",hashes.get(scalar_name))
                 source = loads_strict(source_bytes)
-                result = summarize_verified_ping_app(source, self.inventory, binding, scalar_path)
+                result = summarizer(source, self.inventory, binding, scalar_path)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
                 raise RuntimeError(
-                    "isolated PingApp observations not independently verifiable: " + str(error)
+                    "isolated probe observations not independently verifiable: " + str(error)
                 ) from error
             return {
                 "runId":run_id, "status":status,
@@ -1029,6 +1030,14 @@ class AppState(ProjectStoreMixin):
                 "engineCommit":verified["commitSha"],
                 **result,
             }
+
+    def observed_icmp_replies(self, run_id: str) -> dict[str, Any]:
+        """Source-bound native PingApp counters; unrelated ARP failures cannot veto them."""
+        return self._observed_isolated_icmp_probe(run_id, summarize_verified_ping_app)
+
+    def observed_arp_counters(self, run_id: str) -> dict[str, Any]:
+        """Independent source-bound native INET ARP counters, not protocol sessions."""
+        return self._observed_isolated_icmp_probe(run_id, summarize_verified_arp_counters)
 
     def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
         """Source-bound, independently verified packet-signal readings only."""
@@ -1343,6 +1352,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/runs/") and path.endswith("/icmp-replies"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_icmp_replies(run_id))
+            elif path.startswith("/api/runs/") and path.endswith("/arp-counters"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.observed_arp_counters(run_id))
             elif path.startswith("/api/runs/") and path.endswith("/cable-hops"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_run_cable_hops(run_id))

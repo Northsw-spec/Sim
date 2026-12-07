@@ -84,6 +84,7 @@
     "sim/vendor_binding.py",
     "sim/verified_arp_observation.py",
     "sim/verified_icmp_reply.py",
+    "sim/verified_isolated_probe.py",
     "tests/fixtures/g2/direct-hosts.expected.json",
     "tests/fixtures/g2/direct-hosts.json",
     "tests/fixtures/g2/missing-route.expected.json",

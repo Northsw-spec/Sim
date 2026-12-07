@@ -7,7 +7,10 @@ no network protocol implementation and infers no request/reply sessions.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any, Mapping
+
+from .verified_isolated_probe import read_isolated_probe_scalars
 
 COUNTER_NAMES = (
     "arpResolutionInitiated:count",
@@ -88,3 +91,19 @@ def summarize_arp_observations(
         "neighborMappingVerified": False, "perInterfaceArpVerified": False,
         "packetPathVerified": False,
     }
+
+
+def summarize_verified_arp_counters(
+    candidate: dict[str, Any], inventory: Mapping[str, Any],
+    binding: Mapping[str, Any], scalar_path: Path,
+) -> dict[str, Any]:
+    """Independently read ARP endpoint counters from a verified isolated run.
+
+    Validation and run hash checks are shared with PingApp. This never requires
+    any PingApp measurement, nor can a rejected ARP observation erase an ICMP
+    application result.
+    """
+    context = read_isolated_probe_scalars(candidate, inventory, binding, scalar_path)
+    return summarize_arp_observations(
+        context["document"], binding, context["generated"], context["records"]
+    )
