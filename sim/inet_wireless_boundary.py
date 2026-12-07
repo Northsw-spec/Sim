@@ -47,16 +47,16 @@ def validate_wireless_source(plan: EngineIR) -> None:
         if path.endswith("radiomediummodule"):
             raise DocumentError("UNBOUND_RADIO_MEDIUM",
                                 "radio medium must not be redirected by INI override")
+        if path == "numwlaninterfaces" and (
+                setting.scope != "module" or setting.module_id in wireless):
+            raise DocumentError("UNBOUND_RADIO_INTERFACE",
+                                "WLAN count must be source-declared on the NED module")
         if setting.scope != "module":
             if ("mobility" in path or "mobility" in pattern
-                    or "numwlaninterfaces" in path
                     or path in {"typename", "initfromdisplaystring",
                                 "updatefromdisplaystring", "initialx", "initialy", "initialz"}):
                 raise DocumentError("UNBOUND_RADIO_MOBILITY",
                                     "global/wildcard INI options can rewrite physical radio inputs")
-        if path == "numwlaninterfaces" and setting.module_id in wireless:
-            raise DocumentError("UNBOUND_RADIO_INTERFACE",
-                                "WLAN count must be source-declared on the NED module")
         if setting.scope == "module" and setting.module_id in wireless:
             if path.startswith("mobility.") and setting.path not in STATIONARY_SETTINGS:
                 raise DocumentError("UNBOUND_RADIO_MOBILITY",
