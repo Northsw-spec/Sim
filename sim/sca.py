@@ -6,6 +6,7 @@ name, raw value, and source line without assigning network meaning.
 
 from __future__ import annotations
 
+import io
 import math
 import re
 import shlex
@@ -37,38 +38,56 @@ def parse_scalars(path: Path) -> list[dict[str, Any]]:
         raise ValueError("scalar evidence must be a regular, non-symlink file")
     if path.stat().st_size > MAX_SCA_BYTES:
         raise ValueError("scalar evidence exceeds the configured file-size limit")
-    records: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8", errors="strict") as stream:
-        line_number = 0
-        while True:
-            line = stream.readline(MAX_SCA_LINE_LENGTH + 1)
-            if not line:
-                break
-            line_number += 1
-            if len(line) > MAX_SCA_LINE_LENGTH:
-                raise ValueError(f"scalar evidence line is too long at {path}:{line_number}")
-            # Native .sca scalar declarations start at column zero with a
-            # literal "scalar " prefix. Never silently skip a shadow record
-            # with indentation or a tab after the keyword: that could hide a
-            # duplicate count from the exact PingApp observation filter.
-            unindented = line.lstrip(" \t")
-            if (unindented.startswith("scalar") and
-                    (len(unindented) == 6 or unindented[6].isspace()) and
-                    not line.startswith("scalar ")):
-                raise ValueError(f"noncanonical scalar record at {path}:{line_number}")
-            if not line.startswith("scalar "):
-                continue
-            fields = shlex.split(line, posix=True)
-            if len(fields) != 4:
-                raise ValueError(f"malformed scalar record at {path}:{line_number}")
-            if len(records) >= MAX_SCALAR_RECORDS:
-                raise ValueError("scalar evidence contains too many scalar records")
-            records.append({
-                "module": fields[1],
-                "name": fields[2],
-                "rawValue": fields[3],
-                "line": line_number,
-            })
+        return _parse_scalar_stream(stream, str(path))
+
+
+def parse_scalars_bytes(raw: bytes) -> list[dict[str, Any]]:
+    """Read an immutable, previously SHA-256 verified raw-file snapshot.
+
+    Never reopen the path after its hash has been checked; a local replacement
+    between checksum and interpretation must not change the observed facts.
+    """
+    if not isinstance(raw, bytes):
+        raise TypeError("verified scalar snapshot must be immutable bytes")
+    if len(raw) > MAX_SCA_BYTES:
+        raise ValueError("scalar snapshot exceeds the configured file-size limit")
+    with io.StringIO(raw.decode("utf-8", errors="strict")) as stream:
+        return _parse_scalar_stream(stream, "verified scalar snapshot")
+
+
+def _parse_scalar_stream(stream, source_label: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    line_number = 0
+    while True:
+        line = stream.readline(MAX_SCA_LINE_LENGTH + 1)
+        if not line:
+            break
+        line_number += 1
+        if len(line) > MAX_SCA_LINE_LENGTH:
+            raise ValueError(f"scalar evidence line is too long at {source_label}:{line_number}")
+        # Native .sca scalar declarations start at column zero with a
+        # literal "scalar " prefix. Never silently skip a shadow record
+        # with indentation or a tab after the keyword: that could hide a
+        # duplicate count from the exact PingApp observation filter.
+        unindented = line.lstrip(" \t")
+        if (unindented.startswith("scalar") and
+                (len(unindented) == 6 or unindented[6].isspace()) and
+                not line.startswith("scalar ")):
+            raise ValueError(f"noncanonical scalar record at {source_label}:{line_number}")
+        if not line.startswith("scalar "):
+            continue
+        fields = shlex.split(line, posix=True)
+        if len(fields) != 4:
+            raise ValueError(f"malformed scalar record at {source_label}:{line_number}")
+        if len(records) >= MAX_SCALAR_RECORDS:
+            raise ValueError("scalar evidence contains too many scalar records")
+        records.append({
+            "module": fields[1],
+            "name": fields[2],
+            "rawValue": fields[3],
+            "line": line_number,
+        })
     return records
 
 

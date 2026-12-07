@@ -87,3 +87,14 @@ parad ICMP request/reply, TTL eller RTT. Underkänd ARP-källa avvisar
 ARP-vyn **utan** att underkänna redan verifierade ICMP-värden; motsatsen
 gäller också. Den verkliga positivgrinden för intakt direktlänk är
 fortfarande obligatorisk för ARP på exakt versionslåst INET-motor.
+
+## Rawfilernas check→parse-integritet (2026-12-07)
+
+Tidigare verifierade API-flödet `.sca`-filens SHA-256 med `read_bytes()`
+men öppnade därefter **samma filväg igen** vid scalar-tolkning. Om filen
+byts ut mellan läsningarna kunde råevidens och observation skilja sig.
+Båda observerarna tar nu i API-sammanhang emot exakt samma **immutabla
+byte-snapshot** vars SHA-256 kontrollerats. `sim.sca.parse_scalars_bytes`
+är en begränsad, strikt UTF-8-variant av samma parser. Path-varianten
+kvarstår för fristående källtester, inte för verifierat API-bevis.
+Negativa tester förbjuder återöppning av redan hashad scalarfil.

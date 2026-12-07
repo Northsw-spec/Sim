@@ -1016,7 +1016,7 @@ class AppState(ProjectStoreMixin):
                 source_bytes = verified_bytes(source_path,"document",hashes.get("document.json"))
                 scalar_bytes = verified_bytes(scalar_path,"scalars",hashes.get(scalar_name))
                 source = loads_strict(source_bytes)
-                result = summarizer(source, self.inventory, binding, scalar_path)
+                result = summarizer(source, self.inventory, binding, scalar_bytes)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
                 raise RuntimeError(
                     "isolated probe observations not independently verifiable: " + str(error)

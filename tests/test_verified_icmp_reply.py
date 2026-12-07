@@ -46,6 +46,22 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         return summarize_verified_arp_counters(
             self.document, INV, self.binding, self.path)
 
+    def test_exact_verified_bytes_snapshot_cannot_change_after_file_replacement(self):
+        self.scalar(sent="60", received="45")
+        snapshot=self.path.read_bytes()
+        self.scalar(sent="60", received="2")
+        summary=summarize_verified_ping_app(self.document,INV,self.binding,snapshot)
+        self.assertEqual(summary["pingRepliesObserved"],45)
+        self.assertEqual(self.summary()["pingRepliesObserved"],2)
+        # The independent ARP observer uses the very same immutable input.
+        self.assertEqual(summarize_verified_arp_counters(
+            self.document,INV,self.binding,snapshot)["source"]["status"],"NOT_OBSERVABLE")
+        from sim.sca import parse_scalars_bytes, MAX_SCA_BYTES
+        with self.assertRaises(UnicodeError):
+            parse_scalars_bytes(bytes([255]))
+        with self.assertRaisesRegex(ValueError,"exceeds"):
+            parse_scalars_bytes(b"x"*(MAX_SCA_BYTES+1))
+
     def test_exact_application_responses_not_full_packet_journey(self):
         self.scalar()
         result=self.summary()

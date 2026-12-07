@@ -11,7 +11,7 @@ from typing import Any, Mapping
 
 from .compiler import compile_document
 from .domain import validate_document
-from .sca import parse_scalars
+from .sca import parse_scalars, parse_scalars_bytes
 
 
 def read_isolated_probe_scalars(
@@ -67,7 +67,10 @@ def read_isolated_probe_scalars(
     expected_ping_setting = f'*.{name}.app[0].typename = "PingApp"'
     if generated.ini_source.splitlines().count(expected_ping_setting) != 1:
         raise ValueError("isolated probe did not compile to exactly one source PingApp at app[0]")
-    records = parse_scalars(scalar_path)
+    # The HTTP boundary passes the SHA-256 checked raw bytes. Only standalone
+    # source-level tests may inspect a Path directly; avoid a second disk read.
+    records = (parse_scalars_bytes(scalar_path) if isinstance(scalar_path, bytes)
+               else parse_scalars(scalar_path))
     return {
         "document": document,
         "generated": generated,

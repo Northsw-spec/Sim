@@ -351,7 +351,11 @@ class HttpApiTests(unittest.TestCase):
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked"}
-        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+        # A scalar parser reopening the hashed file would be vulnerable to
+        # replacement between digest verification and interpretation.
+        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.verified_isolated_probe.parse_scalars",
+                         side_effect=AssertionError("reopened verified scalar path"))):
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies",
                                        authenticated=False)[0],401)
             code,out=self.call("GET",f"/api/runs/{run_id}/icmp-replies")
