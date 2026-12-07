@@ -19,7 +19,7 @@ from sim.app import AppState, SimHTTPServer
 from sim.ui_lifecycle import BrowserTabLeases
 
 ROOT = Path(__file__).resolve().parents[1]
-A = "00000000-0000-4000-8000-000000000001"
+A = "abcdef01-0000-4000-8000-000000000001"
 B = "00000000-0000-4000-8000-000000000002"
 
 
