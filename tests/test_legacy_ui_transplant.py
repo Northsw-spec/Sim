@@ -81,6 +81,18 @@ class LegacyUiTransplantTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assertIn(f'id="{identity}"',html)
 
+    def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn('"/api/runs"',controller)
+        self.assertIn('network.traffic.icmp',controller)
+        self.assertIn('downloadProbeEvidence',controller)
+        self.assertIn('sourceIps.length!==1',controller)
+        self.assertIn('enteredAddress!==selectedAddress',controller)
+        self.assertIn('INET:s ICMP@2-adapter',controller)
+        self.assertIn('window.confirm(',controller)
+        self.assertIn('Paketresa animeras först efter verifierade',controller)
+        self.assertNotIn('hopLimit",8',controller)
+
     def test_legacy_frontend_cannot_import_old_network_core(self):
         source="\n".join(p.read_text(encoding="utf-8") for p in
                          [ASSET/"sim-ui.js",ASSET/"sim-adapter.js"])

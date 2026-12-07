@@ -408,16 +408,26 @@ function probeCandidates(){
   const port=from?.ports.find(p=>p.id===sourceId);
   const to=$("probe-destination").value.trim();
   if(!from||!port?.ipv4)throw Error("Välj ett deklarerat källgränssnitt med IPv4.");
+  const selectedAddress=port.ipv4.split("/")[0];
+  const enteredAddress=$("probe-from-ip").value.trim();
+  if(enteredAddress!==selectedAddress)throw Error(
+    "From · IPv4 måste motsvara exakt det valda källgränssnittets deklarerade adress. "
+    +"Ändra gränssnittsvalet i stället för att skriva över adressen.");
+  // PingApp's srcAddr defaults to automatic source selection; the current
+  // typed ICMP@2 fact does not bind it. Fail closed for multi-homed hosts.
+  const sourceIps=from.ports.flatMap(p=>p.allIpv4||[]);
+  if(sourceIps.length!==1)throw Error(
+    "INET-källadress för en flerhomad värd är ännu inte explicit bunden i ICMP@2. "
+    +"Välj en värd med precis ett adresserat nätverksgränssnitt.");
   const destination=state.view.nodes.find(n=>n.ports.some(p=>
     p.allIpv4?.some(ip=>ip.split("/")[0]===to)));
   if(!destination)throw Error("Destinationen måste vara en dokumenterad nodadress.");
   const ttl=Number($("probe-ttl").value),reply=Number($("probe-reply-ttl").value);
   if(!Number.isInteger(ttl)||ttl<1||ttl>255||
       !Number.isInteger(reply)||reply<1||reply>255)throw Error("TTL måste vara 1–255.");
-  // Current typed v3 ICMP@2 binding has no per-probe TTL fact; never pretend
-  // that displayed values have been applied. Explicit refusal is safer.
-  if(ttl!==8||reply!==64)throw Error(
-    "Den aktuella INET-probe-adaptern har ännu inte bunden TTL. Ändra inte TTL för denna körning.");
+  // INET 4.7 PingApp has hopLimit, but the current typed ICMP@2 source
+  // contract does not bind hopLimit or Echo Reply TTL. These legacy fields
+  // must never be treated as applied settings in the motor.
   const doc=clone(state.document);
   doc.facts=doc.facts.filter(x=>!x.kind.startsWith("network.traffic."));
   doc.facts.push({
@@ -429,8 +439,56 @@ function probeCandidates(){
   doc.simulation={...doc.simulation,simTimeLimit:"2s"};
   return doc;
 }
+async function downloadProbeEvidence(runId){
+  if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt körnings-ID.");
+  const response=await fetch("/api/runs/"+runId+"/evidence",{
+    headers:apiHeaders(),cache:"no-store"
+  });
+  if(!response.ok)throw Error(
+    "Råevidens kan endast hämtas efter avslutad körning: HTTP "+response.status);
+  const bytes=await response.blob();
+  if(bytes.size===0)throw Error("Tomt evidensarkiv.");
+  const href=URL.createObjectURL(bytes);
+  const a=document.createElement("a");
+  a.href=href;a.download="sim-probe-evidence-"+runId+".tar.gz";
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(href),1200);
+}
+function displayProbeResult(record,runId){
+  const area=$("probe-status");
+  area.replaceChildren();
+  const status=document.createElement("span");
+  status.textContent="INET-status: "+record.status+" · "+runId+
+    ". TTL från legacy-formuläret har INTE tillämpats. "+
+    "Paketresa animeras först efter verifierade port-till-port-händelser. ";
+  area.append(status);
+  // A verified runner summary contains genuine scalar records. Render
+  // verbatim names/values rather than fabricating a hop path or ping RTT.
+  if(record.manifest && ["ENGINE_TESTED","SCENARIO_VERIFIED",
+      "CUSTOM_ASSERTIONS_PASSED","CUSTOM_ASSERTIONS_FAILED"].includes(record.status)){
+    const scalars=(record.manifest.scalars||[]).filter(s=>
+      /ping|roundtrip|rtt|packetdrop|loss/i.test(s.name)).slice(0,12);
+    if(scalars.length){
+      const pre=document.createElement("pre");
+      pre.textContent=scalars.map(s=>s.module+" · "+s.name+" = "+s.rawValue).join("\n");
+      area.append(pre);
+    }
+    const download=document.createElement("button");
+    download.type="button";download.className="btn btn-outline";
+    download.textContent="Hämta verifierbar råevidens (tar.gz)";
+    download.addEventListener("click",()=>downloadProbeEvidence(runId)
+      .catch(error=>details(error.message)));
+    area.append(download);
+  }
+  if(record.error)details("Motorstatus "+record.status+": "+record.error);
+}
 async function sendProbe(){
   const doc=probeCandidates();
+  if(!window.confirm(
+    "INET:s ICMP@2-adapter har ännu ingen källa för Request/Reply TTL. "+
+    "PingApp använder därför sin verkliga standard-hoppgräns, INTE "+
+    "formulärets TTL-värden. Fortsätta med en verklig motorprobe "+
+    "utan explicit TTL-inställning?"))return;
   $("probe-send").disabled=true;
   $("probe-status").textContent="Verifierar isolerad probe-kandidat…";
   try{
@@ -446,9 +504,7 @@ async function sendProbe(){
         $("probe-status").textContent="INET: "+record.status+" · "+run.id;
         continue;
       }
-      $("probe-status").textContent="INET-status: "+record.status+
-        ". Råevidens kopplas till körning "+run.id+
-        ". Paketresa visas inte förrän verkliga port-till-port-händelser har verifierats.";
+      displayProbeResult(record,run.id);
       return;
     }
     $("probe-status").textContent="Motorkörning fortfarande aktiv. Ingen leverans har antagits.";
@@ -607,6 +663,13 @@ async function initialize(){
       $("local-api-auth-dialog").showModal();}
 }
 function boot(){
+  const limitation=document.createElement("p");
+  limitation.className="muted tiny";
+  limitation.textContent="Sim/INET: Request TTL och Reply TTL i legacy-panelen "+
+    "är ännu inte kopplade till den typade ICMP@2-motorn. "+
+    "Innan en probe körs måste användaren godkänna att INET använder "+
+    "sina verkliga standardvärden; ingen TTL-uppgift fabriceras.";
+  $("probe-status")?.before(limitation);
   const status=document.createElement("span");
   status.id="sim-engine-info";status.setAttribute("role","status");
   status.setAttribute("aria-live","polite");status.className="save-state";

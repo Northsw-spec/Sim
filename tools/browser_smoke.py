@@ -215,6 +215,34 @@ def main(argv: list[str] | None = None) -> int:
                         screenshot_dir / "legacy-sim-100-host-elk-1440x900.png"),
                         full_page=True)
 
+                    # Actual legacy probe panel: reject incorrect user-entered
+                    # From address; then submit a real Sim v3 ICMP run through
+                    # the authenticated API, never a fake legacy probe engine.
+                    legacy.locator("#probe-toggle").click()
+                    expect(legacy.locator("#probe-panel")).to_be_visible(timeout=12000)
+                    legacy.locator("#probe-source").select_option("host-000-ethg-000")
+                    expect(legacy.locator("#probe-from-ip")).to_have_value("10.77.0.1")
+                    legacy.locator("#probe-from-ip").fill("10.77.0.200")
+                    legacy.locator("#probe-destination").fill("10.77.0.100")
+                    legacy.locator("#probe-send").click()
+                    expect(legacy.locator("#sim-engine-info")).to_contain_text(
+                        "From · IPv4 måste motsvara exakt", timeout=12000)
+                    legacy.locator("#probe-from-ip").fill("10.77.0.1")
+                    legacy.locator("#probe-send").click()
+                    expect(legacy.locator("#probe-status")).to_contain_text(
+                        "INET",timeout=12000)
+                    # In this browser smoke the compiled engine is DELIBERATELY
+                    # absent. The job must never claim a successful packet run.
+                    probe_runs=legacy.request.get(origin+"/api/runs",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    if not probe_runs:
+                        raise AssertionError("legacy probe did not reach Sim's real run API")
+                    if any(item["status"] in {
+                        "SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED","ENGINE_TESTED"
+                    } for item in probe_runs):
+                        raise AssertionError("probe claimed a successful run with no engine")
+
                     # Follow the full human workflow on a small validated
                     # network: import -> ELK -> actual pointer drag -> save ->
                     # reload. Only the view layout may change, not INET facts.
