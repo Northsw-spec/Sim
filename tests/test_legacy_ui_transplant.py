@@ -267,6 +267,9 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('showVerifiedEthernetPcap(runId,status)',main)
         self.assertIn('"/api/runs/"+runId+"/ethernet-pcap"',main)
         self.assertIn('verified-pcap-button',main)
+        self.assertIn('mountProbeCaptureOption()',main)
+        self.assertIn('actions.before(label)',main)
+        self.assertIn('captureEthernetPcap:$("probe-capture-pcap").checked',main)
         self.assertIn('verkligt observerade ICMP-ekosvar',main)
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):

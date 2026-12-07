@@ -1656,7 +1656,22 @@ async function initialize(){
   }catch(e){details(e.message);if(!sessionStorage.getItem(KEY))
       $("local-api-auth-dialog").showModal();}
 }
+function mountProbeCaptureOption(){
+  // Preserve the SHA-locked legacy HTML byte-for-byte. Sim-specific optional
+  // controls belong to the integration layer, not the original UI shell.
+  if($("probe-capture-pcap"))return;
+  const actions=$("probe-send")?.closest(".probe-actions");
+  if(!actions)throw Error("Legacy-probepanelen saknar sina åtgärdsknappar.");
+  const label=document.createElement("label");
+  label.className="check-line";
+  const input=document.createElement("input");
+  input.id="probe-capture-pcap";input.type="checkbox";input.checked=false;
+  label.append(input,document.createTextNode(
+    " Spela in verklig Ethernet-PCAP från INET:s portar (högst 8; extra rådata, endast vid aktivt val)"));
+  actions.before(label);
+}
 function boot(){
+  mountProbeCaptureOption();
   const limitation=document.createElement("p");
   limitation.className="muted tiny";
   limitation.textContent="Sim/INET: Request TTL och Reply TTL i legacy-panelen "+
