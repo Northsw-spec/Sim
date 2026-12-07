@@ -18,7 +18,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
         expected = {
             "index.html": "b5488bd2a276be6d18a51ea657ceff282d90e611f9ec819123fcb4b5a352b7ff",
             "styles.css": "17f4c4010596f7c7d1ef95a61d87e0d57f70f223b42a345e4bad450178542cdf",
-            "canvas.js": "996886dd4fa5b544017a343604a0e7310ecac647379ba9f581ec9d38645d0ad8",
+            "canvas.js": "f0cd8748619634074bf28bccaa0a6042f2ac4cf8693f023eed41504516522895",
             "model.js": "fb5162ce9aa141814c96f9909ac3cbf360393476732fc26e3474549640fce030",
             "ui/dom.js": "fa2298c4e3c7d7f15960c44904f7882899f79e5fe1d754c01f3a54c21fec2967",
             "ui/workspace-panels.js": "707b40ca2795eb13070669a2f4921875b9965a873d36de4f1d6e9e798fbe9ade",

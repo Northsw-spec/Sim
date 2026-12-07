@@ -214,30 +214,43 @@ export class TopologyCanvas {
       if (event.button !== 0 || event.target !== svg) return;
       onSelect(null);
     });
+    const updateNodeDrag = (current, event) => {
+      const world = this.toWorld(event.clientX, event.clientY);
+      const x = Math.round(current.nodeX + world.x - current.worldX);
+      const y = Math.round(current.nodeY + world.y - current.worldY);
+      if (x === current.lastX && y === current.lastY) return;
+      // A refused move must not make the pointer state claim the node moved.
+      if (onMove(current.id, x, y) === false) return;
+      current.lastX = x;
+      current.lastY = y;
+      current.changed = true;
+    };
     svg.addEventListener('pointermove', event => {
       const current = this.interaction;
       if (!current || event.pointerId !== current.pointerId) return;
       if (current.kind === 'pan') {
         const rect = svg.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        this.view.x = current.start.x - (event.clientX - current.x) * this.view.w / rect.width;
-        this.view.y = current.start.y - (event.clientY - current.y) * this.view.h / rect.height;
+        // An SVG preserveAspectRatio=meet view may letterbox after resize.
+        // Both axes must use the SAME screen-to-world scale, not separate
+        // width and height ratios that make middle-pan drift vertically.
+        const worldPerPixel = Math.max(current.start.w / rect.width,
+          current.start.h / rect.height);
+        this.view.x = current.start.x - (event.clientX - current.x) * worldPerPixel;
+        this.view.y = current.start.y - (event.clientY - current.y) * worldPerPixel;
         this.setView(rect);
       } else if (current.kind === 'node') {
-        const world = this.toWorld(event.clientX, event.clientY);
-        const x = Math.round(current.nodeX + world.x - current.worldX);
-        const y = Math.round(current.nodeY + world.y - current.worldY);
-        if (x !== current.lastX || y !== current.lastY) {
-          current.lastX = x;
-          current.lastY = y;
-          onMove(current.id, x, y);
-        }
+        updateNodeDrag(current, event);
       }
     });
     const finish = event => {
       if (!this.interaction || this.interaction.pointerId !== event.pointerId) return;
-      if (this.interaction.kind === 'node') onEndMove();
-      else if (this.interaction.kind === 'pan') releaseMiddleGesture();
+      if (this.interaction.kind === 'node') {
+        // Pointerup can be the first event at the terminal coordinates.
+        // Do not lose that final step. A selection click is NOT a layout edit.
+        if (event.type === 'pointerup') updateNodeDrag(this.interaction, event);
+        if (this.interaction.changed) onEndMove();
+      } else if (this.interaction.kind === 'pan') releaseMiddleGesture();
       svg.classList.remove('middle-panning');
       this.interaction = null;
       try { if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId); } catch (_) { /* browser already released */ }
@@ -246,11 +259,11 @@ export class TopologyCanvas {
     svg.addEventListener('pointercancel', finish);
     svg.addEventListener('lostpointercapture', event => {
       if (this.interaction?.pointerId !== event.pointerId) return;
-      const wasNode = this.interaction.kind === 'node';
+      const wasChangedNode = this.interaction.kind === 'node' && this.interaction.changed;
       if (this.interaction.kind === 'pan') releaseMiddleGesture();
       this.interaction = null;
       svg.classList.remove('middle-panning');
-      if (wasNode) onEndMove();
+      if (wasChangedNode) onEndMove();
     });
     for (const name of ['mousedown', 'auxclick']) {
       svg.addEventListener(name, event => {
@@ -331,8 +344,24 @@ export class TopologyCanvas {
   }
 
   toWorld(clientX, clientY, rect = this.svg.getBoundingClientRect()) {
-    return {x: this.view.x + (clientX - rect.left) / Math.max(1, rect.width) * this.view.w,
-      y: this.view.y + (clientY - rect.top) / Math.max(1, rect.height) * this.view.h};
+    // getScreenCTM maps the SVG's actual user coordinates to screen pixels.
+    // Unlike independent viewport ratios, this honors preserveAspectRatio,
+    // letterboxing, scroll offsets, and CSS layout changes in Chromium/Firefox.
+    const matrix = this.svg.getScreenCTM?.();
+    if (matrix && typeof this.svg.createSVGPoint === 'function') {
+      const p = this.svg.createSVGPoint();
+      p.x = clientX; p.y = clientY;
+      const result = p.matrixTransform(matrix.inverse());
+      if (Number.isFinite(result.x) && Number.isFinite(result.y))
+        return {x: result.x, y: result.y};
+    }
+    // The fallback is only for a temporarily detached/unmeasurable SVG.
+    // preserveAspectRatio=meet still mandates equal scaling on both axes.
+    const ratio = Math.max(this.view.w / Math.max(1, rect.width),
+      this.view.h / Math.max(1, rect.height));
+    const scaledW = this.view.w / ratio, scaledH = this.view.h / ratio;
+    return {x:this.view.x+(clientX-rect.left-(rect.width-scaledW)/2)*ratio,
+      y:this.view.y+(clientY-rect.top-(rect.height-scaledH)/2)*ratio};
   }
 
   setView(rect = this.svg.getBoundingClientRect()) {
@@ -500,7 +529,8 @@ export class TopologyCanvas {
         if (this.presentation?.preview) return;
         const pt = this.toWorld(event.clientX, event.clientY);
         this.capture(event, {kind: 'node', id: node.id, worldX: pt.x, worldY: pt.y,
-          nodeX: node.x, nodeY: node.y, lastX: node.x, lastY: node.y});
+          nodeX: node.x, nodeY: node.y, lastX: node.x, lastY: node.y,
+          changed: false});
         this.callbacks.onSelect({type: 'node', id: node.id});
       });
       children.push(group);

@@ -89,6 +89,30 @@ function verify(original,label){
   const moving=project.nodes[0];moving.x+=11;moving.y+=7;
   const moved=documentationGeometry(project);
   assert.equal(Object.keys(moved.routes).length,project.links.length);
+  // Repeated arbitrary user moves, including temporarily overlapping groups,
+  // must never detach a source link or turn a route into a diagonal segment.
+  const trials=original.provenance.documentationOverview.zones.length===15?150:12;
+  for(let trial=0;trial<trials;trial++){
+    const node=project.nodes[trial%project.nodes.length];
+    const before={x:node.x,y:node.y};
+    node.x=(trial*1573)%4600-500;
+    node.y=(trial*931)%2700-400;
+    const redraw=documentationGeometry(project);
+    assert.equal(Object.keys(redraw.routes).length,project.links.length);
+    for(const link of project.links){
+      const points=(redraw.routes[link.id].match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
+      assert.ok(points.length>=4&&points.length%2===0,'missing link '+link.id);
+      const a=redraw.ports.get(JSON.stringify([link.a.node,link.a.port]));
+      const b=redraw.ports.get(JSON.stringify([link.b.node,link.b.port]));
+      for(const [actual,expected] of [[points[0],a.x],[points[1],a.y],
+        [points.at(-2),b.x],[points.at(-1),b.y]])
+        assert.ok(Math.abs(actual-expected)<.011,'detached endpoint '+link.id);
+      for(let i=2;i<points.length;i+=2)
+        assert.ok(points[i]===points[i-2]||points[i+1]===points[i-1],
+          'diagonal moved link '+link.id);
+    }
+    node.x=before.x;node.y=before.y;
+  }
   assert.equal(JSON.stringify(original),source,'node drag may not mutate source document');
   console.log('PASS',label,project.nodes.length,'nodes',project.links.length,'connections',bounds.length,'zones');
 }

@@ -370,27 +370,54 @@ function select(record){
   renderInspector();
 }
 function move(id,x,y){
-  cancelPreview();
+  // Do not race a pending source mutation or replace the active model during
+  // an in-flight validation. A refused move leaves the SVG and model intact.
+  if(state.busy)return false;
   const node=state.view?.nodes.find(n=>n.id===id);
-  if(!node)return;
+  if(!node||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||
+      Math.abs(x)>90000||Math.abs(y)>90000){
+    notice("Nodflytt avvisad: placeringen ligger utanför tillåten visningsyta.");
+    return false;
+  }
+  if(node.x===x && node.y===y)return true;
+  const previous={x:node.x,y:node.y};
+  const oldRoutes={};
+  for(const link of state.view.links){
+    if(link.a.node===id||link.b.node===id){
+      if(state.layout.routes&&Object.hasOwn(state.layout.routes,link.id))
+        oldRoutes[link.id]=state.layout.routes[link.id];
+    }
+  }
   node.x=x;node.y=y;
-  // Invalidate only the cached ELK routes incident to the moved node.
-  // All other port-bound paths remain valid, with the original endpoints.
+  // Invalidate only the cached real-port ELK routes incident to this node.
+  // Documentation-only links are routed from their CURRENT node positions.
   for(const link of state.view.links){
     if(link.a.node===id||link.b.node===id)delete state.layout.routes?.[link.id];
   }
-  drawCurrent();
+  try{drawCurrent();}
+  catch(error){
+    // A renderer failure must not silently corrupt an in-progress drag.
+    node.x=previous.x;node.y=previous.y;
+    if(state.layout.routes)Object.assign(state.layout.routes,oldRoutes);
+    try{drawCurrent();}catch(_ignored){}
+    details("Nodflytt avvisad: länkgeometrin kunde inte beräknas: "+error.message);
+    return false;
+  }
+  cancelPreview();
   state.dirty=true;
   $("save-indicator").textContent="Placering ändrad – ej sparad";
+  return true;
 }
-async function endMove(){
+function endMove(){
   if(!state.view||!state.document)return;
   state.layout={...state.layout,...positionsFromProjection(
     state.view,state.document,state.layout.zoom),
     layoutRevision:(state.layout.layoutRevision||0)+1};
   renderInspector();
   // No network rerun: presentation has changed, NOT network facts.
-  notice("Nod flyttad. Fysiska kablar omritade; inga motorkonfigurationer ändrades.");
+  notice(sourceDocumentationMode()?
+    "Nod flyttad. Dokumenterade samband omritade ortogonalt; inga INET-kablar eller motordata ändrades.":
+    "Nod flyttad. Fysiska kablar omritade; inga motorkonfigurationer ändrades.");
 }
 async function selectPort(end){
   if(!state.pending){
@@ -913,6 +940,8 @@ async function doImport(files){
 }
 async function doSave(){
   if(!state.document)return;
+  if(canvas.interaction?.kind==='node')
+    throw Error("Avsluta pågående nodflytt innan projektet sparas.");
   capturePresentation();
   const epoch=state.epoch;
   if(state.projectId&&!state.networkDirty){
@@ -937,7 +966,9 @@ async function doSave(){
     await listProjects();
     return;
   }
-  const payload={name:state.name,document:state.document,viewLayout:state.layout};
+  const layoutSnapshot=JSON.stringify(state.layout);
+  const payload={name:state.name,document:state.document,
+    viewLayout:clone(state.layout)};
   if(state.projectId){
     payload.projectId=state.projectId;
     payload.baseRevision=state.baseRevision;
@@ -945,8 +976,12 @@ async function doSave(){
   }
   const response=await api("/api/projects/save",payload);
   if(epoch!==state.epoch)throw Error("Sparsvaret hör till en äldre arbetsyta.");
+  if(JSON.stringify(state.layout)!==layoutSnapshot)
+    throw Error("Noden flyttades under sparningen. Den nya placeringen finns kvar; spara igen.");
   const verified=await validateSource(response.document,response.viewLayout);
   if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under kontroll av sparsvaret.");
+  if(JSON.stringify(state.layout)!==layoutSnapshot)
+    throw Error("Noden flyttades under sparverifieringen. Spara den nya placeringen igen.");
   setSource(verified,response.name,{saved:true,projectId:response.id,
     baseRevision:response.revision});
   details("Sparat atomiskt: revision "+response.revision);

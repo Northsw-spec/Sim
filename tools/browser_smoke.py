@@ -971,6 +971,121 @@ def main(argv: list[str] | None = None) -> int:
                         any(r["kind"]!="documentation.connection"
                             for r in item["document"]["relations"])):
                         raise AssertionError("non-executable source identity changed after Save")
+                    # Documented links must follow each user-dragged node across
+                    # responsive SVG resizes and survive a real layout-only Save
+                    # and Open. The saved source network must remain unchanged.
+                    original_source=item["document"]
+                    def document_routes():
+                        return source_ui.evaluate(r"""() => {
+                          const nodes=new Map([...document.querySelectorAll(
+                            '#topology g[data-node-id]')].map(n=>[n.dataset.nodeId,n]));
+                          const dots=new Map([...document.querySelectorAll(
+                            '#topology circle.documentation-port')].map(p=>[
+                              JSON.stringify([p.dataset.portNode,p.dataset.portId]),p]));
+                          const lines=[...document.querySelectorAll(
+                            '#topology path.documentation-edge')];
+                          const errors=[];
+                          for(const line of lines){
+                            const v=(line.getAttribute('d').match(/-?\d+(?:\.\d+)?/g)||[])
+                              .map(Number);
+                            if(v.length<4||v.length%2){errors.push('route '+line.dataset.linkId);continue;}
+                            for(let i=2;i<v.length;i+=2)
+                              if(v[i]!==v[i-2]&&v[i+1]!==v[i-1])
+                                errors.push('diagonal '+line.dataset.linkId);
+                            for(const [id,pid,x,y] of [
+                              [line.dataset.fromNode,line.dataset.fromPort,v[0],v[1]],
+                              [line.dataset.toNode,line.dataset.toPort,v.at(-2),v.at(-1)]]){
+                              const node=nodes.get(id),dot=dots.get(JSON.stringify([id,pid]));
+                              if(!node||!dot){errors.push('missing '+id+'/'+pid);continue;}
+                              const match=node.getAttribute('transform')
+                                .match(/translate\(([-.0-9]+) ([-.0-9]+)\)/);
+                              if(!match){errors.push('invalid transform '+id);continue;}
+                              const ax=Number(match[1])+Number(dot.getAttribute('cx'));
+                              const ay=Number(match[2])+Number(dot.getAttribute('cy'));
+                              if(Math.abs(x-ax)>.011||Math.abs(y-ay)>.011)
+                                errors.push('detached '+line.dataset.linkId+' at '+id);
+                            }
+                          }
+                          return {count:lines.length,errors,
+                            position:nodes.get('node000').getAttribute('transform')};
+                        }""")
+                    def assert_moving_links(phase):
+                        result=document_routes()
+                        if result["count"]!=46 or result["errors"]:
+                            raise AssertionError(f"source link detachment during {phase}: {result}")
+                        return result["position"]
+                    before_move=assert_moving_links("initial saved view")
+                    core=source_ui.locator(
+                        '#topology g[data-node-id="node000"] rect.node-box')
+                    rect=core.bounding_box()
+                    if not rect or rect["width"]<5:
+                        raise AssertionError("documented hub not draggable in real Chromium")
+                    x=rect["x"]+rect["width"]/2
+                    y=rect["y"]+rect["height"]/2
+                    original_notice=source_ui.locator("#save-indicator").inner_text()
+                    source_ui.mouse.move(x,y)
+                    source_ui.mouse.down()
+                    source_ui.mouse.up()
+                    if (assert_moving_links("click-only")!=before_move or
+                        source_ui.locator("#save-indicator").inner_text()!=original_notice):
+                        raise AssertionError("click-only falsely registered a node move")
+                    source_ui.mouse.move(x,y)
+                    source_ui.mouse.down()
+                    source_ui.mouse.move(x+42,y+28,steps=6)
+                    source_ui.mouse.up()
+                    after_move=assert_moving_links("first drag")
+                    if after_move==before_move:
+                        raise AssertionError("actual pointer drag did not move node000")
+                    source_ui.set_viewport_size({"width":1000,"height":1000})
+                    core=source_ui.locator(
+                        '#topology g[data-node-id="node000"] rect.node-box')
+                    rect=core.bounding_box()
+                    if not rect:raise AssertionError("hub vanished after viewport resize")
+                    x=rect["x"]+rect["width"]/2
+                    y=rect["y"]+rect["height"]/2
+                    scale=source_ui.evaluate(
+                        "() => document.querySelector('#topology').getScreenCTM().a")
+                    if not 0.01<scale<20:
+                        raise AssertionError("SVG CTM is not a valid rendering scale")
+                    source_ui.mouse.move(x,y)
+                    source_ui.mouse.down()
+                    source_ui.mouse.move(x+36,y+24,steps=5)
+                    source_ui.mouse.up()
+                    resized_move=assert_moving_links("drag after viewport resize")
+                    if resized_move==after_move:
+                        raise AssertionError("resized SVG prevented dragging")
+                    # The true SVG matrix must govern both world-axis deltas.
+                    import re as _drag_re
+                    def position_pair(transform):
+                        found=_drag_re.fullmatch(r"translate\((-?\d+) (-?\d+)\)",transform)
+                        if not found:raise AssertionError("missing numeric node transform")
+                        return tuple(int(v) for v in found.groups())
+                    prev=position_pair(after_move)
+                    current=position_pair(resized_move)
+                    if abs((current[0]-prev[0])-36/scale)>2 or \
+                       abs((current[1]-prev[1])-24/scale)>2:
+                        raise AssertionError("resized SVG pointer movement used a wrong axis scale")
+                    source_ui.locator("#save-project").click()
+                    expect(source_ui.locator("#save-indicator")).to_contain_text(
+                        "Sparat",timeout=12000)
+                    modified=source_ui.request.get(
+                        origin+"/api/projects/"+match["id"],headers={
+                            "X-Sim-Access-Key":"browser-test-key"}).json()
+                    if modified["document"]!=original_source:
+                        raise AssertionError("layout-only node drag changed the canonical source")
+                    stored_position=modified["viewLayout"]["positions"]["node000"]
+                    if (stored_position["x"],stored_position["y"])!=current:
+                        raise AssertionError("drag position missing from saved viewLayout")
+                    # Restore the editor, then expand the original Legacy panel.
+                    source_ui.set_viewport_size({"width":1440,"height":900})
+                    source_ui.locator("#documentation-toggle-edit").click()
+                    source_ui.locator("#saved-projects").evaluate(
+                        "el => el.closest('details').open = true")
+                    source_ui.locator("#saved-projects").select_option(match["id"])
+                    source_ui.locator("#open-project").click()
+                    expect(source_ui.locator("#topology path.documentation-edge")).to_have_count(46)
+                    if assert_moving_links("reopened view")!=resized_move:
+                        raise AssertionError("reopen lost the saved node placement")
                     source_ui.close()
 
                     for node_id in ("host-a", "host-b"):
