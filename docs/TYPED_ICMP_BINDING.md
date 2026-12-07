@@ -135,3 +135,15 @@ resultatkatalogen. När flaggan är av lämnas alla NED-/INI-svar identiska.
 Detta är en **opt-in motorkonfiguration**, inte ännu ett bevis för att
 verifierad rå-PCAP skapats; den faktiska motorkörningen och manifeståterläsningen
 ska testas och kunna underkännas oberoende av källkodstester.
+
+## PCAP och oberoende motoråterläsning
+
+`tools/run_scenario.py --record-eventlog --record-pcap` opt-in aktiverar
+endast den kompilerade portuppsättningens INET-PcapRecorder. Körmanifestet
+innehåller `pcapCaptureRequested`, `pcapCaptures`, `pcapObservations`
+och `pcapError`. Varje inspelad PCAP måste vara klassisk Ethernet-PCAP,
+på exakt förväntad filväg och ha rätt hash och tolkat innehåll.
+`tools/verify_evidence.py` kompilerar åter NED/INI med samma flagga,
+avvisar saknade/extra PCAP-filer och återtolkar dess råbytes självständigt.
+Utan opt-in är PCAP-filer förbjudna i verifierbar körning.
+Utebliven fångst leder till **underkänt bevis**, inte påhittad trafik.

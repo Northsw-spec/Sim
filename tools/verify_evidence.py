@@ -30,6 +30,7 @@ from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.json_contract import loads_strict  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 
 
@@ -293,7 +294,24 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
                      manifest["rawFilesSha256"]["results/sim-kernel.elog"])
     elif eventlog_files:
         raise EvidenceVerificationError("unrequested kernel eventlog is not source-bound")
-    generated = compile_document(document, inventory, record_eventlog=eventlog_flag)
+    pcap_requested = manifest.get("pcapCaptureRequested", False)
+    if type(pcap_requested) is not bool:
+        raise EvidenceVerificationError("PCAP capture request must be a boolean")
+    if pcap_requested and not eventlog_flag:
+        raise EvidenceVerificationError("PCAP capture needs explicit kernel eventlog")
+    generated = compile_document(
+        document, inventory, record_eventlog=eventlog_flag, record_pcap=pcap_requested)
+    if manifest.get("pcapCaptures", []) != list(generated.pcap_captures):
+        raise EvidenceVerificationError("PCAP capture sources differ from the compiled network")
+    if manifest.get("pcapError") is not None:
+        raise EvidenceVerificationError("runner reported invalid native PCAP evidence")
+    try:
+        pcap_replayed = verify_pcap_capture_set(
+            run_root, generated.pcap_captures, manifest["rawFilesSha256"])
+    except (ValueError, OSError, UnicodeError) as error:
+        raise EvidenceVerificationError("native Ethernet PCAP replay failed: " + str(error)) from error
+    if pcap_replayed != manifest.get("pcapObservations", []):
+        raise EvidenceVerificationError("native PCAP observations differ from independent replay")
     if ned_paths[0].relative_to(run_root).as_posix() != generated.ned_path or ned_paths[0].read_text(encoding="utf-8") != generated.ned_source or ini_path.read_text(encoding="utf-8") != generated.ini_source:
         raise EvidenceVerificationError("generated model is not reproducible from archived document")
     recomputed = evaluate_assertions(expectations, generated.module_names, scalars)

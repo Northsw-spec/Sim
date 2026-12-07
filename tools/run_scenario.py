@@ -44,6 +44,7 @@ from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
+from sim.pcap import verify_pcap_capture_set  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
@@ -114,6 +115,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--record-eventlog", action="store_true",
                         help="Private explicit-probe recording, bounded kernel eventlog.")
+    parser.add_argument("--record-pcap", action="store_true",
+                        help="Opt-in bounded Ethernet PCAP from exact INET interface modules.")
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
     parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
@@ -121,6 +124,8 @@ def main() -> int:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
     if args.timeout < 1:
         parser.error("--timeout must be positive")
+    if args.record_pcap and not args.record_eventlog:
+        parser.error("--record-pcap requires explicit --record-eventlog")
     _set_runner_limits(args.timeout)
 
     document_path = args.document.resolve()
@@ -222,7 +227,8 @@ def main() -> int:
     output_root = args.output.resolve()
     output_root.mkdir(parents=True, exist_ok=True)
     generated = compile_document(document, inventory,
-                                 record_eventlog=args.record_eventlog)
+                                 record_eventlog=args.record_eventlog,
+                                 record_pcap=args.record_pcap)
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", str(document.get("id", "network"))).strip("-_")[:40] or "network"
     run_root = output_root / f"scenario-{label}-{stamp}"
     suffix = 0
@@ -350,6 +356,15 @@ def main() -> int:
     loaded_extensions = [item for item in selected_extensions if str(Path(item["library"]).resolve()) in initialized_libraries]
     log_assertions = evaluate_log_assertions(expectations, log_text)
     all_files = sorted(path for path in run_root.rglob("*") if path.is_file() and path.name != "manifest.json")
+    raw_hashes = {str(path.relative_to(run_root)): sha256(path) for path in all_files}
+    pcap_observations = []
+    pcap_error = None
+    if args.record_pcap:
+        try:
+            pcap_observations = verify_pcap_capture_set(
+                run_root, generated.pcap_captures, raw_hashes)
+        except (ValueError, OSError, UnicodeError) as error:
+            pcap_error = str(error)
     engine_identity_ok = (
         version_match is not None
         and version_match.group(1) == engine_pin.get("omnetppVersion")
@@ -398,6 +413,10 @@ def main() -> int:
         "runStatus": status,
         "verificationLevel": "real-OMNeT++-INET-simulation",
         "kernelEventlogRequested": args.record_eventlog,
+        "pcapCaptureRequested": args.record_pcap,
+        "pcapCaptures": list(generated.pcap_captures),
+        "pcapObservations": pcap_observations,
+        "pcapError": pcap_error,
         **provenance,
         "simCommit": provenance["commitSha"],
         "timestampUtc": timestamp_utc,
@@ -472,7 +491,7 @@ def main() -> int:
         "observations": scalars,
         "vectorObservation": vector_observation,
         "resultSetError": result_set_error,
-        "rawFilesSha256": {str(path.relative_to(run_root)): sha256(path) for path in all_files},
+        "rawFilesSha256": raw_hashes,
     }
     manifest_sha256 = publish_manifest(run_root, manifest)
     runner_exit_code = 130 if cancelled else (0 if status in SUCCESS_STATUSES else 1)
