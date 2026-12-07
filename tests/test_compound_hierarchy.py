@@ -14,6 +14,7 @@ from sim.semantic import engine_binding_readiness
 from tools.typed_v3_compound_fixture import (
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
     cross_pod_document, cross_pod_expectations, cross_pod_physical_document,
+    cross_pod_ethernet_document,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,7 +165,7 @@ class CompoundHierarchyTests(unittest.TestCase):
                 self.assertIn("inout outsidePpp;", model.ned_source)
                 self.assertIn("inout insidePpp;", model.ned_source)
                 self.assertEqual(model.ned_source.count(
-                    "Cable { datarate = 100Mbps; delay = 1ms; }"), 3)
+                    "Cable { datarate = 100Mbps; delay = 1ms; }"), 1)
                 self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
                 self.assertEqual(doc, original)
         doc = cross_pod_physical_document(mixed=True)
@@ -216,6 +217,53 @@ class CompoundHierarchyTests(unittest.TestCase):
         doc = cross_pod_physical_document()
         next(x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable")["kind"] = "network.directed-connection"
         with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
+            validate_document(doc, INV)
+
+    def test_physical_compound_path_has_exactly_one_datarate_channel(self):
+        for mixed in (False, True):
+            with self.subTest(mixed=mixed):
+                doc = cross_pod_physical_document(mixed=mixed)
+                cable = next(x for x in doc["relations"]
+                             if x["id"] == "west-ppp-cable")
+                cable["properties"]["channelType"] = "inet.common.Cable"
+                cable["properties"]["channelParameters"] = {
+                    "datarate": {"type": "quantity", "value": "100Mbps"},
+                    "delay": {"type": "duration", "value": "1ms"},
+                }
+                with self.assertRaisesRegex(DocumentError, "INVALID_CHANNEL_PATH"):
+                    compile_document(doc, INV)
+                doc = cross_pod_physical_document(mixed=mixed)
+                cable = next(x for x in doc["relations"]
+                             if x["id"] == "cross-pod-ppp-cable")
+                cable["properties"] = {"scopeGroupId": "site"}
+                with self.assertRaisesRegex(DocumentError, "INVALID_CHANNEL_PATH"):
+                    compile_document(doc, INV)
+
+    def test_physical_ethernet_inout_compound_gates_are_explicit(self):
+        for missing_route in (False, True):
+            with self.subTest(missing_route=missing_route):
+                doc = cross_pod_ethernet_document(missing_route=missing_route)
+                model = compile_document(doc, INV)
+                self.assertEqual(model.ned_source.count("module SimGroup_"), 3)
+                self.assertEqual(model.ned_source.count(" <--> Eth100M <--> "), 1)
+                self.assertIn("inout outsideEth;", model.ned_source)
+                self.assertIn("inout insideEth;", model.ned_source)
+                self.assertIn("Cable { datarate = 100Mbps; delay = 1ms; }",
+                              model.ned_source)
+                self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
+        doc = cross_pod_ethernet_document()
+        next(x for x in doc["relations"] if x["id"] == "east-eth-cable")["properties"]["channelType"] = "inet.node.ethernet.Eth100M"
+        with self.assertRaisesRegex(DocumentError, "INVALID_CHANNEL_PATH"):
+            compile_document(doc, INV)
+        doc = cross_pod_ethernet_document()
+        next(x for x in doc["relations"] if x["id"] == "cross-pod-eth-cable")["properties"] = {
+            "scopeGroupId": "site",
+        }
+        with self.assertRaisesRegex(DocumentError, "INVALID_CHANNEL_PATH"):
+            compile_document(doc, INV)
+        doc = cross_pod_ethernet_document()
+        resource(doc, "west-eth-boundary")["properties"]["binding"]["mediaKind"] = "network.ppp"
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             validate_document(doc, INV)
 
     def test_real_physical_nodes_can_be_nested_without_flattening(self):

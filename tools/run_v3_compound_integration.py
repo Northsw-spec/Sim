@@ -17,6 +17,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_compound_fixture import (  # noqa: E402
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
     cross_pod_document, cross_pod_expectations, cross_pod_physical_document,
+    cross_pod_ethernet_document,
 )
 from tools.typed_v3_ppp_fixture import ppp_expectations  # noqa: E402
 
@@ -119,9 +120,31 @@ def main() -> int:
         if (model.ned_source.count("module SimGroup_") != 3
                 or "inout outsidePpp;" not in model.ned_source
                 or "inout insidePpp;" not in model.ned_source
-                or model.ned_source.count("Cable { datarate = 100Mbps; delay = 1ms; }") != 3
+                or model.ned_source.count("Cable { datarate = 100Mbps; delay = 1ms; }") != 1
                 or (mixed and "ethg[0]" not in model.ned_source)):
             raise RuntimeError(identity + ": physical INET cross-compound links were not bound")
+        report = _verified_case(
+            identity, doc, ppp_expectations(missing_route=missing_route),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"id": identity, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
+    for identity, missing_route in (
+        ("compound-cross-ethernet-positive", False),
+        ("compound-cross-ethernet-missing-route", True),
+    ):
+        doc = validate_document(cross_pod_ethernet_document(
+            missing_route=missing_route), inventory)
+        model = compile_document(doc, inventory)
+        if (model.ned_source.count("module SimGroup_") != 3
+                or model.ned_source.count(" <--> Eth100M <--> ") != 1
+                or "inout outsideEth;" not in model.ned_source
+                or "inout insideEth;" not in model.ned_source
+                or "Cable { datarate = 100Mbps; delay = 1ms; }" not in model.ned_source):
+            raise RuntimeError(identity + ": Ethernet inout compound gates are not real NED links")
         report = _verified_case(
             identity, doc, ppp_expectations(missing_route=missing_route),
             output=output, engine_root=engine_root,

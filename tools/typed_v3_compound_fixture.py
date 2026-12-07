@@ -149,8 +149,9 @@ def cross_pod_physical_document(*, mixed: bool = False,
                                 missing_route: bool = False) -> dict:
     """Three source-authored PPP cables cross real inout NED group gates.
 
-    All three channel datarates/delays are explicit; no physical media or
-    cross-level cable is inferred. A mixed case exercises Ethernet inside
+    The single routed physical path has exactly one authored Cable
+    datarate/delay on its site-scope segment. The two inner NED arcs are
+    channel-less passthroughs, not additional physical transmissions. A mixed case exercises Ethernet inside
     west-pod and PPP across west/east. The negative control removes one
     independently authored L3 route without altering physical connectivity.
     """
@@ -194,15 +195,69 @@ def cross_pod_physical_document(*, mixed: bool = False,
     doc["relations"].extend([
         {"id": "west-ppp-cable", "kind": "network.physical-link",
          "sourceId": original["sourceId"], "targetId": "west-ppp-boundary",
-         "properties": {**copy.deepcopy(original["properties"]),
-                        "scopeGroupId": "west-pod"}},
+         "properties": {"scopeGroupId": "west-pod"}},
         {"id": "cross-pod-ppp-cable", "kind": "network.physical-link",
          "sourceId": "west-ppp-boundary", "targetId": "east-ppp-boundary",
          "properties": {**copy.deepcopy(original["properties"]),
                         "scopeGroupId": "site"}},
         {"id": "east-ppp-cable", "kind": "network.physical-link",
          "sourceId": "east-ppp-boundary", "targetId": original["targetId"],
+         "properties": {"scopeGroupId": "east-pod"}},
+    ])
+    return doc
+
+
+def cross_pod_ethernet_document(*, missing_route: bool = False) -> dict:
+    """Cross-group real Ethernet between host and router; PPP stays local.
+
+    This exercises the *other* verified physical media family, through three
+    explicitly authored site-scope Eth100M transmission channel, two
+    channel-less NED through arcs and two inout gates.
+    """
+    import copy
+    doc = ethernet_ppp_document(missing_route=missing_route)
+    doc["id"] = ("v3-ned-physical-cross-ethernet-missing-route" if missing_route
+                 else "v3-ned-physical-cross-ethernet")
+    doc["simulation"]["seed"] = 17
+    doc["elements"] = [
+        {"id": "site", "kind": "network.group", "properties": {}},
+        {"id": "west-pod", "kind": "network.group", "parentId": "site",
+         "properties": {}},
+        {"id": "east-pod", "kind": "network.group", "parentId": "site",
+         "properties": {}},
+    ] + doc["elements"]
+    for element in doc["elements"]:
+        if element["kind"] == "network.device":
+            element["parentId"] = ("site" if element["id"] == "ip-config"
+                                   else "east-pod" if element["id"] == "host-a"
+                                   else "west-pod")
+    doc["elements"].extend([
+        {"id": "east-eth-boundary", "kind": "network.gate",
+         "parentId": "east-pod", "properties": {
+             "direction": "inout",
+             "binding": {"gate": "outsideEth", "mediaKind": "network.ethernet"},
+         }},
+        {"id": "west-eth-boundary", "kind": "network.gate",
+         "parentId": "west-pod", "properties": {
+             "direction": "inout",
+             "binding": {"gate": "insideEth", "mediaKind": "network.ethernet"},
+         }},
+    ])
+    original = next(relation for relation in doc["relations"]
+                    if relation["id"] == "ethernet-cable")
+    doc["relations"] = [
+        relation for relation in doc["relations"] if relation["id"] != "ethernet-cable"
+    ]
+    doc["relations"].extend([
+        {"id": "east-eth-cable", "kind": "network.physical-link",
+         "sourceId": original["sourceId"], "targetId": "east-eth-boundary",
+         "properties": {"scopeGroupId": "east-pod"}},
+        {"id": "cross-pod-eth-cable", "kind": "network.physical-link",
+         "sourceId": "east-eth-boundary", "targetId": "west-eth-boundary",
          "properties": {**copy.deepcopy(original["properties"]),
-                        "scopeGroupId": "east-pod"}},
+                        "scopeGroupId": "site"}},
+        {"id": "west-eth-cable", "kind": "network.physical-link",
+         "sourceId": "west-eth-boundary", "targetId": original["targetId"],
+         "properties": {"scopeGroupId": "west-pod"}},
     ])
     return doc

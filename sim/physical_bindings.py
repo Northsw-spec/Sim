@@ -260,6 +260,21 @@ def validate_physical_execution(
         values = props.get("channelParameters", {})
         if not isinstance(values, Mapping):
             raise DocumentError("INVALID_PARAMETER", "channel parameters must be an object")
+        # Group gates are transparent NED passage points, not extra
+        # physical transmitters. A path through multiple generated compound
+        # scopes may have exactly ONE transmission (datarate) channel.
+        # Channel-less segments are allowed only at an explicitly declared
+        # inout boundary and only when a verified channel exists elsewhere
+        # on that same end-to-end physical path.
+        boundary_segment = any(
+            elements[port]["kind"] == "network.gate"
+            for port in (relation["sourceId"], relation["targetId"])
+        )
+        if boundary_segment and props.get("channelType") is None:
+            if values:
+                raise DocumentError("INVALID_CHANNEL_PATH",
+                                    "transparent compound arc cannot have channel parameters")
+            continue
         for port_id in (relation["sourceId"], relation["targetId"]):
             contract = resolved_ports[port_id]
             if contract.channel_types is not None and props.get("channelType") not in contract.channel_types:
@@ -275,3 +290,53 @@ def validate_physical_execution(
                         "NOT_SEMANTICALLY_BOUND",
                         contract.id + " requires explicit " + typed_kind + " channel parameter " + field,
                     )
+
+    # A generated compound gate is a transparent inout pair. Collapse these
+    # source-identified passage ports to reconstruct each end-to-end physical
+    # NED connection path. NED's kernel permits at most ONE datarate channel
+    # along such a path. Explicitly pin the only supported transmission
+    # channel per physical media family, instead of guessing its location,
+    # quietly dropping delay parameters or relying on a runtime exception.
+    transmission_channels = {
+        "network.ppp": "inet.common.Cable",
+        "network.ethernet": "inet.node.ethernet.Eth100M",
+    }
+    cables = [item for item in document["relations"]
+              if item["kind"] == "network.physical-link"]
+    by_port: dict[str, list[dict]] = {}
+    for cable in cables:
+        for port in (cable["sourceId"], cable["targetId"]):
+            by_port.setdefault(port, []).append(cable)
+    visited: set[str] = set()
+    for cable in cables:
+        if cable["id"] in visited:
+            continue
+        stack = [cable]
+        component: list[dict] = []
+        ports: set[str] = set()
+        while stack:
+            segment = stack.pop()
+            if segment["id"] in visited:
+                continue
+            visited.add(segment["id"])
+            component.append(segment)
+            for port in (segment["sourceId"], segment["targetId"]):
+                ports.add(port)
+                stack.extend(by_port[port])
+        if not any(elements[port]["kind"] == "network.gate" for port in ports):
+            continue  # preserve existing flat, direct physical channel policy
+        terminals = [port for port in ports
+                     if elements[port]["kind"] == "network.interface"]
+        if len(terminals) != 2:
+            raise DocumentError("INVALID_CHANNEL_PATH",
+                                "physical compound path needs exactly two real device interfaces")
+        family = media[terminals[0]]
+        if family != media[terminals[1]]:
+            raise DocumentError("INVALID_CHANNEL_PATH",
+                                "physical compound path crosses media families")
+        carrying = [segment for segment in component
+                    if segment["properties"].get("channelType") is not None]
+        if (len(carrying) != 1
+                or carrying[0]["properties"]["channelType"] != transmission_channels[family]):
+            raise DocumentError("INVALID_CHANNEL_PATH",
+                                "exactly one version-verified datarate channel is required per NED path")

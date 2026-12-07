@@ -54,10 +54,14 @@ compound level. Both source schema and post-adapter EngineIR enforce this.
 Generated physical `inout` boundary gates carry exactly one
 `properties.binding.mediaKind` from the pinned physical port family
 registry (`network.ppp` or `network.ethernet`); they cannot be used as
-functional input/output gates. Each same-media physical segment owns its
-own explicit channel and parameters. This is **not** a synthetic cable
-through hierarchy: the three source-authored local cables are present in
-the NED at the west, site and east levels respectively. Missing or
+functional input/output gates. A physical connection path crossing generated gates must contain **exactly
+one** version-verified transmission channel: `inet.common.Cable` with
+explicit `datarate`/`delay` for PPP, or `inet.node.ethernet.Eth100M`
+for Ethernet. The two inner NED arcs must be explicitly channel-less.
+This is **not** a synthetic cable through hierarchy: three local
+connection records exist in the source, but only one is a physical
+transmission channel. This follows the OMNeT++ kernel invariant prohibiting
+two datarate channels on the same connection path. Missing or
 duplicate gate-side connections, unverified media and cross-level
 shortcuts are rejected. Only physical ports actually exercised in
 same-SHA motor evidence may be called ENGINE_TESTED. Timed fault events
@@ -73,7 +77,7 @@ be extended.
 ## Same-SHA pinned engine test
 
 `tools/run_v3_compound_integration.py` executes two source-driven
-real OMNeT++ 6.4.0/INET 4.7.0 cases (nine after physical inout increment):
+real OMNeT++ 6.4.0/INET 4.7.0 cases (eleven after both inout media families):
 
 - `compound-two-pods-positive`: a generated site compound containing
   nested *west* and *east* compound modules. Both contain an independently
@@ -90,18 +94,34 @@ real OMNeT++ 6.4.0/INET 4.7.0 cases (nine after physical inout increment):
 - `compound-cross-pod-slow-control`: same source topology with an explicitly
   slower west source; independent packet observations must change.
 - `compound-cross-ppp-positive`: cross-group real INET PPP host-to-host ping,
-  via three separately authored `Cable` channels at exactly their owning NED scopes.
+  via one explicit `Cable` transmission channel at site scope and two
+  channel-less local NED boundary arcs.
 - `compound-cross-mixed-positive`: real INET Ethernet-router-PPP ping, with
-  the routed PPP leg passing through two generated inout group boundaries.
+  the routed PPP leg passing through two generated inout group boundaries
+  with only one Cable transmission channel on the full physical path.
 - `compound-cross-mixed-missing-route`: identical explicit mixed-media
   hierarchy but an absent static route; negative L3 observations must fail
   rather than silently autoconfigure connectivity.
+- `compound-cross-ethernet-positive`: real Ethernet inout gates across
+  site-level east/west compounds, with the PPP router-to-server leg local
+  inside west; one Eth100M transmission channel is explicitly authored
+  at site scope and boundary arcs remain channel-less.
+- `compound-cross-ethernet-missing-route`: the Ethernet cross-compound
+  topology remains intact, but host A lacks a needed static route, so the
+  independent engine assertions must record packet drops.
 
 All cases must have independent raw replay, positive scalar assertions against
 the full nested module paths, identical engine binaries and clean SHA.
 They enter the same evidence release gate as the other registered proofs.
 A source-only PASS does not count as engine verification.
 
-Sources: [OMNeT++ NED language – modules and connections](https://doc.omnetpp.org/manual/ch-ned-lang),
+The first real-engine attempt with three PPP Cable datarate channels
+**FAILED** with `More than one channel with data rate found in the
+connection path`. This was a real model defect, not an asserted PASS.
+The boundary transmission-path validator now rejects this source topology
+before execution and allows one explicit transmission channel only.
+
+Sources: [OMNeT++ packet transmissions](https://doc.omnetpp.org/manual/ch-simple-modules#sec:simple-modules:packet-transmissions),
+[OMNeT++ NED language – modules and connections](https://doc.omnetpp.org/manual/ch-ned-lang),
 [OMNeT++ NED appendix – connection hierarchy](https://doc.omnetpp.org/manual/appendix-ned-ref),
 [INET 4.7 queueing modules](https://inet.omnetpp.org/docs/4.7/users-guide/ch-queueing.html).
