@@ -41,6 +41,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_tcp_echo_binding.py",
     "sim/inet_link_failure_binding.py",
     "sim/inet_vlan_binding.py",
+    "sim/inet_wireless_boundary.py",
     "sim/semantic_v3.py",
     "capabilities/fact-model-v3.json",
     "capabilities/engine-proof-coverage-v1.json",

@@ -141,6 +141,8 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         plan = EngineIR.from_legacy(project_v2_for_engine(document, inventory))
     else:
         plan = EngineIR.from_legacy(validate_document(document, inventory))
+    from .inet_wireless_boundary import validate_wireless_source
+    validate_wireless_source(plan)
     _validate_runner_owned_result_options(plan)
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})

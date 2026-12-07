@@ -128,12 +128,12 @@ class CompoundHierarchyTests(unittest.TestCase):
             {"id": "wifi-a", "kind": "network.device", "properties": {
                 "binding": {"engine": "inet",
                     "nedType": "inet.node.inet.WirelessHost",
-                    "nedName": "wifiA", "gateSizes": {}, "parameters": {},
+                    "nedName": "wifiA", "gateSizes": {}, "parameters": {"numWlanInterfaces": 1},
                     "nedPosition": {"x": 180, "y": 120}}}},
             {"id": "wifi-b", "kind": "network.device", "properties": {
                 "binding": {"engine": "inet",
                     "nedType": "inet.node.inet.WirelessHost",
-                    "nedName": "wifiB", "gateSizes": {}, "parameters": {},
+                    "nedName": "wifiB", "gateSizes": {}, "parameters": {"numWlanInterfaces": 1},
                     "nedPosition": {"x": 220, "y": 120}}}},
             {"id": "radio-medium", "kind": "network.module", "properties": {
                 "binding": {"engine": "inet",
@@ -142,6 +142,12 @@ class CompoundHierarchyTests(unittest.TestCase):
                     "nedName": "radioMedium", "gateSizes": {}, "parameters": {}}}},
         ]
         doc["relations"] = []
+        doc["inetOverrides"] = {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+            {"scope": "module", "moduleId": node_id, "path": key, "value": value}
+            for node_id in ("wifi-a", "wifi-b")
+            for key, value in (("mobility.typename", "StationaryMobility"),
+                               ("mobility.initFromDisplayString", True))
+        ]}
         original = copy.deepcopy(doc)
         self.assertEqual(validate_document(doc, INV), original)
         model = compile_document(doc, INV)
