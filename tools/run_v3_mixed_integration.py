@@ -244,7 +244,17 @@ def _verified_case(
                 or cable_matches["packetPathVerified"] is not False
                 or cable_matches["cableDeliveryVerified"] is not False):
             raise RuntimeError(label + ": exact ARP bytes absent at both declared direct-link ports")
+        from sim.pcap_icmp import unique_echo_header_candidates
+        source_echo=data["host-a"]["icmpEcho"]
+        echo_candidates=unique_echo_header_candidates(source_echo)
+        if (source_echo["echoRequests"]<1 or source_echo["echoReplies"]<1
+                or echo_candidates["uniqueHeaderCandidates"]<1
+                or echo_candidates["causalRequestReplyVerified"] is not False
+                or echo_candidates["rttVerified"] is not False):
+            raise RuntimeError(label + ": checksum-verified ICMP Echo bytes absent from real source PCAP")
         arp_pcap_frames={
+            "sourceIcmpEcho":source_echo,
+            "sourceIcmpEchoHeaderCandidates":echo_candidates,
             "identicalArpFrameBytes":matching,
             "declaredCableArpFrameBytes":cable_matches,
             "claim":"REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY",

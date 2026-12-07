@@ -1,0 +1,112 @@
+"""RFC 791/792 packet-byte tests for real-PCAP ICMP observation only."""
+from __future__ import annotations
+
+import ipaddress
+import struct
+import unittest
+
+from sim.pcap_icmp import inspect_ethernet_ipv4_icmp_pcap, unique_echo_header_candidates
+
+
+def _checksum(data: bytes) -> int:
+    if len(data)%2:
+        data+=b"\x00"
+    total=sum((data[n]<<8)|data[n+1] for n in range(0,len(data),2))
+    while total>>16:
+        total=(total&65535)+(total>>16)
+    return (~total)&65535
+
+
+def _frame(*, reply=False, ident=17, seq=4, vlan=False, fragmented=False):
+    a=ipaddress.IPv4Address("192.0.2.1").packed
+    b=ipaddress.IPv4Address("192.0.2.2").packed
+    src,dst=(b,a) if reply else (a,b)
+    payload=b"source-verified-data"
+    icmp=struct.pack("!BBHHH",0 if reply else 8,0,0,ident,seq)+payload
+    icmp=icmp[:2]+struct.pack("!H",_checksum(icmp))+icmp[4:]
+    iph=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(icmp),5,
+                    0x2000 if fragmented else 0,32,1,0,src,dst)
+    iph=iph[:10]+struct.pack("!H",_checksum(iph))+iph[12:]
+    mac=bytes.fromhex("020000000002020000000001")
+    tag=b"\x81\x00\x00\x64" if vlan else b""
+    return mac+tag+b"\x08\x00"+iph+icmp
+
+
+def _pcap(*frames):
+    header=bytes.fromhex("d4c3b2a1")+struct.pack("<HHIIII",2,4,0,0,65535,1)
+    records=b"".join(struct.pack("<IIII",10+i,i*100,len(f),len(f))+f
+                     for i,f in enumerate(frames))
+    return header+records
+
+
+class NativeIcmpEchoPcapTests(unittest.TestCase):
+    def test_checksum_valid_request_reply_header_candidates_are_not_rtt(self):
+        raw=_pcap(_frame(seq=11),_frame(reply=True,seq=11))
+        obs=inspect_ethernet_ipv4_icmp_pcap(raw)
+        self.assertEqual(obs["claim"],
+                         "ENGINE_CAPTURED_CHECKSUM_VALID_IPV4_ICMP_ECHO_BYTES_ONLY")
+        self.assertEqual((obs["echoRequests"],obs["echoReplies"]),(1,1))
+        self.assertEqual([x["opcode"] for x in obs["observations"]],
+                         ["request","reply"])
+        self.assertEqual([x["icmpSequence"] for x in obs["observations"]],[11,11])
+        self.assertEqual([x["icmpIdentifier"] for x in obs["observations"]],[17,17])
+        self.assertEqual([x["ttlObservedAtCapture"] for x in obs["observations"]],[32,32])
+        self.assertTrue(all(x["ipv4HeaderChecksumValid"] and x["icmpChecksumValid"]
+                            for x in obs["observations"]))
+        self.assertFalse(obs["packetPathVerified"])
+        self.assertFalse(obs["rttVerified"])
+        candidate=unique_echo_header_candidates(obs)
+        self.assertEqual(candidate["uniqueHeaderCandidates"],1)
+        self.assertEqual(candidate["observations"][0]["sequence"],11)
+        self.assertFalse(candidate["causalRequestReplyVerified"])
+        self.assertFalse(candidate["rttVerified"])
+        self.assertFalse(candidate["packetIdentityVerified"])
+
+    def test_native_vlan_and_differing_payload_or_identifiers_cannot_match(self):
+        a=_frame(vlan=True,seq=8)
+        b=_frame(vlan=True,reply=True,seq=9)
+        result=inspect_ethernet_ipv4_icmp_pcap(_pcap(a,b))
+        self.assertEqual(result["observations"][0]["vlanIds"],[100])
+        self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
+
+    def test_corrupted_ipv4_or_icmp_checksums_fail_closed(self):
+        good=_frame()
+        damaged_ip=bytearray(good)
+        damaged_ip[14+10] ^= 0x01
+        damaged_icmp=bytearray(good)
+        damaged_icmp[-1] ^= 0x01
+        for frame in (bytes(damaged_ip),bytes(damaged_icmp)):
+            with self.subTest(frame=frame[-12:]),self.assertRaisesRegex(ValueError,"checksum"):
+                inspect_ethernet_ipv4_icmp_pcap(_pcap(frame))
+
+    def test_fragmented_or_incomplete_captures_do_not_forge_complete_icmp(self):
+        fragmented=inspect_ethernet_ipv4_icmp_pcap(_pcap(_frame(fragmented=True)))
+        self.assertEqual(fragmented["observations"],[])
+        frame=_frame()
+        pcap=_pcap(frame)
+        # PCAP can indicate the original packet was longer than its captured
+        # prefix even if a full ICMP header is present. Never pair that prefix.
+        packet=struct.pack("<IIII",10,0,len(frame),len(frame)+15)
+        shortened=pcap[:24]+packet+frame
+        result=inspect_ethernet_ipv4_icmp_pcap(shortened)
+        self.assertEqual(result["truncatedPacketRecords"],1)
+        self.assertEqual(result["echoRequests"],0)
+        self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
+
+    def test_repeated_identical_echo_request_is_not_a_unique_header_candidate(self):
+        result=inspect_ethernet_ipv4_icmp_pcap(
+            _pcap(_frame(seq=3),_frame(seq=3),_frame(reply=True,seq=3)))
+        self.assertEqual(result["echoRequests"],2)
+        self.assertEqual(result["echoReplies"],1)
+        self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
+
+    def test_unsupported_classic_pcap_and_malformed_ipv4_are_rejected(self):
+        for raw in (b"",b"\x0a\x0d\x0d\x0a",_pcap(_frame())[:-2]):
+            with self.subTest(raw=raw[:12]),self.assertRaises(ValueError):
+                inspect_ethernet_ipv4_icmp_pcap(raw)
+        with self.assertRaises(TypeError):
+            inspect_ethernet_ipv4_icmp_pcap("not bytes")
+
+
+if __name__=="__main__":
+    unittest.main()

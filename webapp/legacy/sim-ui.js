@@ -1131,6 +1131,27 @@ async function showVerifiedEthernetPcap(runId,status){
       throw Error("Den rapporterade PCAP-kabeln saknas i källdokumentet.");
     return item.relationId+" · "+item.opcode+" · "+item.frameSha256.slice(0,18)+"…";
   });
+  const sourceEcho=verified.sourceIcmpEchoCandidates;
+  const sourcePort=state.document.elements.find(e=>e.id===token.sourceInterfaceId);
+  if(!sourcePort||sourcePort.parentId!==verified.sourceIcmpModuleId||
+     !sourceEcho||sourceEcho.claim!=="UNIQUE_ICMP_ECHO_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY"||
+     !Number.isSafeInteger(sourceEcho.uniqueHeaderCandidates)||
+     sourceEcho.uniqueHeaderCandidates<0||
+     !Array.isArray(sourceEcho.observations)||
+     sourceEcho.observations.length!==sourceEcho.uniqueHeaderCandidates||
+     sourceEcho.packetPathVerified!==false||sourceEcho.packetIdentityVerified!==false||
+     sourceEcho.rttVerified!==false||sourceEcho.causalRequestReplyVerified!==false)
+    throw Error("Källnodens ICMP-headerbevis saknas eller överdriver råevidensen.");
+  const echoLines=sourceEcho.observations.slice(0,20).map(item=>{
+    if(!Number.isSafeInteger(item.identifier)||item.identifier<0||
+       item.identifier>65535||!Number.isSafeInteger(item.sequence)||
+       item.sequence<0||item.sequence>65535||
+       !/^[a-f0-9]{64}$/.test(item.payloadSha256))
+      throw Error("ICMP-headeridentifieringen saknar giltiga råfält.");
+    return "id="+item.identifier+" seq="+item.sequence+" · "+
+      item.sourceIPv4+" → "+item.destinationIPv4+
+      " · request "+item.requestTimeSeconds+" s / reply "+item.replyTimeSeconds+" s";
+  });
   $("verified-pcap-evidence")?.remove();
   const panel=document.createElement("pre");
   panel.id="verified-pcap-evidence";panel.className="trace-result";
@@ -1144,6 +1165,10 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n\nDeklarerade kabeländar med identiska kompletta ARP-ramars råbyte: "+
       cableBytes.rawByteMatches+
     "\n"+cableLines.join("\n")+
+    "\n\nICMP Echo · unika headerkandidater på källporten: "+
+      sourceEcho.uniqueHeaderCandidates+
+    "\n"+echoLines.join("\n")+
+    "\nID/sekvens/payload kan matcha på en port, men bevisar inte RTT eller kausal leverans."+
     "\n\nIdentiska råbyte bevisar inte samma fysiska paketinstans eller dess väg."+
     "\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
     "paketleverans eller fullständig genomgående paketresa.";

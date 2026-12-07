@@ -166,6 +166,7 @@ def verify_pcap_capture_set(
                     if path.suffix in (".pcap", ".pcapng"))
     if actual != sorted(expected):
         raise ValueError("missing or unexpected native PCAP files")
+    from .pcap_icmp import inspect_ethernet_ipv4_icmp_pcap
     replayed: list[dict[str, Any]] = []
     for item in captures:
         name = item["relativePath"]
@@ -177,10 +178,12 @@ def verify_pcap_capture_set(
         if sha != expected_hash:
             raise ValueError("PCAP raw bytes differ from archived engine evidence")
         parsed = inspect_ethernet_pcap(raw)
+        echo = inspect_ethernet_ipv4_icmp_pcap(raw)
         replayed.append({
             "capture": dict(item),
             "rawSha256": sha,
             **parsed,
+            "icmpEcho": echo,
         })
     return replayed
 

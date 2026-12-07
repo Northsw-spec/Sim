@@ -224,3 +224,28 @@ och dess utfil/size-parametrar. Användarens explicita råa
 `pcapRecorder`, `pcapFile` eller eventloggparametrar; de hör till
 körhanteraren och källverifieringen. Negativa källtester prövar olika
 skiftlägen och hela nästlade parametrar.
+
+## Faktiska IPv4-/ICMP-Echo-headers (RFC 791 / RFC 792)
+
+`sim/pcap_icmp.py` tolkar nu **samma SHA-256-verifierade,
+immutabla klassiska Ethernet-PCAP-byte** som ARP-fångsttolkaren.
+Endast kompletta, icke-fragmenterade IPv4-datagram med korrekta
+IPv4- och ICMP-checksummor kan bilda en Echo Request (typ 8, kod 0)
+eller Echo Reply (typ 0, kod 0). Varje observation innehåller
+IP-källadress/måladress, IP-TTL **observerad vid fångstporten**,
+ICMP-identifierare och sekvensnummer, payloadhash och källfilens
+råa simuleringstid. Fragment och ofullständigt fångade datagram
+används aldrig för Echo-tolkning.
+
+För en enskild, uttryckligen källbunden PCAP rapporteras separata
+**headerkandidater** när en request och en reply har omvända IP-adresser,
+samma ID/sekvens, exakt samma payloadhash, korrekt tidsordning och
+vardera identifieras unikt. Replays, dubbletter och olika sekvensnummer
+får inte fabricera ett par. Detta bevisar INTE en unik kausal
+paketresa, all packets delivered, att formulärets TTL-värde har använts
+eller RTT. Positiv riktig motorgrind kräver sådana native Echo-headerbyte
+från INET 4.7.0; enbart källkodstester ger inte motorbevis.
+
+Specifikationer:
+https://datatracker.ietf.org/doc/html/rfc791
+https://datatracker.ietf.org/doc/html/rfc792

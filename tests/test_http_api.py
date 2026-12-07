@@ -662,6 +662,7 @@ class HttpApiTests(unittest.TestCase):
         binding={"kind":"ICMP","sourceDocumentId":doc["id"],
                  "sourceRevision":doc["revision"],
                  "sourceDocumentSha256":"a"*64,
+                 "probeSourceId":"host-a",
                  "probeSourceInterfaceId":"if-host-a-eth0",
                  "probeSourceIPv4":"192.168.42.1",
                  "probeDestinationIPv4":"192.168.42.2",
@@ -684,6 +685,9 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(out["sourceDocumentId"],doc["id"])
             self.assertEqual(out["sourceDocumentSha256"],"a"*64)
             self.assertEqual(len(out["captures"]),2)
+            self.assertEqual(out["sourceIcmpModuleId"],"host-a")
+            self.assertEqual(out["sourceIcmpEchoCandidates"]["uniqueHeaderCandidates"],0)
+            self.assertFalse(out["sourceIcmpEchoCandidates"]["rttVerified"])
             self.assertTrue(all(x["arpFrames"]==1 for x in out["captures"]))
             self.assertFalse(out["requestReplyPaired"])
             self.assertFalse(out["packetPathVerified"])
