@@ -1185,6 +1185,29 @@ async function showVerifiedEthernetPcap(runId,status){
       " · id="+item.identifier+" seq="+item.sequence+
       " · "+item.frameSha256.slice(0,18)+"…";
   });
+  const sourceArp=verified.sourceArpHeaderCandidates;
+  if(!sourceArp||
+     sourceArp.claim!=="UNIQUE_ARP_REQUEST_REPLY_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY"||
+     !Number.isSafeInteger(sourceArp.uniqueHeaderCandidates)||
+     sourceArp.uniqueHeaderCandidates<0||
+     !Array.isArray(sourceArp.observations)||
+     sourceArp.observations.length!==sourceArp.uniqueHeaderCandidates||
+     typeof sourceArp.comparisonComplete!=="boolean"||
+     (!sourceArp.comparisonComplete&&sourceArp.uniqueHeaderCandidates!==0)||
+     sourceArp.arpSessionVerified!==false||sourceArp.requestReplyPaired!==false||
+     sourceArp.neighborMappingVerified!==false||sourceArp.packetPathVerified!==false||
+     sourceArp.rttVerified!==false)
+    throw Error("ARP-rubrikkandidaterna har otillräcklig eller motstridig motorbindning.");
+  const sourceArpLines=sourceArp.observations.slice(0,20).map(item=>{
+    if(!/^[a-f0-9]{64}$/.test(item.requestFrameSha256)||
+       !/^[a-f0-9]{64}$/.test(item.replyFrameSha256)||
+       !/^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(item.sourceMac)||
+       !/^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(item.targetMac))
+      throw Error("ARP-rubrikkandidaten saknar granskbara råfält.");
+    return item.sourceIPv4+" ("+item.sourceMac+") → "+
+      item.targetIPv4+" ("+item.targetMac+")"+
+      " · request "+item.requestTimeSeconds+" / reply "+item.replyTimeSeconds+" s";
+  });
   const sourceEcho=verified.sourceIcmpEchoCandidates;
   const sourcePort=state.document.elements.find(e=>e.id===token.sourceInterfaceId);
   if(!sourcePort||sourcePort.parentId!==verified.sourceIcmpModuleId||
@@ -1226,6 +1249,11 @@ async function showVerifiedEthernetPcap(runId,status){
     " · ej fullständigt observerbara kablar: "+cableBytes.incompleteCables+
     (cableBytes.comparisonComplete?"": "\nENDAST HELT OBSERVERADE ARP-KABLAR HAR JÄMFÖRTS.")+
     "\n"+cableLines.join("\n")+
+    "\n\nARP · unika request/reply-rubrikkandidater på källporten: "+
+      (sourceArp.comparisonComplete?sourceArp.uniqueHeaderCandidates:
+       "EJ VERIFIERBART – ofullständig PCAP-inspelning")+
+    "\n"+sourceArpLines.join("\n")+
+    "\nARP-rubrikmatchning bevisar INTE en session, granne eller kausal paketleverans."+
     "\n\nICMP Echo · unika headerkandidater på källporten: "+
       sourceEcho.uniqueHeaderCandidates+
     "\n"+echoLines.join("\n")+

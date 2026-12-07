@@ -327,3 +327,20 @@ Primärkällor: INET 4.7.0 `PcapRecorder`
 https://inet.omnetpp.org/docs/4.7/api/types/inet.common.packet.recorder.PcapRecorder.html ;
 IETF PCAP-format https://www.ietf.org/ietf-ftp/internet-drafts/draft-ietf-opsawg-pcap-09.html ;
 RFC 791 https://www.rfc-editor.org/rfc/rfc791.html .
+
+## ARP request/reply-rubrikkandidater från original-PCAP (2026-12-07)
+
+`sim.pcap_arp.unique_arp_header_candidates` identifierar **endast**
+oupplösta rubrikkandidater med omvända ARP sender/target-IP och korrekta
+svarande MAC-fält på samma inspelningsport. Den kräver fullständiga rådata,
+unik request- och reply-rubrik, VLAN-konsistens och replytid tidigast vid
+request. ARP-probes med `0.0.0.0` samt ARP announcements med identisk
+sender/target-IP (RFC 5227) räknas inte som en sådan vanlig upplösning.
+Om råfilen innehåller trunkerade paketposter eller dolda ARP-dubbletter
+avvisas varje unik rubrikkandidat (`comparisonComplete=false`).
+
+`UNIQUE_ARP_REQUEST_REPLY_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY` är **inte**
+ett bevis för en kausalt ihopparad ARP-session, autentiserad grannpost,
+levererat nätverkspaket, färdig paketresa eller RTT. Verklig INET-grind
+kräver nu minst en sådan kandidatrubrik i direktlänkens käll-PCAP.
+Referenser: RFC 826 och RFC 5227.

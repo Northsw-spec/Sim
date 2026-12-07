@@ -87,7 +87,7 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
     if major != 2 or minor != 4 or not 1 <= snaplen <= MAX_FRAME_BYTES or network != 1:
         raise ValueError("unsupported PCAP version, snaplen or Ethernet link type")
     cursor = 24
-    count, arp_total = 0, 0
+    count, arp_total, truncated_records = 0, 0, 0
     captured = []
     while cursor < len(raw):
         if len(raw) - cursor < 16:
@@ -102,6 +102,8 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
         count += 1
         if count > MAX_CAPTURE_PACKETS:
             raise ValueError("PCAP exceeds maximum packet records")
+        if captured_len != original_len:
+            truncated_records += 1
         frame = raw[cursor:cursor + captured_len]
         cursor += captured_len
         arp = _ethernet_arp(frame)
@@ -123,6 +125,7 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
         "linkType": "ETHERNET",
         "timePrecision": "nanoseconds" if precision == 1_000_000_000 else "microseconds",
         "packetRecords": count,
+        "truncatedPacketRecords": truncated_records,
         "arpFrames": arp_total,
         "observations": captured,
         "truncatedForDisplay": arp_total > len(captured),

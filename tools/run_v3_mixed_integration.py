@@ -245,6 +245,7 @@ def _verified_case(
                 or cable_matches["cableDeliveryVerified"] is not False):
             raise RuntimeError(label + ": exact ARP bytes absent at both declared direct-link ports")
         from sim.pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
+        from sim.pcap_arp import unique_arp_header_candidates
         source_echo=data["host-a"]["icmpEcho"]
         echo_candidates=unique_echo_header_candidates(source_echo)
         if (source_echo["echoRequests"]<1 or source_echo["echoReplies"]<1
@@ -255,6 +256,11 @@ def _verified_case(
         # A stronger, still strictly limited evidence join: exact whole
         # checksum-valid ICMP Echo bytes at both ends of a physical cable.
         # This is NOT a causal packet journey or end-to-end hop proof.
+        source_arp_headers=unique_arp_header_candidates(data["host-a"])
+        if (source_arp_headers["uniqueHeaderCandidates"]<1
+                or source_arp_headers["arpSessionVerified"] is not False
+                or source_arp_headers["requestReplyPaired"] is not False):
+            raise RuntimeError(label + ": exact RFC 826 ARP header candidate not observed in native source PCAP")
         cable_echo=compare_declared_cable_icmp_echo_capture_bytes(checked,document)
         if (cable_echo["declaredCablesCompared"]!=1
                 or cable_echo["rawFrameByteMatches"]<2
@@ -264,6 +270,7 @@ def _verified_case(
             raise RuntimeError(label + ": exact checksum-valid ICMP bytes absent at both real cable ports")
         arp_pcap_frames={
             "declaredCableIcmpEchoBytes":cable_echo,
+            "sourceArpHeaderCandidates":source_arp_headers,
             "sourceIcmpEcho":source_echo,
             "sourceIcmpEchoHeaderCandidates":echo_candidates,
             "identicalArpFrameBytes":matching,
