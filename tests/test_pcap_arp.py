@@ -57,6 +57,17 @@ class ArpHeaderCandidatesTests(unittest.TestCase):
             with self.subTest(count=len(frames)):
                 self.assertEqual(check(*frames)["uniqueHeaderCandidates"],0)
 
+    def test_multicast_sender_mac_cannot_establish_normal_arp_candidate(self):
+        req=bytearray(frame())
+        # Both Ethernet source and ARP sender set to a multicast MAC:
+        # otherwise the comparison would fail for the wrong reason.
+        req[6] |= 1
+        req[14+8] |= 1
+        response=bytearray(frame(reply=True))
+        response[0] |= 1  # Ethernet destination is the spoofed source.
+        response[14+18] |= 1  # ARP target hardware MAC matches it.
+        self.assertEqual(check(bytes(req),bytes(response))["uniqueHeaderCandidates"],0)
+
     def test_rfc5227_probe_and_announcement_not_normal_address_resolution(self):
         self.assertEqual(check(frame(sender="0.0.0.0"),frame(reply=True))
                          ["uniqueHeaderCandidates"],0)

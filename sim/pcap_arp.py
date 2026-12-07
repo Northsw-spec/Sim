@@ -39,8 +39,18 @@ def unique_arp_header_candidates(observation: Mapping[str, Any]) -> dict[str, An
     def valid(row: Mapping[str, Any]) -> bool:
         # RFC 5227 probes (sender 0.0.0.0) and announcements (self-target)
         # cannot establish normal request/reply address-resolution headers.
+        sender_mac=row.get("senderMac")
+        if not isinstance(sender_mac,str) or len(sender_mac)!=17:
+            return False
+        try:
+            # IEEE Ethernet source addresses may not be multicast/broadcast.
+            # A spoofed group source MAC is not a normal ARP exchange header.
+            group_or_broadcast = bool(int(sender_mac[:2],16)&1)
+        except ValueError:
+            return False
         return (row.get("senderIPv4") not in ("0.0.0.0", row.get("targetIPv4"))
-                and row.get("senderMac") != "00:00:00:00:00:00"
+                and not group_or_broadcast
+                and sender_mac != "00:00:00:00:00:00"
                 and row.get("senderMac") == row.get("ethernetSourceMac")
                 and isinstance(row.get("vlanIds"), list))
 
