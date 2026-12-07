@@ -36,8 +36,13 @@ Den kompilerade motorn installeras separat från appkatalogen, normalt i
 Motorns installationskatalog måste sakna mellanslag och & eftersom den
 medföljande opp_env-startkedjan annars inte klarar den sökvägen.
 Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.
-Appen använder http://127.0.0.1:8765/v3; öppna i Firefox/Chromium.
+Appen försöker använda http://127.0.0.1:8765/v3. Om porten redan
+används provar den automatiskt 8766–8774, utan att döda den tjänst som
+redan lyssnar. Öppna ALLTID den faktiska URL som servern skriver i
+terminalen, till exempel http://127.0.0.1:8766/v3.
 Engångsnyckeln skrivs ut i terminalen.
+En uttryckligen vald port (--port 9000) används däremot exakt; en
+konflikt på den porten rapporteras som fel och föranleder ingen fallback.
 
 AVSLUTA APPEN
 -------------
@@ -50,8 +55,10 @@ AVSLUTA APPEN
 - Vid webbläsarkrasch eller om pagehide-paketet uteblir: efter ungefär
   tio minuter utan livstecken löper flikens session ut, därefter gäller fristen.
 - Enbart Sim:s egna processer påverkas; andra processer på port 8765 dödas
-  ALDRIG automatiskt. Om porten upptas av ett gammalt bygge behöver det
-  stängas manuellt en gång. Status i terminalen är auktoritativ.
+  ALDRIG automatiskt. Ett gammalt Sim-bygge kan ligga kvar men den nya
+  instansen väljer då en annan ledig localhost-port. Avsluta gamla instanser
+  separat när du har identifierat deras PID. Status i terminalen är
+  auktoritativ.
 - Spara ditt projekt innan du stänger webbläsarfliken. Osparade
   presentationer sparas inte automatiskt.
 - Denna livscykel gäller installerat ./Sim; utvecklarstarten via

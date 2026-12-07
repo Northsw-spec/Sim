@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import base64
 import copy
+import errno
 import fcntl
 import hashlib
 import html
@@ -1684,7 +1685,40 @@ class SimHTTPServer(ThreadingHTTPServer):
         self.app_state.shutdown()
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, engine_root: Path | None = None, data_root: Path | None = None) -> None:
+def bind_local_server(host: str, port: int, state: AppState, *,
+                      auto_port: bool = False) -> SimHTTPServer:
+    """Only try binding local ports; never inspect or terminate another process.
+
+    Auto-selection is opt-in from the packaged ./Sim launcher and only when
+    the user did not select an explicit --port. A competing old Sim may hold
+    8765, but it does not own any right to force the new app to exit.
+    """
+    if host != "127.0.0.1":
+        raise ValueError("the local application binds only to 127.0.0.1")
+    if type(port) is not int or not (1 <= port <= 65535):
+        raise ValueError("port must be an integer from 1 through 65535")
+    last_port = min(65535, port + 9) if auto_port else port
+    for candidate in range(port, last_port + 1):
+        try:
+            server = SimHTTPServer((host, candidate), state)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE or candidate == last_port:
+                if error.errno == errno.EADDRINUSE and auto_port:
+                    raise OSError(errno.EADDRINUSE,
+                        f"all localhost ports {port}–{last_port} are occupied; "
+                        "close an unused instance or supply --port manually") from error
+                raise
+            continue
+        if candidate != port:
+            print(f"Local port {port} is occupied. Sim selected {candidate} "
+                  "without stopping the existing service.", flush=True)
+        return server
+    raise AssertionError("bounded localhost bind loop exhausted unexpectedly")
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765,
+          engine_root: Path | None = None, data_root: Path | None = None,
+          *, auto_port: bool = False) -> None:
     if host != "127.0.0.1":
         raise ValueError("the local application binds only to 127.0.0.1")
     engine = engine_root or Path(os.environ.get("SIM_ENGINE_ROOT", "/workspace/Sim-engine"))
@@ -1692,7 +1726,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, engine_root: Path | None = 
     access_key = secrets.token_urlsafe(36)
     csrf_token = secrets.token_urlsafe(32)
     state = AppState(engine, storage, access_key, csrf_token)
-    server = SimHTTPServer((host, port), state)
+    server = bind_local_server(host, port, state, auto_port=auto_port)
     # A forked/test server must not stop itself merely because a browser tab
     # visited it. Only the trusted packaged Linux launcher opts in.
     if os.environ.get("SIM_EXIT_WITH_LAST_TAB") == "1":
@@ -1726,14 +1760,19 @@ def serve(host: str = "127.0.0.1", port: int = 8765, engine_root: Path | None = 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=None,
+                        help="force a specific local port; disables automatic fallback")
+    parser.add_argument("--auto-port", action="store_true",
+                        help="if default port is busy, try 9 subsequent localhost ports")
     parser.add_argument("--engine-root", type=Path)
     parser.add_argument("--data-dir", type=Path)
     args = parser.parse_args(argv)
-    if not (1 <= args.port <= 65535):
+    selected_port = args.port if args.port is not None else 8765
+    if not (1 <= selected_port <= 65535):
         parser.error("--port must be from 1 to 65535")
     try:
-        serve(args.host, args.port, args.engine_root, args.data_dir)
+        serve(args.host, selected_port, args.engine_root, args.data_dir,
+              auto_port=args.auto_port and args.port is None)
     except OSError as error:
         print(f"Sim could not start: {error}", file=sys.stderr)
         return 2

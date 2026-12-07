@@ -14,8 +14,9 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
-from sim.app import AppState, SimHTTPServer
+from sim.app import AppState, SimHTTPServer, bind_local_server, main
 from sim.ui_lifecycle import BrowserTabLeases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +67,46 @@ class BrowserTabLeaseTests(unittest.TestCase):
 
 
 class BrowserTabHttpTests(unittest.TestCase):
+    def test_auto_fallback_binds_next_free_port_without_touching_original_listener(self):
+        # A previous Sim instance (or another service) may own the default
+        # port. Never terminate it; simply bind the next available loopback.
+        with tempfile.TemporaryDirectory() as temporary, socket.socket() as occupied:
+            occupied.bind(("127.0.0.1", 0))
+            occupied.listen(1)
+            first = occupied.getsockname()[1]
+            self.assertLess(first, 65526)
+            state = AppState(Path("/nonexistent-Sim-engine"), Path(temporary)/"data",
+                             "key", "csrf")
+            with self.assertRaises(OSError):
+                bind_local_server("127.0.0.1", first, state, auto_port=False)
+            server = bind_local_server("127.0.0.1", first, state, auto_port=True)
+            try:
+                self.assertGreater(server.server_port, first)
+                self.assertLessEqual(server.server_port, first+9)
+                self.assertEqual(server.server_address[0], "127.0.0.1")
+                # The pre-existing service remains bound and untouched.
+                self.assertEqual(occupied.getsockname()[1], first)
+                with socket.socket() as collision:
+                    self.assertEqual(collision.connect_ex(("127.0.0.1", first)), 0)
+            finally:
+                server.server_close()
+
+    def test_cli_explicit_port_never_falls_back(self):
+        with tempfile.TemporaryDirectory() as temporary, socket.socket() as occupied:
+            occupied.bind(("127.0.0.1", 0))
+            occupied.listen(1)
+            port = occupied.getsockname()[1]
+            with mock.patch("sim.app.serve") as serve:
+                self.assertEqual(main(["--port", str(port), "--auto-port",
+                    "--engine-root", str(Path(temporary)/"engine"),
+                    "--data-dir", str(Path(temporary)/"data")]), 0)
+                self.assertFalse(serve.call_args.kwargs["auto_port"])
+                self.assertEqual(serve.call_args.args[1], port)
+                serve.reset_mock()
+                self.assertEqual(main(["--auto-port"]), 0)
+                self.assertTrue(serve.call_args.kwargs["auto_port"])
+                self.assertEqual(serve.call_args.args[1], 8765)
+
     def test_only_authenticated_same_origin_tabs_can_release_server(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/nonexistent-Sim-engine"), Path(temporary) / "data",
