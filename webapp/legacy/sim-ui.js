@@ -1077,6 +1077,23 @@ async function showVerifiedEthernetPcap(runId,status){
         frame.targetIPv4+" ("+frame.targetMac+")");
     }
   }
+  const matched=verified.identicalArpFrameBytes;
+  if(!matched||!["NO_TWO_PORT_BYTE_COMPARISON",
+      "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY"].includes(matched.claim)||
+     !Number.isSafeInteger(matched.rawByteMatches)||matched.rawByteMatches<0||
+     matched.packetIdentityVerified!==false||matched.packetPathVerified!==false||
+     matched.arpSessionVerified!==false||matched.requestReplyPaired!==false||
+     !Array.isArray(matched.matches)||matched.rawByteMatches!==matched.matches.length)
+    throw Error("Jämförelsen av ARP-råramar är inte tillförlitligt verifierad.");
+  const matchedText=matched.matches.slice(0,20).map(m=>{
+    if(!/^[a-f0-9]{64}$/.test(m.frameSha256)||
+       !["request","reply"].includes(m.opcode)||
+       typeof m.firstInterfaceModule!=="string"||
+       typeof m.secondInterfaceModule!=="string")
+      throw Error("PCAP-jämförelsen innehåller en ogiltig råram.");
+    return m.opcode+" · "+m.frameSha256.slice(0,18)+"… · "+
+      m.firstInterfaceModule+" / "+m.secondInterfaceModule;
+  });
   $("verified-pcap-evidence")?.remove();
   const panel=document.createElement("pre");
   panel.id="verified-pcap-evidence";panel.className="trace-result";
@@ -1084,7 +1101,10 @@ async function showVerifiedEthernetPcap(runId,status){
     "\n"+rows.join("\n")+
     "\n\nTidsstämplade ARP-ramar (högst 20 per port):\n"+
     (frameLines.join("\n")||"Inga inspelade ARP-ramar.")+
-    "\n\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
+    "\n\nIdentiska råbyte vid två inspelningsportar: "+matched.rawByteMatches+
+    "\n"+matchedText.join("\n")+
+    "\n\nIdentiska råbyte bevisar inte samma fysiska paketinstans eller dess väg."+
+    "\nInga påståenden om ihopparade ARP-sessioner, mottagen "+
     "paketleverans eller fullständig genomgående paketresa.";
   $("probe-status").append(panel);
 }

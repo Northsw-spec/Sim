@@ -165,3 +165,61 @@ class NativeCaptureProvenanceTests(unittest.TestCase):
             (root/name).symlink_to(external)
             with self.assertRaises(OSError):
                 verify_pcap_capture_set(root,[cap],{name:sha})
+
+
+class TwoPortFrameByteComparisonTests(unittest.TestCase):
+    def _record(self, frame_bytes, module, label):
+        from sim.pcap import inspect_ethernet_pcap
+        result=inspect_ethernet_pcap(frame_bytes)
+        return {
+            "capture":{
+                "engineInterfaceModule":module,
+                "relativePath":"results/sim-ethernet-"+label*20+".pcap",
+                "sourceModuleId":module,
+                "interfaceIndex":0,
+            },
+            **result,
+        }
+
+    def test_exact_native_arp_bytes_can_be_seen_at_two_distinct_capture_points(self):
+        from sim.pcap import compare_two_ethernet_arp_capture_points
+        raw=_pcap(_arp())
+        captured=[
+            self._record(raw,"SimNetwork_a.nodeA.eth[0]","a"),
+            self._record(raw,"SimNetwork_a.nodeB.eth[0]","b"),
+        ]
+        result=compare_two_ethernet_arp_capture_points(captured)
+        self.assertEqual(result["rawByteMatches"],1)
+        self.assertEqual(result["matches"][0]["opcode"],"request")
+        self.assertEqual(result["matches"][0]["frameSha256"],
+                         captured[0]["observations"][0]["frameSha256"])
+        for flag in ("packetIdentityVerified","packetPathVerified",
+                     "arpSessionVerified","requestReplyPaired"):
+            self.assertFalse(result[flag])
+
+    def test_unrelated_or_repeated_same_bytes_do_not_create_unique_match(self):
+        from sim.pcap import compare_two_ethernet_arp_capture_points
+        raw=_pcap(_arp())
+        left=self._record(raw,"net.a.eth[0]","a")
+        right=self._record(_pcap(_arp(2)),"net.b.eth[0]","b")
+        self.assertEqual(compare_two_ethernet_arp_capture_points(
+            [left,right])["rawByteMatches"],0)
+        right=self._record(raw,"net.b.eth[0]","b")
+        packet=raw[24:]
+        left=self._record(raw+packet,"net.a.eth[0]","a")
+        self.assertEqual(compare_two_ethernet_arp_capture_points(
+            [left,right])["rawByteMatches"],0)
+        left=self._record(raw,"net.a.eth[0]","a")
+        right["capture"]["engineInterfaceModule"]="net.a.eth[0]"
+        with self.assertRaisesRegex(ValueError,"not distinct"):
+            compare_two_ethernet_arp_capture_points([left,right])
+        with self.assertRaises(ValueError):
+            left["observations"][0]["frameSha256"]="0"*63
+            compare_two_ethernet_arp_capture_points([left,right])
+
+    def test_comparison_requires_exactly_two_capture_points(self):
+        from sim.pcap import compare_two_ethernet_arp_capture_points
+        self.assertEqual(compare_two_ethernet_arp_capture_points(
+            [])["claim"],"NO_TWO_PORT_BYTE_COMPARISON")
+        self.assertEqual(compare_two_ethernet_arp_capture_points(
+            [{}])["matches"],[])

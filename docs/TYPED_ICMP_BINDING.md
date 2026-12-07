@@ -160,3 +160,17 @@ samt återtolkade, porterade PCAP-ramar. Legacy-gränssnittet erbjuder en
 uttrycklig checkbox och visar endast verifierade MAC-/IP-ARP-råfält.
 Ingen individuell session, grannskapsrelation, framkomlighet eller paketväg
 får härledas ur råfältet.
+
+## Identiska ARP-råbyte vid två faktiska INET-portar (2026-12-07)
+
+Fältet `frameSha256` beräknas över **hela inspelade Ethernetramens råbyte**
+utan att rekonstruera något paket. När exakt **två** olika, hashkontrollerade
+Ethernetportars PCAP-filer finns jämförs synliga ARP-ramars hashvärden.
+En ram måste förekomma **exakt en gång per inspelningspunkt** för att
+presenteras som ett matchande bytefingeravtryck. Källmoduler och
+simuleringstider följer de riktiga PCAP-källorna. Det betyder endast
+**identiska inspelade råbyte på två portar**. Det bevisar **inte** ett unikt
+paketobjekt, riktningen över en kabel, fullständig nätverksväg, ARP-session
+eller applikationsleverans. Duplicerade bytefingeravtryck underkänns som
+unik jämförelse. Om fler eller färre än två fångstpunkter finns rapporteras
+`NO_TWO_PORT_BYTE_COMPARISON`, inte gissade par.

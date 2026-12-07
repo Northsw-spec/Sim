@@ -7,6 +7,7 @@ PCAPng and unsupported link layers are rejected rather than guessed.
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 import ipaddress
 import re
 from pathlib import Path
@@ -110,6 +111,7 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
         if len(captured) < MAX_VISIBLE_ARP_FRAMES:
             captured.append({
                 "captureIndex": count,
+                "frameSha256": hashlib.sha256(frame).hexdigest(),
                 "timeSeconds": f"{sec}.{fraction:0{digits}d}",
                 "capturedBytes": captured_len,
                 "originalBytes": original_len,
@@ -181,3 +183,65 @@ def verify_pcap_capture_set(
             **parsed,
         })
     return replayed
+
+
+def compare_two_ethernet_arp_capture_points(
+    captures: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Report only identical ARP Ethernet *bytes* at two trusted ports.
+
+    Even a unique hash appearing once at each independent capture point
+    does NOT prove that it is the very same physical packet instance,
+    forwarding path, causal delivery, or an ARP request/reply pair.
+    Retransmissions with duplicate bytes are intentionally not matched.
+    """
+    if not isinstance(captures, list) or len(captures) != 2:
+        return {
+            "claim": "NO_TWO_PORT_BYTE_COMPARISON",
+            "matches": [], "rawByteMatches": 0,
+            "packetIdentityVerified": False, "packetPathVerified": False,
+            "arpSessionVerified": False, "requestReplyPaired": False,
+        }
+    first, second = captures
+    a, b = first["capture"], second["capture"]
+    if (a["relativePath"] == b["relativePath"]
+            or a["engineInterfaceModule"] == b["engineInterfaceModule"]):
+        raise ValueError("two capture points are not distinct physical interfaces")
+    aa, bb = first["observations"], second["observations"]
+    for row in aa + bb:
+        if not isinstance(row.get("frameSha256"), str) or not re.fullmatch(
+                r"[a-f0-9]{64}", row["frameSha256"]):
+            raise ValueError("ARP frame lacks immutable raw-byte digest")
+    ac, bc = Counter(x["frameSha256"] for x in aa), Counter(x["frameSha256"] for x in bb)
+    right_unique = {x["frameSha256"]: x for x in bb if bc[x["frameSha256"]] == 1}
+    matches = []
+    for row in aa:
+        digest = row["frameSha256"]
+        if ac[digest] != 1 or digest not in right_unique:
+            continue
+        other = right_unique[digest]
+        # SHA-256 is over the entire captured Ethernet byte string; still
+        # validate the independently parsed source fields for consistency.
+        if any(row[key] != other[key] for key in
+               ("opcode", "senderMac", "senderIPv4", "targetMac", "targetIPv4",
+                "ethernetSourceMac", "ethernetDestinationMac", "vlanIds")):
+            raise ValueError("identical frame digest has contradictory ARP fields")
+        matches.append({
+            "frameSha256": digest,
+            "opcode": row["opcode"],
+            "senderIPv4": row["senderIPv4"],
+            "targetIPv4": row["targetIPv4"],
+            "firstInterfaceModule": a["engineInterfaceModule"],
+            "firstCaptureIndex": row["captureIndex"],
+            "firstTimeSeconds": row["timeSeconds"],
+            "secondInterfaceModule": b["engineInterfaceModule"],
+            "secondCaptureIndex": other["captureIndex"],
+            "secondTimeSeconds": other["timeSeconds"],
+        })
+    return {
+        "claim": "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY",
+        "matches": matches, "rawByteMatches": len(matches),
+        "truncatedForDisplay": first["truncatedForDisplay"] or second["truncatedForDisplay"],
+        "packetIdentityVerified": False, "packetPathVerified": False,
+        "arpSessionVerified": False, "requestReplyPaired": False,
+    }

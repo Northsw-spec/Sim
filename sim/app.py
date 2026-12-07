@@ -43,7 +43,7 @@ from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_devic
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
-from .pcap import verify_pcap_capture_set
+from .pcap import verify_pcap_capture_set, compare_two_ethernet_arp_capture_points
 from .evidence_io import read_bounded_regular_bytes
 from .sca import MAX_SCA_BYTES
 from .link_fault_probes import prepare_link_fault_probe
@@ -1133,6 +1133,7 @@ class AppState(ProjectStoreMixin):
                 "manifestSha256":hashlib.sha256(raw).hexdigest(),
                 "engineCommit":verified["commitSha"],
                 "captures":observations,
+                "identicalArpFrameBytes":compare_two_ethernet_arp_capture_points(observations),
                 "requestReplyPaired":False,
                 "packetPathVerified":False,
                 "neighborMappingVerified":False,

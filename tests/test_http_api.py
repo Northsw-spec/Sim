@@ -688,6 +688,8 @@ class HttpApiTests(unittest.TestCase):
             self.assertFalse(out["requestReplyPaired"])
             self.assertFalse(out["packetPathVerified"])
             self.assertFalse(out["deliveredAtDestinationVerified"])
+            self.assertEqual(out["identicalArpFrameBytes"]["rawByteMatches"],1)
+            self.assertFalse(out["identicalArpFrameBytes"]["packetPathVerified"])
             first=runtime/model.pcap_captures[0]["relativePath"]
             first.write_bytes(raw+b"x")
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
