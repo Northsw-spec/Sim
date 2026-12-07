@@ -245,6 +245,9 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("layout revision was not recorded")
                     legacy_viewbox=legacy.locator("#topology").get_attribute("viewBox")
                     legacy.locator("#toggle-dropdowns").click()
+                    if not legacy.locator("#saved-projects").is_visible():
+                        legacy.locator("#toggle-dropdowns").click()
+                    expect(legacy.locator("#saved-projects")).to_be_visible(timeout=12000)
                     legacy.locator("#saved-projects").select_option(large_project["id"])
                     legacy.locator("#open-project").click()
                     expect(legacy.locator("#topology")).to_have_attribute(
@@ -330,6 +333,9 @@ def main(argv: list[str] | None = None) -> int:
                     if not all(name in after_drag["viewLayout"]["positions"]
                                for name in moved):
                         raise AssertionError("100-host moved layout positions not all stored")
+                    if not legacy.locator("#saved-projects").is_visible():
+                        legacy.locator("#toggle-dropdowns").click()
+                    expect(legacy.locator("#saved-projects")).to_be_visible(timeout=12000)
                     legacy.locator("#saved-projects").select_option(large_project["id"])
                     legacy.locator("#open-project").click()
                     for name,position in moved.items():
@@ -585,6 +591,9 @@ def main(argv: list[str] | None = None) -> int:
                     # Legacy deliberately keeps lower project panels
                     # collapsed; open them using the actual UI control.
                     legacy.locator("#toggle-dropdowns").click()
+                    expect(legacy.locator("#saved-projects")).to_be_visible(timeout=12000)
+                    if not legacy.locator("#saved-projects").is_visible():
+                        legacy.locator("#toggle-dropdowns").click()
                     expect(legacy.locator("#saved-projects")).to_be_visible(timeout=12000)
                     legacy.locator("#saved-projects").select_option(saved["id"])
                     legacy.locator("#open-project").click()
