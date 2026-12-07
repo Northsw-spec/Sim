@@ -322,6 +322,30 @@ def main(argv: list[str] | None = None) -> int:
                         "ui-imported-zone",timeout=12000)
                     legacy.locator("#external-add-view").click()
                     expect(legacy.locator(".sim-mapping-view")).to_have_count(1)
+                    # Mapping profiles contain ONLY rules; user must explicitly
+                    # rebind each view to an inspected source table.
+                    with legacy.expect_download(timeout=12000) as profile_download:
+                        legacy.locator("#external-profile-export").click()
+                    profile_bytes=Path(profile_download.value.path()).read_bytes()
+                    profile=json.loads(profile_bytes)
+                    if (profile.get("kind")!="sim.v3.mapping-profile"
+                        or profile.get("schemaVersion")!=1
+                        or len(profile.get("mappings",[]))!=1
+                        or "fileName" in json.dumps(profile)
+                        or "contentBase64" in json.dumps(profile)):
+                        raise AssertionError("exported mapping profile included original bytes or sources")
+                    legacy.locator(".sim-mapping-view button").first.click()
+                    expect(legacy.locator(".sim-mapping-view")).to_have_count(0)
+                    legacy.locator("#external-profile-file").set_input_files({
+                        "name":"mapping-profile.json","mimeType":"application/json",
+                        "buffer":profile_bytes
+                    })
+                    expect(legacy.locator("#external-profile-status")).to_contain_text(
+                        "Profil läst",timeout=12000)
+                    expect(legacy.locator("#external-profile-confirm")).to_be_disabled()
+                    legacy.locator("#external-profile-bindings select").select_option("0")
+                    legacy.locator("#external-profile-confirm").click()
+                    expect(legacy.locator(".sim-mapping-view")).to_have_count(1)
                     legacy.locator("#external-plan-button").click()
                     expect(legacy.locator("#external-plan-result")).to_contain_text(
                         "Kandidat granskningsbar",timeout=12000)
@@ -333,6 +357,32 @@ def main(argv: list[str] | None = None) -> int:
                     expect(legacy.locator("#count-zones")).to_have_text("1",timeout=12000)
                     expect(legacy.locator("#count-nodes")).to_have_text("103")
                     expect(legacy.locator("#count-links")).to_have_text("101")
+                    # Reopen the original import dialog to download a separate
+                    # immutable source bundle, then validate each source by the
+                    # server's SHA-256 inspector against persisted provenance.
+                    legacy.locator("#external-import").click()
+                    expect(legacy.locator("#external-bundle-export")).to_be_enabled()
+                    with legacy.expect_download(timeout=12000) as source_download:
+                        legacy.locator("#external-bundle-export").click()
+                    source_bytes=Path(source_download.value.path()).read_bytes()
+                    source_bundle=json.loads(source_bytes)
+                    if (source_bundle.get("kind")!="sim.v3.source-bundle"
+                        or len(source_bundle.get("originals",[]))!=1
+                        or source_bundle["originals"][0]["fileName"]!="legacy-import.csv"
+                        or source_bundle["originals"][0]["sizeBytes"]!=len(csv_data)):
+                        raise AssertionError("source bundle did not preserve original CSV bytes")
+                    legacy.locator("#external-reattach-files").set_input_files({
+                        "name":"legacy-import.csv","mimeType":"text/csv","buffer":csv_data
+                    })
+                    expect(legacy.locator("#external-verification")).to_contain_text(
+                        "VERIFIERAT:",timeout=12000)
+                    legacy.locator("#external-bundle-file").set_input_files({
+                        "name":"originals.json","mimeType":"application/json",
+                        "buffer":source_bytes
+                    })
+                    expect(legacy.locator("#external-verification")).to_contain_text(
+                        "VERIFIERAT KÄLLPAKET:",timeout=12000)
+                    legacy.locator("#external-close").click()
 
                     # Follow the full human workflow on a small validated
                     # network: import -> ELK -> actual pointer drag -> save ->
