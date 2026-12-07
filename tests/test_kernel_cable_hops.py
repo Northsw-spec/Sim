@@ -24,18 +24,20 @@ class KernelCableHopTests(unittest.TestCase):
                     source_module="host-a", target_module="host-b"):
         document=direct_link_document(broken=False)
         model=compile_document(document,INV,record_eventlog=True)
-        a=model.network_type.rsplit(".",1)[-1]+"."+model.module_names[source_module]
-        b=model.network_type.rsplit(".",1)[-1]+"."+model.module_names[target_module]
+        network=model.network_type.rsplit(".",1)[-1]
+        a=model.module_names[source_module]
+        b=model.module_names[target_module]
         contents=(
-            "SB ov 0x0604 ev 2 rid test-run\n"
-            f"MC id 1 n {a} c inet::StandardHost\n"
-            f"MC id 2 n {b} c inet::StandardHost\n"
-            f"GC m 1 g {src_gate} n ethg$o i 0 o 1\n"
-            f"GC m 2 g {dest_gate} n ethg$i i 0 o 0\n"
-            f"CC sm 1 sg {src_gate} dm 2 dg {dest_gate}\n"
-            "E # 7 t 0.25 m 1 ce -1 msg 90\n"
+            "SB ov 1540 ev 2 rid real-omnet-kernel-shape\n"
+            f"MC id 1 c omnetpp::cModule n {network} cm 1\n"
+            f"MC id 3 c inet::NodeBase pid 1 n {a} cm 1\n"
+            f"MC id 4 c inet::NodeBase pid 1 n {b} cm 1\n"
+            f"GC m 3 g {src_gate} n ethg$o i 0 o 1\n"
+            f"GC m 4 g {dest_gate} n ethg$i i 0 o 0\n"
+            f"CC sm 3 sg {src_gate} dm 4 dg {dest_gate}\n"
+            "E # 7 t 0.25 m 3 ce -1 msg 90\n"
             "BS id 99 c inet::Packet n echo-request pe 7\n"
-            f"SH sm 1 sg {src_gate} pd 0.001 td 0.01 d 0\n"
+            f"SH sm 3 sg {src_gate} pd 0.001 td 0.01 d 0\n"
             +extra+
             "SE e 0 c 0 m completed\n"
         )
@@ -62,10 +64,11 @@ class KernelCableHopTests(unittest.TestCase):
     def test_wrong_gate_or_module_name_has_zero_claims(self):
         doc,text=self.fixture_log()
         for changed in (
-            text.replace("SH sm 1 sg 11","SH sm 1 sg 999"),
-            text.replace("MC id 2 n ","MC id 2 n UNTRUSTED."),
-            text.replace("GC m 2 g 21 n ethg$i","GC m 2 g 21 n nonsense"),
-            text.replace("CC sm 1 sg 11 dm 2 dg 21","CC sm 1 sg 11 dm 2 dg 999"),
+            text.replace("SH sm 3 sg 11","SH sm 3 sg 999"),
+            text.replace("MC id 4 c inet::NodeBase pid 1 n ","MC id 4 c inet::NodeBase pid 1 n UNTRUSTED."),
+            text.replace("GC m 4 g 21 n ethg$i","GC m 4 g 21 n nonsense"),
+            text.replace("CC sm 3 sg 11 dm 4 dg 21","CC sm 3 sg 11 dm 4 dg 999"),
+            text.replace("MC id 4 c inet::NodeBase pid 1","MC id 4 c inet::NodeBase pid 999"),
         ):
             with self.subTest(changed=changed[-160:]):
                 result=parse_declared_kernel_hops(self.make_log(changed),doc,INV)
@@ -74,7 +77,7 @@ class KernelCableHopTests(unittest.TestCase):
 
     def test_dynamic_cable_disconnect_does_not_infer_old_send(self):
         doc,text=self.fixture_log()
-        disconnected=text.replace("E # 7", "CD sm 1 sg 11\nE # 7")
+        disconnected=text.replace("E # 7", "CD sm 3 sg 11\nE # 7")
         result=parse_declared_kernel_hops(self.make_log(disconnected),doc,INV)
         self.assertEqual(result["matchedHops"],0)
 
@@ -90,9 +93,9 @@ class KernelCableHopTests(unittest.TestCase):
         for invalid in (
             content.replace("SB ov", "MB ov",1),
             content.replace("E # 7 t 0.25","E # 7 t NaN"),
-            content.replace("GC m 1 g 11","GC m -1 g 11"),
+            content.replace("GC m 3 g 11","GC m -1 g 11"),
             content.replace("BS id 99","BS id no"),
-            content.replace("SH sm 1 sg 11","SH sm 1 sg 11 d maybe"),
+            content.replace("SH sm 3 sg 11","SH sm 3 sg 11 d maybe"),
         ):
             with self.subTest(invalid=invalid[-200:]),self.assertRaises(ValueError):
                 parse_declared_kernel_hops(self.make_log(invalid),doc,INV)

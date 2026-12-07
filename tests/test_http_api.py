@@ -294,17 +294,19 @@ class HttpApiTests(unittest.TestCase):
         from sim.compiler import compile_document
         doc=direct_link_document(broken=False)
         model=compile_document(doc,self.state.inventory,record_eventlog=True)
-        a=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-a"]
-        b=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-b"]
-        log=("SB ov 0x0604 ev 2 rid real-test-fixture\n"+
-             f"MC id 1 n {a} c inet::StandardHost\n"+
-             f"MC id 2 n {b} c inet::StandardHost\n"+
-             "GC m 1 g 11 n ethg$o i 0 o 1\n"+
-             "GC m 2 g 21 n ethg$i i 0 o 0\n"+
-             "CC sm 1 sg 11 dm 2 dg 21\n"+
-             "E # 7 t 0.25 m 1 ce -1 msg 90\n"+
+        network=model.network_type.rsplit(".",1)[-1]
+        a=model.module_names["host-a"]
+        b=model.module_names["host-b"]
+        log=("SB ov 1540 ev 2 rid real-test-fixture\n"+
+             f"MC id 1 n {network} c omnetpp::cModule\n"+
+             f"MC id 3 pid 1 n {a} c inet::NodeBase\n"+
+             f"MC id 4 pid 1 n {b} c inet::NodeBase\n"+
+             "GC m 3 g 11 n ethg$o i 0 o 1\n"+
+             "GC m 4 g 21 n ethg$i i 0 o 0\n"+
+             "CC sm 3 sg 11 dm 4 dg 21\n"+
+             "E # 7 t 0.25 m 3 ce -1 msg 90\n"+
              "BS id 99 c inet::Packet n ping pe 7\n"+
-             "SH sm 1 sg 11 pd 0.001 td 0.01 d 0\n"+
+             "SH sm 3 sg 11 pd 0.001 td 0.01 d 0\n"+
              "SE e 0 c 0 m completed\n")
         import hashlib
         run_id="a"*32

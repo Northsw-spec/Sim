@@ -101,7 +101,28 @@ def parse_declared_kernel_hops(
                 raise ValueError("multiple physical cables share the same port pair")
             relation_by_ports[oriented] = relation["id"]
 
-    modules: dict[int, str] = {}
+    # Actual OMNeT++ MC records use *local* n and parent pid. A module
+    # name alone is not a full path. Reconstruct the exact ancestry from
+    # observed MC identities; never guess a matching host from a suffix.
+    modules: dict[int, tuple[str, int | None]] = {}
+    def full_module_name(module_id: int) -> str | None:
+        segments: list[str] = []
+        seen: set[int] = set()
+        current: int | None = module_id
+        for depth in range(10):
+            if current is None or current in seen or current not in modules:
+                return None
+            seen.add(current)
+            name, parent = modules[current]
+            if not name or len(name) > 160:
+                return None
+            segments.append(name)
+            if parent is None:
+                if name != network_name:
+                    return None
+                return ".".join(reversed(segments))
+            current = parent
+        return None
     gates: dict[tuple[int, int], tuple[str, int | None, bool]] = {}
     connections: dict[tuple[int, int], tuple[int, int]] = {}
     candidates: list[dict[str, Any]] = []
@@ -136,7 +157,12 @@ def parse_declared_kernel_hops(
                 module = _positive_id(fields.get("id"))
                 if module in modules:
                     raise ValueError("duplicate eventlog module identity")
-                modules[module] = fields.get("n", "")
+                short_name = fields.get("n", "")
+                parent_text = fields.get("pid")
+                parent = _positive_id(parent_text) if parent_text is not None else None
+                if not short_name or len(short_name) > 160:
+                    raise ValueError("invalid eventlog module name")
+                modules[module] = (short_name, parent)
             elif kind == "MD":
                 module = _positive_id(fields.get("id"))
                 modules.pop(module, None)
@@ -193,7 +219,8 @@ def parse_declared_kernel_hops(
                 # dynamic reconnect must not rewrite earlier evidence.
                 src_gate = gates.get(src)
                 dst_gate = gates.get(dest)
-                src_mod, dst_mod = modules.get(src[0]), modules.get(dest[0])
+                src_mod = full_module_name(src[0])
+                dst_mod = full_module_name(dest[0])
                 if not src_gate or not dst_gate or not src_mod or not dst_mod:
                     continue
                 source_name, source_idx, output = src_gate
