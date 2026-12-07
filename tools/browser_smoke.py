@@ -500,7 +500,11 @@ def main(argv: list[str] | None = None) -> int:
                         "Automatisk ELK-layout tillämpad", timeout=30000)
                     # The transplanted inspector must perform real, validated
                     # source edits, not merely display the legacy fields.
-                    legacy.locator("#toggle-dropdowns").click()
+                    # Saved panel states differ between workflows: open only
+                    # when the actual relevant control is not visible.
+                    if not legacy.locator("#route-source").is_visible():
+                        legacy.locator("#toggle-dropdowns").click()
+                    expect(legacy.locator("#route-source")).to_be_visible(timeout=12000)
                     legacy.locator("#route-source").select_option("host-a")
                     legacy.locator("#route-destination-ip").fill("10.77.2.2")
                     legacy.locator("#run-route-lookup").click()
