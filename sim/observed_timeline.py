@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from .sca import _PACKET_VECTOR_NAMES, MAX_VEC_LINE_LENGTH
+from .sca import is_packet_vector_signal, MAX_VEC_LINE_LENGTH
 
 MAX_TIMELINE_VECTOR_BYTES = 16 * 1024 * 1024
 MAX_VISIBLE_SAMPLES = 250
@@ -76,11 +76,7 @@ def observed_packet_vectors(vector_file: Path | bytes) -> dict[str, Any]:
             if len(values) != 1 + len(columns):
                 raise ValueError("vector sample column count differs from declaration")
             count += 1
-            base_name = signal.split(":", 1)[0].lower()
-            relevant = (base_name in _PACKET_VECTOR_NAMES
-                        or base_name.startswith("packetdrop")
-                        or base_name.startswith("droppedpackets"))
-            if not relevant or "T" not in columns or "V" not in columns:
+            if not is_packet_vector_signal(signal) or "T" not in columns or "V" not in columns:
                 continue
             raw_values = dict(zip(columns, values[1:]))
             try:

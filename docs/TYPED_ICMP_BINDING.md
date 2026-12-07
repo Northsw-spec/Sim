@@ -98,3 +98,18 @@ byte-snapshot** vars SHA-256 kontrollerats. `sim.sca.parse_scalars_bytes`
 är en begränsad, strikt UTF-8-variant av samma parser. Path-varianten
 kvarstår för fristående källtester, inte för verifierat API-bevis.
 Negativa tester förbjuder återöppning av redan hashad scalarfil.
+
+## Native INET ARP-signalers tidsstämplade observationsnivå (2026-12-07)
+
+INET 4.7.0 Arp.ned registrerar `arpRequestSent` och `arpReplySent` som
+`vector(packetBytes)`. OMNeT++ .vec innehåller då riktiga eventnummer,
+simuleringstid och paketstorlek för en exakt motormodul. Den generella
+vector-parsern godtar nu dessa, och andra protokollsignalser med **exakt**
+`:vector(packetBytes)`-suffix, som packet-sample-telemetri. Detta är
+ett protokollneutralt tillägg; det lägger INTE in en Python-ARP-motor.
+En signal räcker inte för att bevisa en specifik fråga/svar-session,
+MAC-adress, IP-granne, vilken port som användes eller end-to-end-leverans.
+De motorverifierade .vec-byten förblir enda underlaget för tidslinjen.
+
+Källor: https://inet.omnetpp.org/inet/docs/4.7/api/files/src-inet-networklayer-arp-ipv4-Arp.ned.html
+samt https://doc.omnetpp.org/manual/appendix-result-file-formats .

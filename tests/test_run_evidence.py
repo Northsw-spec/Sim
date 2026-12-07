@@ -107,6 +107,16 @@ class RunEvidenceTests(unittest.TestCase):
                         verify_evidence(path, ROOT/"capabilities/inet-4.7.0.json",
                                         Path(temp)/"missing-engine")
 
+    def test_packet_signal_recognition_is_generic_and_never_arp_specific(self):
+        from sim.sca import is_packet_vector_signal
+        self.assertTrue(is_packet_vector_signal("arpRequestSent:vector(packetBytes)"))
+        self.assertTrue(is_packet_vector_signal("arpReplySent:vector(packetBytes)"))
+        self.assertTrue(is_packet_vector_signal("ipv4DatagramSent:vector(packetBytes)"))
+        self.assertTrue(is_packet_vector_signal("rxPkOk:vector"))
+        for candidate in ("arpResolutionInitiated:count", "temperature:vector",
+                          "applicationLatency:vector", "packetMeasurement:vector"):
+            self.assertFalse(is_packet_vector_signal(candidate))
+
     def test_fake_opp_run_on_path_cannot_replace_the_pinned_executable(self):
         engine_root = Path("/tmp/sim-engine-fixture")
         command = build_engine_command(

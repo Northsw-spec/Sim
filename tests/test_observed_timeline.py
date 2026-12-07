@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from sim.observed_timeline import observed_packet_vectors, MAX_VISIBLE_SAMPLES
+from sim.sca import is_packet_vector_signal
 
 
 class ObservedTimelineTests(unittest.TestCase):
@@ -52,6 +53,32 @@ class ObservedTimelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"exceeds"):
             from sim.observed_timeline import MAX_TIMELINE_VECTOR_BYTES
             observed_packet_vectors(b"x"*(MAX_TIMELINE_VECTOR_BYTES+1))
+
+    def test_native_inet_arp_packet_byte_vectors_are_real_signal_samples_only(self):
+        # Exact vector declaration names observed in pinned INET 4.7.0 raw .vec.
+        raw=("version 3\n"
+             "vector 39 SimNetwork_123456789abc.host_a.ipv4.arp arpRequestSent:vector(packetBytes) ETV\n"
+             "vector 40 SimNetwork_123456789abc.host_b.ipv4.arp arpReplySent:vector(packetBytes) ETV\n"
+             "vector 41 SimNetwork_123456789abc.host_a otherStatistic:vector ETV\n"
+             "39 3 1.0000 28\n"
+             "40 8 1.0010 28\n"
+             "41 9 2.0000 100\n")
+        path=self.write(raw)
+        result=observed_packet_vectors(path)
+        self.assertEqual(result["matchingSamples"],2)
+        self.assertEqual([x["signal"] for x in result["observations"]],
+                         ["arpRequestSent:vector(packetBytes)",
+                          "arpReplySent:vector(packetBytes)"])
+        self.assertEqual([x["simTimeSeconds"] for x in result["observations"]],
+                         ["1.0000","1.0010"])
+        self.assertEqual([x["rawValue"] for x in result["observations"]],
+                         ["28","28"])
+        self.assertFalse(result["packetHopObserved"])
+        self.assertFalse(result["portToPortBinding"])
+        self.assertFalse(result["packetDeliveryVerifiedByTimeline"])
+        self.assertFalse(is_packet_vector_signal("temperature:vector"))
+        self.assertFalse(is_packet_vector_signal("arpResolutionInitiated:count"))
+        self.assertTrue(is_packet_vector_signal("arpRequestSent:vector(packetBytes)"))
 
     def test_bounded_replay_discloses_truncation(self):
         # .vec may group vectors rather than samples chronologically.

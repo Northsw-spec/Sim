@@ -29,6 +29,22 @@ _PACKET_VECTOR_NAMES = {
     "pingrxseq", "txpk", "rxpkok", "incomingpacketlengths",
     "outgoingpacketlengths", "droppedpacketlengths",
 }
+def is_packet_vector_signal(name: str) -> bool:
+    """Identify *recorded packet-size signals*, not packet identity or delivery.
+
+    INET 4.7.0 emits generic protocol-specific signals such as
+    arpRequestSent:vector(packetBytes). The explicit vector(packetBytes)
+    suffix is stronger than guessing a packet type from a protocol prefix:
+    it is the engine's declared packet-length filter. The existing known
+    packet names are retained for actual sent/received/drop telemetry.
+    """
+    base = name.split(":", 1)[0].lower()
+    return (base in _PACKET_VECTOR_NAMES
+            or base.startswith("packetdrop")
+            or base.startswith("droppedpackets")
+            or name.endswith(":vector(packetBytes)"))
+
+
 _VEC_INDEX_HEADER = re.compile(r"^file ([0-9]+) ([0-9]+)\s*$")
 _VEC_VERSION_HEADER = re.compile(r"^version ([0-9]+)\s*$")
 
@@ -287,13 +303,7 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                     raise ValueError(f"vector aggregate overflows at {vector_path}:{line_number}")
                 if sample_count > MAX_VECTOR_SAMPLES:
                     raise ValueError("vector evidence contains too many samples")
-                vector_name = declaration[1].split(":", 1)[0].lower()
-                is_packet_vector = (
-                    vector_name in _PACKET_VECTOR_NAMES
-                    or vector_name.startswith("packetdrop")
-                    or vector_name.startswith("droppedpackets")
-                )
-                if is_packet_vector and values["V"] > 0:
+                if is_packet_vector_signal(declaration[1]) and values["V"] > 0:
                     positive_packet_samples += 1
                     active_packet_vectors.add(f"{declaration[0]} {declaration[1]}")
 
