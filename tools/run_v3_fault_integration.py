@@ -47,6 +47,11 @@ def main() -> int:
     parallel_base = parallel_link_document(broken=False)
     parallel_down = parallel_link_document(broken=True)
     parallel_up = parallel_link_document(recovered=True)
+    for group in ((ospf_base, ospf_down),
+                  (direct_base, direct_down, direct_up),
+                  (parallel_base, parallel_down, parallel_up)):
+        if len({doc["id"] for doc in group}) != 1:
+            raise RuntimeError("controlled fault experiments changed document identity")
     for name in ("elements", "relations", "simulation"):
         if ospf_base[name] != ospf_down[name]:
             raise RuntimeError("OSPF control changed topology, seed or time axis")

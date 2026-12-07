@@ -24,7 +24,9 @@ def timed_link_failure_document(*, broken: bool = True, recovered: bool = False)
     if len(probes) != 1 or probes[0]["data"]["startTime"] != "35s":
         raise ValueError("unexpected timed fault source ping workload")
     probes[0]["data"]["stopTime"] = "95s"
-    doc["id"] = "typed-v3-timed-link-down-" + ("recovered" if recovered else ("broken" if broken else "baseline"))
+    # A controlled intervention must preserve the NetworkDocument identity.
+    # Per-case labels belong to the test report, NOT the source network ID.
+    doc["id"] = "typed-v3-timed-link-down"
     doc["elements"].append({
         "id": "scenario-manager", "kind": "network.device",
         "properties": {"binding": {
@@ -107,8 +109,7 @@ def direct_link_document(*, broken: bool = True, recovered: bool = False):
     root = Path(__file__).resolve().parents[1]
     inventory = json.loads((root / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
     doc = migrate_v2_to_v3(source, inventory)
-    suffix = "recovered" if recovered else ("broken" if broken else "baseline")
-    doc["id"] = "typed-v3-direct-link-" + suffix
+    doc["id"] = "typed-v3-direct-link"
     doc["elements"].append({
         "id": "scenario-manager", "kind": "network.device",
         "properties": {"binding": {
@@ -177,9 +178,7 @@ def parallel_link_document(*, broken: bool = True, recovered: bool = False):
     if recovered and not broken:
         raise ValueError("parallel recovery requires a preceding cable break")
     doc = direct_link_document(broken=False)
-    doc["id"] = "typed-v3-parallel-" + (
-        "recovered" if recovered else ("broken" if broken else "baseline")
-    )
+    doc["id"] = "typed-v3-parallel"
     # Disable INET's default shortest-path / subnet / default-route
     # synthesis. Otherwise the configurator routes the secondary destination
     # over eth0, making a disabled eth1 link produce a false-positive ping.

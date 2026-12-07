@@ -92,7 +92,10 @@ def ppp_direct_document() -> dict:
     )
 
 
-def ethernet_ppp_document(*, missing_route: bool = False) -> dict:
+def ethernet_ppp_document(*, missing_route: bool = False,
+                          no_static_routes: bool = False) -> dict:
+    if missing_route and no_static_routes:
+        raise ValueError("use one deliberate missing-route control per case")
     source = _document(
         "typed-v3-ethernet-ppp",
         [
@@ -122,10 +125,16 @@ def ethernet_ppp_document(*, missing_route: bool = False) -> dict:
         ],
     )
     if missing_route:
-        source["id"] += "-missing-route"
         source["facts"] = [
             fact for fact in source["facts"] if fact["id"] != "route-host-a"
         ]
+    if no_static_routes:
+        source["facts"] = [
+            fact for fact in source["facts"]
+            if fact["kind"] != "network.ipv4.static-route"
+        ]
+    # The positive and both missing-route controls retain the same source
+    # network ID. Test-case labels are separate from network identity.
     return copy.deepcopy(source)
 
 

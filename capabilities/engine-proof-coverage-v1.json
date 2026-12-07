@@ -141,13 +141,14 @@
       "id": "v3-ppp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 3,
+      "expectedCases": 4,
       "requiredCaseIds": [
         "ppp-direct-positive",
         "ethernet-ppp-positive"
       ],
       "requiredNegativeIds": [
-        "ethernet-ppp-missing-route"
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
       ]
     },
     {

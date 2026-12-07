@@ -40,6 +40,8 @@ def main() -> int:
         ("ethernet-ppp-positive", ethernet_ppp_document(), False, True),
         ("ethernet-ppp-missing-route",
          ethernet_ppp_document(missing_route=True), True, True),
+        ("ethernet-ppp-no-static-routes",
+         ethernet_ppp_document(no_static_routes=True), True, True),
     )
     results: list[dict] = []
     for label, raw, negative, mixed in cases:
@@ -51,8 +53,10 @@ def main() -> int:
                 or (mixed and ('ethg[0]' not in generated.ned_source
                                or 'names=\\\"eth0\\\"' not in generated.ini_source))):
             raise RuntimeError(label + ": INET PPP/Ethernet source was not explicitly bound")
-        if mixed and 'interface=\\\"ppp0\\\"' not in generated.ini_source:
+        if mixed and not negative and 'interface=\\\"ppp0\\\"' not in generated.ini_source:
             raise RuntimeError(label + ": typed IPv4 route lost its PPP egress interface")
+        if "addStaticRoutes = false" not in generated.ini_source:
+            raise RuntimeError(label + ": automatic route generation was left enabled")
         report = _verified_case(
             label, document, ppp_expectations(missing_route=negative),
             output=output, engine_root=engine_root,
@@ -62,6 +66,18 @@ def main() -> int:
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Exact same source identity, random seed, physical links, application and
+    # IPv4 addresses for both route-negative controls; routes are the only
+    # deliberate intervention.
+    positive = cases[1][1]
+    for _, candidate, _, _ in cases[2:]:
+        if (positive["id"] != candidate["id"]
+                or positive["elements"] != candidate["elements"]
+                or positive["relations"] != candidate["relations"]
+                or positive["simulation"] != candidate["simulation"]
+                or [f for f in positive["facts"] if f["kind"] != "network.ipv4.static-route"]
+                    != [f for f in candidate["facts"] if f["kind"] != "network.ipv4.static-route"]):
+            raise RuntimeError("PPP controls differ in more than static routing facts")
     if len({r["commitSha"] for r in results}) != 1:
         raise RuntimeError("PPP positive/negative motor cases used different source SHAs")
     if len({r["seed"] for r in results}) != 1:
@@ -72,7 +88,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-typed-real-ppp-ethernet",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "scope": "Explicit PPP Cable datarate/delay, direct hosts, mixed Ethernet/PPP router, missing-route negative control",
+        "scope": "Explicit PPP Cable datarate/delay, mixed Ethernet/PPP, single-missing-route and zero-static-route controls with invariant network identity",
         "results": results,
     }
     (output / "suite-report.json").write_text(

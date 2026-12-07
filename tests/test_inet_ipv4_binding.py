@@ -9,6 +9,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
 from sim.inet_ipv4_binding import BINDING_ID
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -53,6 +54,52 @@ class InetIpv4BindingTests(unittest.TestCase):
         self.assertIn("192.168.60.2", result.ini_source)
         self.assertIn("addStaticRoutes = false", result.ini_source)
         self.assertIn('interface=\\"eth1\\"', result.ini_source)
+
+    def test_no_static_route_facts_never_enable_inet_autoroutes(self):
+        doc = ppp_direct_document()  # two explicit /24 addresses, ZERO route facts
+        self.assertFalse(any(f["kind"] == "network.ipv4.static-route" for f in doc["facts"]))
+        compiled = compile_document(doc, INV)
+        self.assertIn("addStaticRoutes = false", compiled.ini_source)
+        self.assertIn("assignAddresses = true", compiled.ini_source)
+        self.assertNotIn("10.x.x.x", compiled.ini_source)
+
+    def test_v3_omitted_ip_on_live_interface_is_preserved_but_not_executable(self):
+        doc = ethernet_ppp_document()
+        doc["facts"] = [f for f in doc["facts"] if f["id"] != "ip-router-ppp"]
+        self.assertEqual(validate_document(doc, INV), doc)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(doc, INV)
+
+    def test_v3_manual_policy_blocks_inet_auto_override(self):
+        doc = ppp_direct_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "module", "moduleId": "ip-config",
+            "path": "addStaticRoutes", "value": True,
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+        doc = ppp_direct_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**",
+            "path": "assignAddresses", "value": False,
+        })
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(doc, INV)
+
+    def test_zero_route_control_preserves_source_topology_and_identity(self):
+        positive = ethernet_ppp_document()
+        missing = ethernet_ppp_document(missing_route=True)
+        empty = ethernet_ppp_document(no_static_routes=True)
+        for doc in (missing, empty):
+            self.assertEqual(doc["id"], positive["id"])
+            self.assertEqual(doc["simulation"], positive["simulation"])
+            self.assertEqual(doc["relations"], positive["relations"])
+            self.assertEqual(doc["elements"], positive["elements"])
+            self.assertEqual(
+                [f for f in doc["facts"] if f["kind"] != "network.ipv4.static-route"],
+                [f for f in positive["facts"] if f["kind"] != "network.ipv4.static-route"],
+            )
+        self.assertIn("addStaticRoutes = false", compile_document(empty, INV).ini_source)
 
     def test_nodes_resolve_a_nonstandard_global_configurator_name(self):
         doc = router_document()

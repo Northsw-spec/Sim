@@ -140,7 +140,7 @@ GRAPH_BINDINGS = (
         id=IPV4_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
         renderer=project_v3_ipv4_to_ir,
-        setting_claims=frozenset({"config", "addStaticRoutes",
+        setting_claims=frozenset({"config", "addStaticRoutes", "assignAddresses",
                                   "ipv4.configurator.networkConfiguratorModule"}),
     ),
     GraphBindingContract(

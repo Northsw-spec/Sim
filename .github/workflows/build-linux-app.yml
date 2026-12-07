@@ -32,6 +32,11 @@ jobs:
     container:
       image: debian:trixie
     timeout-minutes: 18
+    # pull_request GITHUB_SHA is a synthetic merge commit, not the source
+    # actually exercised by the pinned v3 engine proof. Use the same exact
+    # head SHA on both push and PR, including package identity and artifact.
+    env:
+      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Install pinned Debian 13 native runtime and basic build tools
         env:
@@ -46,7 +51,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.VERIFIED_HEAD_SHA }}
           persist-credentials: false
           fetch-depth: 1
 
@@ -54,7 +59,7 @@ jobs:
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"
           test -z "$(git status --porcelain)"
           bash -n packaging/linux/Sim
           python3 -m py_compile packaging/linux/verify_bundle.py
@@ -65,7 +70,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 tools/package_offline.py --output "$RUNNER_TEMP/Sim-source.tar.gz"
-          version="${GITHUB_SHA:0:12}"
+          version="${VERIFIED_HEAD_SHA:0:12}"
           stage="$RUNNER_TEMP/stage/Sim-Linux-x86_64-$version"
           mkdir -p "$stage/packaging/linux" "$stage/third_party"
           tar -xzf "$RUNNER_TEMP/Sim-source.tar.gz" -C "$stage"
@@ -77,7 +82,7 @@ jobs:
           cp packaging/linux/Sim "$stage/Sim"
           chmod 0755 "$stage/Sim" "$stage/packaging/linux/Sim"
           printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim"}\n' \
-            "$GITHUB_SHA" > "$stage/build-info.json"
+            "$VERIFIED_HEAD_SHA" > "$stage/build-info.json"
           python3 -m compileall -q "$stage/sim" "$stage/tools" "$stage/packaging"
           "$stage/Sim" --verify-package
           mkdir -p "$RUNNER_TEMP/dist"
@@ -94,9 +99,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p "$RUNNER_TEMP/extracted"
-          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-${GITHUB_SHA:0:12}.tar.gz" \
+          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}.tar.gz" \
             -C "$RUNNER_TEMP/extracted"
-          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${GITHUB_SHA:0:12}"
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
           export SIM_ENGINE_ROOT="$RUNNER_TEMP/sim-native-engine-first"
           "$app/Sim" --verify-package
           "$app/Sim" --prepare-engine
@@ -125,7 +130,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${GITHUB_SHA:0:12}"
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
           nested="$RUNNER_TEMP/Documents & Files/IT/Dan proj"
           mkdir -p "$nested"
           cp -a "$app" "$nested/Sim"
@@ -159,7 +164,7 @@ jobs:
       - name: Save executable Linux bundle and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: Sim-Linux-x86_64-${{ github.sha }}
+          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
           retention-days: 7
