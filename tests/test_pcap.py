@@ -329,6 +329,23 @@ class DeclaredCableFrameByteEvidenceTests(unittest.TestCase):
         self.assertEqual(result["observations"][0]["relationId"],"cd")
         self.assertFalse(result["packetPathVerified"])
 
+    def test_self_link_and_duplicate_port_pair_cannot_duplicate_arp_byte_proof(self):
+        from sim.pcap import compare_declared_cable_arp_capture_bytes
+        a=self._capture("a",_arp(),"a")
+        b=self._capture("b",_arp(),"b")
+        self_link={"schemaVersion":3,"relations":[
+            {"kind":"network.physical-link","id":"self",
+             "sourceId":"a","targetId":"a"}]}
+        with self.assertRaisesRegex(ValueError,"self-linked"):
+            compare_declared_cable_arp_capture_bytes([a,b],self_link)
+        repeated={"schemaVersion":3,"relations":[
+            {"kind":"network.physical-link","id":"first",
+             "sourceId":"a","targetId":"b"},
+            {"kind":"network.physical-link","id":"second",
+             "sourceId":"b","targetId":"a"}]}
+        with self.assertRaisesRegex(ValueError,"ambiguous"):
+            compare_declared_cable_arp_capture_bytes([a,b],repeated)
+
     def test_missing_port_repeated_bytes_or_truncated_arp_does_not_invent_cable(self):
         from sim.pcap import compare_declared_cable_arp_capture_bytes
         doc={"schemaVersion":3,"relations":[{

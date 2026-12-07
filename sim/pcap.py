@@ -305,6 +305,7 @@ def compare_declared_cable_arp_capture_bytes(
             raise ValueError("duplicate or missing canonical PCAP port identity")
         by_port[port] = entry
     links = set()
+    seen_pairs: set[frozenset[str]] = set()
     observations = []
     compared = 0
     incomplete_cables = 0
@@ -316,8 +317,12 @@ def compare_declared_cable_arp_capture_bytes(
         if left not in by_port or right not in by_port:
             continue
         link_id = relation["id"]
+        pair = frozenset((left, right))
+        if left == right or pair in seen_pairs:
+            raise ValueError("ambiguous or self-linked physical cable in PCAP evidence")
         if link_id in links:
             raise ValueError("duplicate canonical cable identity in PCAP evidence")
+        seen_pairs.add(pair)
         links.add(link_id)
         # A capture truncated for display may hide repeated ARP frames.
         # Skip only affected cables; other fully observed cables may still
