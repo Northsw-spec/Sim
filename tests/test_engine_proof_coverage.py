@@ -42,6 +42,10 @@ class EngineProofCoverageContracts(unittest.TestCase):
             sorted(kind for item in GRAPH_BINDINGS for kind in item.kinds),
         )
         self.assertTrue(any(x["id"] == "v3-multiapp-evidence" for x in suites))
+        compound = next(x for x in suites if x["id"] == "v3-compound-evidence")
+        self.assertEqual(compound["expectedCases"], 12)
+        self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
+
 
     def test_missing_registered_fact_kind_is_not_ignored(self):
         contract = copy.deepcopy(MANIFEST)
