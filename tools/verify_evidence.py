@@ -28,6 +28,7 @@ from sim.sca import expectations_require_packet_activity, inspect_result_set, pa
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
+from sim.source_provenance import source_provenance  # noqa: E402
 
 
 class EvidenceVerificationError(ValueError):
@@ -147,17 +148,17 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     status = manifest.get("status")
     if not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES or manifest.get("exitCode") != 0:
         raise EvidenceVerificationError("evidence is not an independently verifiable completed engine result")
-    if manifest.get("timedOut") or manifest.get("cancelled") or not manifest.get("workingTreeClean"):
-        raise EvidenceVerificationError("run has timeout, cancellation, or dirty-source provenance")
-    if not isinstance(manifest.get("commitSha"), str) or len(manifest["commitSha"]) != 40:
-        raise EvidenceVerificationError("commit SHA is missing or malformed")
-    try:
-        actual_commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
-        tree_status = subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL).strip()
-    except (OSError, subprocess.SubprocessError) as error:
-        raise EvidenceVerificationError("the source checkout cannot be inspected") from error
-    if actual_commit != manifest["commitSha"] or tree_status:
-        raise EvidenceVerificationError("source checkout does not match the clean archived commit")
+    if manifest.get("timedOut") or manifest.get("cancelled"):
+        raise EvidenceVerificationError("run has timeout or cancellation")
+    # Never conflate a clean Git worktree with a hash-verified packaged
+    # installation; distinguish these source provenance modes in evidence.
+    actual_source = source_provenance(ROOT)
+    if not actual_source["sourceStateVerified"]:
+        raise EvidenceVerificationError("source checkout/package cannot be authenticated locally")
+    for field in ("commitSha", "workingTreeClean", "sourceStateVerified",
+                  "provenanceMode", "sourceManifestSha256"):
+        if manifest.get(field) != actual_source.get(field):
+            raise EvidenceVerificationError("source provenance mismatch: " + field)
     source_hashes = manifest.get("sourceSha256")
     if not isinstance(source_hashes, dict) or set(source_hashes) != set(EVIDENCE_SOURCE_FILES):
         raise EvidenceVerificationError("source-file hash provenance is missing")

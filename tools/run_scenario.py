@@ -42,6 +42,7 @@ from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
+from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
@@ -75,16 +76,6 @@ def build_engine_command(
     command += f" -n {shlex.quote(':'.join(str(item) for item in ned_paths))} "
     command += f"-f omnetpp.ini -u Cmdenv --result-dir={shlex.quote(str(result_root))}"
     return command
-
-
-def git_provenance() -> dict[str, Any]:
-    try:
-        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
-        branch = subprocess.check_output(["git", "-C", str(ROOT), "branch", "--show-current"], text=True, stderr=subprocess.DEVNULL).strip()
-        clean = not subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL).strip()
-        return {"commitSha": commit, "branch": branch, "workingTreeClean": clean}
-    except (OSError, subprocess.SubprocessError):
-        return {"commitSha": None, "branch": None, "workingTreeClean": False}
 
 
 def _set_engine_limits(timeout_seconds: int) -> None:
@@ -367,7 +358,7 @@ def main() -> int:
         and engine_hash_is_pinned(engine_pin, "activateScriptSha256", sha256(activate_script))
         and len(loaded_extensions) == len(selected_extensions)
     )
-    provenance = git_provenance()
+    provenance = source_provenance(ROOT)
     if cancelled:
         status = "CANCELLED"
     elif timed_out:
@@ -376,7 +367,7 @@ def main() -> int:
         status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
-    elif not engine_identity_ok or not provenance["workingTreeClean"] or len(sca_files) != 1 or not scalars or vector_observation is None:
+    elif not engine_identity_ok or not provenance["sourceStateVerified"] or len(sca_files) != 1 or not scalars or vector_observation is None:
         status = "NOT_OBSERVABLE"
     else:
         status = bind_verified_status(

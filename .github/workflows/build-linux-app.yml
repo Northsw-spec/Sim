@@ -126,6 +126,87 @@ jobs:
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
 
+      - name: Execute AND independently replay real INET from the extracted Linux distribution
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
+          engine="$RUNNER_TEMP/sim-native-engine-first"
+          work="$RUNNER_TEMP/linux-package-engine-proof"
+          mkdir -p "$work"
+          # The installed application has no Git directory. Its entire
+          # source manifest must verify as a release, not pretend to be a
+          # clean Git worktree. Source, runner and independent replay all
+          # execute from the UNPACKED distribution rather than checkout.
+          export PYTHONPATH="$app"
+          python3 - "$app" "$work" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from sim.source_provenance import source_provenance
+          from tools.typed_v3_ppp_fixture import (
+              ppp_direct_document, ethernet_ppp_document, ppp_expectations,
+          )
+          app, work, expected = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          source = source_provenance(app)
+          assert source["sourceStateVerified"] is True, source
+          assert source["provenanceMode"] == "VERIFIED_LINUX_BUNDLE", source
+          assert source["workingTreeClean"] is False, source
+          assert source["commitSha"] == expected, source
+          cases = (
+              ("positive-direct-ppp", ppp_direct_document(), ppp_expectations()),
+              ("negative-missing-routes", ethernet_ppp_document(no_static_routes=True),
+               ppp_expectations(missing_route=True)),
+          )
+          for label, document, expectations in cases:
+              (work / (label + ".json")).write_text(
+                  json.dumps(document, sort_keys=True), encoding="utf-8"
+              )
+              (work / (label + "-expectations.json")).write_text(
+                  json.dumps(expectations, sort_keys=True), encoding="utf-8"
+              )
+          print("PASS: verified the complete extracted package source identity", flush=True)
+          PY
+          for label in positive-direct-ppp negative-missing-routes; do
+            mkdir -p "$work/$label-evidence"
+            python3 "$app/tools/run_scenario.py" \
+              "$work/$label.json" "$work/$label-expectations.json" \
+              --engine-root "$engine" \
+              --inventory "$app/capabilities/inet-4.7.0.json" \
+              --output "$work/$label-evidence" --timeout 45 \
+              > "$work/$label-run-output.json"
+            manifest="$(find "$work/$label-evidence" -maxdepth 2 -name manifest.json -print -quit)"
+            test -n "$manifest"
+            python3 "$app/tools/verify_evidence.py" "$manifest" \
+              --inventory "$app/capabilities/inet-4.7.0.json" \
+              --engine-root "$engine" \
+              > "$work/$label-independent-replay.json"
+            python3 - "$manifest" "$work/$label-independent-replay.json" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          replay = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          expected = sys.argv[3]
+          assert result["status"] == "CUSTOM_ASSERTIONS_PASSED", result["status"]
+          assert result["commitSha"] == expected, result.get("commitSha")
+          assert result["provenanceMode"] == "VERIFIED_LINUX_BUNDLE", result
+          assert result["sourceStateVerified"] is True, result
+          assert result["workingTreeClean"] is False, result
+          assert replay["verified"] is True and replay["commitSha"] == expected, replay
+          assert replay["status"] == result["status"], replay
+          assert result["vectorObservation"]["positivePacketSamples"] > 0
+          print("PASS: real OMNeT++/INET run + independently replayed raw package evidence", flush=True)
+          PY
+          done
+
+      - name: Preserve extracted-package real engine evidence for audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}
+          path: ${{ runner.temp }}/linux-package-engine-proof/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Regression test app in spaced Linux path with native engine in safe user data folder
         shell: bash
         run: |

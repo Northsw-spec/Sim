@@ -40,6 +40,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/repair.py",
     "sim/sca.py",
     "sim/scenario_provenance.py",
+    "sim/source_provenance.py",
     "sim/semantic.py",
     "sim/runner_protocol.py",
     "tools/run_engine_matrix.py",
