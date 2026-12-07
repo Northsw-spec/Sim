@@ -39,11 +39,17 @@ class ObservedTimelineTests(unittest.TestCase):
         self.assertFalse(result["truncated"])
 
     def test_bounded_replay_discloses_truncation(self):
+        # .vec may group vectors rather than samples chronologically.
+        # A late-listed but earlier-timestamped real sample must be retained.
         path=self.write("version 3\nvector 1 n txPk:vector ETV\n"+
-                        "".join(f"1 {i} {i/10} 64\n" for i in range(MAX_VISIBLE_SAMPLES+1)))
+                        "".join(f"1 {i+1} {i/10+1} 64\n"
+                                for i in range(MAX_VISIBLE_SAMPLES+1))+
+                        "1 999 0.000 80\n")
         result=observed_packet_vectors(path)
         self.assertEqual(len(result["observations"]),MAX_VISIBLE_SAMPLES)
-        self.assertEqual(result["matchingSamples"],MAX_VISIBLE_SAMPLES+1)
+        self.assertEqual(result["matchingSamples"],MAX_VISIBLE_SAMPLES+2)
+        self.assertEqual(result["observations"][0]["simTimeSeconds"],"0.000")
+        self.assertEqual(result["observations"][0]["eventNumber"],999)
         self.assertTrue(result["truncated"])
 
     def test_invalid_or_nonfinite_packet_samples_fail_closed(self):
