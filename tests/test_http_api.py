@@ -489,10 +489,12 @@ class HttpApiTests(unittest.TestCase):
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only"}
         # Verified .vec bytes must be parsed without reopening the path.
+        from sim.observed_timeline import observed_packet_vectors
         with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
-              mock.patch("sim.observed_timeline.Path.open",
-                         side_effect=AssertionError("reopened verified vector path"))):
+              mock.patch("sim.app.observed_packet_vectors",
+                         wraps=observed_packet_vectors) as parser):
             status,observed=self.call("GET",f"/api/runs/{run_id}/observations")
+            self.assertIsInstance(parser.call_args.args[0],bytes)
             self.assertEqual(status,200)
             self.assertEqual(observed["claim"],"ENGINE_VECTOR_OBSERVATION_ONLY")
             self.assertFalse(observed["packetHopObserved"])
