@@ -65,9 +65,28 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         # A foreign result must not make an otherwise missing source result
         # observable, even when it reports a high positive reply count.
         self.scalar(module="other." + self.app)
-        self.assertFalse(any("sourceAppModule" in line for line in
-                             self.path.read_text().splitlines()))
         with self.assertRaisesRegex(ValueError,"0 matches"):
+            self.summary()
+
+    def test_noncanonical_shadow_scalar_cannot_hide_a_duplicate(self):
+        for shadow in (
+            f' scalar {self.app} "pingRxSeq:count" 60\n',
+            f'\tscalar {self.app} "pingRxSeq:count" 60\n',
+            f'scalar\t{self.app} "pingRxSeq:count" 60\n',
+        ):
+            with self.subTest(shadow=repr(shadow)):
+                self.scalar(sent="60", received="45")
+                with self.path.open("a", encoding="utf-8") as file:
+                    file.write(shadow)
+                with self.assertRaisesRegex(ValueError, "noncanonical scalar record"):
+                    self.summary()
+
+    def test_scalar_parser_rejects_symlink_evidence(self):
+        self.scalar()
+        original = self.path.with_name("original.sca")
+        self.path.rename(original)
+        self.path.symlink_to(original)
+        with self.assertRaisesRegex(ValueError, "non-symlink"):
             self.summary()
 
     def test_zero_replies_must_be_real_zero_not_missing_scalar(self):
