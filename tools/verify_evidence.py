@@ -29,6 +29,7 @@ from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.json_contract import loads_strict  # noqa: E402
+from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 
 
@@ -146,10 +147,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     # Keep an immutable exact-byte identity of the manifest this independent
     # verifier actually interpreted. API readers must reject a different
     # manifest substituted after verification (check-to-use race).
-    with manifest_path.open("rb") as manifest_stream:
-        manifest_raw = manifest_stream.read(MAX_MANIFEST_BYTES + 1)
-    if len(manifest_raw) > MAX_MANIFEST_BYTES:
-        raise EvidenceVerificationError("evidence manifest exceeds bounded size")
+    try:
+        manifest_raw = read_bounded_regular_bytes(manifest_path, MAX_MANIFEST_BYTES)
+    except ValueError as error:
+        raise EvidenceVerificationError("evidence manifest exceeds size or is not regular") from error
     try:
         manifest = loads_strict(manifest_raw, validate_complexity=False)
     except ValueError as error:

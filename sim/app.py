@@ -43,6 +43,8 @@ from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_devic
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
+from .evidence_io import read_bounded_regular_bytes
+from .sca import MAX_SCA_BYTES
 from .link_fault_probes import prepare_link_fault_probe
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .verified_icmp_reply import summarize_verified_ping_app
@@ -911,7 +913,7 @@ class AppState(ProjectStoreMixin):
                 verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
                 if not verified.get("verified") or verified["status"] != status:
                     raise ValueError("the independent verifier rejected this engine run")
-                raw = manifest_path.read_bytes()
+                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
                 if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
                     raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
@@ -927,16 +929,18 @@ class AppState(ProjectStoreMixin):
                         or eventlog.stat().st_size > MAX_KERNEL_ELOG_BYTES):
                     raise ValueError("kernel eventlog or compiled source document is unavailable")
                 hashes = meta.get("rawFilesSha256", {})
-                def verify_bytes(file: Path, label: str, expected_hash: str | None) -> bytes:
+                def verify_bytes(file: Path, label: str, expected_hash: str | None,
+                                 max_bytes: int) -> bytes:
                     if not isinstance(expected_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
                         raise ValueError(label + " has no valid raw-file hash")
-                    data = file.read_bytes()
+                    data = read_bounded_regular_bytes(file, max_bytes)
                     if hashlib.sha256(data).hexdigest() != expected_hash:
                         raise ValueError(label + " differs from the verified engine run")
                     return data
                 source_bytes = verify_bytes(source_path,"document",
-                                            hashes.get("document.json"))
-                eventlog_bytes = verify_bytes(eventlog,"eventlog",hashes.get("results/sim-kernel.elog"))
+                                            hashes.get("document.json"), 32*1024*1024)
+                eventlog_bytes = verify_bytes(eventlog,"eventlog",
+                                              hashes.get("results/sim-kernel.elog"),MAX_KERNEL_ELOG_BYTES)
                 source = loads_strict(source_bytes)
                 if (source["schemaVersion"] != 3
                         or source["id"] != binding["sourceDocumentId"]
@@ -993,7 +997,7 @@ class AppState(ProjectStoreMixin):
                 verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
                 if not verified.get("verified") or verified["status"] != status:
                     raise ValueError("the independent verifier rejected this ICMP run")
-                raw = manifest_path.read_bytes()
+                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
                 if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
                     raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
@@ -1010,15 +1014,18 @@ class AppState(ProjectStoreMixin):
                     raise ValueError("ICMP evidence needs exactly one regular native scalar file")
                 scalar_path = sca_files[0]
                 scalar_name = scalar_path.relative_to(manifest_path.parent).as_posix()
-                def verified_bytes(file: Path, label: str, expected: str | None) -> bytes:
+                def verified_bytes(file: Path, label: str, expected: str | None,
+                                   max_bytes: int) -> bytes:
                     if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
                         raise ValueError(label + " has no raw-file checksum")
-                    data = file.read_bytes()
+                    data = read_bounded_regular_bytes(file, max_bytes)
                     if hashlib.sha256(data).hexdigest() != expected:
                         raise ValueError(label + " differs from the verified engine manifest")
                     return data
-                source_bytes = verified_bytes(source_path,"document",hashes.get("document.json"))
-                scalar_bytes = verified_bytes(scalar_path,"scalars",hashes.get(scalar_name))
+                source_bytes = verified_bytes(source_path,"document",
+                                              hashes.get("document.json"),32*1024*1024)
+                scalar_bytes = verified_bytes(scalar_path,"scalars",
+                                              hashes.get(scalar_name),MAX_SCA_BYTES)
                 source = loads_strict(source_bytes)
                 result = summarizer(source, self.inventory, binding, scalar_bytes)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
@@ -1071,7 +1078,7 @@ class AppState(ProjectStoreMixin):
                 verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
                 if not verified.get("verified") or verified["status"] != record["status"]:
                     raise ValueError("independent engine verifier disagreed with the retained run")
-                raw = manifest_path.read_bytes()
+                raw = read_bounded_regular_bytes(manifest_path, 32*1024*1024)
                 if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
                     raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
@@ -1092,7 +1099,7 @@ class AppState(ProjectStoreMixin):
                     raise ValueError("vector file has no evidence manifest digest")
                 # Parse only the exact immutable bytes whose SHA-256 is
                 # checked, not a path reopened after that check (TOCTOU).
-                vector_bytes = vector_path.read_bytes()
+                vector_bytes = read_bounded_regular_bytes(vector_path,MAX_TIMELINE_VECTOR_BYTES)
                 if hashlib.sha256(vector_bytes).hexdigest() != expected_digest:
                     raise ValueError("raw vector hash differs from archived engine evidence")
                 observations = observed_packet_vectors(vector_bytes)
