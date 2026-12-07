@@ -81,3 +81,33 @@ class PcapEvidenceTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class ScopedPcapCompilerTests(unittest.TestCase):
+    def test_pcap_opt_in_only_exact_version_bound_ethernet_ports(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from tools.typed_v3_fault_fixture import direct_link_document
+        inv=json.loads((Path(__file__).resolve().parents[1]/
+                        "capabilities/inet-4.7.0.json").read_text())
+        doc=direct_link_document(broken=False)
+        normal=compile_document(doc,inv)
+        self.assertEqual(normal.pcap_captures,())
+        self.assertNotIn(".recordPcap = true",normal.ini_source)
+        capture=compile_document(doc,inv,record_pcap=True,record_eventlog=True)
+        self.assertEqual(capture.ned_source,normal.ned_source)
+        self.assertEqual(len(capture.pcap_captures),2)
+        self.assertEqual({x["sourceModuleId"] for x in capture.pcap_captures},
+                         {"host-a","host-b"})
+        self.assertEqual({x["interfaceIndex"] for x in capture.pcap_captures},{0})
+        self.assertEqual(len({x["relativePath"] for x in capture.pcap_captures}),2)
+        for target in capture.pcap_captures:
+            node=capture.module_names[target["sourceModuleId"]]
+            self.assertIn(f"*.{node}.eth[0].recordPcap = true",capture.ini_source)
+            self.assertIn("results/sim-ethernet-",target["relativePath"])
+            self.assertTrue(target["relativePath"].endswith(".pcap"))
+        self.assertEqual(capture.ini_source,
+                         compile_document(doc,inv,record_pcap=True,record_eventlog=True).ini_source)
+        with self.assertRaises(ValueError):
+            compile_document(doc,inv,record_pcap="true")

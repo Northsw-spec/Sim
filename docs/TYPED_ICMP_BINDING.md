@@ -124,3 +124,14 @@ simuleringstid från inspelningsfilen och rå paketlängd, inte härledda
 protokollsessioner. Den är *källkodstestad*, men en faktisk motorproducerad
 PCAP och dess bindning till en INET-port är ett separat beviskrav och får inte
 deklareras av parserns enhetstester.
+
+## Opt-in Ethernet-PCAP-konfiguration (2026-12-07)
+
+`compile_document(..., record_pcap=True)` aktiverar nu INET 4.7.0:s
+egna `NetworkInterface.pcapRecorder[0]` för högst åtta uttryckligt
+bundna `ethg[i]`-portar. Filformatet är klassisk Ethernet-PCAP,
+inte PCAPng; varje inspelningsport får en unik, deterministisk fil i
+resultatkatalogen. När flaggan är av lämnas alla NED-/INI-svar identiska.
+Detta är en **opt-in motorkonfiguration**, inte ännu ett bevis för att
+verifierad rå-PCAP skapats; den faktiska motorkörningen och manifeståterläsningen
+ska testas och kunna underkännas oberoende av källkodstester.

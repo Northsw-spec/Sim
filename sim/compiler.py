@@ -10,10 +10,12 @@ from typing import Any, Mapping
 
 from .domain import DocumentError, MODULE_REF_RE, validate_document
 from .engine_ir import EngineIR
+from .physical_bindings import PHYSICAL_PORTS
 
 OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
 OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
-RUNNER_OWNED_RESULT_PATHS = {"vector-buffer", "output-vectors-memory-limit"}
+RUNNER_OWNED_RESULT_PATHS = {"vector-buffer", "output-vectors-memory-limit",
+                             "pcapRecorder", "recordPcap", "numPcapRecorders", "pcapFile"}
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class GeneratedModel:
     ini_source: str
     module_names: Mapping[str, str]
     status: str = "GENERATED_NOT_RUN"
+    pcap_captures: tuple[dict[str, Any], ...] = ()
 
 
 def _canonical_json(value: Any) -> str:
@@ -89,10 +92,13 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
 
 
 def compile_document(document: Any, inventory: Mapping[str, Any],
-                     *, record_eventlog: bool = False) -> GeneratedModel:
+                     *, record_eventlog: bool = False,
+                     record_pcap: bool = False) -> GeneratedModel:
     """Compile the validated, typed engine IR to NED/INI; no simulator here."""
     if type(record_eventlog) is not bool:
         raise ValueError("kernel eventlog recording must be an explicit bool")
+    if type(record_pcap) is not bool:
+        raise ValueError("Ethernet PCAP recording must be an explicit bool")
     if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
         from .semantic_v3 import project_v3_for_engine
         plan = project_v3_for_engine(document, inventory)
@@ -262,6 +268,47 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         f"output-vectors-memory-limit = {OUTPUT_VECTOR_MEMORY_LIMIT_BYTES // (1024 * 1024)}MiB",
         f"**.vector-buffer = {OUTPUT_VECTOR_BUFFER_BYTES // 1024}KiB",
     ])
+    captures: list[dict[str, Any]] = []
+    if record_pcap:
+        # Only ports with an explicitly version-bound INET 4.7.0 Ethernet
+        # physical gate may enable interface-local PcapRecorder. Never
+        # modify device NED, project facts, or simulate a packet.
+        allowed_types = frozenset().union(*(
+            contract.module_types for contract in PHYSICAL_PORTS
+            if contract.gate == "ethg" and contract.inet_interface_prefix == "eth"
+            and contract.inet_version == inventory.get("inet", {}).get("version")
+        ))
+        node_type = {node.identity: node.ned_type for node in modules}
+        endpoints: set[tuple[str, int]] = set()
+        for link in links:
+            for endpoint in (link.source, link.target):
+                if (endpoint.gate == "ethg" and type(endpoint.index) is int
+                        and endpoint.index >= 0
+                        and node_type.get(endpoint.node_id) in allowed_types):
+                    endpoints.add((endpoint.node_id, endpoint.index))
+        if not endpoints or len(endpoints) > 8:
+            raise DocumentError(
+                "UNSUPPORTED_PCAP_SCOPE",
+                "bounded Ethernet capture requires between one and eight explicitly bound INET ports")
+        for node_id, index in sorted(endpoints):
+            scope = f"*.{module_names[node_id]}.eth[{index}]"
+            filename = "sim-ethernet-" + hashlib.sha256(
+                (node_id + "\0" + str(index)).encode("utf-8")
+            ).hexdigest()[:20] + ".pcap"
+            captures.append({
+                "sourceModuleId": node_id,
+                "interfaceIndex": index,
+                "engineInterfaceModule": network_name + "." + module_names[node_id] + f".eth[{index}]",
+                "relativePath": "results/" + filename,
+            })
+            # PcapRecorder is provided by INET's NetworkInterface superclass.
+            # Classic Ethernet PCAP (DLT 1), not the PCAPng default.
+            ini.extend([
+                f"{scope}.recordPcap = true",
+                f"{scope}.pcapRecorder[0].fileFormat = \"pcap\"",
+                f"{scope}.pcapRecorder[0].pcapFile = \"${{resultdir}}/{filename}\"",
+                f"{scope}.pcapRecorder[0].verbose = false",
+            ])
     if record_eventlog:
         # Private opt-in for source-bound probes, never default source behavior.
         # Bounded by the runner's file limits; truncated logs cannot prove hops.
@@ -289,4 +336,5 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         ned_source=ned_source,
         ini_source=ini_source,
         module_names=module_names,
+        pcap_captures=tuple(captures),
     )
