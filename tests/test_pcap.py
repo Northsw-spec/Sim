@@ -1,0 +1,83 @@
+"""Adversarial classic PCAP/ARP extraction contracts (never mocked packets)."""
+from __future__ import annotations
+
+import ipaddress
+import struct
+import unittest
+
+from sim.pcap import inspect_ethernet_pcap, MAX_CAPTURE_BYTES
+
+
+def _arp(opcode=1, vlan=False):
+    sender=bytes.fromhex("020000000001")
+    target=bytes.fromhex("000000000000")
+    eth=bytes.fromhex("ffffffffffff")+sender
+    header=(b"\x81\x00\x00\x64\x08\x06" if vlan else b"\x08\x06")
+    payload=struct.pack("!HHBBH",1,0x0800,6,4,opcode)
+    payload+=sender+ipaddress.IPv4Address("192.0.2.1").packed
+    payload+=target+ipaddress.IPv4Address("192.0.2.2").packed
+    return eth+header+payload+b"\x00"*18
+
+
+def _pcap(frame: bytes, *, endian="<", nanos=False, linktype=1, incl=None, orig=None):
+    magic=(b"\x4d\x3c\xb2\xa1" if nanos else b"\xd4\xc3\xb2\xa1") if endian=="<" else (
+        b"\xa1\xb2\x3c\x4d" if nanos else b"\xa1\xb2\xc3\xd4")
+    header=magic+struct.pack(endian+"HHIIII",2,4,0,0,65535,linktype)
+    packet=struct.pack(endian+"IIII",14,125,(len(frame) if incl is None else incl),
+                        (len(frame) if orig is None else orig))
+    return header+packet+frame
+
+
+class PcapEvidenceTests(unittest.TestCase):
+    def test_exact_ethernet_arp_request_and_vlan_and_nanosecond(self):
+        for nanos,endian,vlan in ((False,"<",False),(True,">",True)):
+            with self.subTest(nanos=nanos,endian=endian,vlan=vlan):
+                result=inspect_ethernet_pcap(_pcap(_arp(vlan=vlan),endian=endian,nanos=nanos))
+                self.assertEqual(result["arpFrames"],1)
+                self.assertEqual(result["packetRecords"],1)
+                self.assertEqual(result["observations"][0]["opcode"],"request")
+                self.assertEqual(result["observations"][0]["senderIPv4"],"192.0.2.1")
+                self.assertEqual(result["observations"][0]["targetIPv4"],"192.0.2.2")
+                self.assertEqual(result["observations"][0]["senderMac"],"02:00:00:00:00:01")
+                self.assertEqual(result["observations"][0]["vlanIds"],[100] if vlan else [])
+                self.assertFalse(result["requestReplyPaired"])
+                self.assertFalse(result["packetPathVerified"])
+
+    def test_request_and_reply_are_distinct_unpaired_captured_frames(self):
+        first=_pcap(_arp())
+        second=struct.pack("<IIII",15,250,len(_arp(2)),len(_arp(2)))+_arp(2)
+        result=inspect_ethernet_pcap(first+second)
+        self.assertEqual(result["arpFrames"],2)
+        self.assertEqual([x["opcode"] for x in result["observations"]],["request","reply"])
+        self.assertFalse(result["deliveredAtDestinationVerified"])
+        self.assertFalse(result["neighborMappingVerified"])
+
+    def test_rejects_malformed_and_unsupported_native_pcap(self):
+        good=_pcap(_arp())
+        for data in (
+            b"", b"\x0a\x0d\x0d\x0a"+good[4:],good[:10],
+            _pcap(_arp(),linktype=101),
+            good[:-8],
+            _pcap(_arp(),incl=len(_arp())+1),
+            _pcap(_arp(),orig=4),
+            good[:24]+struct.pack("<IIII",14,1_000_000,10,10)+b"a"*10,
+            _pcap(_arp(3)),
+            _pcap(_arp()[:20]),
+        ):
+            with self.subTest(data=data[:30]),self.assertRaises(ValueError):
+                inspect_ethernet_pcap(data)
+        with self.assertRaisesRegex(ValueError,"exceeds"):
+            inspect_ethernet_pcap(b"x"*(MAX_CAPTURE_BYTES+1))
+        with self.assertRaises(TypeError):
+            inspect_ethernet_pcap("not raw bytes")
+
+    def test_non_arp_ethernet_packets_not_fabricated_as_arp(self):
+        ipv4=(bytes.fromhex("aabbccddeeff0200000000010800")+b"\x45"+b"\x00"*40)
+        result=inspect_ethernet_pcap(_pcap(ipv4))
+        self.assertEqual(result["packetRecords"],1)
+        self.assertEqual(result["arpFrames"],0)
+        self.assertEqual(result["observations"],[])
+
+
+if __name__=="__main__":
+    unittest.main()
