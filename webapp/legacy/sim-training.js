@@ -13,7 +13,7 @@ function graphFingerprint(doc){
     doc.facts,doc.simulation,doc.inetOverrides]):null;
 }
 export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmReplace,downloadEvidence}){
-  let items=[],active=null,baseline=null,sequence=0;
+  let items=[],active=null,baseline=null,sequence=0,loadingScenarioId=null;
   const section=make("section",undefined,"panel-section");
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
@@ -70,6 +70,11 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     status.textContent="Tidigare körningsstatus hör till en annan arbetsyterevision.";
   }
   function onWorkspaceChange(doc,continuation=false){
+    // Opening the exact catalogue document intentionally changes the epoch.
+    // Preserve this load token, while still invalidating unrelated edits.
+    if(!continuation&&loadingScenarioId===doc?.id){
+      active=null;baseline=null;evidence.replaceChildren();show();return;
+    }
     invalidate();
     if(!continuation||!active||doc?.id!==active.sourceId){
       active=null;baseline=null;
@@ -120,6 +125,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
           throw Error("Migreringen till v3 saknar dataförlustgaranti.");
         doc=migrated.document;
       }
+      loadingScenarioId=doc.id;
       await openSource(doc,item.title,epoch);
       if(token!==sequence)return;
       active={id:item.id,sourceId:getDocument().id};
@@ -129,7 +135,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
         "INGET INET-resultat har körts.";
     }catch(error){
       if(token===sequence)status.textContent="Kataloginläsning avvisad: "+error.message;
-    }finally{show();}
+    }finally{loadingScenarioId=null;show();}
   });
   async function execute(mode){
     const item=chosen(),doc=getDocument();
