@@ -903,6 +903,52 @@ async function downloadProbeEvidence(runId){
   document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(href),1200);
 }
+
+async function showVerifiedIcmpReplies(runId,status){
+  const token=state.lastRun,epoch=state.epoch;
+  if(!token||token.id!==runId||token.epoch!==epoch||
+     token.sourceId!==state.document?.id||
+     token.revision!==state.document?.revision||
+     token.sourceDocumentSha256!==state.sourceDocumentSha256)
+    throw Error("ICMP-resultatet hör till en annan källrevision.");
+  const verified=await api("/api/runs/"+runId+"/icmp-replies");
+  if(token!==state.lastRun||epoch!==state.epoch)return;
+  if(verified.runId!==runId||verified.status!==status||
+     verified.sourceDocumentId!==token.sourceId||
+     verified.sourceRevision!==token.revision||
+     verified.sourceDocumentSha256!==token.sourceDocumentSha256||
+     verified.claim!=="REAL_INET_PINGAPP_REPLY_COUNTS_ONLY"||
+     verified.packetPathVerified!==false||verified.allPacketsDelivered!==false||
+     verified.perRequestReplyMatched!==false||verified.rttVerified!==false||
+     verified.ttlApplied!==false||
+     !/^[a-f0-9]{64}$/.test(verified.scalarSha256)||
+     !/^[a-f0-9]{64}$/.test(verified.manifestSha256)||
+     !Number.isSafeInteger(verified.pingRequestsSent)||
+     !Number.isSafeInteger(verified.pingRepliesObserved)||
+     verified.pingRequestsSent<0||verified.pingRepliesObserved<0||
+     verified.pingRepliesObserved>verified.pingRequestsSent||
+     verified.somePingRepliesObserved!==(verified.pingRepliesObserved>0)||
+     verified.sourceInterfaceId!==token.sourceInterfaceId||
+     verified.sourceIPv4!==token.sourceIPv4||
+     verified.destinationIPv4!==token.destinationIPv4)
+    throw Error("PingApp-räknarna motsäger källrevisionen eller uppger obestyrkt resultat.");
+  $("verified-ping-replies")?.remove();
+  const panel=document.createElement("pre");panel.id="verified-ping-replies";
+  panel.className="trace-result";
+  panel.textContent="VERKLIG INET PingApp · verifierad .sca" +
+    "\nKälla: "+verified.sourceIPv4+" · port "+verified.sourceInterfaceId+
+    "\nMål: "+verified.destinationIPv4+
+    "\nObserverade pingförfrågningar: "+verified.pingRequestsSent+
+    "\nObserverade PingApp-ekosvar: "+verified.pingRepliesObserved+
+    "\nRåa scalar-rader: "+verified.sourceScalarLines["Pings sent"]+
+    ", "+verified.sourceScalarLines["pingRxSeq:count"]+
+    "\nSHA-256 (.sca): "+verified.scalarSha256+
+    "\nDetta bekräftar bara källvärdens applikationsräknare. "+
+    "Det bevisar INTE individuellt parade request/reply-paket, "+
+    "hela paketvägen, RTT, tillämpad TTL eller framkomlighet för alla paket.";
+  $("probe-status").append(panel);
+}
+
 function displayProbeResult(record,runId){
   const area=$("probe-status");
   area.replaceChildren();
@@ -934,6 +980,13 @@ function displayProbeResult(record,runId){
     observe.addEventListener("click",()=>loadObservedTimeline(runId,record.status)
       .catch(error=>details("Tidslinjen är inte verifierbar: "+error.message)));
     area.append(observe);
+    const ping=document.createElement("button");
+    ping.type="button";ping.className="btn btn-outline";
+    ping.id="verified-icmp-replies-button";
+    ping.textContent="Visa verkligt observerade ICMP-ekosvar";
+    ping.addEventListener("click",()=>showVerifiedIcmpReplies(runId,record.status)
+      .catch(error=>details("PingApp-räknarna är inte verifierbara: "+error.message)));
+    area.append(ping);
     const kernel=document.createElement("button");
     kernel.type="button";kernel.className="btn btn-outline";
     kernel.textContent="Visa verkliga kernel-SendHop på kablar";
@@ -1069,7 +1122,9 @@ async function sendProbe(){
        run.claim!=="REAL_INET_RUN_WITHOUT_VERIFIED_PORT_TO_PORT_TRACE")
       throw Error("Probe-kvittot saknar korrekt källbindning eller överdriver motorbeviset.");
     state.lastRun={id:run.id,epoch,sourceId:run.sourceDocumentId,
-      revision:run.sourceRevision,sourceDocumentSha256:run.sourceDocumentSha256};
+      revision:run.sourceRevision,sourceDocumentSha256:run.sourceDocumentSha256,
+      sourceInterfaceId:run.probeSourceInterfaceId,
+      sourceIPv4:run.probeSourceIPv4,destinationIPv4:run.probeDestinationIPv4};
     const token=state.lastRun;
     $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
     for(let n=0;n<150;n++){

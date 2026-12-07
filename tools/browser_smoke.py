@@ -466,6 +466,14 @@ def main(argv: list[str] | None = None) -> int:
                         })
                     if kernel.status!=409:
                         raise AssertionError("no-engine probe fabricated kernel cable hops")
+                    reply=legacy.request.get(
+                        origin+"/api/runs/"+terminal+"/icmp-replies",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        })
+                    if reply.status!=409:
+                        raise AssertionError("no-engine probe fabricated PingApp ICMP replies")
+                    if legacy.locator("#verified-ping-replies").count():
+                        raise AssertionError("no-engine UI fabricated ICMP replies")
                     if legacy.locator("#verified-kernel-hops").is_visible():
                         raise AssertionError("no-engine probe displayed cable animation")
 

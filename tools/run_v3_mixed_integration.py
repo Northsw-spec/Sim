@@ -118,7 +118,27 @@ def _verified_case(
         if (traced_hops["packetDeliveryVerified"] is not False
                 or traced_hops["icmpSuccessVerified"] is not False):
             raise RuntimeError(label + ": kernel receipt falsely asserted application delivery")
+    ping_observation = None
+    if record_eventlog and label == "direct-link-intact-baseline":
+        from sim.verified_icmp_reply import summarize_verified_ping_app
+        from sim.sca import inspect_result_set
+        scalar_path, _vectors, _index, _vector_meta = inspect_result_set(
+            path.parent/"results")
+        ping_observation=summarize_verified_ping_app(document,
+            json.loads(inventory_path.read_text(encoding="utf-8")),{
+                "kind":"ICMP","sourceDocumentId":document["id"],
+                "sourceRevision":document["revision"],"probeSourceId":"host-a",
+                "probeSourceInterfaceId":"if-host-a-eth0",
+                "probeSourceIPv4":"192.168.42.1",
+                "probeDestinationIPv4":"192.168.42.2",
+            },scalar_path)
+        if (ping_observation["pingRepliesObserved"] < 1
+                or ping_observation["pingRequestsSent"]
+                   < ping_observation["pingRepliesObserved"]
+                or ping_observation["rttVerified"] is not False):
+            raise RuntimeError(label + ": real INET PingApp receiver scalar proof failed")
     return {
+        "pingAppReplySummary":ping_observation,
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],

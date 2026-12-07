@@ -250,6 +250,18 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn("class: 'packet-marker'",canvas)
         self.assertIn("frame.reverse ? 1 - fraction : fraction",canvas)
 
+    def test_isolated_real_icmp_reply_counter_is_fail_closed(self):
+        main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn('showVerifiedIcmpReplies(runId,status)',main)
+        self.assertIn('"/api/runs/"+runId+"/icmp-replies"',main)
+        self.assertIn('REAL_INET_PINGAPP_REPLY_COUNTS_ONLY',main)
+        self.assertIn('pingRepliesObserved',main)
+        self.assertIn('perRequestReplyMatched!==false',main)
+        self.assertIn('rttVerified!==false',main)
+        self.assertIn('sourceDocumentSha256!==token.sourceDocumentSha256',main)
+        self.assertIn('verified-icmp-replies-button',main)
+        self.assertIn('verkligt observerade ICMP-ekosvar',main)
+
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('"/api/probes/icmp"',controller)

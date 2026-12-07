@@ -314,6 +314,64 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertNotEqual(third["sourceDocumentSha256"],digest)
 
+    def test_isolated_icmp_verified_scalar_api_binds_exact_app_and_rejects_tamper(self):
+        # The independent engine verifier is mocked ONLY for this HTTP contract
+        # fixture. Pinned live INET CI proves actual PingApp scalar recordings.
+        import hashlib
+        from tools.typed_v3_fault_fixture import direct_link_document
+        from sim.compiler import compile_document
+        doc=direct_link_document(broken=False)
+        model=compile_document(doc,self.state.inventory,record_eventlog=True)
+        app="sim.generated."+model.network_type.rsplit(".",1)[-1]+\
+            "."+model.module_names["host-a"]+".app[0]"
+        run_id="b"*32
+        folder=self.state.runs_root/run_id
+        runtime=folder/"engine-evidence"/"case"
+        (runtime/"results").mkdir(parents=True)
+        source=runtime/"document.json"
+        source.write_text(json.dumps(doc),encoding="utf-8")
+        scalar=runtime/"results"/"case.sca"
+        scalar.write_text(f'scalar {app} "Pings sent" 60\n'
+                          f'scalar {app} "pingRxSeq:count" 55\n',encoding="utf-8")
+        manifest=runtime/"manifest.json"
+        digest=lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps({
+            "rawFilesSha256":{"document.json":digest(source),
+                              "results/case.sca":digest(scalar)}
+        }),encoding="utf-8")
+        binding={"kind":"ICMP","sourceDocumentId":doc["id"],
+                 "sourceRevision":doc["revision"],"sourceDocumentSha256":"a"*64,
+                 "probeSourceId":"host-a","probeSourceInterfaceId":"if-host-a-eth0",
+                 "probeSourceIPv4":"192.168.42.1",
+                 "probeDestinationIPv4":"192.168.42.2",
+                 "kernelEventlogRequested":True}
+        record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
+                "runDirectory":str(folder),"sourceBinding":binding}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked"}
+        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies",
+                                       authenticated=False)[0],401)
+            code,out=self.call("GET",f"/api/runs/{run_id}/icmp-replies")
+            self.assertEqual(code,200)
+            self.assertEqual(out["pingRequestsSent"],60)
+            self.assertEqual(out["pingRepliesObserved"],55)
+            self.assertTrue(out["somePingRepliesObserved"])
+            self.assertFalse(out["packetPathVerified"])
+            self.assertFalse(out["rttVerified"])
+            self.assertEqual(out["sourceDocumentSha256"],"a"*64)
+            self.assertEqual(verifier.call_count,1)
+            scalar.write_text(scalar.read_text().replace("55","54"))
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+            scalar.write_text(f'scalar {app} "Pings sent" 60\n'
+                              f'scalar {app} "pingRxSeq:count" 55\n',encoding="utf-8")
+            source.write_text(source.read_text().replace("110s","111s"))
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+            record["sourceBinding"]={**binding,"kind":"LINK_FAULT"}
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+
     def test_kernel_cable_hops_uses_archived_source_and_detects_raw_tamper(self):
         # The independent engine verifier is mocked in this *HTTP contract*
         # test only. Pinned real-engine CI tests actual INET eventlogs.
