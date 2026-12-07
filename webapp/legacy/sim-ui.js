@@ -1199,6 +1199,19 @@ function setupRunArchive(){
           " · "+String(entry.createdAt||"tid okänd").slice(0,45)+
           (entry.scenarioId?" · scenario "+String(entry.scenarioId).slice(0,80):"");
         item.append(detail);
+        const binding=entry.sourceBinding;
+        if(binding&&["LINK_FAULT","ICMP"].includes(binding.kind)&&
+           /^[a-f0-9]{64}$/.test(binding.sourceDocumentSha256||"")){
+          const source=document.createElement("p");source.className="muted tiny";
+          source.textContent="ISOLERAT MOTORPROV · "+binding.kind+
+            " · källa "+String(binding.sourceDocumentId).slice(0,100)+
+            " rev "+String(binding.sourceRevision)+
+            " · SHA-256 "+binding.sourceDocumentSha256+
+            (binding.kind==="LINK_FAULT"?" · kabel "+binding.linkId+
+              " · bryt "+binding.downAt+
+              (binding.restoreAt?" · återanslut "+binding.restoreAt:""):"");
+          item.append(source);
+        }
         if(entry.error){
           const error=document.createElement("p");error.className="muted tiny";
           error.textContent="Rapporterat fel: "+String(entry.error).slice(0,400);

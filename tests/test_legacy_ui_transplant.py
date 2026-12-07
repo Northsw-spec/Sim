@@ -166,6 +166,12 @@ class LegacyUiTransplantTests(unittest.TestCase):
                 self.assertIn(marker,lab)
         self.assertNotIn('network_core/',lab)
 
+    def test_isolated_run_source_bindings_survive_local_archive(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn('entry.sourceBinding',controller)
+        self.assertIn('ISOLERAT MOTORPROV',controller)
+        self.assertIn('sourceDocumentSha256',controller)
+
     def test_run_archive_uses_local_sim_history_without_faking_inet_evidence(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         for marker in ('setupRunArchive()', 'run-archive-refresh',

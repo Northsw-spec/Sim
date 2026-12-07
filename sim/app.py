@@ -667,16 +667,26 @@ class AppState(ProjectStoreMixin):
         candidate, metadata = prepare_link_fault_probe(payload, self.inventory)
         # Reuse the one existing preflight compiler and INET worker; never a
         # legacy/Python transport emulator. An accepted run is not evidence.
-        run = self.start_run({"document": candidate})
+        binding = {key: metadata[key] for key in (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")}
+        run = self.start_run({"document": candidate},
+                             source_binding={"kind": "LINK_FAULT", **binding})
         return {**run, **metadata}
 
     def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
         candidate, metadata = prepare_icmp_probe(payload, self.inventory)
         # Existing source-only compile and runner resource limits apply.
-        run = self.start_run({"document": candidate})
+        binding = {key: metadata[key] for key in (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
+            "probeDestinationIPv4", "claim")}
+        run = self.start_run({"document": candidate},
+                             source_binding={"kind": "ICMP", **binding})
         return {**run, **metadata}
 
-    def start_run(self, request: dict[str, Any]) -> dict[str, Any]:
+    def start_run(self, request: dict[str, Any],
+                  *, source_binding: dict[str, Any] | None = None) -> dict[str, Any]:
         if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
             raise ValueError("unsupported simulation request fields")
         has_scenario, has_document = "scenarioId" in request, "document" in request
@@ -731,6 +741,10 @@ class AppState(ProjectStoreMixin):
             run_root = self.runs_root / run_id
             run_root.mkdir(mode=0o700)
             record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
+            if source_binding is not None:
+                # The UI cannot submit a run sourceBinding directly. Only
+                # internally generated, validated probe receipts are recorded.
+                record["sourceBinding"] = copy.deepcopy(source_binding)
             self.runs[run_id] = record
             self._persist_run(record)
             worker = threading.Thread(target=self._run_worker, args=(run_id, copy.deepcopy(request), run_root), name=f"sim-run-{run_id[:8]}", daemon=False)
@@ -751,7 +765,8 @@ class AppState(ProjectStoreMixin):
         with self.lock:
             values = list(self.runs.values())
         safe_fields = ("id", "status", "scenarioId", "evaluationMode",
-                       "createdAt", "updatedAt", "finishedAt", "error", "exitCode")
+                       "createdAt", "updatedAt", "finishedAt", "error", "exitCode",
+                       "sourceBinding")
         return sorted(
             [{key: run[key] for key in safe_fields if key in run} for run in values],
             key=lambda item: (item.get("createdAt", ""), item.get("id", "")), reverse=True,

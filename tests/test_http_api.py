@@ -369,6 +369,15 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(run["claim"],
                          "REAL_INET_LINK_FAULT_RUN_WITHOUT_PACKET_DELIVERY_PROOF")
         self.assertIn(run["id"],self.state.runs)
+        stored=self.state.get_run(run["id"])
+        self.assertEqual(stored["sourceBinding"]["kind"],"LINK_FAULT")
+        self.assertEqual(stored["sourceBinding"]["linkId"],"access-cable")
+        self.assertEqual(stored["sourceBinding"]["sourceDocumentId"],base["document"]["id"])
+        self.assertEqual(stored["sourceBinding"]["sourceDocumentSha256"],run["sourceDocumentSha256"])
+        listing=self.call("GET","/api/runs")[1]["items"]
+        self.assertEqual(listing[0]["sourceBinding"],stored["sourceBinding"])
+        raw=json.loads((self.state.runs_root/run["id"]/"run.json").read_text())
+        self.assertEqual(raw["sourceBinding"],stored["sourceBinding"])
 
     def test_isolated_icmp_probe_api_requires_auth_origin_and_exact_source(self):
         from tools.legacy_ui_100_fixture import hundred_host_document
