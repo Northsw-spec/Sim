@@ -88,6 +88,37 @@ class GraphImportTests(unittest.TestCase):
                           "mappings":[mapping("facts.csv","facts",
                                      ["id","kind","kindVersion","data","references"])]},INV)
 
+
+    def test_explicit_row_exclusions_are_atomic_and_retained_in_receipt(self):
+        source=graph()
+        incoming=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["unique","network.routing.bgp",1,"{}","[]"],
+            ["unique","network.routing.bgp",1,"{}","[]"],
+        ])
+        base={"document":source,"files":[incoming],
+              "mappings":[mapping("facts.csv","facts",
+                          ["id","kind","kindVersion","data","references"])]}
+        candidate=apply_import({**base,"rowDecisions":[
+            {"mappingIndex":0,"rowNumber":3,"action":"exclude"}]},INV)
+        self.assertEqual(len(candidate["document"]["facts"]),1)
+        self.assertEqual(candidate["excluded"],1)
+        self.assertEqual(candidate["receipt"]["objects"][0]["sourceRow"],2)
+        excluded=candidate["receipt"]["excludedRows"][0]
+        self.assertEqual((excluded["sourceRow"],excluded["decision"]),
+                         (3,"EXCLUDED_BY_USER"))
+        self.assertEqual(source["facts"],[])
+        for bad in (
+            [{"mappingIndex":0,"rowNumber":4,"action":"exclude"}],
+            [{"mappingIndex":0,"rowNumber":3,"action":"include"}],
+            [{"mappingIndex":0,"rowNumber":True,"action":"exclude"}],
+            [{"mappingIndex":0,"rowNumber":3,"action":"exclude"}]*2,
+            [{"mappingIndex":1,"rowNumber":3,"action":"exclude"}],
+        ):
+            with self.subTest(bad=bad), self.assertRaisesRegex(
+                    DocumentImportError,"INVALID_ROW_DECISION"):
+                apply_import({**base,"rowDecisions":bad},INV)
+            self.assertEqual(source["facts"],[])
+
     def test_invalid_missing_mapping_rejected(self):
         source=graph()
         item=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[

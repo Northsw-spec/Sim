@@ -216,7 +216,7 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
   const info={
     files:[],reports:[],choices:[],candidate:null,
     candidateEpoch:null,previewed:false,lastReceipt:null,
-    pendingProfile:null,profileEpoch:null
+    pendingProfile:null,profileEpoch:null,rowDecisions:[]
   };
   const error=e=>notify("Källgranskning avvisad: "+(e?.message||String(e)));
   const bind=(id,fn)=>$(id)?.addEventListener("click",()=>Promise.resolve()
@@ -233,6 +233,7 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
     }else{
       info.files=uploads;info.reports=reports;info.choices=mappedSources(reports);
       info.pendingProfile=null;info.profileEpoch=null;info.lastReceipt=null;
+      info.rowDecisions=[];
       $("external-profile-bindings").replaceChildren();
       $("external-profile-confirm").disabled=true;
       $("external-profile-status").textContent="";
@@ -242,6 +243,7 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
       $("external-add-view").disabled=!info.choices.length;
       $("external-bundle-export").disabled=true;
       $("external-profile-export").disabled=true;
+      renderRowEditor();
       $("external-views").replaceChildren();
       $("external-plan-button").disabled=true;
       $("external-candidate-button").disabled=true;
@@ -265,12 +267,70 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
     $("external-profile-export").disabled=!$("external-views")
       .querySelector(".sim-mapping-view");
   };
+  function renderRowEditor(){
+    const editor=$("external-decision-editor"),listing=$("external-decision-list");
+    editor.replaceChildren();listing.replaceChildren();
+    const boxes=[...$("external-views").querySelectorAll(".sim-mapping-view")];
+    if(!boxes.length){
+      editor.append(txt("p","Skapa en MappingView för att välja källrader.","muted tiny"));
+      return;
+    }
+    const label=txt("label","MappingView för radbeslut");
+    const selection=document.createElement("select");selection.className="control";
+    boxes.forEach((box,i)=>option(selection,String(i),"MappingView "+(i+1)));
+    label.append(selection);
+    const rowLabel=txt("label","Originalets radnummer (från källtabellen)");
+    const rowNumber=document.createElement("input");rowNumber.className="control";
+    rowNumber.type="number";rowNumber.min="1";rowNumber.max="1000000";
+    rowNumber.step="1";rowNumber.placeholder="Exempel: 3";
+    rowLabel.append(rowNumber);
+    const exclude=txt("button","Exkludera angiven originalrad");
+    exclude.type="button";exclude.className="btn btn-soft";
+    exclude.addEventListener("click",()=>{
+      try{
+        const i=Number(selection.value),number=Number(rowNumber.value);
+        const box=boxes[i],sourceIndex=Number(box?.querySelector("select")?.value);
+        const source=info.choices[sourceIndex];
+        const report=info.reports.find(r=>r.fileName===source?.fileName);
+        const table=report?.tables?.[source?.tableIndex];
+        if(!rowNumber.value.trim()||!Number.isInteger(number)||
+            !table?.rows.some(r=>r.rowNumber===number))
+          throw Error("Välj ett faktiskt originalradnummer från den inspekterade tabellen.");
+        if(info.rowDecisions.some(d=>d.mappingIndex===i&&d.rowNumber===number))
+          throw Error("Originalraden har redan exkluderats i denna MappingView.");
+        info.rowDecisions.push({mappingIndex:i,rowNumber:number,action:"exclude"});
+        resetCandidate();renderRowEditor();
+      }catch(error){$("external-profile-status").textContent=
+        "Radbeslut avvisat: "+error.message;}
+    });
+    editor.append(label,rowLabel,exclude,
+      txt("p","Endast explicit exkludering stöds här. Inga källcellsvärden skrivs om.",
+        "muted tiny"));
+    for(const entry of info.rowDecisions){
+      const item=document.createElement("div");item.className="panel-section";
+      item.append(txt("span","MappingView "+(entry.mappingIndex+1)+
+        " · originalrad "+entry.rowNumber+" · EXCLUDED_BY_USER"));
+      const undo=txt("button","Ångra exkludering");undo.type="button";
+      undo.className="btn btn-ghost";
+      undo.addEventListener("click",()=>{
+        info.rowDecisions=info.rowDecisions.filter(x=>x!==entry);
+        resetCandidate();renderRowEditor();
+      });
+      item.append(undo);listing.append(item);
+    }
+  }
+  const resetMapping=()=>{
+    info.rowDecisions=[];
+    resetCandidate();
+    renderRowEditor();
+  };
   $("external-files").addEventListener("change",e=>{
     const files=[...e.target.files];
     $("external-inspect-files").disabled=!files.length;
     $("external-file-choices").textContent=files.map(x=>x.name+" · "+x.size+" B").join("\n");
-    info.pendingProfile=null;info.profileEpoch=null;
+    info.pendingProfile=null;info.profileEpoch=null;info.rowDecisions=[];
     $("external-profile-bindings").replaceChildren();
+    renderRowEditor();
     $("external-profile-confirm").disabled=true;
     $("external-bundle-export").disabled=true;
     resetCandidate();
@@ -278,7 +338,7 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
   bind("external-inspect-files",()=>inspect([...$("external-files").files]));
   bind("external-add-view",()=>{
     if(!info.choices.length)throw Error("Inspektera originalfiler först.");
-    createView($("external-views"),info.choices,resetCandidate);
+    createView($("external-views"),info.choices,resetMapping);
     $("external-plan-button").disabled=false;
   });
 
@@ -349,7 +409,7 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
     });
     $("external-views").replaceChildren();
     for(const {rule,index} of binds){
-      const box=createView($("external-views"),info.choices,resetCandidate);
+      const box=createView($("external-views"),info.choices,resetMapping);
       const [source,target]=box.querySelectorAll("select");
       source.value=String(index);target.value=rule.target;
       target.dispatchEvent(new Event("change"));
@@ -464,7 +524,8 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
     const epoch=getEpoch();
     const document=getDocument();
     const result=await api("/api/import/apply",{
-      document,files:info.files,mappings
+      document,files:info.files,mappings,
+      rowDecisions:info.rowDecisions.map(x=>({...x}))
     });
     if(epoch!==getEpoch())throw Error("Arbetsytan ändrades under granskningen.");
     info.candidate=result;
@@ -475,6 +536,8 @@ export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}
     pane.append(txt("h4","Kandidat granskningsbar – INTE tillämpad"),
       txt("pre",JSON.stringify({
         added:result.added,
+        excluded:result.excluded,
+        excludedRows:result.receipt?.excludedRows,
         originalFiles:result.receipt?.sourceFiles,
         sourceCells:result.receipt?.objects?.slice(0,15),
         engineCompilable:result.engineCompilable,

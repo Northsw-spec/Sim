@@ -64,8 +64,10 @@ def _record(kind: str, values: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(payload, dict) or set(payload) != {"document", "files", "mappings"}:
-        raise DocumentImportError("INVALID_IMPORT", "v3 import requires document, files and mappings")
+    if (not isinstance(payload, dict)
+            or set(payload) not in ({"document", "files", "mappings"},
+                                    {"document", "files", "mappings", "rowDecisions"})):
+        raise DocumentImportError("INVALID_IMPORT", "v3 import requires document, files, mappings and optional rowDecisions")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
     if document["schemaVersion"] != 3:
         raise DocumentImportError("INVALID_IMPORT", "expected NetworkDocument v3")
@@ -83,8 +85,34 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         if name in inspected:
             raise DocumentImportError("DUPLICATE_FILENAME", "source file is repeated")
         inspected[name] = inspect_document(name, raw)
+    # Explicit, source-row-identified exclusions are the only supported
+    # row decisions. Never rewrite a source cell or infer a replacement value.
+    raw_decisions = payload.get("rowDecisions", [])
+    if not isinstance(raw_decisions, list) or len(raw_decisions) > 10_000:
+        raise DocumentImportError("INVALID_ROW_DECISION", "rowDecisions must be a bounded list")
+    excluded: set[tuple[int, int]] = set()
+    for entry in raw_decisions:
+        if not isinstance(entry, dict) or set(entry) != {"mappingIndex", "rowNumber", "action"}:
+            raise DocumentImportError("INVALID_ROW_DECISION", "row decision requires mappingIndex, rowNumber and action")
+        index, row_number = entry["mappingIndex"], entry["rowNumber"]
+        if (type(index) is not int or index < 0 or index >= len(mappings)
+                or type(row_number) is not int or row_number <= 0
+                or entry["action"] != "exclude"):
+            raise DocumentImportError("INVALID_ROW_DECISION", "unknown mapping or unsupported row decision")
+        mapping = mappings[index]
+        report = inspected.get(mapping.get("fileName")) if isinstance(mapping, dict) else None
+        table_index = mapping.get("tableIndex") if isinstance(mapping, dict) else None
+        if (report is None or type(table_index) is not int
+                or not 0 <= table_index < len(report["tables"])
+                or row_number not in {row["rowNumber"] for row in report["tables"][table_index]["rows"]}):
+            raise DocumentImportError("INVALID_ROW_DECISION", "excluded source row does not exist in the mapped table")
+        key = (index, row_number)
+        if key in excluded:
+            raise DocumentImportError("INVALID_ROW_DECISION", "duplicate exclusion of one source row")
+        excluded.add(key)
+    excluded_receipts: list[dict[str, Any]] = []
     parsed: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
-    for mapping in mappings:
+    for mapping_index, mapping in enumerate(mappings):
         if not isinstance(mapping, dict) or set(mapping) != {"fileName", "tableIndex", "target", "columns"}:
             raise DocumentImportError("INVALID_MAPPING", "mapping requires fileName/tableIndex/target/columns")
         target = mapping["target"]
@@ -101,6 +129,14 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         if not table["headers"]:
             raise DocumentImportError("INVALID_MAPPING", "cannot import a table without source headers")
         for table_row in table["rows"]:
+            if (mapping_index, table_row["rowNumber"]) in excluded:
+                excluded_receipts.append({
+                    "fileName": mapping["fileName"], "table": table["name"],
+                    "tableIndex": index, "mappingIndex": mapping_index,
+                    "sourceRow": table_row["rowNumber"], "target": target,
+                    "decision": "EXCLUDED_BY_USER",
+                })
+                continue
             values = {}
             source_cells = {}
             for field, column in columns.items():
@@ -136,6 +172,7 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         ],
         "appliedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "objects": receipts,
+        "excludedRows": excluded_receipts,
     }
     imports.append(receipt)
     candidate["provenance"] = provenance
@@ -143,5 +180,6 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
     readiness = engine_binding_readiness(candidate, inventory)
     return {
         "document": candidate, "receipt": receipt,
-        "inspection": list(inspected.values()), "added": counts, **readiness,
+        "inspection": list(inspected.values()), "added": counts,
+        "excluded": len(excluded_receipts), **readiness,
     }
