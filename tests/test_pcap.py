@@ -422,6 +422,35 @@ class RecorderOwnershipSecurityTests(unittest.TestCase):
                 })
                 with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
                     compile_document(doc,inv)
+    def test_runner_owned_pcap_settings_cannot_hide_in_globbed_ini_segments(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from sim.domain import DocumentError
+        from tools.typed_v3_fault_fixture import direct_link_document
+        inv=json.loads((Path(__file__).resolve().parents[1]/
+                        "capabilities/inet-4.7.0.json").read_text())
+        forbidden=(
+            ("**.*pcapRecorder","fileFormat"),
+            ("**.*PCAPRECORDER","snaplen"),
+            ("**","f*leFormat"),
+            ("**","p*cketFilter"),
+            ("**","snaplen"),
+            ("**","*"),
+            ("**","*.recordPcap"),
+            ("**","pcapRecorder[0].*"),
+            ("**","pcapRecorder[0].packetFilter"),
+        )
+        for pattern,path in forbidden:
+            with self.subTest(pattern=pattern,path=path):
+                document=direct_link_document(broken=False)
+                document["inetOverrides"]["settings"].append({
+                    "scope":"pattern","pattern":pattern,
+                    "path":path,"value":True,
+                })
+                with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
+                    compile_document(document,inv)
+
     def test_runner_owned_pcap_config_cannot_hide_inside_ini_pattern(self):
         import json
         from pathlib import Path

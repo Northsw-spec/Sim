@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from fnmatch import fnmatchcase
 import json
 import re
 from dataclasses import dataclass
@@ -19,6 +20,14 @@ RUNNER_OWNED_RESULT_PATHS = frozenset({
     "record-eventlog", "eventlog-file", "eventlog-max-size",
     "eventlog-min-truncated-size",
     "pcaprecorder", "recordpcap", "numpcaprecorders", "pcapfile",
+    # A user-supplied wildcard module pattern may target a PcapRecorder
+    # without naming it. Its capture fidelity, output selection, and file
+    # handling options must therefore also remain runner-owned.
+    "fileformat", "snaplen", "timeprecision", "packetfilter",
+    "alwaysflush", "modulesnamepatterns", "modulenamepatterns",
+    "sendingsignalnames", "receivingsignalnames", "dumpprotocols",
+    "dumpbadframes", "recordemptypackets", "enableconvertingpackets",
+    "helpers",
 })
 
 
@@ -86,15 +95,21 @@ def _list_literal(value: list[Any]) -> str:
 def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
     for index, setting in enumerate(plan.settings):
-        parts = {part.casefold() for part in re.split(r"[.\[\]]", setting.path) if part}
+        path_parts = [piece.casefold() for piece in
+                      re.split(r"[.\[\]]", setting.path) if piece]
+        pattern_parts = []
         if setting.scope == "pattern" and isinstance(setting.pattern, str):
-            # A user can split a protected full INI key across pattern and
-            # path: pattern="**.pcapRecorder", path="fileFormat" yields
-            # **.pcapRecorder.fileFormat. Checking only the path bypasses
-            # recorder ownership by the application runner.
-            parts.update(piece.casefold() for piece in
-                         re.split(r"[.\[\]]", setting.pattern) if piece)
-        if parts & RUNNER_OWNED_RESULT_PATHS:
+            # Pattern wildcards such as ** are harmless when paired with a
+            # safe concrete option, but "*pcapRecorder" can also select the
+            # protected recorder module. Examine the *composed* INI key.
+            pattern_parts = [
+                piece.casefold() for piece in
+                re.split(r"[.\[\]]", setting.pattern)
+                if piece and piece.strip("*")
+            ]
+        if any(fnmatchcase(protected, piece)
+               for piece in path_parts + pattern_parts
+               for protected in RUNNER_OWNED_RESULT_PATHS):
             raise DocumentError(
                 "UNSAFE_INI_SETTING",
                 "native result recording, PCAP and eventlog options are owned by the application runner",
