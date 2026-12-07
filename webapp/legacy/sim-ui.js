@@ -930,7 +930,7 @@ async function showVerifiedIcmpReplies(runId,status){
      verified.somePingRepliesObserved!==(verified.pingRepliesObserved>0)||
      typeof verified.sourceAppModule!=="string"||
      typeof verified.sourceAppModuleSuffix!=="string"||
-     !/^sim\.generated\.[A-Za-z0-9_]+\./.test(verified.sourceAppModule)||
+     !/^SimNetwork_[a-f0-9]{12}\./.test(verified.sourceAppModule)||
      !/^\.[A-Za-z0-9_.]+\.app\[0\]$/.test(verified.sourceAppModuleSuffix)||
      !verified.sourceAppModule.endsWith(verified.sourceAppModuleSuffix)||
      verified.sourceInterfaceId!==token.sourceInterfaceId||
