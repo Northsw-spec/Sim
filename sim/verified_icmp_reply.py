@@ -69,11 +69,19 @@ def summarize_verified_ping_app(
     name = generated.module_names.get(source_id)
     if not name:
         raise ValueError("source PingApp has no compiled INET module")
+    # OMNeT++ records fully qualified module paths in .sca. Comparing only a
+    # suffix could attribute another (possibly nested) application's scalars
+    # to this probe when the intended PingApp has no observable results.
+    # Require the exact generated network + scoped NED module + app[0].
     expected_suffix = "." + name + ".app[0]"
+    expected_module = generated.network_type + expected_suffix
+    expected_ping_setting = f'*.{name}.app[0].typename = "PingApp"'
+    if generated.ini_source.splitlines().count(expected_ping_setting) != 1:
+        raise ValueError("isolated probe did not compile to exactly one source PingApp at app[0]")
     records = parse_scalars(scalar_path)
     def unique_scalar(scalar: str) -> dict[str, Any]:
         matches = [entry for entry in records
-                   if entry["module"].endswith(expected_suffix)
+                   if entry["module"] == expected_module
                    and entry["name"] == scalar]
         if len(matches) != 1:
             raise ValueError(
@@ -94,6 +102,7 @@ def summarize_verified_ping_app(
         "sourceIPv4": source_ipv4,
         "destinationIPv4": dest_ipv4,
         "sourceAppModuleSuffix": expected_suffix,
+        "sourceAppModule": expected_module,
         "pingRequestsSent": sent,
         "pingRepliesObserved": received,
         "somePingRepliesObserved": received > 0,
