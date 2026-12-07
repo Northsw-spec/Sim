@@ -297,9 +297,9 @@ class HttpApiTests(unittest.TestCase):
         result.mkdir(parents=True)
         vector = result/"test.vec"
         vector.write_text(
-            "version 3\\n"
-            'vector 1 "net.host-a.app[0]" "pingTxSeq:vector" ETV\\n'
-            "1 5 0.250 1\\n", encoding="utf-8")
+            "version 3\n"
+            'vector 1 "net.host-a.app[0]" "pingTxSeq:vector" ETV\n'
+            "1 5 0.250 1\n", encoding="utf-8")
         raw = vector.read_bytes()
         manifest = evidence/"manifest.json"
         manifest.write_text(json.dumps({
@@ -321,7 +321,7 @@ class HttpApiTests(unittest.TestCase):
                              "net.host-a.app[0]")
             self.assertEqual(observed["observations"][0]["simTimeSeconds"],"0.250")
             self.assertEqual(verifier.call_count,1)
-            vector.write_text("version 3\\nvector 1 n txPk:vector ETV\\n1 5 0.25 1\\n")
+            vector.write_text("version 3\nvector 1 n txPk:vector ETV\n1 5 0.25 1\n")
             status,_=self.call("GET",f"/api/runs/{run_id}/observations")
             self.assertEqual(status,409)
         # Without a verified engine identity it must fail even with matching bytes.
