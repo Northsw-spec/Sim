@@ -850,7 +850,9 @@ class AppState(ProjectStoreMixin):
             manifest_path = Path(manifest_value)
             run_root = self.runs_root / run_id
             evidence_root = run_root / "engine-evidence"
-            if (manifest_path.name != "manifest.json" or manifest_path.is_symlink()
+            if (run_root.is_symlink() or evidence_root.is_symlink()
+                    or manifest_path.parent.is_symlink()
+                    or manifest_path.name != "manifest.json" or manifest_path.is_symlink()
                     or not manifest_path.is_file()
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("manifest is outside the protected run evidence")

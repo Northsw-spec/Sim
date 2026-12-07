@@ -145,6 +145,7 @@ function setSource(verified,name,info={},autoLayout=false){
   playbackGeneration++;
   state.observedTimeline=null;state.observedIndex=-1;
   $("probe-replay").disabled=true;
+  $("probe-replay").textContent="Spela upp igen";
   $("observed-timeline")?.remove();
   state.document=verified.document;
   state.layout=verified.viewLayout;
@@ -960,6 +961,7 @@ async function loadObservedTimeline(runId,status){
        typeof x.rawValue!=="string"||!Number.isInteger(x.vectorId)))
     throw Error("Tidslinjen saknar verifierbar källa eller påstår obestyrkt paketväg.");
   state.observedTimeline=data;state.observedIndex=-1;playbackGeneration++;
+  $("probe-replay").textContent="Spela upp INET-vektorsignaler";
   const prior=$("observed-timeline");prior?.remove();
   const section=document.createElement("section");section.id="observed-timeline";
   section.className="panel-section";
@@ -977,18 +979,22 @@ async function loadObservedTimeline(runId,status){
   const pre=document.createElement("pre");pre.id="observed-timeline-current";
   pre.className="trace-result";
   pre.textContent=data.observations.length?
-    "Signalernas observationstid kommer från INET. Tryck Spela upp igen eller Nästa.":
+    "Signalernas observationstid kommer från INET. Tryck Spela upp INET-vektorsignaler eller Nästa.":
     "Inga tidssatta paketsignaler finns i denna verifierade vektorkälla.";
   const step=document.createElement("button");step.type="button";
   step.className="btn btn-outline";step.textContent="Nästa observerade signal";
   step.disabled=data.observations.length===0;
   step.addEventListener("click",()=>{
     playbackGeneration++;
+    $("probe-replay").disabled=false;
     showObservedSample((state.observedIndex+1)%data.observations.length);
   });
   const stop=document.createElement("button");stop.type="button";
   stop.className="btn btn-ghost";stop.textContent="Stoppa visuell uppspelning";
-  stop.addEventListener("click",()=>{playbackGeneration++;});
+  stop.addEventListener("click",()=>{
+    playbackGeneration++;
+    $("probe-replay").disabled=data.observations.length===0;
+  });
   section.append(title,disclaimer,stats,pre,step,stop);
   $("probe-panel").append(section);
   $("probe-replay").disabled=data.observations.length===0;
@@ -1017,6 +1023,7 @@ async function sendProbe(){
   playbackGeneration++;
   state.observedTimeline=null;state.observedIndex=-1;
   $("probe-replay").disabled=true;
+  $("probe-replay").textContent="Spela upp igen";
   $("observed-timeline")?.remove();
   const request=probeRequest();
   if(!window.confirm(
