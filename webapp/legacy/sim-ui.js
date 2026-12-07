@@ -154,12 +154,30 @@ async function changeSource(modify){
     validLayout.positions=Object.fromEntries(Object.entries(validLayout.positions||{})
       .filter(([id])=>surviving.has(id)));
     const relations=new Map(candidate.relations.map(r=>[r.id,r]));
+    const signatures=doc=>{
+      const owners=new Map();
+      for(const e of doc.elements){
+        if(!["network.interface","network.gate"].includes(e.kind))continue;
+        if(!owners.has(e.parentId))owners.set(e.parentId,[]);
+        owners.get(e.parentId).push(e.id+"@"+JSON.stringify(e.properties?.binding||{}));
+      }
+      return new Map([...owners].map(([id,ports])=>[id,ports.sort().join("|")]));
+    };
+    const previous=signatures(state.document),next=signatures(candidate);
+    const affected=new Set([...new Set([...previous.keys(),...next.keys()])]
+      .filter(id=>previous.get(id)!==next.get(id)));
+    const owners=new Map(candidate.elements.map(e=>[e.id,e.parentId]));
     validLayout.routes=Object.fromEntries(Object.entries(validLayout.routes||{})
       .filter(([id,route])=>{
         const link=relations.get(id);
         return link&&link.sourceId===route.sourcePortId&&
-          link.targetId===route.targetPortId&&route.documentId===candidate.id;
+          link.targetId===route.targetPortId&&route.documentId===candidate.id&&
+          !affected.has(owners.get(link.sourceId))&&
+          !affected.has(owners.get(link.targetId));
       }));
+    if(Array.isArray(validLayout.lockedPositions))
+      validLayout.lockedPositions=validLayout.lockedPositions
+        .filter(id=>surviving.has(id));
     const verified=await validateSource(candidate,validLayout);
     if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
     const priorName=state.name, selection=state.selected;
