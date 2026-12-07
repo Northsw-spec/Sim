@@ -1115,7 +1115,10 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     raise ValueError("project validation requires one project object")
                 project = payload["project"]
                 document = validate_document(project.get("document"), self.state.inventory)
-                layout = _project_layout(project.get("viewLayout", {}), _document_device_ids(document))
+                layout = _project_layout(
+                        project.get("viewLayout", {}), _document_device_ids(document),
+                        {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])},
+                        document["id"])
                 readiness = engine_binding_readiness(document, self.state.inventory)
                 self._json(HTTPStatus.OK, {
                     "document": document, "viewLayout": layout, **readiness,

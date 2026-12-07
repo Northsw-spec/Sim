@@ -67,6 +67,29 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertEqual(doc["relations"][0]["targetId"],"switch-b-ethg-050")
         self.assertEqual(doc["facts"][-1]["data"]["destinationAddress"],"10.77.0.100")
 
+    def test_versioned_presentation_layout_preserves_source_bound_routes(self):
+        from sim.projects import _document_device_ids, _project_layout
+        doc=hundred_host_document()
+        ports={r["id"]:(r["sourceId"],r["targetId"]) for r in doc["relations"]}
+        route={"sourcePortId":"switch-a-ethg-050",
+               "targetPortId":"switch-b-ethg-050",
+               "documentId":doc["id"],"layoutVersion":"elkjs-0.13.0",
+               "path":"M 10 10 L 10 20 L 30 20"}
+        layout={"positions":{},"zoom":1,"layoutRevision":2,
+                "pan":{"x":0,"y":0,"w":1200,"h":800},
+                "panelStates":[True,False],
+                "routes":{"core-switch-a-switch-b":route}}
+        validated=_project_layout(layout,_document_device_ids(doc),ports,doc["id"])
+        self.assertEqual(validated["routes"]["core-switch-a-switch-b"],route)
+        self.assertEqual(validated["layoutRevision"],2)
+        for override in ({"sourcePortId":"wrong-port"},
+                         {"documentId":"wrong-document"},
+                         {"path":"M 10 10 L 20 20"}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                bad={**layout,"routes":{"core-switch-a-switch-b":{**route,**override}}}
+                _project_layout(bad,_document_device_ids(doc),ports,doc["id"])
+        self.assertEqual(doc["revision"],0)
+
     def test_legacy_html_button_and_context_identifiers_preserved(self):
         html=(ASSET/"index.html").read_text(encoding="utf-8")
         for identity in (

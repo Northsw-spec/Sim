@@ -49,9 +49,20 @@ def _document_device_ids(document: dict[str, Any]) -> set[str]:
     return {entry["id"] for entry in document[key]}
 
 
-def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) - {"positions", "zoom"}:
-        raise ValueError("viewLayout must contain only positions and zoom")
+def _project_layout(
+    value: Any, module_ids: set[str],
+    relation_ports: dict[str, tuple[str, str]] | None = None,
+    document_id: str | None = None,
+) -> dict[str, Any]:
+    """Strict presentation-only data. Neither routes nor view transforms are engine facts.
+
+    Optional fields preserve old {positions, zoom} projects without migration.
+    Route cache is bound to the exact source document, relation and physical port IDs.
+    """
+    allowed = {"positions", "zoom", "layoutRevision", "routes", "pan",
+               "panelStates", "lockedPositions"}
+    if not isinstance(value, dict) or set(value) - allowed:
+        raise ValueError("unsupported viewLayout fields")
     positions = value.get("positions", {})
     if not isinstance(positions, dict):
         raise ValueError("viewLayout.positions must be an object")
@@ -66,8 +77,71 @@ def _project_layout(value: Any, module_ids: set[str]) -> dict[str, Any]:
     zoom = value.get("zoom", 1)
     if not _finite_number(zoom) or zoom < 0.1 or zoom > 5:
         raise ValueError("viewLayout.zoom must be from 0.1 to 5")
-    return {"positions": clean, "zoom": float(zoom)}
-
+    result: dict[str, Any] = {"positions": clean, "zoom": float(zoom)}
+    if "layoutRevision" in value:
+        rev = value["layoutRevision"]
+        if type(rev) is not int or rev < 0 or rev > 1_000_000_000:
+            raise ValueError("invalid viewLayout.layoutRevision")
+        result["layoutRevision"] = rev
+    if "pan" in value:
+        pan = value["pan"]
+        if not isinstance(pan, dict) or set(pan) != {"x", "y", "w", "h"}:
+            raise ValueError("invalid viewLayout.pan")
+        if any(not _finite_number(v) or abs(v) > 100_000 for v in pan.values()):
+            raise ValueError("viewLayout.pan must contain bounded finite coordinates")
+        if pan["w"] <= 0 or pan["h"] <= 0:
+            raise ValueError("viewLayout.pan dimensions must be positive")
+        result["pan"] = {k: float(pan[k]) for k in ("x", "y", "w", "h")}
+    if "panelStates" in value:
+        states = value["panelStates"]
+        if not isinstance(states, list) or len(states) > 128 or any(type(v) is not bool for v in states):
+            raise ValueError("viewLayout.panelStates must be a bounded boolean array")
+        result["panelStates"] = states[:]
+    if "lockedPositions" in value:
+        locked = value["lockedPositions"]
+        if (not isinstance(locked, list) or len(locked) > len(module_ids)
+                or len(set(locked)) != len(locked)
+                or any(not isinstance(x, str) or x not in module_ids for x in locked)):
+            raise ValueError("invalid viewLayout.lockedPositions")
+        result["lockedPositions"] = locked[:]
+    if "routes" in value:
+        routes = value["routes"]
+        if not isinstance(routes, dict) or len(routes) > 5000 or relation_ports is None or document_id is None:
+            raise ValueError("route cache requires a bounded, validated v3 source graph")
+        saved = {}
+        for link_id, entry in routes.items():
+            if link_id not in relation_ports or not isinstance(entry, dict):
+                raise ValueError("route cache references an unknown relation")
+            required = {"sourcePortId", "targetPortId", "documentId", "layoutVersion", "path"}
+            if set(entry) != required:
+                raise ValueError("route cache has missing or unrecognized fields")
+            src, dst = relation_ports[link_id]
+            if (entry["sourcePortId"] != src or entry["targetPortId"] != dst
+                    or entry["documentId"] != document_id
+                    or entry["layoutVersion"] != "elkjs-0.13.0"):
+                raise ValueError("route cache source identity or port mapping changed")
+            path = entry["path"]
+            if not isinstance(path, str) or len(path) > 4096:
+                raise ValueError("invalid cached route length")
+            tokens = path.split(" ")
+            if len(tokens) < 6 or len(tokens) % 3 or len(tokens) > 768:
+                raise ValueError("cached route has invalid coordinates")
+            coords = []
+            for n in range(0, len(tokens), 3):
+                if tokens[n] != ("M" if n == 0 else "L"):
+                    raise ValueError("cached route can contain only M/L segments")
+                try:
+                    x, y = float(tokens[n + 1]), float(tokens[n + 2])
+                except ValueError as exc:
+                    raise ValueError("cached route contains nonnumeric coordinates") from exc
+                if any(not math.isfinite(q) or abs(q) > 100_000 for q in (x, y)):
+                    raise ValueError("cached route contains unbounded coordinates")
+                if coords and x != coords[-1][0] and y != coords[-1][1]:
+                    raise ValueError("cached route contains diagonal segments")
+                coords.append((x, y))
+            saved[link_id] = dict(entry)
+        result["routes"] = saved
+    return result
 
 class ProjectStoreMixin:
     """Project persistence boundary used by the local application service."""
@@ -132,7 +206,10 @@ class ProjectStoreMixin:
         revision = document.get("revision")
         if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
             raise ValueError("persisted project document revision must be a positive integer")
-        layout = _project_layout(project["viewLayout"], _document_device_ids(document))
+        layout = _project_layout(
+            project["viewLayout"], _document_device_ids(document),
+            {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])},
+            document["id"])
         updated_at = project["updatedAt"]
         if not isinstance(updated_at, str) or not updated_at or len(updated_at) > 64:
             raise ValueError("project updatedAt must be a short timestamp string")
@@ -292,7 +369,10 @@ class ProjectStoreMixin:
             or any(ord(char) < 32 for char in name)
         ):
             raise ValueError("project name must be 1–120 printable characters")
-        layout = _project_layout(payload.get("viewLayout", {}), _document_device_ids(document))
+        layout = _project_layout(
+            payload.get("viewLayout", {}), _document_device_ids(document),
+            {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])},
+            document["id"])
         project_id = payload.get("projectId")
         is_new = project_id is None
         if is_new:
