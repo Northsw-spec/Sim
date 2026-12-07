@@ -28,6 +28,7 @@ from sim.sca import expectations_require_packet_activity, inspect_result_set, pa
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
+from sim.json_contract import loads_strict  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 
 
@@ -37,6 +38,7 @@ class EvidenceVerificationError(ValueError):
 
 MAX_RAW_ARTIFACTS = 5000
 MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
+MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
 def sha256(path: Path) -> str:
@@ -141,7 +143,20 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("evidence manifest cannot be a symlink")
     manifest_path = manifest_path.resolve(strict=True)
     run_root = manifest_path.parent
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # Keep an immutable exact-byte identity of the manifest this independent
+    # verifier actually interpreted. API readers must reject a different
+    # manifest substituted after verification (check-to-use race).
+    with manifest_path.open("rb") as manifest_stream:
+        manifest_raw = manifest_stream.read(MAX_MANIFEST_BYTES + 1)
+    if len(manifest_raw) > MAX_MANIFEST_BYTES:
+        raise EvidenceVerificationError("evidence manifest exceeds bounded size")
+    try:
+        manifest = loads_strict(manifest_raw, validate_complexity=False)
+    except ValueError as error:
+        raise EvidenceVerificationError("evidence manifest has invalid or ambiguous JSON") from error
+    if not isinstance(manifest, dict):
+        raise EvidenceVerificationError("evidence manifest must be a JSON object")
+    manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-3":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
@@ -341,6 +356,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             if sha256(ned_file) != product.get("nedSourceSha256") or source_hashes.get(Path(product["nedSource"]).name) != product.get("nedSourceSha256"):
                 raise EvidenceVerificationError(f"product extension NED source hash mismatch: {ned_type}")
     return {
+        "manifestSha256": manifest_sha256,
         "verified": True,
         "status": manifest["status"],
         "commitSha": manifest["commitSha"],

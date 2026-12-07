@@ -912,6 +912,8 @@ class AppState(ProjectStoreMixin):
                 if not verified.get("verified") or verified["status"] != status:
                     raise ValueError("the independent verifier rejected this engine run")
                 raw = manifest_path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
+                    raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
                     raise ValueError("kernel evidence manifest exceeds size limit")
                 meta = loads_strict(raw, validate_complexity=False)
@@ -992,6 +994,8 @@ class AppState(ProjectStoreMixin):
                 if not verified.get("verified") or verified["status"] != status:
                     raise ValueError("the independent verifier rejected this ICMP run")
                 raw = manifest_path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
+                    raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
                     raise ValueError("verified ICMP manifest exceeds the size limit")
                 evidence = loads_strict(raw, validate_complexity=False)
@@ -1068,6 +1072,8 @@ class AppState(ProjectStoreMixin):
                 if not verified.get("verified") or verified["status"] != record["status"]:
                     raise ValueError("independent engine verifier disagreed with the retained run")
                 raw = manifest_path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
+                    raise ValueError("evidence manifest changed after independent verification")
                 if len(raw) > 32*1024*1024:
                     raise ValueError("verified manifest exceeds size limit")
                 evidence = loads_strict(raw, validate_complexity=False)

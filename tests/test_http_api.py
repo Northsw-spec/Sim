@@ -350,7 +350,7 @@ class HttpApiTests(unittest.TestCase):
                 "runDirectory":str(folder),"sourceBinding":binding}
         self.state.runs[run_id]=record
         self.state._persist_run(record)
-        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked"}
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         # A scalar parser reopening the hashed file would be vulnerable to
         # replacement between digest verification and interpretation.
         with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
@@ -376,6 +376,10 @@ class HttpApiTests(unittest.TestCase):
             self.assertFalse(arp["arpSessionVerified"])
             self.assertEqual(arp["scalarSha256"],out["scalarSha256"])
             self.assertEqual(verifier.call_count,2)
+            with mock.patch("sim.app.verify_evidence",
+                            return_value={**proof,"manifestSha256":"0"*64}):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/arp-counters")[0],409)
             scalar.write_text(scalar.read_text().replace("55","54"))
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/arp-counters")[0],409)
@@ -432,7 +436,7 @@ class HttpApiTests(unittest.TestCase):
                     "sourceDocumentSha256":"a"*64}}
         self.state.runs[run_id]=record
         self.state._persist_run(record)
-        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only"}
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         from sim.kernel_cable_hops import parse_declared_kernel_hops
         with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
               mock.patch("sim.app.parse_declared_kernel_hops",
@@ -448,6 +452,9 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(out["observations"][0]["relationId"],"access-cable")
             self.assertFalse(out["packetDeliveryVerified"])
             self.assertEqual(verifier.call_count,1)
+            with mock.patch("sim.app.verify_evidence",
+                            return_value={**proof,"manifestSha256":"0"*64}):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
             raw.write_text(log.replace("td 0.01","td 0.02"),encoding="utf-8")
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
             raw.write_text(log,encoding="utf-8")
@@ -491,7 +498,7 @@ class HttpApiTests(unittest.TestCase):
                 "manifestPath":str(manifest)}
         self.state.runs[run_id]=record
         self.state._persist_run(record)
-        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only"}
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         # Verified .vec bytes must be parsed without reopening the path.
         from sim.observed_timeline import observed_packet_vectors
         with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
@@ -507,6 +514,9 @@ class HttpApiTests(unittest.TestCase):
                              "net.host-a.app[0]")
             self.assertEqual(observed["observations"][0]["simTimeSeconds"],"0.250")
             self.assertEqual(verifier.call_count,1)
+            with mock.patch("sim.app.verify_evidence",
+                            return_value={**proof,"manifestSha256":"0"*64}):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/observations")[0],409)
             vector.write_text("version 3\nvector 1 n txPk:vector ETV\n1 5 0.25 1\n")
             status,_=self.call("GET",f"/api/runs/{run_id}/observations")
             self.assertEqual(status,409)

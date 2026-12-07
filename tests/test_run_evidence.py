@@ -8,7 +8,7 @@ from pathlib import Path
 
 from sim.sca import expectations_require_packet_activity, inspect_result_set, inspect_vector_results
 from tools.run_scenario import build_engine_command
-from tools.verify_evidence import EvidenceVerificationError, verify_engine_identity, verify_raw_artifacts
+from tools.verify_evidence import EvidenceVerificationError, verify_evidence, verify_engine_identity, verify_raw_artifacts
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +94,19 @@ def make_engine_manifest(engine_root: Path, inventory: dict, declared_root: Path
 
 
 class RunEvidenceTests(unittest.TestCase):
+    def test_strict_manifest_parser_rejects_duplicate_and_nonfinite_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"manifest.json"
+            for raw in (b'{"schemaVersion":2,"schemaVersion":2}',
+                        b'{"schemaVersion":NaN}',
+                        b'{"schemaVersion":Infinity}'):
+                with self.subTest(raw=raw):
+                    path.write_bytes(raw)
+                    with self.assertRaisesRegex(
+                            EvidenceVerificationError,"invalid or ambiguous JSON"):
+                        verify_evidence(path, ROOT/"capabilities/inet-4.7.0.json",
+                                        Path(temp)/"missing-engine")
+
     def test_fake_opp_run_on_path_cannot_replace_the_pinned_executable(self):
         engine_root = Path("/tmp/sim-engine-fixture")
         command = build_engine_command(
