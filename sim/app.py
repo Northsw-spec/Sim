@@ -760,8 +760,12 @@ class AppState(ProjectStoreMixin):
                 record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
             self.runs[run_id] = record
             self._persist_run(record)
-            worker = threading.Thread(target=self._run_worker,
-                                      args=(run_id, copy.deepcopy(request), run_root, record_eventlog),
+            # Preserve the three-argument worker contract for ordinary
+            # runs; only explicit, source-bound probes need the opt-in flag.
+            worker_args = (run_id, copy.deepcopy(request), run_root)
+            if record_eventlog:
+                worker_args += (True,)
+            worker = threading.Thread(target=self._run_worker, args=worker_args,
                                       name=f"sim-run-{run_id[:8]}", daemon=False)
             self.workers[run_id] = worker
             accepted_response = {key: value for key, value in record.items() if key != "process"}
