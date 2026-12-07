@@ -397,6 +397,17 @@ def main(argv: list[str] | None = None) -> int:
                         "SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED","ENGINE_TESTED"
                     } for item in probe_runs):
                         raise AssertionError("probe claimed a successful run with no engine")
+                    expect(legacy.locator("#probe-replay")).to_be_disabled()
+                    if legacy.locator("#observed-timeline").count():
+                        raise AssertionError("missing INET engine generated a replay timeline")
+                    terminal=probe_runs[0]["id"]
+                    response=legacy.request.get(
+                        origin+"/api/runs/"+terminal+"/observations",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        })
+                    if response.status!=409:
+                        raise AssertionError(
+                            "missing engine was allowed to expose verified vector observations")
 
                     # Original YadiLab table-preview button must invoke
                     # Sim's REAL source-aware CSV/XLSX/ODS inspector. A

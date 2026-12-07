@@ -287,6 +287,49 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_timeline_exposes_raw_vec_only_after_verification_and_hash_check(self):
+        # The verifier is deliberately mocked here: this test is for HTTP,
+        # source attestation and tamper gates, NOT a real engine success.
+        run_id = "d"*32
+        folder = self.state.runs_root/run_id
+        evidence = folder/"engine-evidence"/"case"
+        result = evidence/"results"
+        result.mkdir(parents=True)
+        vector = result/"test.vec"
+        vector.write_text(
+            "version 3\\n"
+            'vector 1 "net.host-a.app[0]" "pingTxSeq:vector" ETV\\n'
+            "1 5 0.250 1\\n", encoding="utf-8")
+        raw = vector.read_bytes()
+        manifest = evidence/"manifest.json"
+        manifest.write_text(json.dumps({
+            "rawFilesSha256":{"results/test.vec":hashlib.sha256(raw).hexdigest()},
+            "documentSha256":"a"*64,
+        }),encoding="utf-8")
+        record={"id":run_id,"status":"ENGINE_TESTED","runDirectory":str(folder),
+                "manifestPath":str(manifest)}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only"}
+        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+            status,observed=self.call("GET",f"/api/runs/{run_id}/observations")
+            self.assertEqual(status,200)
+            self.assertEqual(observed["claim"],"ENGINE_VECTOR_OBSERVATION_ONLY")
+            self.assertFalse(observed["packetHopObserved"])
+            self.assertFalse(observed["portToPortBinding"])
+            self.assertEqual(observed["observations"][0]["engineModule"],
+                             "net.host-a.app[0]")
+            self.assertEqual(observed["observations"][0]["simTimeSeconds"],"0.250")
+            self.assertEqual(verifier.call_count,1)
+            vector.write_text("version 3\\nvector 1 n txPk:vector ETV\\n1 5 0.25 1\\n")
+            status,_=self.call("GET",f"/api/runs/{run_id}/observations")
+            self.assertEqual(status,409)
+        # Without a verified engine identity it must fail even with matching bytes.
+        vector.write_bytes(raw)
+        with mock.patch("sim.app.verify_evidence",side_effect=ValueError("not verified")):
+            status,_=self.call("GET",f"/api/runs/{run_id}/observations")
+            self.assertEqual(status,409)
+
     def test_vector_timeline_api_fails_closed_without_verified_engine_output(self):
         run_id = "c"*32
         folder = self.state.runs_root/run_id
