@@ -554,22 +554,9 @@ def main(argv: list[str] | None = None) -> int:
                         has_text="Aktivera port administrativt").first.click()
                     expect(legacy.locator("#inspector")).to_contain_text(
                         "admin: up",timeout=12000)
-                    # VLAN membership is documentation, NOT an invented
-                    # INET VLAN policy. Add and remove atomically.
+                    # PPP is not silently treated as an Ethernet VLAN port.
                     expect(legacy.locator("#inspector")).to_contain_text(
-                        "KÄLLFAKTA, inte INET-policy",timeout=12000)
-                    member=legacy.locator("#inspector fieldset").first
-                    expect(member).to_contain_text("KÄLLFAKTA, inte INET-policy")
-                    member.locator('input[type="number"]').fill("42")
-                    member.locator("select").select_option("member.access")
-                    member.locator("button").filter(
-                        has_text="Lägg till VLAN-medlemskap").click()
-                    expect(legacy.locator("#inspector")).to_contain_text(
-                        "42 [member.access]",timeout=12000)
-                    legacy.locator("#inspector button").filter(
-                        has_text="Ta bort VLAN 42 member.access").first.click()
-                    expect(legacy.locator("#inspector")).not_to_contain_text(
-                        "42 [member.access]",timeout=12000)
+                        "Ingen VLAN-konfiguration läggs till på PPP",timeout=12000)
                     legacy.locator("#toggle-dropdowns").click()
                     host = legacy.locator("#topology [data-node-id='host-a']")
                     old_transform = host.get_attribute("transform")
@@ -651,6 +638,43 @@ def main(argv: list[str] | None = None) -> int:
                         or after_layout["document"]["relations"]!=small["relations"]
                         or after_layout["document"]["facts"]!=small["facts"]):
                         raise AssertionError("layout-only save mutated network facts")
+                    # An explicitly Ethernet-bound v3 topology exercises
+                    # the same legacy inspector's VLAN source membership and
+                    # true v3 policy editor. No PPP or fake engine VLAN is used.
+                    from tools.typed_v3_vlan_fixture import typed_vlan_document
+                    native_vlan=typed_vlan_document()
+                    legacy.locator("#import-file").set_input_files({
+                        "name":"typed-v3-vlan-inspector.sim",
+                        "mimeType":"application/json",
+                        "buffer":json.dumps(native_vlan,sort_keys=True).encode("utf-8"),
+                    })
+                    expect(legacy.locator("#count-nodes")).to_have_text(
+                        str(len([e for e in native_vlan["elements"]
+                                 if e["kind"]=="network.device"])),timeout=16000)
+                    if not legacy.locator("#node-list").is_visible():
+                        legacy.locator("#toggle-dropdowns").click()
+                    legacy.locator("#node-list [data-item-id='host-a']").click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "network.layer2.vlan.policy@1",timeout=12000)
+                    member=legacy.locator("#inspector fieldset").first
+                    expect(member).to_contain_text(
+                        "KÄLLFAKTA, inte INET-policy",timeout=12000)
+                    member.locator('input[type="number"]').fill("42")
+                    member.locator("select").select_option("member.access")
+                    member.locator("button").filter(
+                        has_text="Lägg till VLAN-medlemskap").click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "42 [member.access]",timeout=12000)
+                    legacy.locator("#inspector button").filter(
+                        has_text="Ta bort VLAN 42 member.access").first.click()
+                    expect(legacy.locator("#inspector")).not_to_contain_text(
+                        "42 [member.access]",timeout=12000)
+                    # Invalid policy JSON is rejected without changing facts.
+                    legacy.locator("#inspector textarea").first.fill("{bad-json")
+                    legacy.locator("#inspector button").filter(
+                        has_text="Spara VLAN-policy inboundFilter").first.click()
+                    expect(legacy.locator("#sim-engine-info")).to_contain_text(
+                        "Ange strikt JSON",timeout=12000)
                     legacy.close()
 
                     for node_id in ("host-a", "host-b"):

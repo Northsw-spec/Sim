@@ -327,6 +327,12 @@ function inspectorEditor(container,label,value,submit){
 }
 
 function inspectorVlanMembership(container,port){
+  if(port.properties?.mediaKind!=="network.ethernet"&&
+     port.properties?.binding?.mediaKind!=="network.ethernet"){
+    paragraph(container,"VLAN-medlemskap kräver en explicit dokumenterad Ethernetport. "+
+      "Ingen VLAN-konfiguration läggs till på PPP eller okänt medium.");
+    return;
+  }
   const memberships=state.document.facts.filter(f=>
     f.kind==="network.layer2.vlan"&&
     f.references.some(r=>r.targetId===port.id));
