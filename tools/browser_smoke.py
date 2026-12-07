@@ -651,6 +651,10 @@ def main(argv: list[str] | None = None) -> int:
                     expect(legacy.locator("#count-nodes")).to_have_text(
                         str(len([e for e in native_vlan["elements"]
                                  if e["kind"]=="network.device"])),timeout=16000)
+                    # Do not race a new editor action against the imported
+                    # document's independent, asynchronous initial ELK pass.
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Automatisk ELK-layout tillämpad",timeout=30000)
                     if not legacy.locator("#node-list").is_visible():
                         legacy.locator("#toggle-dropdowns").click()
                     legacy.locator("#node-list [data-item-id='host-a']").click()
