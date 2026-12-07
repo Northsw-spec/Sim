@@ -355,10 +355,47 @@ class ProjectStoreMixin:
                 pass
         return published
 
+
+    def save_project_layout(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Atomic layout-only update, independently guarded against stale source and view."""
+        if not isinstance(payload, dict) or set(payload) != {
+            "projectId", "baseDocumentRevision", "baseLayoutRevision", "viewLayout"
+        }:
+            raise ValueError("layout save requires project and both revision guards")
+        project_id = payload["projectId"]
+        if not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
+            raise ValueError("invalid project id")
+        with self._project_transaction(project_id) as directory_fd:
+            old_raw = self._read_project_bytes_at(directory_fd, f"{project_id}.json")
+            current = self._project_from_bytes(old_raw, project_id)
+            source = current["document"]
+            revision = current["viewLayout"].get("layoutRevision", 0)
+            if (type(payload["baseDocumentRevision"]) is not int
+                    or type(payload["baseLayoutRevision"]) is not int
+                    or payload["baseDocumentRevision"] != source["revision"]
+                    or payload["baseLayoutRevision"] != revision):
+                raise RuntimeError("project layout changed on disk; reload before saving")
+            if revision >= 1_000_000_000:
+                raise ValueError("layout revision limit exceeded")
+            clean = _project_layout(
+                payload["viewLayout"], _document_device_ids(source),
+                {r["id"]: (r["sourceId"], r["targetId"])
+                 for r in source.get("relations", [])}, source["id"])
+            clean["layoutRevision"] = revision + 1
+            updated = {**current, "viewLayout": clean, "updatedAt": now_utc()}
+            raw, _ = self._serialize_project(updated)
+            saved = self._publish_project(directory_fd, project_id, raw, old_raw)
+        return {
+            "id": saved["id"], "revision": saved["document"]["revision"],
+            "layoutRevision": saved["viewLayout"]["layoutRevision"],
+            "document": saved["document"], "viewLayout": saved["viewLayout"],
+            "updatedAt": saved["updatedAt"],
+        }
+
     def save_project(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValueError("project save requires an object")
-        if set(payload) - {"projectId", "baseRevision", "name", "document", "viewLayout"}:
+        if set(payload) - {"projectId", "baseRevision", "baseLayoutRevision", "name", "document", "viewLayout"}:
             raise ValueError("unsupported project fields")
         document = validate_document(payload.get("document"), self.inventory)
         name = payload.get("name", "Nytt nätverkslabb")
@@ -390,6 +427,9 @@ class ProjectStoreMixin:
                 current_revision = current["document"]["revision"]
                 if payload.get("baseRevision") != current_revision:
                     raise RuntimeError("project changed on disk; reload it before saving")
+                if ("baseLayoutRevision" in payload and
+                        payload["baseLayoutRevision"] != current["viewLayout"].get("layoutRevision", 0)):
+                    raise RuntimeError("project layout changed on disk; reload it before saving")
             else:
                 try:
                     os.stat(filename, dir_fd=directory_fd, follow_symlinks=False)

@@ -76,6 +76,36 @@ class AppServiceTests(unittest.TestCase):
             files["opp_env"].write_bytes(b"changed launcher")
             self.assertFalse(state.engine_info()["engineArtifactsMatchInventory"])
 
+    def test_layout_only_save_keeps_network_revision_and_rejects_stale_writes(self):
+        from tools.legacy_ui_100_fixture import hundred_host_document
+        document=hundred_host_document()
+        with tempfile.TemporaryDirectory() as temporary:
+            state=AppState(Path("/workspace/Sim-engine"), Path(temporary)/"data",
+                           "test-key", "test-csrf")
+            first=state.save_project({"name":"Presentation only", "document":document,
+                                      "viewLayout":{"positions":{},"zoom":1}})
+            change={"projectId":first["id"],"baseDocumentRevision":first["revision"],
+                    "baseLayoutRevision":0,
+                    "viewLayout":{"positions":{"host-000":{"x":100,"y":200}},
+                                  "zoom":1,"layoutRevision":0}}
+            second=state.save_project_layout(change)
+            self.assertEqual(second["document"]["revision"],first["document"]["revision"])
+            self.assertEqual(second["layoutRevision"],1)
+            self.assertEqual(state.load_project(first["id"])["viewLayout"]["positions"]["host-000"],
+                             {"x":100.0,"y":200.0})
+            with self.assertRaisesRegex(RuntimeError,"layout changed on disk"):
+                state.save_project_layout(change)
+            with self.assertRaisesRegex(RuntimeError,"layout changed on disk"):
+                state.save_project({"projectId":first["id"],"baseRevision":first["revision"],
+                                    "baseLayoutRevision":0,"name":"Stale source edit",
+                                    "document":document,"viewLayout":{}})
+            fresh={**change,"baseLayoutRevision":1,
+                   "viewLayout":{"positions":{"host-000":{"x":300,"y":400}},
+                                 "zoom":1,"layoutRevision":1}}
+            third=state.save_project_layout(fresh)
+            self.assertEqual(third["document"]["revision"],first["document"]["revision"])
+            self.assertEqual(third["layoutRevision"],2)
+
     def test_project_save_is_atomic_and_rejects_stale_revision(self):
         document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:

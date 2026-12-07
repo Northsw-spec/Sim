@@ -1145,6 +1145,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                                            "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1})
             elif path == "/api/projects/save":
                 self._json(HTTPStatus.OK, self.state.save_project(payload))
+            elif path == "/api/projects/layout":
+                self._json(HTTPStatus.OK, self.state.save_project_layout(payload))
             elif path == "/api/export/spreadsheet":
                 if set(payload) != {"document","format"}:
                     raise ValueError("documentation export requires a source document and format")
