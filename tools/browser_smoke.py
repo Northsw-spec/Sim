@@ -89,6 +89,10 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     v3page = browser.new_page(viewport={"width": 1440, "height": 900})
                     v3page.on("pageerror", lambda error: page_errors.append(str(error)))
+                    # The editor correctly asks before discarding an unsaved
+                    # network. Playwright otherwise dismisses confirm() by
+                    # default, meaning the import never even starts.
+                    v3page.on("dialog", lambda dialog: dialog.accept())
                     v3page.goto(origin + "/v3", wait_until="domcontentloaded", timeout=20000)
                     expect(v3page.locator("#auth-dialog")).to_be_visible(timeout=12000)
                     v3page.locator("#access-key").fill("browser-test-key")
