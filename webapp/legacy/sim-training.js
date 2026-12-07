@@ -130,7 +130,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
         doc=migrated.document;
       }
       loadingScenarioId=doc.id;
-      await openSource(doc,item.title,epoch);
+      await openSource(doc,item.title,epoch,()=>token===sequence);
       if(token!==sequence)return;
       active={id:item.id,sourceId:getDocument().id};
       baseline=graphFingerprint(getDocument());

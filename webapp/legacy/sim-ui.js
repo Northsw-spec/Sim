@@ -1282,9 +1282,10 @@ function bind(){
     getEpoch:()=>state.epoch,
     confirmReplace:()=>!state.dirty||!state.view?.nodes.length||
       window.confirm("Ersätta osparade ändringar med katalogscenariot?"),
-    openSource:async (doc,name,epoch)=>{
+    openSource:async (doc,name,epoch,isCurrent)=>{
       const verified=await validateSource(doc,{positions:{},zoom:1});
-      if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under scenarioladdning.");
+      if(epoch!==state.epoch||!isCurrent())
+        throw Error("Arbetsytan eller katalogvalet ändrades under scenarioladdning.");
       if(verified.document?.schemaVersion!==3)
         throw Error("Scenariokällan kunde inte valideras som v3.");
       setSource(verified,name,{saved:false},true);
