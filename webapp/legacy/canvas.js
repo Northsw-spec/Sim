@@ -4,7 +4,8 @@ const NS = 'http://www.w3.org/2000/svg';
 const WIDTH = 202;
 const HEAD = 66;
 const PORT_ROW = 23;
-const HEIGHT = node => Math.max(96, HEAD + node.ports.length * PORT_ROW + 12);
+const portStep = node => node.documentationOnly ? 12 : PORT_ROW;
+const HEIGHT = node => Math.max(96, HEAD + node.ports.length * portStep(node) + 12);
 const svgElement = (tag, attributes = {}) => {
   const el = document.createElementNS(NS, tag);
   for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value));
@@ -56,7 +57,7 @@ function createRenderIndex(project) {
     // Preserve the exact existing SVG side rule and port-center coordinates.
     const side = remote && remote.x + WIDTH / 2 < node.x + WIDTH / 2 ? 'left' : 'right';
     const position = {x: node.x + (side === 'left' ? 0 : WIDTH),
-      y: node.y + HEAD + index * PORT_ROW + 5, side};
+      y: node.y + HEAD + index * portStep(node) + 5, side};
     coordinateByPort.set(id, position);
     return position;
   };
@@ -405,7 +406,7 @@ export class TopologyCanvas {
       const d = this.presentation?.paths?.[link.id] || route(a, b);
       const highlighted = highlightedIds.has(link.id);
       const selected = this.selected?.type === 'link' && this.selected.id === link.id;
-      const p = svgElement('path', {d, class: `network-edge${link.enabled ? '' : ' offline'}${highlighted ? ' highlight' : ''}${selected ? ' selected' : ''}`,
+      const p = svgElement('path', {d, class: `network-edge${link.documentationOnly ? ' documentation-edge' : ''}${link.enabled ? '' : ' offline'}${highlighted ? ' highlight' : ''}${selected ? ' selected' : ''}`,
         'data-link-id': link.id, 'data-from-node': link.a.node, 'data-from-port': link.a.port,
         'data-to-node': link.b.node, 'data-to-port': link.b.port});
       children.push(p);
@@ -423,7 +424,7 @@ export class TopologyCanvas {
       group.append(svgElement('rect', {width: WIDTH, height: HEIGHT(node), class: 'node-box'}));
       group.append(svgElement('rect', {x: 12, y: 13, width: 49, height: 24, rx: 6, class: 'node-kind-badge'}));
       group.append(svgText({x: 36.5, y: 29, 'text-anchor': 'middle', class: 'node-badge-label'},
-        {host: 'PC', switch: 'SW', router: 'RTR', firewall: 'FW'}[node.kind] || '?'));
+        {host: 'PC', switch: 'SW', router: 'RTR', firewall: 'FW',server:'SRV'}[node.kind] || '?'));
       group.append(svgText({x: 72, y: 29, class: 'node-title'}, truncate(node.label, 16)));
       group.append(svgText({x: 14, y: 52, class: 'node-kind'}, node.id + ' · ' + node.kind.toUpperCase()));
       group.append(svgElement('line', {x1: 12, y1: 59, x2: WIDTH - 12, y2: 59, class: 'node-separator'}));
@@ -431,12 +432,18 @@ export class TopologyCanvas {
         const port = node.ports[i];
         const pt = endpointAt({node: node.id, port: port.id});
         const px = pt.x - node.x, py = pt.y - node.y;
-        group.append(svgText({x: pt.side === 'right' ? WIDTH - 15 : 15, y: py + 4,
+        if (!port.documentationVirtual) group.append(svgText({
+          x: pt.side === 'right' ? WIDTH - 15 : 15, y: py + 4,
           class: `node-port${port.enabled ? '' : ' offline'}`,
           'text-anchor': pt.side === 'right' ? 'end' : 'start'}, truncate(port.name, 23)));
-        const dot = svgElement('circle', {cx: px, cy: py, r: 6,
-          class: `port-dot${port.enabled ? '' : ' offline'}${this.pending?.node === node.id && this.pending?.port === port.id ? ' pending' : ''}`,
+        const dot = svgElement('circle', {cx: px, cy: py,
+          r: port.documentationVirtual ? 3 : 6,
+          class: `port-dot${port.documentationVirtual ? ' documentation-port' : ''}${port.enabled ? '' : ' offline'}${this.pending?.node === node.id && this.pending?.port === port.id ? ' pending' : ''}`,
           'data-port-node': node.id, 'data-port-id': port.id});
+        if(port.documentationVirtual){
+          dot.setAttribute('aria-label','Visuell ändpunkt – fysisk port är inte dokumenterad');
+          dot.setAttribute('pointer-events','none');
+        }
         dot.addEventListener('pointerdown', event => {
           if (event.button !== 0) return;
           event.stopPropagation();

@@ -47,6 +47,9 @@ def _json_field(value: Any, field: str, default: dict[str, Any]) -> dict[str, An
 
 
 def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(payload, dict) and payload.get("mode") == "documentation-topology-v1":
+        from .import_documentation import apply_documentation_import
+        return apply_documentation_import(payload, inventory)
     required = {"document", "files", "mappings"}
     if (not isinstance(payload, dict) or not required.issubset(payload)
             or set(payload) - (required | {"rowDecisions"})):

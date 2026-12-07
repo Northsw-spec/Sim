@@ -1,6 +1,7 @@
 // Presentation-only ELK adapter. Canonical project and historical receipts are never modified.
 const WIDTH = 202;
-const nodeHeight = node => Math.max(96, 78 + node.ports.length * 23);
+const portStep = node => node.documentationOnly ? 12 : 23;
+const nodeHeight = node => Math.max(96, 78 + node.ports.length * portStep(node));
 const portKey = (nodeId, portId) => JSON.stringify([nodeId, portId]);
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const sameEndpoint = (a, b) => a.node === b.node && a.port === b.port;
@@ -119,7 +120,7 @@ function graphFor(source, data, sides = null) {
         portIds.set(key, id);
         const side = sides.get(key);
         return {id, width: 0, height: 0, x: side === 'left' ? 0 : WIDTH,
-          y: 71 + j * 23,
+          y: 71 + j * portStep(node),
           layoutOptions: {'elk.port.side': side === 'left' ? 'WEST' : 'EAST'}};
       });
     }
@@ -185,7 +186,7 @@ function makeProposal(source, data, graph, response, sides) {
     if (sides.get(portKey(endpoint.node, endpoint.port)) !== side) {
       fail('portens sida ändrades mellan layoutpassen');
     }
-    return {x: node.x + (side === 'left' ? 0 : WIDTH), y: node.y + 71 + info.index * 23};
+    return {x: node.x + (side === 'left' ? 0 : WIDTH), y: node.y + 71 + info.index * portStep(node)};
   };
   const pointsById = {};
   const routes = {};

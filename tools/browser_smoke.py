@@ -867,6 +867,78 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("missing engine reported a verified training result")
                     legacy.close()
 
+                    # Spreadsheet/documentation UI regression: a 22-sheet
+                    # consultant workbook must offer an explicit APPROVE action
+                    # from the *preview*, preserve zone membership/links and
+                    # keep source-only relationships NON-EXECUTABLE.
+                    from tools.documentation_source_fixture import workbook_bytes
+                    source_bytes=workbook_bytes(report_wrapper=True)
+                    source_ui=browser.new_page(viewport={"width": 1440, "height": 900})
+                    source_ui.on("pageerror",lambda error:page_errors.append(str(error)))
+                    source_ui.on("dialog",lambda dialog:dialog.accept())
+                    source_ui.goto(origin+"/v3",wait_until="domcontentloaded",timeout=20000)
+                    expect(source_ui.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
+                    source_ui.locator("#local-api-access-key").fill("browser-test-key")
+                    source_ui.locator("#local-api-auth-submit").click()
+                    expect(source_ui.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+                    source_ui.locator("#preview-tables").click()
+                    source_ui.locator("#preview-file").set_input_files({
+                        "name":"consultant-report.xlsx",
+                        "mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "buffer":source_bytes
+                    })
+                    expect(source_ui.locator("#preview-documentation-build")).to_be_enabled(timeout=12000)
+                    source_ui.locator("#preview-documentation-build").click()
+                    expect(source_ui.locator("#preview-import-result")).to_contain_text(
+                        "47 noder, 46 dokumenterade samband och 15 zoner",timeout=15000)
+                    expect(source_ui.locator("#preview-documentation-approve")).to_be_visible(timeout=12000)
+                    source_ui.locator("#preview-documentation-approve").click()
+                    expect(source_ui.locator("#preview-dialog")).to_be_hidden(timeout=12000)
+                    expect(source_ui.locator("#topology [data-node-id]")).to_have_count(47)
+                    expect(source_ui.locator("#topology [data-link-id]")).to_have_count(46)
+                    expect(source_ui.locator("#topology [data-zone-id]")).to_have_count(15)
+                    expect(source_ui.locator(".workspace")).to_have_class(
+                        "workspace documentation-overview-mode")
+                    if source_ui.locator("#topology circle.documentation-port").count()!=92:
+                        raise AssertionError("documentation connectors lost distinct UI-only identity")
+                    checks=source_ui.evaluate(r"""() => {
+                      const nodes=[...document.querySelectorAll('#topology [data-node-id]')]
+                        .map(n=>({id:n.dataset.nodeId,
+                          x:Number(n.getAttribute('transform').match(/translate\(([-0-9.]+) /)[1])}));
+                      const zones=[...document.querySelectorAll('#topology rect[data-zone-id]')];
+                      const links=[...document.querySelectorAll('#topology path.documentation-edge')];
+                      return {uniqueNodes:new Set(nodes.map(x=>x.id)).size,
+                        zoneCount:zones.length,linkCount:links.length,
+                        noForeignNodes:nodes.every(x=>/^node[0-9]{3}$/.test(x.id)),
+                        hasDottedLinks:links.every(x=>x.classList.contains('documentation-edge'))};
+                    }""")
+                    if checks != {"uniqueNodes":47,"zoneCount":15,"linkCount":46,
+                                  "noForeignNodes":True,"hasDottedLinks":True}:
+                        raise AssertionError("documentation source-only topology identity mismatch: "+str(checks))
+                    source_ui.locator("#documentation-search").fill("node000")
+                    expect(source_ui.locator("#documentation-filter-count")).to_contain_text(
+                        "1 av 47 noder",timeout=5000)
+                    source_ui.locator("#documentation-reset").click()
+                    source_ui.screenshot(path=str(
+                        screenshot_dir/"legacy-source-documentation-47-nodes-15-zones.png"),full_page=True)
+                    source_ui.locator("#save-project").click()
+                    expect(source_ui.locator("#save-indicator")).to_contain_text(
+                        "Sparat",timeout=12000)
+                    saved_source=source_ui.request.get(origin+"/api/projects",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    match=next((x for x in saved_source if x["name"]==
+                        "Documented fictional training network"),None)
+                    if not match:raise AssertionError("source-only document was not saved")
+                    item=source_ui.request.get(origin+"/api/projects/"+match["id"],headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()
+                    if (len(item["document"]["relations"])!=46 or
+                        any(r["kind"]!="documentation.connection"
+                            for r in item["document"]["relations"])):
+                        raise AssertionError("non-executable source identity changed after Save")
+                    source_ui.close()
+
                     for node_id in ("host-a", "host-b"):
                         page.locator("#add-device").click()
                         expect(page.locator("#device-dialog")).to_be_visible()

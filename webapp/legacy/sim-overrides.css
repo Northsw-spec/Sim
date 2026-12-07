@@ -27,3 +27,29 @@
 .sim-mapping-view .v3-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
 .sim-mapping-view label{display:block;font-size:.81rem}
 .sim-mapping-view label select{display:block;width:100%}
+
+/* Unbound source-document connections are NOT physical INET cables. */
+#topology .network-edge.documentation-edge {stroke-dasharray:6 5;opacity:.72}
+#topology .port-dot.documentation-port {fill:#8cabc5;stroke:#122b40}
+.sim-documentation-import {margin:12px 0;padding:12px;border:1px solid #6784a4;border-radius:8px}
+.sim-documentation-import button {margin:6px 6px 3px 0}
+.sim-documentation-import .source-note {font-size:.84rem;line-height:1.55}
+
+/* Source-only overview: visual scope is independent of Sim's real engine. */
+.sim-overview-bar{padding:14px 18px 12px;background:#0d2130;
+  border-bottom:1px solid #34516a;display:grid;gap:8px}
+.sim-overview-bar[hidden]{display:none}
+.sim-overview-bar h2{margin:0;font-size:19px;color:#d9ecf6;letter-spacing:-.02em}
+.sim-overview-bar .source-note{margin:0;color:#9ebaca;font-size:11px}
+.sim-overview-controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.sim-overview-controls label{font-size:11px;color:#acc6d8;display:block}
+.sim-overview-controls .control{display:block;margin-top:4px}
+.sim-overview-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#documentation-filter-count{font-size:11px;color:#a6c1d5}
+.workspace.documentation-overview-mode{display:grid;grid-template-columns:minmax(0,1fr)}
+.workspace.documentation-overview-mode>.left-panel,
+.workspace.documentation-overview-mode>.right-panel{display:none}
+.workspace.documentation-overview-mode>.canvas-column{min-height:730px}
+#topology .documentation-filtered{opacity:.13}
+@media (max-width:950px){.sim-overview-controls{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.sim-overview-controls{grid-template-columns:1fr}}

@@ -8,7 +8,7 @@ import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
-        documentedGraphPath,exportedProject} from "./sim-adapter.js";
+        documentedGraphPath,exportedProject,documentationGridLayout} from "./sim-adapter.js";
 
 const $=id=>document.getElementById(id);
 const clone=v=>structuredClone(v);
@@ -111,6 +111,110 @@ function sourceBoundPaths(){
 function drawCurrent(highlight=[]){
   canvas.setData(state.view,state.selected,state.pending,highlight,
     {project:state.view,paths:sourceBoundPaths(),preview:false});
+  applyDocumentationFilters();
+}
+function sourceDocumentationMode(){
+  return state.document?.provenance?.documentationOverview?.scope === "DOCUMENTATION_ONLY";
+}
+function applyDocumentationFilters(){
+  if(!sourceDocumentationMode()||!state.view)return;
+  const search=($("documentation-search")?.value||"").trim().toLowerCase();
+  const type=$("documentation-type")?.value||"";
+  const zone=$("documentation-zone")?.value||"";
+  const matched=new Set(state.view.nodes.filter(node=>{
+    const source=state.document.elements.find(e=>e.id===node.id);
+    const addresses=(source?.properties?.documentation?.interfaces||[])
+      .map(x=>x.ipv4).join(" ");
+    const text=[node.id,node.label,addresses].join(" ").toLowerCase();
+    return (!search||text.includes(search))&&(!type||node.kind===type)&&
+      (!zone||node.zoneId===zone);
+  }).map(node=>node.id));
+  for(const node of document.querySelectorAll("#topology [data-node-id]"))
+    node.classList.toggle("documentation-filtered",!matched.has(node.dataset.nodeId));
+  for(const link of document.querySelectorAll("#topology [data-link-id]"))
+    link.classList.toggle("documentation-filtered",
+      !matched.has(link.dataset.fromNode)||!matched.has(link.dataset.toNode));
+  const count=$("documentation-filter-count");
+  if(count)count.textContent=matched.size+" av "+state.view.nodes.length+
+    " noder visas tydligt. Övriga finns kvar i källdokumentet.";
+}
+function updateDocumentationOverview(){
+  const section=$("documentation-overview");
+  if(!section)return;
+  const docs=sourceDocumentationMode();
+  section.hidden=!docs;
+  const workspace=document.querySelector(".workspace");
+  workspace?.classList.toggle("documentation-overview-mode",docs &&
+    !workspace.classList.contains("documentation-edit-mode"));
+  if(!docs){workspace?.classList.remove("documentation-edit-mode");return;}
+  const title=state.document.provenance.documentationOverview.title;
+  $("documentation-heading").textContent="Nätverksöversikt – "+title;
+  const types=new Set(state.view.nodes.map(x=>x.kind));
+  const typeControl=$("documentation-type"),selectedType=typeControl.value;
+  typeControl.replaceChildren();
+  const all=document.createElement("option");all.value="";all.textContent="Alla typer";
+  typeControl.append(all);
+  for(const value of [...types].sort()){
+    const o=document.createElement("option");o.value=value;o.textContent=value;
+    typeControl.append(o);
+  }
+  if(types.has(selectedType))typeControl.value=selectedType;
+  const zoneControl=$("documentation-zone"),selectedZone=zoneControl.value;
+  zoneControl.replaceChildren();
+  const allZones=document.createElement("option");allZones.value="";allZones.textContent="Alla zoner";
+  zoneControl.append(allZones);
+  for(const zone of state.view.zones){
+    const o=document.createElement("option");o.value=zone.id;o.textContent=zone.label;
+    zoneControl.append(o);
+  }
+  if(state.view.zones.some(x=>x.id===selectedZone))zoneControl.value=selectedZone;
+  applyDocumentationFilters();
+}
+function mountDocumentationOverview(){
+  const section=document.createElement("section");
+  section.id="documentation-overview";section.hidden=true;
+  section.className="sim-overview-bar";
+  const heading=document.createElement("h2");heading.id="documentation-heading";
+  heading.textContent="Nätverksöversikt";
+  const note=document.createElement("p");note.className="source-note";
+  note.textContent="KÄLLDOKUMENTATION – INTE VERIFIERAD KABEL-, VLAN- ELLER INET-TOPOLOGI. "+
+    "Streckade samband saknar kända fysiska portar.";
+  const controls=document.createElement("div");controls.className="sim-overview-controls";
+  const add=(id,label,tag,placeholder)=>{
+    const holder=document.createElement("label");holder.textContent=label;
+    const el=document.createElement(tag);el.id=id;el.className="control";
+    if(placeholder)el.placeholder=placeholder;
+    holder.append(el);controls.append(holder);return el;
+  };
+  const search=add("documentation-search","Sök i topologi","input",
+    "Nod, ID eller IPv4-adress");search.type="search";
+  const type=add("documentation-type","Typ","select");
+  const zone=add("documentation-zone","Zon","select");
+  for(const control of [search,type,zone]){
+    control.addEventListener("input",applyDocumentationFilters);
+    control.addEventListener("change",applyDocumentationFilters);
+  }
+  const actions=document.createElement("div");actions.className="sim-overview-actions";
+  const reset=document.createElement("button");reset.id="documentation-reset";
+  reset.type="button";reset.className="btn btn-ghost";reset.textContent="Återställ filter";
+  reset.addEventListener("click",()=>{search.value="";type.value="";zone.value="";
+    applyDocumentationFilters();});
+  const edit=document.createElement("button");edit.id="documentation-toggle-edit";
+  edit.type="button";edit.className="btn btn-outline";
+  edit.textContent="Visa inspektör och redigering";
+  edit.addEventListener("click",()=>{
+    const workspace=document.querySelector(".workspace");
+    workspace.classList.toggle("documentation-edit-mode");
+    const editor=workspace.classList.contains("documentation-edit-mode");
+    workspace.classList.toggle("documentation-overview-mode",!editor);
+    edit.textContent=editor?"Visa fullbreddsöversikt":"Visa inspektör och redigering";
+    canvas.fit();
+  });
+  const count=document.createElement("span");count.id="documentation-filter-count";
+  count.setAttribute("role","status");
+  actions.append(reset,edit,count);
+  section.append(heading,note,controls,actions);
+  document.querySelector(".canvas-column .canvas-toolbar").before(section);
 }
 function capturePresentation(){
   if(!state.document)return;
@@ -142,6 +246,7 @@ function updateView(){
   drawCurrent();
   if(!state.selected && !state.dirty && !state.layout.pan)canvas.fit();
   renderInventory();
+  updateDocumentationOverview();
   updateProbeSources();
   faultLab?.refresh();
   if(coverage.omittedRelations.length)details(
@@ -594,8 +699,11 @@ function renderInspector(){
     paragraph(box,"Källa: "+state.document.id);
     paragraph(box,"Simuleringstid: "+state.document.simulation.simTimeLimit+
       " · Seed: "+state.document.simulation.seed);
-    paragraph(box,"Fysiska relationer: "+state.document.relations.length+
-      " · versionerade fakta: "+state.document.facts.length);
+    const documentationOnly=state.document.provenance?.documentationOverview?.scope === "DOCUMENTATION_ONLY";
+    paragraph(box,(documentationOnly?"Dokumenterade samband: ":"Relationer: ")+
+      state.document.relations.length+" · versionerade fakta: "+state.document.facts.length);
+    if(documentationOnly)paragraph(box,"DOKUMENTATION – EJ MOTOR: portidentitet och "+
+      "riktig kabelkonfiguration saknas i källan. Inga motorhändelser antas.");
     return;
   }
   const el=rec.type==="node"?state.view.nodes.find(n=>n.id===rec.id):
@@ -607,14 +715,34 @@ function renderInspector(){
     (el.nedType||el.sourceKind||el.kind):rec.type==="link"?"Deklarerad relation":"Grupp";
   paragraph(box,"Käll-ID: "+el.id);
   if(rec.type==="link"){
-    paragraph(box,"Från "+el.a.node+" / "+el.a.port);
-    paragraph(box,"Till "+el.b.node+" / "+el.b.port);
-    paragraph(box,"Källtyp: "+el.sourceKind);
+    if(el.documentationOnly){
+      paragraph(box,"DOKUMENTERAT SAMBAND – EJ FYSISK INET-KABEL");
+      paragraph(box,"Från "+el.a.node+" till "+el.b.node);
+      paragraph(box,"Källan innehåller INGA verifierade portnummer.");
+      paragraph(box,"Medium: "+(el.medium||"Ej dokumenterat"));
+    }else{
+      paragraph(box,"Från "+el.a.node+" / "+el.a.port);
+      paragraph(box,"Till "+el.b.node+" / "+el.b.port);
+      paragraph(box,"Källtyp: "+el.sourceKind);
+    }
   }else if(rec.type==="node"){
     paragraph(box,"Visuell position: "+el.x+", "+el.y);
-    for(const p of el.ports){
-      paragraph(box,p.name+" · "+p.id+
-        (p.ipv4?" · "+p.ipv4:" · ingen dokumenterad IPv4"),"muted tiny");
+    if(el.documentationOnly){
+      paragraph(box,"DOKUMENTATIONSNOD – inget INET-enhets- eller portbeteende infererat.");
+      const original=state.document.elements.find(x=>x.id===el.id);
+      const doc=original?.properties?.documentation;
+      if(doc?.department)paragraph(box,"Avdelning: "+doc.department);
+      if(doc?.area)paragraph(box,"Område: "+doc.area);
+      for(const row of doc?.interfaces||[]){
+        paragraph(box,"Källdokumenterat gränssnitt "+row.id+": "+
+          (row.ipv4?row.ipv4+"/"+row.prefix:"Ingen IPv4")+
+          " · fysisk INET-port ej känd","muted tiny");
+      }
+    }else{
+      for(const p of el.ports){
+        paragraph(box,p.name+" · "+p.id+
+          (p.ipv4?" · "+p.ipv4:" · ingen dokumenterad IPv4"),"muted tiny");
+      }
     }
     action(box,"Kopiera dokumenterade IP-adresser",async()=>{
       const values=addressChoices(state.document,el.id);
@@ -623,8 +751,13 @@ function renderInspector(){
         notice("Dokumenterade adresser kopierade.");}
       catch(e){notice("Klippbord nekade: "+e.message);}
     });
-    editorForNode(box,el);
-    action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/advanced"));
+    if(!el.documentationOnly){
+      editorForNode(box,el);
+      action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/advanced"));
+    }else{
+      paragraph(box,"För att skapa ett exekverbart labb krävs separat "+
+        "källvaliderad mappning till verkliga NED-typer och portar.");
+    }
   }else {
     paragraph(box,"network.group – visuell zon bygger endast på deklarerat parentId.");
   }
@@ -689,7 +822,8 @@ function applyELK(){
   state.layout={...state.layout,...positionsFromProjection(
     state.view,state.document,state.layout.zoom),
     layoutRevision:(state.layout.layoutRevision||0)+1,
-    routes:Object.fromEntries(state.view.links.filter(l=>paths[l.id]).map(l=>[
+    routes:Object.fromEntries(state.view.links.filter(l=>
+      paths[l.id]&&!l.documentationOnly).map(l=>[
       l.id,{sourcePortId:l.a.port,targetPortId:l.b.port,
         documentId:state.document.id,layoutVersion:"elkjs-0.13.0",
         path:paths[l.id]}
@@ -1682,7 +1816,9 @@ function chooseSupportedAction(){
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
     "external-inspect-files","external-add-view","external-plan-button",
-    "external-candidate-button","external-apply"
+    "external-candidate-button","external-apply",
+    "preview-documentation-build","preview-documentation-approve",
+    "preview-continue-to-import","documentation-reset","documentation-toggle-edit"
   ]);
   document.addEventListener("click",e=>{
     const button=e.target.closest?.("button,a");
@@ -1778,15 +1914,23 @@ function bind(){
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
+    makeEmptyDocument:emptyDocument,
+    confirmReplace:()=>!state.view?.nodes.length || !state.dirty ||
+      window.confirm("Ersätta nuvarande arbetsyta med granskad källdokumentation? "+
+        "Spara först om du vill behålla nuvarande osparade ändringar."),
     notify:details,
-    applyCandidate:async candidate=>{
+    applyCandidate:async (candidate,options={})=>{
       const epoch=state.epoch;
-      const verified=await validateSource(candidate);
+      const viewLayout=options.documentationOnly?
+        documentationGridLayout(candidate):{positions:{},zoom:1};
+      const verified=await validateSource(candidate,viewLayout);
       if(epoch!==state.epoch)throw Error("Föråldrad importerad kandidat.");
       const entered=$("external-project-name").value.trim();
-      setSource(verified,entered||state.name,{
-        projectId:state.projectId,baseRevision:state.baseRevision,saved:false
-      },!Object.keys(verified.viewLayout.positions).length);
+      setSource(verified,options.documentationOnly?
+        (options.sourceTitle||"Dokumentationsnät"):(entered||state.name),{
+        projectId:null,baseRevision:null,saved:false
+      },!options.documentationOnly);
+      if(options.documentationOnly){canvas.fit();drawCurrent();}
       dirty();
     }
   });
@@ -1870,6 +2014,7 @@ function mountProbeCaptureOption(){
   actions.before(label);
 }
 function boot(){
+  mountDocumentationOverview();
   mountProbeCaptureOption();
   const limitation=document.createElement("p");
   limitation.className="muted tiny";

@@ -14,15 +14,15 @@ ASSET = ROOT / "webapp/legacy"
 
 
 class LegacyUiTransplantTests(unittest.TestCase):
-    def test_exact_legacy_html_css_canvas_and_layout_adapter(self):
+    def test_original_shell_and_source_only_visual_extension_contracts(self):
         expected = {
             "index.html": "b5488bd2a276be6d18a51ea657ceff282d90e611f9ec819123fcb4b5a352b7ff",
             "styles.css": "17f4c4010596f7c7d1ef95a61d87e0d57f70f223b42a345e4bad450178542cdf",
-            "canvas.js": "4d8784d1151f426f05c26028620d03d52af9d63903aa8c3ff8b910a539372873",
+            "canvas.js": "cea0818e9dcf9fa2d3c05539e0f770a0aef15fc87c0bfe092120e655d8c62d30",
             "model.js": "fb5162ce9aa141814c96f9909ac3cbf360393476732fc26e3474549640fce030",
             "ui/dom.js": "fa2298c4e3c7d7f15960c44904f7882899f79e5fe1d754c01f3a54c21fec2967",
             "ui/workspace-panels.js": "707b40ca2795eb13070669a2f4921875b9965a873d36de4f1d6e9e798fbe9ade",
-            "features/layout/elk.js": "8503398dbc62a6f82ac4b494c57a14e87f08630e258751e3fa075d4321e9504b",
+            "features/layout/elk.js": "39bc6ddba4e725120968778388a22b98594eab9d60a25373a3ab58a49ce8ad31",
             "vendor/elk-api.js": "ccca46175c05bbd280b5de6c9853103711e52c666a101f145b717e345363e24d",
         }
         for name, expected_sha in expected.items():

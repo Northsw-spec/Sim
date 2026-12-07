@@ -212,24 +212,100 @@ function matchingSources(reports,receipt){
   return true;
 }
 
-export function attachSimImport({api,getDocument,getEpoch,applyCandidate,notify}){
+export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,confirmReplace,applyCandidate,notify}){
   const info={
     files:[],reports:[],choices:[],candidate:null,
     candidateEpoch:null,previewed:false,lastReceipt:null,
-    pendingProfile:null,profileEpoch:null,rowDecisions:[]
+    pendingProfile:null,profileEpoch:null,rowDecisions:[],
+    previewFiles:[],previewCandidate:null,previewEpoch:null
   };
   const error=e=>notify("Källgranskning avvisad: "+(e?.message||String(e)));
   const bind=(id,fn)=>$(id)?.addEventListener("click",()=>Promise.resolve()
     .then(fn).catch(error));
   async function inspect(files,previewOnly=false){
     info.candidate=null;info.previewed=false;
+    info.previewCandidate=null;info.previewEpoch=null;
     const uploads=await uploadsFrom(files);
     const response=await api("/api/import/inspect",{files:uploads});
     const reports=response.files||[];
     if(!reports.length)throw Error("Ingen validerad tabell kunde inspekteras.");
     if(previewOnly){
-      inspectCards($("preview-result"),reports);
-      notify("Källfil granskad. Inga nätverksfakta har skapats.");
+      info.previewFiles=uploads;
+      const pane=$("preview-result");
+      inspectCards(pane,reports);
+      const controls=document.createElement("section");
+      controls.className="sim-documentation-import";
+      controls.append(txt("h3","Importera efter förhandsgranskning"));
+      const recognize=reports.length===1 &&
+        (["Nodes","Interfaces","Links","Zones","Layout","Metadata"]
+          .every(name=>reports[0].tables.some(t=>t.name===name)) ||
+         ["Nodes","Interfaces","Links","Zones","Layout","Metadata"]
+          .every(name=>reports[0].tables.some(t=>t.name==="SRC "+name)));
+      controls.append(txt("p",recognize?
+        "Källprofilen känns igen. Bygg först en granskbar DOKUMENTATIONSKANDIDAT. "+
+        "Noder, zoner och dokumenterade samband kan visas utan att påstå fysiska "+
+        "INET-portar, körbara kablar eller paketresultat.":
+        "För annan tabellstruktur: fortsätt till den explicita kolumnmappningen. "+
+        "Ingen automatisk tolkning eller import görs.","source-note"));
+      const build=txt("button","Bygg dokumentationskandidat");
+      build.id="preview-documentation-build";build.type="button";
+      build.className="btn btn-primary";build.disabled=!recognize;
+      const proceed=txt("button","Fortsätt till import / kolumnmappning");
+      proceed.id="preview-continue-to-import";proceed.type="button";
+      proceed.className="btn btn-outline";
+      const outcome=document.createElement("div");outcome.id="preview-import-result";
+      outcome.setAttribute("role","status");outcome.setAttribute("aria-live","polite");
+      controls.append(build,proceed,outcome);pane.prepend(controls);
+      proceed.addEventListener("click",()=>{
+        $("preview-dialog").close();
+        $("external-dialog").showModal();
+        $("external-file-choices").textContent=uploads.map(x=>x.fileName).join("\n");
+        inspect(files).catch(error);
+      });
+      build.addEventListener("click",async()=>{
+        if(!recognize) return;
+        build.disabled=true;outcome.replaceChildren();
+        const epoch=getEpoch();
+        try{
+          const candidate=await api("/api/import/apply",{
+            document:makeEmptyDocument(),files:uploads,
+            mode:"documentation-topology-v1"
+          });
+          if(epoch!==getEpoch())throw Error("Arbetsytan ändrades under granskningen.");
+          if(candidate.documentationOnly!==true || candidate.engineCompilable!==false ||
+              candidate.added?.facts!==0 || !candidate.receipt?.sourceFiles?.length)
+            throw Error("Importkvittot saknar dokumentationsgräns eller originalidentitet.");
+          info.previewCandidate=candidate;info.previewEpoch=epoch;
+          outcome.append(txt("h4","Kandidat klar – ingen import genomförd"),
+            txt("p",candidate.added.elements+" noder, "+candidate.added.relations+
+              " dokumenterade samband och "+candidate.zoneCount+" zoner. "+
+              "INGEN fysisk INET-port eller körbar koppling har infererats."),
+            txt("p",candidate.sourceNotice,"source-note"));
+          const approve=txt("button","Godkänn och visa dokumentationsnätet");
+          approve.id="preview-documentation-approve";
+          approve.type="button";approve.className="btn btn-primary";
+          outcome.append(approve);
+          approve.addEventListener("click",async()=>{
+            if(info.previewCandidate!==candidate || info.previewEpoch!==getEpoch()){
+              error(Error("Källkandidaten är föråldrad. Granska filen igen."));return;
+            }
+            if(!confirmReplace())return;
+            approve.disabled=true;
+            try{
+              await applyCandidate(candidate.document,{documentationOnly:true,
+                sourceTitle:candidate.sourceTitle});
+              $("preview-dialog").close();
+              info.lastReceipt=candidate.receipt;
+              info.previewCandidate=null;info.previewFiles=[];
+              refreshHistory();
+              notify("Dokumentationsöversikt importerad och zonindelad. "+
+                "Nätet är INTE motorbundet; spara projektet för att behålla layouten.");
+            }catch(e){approve.disabled=false;error(e);}
+          });
+        }catch(e){build.disabled=false;error(e);
+          outcome.append(txt("p","Kandidat avvisad: "+e.message));}
+      });
+      notify("Källfil granskad. Använd knappen för att godkänna import efter kandidatkontroll.");
     }else{
       info.files=uploads;info.reports=reports;info.choices=mappedSources(reports);
       info.pendingProfile=null;info.profileEpoch=null;info.lastReceipt=null;
