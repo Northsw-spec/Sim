@@ -89,6 +89,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-compound-evidence" \
             --timeout 45
+      - name: Run real source-authored INET ad-hoc WLAN distance control with raw replay
+        run: |
+          python3 tools/run_v3_wireless_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-wireless-evidence" \
+            --timeout 45
       - name: Run real typed OSPFv2 topology and replay evidence
         run: |
           python3 tools/run_v3_ospf_integration.py \
