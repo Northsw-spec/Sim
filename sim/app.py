@@ -965,6 +965,18 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     encoding="utf-8"
                 )
                 raw = raw.replace("{{APP_NAME}}", "Sim")
+                # The reference HTML remains byte-identical on disk, but its
+                # legacy file-format claim would be false with Sim v3's
+                # source-validated project store and .sim JSON export.
+                raw = raw.replace(
+                    'accept=".yadilab,application/json,.json,',
+                    'accept=".sim,application/json,.json,'
+                )
+                raw = raw.replace(
+                    "Spara skriver riktiga <code>.yadilab</code>-filer på din dator via den lokala servern.",
+                    "Spara lagrar v3-projekt i Sims lokala projektarkiv. "
+                    "Exportera JSON hämtar en .sim-kopia till datorn."
+                )
                 raw = raw.replace('href="/styles.css"', 'href="/legacy/styles.css"')
                 raw = raw.replace(
                     '<script src="/vendor/elk-api.js"></script>',
@@ -976,7 +988,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 )
                 raw = raw.replace(
                     "</head>",
-                    '<link rel="stylesheet" href="/legacy/sim-overrides.css">\n</head>'
+                    '<link rel="stylesheet" href="/legacy/sim-overrides.css">\n'
+                    '<link rel="icon" type="image/svg+xml" href="/favicon.svg">\n</head>'
                 )
                 raw = raw.replace(
                     "<body>",

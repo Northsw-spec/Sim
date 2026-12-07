@@ -83,6 +83,9 @@ class HttpApiTests(unittest.TestCase):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
             self.assertIn(snippet, content)
+            if path in {"/","/v3","/legacy"}:
+                self.assertIn(b"Spara lagrar v3-projekt", content)
+                self.assertNotIn(b"Spara skriver riktiga", content)
         self.assertEqual(self.call("GET", "/api/fact-schema-v3", authenticated=False)[0], 401)
         code, schema = self.call("GET", "/api/fact-schema-v3")
         self.assertEqual(code, 200)
