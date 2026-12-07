@@ -24,7 +24,8 @@ MAX_ARCHIVE_MEMBERS = 80
 MAX_ARCHIVE_UNCOMPRESSED = 32 * 1024 * 1024
 MAX_TABLE_ROWS = 5000
 MAX_TABLE_COLUMNS = 200
-MAX_WORKSHEETS = 32
+MAX_WORKSHEETS = 20
+MAX_XLSX_WORKSHEETS = 32
 MAX_XML_BYTES = 24 * 1024 * 1024
 CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
 
@@ -177,8 +178,8 @@ def _inspect_xlsx(data: bytes) -> list[dict[str, Any]]:
             shared = ["".join(node.text or "" for node in item.findall(".//{*}t")) for item in shared_root.findall("{*}si")]
         tables = []
         sheets = workbook.findall(".//{*}sheet")
-        if len(sheets) > MAX_WORKSHEETS:
-            raise ImportError("WORKSHEET_LIMIT", f"XLSX workbook contains {len(sheets)} worksheets; maximum is {MAX_WORKSHEETS}")
+        if len(sheets) > MAX_XLSX_WORKSHEETS:
+            raise ImportError("WORKSHEET_LIMIT", f"XLSX workbook contains {len(sheets)} worksheets; maximum is {MAX_XLSX_WORKSHEETS}")
         for sheet in sheets:
             title = sheet.attrib.get("name", "Sheet")
             relationship_id = next((value for key, value in sheet.attrib.items() if key.endswith("}id")), None)

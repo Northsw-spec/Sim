@@ -132,11 +132,13 @@ class ImportInspectionTests(unittest.TestCase):
         self.assertEqual(zero.exception.code, "NO_WORKSHEETS")
         self.assertEqual(len(inspect_document("one.xlsx", xlsx_sheets(1))["tables"]), 1)
         self.assertEqual(len(inspect_document("twenty.xlsx", xlsx_sheets(20))["tables"]), 20)
+        self.assertEqual(len(inspect_document("consultant.xlsx", xlsx_sheets(22))["tables"]), 22)
+        self.assertEqual(len(inspect_document("thirty-two.xlsx", xlsx_sheets(32))["tables"]), 32)
         with self.assertRaises(ImportError) as too_many:
-            inspect_document("twenty-one.xlsx", xlsx_sheets(21))
+            inspect_document("thirty-three.xlsx", xlsx_sheets(33))
         self.assertEqual(too_many.exception.code, "WORKSHEET_LIMIT")
-        self.assertIn("21", too_many.exception.message)
-        self.assertIn("20", too_many.exception.message)
+        self.assertIn("33", too_many.exception.message)
+        self.assertIn("32", too_many.exception.message)
 
     def test_ods_sheet_count_is_exactly_bounded_without_truncation(self):
         with self.assertRaises(ImportError) as zero:

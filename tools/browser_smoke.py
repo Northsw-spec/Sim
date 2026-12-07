@@ -875,12 +875,12 @@ def main(argv: list[str] | None = None) -> int:
                     source_bytes=workbook_bytes(report_wrapper=True)
                     source_ui=browser.new_page(viewport={"width": 1440, "height": 900})
                     source_ui.on("pageerror",lambda error:page_errors.append(str(error)))
+                    source_ui.add_init_script(
+                        "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
                     source_ui.on("dialog",lambda dialog:dialog.accept())
                     source_ui.goto(origin+"/v3",wait_until="domcontentloaded",timeout=20000)
-                    expect(source_ui.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
-                    source_ui.locator("#local-api-access-key").fill("browser-test-key")
-                    source_ui.locator("#local-api-auth-submit").click()
-                    expect(source_ui.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+                    expect(source_ui.locator("#topology")).to_be_visible(timeout=12000)
+                    expect(source_ui.locator("#count-nodes")).to_have_text("0",timeout=12000)
                     source_ui.locator("#preview-tables").click()
                     source_ui.locator("#preview-file").set_input_files({
                         "name":"consultant-report.xlsx",
