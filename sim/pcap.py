@@ -6,7 +6,13 @@ PCAPng and unsupported link layers are rejected rather than guessed.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+import re
+from pathlib import Path
+from typing import Mapping
+
+from .evidence_io import read_bounded_regular_bytes
 import struct
 from typing import Any
 
@@ -123,3 +129,55 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
         "neighborMappingVerified": False,
         "deliveredAtDestinationVerified": False,
     }
+
+
+_CAPTURE_PATH = re.compile(r"results/sim-ethernet-[0-9a-f]{20}\.pcap\Z")
+
+
+def verify_pcap_capture_set(
+    run_root: Path, captures: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    file_hashes: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """Independently replay exact, SHA-checked native capture files.
+
+    A source owner and concrete interface identity are obtained ONLY from
+    previously compiled, trusted capture declarations; the file contents
+    alone cannot self-assign their topology. Missing, extra or altered
+    captures fail closed. No packet pairing or delivery is inferred.
+    """
+    if not isinstance(run_root, Path) or not isinstance(captures, (list, tuple)):
+        raise ValueError("PCAP verification needs a trusted root and capture contract")
+    results = run_root / "results"
+    if results.is_symlink() or not results.is_dir():
+        raise ValueError("PCAP result directory is unavailable or symlinked")
+    expected = []
+    for item in captures:
+        if not isinstance(item, dict):
+            raise ValueError("PCAP expected capture must be a mapping")
+        path = item.get("relativePath")
+        if not isinstance(path, str) or not _CAPTURE_PATH.fullmatch(path):
+            raise ValueError("PCAP capture path differs from generated engine contract")
+        expected.append(path)
+    if len(set(expected)) != len(expected):
+        raise ValueError("PCAP capture paths are not unique")
+    actual = sorted("results/" + path.name for path in results.iterdir()
+                    if path.suffix in (".pcap", ".pcapng"))
+    if actual != sorted(expected):
+        raise ValueError("missing or unexpected native PCAP files")
+    replayed: list[dict[str, Any]] = []
+    for item in captures:
+        name = item["relativePath"]
+        expected_hash = file_hashes.get(name)
+        if not isinstance(expected_hash, str) or not re.fullmatch(r"[a-f0-9]{64}",expected_hash):
+            raise ValueError("PCAP has no trusted raw-file SHA-256")
+        raw = read_bounded_regular_bytes(run_root / name, MAX_CAPTURE_BYTES)
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha != expected_hash:
+            raise ValueError("PCAP raw bytes differ from archived engine evidence")
+        parsed = inspect_ethernet_pcap(raw)
+        replayed.append({
+            "capture": dict(item),
+            "rawSha256": sha,
+            **parsed,
+        })
+    return replayed

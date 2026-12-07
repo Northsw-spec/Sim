@@ -111,3 +111,57 @@ class ScopedPcapCompilerTests(unittest.TestCase):
                          compile_document(doc,inv,record_pcap=True,record_eventlog=True).ini_source)
         with self.assertRaises(ValueError):
             compile_document(doc,inv,record_pcap="true")
+
+
+class NativeCaptureProvenanceTests(unittest.TestCase):
+    def test_exact_capture_file_set_hash_and_interface_identity(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from sim.pcap import verify_pcap_capture_set
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            results=root/"results"
+            results.mkdir()
+            name="results/sim-ethernet-"+"a"*20+".pcap"
+            file=root/name
+            raw=_pcap(_arp())
+            file.write_bytes(raw)
+            capture={"sourceModuleId":"host-a","interfaceIndex":0,
+                     "engineInterfaceModule":"SimNetwork_example.host_a.eth[0]",
+                     "relativePath":name}
+            digest=hashlib.sha256(raw).hexdigest()
+            observations=verify_pcap_capture_set(root,[capture],{name:digest})
+            self.assertEqual(observations[0]["rawSha256"],digest)
+            self.assertEqual(observations[0]["capture"],capture)
+            self.assertEqual(observations[0]["arpFrames"],1)
+            self.assertFalse(observations[0]["packetPathVerified"])
+            with self.assertRaisesRegex(ValueError,"SHA-256"):
+                verify_pcap_capture_set(root,[capture],{name:"0"*64})
+            file.write_bytes(raw+b"x")
+            with self.assertRaises((ValueError,)):
+                verify_pcap_capture_set(root,[capture],{name:digest})
+            file.write_bytes(raw)
+            (results/"unexpected.pcap").write_bytes(raw)
+            with self.assertRaisesRegex(ValueError,"unexpected"):
+                verify_pcap_capture_set(root,[capture],{name:digest})
+
+    def test_missing_and_symlinked_capture_fail_closed(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from sim.pcap import verify_pcap_capture_set
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/"results").mkdir()
+            name="results/sim-ethernet-"+"b"*20+".pcap"
+            cap={"relativePath":name,"sourceModuleId":"node","interfaceIndex":0}
+            data=_pcap(_arp())
+            sha=hashlib.sha256(data).hexdigest()
+            with self.assertRaisesRegex(ValueError,"missing"):
+                verify_pcap_capture_set(root,[cap],{name:sha})
+            external=root/"outside.pcap"
+            external.write_bytes(data)
+            (root/name).symlink_to(external)
+            with self.assertRaises(OSError):
+                verify_pcap_capture_set(root,[cap],{name:sha})
