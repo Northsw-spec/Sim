@@ -87,6 +87,13 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
     for index, setting in enumerate(plan.settings):
         parts = {part.casefold() for part in re.split(r"[.\[\]]", setting.path) if part}
+        if setting.scope == "pattern" and isinstance(setting.pattern, str):
+            # A user can split a protected full INI key across pattern and
+            # path: pattern="**.pcapRecorder", path="fileFormat" yields
+            # **.pcapRecorder.fileFormat. Checking only the path bypasses
+            # recorder ownership by the application runner.
+            parts.update(piece.casefold() for piece in
+                         re.split(r"[.\[\]]", setting.pattern) if piece)
         if parts & RUNNER_OWNED_RESULT_PATHS:
             raise DocumentError(
                 "UNSAFE_INI_SETTING",

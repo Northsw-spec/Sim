@@ -405,6 +405,40 @@ class RecorderOwnershipSecurityTests(unittest.TestCase):
                 })
                 with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
                     compile_document(doc,inv)
+    def test_runner_owned_pcap_config_cannot_hide_inside_ini_pattern(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from sim.domain import DocumentError
+        from tools.typed_v3_fault_fixture import direct_link_document
+        inv=json.loads((Path(__file__).resolve().parents[1]/
+                        "capabilities/inet-4.7.0.json").read_text())
+        # These are complete protected INI paths composed from an innocuous
+        # path and a user-controlled pattern; test mixed-case variants too.
+        for pattern,path in (
+            ("**.pcapRecorder","fileFormat"),
+            ("**.PCAPRECORDER","snaplen"),
+            ("**.pcapRecorder","packetFilter"),
+            ("**.eth.recordPcap","enabled"),
+            ("**.eth.numPcapRecorders","value"),
+        ):
+            with self.subTest(pattern=pattern,path=path):
+                doc=direct_link_document(broken=False)
+                doc["inetOverrides"]["settings"].append({
+                    "scope":"pattern","pattern":pattern,
+                    "path":path,"value":True,
+                })
+                with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
+                    compile_document(doc,inv)
+        # A normal unrelated pattern remains usable; the guard is scoped to
+        # runner-owned result options, not blanket censorship of overrides.
+        doc=direct_link_document(broken=False)
+        doc["inetOverrides"]["settings"].append({
+            "scope":"pattern","pattern":"**","path":"displayStringTextFormat",
+            "value":"display",
+        })
+        self.assertIn("**.displayStringTextFormat = ",compile_document(doc,inv).ini_source)
+
         # Opt-in PCAP is emitted by the compiler's own private flag, never
         # through a user-authored expert INI setting.
         doc=direct_link_document(broken=False)
