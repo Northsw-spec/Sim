@@ -491,7 +491,8 @@ class AppState(ProjectStoreMixin):
             output.write("\n")
         return document, document_path, expectations_path
 
-    def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path) -> None:
+    def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path,
+                    record_eventlog: bool = False) -> None:
         cancel_file = run_root / "cancel.request"
         process: subprocess.Popen[Any] | None = None
         final_status: str | None = None
@@ -517,6 +518,8 @@ class AppState(ProjectStoreMixin):
             ]
             if extension_manifest:
                 run_args.extend(["--extensions", str(extension_manifest)])
+            if record_eventlog:
+                run_args.append("--record-eventlog")
             runner_output.parent.mkdir(parents=True, exist_ok=True)
             reason: str | None = None
             started = time.monotonic()
@@ -671,7 +674,8 @@ class AppState(ProjectStoreMixin):
             "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
             "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")}
         run = self.start_run({"document": candidate},
-                             source_binding={"kind": "LINK_FAULT", **binding})
+                             source_binding={"kind": "LINK_FAULT", **binding},
+                             record_eventlog=True)
         return {**run, **metadata}
 
     def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -682,11 +686,18 @@ class AppState(ProjectStoreMixin):
             "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
             "probeDestinationIPv4", "claim")}
         run = self.start_run({"document": candidate},
-                             source_binding={"kind": "ICMP", **binding})
+                             source_binding={"kind": "ICMP", **binding},
+                             record_eventlog=True)
         return {**run, **metadata}
 
     def start_run(self, request: dict[str, Any],
-                  *, source_binding: dict[str, Any] | None = None) -> dict[str, Any]:
+                  *, source_binding: dict[str, Any] | None = None,
+                  record_eventlog: bool = False) -> dict[str, Any]:
+        if type(record_eventlog) is not bool:
+            raise ValueError("only a private explicit probe can request kernel event logging")
+        if record_eventlog and (source_binding is None or
+            source_binding.get("kind") not in {"ICMP", "LINK_FAULT"}):
+            raise ValueError("kernel eventlog reserved for source-bound isolated probes")
         if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
             raise ValueError("unsupported simulation request fields")
         has_scenario, has_document = "scenarioId" in request, "document" in request
@@ -745,9 +756,12 @@ class AppState(ProjectStoreMixin):
                 # The UI cannot submit a run sourceBinding directly. Only
                 # internally generated, validated probe receipts are recorded.
                 record["sourceBinding"] = copy.deepcopy(source_binding)
+                record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
             self.runs[run_id] = record
             self._persist_run(record)
-            worker = threading.Thread(target=self._run_worker, args=(run_id, copy.deepcopy(request), run_root), name=f"sim-run-{run_id[:8]}", daemon=False)
+            worker = threading.Thread(target=self._run_worker,
+                                      args=(run_id, copy.deepcopy(request), run_root, record_eventlog),
+                                      name=f"sim-run-{run_id[:8]}", daemon=False)
             self.workers[run_id] = worker
             accepted_response = {key: value for key, value in record.items() if key != "process"}
         try:

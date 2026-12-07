@@ -371,6 +371,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn(run["id"],self.state.runs)
         stored=self.state.get_run(run["id"])
         self.assertEqual(stored["sourceBinding"]["kind"],"LINK_FAULT")
+        self.assertIs(stored["sourceBinding"]["kernelEventlogRequested"],True)
         self.assertEqual(stored["sourceBinding"]["linkId"],"access-cable")
         self.assertEqual(stored["sourceBinding"]["sourceDocumentId"],base["document"]["id"])
         self.assertEqual(stored["sourceBinding"]["sourceDocumentSha256"],run["sourceDocumentSha256"])

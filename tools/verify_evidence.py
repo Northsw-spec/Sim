@@ -263,7 +263,21 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
     if manifest.get("networkNedSha256") != manifest.get("nedSha256") or manifest.get("configIniSha256") != manifest.get("iniSha256"):
         raise EvidenceVerificationError("generated configuration hashes disagree")
-    generated = compile_document(document, inventory)
+    eventlog_flag = manifest.get("kernelEventlogRequested", False)
+    if type(eventlog_flag) is not bool:
+        raise EvidenceVerificationError("kernel eventlog request flag has invalid type")
+    eventlog_files = sorted(results_dir.glob("*.elog"))
+    if eventlog_flag:
+        if (len(eventlog_files) != 1
+                or eventlog_files[0].name != "sim-kernel.elog"
+                or eventlog_files[0].stat().st_size > 16 * 1024 * 1024
+                or "results/sim-kernel.elog" not in manifest["rawFilesSha256"]):
+            raise EvidenceVerificationError("requested kernel eventlog absent or not bounded")
+        checked_file("results/sim-kernel.elog",
+                     manifest["rawFilesSha256"]["results/sim-kernel.elog"])
+    elif eventlog_files:
+        raise EvidenceVerificationError("unrequested kernel eventlog is not source-bound")
+    generated = compile_document(document, inventory, record_eventlog=eventlog_flag)
     if ned_paths[0].relative_to(run_root).as_posix() != generated.ned_path or ned_paths[0].read_text(encoding="utf-8") != generated.ned_source or ini_path.read_text(encoding="utf-8") != generated.ini_source:
         raise EvidenceVerificationError("generated model is not reproducible from archived document")
     recomputed = evaluate_assertions(expectations, generated.module_names, scalars)

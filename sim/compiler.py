@@ -88,8 +88,11 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
             )
 
 
-def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedModel:
+def compile_document(document: Any, inventory: Mapping[str, Any],
+                     *, record_eventlog: bool = False) -> GeneratedModel:
     """Compile the validated, typed engine IR to NED/INI; no simulator here."""
+    if type(record_eventlog) is not bool:
+        raise ValueError("kernel eventlog recording must be an explicit bool")
     if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
         from .semantic_v3 import project_v3_for_engine
         plan = project_v3_for_engine(document, inventory)
@@ -259,6 +262,15 @@ def compile_document(document: Any, inventory: Mapping[str, Any]) -> GeneratedMo
         f"output-vectors-memory-limit = {OUTPUT_VECTOR_MEMORY_LIMIT_BYTES // (1024 * 1024)}MiB",
         f"**.vector-buffer = {OUTPUT_VECTOR_BUFFER_BYTES // 1024}KiB",
     ])
+    if record_eventlog:
+        # Private opt-in for source-bound probes, never default source behavior.
+        # Bounded by the runner's file limits; truncated logs cannot prove hops.
+        ini.extend([
+            "record-eventlog = true",
+            "eventlog-file = ${resultdir}/sim-kernel.elog",
+            "eventlog-max-size = 16MiB",
+            "eventlog-min-truncated-size = 8MiB",
+        ])
     ini_source = "\n".join(ini) + "\n"
 
     # Keep a last check next to code generation so invalid module/channel kinds

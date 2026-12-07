@@ -112,6 +112,8 @@ def main() -> int:
     parser.add_argument("--extensions", type=Path, help="Build manifest for product-owned NED/C++ extensions.")
     parser.add_argument("--output", type=Path, default=ROOT / "work")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--record-eventlog", action="store_true",
+                        help="Private explicit-probe recording, bounded kernel eventlog.")
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
     parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
@@ -219,7 +221,8 @@ def main() -> int:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output_root = args.output.resolve()
     output_root.mkdir(parents=True, exist_ok=True)
-    generated = compile_document(document, inventory)
+    generated = compile_document(document, inventory,
+                                 record_eventlog=args.record_eventlog)
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", str(document.get("id", "network"))).strip("-_")[:40] or "network"
     run_root = output_root / f"scenario-{label}-{stamp}"
     suffix = 0
@@ -394,6 +397,7 @@ def main() -> int:
         "status": status,
         "runStatus": status,
         "verificationLevel": "real-OMNeT++-INET-simulation",
+        "kernelEventlogRequested": args.record_eventlog,
         **provenance,
         "simCommit": provenance["commitSha"],
         "timestampUtc": timestamp_utc,
