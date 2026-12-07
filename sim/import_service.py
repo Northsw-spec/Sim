@@ -47,15 +47,19 @@ def _json_field(value: Any, field: str, default: dict[str, Any]) -> dict[str, An
 
 
 def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
-    if set(payload) != {"document", "files", "mappings"}:
+    required = {"document", "files", "mappings"}
+    if (not isinstance(payload, dict) or not required.issubset(payload)
+            or set(payload) - (required | {"rowDecisions"})):
         raise ValueError("import apply requires document, files, and explicit mappings")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
-    if document["schemaVersion"] == 2:
-        from .import_v2 import apply_import_v2
-        return apply_import_v2(payload, inventory)
     if document["schemaVersion"] == 3:
         from .import_v3 import apply_import_v3
         return apply_import_v3(payload, inventory)
+    if "rowDecisions" in payload:
+        raise ValueError("rowDecisions are supported only by NetworkDocument v3")
+    if document["schemaVersion"] == 2:
+        from .import_v2 import apply_import_v2
+        return apply_import_v2(payload, inventory)
     files = payload["files"]
     mappings = payload["mappings"]
     if not isinstance(files, list) or not files or len(files) > 20 or not isinstance(mappings, list) or not mappings:
