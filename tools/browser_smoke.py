@@ -208,6 +208,67 @@ def main(argv: list[str] | None = None) -> int:
                     legacy.screenshot(path=str(
                         screenshot_dir / "legacy-sim-100-host-elk-1440x900.png"),
                         full_page=True)
+
+                    # Follow the full human workflow on a small validated
+                    # network: import -> ELK -> actual pointer drag -> save ->
+                    # reload. Only the view layout may change, not INET facts.
+                    from tools.typed_v3_ppp_fixture import ppp_direct_document
+                    small = ppp_direct_document()
+                    legacy.locator("#import-file").set_input_files({
+                        "name": "ppp-direct.sim", "mimeType": "application/json",
+                        "buffer": json.dumps(small, sort_keys=True).encode("utf-8"),
+                    })
+                    expect(legacy.locator("#count-nodes")).to_have_text("3", timeout=16000)
+                    expect(legacy.locator("#topology path.network-edge")).to_have_count(
+                        1, timeout=16000)
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Automatisk ELK-layout tillämpad", timeout=30000)
+                    host = legacy.locator("#topology [data-node-id='host-a']")
+                    old_transform = host.get_attribute("transform")
+                    rect = host.bounding_box()
+                    if not rect or rect["width"] < 5 or rect["height"] < 5:
+                        raise AssertionError("legacy node drag has no usable hit rectangle")
+                    cx,cy=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
+                    legacy.mouse.move(cx,cy)
+                    legacy.mouse.down(button="left")
+                    legacy.mouse.move(cx+48,cy+32,steps=6)
+                    legacy.mouse.up(button="left")
+                    expect(host).not_to_have_attribute(
+                        "transform", old_transform, timeout=12000)
+                    edge=legacy.locator("#topology path.network-edge")
+                    segments=edge.get_attribute("d")
+                    if not segments or " L " not in segments or " C " in segments:
+                        raise AssertionError("drag stopped drawing orthogonal paths")
+                    moved_transform=host.get_attribute("transform")
+                    legacy.locator("#save-project").click()
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Sparat atomiskt",timeout=12000)
+                    # Inspect actual persistent, validated Sim v3 project.
+                    projects=legacy.request.get(origin+"/api/projects",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    saved=next((x for x in projects if x["name"]=="ppp-direct"),None)
+                    if saved is None:
+                        # Uploaded name is stripped from the filename and may
+                        # be re-sanitized by save (source identity remains).
+                        saved=next((x for x in projects if "ppp-direct" in x["name"]),None)
+                    if saved is None:raise AssertionError("legacy UI did not persist its project")
+                    record=legacy.request.get(origin+"/api/projects/"+saved["id"],headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()
+                    if (record["document"]["elements"]!=small["elements"]
+                        or record["document"]["relations"]!=small["relations"]
+                        or record["document"]["facts"]!=small["facts"]):
+                        raise AssertionError("view-only mouse drag mutated INET network facts")
+                    if "host-a" not in record["viewLayout"]["positions"]:
+                        raise AssertionError("manual visual position was not persisted")
+                    legacy.locator("#saved-projects").select_option(saved["id"])
+                    legacy.locator("#open-project").click()
+                    expect(legacy.locator("#topology [data-node-id='host-a']")).to_have_attribute(
+                        "transform", moved_transform,timeout=12000)
+                    legacy.screenshot(path=str(
+                        screenshot_dir / "legacy-sim-drag-orthogonal-save-open.png"),
+                        full_page=True)
                     legacy.close()
 
                     for node_id in ("host-a", "host-b"):
