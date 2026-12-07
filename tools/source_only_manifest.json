@@ -178,6 +178,7 @@
     "webapp/legacy/sim-adapter.js",
     "webapp/legacy/sim-fault-lab.js",
     "webapp/legacy/sim-import.js",
+    "webapp/legacy/sim-kernel-replay.js",
     "webapp/legacy/sim-overrides.css",
     "webapp/legacy/sim-training.js",
     "webapp/legacy/sim-ui.js",
