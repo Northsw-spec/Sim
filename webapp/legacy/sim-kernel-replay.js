@@ -4,7 +4,38 @@ const make=(tag,text,klass)=>{
   const e=document.createElement(tag);if(text!==undefined)e.textContent=text;
   if(klass)e.className=klass;return e;
 };
-export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
+
+/* Translate ONLY an already verified kernel observation into an SVG path
+   direction. Never infer traffic from a graph, reverse an unknown port pair,
+   or synthesize missing packets. */
+export function kernelFramesFromEvidence(source, renderedLinks, hops){
+  if(source?.schemaVersion!==3||!Array.isArray(source.relations)||
+     !Array.isArray(renderedLinks)||!Array.isArray(hops)||hops.length>400)
+    throw Error("Kernelhopp saknar komplett v3-dokument och ritade kablar.");
+  const relations=new Map(source.relations.filter(r=>
+    r.kind==="network.physical-link").map(r=>[r.id,r]));
+  const links=new Map(renderedLinks.map(link=>[link.id,link]));
+  return hops.map(h=>{
+    const declared=relations.get(h?.relationId),shown=links.get(h?.relationId);
+    if(!declared||!shown||shown.enabled===false)
+      throw Error("Observerad överföring saknar synlig fysisk kabel.");
+    const canonicalForward=(declared.sourceId===h.sourcePortId&&
+      declared.targetId===h.targetPortId);
+    const canonicalReverse=(declared.targetId===h.sourcePortId&&
+      declared.sourceId===h.targetPortId);
+    const shownForward=(shown.a?.port===h.sourcePortId&&
+      shown.b?.port===h.targetPortId);
+    const shownReverse=(shown.b?.port===h.sourcePortId&&
+      shown.a?.port===h.targetPortId);
+    if((!canonicalForward&&!canonicalReverse)||
+       (!shownForward&&!shownReverse))
+      throw Error("Kabelns källa, mål och visade portar matchar inte motorevidensen.");
+    return {linkId:h.relationId,reverse:shownReverse,stage:"verifierad kernel SendHop",
+      sourcePortId:h.sourcePortId,targetPortId:h.targetPortId,eventNumber:h.eventNumber};
+  });
+}
+export function attachSimKernelReplay({api,getDocument,getEpoch,getView,
+  highlight,highlightPath,playMarker,stopMarker}){
   let observations=null,index=-1,generation=0;
   const section=make("section",undefined,"panel-section");
   section.id="verified-kernel-hops";section.hidden=true;
@@ -12,7 +43,9 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
   const help=make("p","Varje markerad kabel måste motsvara kernel-gate-ID:n "+
     "och en aktiv ConnectionCreated på exakt två deklarerade v3-portar. "+
     "Kernel-SendHop bevisar INTE paketleverans, ICMP, ARP, DHCP eller RTT. "+
-    "180 ms per skärmsteg är uppspelningstid, inte simulerad tid.","muted tiny");
+    "Originalets paketmarkör följer den ritade kabeln i motorns observerade "+
+    "riktning. Varje markörsteg tar schematiskt 520 ms: aldrig nätverks-RTT "+
+    "eller uppmätt kabellatens.","muted tiny");
   const summary=make("p",undefined,"muted tiny");
   summary.id="verified-kernel-hops-summary";
   const current=make("pre",undefined,"trace-result");
@@ -25,7 +58,7 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
   stop.id="kernel-hop-stop";stop.type="button";
   section.append(title,help,summary,current,next,play,stop);
   document.getElementById("probe-panel").append(section);
-  function showStep(nextIndex){
+  function showStep(nextIndex,redraw=true){
     if(!observations?.length||!Number.isInteger(nextIndex)||
        nextIndex<0||nextIndex>=observations.length)return;
     index=nextIndex;
@@ -45,15 +78,17 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
         " · gate-ID "+h.receiverGateId:
         "\nIngen korrelerad kernel-mottagarhändelse konstaterad")+
       "\nDetta är INTE bevis för IP-/applikationsleverans eller ICMP-RTT.";
-    highlight(h.relationId);
+    if(redraw)highlight(h.relationId);
+    else highlightPath(h.relationId);
   }
   function stopPlayback(){
     generation++;
+    stopMarker();
     play.disabled=!observations?.length;
     highlight(null);
   }
   function reset(){
-    generation++;observations=null;index=-1;
+    generation++;stopMarker();observations=null;index=-1;
     section.hidden=true;summary.textContent="";current.textContent="";
     next.disabled=true;play.disabled=true;highlight(null);
   }
@@ -118,18 +153,29 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,highlight}){
     stopPlayback();
     showStep((index+1)%observations.length);
   });
-  play.addEventListener("click",async()=>{
+  play.addEventListener("click",()=>{
     if(!observations?.length)return;
     const token=++generation,epoch=getEpoch(),snapshot=observations;
-    play.disabled=true;
     try{
-      for(let i=0;i<snapshot.length;i++){
-        if(token!==generation||epoch!==getEpoch()||observations!==snapshot)return;
-        showStep(i);
-        await new Promise(resolve=>setTimeout(resolve,180));
-      }
-    }finally{
-      if(token===generation&&epoch===getEpoch())play.disabled=false;
+      const frames=kernelFramesFromEvidence(getDocument(),getView()?.links,snapshot);
+      // A render is allowed BEFORE marker construction; never rerender
+      // between animation frames or the canvas would discard that marker.
+      stopMarker();
+      highlight(frames[0].linkId);
+      play.disabled=true;
+      playMarker(frames,{
+        onFrame:(_frame,i)=>{
+          if(token!==generation||epoch!==getEpoch()||observations!==snapshot){
+            stopMarker();return;
+          }
+          showStep(i,false);
+        },
+        onDone:()=>{if(token===generation&&epoch===getEpoch())play.disabled=false;},
+        onCancel:()=>{if(token===generation&&epoch===getEpoch())play.disabled=false;}
+      });
+    }catch(error){
+      play.disabled=false;
+      current.textContent="Kabelmarkör avvisad: "+error.message;
     }
   });
   stop.addEventListener("click",stopPlayback);

@@ -219,6 +219,23 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertNotIn('documentedGraphPath(',lab)
         self.assertNotIn('packetJourneyFrames(',lab)
 
+    def test_kernel_marker_uses_legacy_motion_and_exact_source_port_direction(self):
+        main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        lab=(ASSET/"sim-kernel-replay.js").read_text(encoding="utf-8")
+        canvas=(ASSET/"canvas.js").read_text(encoding="utf-8")
+        self.assertIn('playMarker:(frames,callbacks)=>canvas.playJourney(frames,callbacks)',main)
+        self.assertIn('highlightPath:relationId=>',main)
+        self.assertIn('export function kernelFramesFromEvidence',lab)
+        self.assertIn('shown.b?.port===h.sourcePortId',lab)
+        self.assertIn('shown.a?.port===h.targetPortId',lab)
+        self.assertIn('canonicalForward',lab)
+        self.assertIn('canonicalReverse',lab)
+        self.assertIn('showStep(i,false)',lab)
+        self.assertIn('stage:"verifierad kernel SendHop"',lab)
+        self.assertIn("520 ms",lab)
+        self.assertIn("class: 'packet-marker'",canvas)
+        self.assertIn("frame.reverse ? 1 - fraction : fraction",canvas)
+
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('"/api/probes/icmp"',controller)

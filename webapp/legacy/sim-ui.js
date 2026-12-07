@@ -1284,6 +1284,13 @@ function bind(){
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
+    getView:()=>state.view,
+    highlightPath:relationId=>{
+      for(const path of canvas.svg.querySelectorAll("path.network-edge"))
+        path.classList.toggle("highlight",path.dataset.linkId===relationId);
+    },
+    playMarker:(frames,callbacks)=>canvas.playJourney(frames,callbacks),
+    stopMarker:()=>canvas.stopJourney(),
     highlight:relationId=>{
       if(!canvas||!state.view)return;
       drawCurrent(relationId?[relationId]:[]);

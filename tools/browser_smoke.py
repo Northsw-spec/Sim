@@ -212,6 +212,53 @@ def main(argv: list[str] | None = None) -> int:
                         })""")
                     if not orthogonal:
                         raise AssertionError("real legacy ELK produced non-orthogonal cable")
+                    # Exercise ONLY the source-faithful visual converter and
+                    # original YadiLab packet marker. The missing engine in
+                    # browser smoke still cannot manufacture any packet outcome.
+                    marker_check=legacy.evaluate("""async (documentSource) => {
+                      const {kernelFramesFromEvidence}=await import(
+                        '/legacy/sim-kernel-replay.js');
+                      const {TopologyCanvas}=await import('/legacy/canvas.js');
+                      const relation=documentSource.relations.find(r=>
+                        r.id==='core-switch-a-switch-b');
+                      const drawn=[{id:relation.id,enabled:true,
+                        a:{port:relation.sourceId},b:{port:relation.targetId}}];
+                      const observed=(from,to)=>[{
+                        relationId:relation.id,sourcePortId:from,targetPortId:to,
+                        eventNumber:7
+                      }];
+                      const forward=kernelFramesFromEvidence(documentSource,drawn,
+                        observed(relation.sourceId,relation.targetId));
+                      const backward=kernelFramesFromEvidence(documentSource,drawn,
+                        observed(relation.targetId,relation.sourceId));
+                      let refused=false;
+                      try{kernelFramesFromEvidence(documentSource,drawn,
+                        observed('unknown-invented-interface',relation.targetId));}
+                      catch(_){refused=true;}
+                      const svg=document.querySelector('#topology');
+                      const fake={svg,playback:null,
+                        stopJourney:TopologyCanvas.prototype.stopJourney};
+                      TopologyCanvas.prototype.playJourney.call(fake,forward,{});
+                      await new Promise(resolve=>requestAnimationFrame(()=>
+                        requestAnimationFrame(resolve)));
+                      const marker=svg.querySelector('.packet-marker');
+                      const early=marker?[+marker.getAttribute('cx'),
+                        +marker.getAttribute('cy')]:null;
+                      await new Promise(resolve=>setTimeout(resolve,180));
+                      const later=marker?[+marker.getAttribute('cx'),
+                        +marker.getAttribute('cy')]:null;
+                      fake.stopJourney();
+                      return {forward:forward[0].reverse,
+                        backward:backward[0].reverse,refused,
+                        moved:!!early&&!!later&&(
+                          Math.abs(early[0]-later[0])+
+                          Math.abs(early[1]-later[1])>1),
+                        removed:!svg.querySelector('.packet-marker')};
+                    }""",large)
+                    if (marker_check!={"forward":False,"backward":True,
+                                     "refused":True,"moved":True,"removed":True}):
+                        raise AssertionError("real legacy packet marker failed source-port direction or motion: "+
+                                             str(marker_check))
                     legacy.locator(
                         "#topology [data-node-id='host-000']").dispatch_event(
                         "contextmenu", {"button": 2, "clientX": 260, "clientY": 240})
