@@ -736,6 +736,44 @@ def main(argv: list[str] | None = None) -> int:
                     if "Återhämtning verifierad" in legacy.locator(
                             "#fault-run-status").inner_text():
                         raise AssertionError("link fault UI invented engine recovery")
+                    # All training incident texts and rubrics come from the
+                    # pinned real server catalogue, not a local Python simulator.
+                    legacy.locator("#training-refresh").click()
+                    expect(legacy.locator("#training-scenario option")).to_have_count(
+                        10,timeout=12000)
+                    legacy.locator("#training-scenario").select_option("direct-hosts")
+                    expect(legacy.locator("#training-description")).to_contain_text(
+                        "Två värdar på samma Ethernet-länk",timeout=12000)
+                    expect(legacy.locator("#training-assess")).to_be_disabled()
+                    legacy.locator("#training-load").click()
+                    expected=legacy.request.get(
+                        origin+"/api/scenarios/direct-hosts/document",headers={
+                            "X-Sim-Access-Key":"browser-test-key"
+                        }).json()["document"]
+                    expected_count=(len(expected["modules"])
+                        if expected["schemaVersion"]==1 else
+                        len([e for e in expected["elements"]
+                             if e["kind"]=="network.device"]))
+                    expect(legacy.locator("#count-nodes")).to_have_text(
+                        str(expected_count),timeout=18000)
+                    expect(legacy.locator("#training-run-status")).to_contain_text(
+                        "verifierad v3-graf",timeout=12000)
+                    expect(legacy.locator("#training-assess")).to_be_disabled()
+                    legacy.locator("#training-run-reference").click()
+                    expect(legacy.locator("#training-run-status")).to_contain_text(
+                        "INET-körning:",timeout=12000)
+                    history=legacy.request.get(origin+"/api/runs",headers={
+                        "X-Sim-Access-Key":"browser-test-key"
+                    }).json()["items"]
+                    if not any(item.get("scenarioId")=="direct-hosts" and
+                               item.get("evaluationMode")=="REFERENCE"
+                               for item in history):
+                        raise AssertionError(
+                            "training UI did not submit the real catalogue-bound INET reference")
+                    if any(item["status"] in {
+                        "SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED","ENGINE_TESTED"
+                    } for item in history):
+                        raise AssertionError("missing engine reported a verified training result")
                     legacy.close()
 
                     for node_id in ("host-a", "host-b"):

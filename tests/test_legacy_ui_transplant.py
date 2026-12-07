@@ -172,6 +172,20 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('ISOLERAT MOTORPROV',controller)
         self.assertIn('sourceDocumentSha256',controller)
 
+    def test_curated_training_workbench_uses_catalogue_and_real_inet(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        lab=(ASSET/"sim-training.js").read_text(encoding="utf-8")
+        self.assertIn('attachSimTraining',controller)
+        self.assertIn('trainingContinuation:true',controller)
+        for marker in ('"/api/scenarios"', '"/api/projects/migrate"',
+                       '"/api/runs"', 'training-run-reference',
+                       'training-assess', 'training-scenario',
+                       'REPAIR', 'REFERENCE', 'graphFingerprint(',
+                       'Endast utfallskontroll', 'REPAIR_OUTCOME_PASSED'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,lab)
+        self.assertNotIn("network_core/",lab)
+
     def test_run_archive_uses_local_sim_history_without_faking_inet_evidence(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         for marker in ('setupRunArchive()', 'run-archive-refresh',

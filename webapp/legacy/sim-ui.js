@@ -3,6 +3,7 @@
 import {TopologyCanvas} from "./canvas.js";
 import {attachSimImport} from "./sim-import.js";
 import {attachSimFaultLab} from "./sim-fault-lab.js";
+import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
@@ -28,6 +29,7 @@ let playbackGeneration=0;
 let canvas;
 let importer;
 let faultLab;
+let trainingLab;
 function notice(message){
   const node=$("save-indicator");
   if(node)node.textContent=String(message);
@@ -160,6 +162,7 @@ function setSource(verified,name,info={},autoLayout=false){
   state.projectId=info.projectId||null;
   state.baseRevision=info.baseRevision??null;
   state.epoch++;
+  trainingLab?.onWorkspaceChange(state.document,!!info.trainingContinuation);
   state.selected=null;state.pending=null;state.lastRun=null;
   $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
   state.dirty=!info.saved;
@@ -215,7 +218,7 @@ async function changeSource(modify){
     if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
     const priorName=state.name, selection=state.selected;
     setSource(verified,priorName,{projectId:state.projectId,
-      baseRevision:state.baseRevision,saved:false});
+      baseRevision:state.baseRevision,saved:false,trainingContinuation:true});
     if(selection){
       const records=selection.type==="node"?state.view.nodes:
         selection.type==="link"?state.view.links:state.view.zones;
@@ -1246,6 +1249,7 @@ function chooseSupportedAction(){
     "toggle-dropdowns","zoom-in","zoom-out","zoom-fit",
     "probe-toggle","probe-send","probe-replay","run-trace","run-route-lookup",
     "run-archive-refresh",
+    "training-refresh","training-load","training-run-reference","training-assess",
     "add-node","add-zone","empty-add","load-example",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
@@ -1270,6 +1274,21 @@ function bind(){
     api,
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
+    downloadEvidence:downloadProbeEvidence
+  });
+  trainingLab=attachSimTraining({
+    api,
+    getDocument:()=>state.document,
+    getEpoch:()=>state.epoch,
+    confirmReplace:()=>!state.dirty||!state.view?.nodes.length||
+      window.confirm("Ersätta osparade ändringar med katalogscenariot?"),
+    openSource:async (doc,name,epoch)=>{
+      const verified=await validateSource(doc,{positions:{},zoom:1});
+      if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under scenarioladdning.");
+      if(verified.document?.schemaVersion!==3)
+        throw Error("Scenariokällan kunde inte valideras som v3.");
+      setSource(verified,name,{saved:false},true);
+    },
     downloadEvidence:downloadProbeEvidence
   });
   canvas=new TopologyCanvas($("topology"),{
