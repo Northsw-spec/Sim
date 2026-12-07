@@ -95,8 +95,13 @@ def _list_literal(value: list[Any]) -> str:
 def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
     for index, setting in enumerate(plan.settings):
+        # A [*] is an INET interface-array *index*, not a wildcard for
+        # a property name. Never treat its bracket token as a protected
+        # setting: doing so falsely rejects legitimate VLAN/STP bindings
+        # such as *.eth[*].bridging.vlanPolicy... .
+        path_without_indices = re.sub(r"\[(?:\d+|\*)\]", "", setting.path)
         path_parts = [piece.casefold() for piece in
-                      re.split(r"[.\[\]]", setting.path) if piece]
+                      path_without_indices.split(".") if piece]
         pattern_parts = []
         if setting.scope == "pattern" and isinstance(setting.pattern, str):
             # Pattern wildcards such as ** are harmless when paired with a

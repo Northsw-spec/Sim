@@ -422,6 +422,25 @@ class RecorderOwnershipSecurityTests(unittest.TestCase):
                 })
                 with self.assertRaisesRegex(DocumentError,"UNSAFE_INI_SETTING"):
                     compile_document(doc,inv)
+    def test_array_index_wildcard_is_not_an_ini_setting_name(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from tools.typed_v3_mixed_fixture import vlan_rstp_icmp_document
+        inv=json.loads((Path(__file__).resolve().parents[1]/
+                        "capabilities/inet-4.7.0.json").read_text())
+        model=compile_document(vlan_rstp_icmp_document(bad_tag=False),inv)
+        self.assertIn("VlanPolicyLayer",model.ini_source)
+        # A wildcard on an array index cannot shadow runner-owned key
+        # names; the very same path with an explicit recorder key can.
+        doc=vlan_rstp_icmp_document(bad_tag=False)
+        doc["inetOverrides"]["settings"].append({
+            "scope":"pattern","pattern":"**",
+            "path":"eth[*].displayStringTextFormat", "value":"display",
+        })
+        model=compile_document(doc,inv)
+        self.assertIn("**.eth[*].displayStringTextFormat = ",model.ini_source)
+
     def test_runner_owned_pcap_settings_cannot_hide_in_globbed_ini_segments(self):
         import json
         from pathlib import Path
