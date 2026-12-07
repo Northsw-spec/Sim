@@ -344,3 +344,12 @@ ett bevis för en kausalt ihopparad ARP-session, autentiserad grannpost,
 levererat nätverkspaket, färdig paketresa eller RTT. Verklig INET-grind
 kräver nu minst en sådan kandidatrubrik i direktlänkens käll-PCAP.
 Referenser: RFC 826 och RFC 5227.
+
+### Trunkerade PCAP-poster
+
+Ett enda PCAP-paket med `captured_len < original_len` innebär att delar av den
+faktiskt inspelade porttrafiken saknas. Även om denna korta post inte kan avkodas
+som ARP får den inte lämna en falskt *unik* ARP-ram bland de övriga posterna.
+Därför underkänns tvåports-jämförelsen och endast berörda kabeljämförelser
+markeras ofullständiga när `truncatedPacketRecords > 0`, även om antalet synliga
+ARP-ramar är högst 500. Andra kablar med kompletta fångster förblir tillåtna.

@@ -222,7 +222,9 @@ def compare_two_ethernet_arp_capture_points(
     # The parser retains only the earliest 500 frames per interface. A later
     # repeated frame might invalidate uniqueness, so refuse comparisons over
     # any incomplete capture instead of using a display prefix as all frames.
-    if first["truncatedForDisplay"] or second["truncatedForDisplay"]:
+    if (first["truncatedForDisplay"] or second["truncatedForDisplay"]
+            or first.get("truncatedPacketRecords", 0) > 0
+            or second.get("truncatedPacketRecords", 0) > 0):
         return {
             "claim": "IDENTICAL_ARP_ETHERNET_BYTES_AT_TWO_CAPTURE_POINTS_ONLY",
             "matches": [], "rawByteMatches": 0,
@@ -331,7 +333,9 @@ def compare_declared_cable_arp_capture_bytes(
         # Skip only affected cables; other fully observed cables may still
         # report genuine byte matches without claiming complete topology.
         if (by_port[left]["truncatedForDisplay"] or
-                by_port[right]["truncatedForDisplay"]):
+                by_port[right]["truncatedForDisplay"] or
+                by_port[left].get("truncatedPacketRecords", 0) > 0 or
+                by_port[right].get("truncatedPacketRecords", 0) > 0):
             incomplete_cables += 1
             compared += 1
             continue
@@ -377,7 +381,9 @@ def compare_declared_cable_arp_capture_bytes(
         "rawByteMatches": count,
         "observations": observations,
         "truncatedForDisplay": count > len(observations)
-            or any(entry["truncatedForDisplay"] for entry in captures),
+            or any(entry["truncatedForDisplay"] or
+                   entry.get("truncatedPacketRecords", 0) > 0
+                   for entry in captures),
         "comparisonComplete": incomplete_cables == 0,
         "incompleteCables": incomplete_cables,
         "packetIdentityVerified": False,

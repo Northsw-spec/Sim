@@ -243,6 +243,25 @@ class TwoPortFrameByteComparisonTests(unittest.TestCase):
         self.assertEqual(result["rawByteMatches"],0)
         self.assertEqual(result["matches"],[])
 
+    def test_partial_non_arp_record_refuses_unique_arp_byte_match(self):
+        from sim.pcap import compare_two_ethernet_arp_capture_points
+        complete=_arp()
+        raw=_pcap(complete)
+        # One non-ARP record with an incomplete captured prefix is not
+        # evidence that its unseen original frame was different from ARP.
+        # A visible, apparently unique ARP frame is not sufficient.
+        truncated_non_arp=(
+            struct.pack("<IIII",20,0,14,60)
+            +bytes.fromhex("ffffffffffff0200000000010800"))
+        left=self._record(raw+truncated_non_arp,"net.a.eth[0]","a")
+        right=self._record(raw,"net.b.eth[0]","b")
+        self.assertEqual(left["truncatedPacketRecords"],1)
+        self.assertFalse(left["truncatedForDisplay"])
+        result=compare_two_ethernet_arp_capture_points([left,right])
+        self.assertFalse(result["comparisonComplete"])
+        self.assertEqual(result["rawByteMatches"],0)
+        self.assertEqual(result["matches"],[])
+
     def test_comparison_requires_exactly_two_capture_points(self):
         from sim.pcap import compare_two_ethernet_arp_capture_points
         self.assertEqual(compare_two_ethernet_arp_capture_points(
@@ -325,6 +344,34 @@ class DeclaredCableFrameByteEvidenceTests(unittest.TestCase):
         self.assertFalse(result["comparisonComplete"])
         self.assertEqual(result["incompleteCables"],1)
         self.assertEqual(result["declaredCablesCompared"],2)
+        self.assertEqual(result["rawByteMatches"],1)
+        self.assertEqual(result["observations"][0]["relationId"],"cd")
+        self.assertFalse(result["packetPathVerified"])
+
+    def test_truncated_non_arp_record_only_blocks_affected_arp_cable(self):
+        from sim.pcap import (
+            inspect_ethernet_pcap, compare_declared_cable_arp_capture_bytes)
+        document={"schemaVersion":3,"relations":[
+            {"id":"ab","kind":"network.physical-link",
+             "sourceId":"a","targetId":"b"},
+            {"id":"cd","kind":"network.physical-link",
+             "sourceId":"c","targetId":"d"},
+        ]}
+        frame=_arp()
+        raw=_pcap(frame)
+        partial=struct.pack("<IIII",20,0,14,60)
+        partial+=bytes.fromhex("ffffffffffff0200000000010800")
+        a=self._capture("a",frame,"a")
+        a.update(inspect_ethernet_pcap(raw+partial))
+        self.assertFalse(a["truncatedForDisplay"])
+        self.assertEqual(a["truncatedPacketRecords"],1)
+        captures=[a,self._capture("b",frame,"b"),
+                  self._capture("c",frame,"c"),self._capture("d",frame,"d")]
+        result=compare_declared_cable_arp_capture_bytes(captures,document)
+        self.assertEqual(result["declaredCablesCompared"],2)
+        self.assertEqual(result["incompleteCables"],1)
+        self.assertFalse(result["comparisonComplete"])
+        self.assertTrue(result["truncatedForDisplay"])
         self.assertEqual(result["rawByteMatches"],1)
         self.assertEqual(result["observations"][0]["relationId"],"cd")
         self.assertFalse(result["packetPathVerified"])
