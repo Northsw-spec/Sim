@@ -1,3 +1,4 @@
+import {documentationPositions} from "./documentation-layout.js";
 /* Lossless projection of source network facts into YadiLab's VISUAL schema.
    The source document remains the sole authority. This module never simulates
    forwarding, manufactures IP addresses or changes network relationships. */
@@ -188,54 +189,7 @@ export function addressChoices(document, nodeId) {
 // This does not claim that a link is cabled, that a node runs INET, or that
 // workbook ranks encode physical topology coordinates.
 export function documentationGridLayout(document) {
-  const overview=document.provenance?.documentationOverview;
-  if (overview?.scope!=="DOCUMENTATION_ONLY" ||
-      overview.identityClaim!=="SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE" ||
-      !Array.isArray(overview.zones))throw Error("Källverifierad dokumentationszon saknas.");
-  const positions={};
-  const zoneMembers=overview.zones.map(zone=>document.elements
-    .filter(item=>item.kind==="network.device"&&
-      item.properties?.documentation?.scope==="DOCUMENTATION_ONLY"&&
-      item.properties.documentation.zoneId===zone.id)
-    .sort((a,b)=>(a.properties.documentation.rank-b.properties.documentation.rank)||
-       cmp(a.id,b.id)));
-  const byId=new Map(document.elements.map(e=>[e.id,e]));
-  const degrees=new Map();
-  for (const relation of document.relations) {
-    if (relation.kind!=="documentation.connection")continue;
-    degrees.set(relation.sourceId,(degrees.get(relation.sourceId)||0)+1);
-    degrees.set(relation.targetId,(degrees.get(relation.targetId)||0)+1);
-  }
-  const COLS=5,CELL=760,GAP_Y=88;
-  let rowTop=120;
-  for(let base=0;base<overview.zones.length;base+=COLS){
-    let nextRowHeight=0;
-    for(let col=0;col<COLS&&base+col<overview.zones.length;col++){
-      const members=zoneMembers[base+col];
-      const startX=100+col*CELL;
-      const perRow=members.length>6?3:2;
-      const localWidth=230;
-      const rowHeights=[];
-      members.forEach((element,i)=>{
-        const r=Math.floor(i/perRow);
-        const h=Math.max(96,78+(degrees.get(element.id)||0)*12);
-        rowHeights[r]=Math.max(rowHeights[r]||0,h);
-      });
-      let localY=rowTop+55;
-      for(let r=0;r<rowHeights.length;r++){
-        members.slice(r*perRow,(r+1)*perRow).forEach((element,c)=>{
-          positions[element.id]={x:startX+c*localWidth,y:localY};
-        });
-        localY+=rowHeights[r]+30;
-      }
-      nextRowHeight=Math.max(nextRowHeight,localY-rowTop+38);
-    }
-    rowTop+=nextRowHeight+GAP_Y;
-  }
-  if(Object.keys(positions).length!==document.elements.filter(e=>
-      e.kind==="network.device"&&e.properties?.documentation?.scope==="DOCUMENTATION_ONLY").length)
-    throw Error("Källzoner täcker inte samtliga dokumenterade noder.");
-  return {positions,zoom:1};
+  return documentationPositions(document);
 }
 
 export function exportedProject(document, viewLayout, name) {

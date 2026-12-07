@@ -109,7 +109,12 @@ function sourceBoundPaths(){
   return result;
 }
 function drawCurrent(highlight=[]){
-  canvas.setData(state.view,state.selected,state.pending,highlight,
+  const selected=state.selected;
+  const relevant=sourceDocumentationMode()&&selected && selected.type==="node"?
+    state.view.links.filter(l=>l.a.node===selected.id||l.b.node===selected.id)
+      .map(l=>l.id):[];
+  canvas.setData(state.view,state.selected,state.pending,
+    highlight.length?highlight:relevant,
     {project:state.view,paths:sourceBoundPaths(),preview:false});
   applyDocumentationFilters();
 }
@@ -134,9 +139,22 @@ function applyDocumentationFilters(){
   for(const link of document.querySelectorAll("#topology [data-link-id]"))
     link.classList.toggle("documentation-filtered",
       !matched.has(link.dataset.fromNode)||!matched.has(link.dataset.toNode));
+  const focus=state.selected?.type==="node"?state.selected.id:null;
+  const related=new Set(focus?[focus]:[]);
+  if(focus)for(const link of state.view.links){
+    if(link.a.node===focus)related.add(link.b.node);
+    if(link.b.node===focus)related.add(link.a.node);
+  }
+  for(const node of document.querySelectorAll("#topology [data-node-id]"))
+    node.classList.toggle("documentation-unrelated",!!focus&&
+      !related.has(node.dataset.nodeId));
+  for(const link of document.querySelectorAll("#topology path.documentation-edge"))
+    link.classList.toggle("documentation-unrelated",!!focus&&
+      link.dataset.fromNode!==focus&&link.dataset.toNode!==focus);
   const count=$("documentation-filter-count");
   if(count)count.textContent=matched.size+" av "+state.view.nodes.length+
-    " noder visas tydligt. Övriga finns kvar i källdokumentet.";
+    " noder visas tydligt."+(focus?" Markerad nod visar sina direkta dokumenterade samband.":
+    " Övriga finns kvar i källdokumentet.");
 }
 function updateDocumentationOverview(){
   const section=$("documentation-overview");
@@ -146,9 +164,16 @@ function updateDocumentationOverview(){
   const workspace=document.querySelector(".workspace");
   workspace?.classList.toggle("documentation-overview-mode",docs &&
     !workspace.classList.contains("documentation-edit-mode"));
-  if(!docs){workspace?.classList.remove("documentation-edit-mode");return;}
+  if(!docs){
+    workspace?.classList.remove("documentation-edit-mode");
+    $("layout-preview").textContent="Föreslå ELK-layout";
+    $("layout-preview").title="Lokal ELK-layout för verklig Sim-topologi";
+    return;
+  }
   const title=state.document.provenance.documentationOverview.title;
   $("documentation-heading").textContent="Nätverksöversikt – "+title;
+  $("layout-preview").textContent="Ordna översikten";
+  $("layout-preview").title="Förhandsvisa adaptiv zonlayout utan att ändra nätverksfakta";
   const types=new Set(state.view.nodes.map(x=>x.kind));
   const typeControl=$("documentation-type"),selectedType=typeControl.value;
   typeControl.replaceChildren();
@@ -780,6 +805,28 @@ function updateProbeSources(){
 }
 async function proposeELK({automatic=false}={}){
   if(state.busy||!state.view?.nodes.length)return;
+  if(sourceDocumentationMode()){
+    const epoch=state.epoch,before=JSON.stringify(state.document);
+    cancelPreview();
+    try{
+      const layout=documentationGridLayout(state.document);
+      if(epoch!==state.epoch||before!==JSON.stringify(state.document))
+        throw Error("Föråldrad dokumentationslayout avvisades.");
+      const project=projectFromV3(state.document,layout,state.name).project;
+      state.preview={project,paths:{},nodeCount:project.nodes.length,
+        linkCount:project.links.length,documentationOnly:true};
+      $("layout-controls").hidden=false;
+      $("layout-cancel").disabled=false;
+      $("layout-apply").disabled=false;
+      $("layout-status").textContent="Zonindelad källöversikt: "+
+        project.nodes.length+" noder och "+project.links.length+
+        " dokumenterade samband. Endast vyplacering ändras.";
+      if(automatic)applyELK();
+      else{canvas.setData(state.view,state.selected,state.pending,[],
+        {project,paths:{},preview:true});canvas.fit();}
+    }catch(error){details("Översiktslayout avvisades: "+error.message);}
+    return;
+  }
   const epoch=state.epoch, before=JSON.stringify(state.document);
   const layout=state.view;
   cancelPreview();
@@ -819,6 +866,7 @@ function applyELK(){
   if(!state.preview)return;
   state.view=state.preview.project;
   const paths=state.preview.paths;
+  const documentationPreview=state.preview.documentationOnly===true;
   state.layout={...state.layout,...positionsFromProjection(
     state.view,state.document,state.layout.zoom),
     layoutRevision:(state.layout.layoutRevision||0)+1,
@@ -833,6 +881,7 @@ function applyELK(){
   canvas.setData(state.view,state.selected,state.pending,[],
     {project:state.view,paths,preview:false});
   canvas.fit();dirty();renderInspector();
+  if(documentationPreview)notice("Endast dokumentationslayouten omordnades, ingen motorfakta ändrades.");
 }
 async function doImport(files){
   const file=files?.[0];if(!file)return;

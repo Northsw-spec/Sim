@@ -872,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
                     # from the *preview*, preserve zone membership/links and
                     # keep source-only relationships NON-EXECUTABLE.
                     from tools.documentation_source_fixture import workbook_bytes
-                    source_bytes=workbook_bytes(report_wrapper=True)
+                    source_bytes=workbook_bytes(report_wrapper=True,hub_topology=True)
                     source_ui=browser.new_page(viewport={"width": 1440, "height": 900})
                     source_ui.on("pageerror",lambda error:page_errors.append(str(error)))
                     source_ui.add_init_script(
@@ -915,6 +915,40 @@ def main(argv: list[str] | None = None) -> int:
                     if checks != {"uniqueNodes":47,"zoneCount":15,"linkCount":46,
                                   "noForeignNodes":True,"hasDottedLinks":True}:
                         raise AssertionError("documentation source-only topology identity mismatch: "+str(checks))
+                    zone_check=source_ui.evaluate(r"""() => {
+                      const rectangles=[...document.querySelectorAll('#topology rect[data-zone-id]')]
+                        .map(rect=>({id:rect.dataset.zoneId,x:+rect.getAttribute('x'),
+                          y:+rect.getAttribute('y'),w:+rect.getAttribute('width'),
+                          h:+rect.getAttribute('height')}));
+                      const crossings=[];
+                      for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++){
+                        const a=rectangles[i],b=rectangles[j];
+                        if(a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h)
+                          crossings.push([a.id,b.id]);
+                      }
+                      const root=rectangles.find(rect=>rect.id==='zone00');
+                      const minX=Math.min(...rectangles.map(x=>x.x));
+                      const maxX=Math.max(...rectangles.map(x=>x.x+x.w));
+                      const mid=(minX+maxX)/2;
+                      const paths=[...document.querySelectorAll('#topology path.documentation-edge')];
+                      const validRoutes=paths.every(p=>{
+                        const pts=p.getAttribute('d').match(/-?\d+(?:\.\d+)?/g)?.map(Number)||[];
+                        if(pts.length<4||pts.length%2) return false;
+                        for(let i=2;i<pts.length;i+=2)
+                          if(pts[i]!==pts[i-2]&&pts[i+1]!==pts[i-1])return false;
+                        return true;
+                      });
+                      return {nonoverlap:crossings.length===0,
+                        centerRoot:!!root&&Math.abs(root.x+root.w/2-mid)<(maxX-minX)/4,
+                        validRoutes,paths:paths.length};
+                    }""")
+                    if zone_check!={"nonoverlap":True,"centerRoot":True,
+                                   "validRoutes":True,"paths":46}:
+                        raise AssertionError("adaptive documentation layout rejected: "+str(zone_check))
+                    source_ui.locator("#layout-preview").click()
+                    expect(source_ui.locator("#layout-status")).to_contain_text(
+                        "Zonindelad källöversikt",timeout=5000)
+                    source_ui.locator("#layout-cancel").click()
                     source_ui.locator("#documentation-search").fill("node000")
                     expect(source_ui.locator("#documentation-filter-count")).to_contain_text(
                         "1 av 47 noder",timeout=5000)

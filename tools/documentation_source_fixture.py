@@ -11,7 +11,8 @@ from xml.sax.saxutils import escape
 
 
 def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
-                   formula_cell: bool = False, worksheet_count: int | None = None) -> bytes:
+                   formula_cell: bool = False, worksheet_count: int | None = None,
+                   hub_topology: bool = False) -> bytes:
     zones = [["zoneId", "displayName", "kind", "Illustrative Subnet"]] + [
         [f"zone{i:02d}", f"Department {i:02d}", "department", ""] for i in range(15)]
     nodes = [["nodeId", "displayName", "type", "zoneId"]] + [
@@ -21,10 +22,18 @@ def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
     interfaces = [["nodeId", "interfaceId", "name", "IPv4", "prefix"]] + [
         [f"node{i:03d}", "primary", "primary", f"10.77.0.{i+1}", "24"]
         for i in range(47)]
+    # A graph whose root has 14 distinct documented neighbors. This is a
+    # synthetic layout regression, never a fictional INET physical lab.
+    if hub_topology:
+        pairs = [(0,i) for i in range(1,15)] + [
+            (i % 15,i) for i in range(15,47)]
+    else:
+        pairs = [(i,i+1) for i in range(46)]
     links = [["linkId", "nodeA", "nodeB", "kind", "Medium"]] + [
-        [f"link{i:03d}", f"node{i:03d}",
-         ("unknown-node" if invalid_link and i == 0 else f"node{i+1:03d}"),
-         "network", "Logical relation (no verified port)"] for i in range(46)]
+        [f"link{i:03d}", f"node{a:03d}",
+         ("unknown-node" if invalid_link and i == 0 else f"node{b:03d}"),
+         "network", "Logical relation (no verified port)"]
+        for i,(a,b) in enumerate(pairs)]
     ranks = [["nodeId", "rank"]] + [[f"node{i:03d}", str(i)] for i in range(47)]
     metadata = [["scenarioId", "title", "notice"],
                 ["fixture", "Documented fictional training network",

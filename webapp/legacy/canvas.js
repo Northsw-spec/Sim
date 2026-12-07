@@ -1,11 +1,14 @@
 import {truncate} from './model.js';
+import {DOC_WIDTH,docHeight,documentationGeometry} from './documentation-layout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const WIDTH = 202;
 const HEAD = 66;
 const PORT_ROW = 23;
 const portStep = node => node.documentationOnly ? 12 : PORT_ROW;
-const HEIGHT = node => Math.max(96, HEAD + node.ports.length * portStep(node) + 12);
+const nodeWidth = node => node.documentationOnly ? DOC_WIDTH : WIDTH;
+const HEIGHT = node => node.documentationOnly?docHeight(node):
+  Math.max(96, HEAD + node.ports.length * portStep(node) + 12);
 const svgElement = (tag, attributes = {}) => {
   const el = document.createElementNS(NS, tag);
   for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value));
@@ -45,8 +48,12 @@ function createRenderIndex(project) {
     if (!remoteNodeByPort.has(a)) remoteNodeByPort.set(a, link.b.node);
     if (!remoteNodeByPort.has(b)) remoteNodeByPort.set(b, link.a.node);
   }
+  const documentGeometry=project.links.some(l=>l.documentationOnly)?
+    documentationGeometry(project):null;
   const coordinateByPort = new Map();
   const endpointAt = endpoint => {
+    const documented=documentGeometry?.ports.get(key(endpoint));
+    if(documented)return documented;
     const id = key(endpoint);
     const cached = coordinateByPort.get(id);
     if (cached) return cached;
@@ -61,7 +68,7 @@ function createRenderIndex(project) {
     coordinateByPort.set(id, position);
     return position;
   };
-  return {membersByZone, endpointAt};
+  return {membersByZone, endpointAt, documentationPaths:documentGeometry?.routes||{}};
 }
 function route(a, b) {
   // The path starts/ends exactly at the visible port circles. Geometry does
@@ -358,7 +365,7 @@ export class TopologyCanvas {
     } else {
       const minX = Math.min(...nodes.map(n => n.x)) - 95;
       const minY = Math.min(...nodes.map(n => n.y)) - 105;
-      const maxX = Math.max(...nodes.map(n => n.x + WIDTH)) + 95;
+      const maxX = Math.max(...nodes.map(n => n.x + nodeWidth(n))) + 95;
       const maxY = Math.max(...nodes.map(n => n.y + HEIGHT(n))) + 105;
       const w = Math.max(520, maxX - minX, (maxY - minY) * aspect);
       const h = w / aspect;
@@ -385,30 +392,51 @@ export class TopologyCanvas {
     this.stopJourney();
     const project = this.presentation?.project || this.project;
     if (!project) return;
-    const {membersByZone, endpointAt} = createRenderIndex(project);
+    const {membersByZone, endpointAt, documentationPaths} = createRenderIndex(project);
     const highlightedIds = new Set(this.highlight);
     const children = [];
+    const zoneHeaders = []; // Draw AFTER documentation connections, BEFORE nodes.
     // Zones are derived from explicitly assigned membership. They are
     // presentation backgrounds, never physical nodes or inferred links.
     for (const zone of project.zones) {
       const members = membersByZone.get(zone.id) || [];
       if (!members.length) continue;
       const minX = Math.min(...members.map(n => n.x)) - 35;
-      const maxX = Math.max(...members.map(n => n.x + WIDTH)) + 35;
+      const maxX = Math.max(...members.map(n => n.x + nodeWidth(n))) + 35;
       const minY = Math.min(...members.map(n => n.y)) - 50;
       const maxY = Math.max(...members.map(n => n.y + HEIGHT(n))) + 30;
+      const docZone=members.every(n=>n.documentationOnly);
       children.push(svgElement('rect', {x: minX, y: minY, width: maxX - minX, height: maxY - minY, rx: 15,
-        class: 'zone-background', 'data-zone-id': zone.id}));
-      children.push(svgText({x: minX + 17, y: minY + 26, class: 'zone-label'}, truncate(zone.label, 35)));
+        class: 'zone-background'+(docZone?' documentation-zone':''), 'data-zone-id': zone.id}));
+      if(docZone){
+        zoneHeaders.push(svgElement('rect',{x:minX+1,y:minY+1,width:maxX-minX-2,
+          height:34,rx:11,class:'documentation-zone-header'}));
+      }
+      const title=svgText({x: minX + 17, y: minY + 26, class: 'zone-label'},
+        truncate(zone.label,docZone?38:35));
+      if(docZone){
+        zoneHeaders.push(title);
+        zoneHeaders.push(svgText({x:maxX-15,y:minY+25,'text-anchor':'end',
+          class:'documentation-zone-count'},String(members.length)+' noder'));
+      }else children.push(title);
     }
     for (const link of project.links) {
       const a = endpointAt(link.a), b = endpointAt(link.b);
-      const d = this.presentation?.paths?.[link.id] || route(a, b);
+      const d = link.documentationOnly ? (documentationPaths[link.id]||route(a,b)) :
+        (this.presentation?.paths?.[link.id] || route(a, b));
       const highlighted = highlightedIds.has(link.id);
       const selected = this.selected?.type === 'link' && this.selected.id === link.id;
       const p = svgElement('path', {d, class: `network-edge${link.documentationOnly ? ' documentation-edge' : ''}${link.enabled ? '' : ' offline'}${highlighted ? ' highlight' : ''}${selected ? ' selected' : ''}`,
         'data-link-id': link.id, 'data-from-node': link.a.node, 'data-from-port': link.a.port,
         'data-to-node': link.b.node, 'data-to-port': link.b.port});
+      if(link.documentationOnly){
+        const left=project.nodes.find(n=>n.id===link.a.node);
+        const right=project.nodes.find(n=>n.id===link.b.node);
+        const tip=svgElement('title');
+        tip.textContent=(left?.label||link.a.node)+' → '+(right?.label||link.b.node)+
+          ' · dokumenterat samband, fysiska INET-portar ej verifierade';
+        p.append(tip);
+      }
       children.push(p);
       const hit = svgElement('path', {d, class: 'edge-hit', 'data-link-hit': link.id});
       hit.addEventListener('pointerdown', event => {
@@ -418,16 +446,30 @@ export class TopologyCanvas {
       });
       children.push(hit);
     }
+    // Titles remain above crossed wires, so no cable obscures a group name.
+    children.push(...zoneHeaders);
     for (const node of project.nodes) {
-      const group = svgElement('g', {class: `network-node${this.selected?.type === 'node' && this.selected.id === node.id ? ' selected' : ''}`,
+      const group = svgElement('g', {class: `network-node${node.documentationOnly?' documentation-node':''}${this.selected?.type === 'node' && this.selected.id === node.id ? ' selected' : ''}`,
         transform: `translate(${node.x} ${node.y})`, 'data-node-id': node.id});
-      group.append(svgElement('rect', {width: WIDTH, height: HEIGHT(node), class: 'node-box'}));
-      group.append(svgElement('rect', {x: 12, y: 13, width: 49, height: 24, rx: 6, class: 'node-kind-badge'}));
-      group.append(svgText({x: 36.5, y: 29, 'text-anchor': 'middle', class: 'node-badge-label'},
-        {host: 'PC', switch: 'SW', router: 'RTR', firewall: 'FW',server:'SRV'}[node.kind] || '?'));
-      group.append(svgText({x: 72, y: 29, class: 'node-title'}, truncate(node.label, 16)));
-      group.append(svgText({x: 14, y: 52, class: 'node-kind'}, node.id + ' · ' + node.kind.toUpperCase()));
-      group.append(svgElement('line', {x1: 12, y1: 59, x2: WIDTH - 12, y2: 59, class: 'node-separator'}));
+      group.append(svgElement('rect', {width: nodeWidth(node), height: HEIGHT(node), class: 'node-box'}));
+      if(node.documentationOnly){
+        group.append(svgElement('rect', {x: 10, y: 11, width: 31, height: 23, rx: 5, class: 'node-kind-badge'}));
+        group.append(svgText({x: 25.5, y: 27, 'text-anchor': 'middle', class: 'node-badge-label'},
+          {host: 'PC', switch: 'SW', router: 'RT', firewall: 'FW', server:'SV'}[node.kind] || '•'));
+        group.append(svgText({x: 47, y: 27, class: 'node-title'}, truncate(node.label, 19)));
+        group.append(svgText({x: 12, y: 52, class: 'node-kind'},
+          truncate(node.id,25)+' · källa'));
+        const tip=svgElement('title');
+        tip.textContent=node.label+' ('+node.id+') · dokumenterad nod, ej verifierad INET-enhet';
+        group.append(tip);
+      }else{
+        group.append(svgElement('rect', {x: 12, y: 13, width: 49, height: 24, rx: 6, class: 'node-kind-badge'}));
+        group.append(svgText({x: 36.5, y: 29, 'text-anchor': 'middle', class: 'node-badge-label'},
+          {host: 'PC', switch: 'SW', router: 'RTR', firewall: 'FW',server:'SRV'}[node.kind] || '?'));
+        group.append(svgText({x: 72, y: 29, class: 'node-title'}, truncate(node.label, 16)));
+        group.append(svgText({x: 14, y: 52, class: 'node-kind'}, node.id + ' · ' + node.kind.toUpperCase()));
+        group.append(svgElement('line', {x1: 12, y1: 59, x2: WIDTH - 12, y2: 59, class: 'node-separator'}));
+      }
       for (let i = 0; i < node.ports.length; i++) {
         const port = node.ports[i];
         const pt = endpointAt({node: node.id, port: port.id});
