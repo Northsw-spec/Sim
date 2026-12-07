@@ -156,6 +156,60 @@ def main(argv: list[str] | None = None) -> int:
                             full_page=True)
                     v3page.close()
 
+                    # Real original YadiLab legacy UI, rebound to Sim v3. This
+                    # browser test imports the user's 100-host/2-switch case,
+                    # checks exact source identity, a real Web Worker ELK
+                    # result, orthogonal paths and native context-menu IP.
+                    from tools.legacy_ui_100_fixture import hundred_host_document
+                    large = hundred_host_document()
+                    legacy = browser.new_page(viewport={"width": 1440, "height": 900})
+                    legacy.on("pageerror", lambda error: page_errors.append(str(error)))
+                    legacy.add_init_script(
+                        "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
+                    legacy.on("dialog", lambda dialog: dialog.accept())
+                    legacy.goto(origin + "/legacy", wait_until="domcontentloaded", timeout=25000)
+                    expect(legacy.locator("#topology")).to_be_visible(timeout=12000)
+                    expect(legacy.locator("#count-nodes")).to_have_text("0", timeout=12000)
+                    legacy.locator("#import-file").set_input_files({
+                        "name": "Sim_100_hostar_2_switchar_ICMP.json",
+                        "mimeType": "application/json",
+                        "buffer": json.dumps(large, sort_keys=True).encode("utf-8"),
+                    })
+                    expect(legacy.locator("#count-nodes")).to_have_text("103", timeout=20000)
+                    expect(legacy.locator("#count-links")).to_have_text("101", timeout=20000)
+                    expect(legacy.locator("#topology [data-node-id]")).to_have_count(
+                        103, timeout=20000)
+                    expect(legacy.locator("#topology .port-dot[data-port-id]")).to_have_count(
+                        202, timeout=20000)
+                    expect(legacy.locator("#topology path.network-edge")).to_have_count(
+                        101, timeout=20000)
+                    # Explicitly test the real worker; a grid fallback is NOT
+                    # accepted as a passing automatic ELK layout.
+                    expect(legacy.locator("#save-indicator")).to_contain_text(
+                        "Automatisk ELK-layout tillämpad", timeout=90000)
+                    orthogonal = legacy.locator(
+                        "#topology path.network-edge").evaluate_all(
+                        """(paths) => paths.every(path => {
+                          const parts = path.getAttribute('d').match(/[-+]?[0-9]*\\.?[0-9]+/g);
+                          if (!parts || parts.length < 4 || parts.length % 2 !== 0) return false;
+                          for (let i=2;i<parts.length;i+=2)
+                            if (+parts[i] !== +parts[i-2] && +parts[i+1] !== +parts[i-1])
+                              return false;
+                          return true;
+                        })""")
+                    if not orthogonal:
+                        raise AssertionError("real legacy ELK produced non-orthogonal cable")
+                    legacy.locator(
+                        "#topology [data-node-id='host-000']").dispatch_event(
+                        "contextmenu", {"button": 2, "clientX": 260, "clientY": 240})
+                    expect(legacy.locator("#canvas-context-menu")).to_be_visible()
+                    expect(legacy.locator("#canvas-context-menu")).to_contain_text(
+                        "10.77.0.1")
+                    legacy.screenshot(path=str(
+                        screenshot_dir / "legacy-sim-100-host-elk-1440x900.png"),
+                        full_page=True)
+                    legacy.close()
+
                     for node_id in ("host-a", "host-b"):
                         page.locator("#add-device").click()
                         expect(page.locator("#device-dialog")).to_be_visible()
