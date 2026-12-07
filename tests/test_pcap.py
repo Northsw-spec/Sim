@@ -313,3 +313,29 @@ class DeclaredCableFrameByteEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"duplicate or missing"):
             compare_declared_cable_arp_capture_bytes([a,a],doc)
 
+
+
+class SwitchedVlanCaptureSourceTests(unittest.TestCase):
+    def test_six_explicit_native_ethernet_port_bindings_across_three_cables(self):
+        import json
+        from pathlib import Path
+        from sim.compiler import compile_document
+        from tools.typed_v3_mixed_fixture import vlan_rstp_icmp_document
+        inventory=json.loads((Path(__file__).resolve().parents[1]/
+                              "capabilities/inet-4.7.0.json").read_text())
+        doc=vlan_rstp_icmp_document(bad_tag=False)
+        model=compile_document(doc,inventory,
+                               record_eventlog=True,record_pcap=True)
+        self.assertEqual(len(model.pcap_captures),6)
+        self.assertEqual(len({x["sourcePortId"] for x in model.pcap_captures}),6)
+        self.assertEqual(len({x["relativePath"] for x in model.pcap_captures}),6)
+        self.assertEqual({x["sourceModuleId"] for x in model.pcap_captures},
+                         {"host-a","host-b","switch-a","switch-b"})
+        links=[r for r in doc["relations"] if r["kind"]=="network.physical-link"]
+        self.assertEqual(len(links),3)
+        ends={x for r in links for x in (r["sourceId"],r["targetId"])}
+        self.assertEqual(ends,{x["sourcePortId"] for x in model.pcap_captures})
+        self.assertEqual(model.ned_source,compile_document(doc,inventory).ned_source)
+        self.assertTrue(all(
+            "*.{}.".format(model.module_names[item["sourceModuleId"]])
+            in model.ini_source for item in model.pcap_captures))

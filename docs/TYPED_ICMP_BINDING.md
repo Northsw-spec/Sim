@@ -199,3 +199,16 @@ och hanterar varje kabel separat; en sammanhängande väg, riktning,
 switchbeslut, leverans och ARP-session **härleds inte**.
 Endast de först sparade högst 500 ARP-ramarna per fil jämförs,
 och `truncatedForDisplay` redovisas om observationer uteslutits.
+
+## Flera kablar i verklig INET-topologi (motortest)
+
+Den redan kända positiva `vlan-rstp-icmp-positive`-topologin har två
+StandardHost-värdar, två INET EthernetSwitch och tre explicita
+Ethernetkablar. Motormatricen begär nu separat PCAP på var och en av de
+sex Ethernetportarna och kräver en oberoende SHA-256-återläsning.
+Minst två av de tre deklarerade kablarna måste ha observerade kompletta,
+unika ARP-råbyte vid båda ändarna. Detta är **inte** ett påstående om
+att en switch valde en viss route eller att paketet nådde slutprogrammet.
+Om inspelaren inte fungerar på en verklig switchport måste motortestet
+underkännas och bindningen rättas; provet får aldrig ersättas av en
+härledd topologisk väg.

@@ -125,6 +125,7 @@ def _verified_case(
     arp_observation = None
     arp_packet_vectors = None
     arp_pcap_frames = None
+    multi_cable_pcap = None
     if record_eventlog and label == "direct-link-intact-baseline":
         from sim.verified_icmp_reply import summarize_verified_ping_app
         from sim.sca import inspect_result_set
@@ -253,11 +254,41 @@ def _verified_case(
             "requestReplyPaired":False,
             "packetPathVerified":False,
         }
+    if record_pcap and label == "vlan-rstp-icmp-positive":
+        from sim.pcap import (
+            verify_pcap_capture_set, compare_declared_cable_arp_capture_bytes,
+        )
+        expected_captures=manifest.get("pcapCaptures",[])
+        # These are 2 exact host interfaces + 4 switch ports on 3 cables.
+        if (manifest.get("pcapCaptureRequested") is not True
+                or len(expected_captures)!=6
+                or len({c["sourcePortId"] for c in expected_captures})!=6
+                or {c["sourceModuleId"] for c in expected_captures}
+                   != {"host-a","host-b","switch-a","switch-b"}):
+            raise RuntimeError(label + ": missing exact native switch/host PCAP port identity")
+        replay=verify_pcap_capture_set(path.parent,expected_captures,manifest["rawFilesSha256"])
+        cables=compare_declared_cable_arp_capture_bytes(replay,document)
+        if (cables["declaredCablesCompared"]!=3
+                or cables["rawByteMatches"]<2
+                or len({row["relationId"] for row in cables["observations"]})<2
+                or cables["cableDeliveryVerified"] is not False
+                or cables["forwardingVerified"] is not False
+                or cables["packetPathVerified"] is not False):
+            raise RuntimeError(label + ": native L2 ARP bytes not observed across declared switch cables")
+        multi_cable_pcap={
+            "claim":"REAL_INET_MULTIPORT_ARP_CAPTURE_BYTES_ONLY",
+            "captures":replay,
+            "cableByteObservations":cables,
+            "packetPathVerified":False,
+            "forwardingVerified":False,
+            "arpSessionVerified":False,
+        }
     return {
         "pingAppReplySummary":ping_observation,
         "arpEndpointCounterSummary":arp_observation,
         "arpPacketSignalVectorProof":arp_packet_vectors,
         "arpRawEthernetPcapProof":arp_pcap_frames,
+        "multiCableEthernetPcapProof":multi_cable_pcap,
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],
@@ -306,6 +337,8 @@ def main() -> int:
             label, document, expectations("host-a", negative=negative),
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
+            record_eventlog=(label=="vlan-rstp-icmp-positive"),
+            record_pcap=(label=="vlan-rstp-icmp-positive"),
         )
         reports.append(report)
         print(json.dumps({"id": label, "status": report["status"],
