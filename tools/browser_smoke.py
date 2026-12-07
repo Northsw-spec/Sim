@@ -81,6 +81,67 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#access-dialog")).to_be_hidden(timeout=12000)
                     expect(page.locator("#capability-count")).to_contain_text("upptäckta", timeout=12000)
 
+                    # Native v3 visual projection must show EVERY authored
+                    # generated compound, module, gate and relation. This is
+                    # the actual Chromium DOM, not a Python-only drawing test.
+                    from tools.typed_v3_compound_fixture import (
+                        cross_pod_document, cross_pod_physical_document,
+                    )
+                    v3page = browser.new_page(viewport={"width": 1440, "height": 900})
+                    v3page.on("pageerror", lambda error: page_errors.append(str(error)))
+                    v3page.goto(origin + "/v3", wait_until="domcontentloaded", timeout=20000)
+                    expect(v3page.locator("#auth-dialog")).to_be_visible(timeout=12000)
+                    v3page.locator("#access-key").fill("browser-test-key")
+                    v3page.locator("#unlock").click()
+                    expect(v3page.locator("#auth-dialog")).to_be_hidden(timeout=12000)
+                    expect(v3page.locator("#status")).to_contain_text("Autentiserad", timeout=12000)
+                    for label, document in (
+                        ("directed-compound", cross_pod_document()),
+                        ("physical-compound", cross_pod_physical_document(mixed=True)),
+                    ):
+                        v3page.locator("#import-file").set_input_files({
+                            "name": label + ".sim", "mimeType": "application/json",
+                            "buffer": json.dumps(document, sort_keys=True).encode("utf-8"),
+                        })
+                        expect(v3page.locator("#status")).to_contain_text(
+                            "Projektfil validerad", timeout=12000,
+                        )
+                        expected_nodes = {
+                            item["id"] for item in document["elements"]
+                            if item["kind"] in {"network.group", "network.device", "network.module"}
+                        }
+                        expected_ports = {
+                            item["id"] for item in document["elements"]
+                            if item["kind"] in {"network.gate", "network.interface"}
+                        }
+                        expected_relations = {item["id"] for item in document["relations"]}
+                        actual_nodes = set(v3page.locator(
+                            "#graph [data-node-id]").evaluate_all(
+                            "(items) => items.map(e => e.dataset.nodeId)"))
+                        actual_ports = set(v3page.locator(
+                            "#graph circle[data-port-id]").evaluate_all(
+                            "(items) => items.map(e => e.dataset.portId)"))
+                        actual_relations = set(v3page.locator(
+                            "#graph [data-relation-id]").evaluate_all(
+                            "(items) => items.map(e => e.dataset.relationId)"))
+                        if (actual_nodes != expected_nodes or actual_ports != expected_ports
+                                or actual_relations != expected_relations):
+                            raise AssertionError(
+                                "v3 graph hides or invents executable source resources: " +
+                                json.dumps({
+                                    "nodes":sorted(actual_nodes ^ expected_nodes),
+                                    "ports":sorted(actual_ports ^ expected_ports),
+                                    "relations":sorted(actual_relations ^ expected_relations),
+                                }, ensure_ascii=False))
+                        expect(v3page.locator("#graph-coverage")).to_contain_text(
+                            str(len(expected_relations))+"/"+str(len(expected_relations))+
+                            " relationer ritade",
+                        )
+                        v3page.screenshot(path=str(
+                            screenshot_dir / ("v3-"+label+"-1440x900.png")),
+                            full_page=True)
+                    v3page.close()
+
                     for node_id in ("host-a", "host-b"):
                         page.locator("#add-device").click()
                         expect(page.locator("#device-dialog")).to_be_visible()

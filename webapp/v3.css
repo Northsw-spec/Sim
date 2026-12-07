@@ -19,3 +19,9 @@
 .v3-fields .v3-tiny{font-size:.8rem;color:#c7d7e7}.v3-fields .v3-note{color:#c6d6e6;font-size:.85rem}
 button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:850px){.v3-workspace{height:auto;grid-template-columns:1fr}.v3-panel,.v3-canvas-column{overflow:visible}.topbar{flex-wrap:wrap}}
+
+.v3-graph-coverage{padding:7px 10px;border-left:2px solid #7998b6;margin-top:8px;
+  color:#c8d7e8;font-size:.81rem;line-height:1.55}
+#graph [data-node-id] rect{vector-effect:non-scaling-stroke}
+#graph [data-relation-id] line,#graph [data-relation-id] path{vector-effect:non-scaling-stroke}
+#graph [data-port-id]{vector-effect:non-scaling-stroke}
