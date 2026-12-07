@@ -41,6 +41,7 @@ from urllib.parse import parse_qs, urlsplit
 from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
+from .icmp_probes import prepare_icmp_probe
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
 from .model_binding import model_types_for_document
@@ -660,6 +661,12 @@ class AppState(ProjectStoreMixin):
             with self.lock:
                 self.workers.pop(run_id, None)
 
+    def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
+        candidate, metadata = prepare_icmp_probe(payload, self.inventory)
+        # Existing source-only compile and runner resource limits apply.
+        run = self.start_run({"document": candidate})
+        return {**run, **metadata}
+
     def start_run(self, request: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
             raise ValueError("unsupported simulation request fields")
@@ -1169,6 +1176,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 })
             elif path == "/api/runs":
                 self._json(HTTPStatus.ACCEPTED, self.state.start_run(payload))
+            elif path == "/api/probes/icmp":
+                self._json(HTTPStatus.ACCEPTED, self.state.start_icmp_probe(payload))
             elif path == "/api/import/inspect":
                 if set(payload) != {"files"}:
                     raise ValueError("import inspection accepts only a files array")

@@ -834,7 +834,7 @@ function showContext(e){
   menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-bounds.width-8))+"px";
   menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-bounds.height-8))+"px";
 }
-function probeCandidates(){
+function probeRequest(){
   const sourceId=$("probe-source").value;
   const from=state.view.nodes.find(n=>n.ports.some(p=>p.id===sourceId));
   const port=from?.ports.find(p=>p.id===sourceId);
@@ -845,8 +845,6 @@ function probeCandidates(){
   if(enteredAddress!==selectedAddress)throw Error(
     "From · IPv4 måste motsvara exakt det valda källgränssnittets deklarerade adress. "
     +"Ändra gränssnittsvalet i stället för att skriva över adressen.");
-  // PingApp's srcAddr defaults to automatic source selection; the current
-  // typed ICMP@2 fact does not bind it. Fail closed for multi-homed hosts.
   const sourceIps=from.ports.flatMap(p=>p.allIpv4||[]);
   if(sourceIps.length!==1)throw Error(
     "INET-källadress för en flerhomad värd är ännu inte explicit bunden i ICMP@2. "
@@ -857,19 +855,11 @@ function probeCandidates(){
   const ttl=Number($("probe-ttl").value),reply=Number($("probe-reply-ttl").value);
   if(!Number.isInteger(ttl)||ttl<1||ttl>255||
       !Number.isInteger(reply)||reply<1||reply>255)throw Error("TTL måste vara 1–255.");
-  // INET 4.7 PingApp has hopLimit, but the current typed ICMP@2 source
-  // contract does not bind hopLimit or Echo Reply TTL. These legacy fields
-  // must never be treated as applied settings in the motor.
-  const doc=clone(state.document);
-  doc.facts=doc.facts.filter(x=>!x.kind.startsWith("network.traffic."));
-  doc.facts.push({
-    id:"ui-probe-"+crypto.randomUUID().replaceAll("-","").slice(0,12),
-    kind:"network.traffic.icmp",kindVersion:2,ownerId:from.id,
-    data:{destinationAddress:to,startTime:"0.2s",stopTime:"1.5s"},
-    references:[{role:"destination",targetId:destination.id}]
-  });
-  doc.simulation={...doc.simulation,simTimeLimit:"2s"};
-  return doc;
+  // The backend builds and validates the isolated v3 ICMP stimulus.
+  // Never synthesize packet hops, ARP events, or PingApp TTL in the UI.
+  return {document:clone(state.document),sourceInterfaceId:sourceId,
+    sourceIPv4:selectedAddress,destinationIPv4:to,requestTtl:ttl,
+    replyTtl:reply,acknowledgeUnboundTtl:true};
 }
 async function downloadProbeEvidence(runId){
   if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt körnings-ID.");
@@ -916,18 +906,28 @@ function displayProbeResult(record,runId){
 }
 async function sendProbe(){
   const epoch=state.epoch;
-  const doc=probeCandidates();
+  const request=probeRequest();
   if(!window.confirm(
     "INET:s ICMP@2-adapter har ännu ingen källa för Request/Reply TTL. "+
     "PingApp använder därför sin verkliga standard-hoppgräns, INTE "+
-    "formulärets TTL-värden. Fortsätta med en verklig motorprobe "+
-    "utan explicit TTL-inställning?"))return;
+    "formulärets TTL-värden. Tidigare traffic-fakta utesluts från "+
+    "den isolerade provkörningen, men det sparade projektet ändras inte. "+
+    "Fortsätta utan explicit TTL-inställning?"))return;
   $("probe-send").disabled=true;
   $("probe-status").textContent="Verifierar isolerad probe-kandidat…";
   try{
-    const run=await api("/api/runs",{document:doc});
+    const run=await api("/api/probes/icmp",request);
     if(epoch!==state.epoch)return; // A stale request never updates a new project.
-    state.lastRun={id:run.id,epoch};
+    if(run.sourceDocumentId!==state.document.id||
+       run.sourceRevision!==state.document.revision||
+       run.probeSourceInterfaceId!==request.sourceInterfaceId||
+       run.probeSourceIPv4!==request.sourceIPv4||
+       run.probeDestinationIPv4!==request.destinationIPv4||
+       run.ttlApplied!==false||run.packetPathObservable!==false||
+       run.claim!=="REAL_INET_RUN_WITHOUT_VERIFIED_PORT_TO_PORT_TRACE")
+      throw Error("Probe-kvittot saknar korrekt källbindning eller överdriver motorbeviset.");
+    state.lastRun={id:run.id,epoch,sourceId:run.sourceDocumentId,
+      revision:run.sourceRevision};
     const token=state.lastRun;
     $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
     for(let n=0;n<150;n++){

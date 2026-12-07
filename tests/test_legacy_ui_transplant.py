@@ -135,8 +135,9 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
-        self.assertIn('"/api/runs"',controller)
-        self.assertIn('network.traffic.icmp',controller)
+        self.assertIn('"/api/probes/icmp"',controller)
+        self.assertIn('"/api/runs/"',controller)
+        self.assertIn('acknowledgeUnboundTtl:true',controller)
         self.assertIn('downloadProbeEvidence',controller)
         self.assertIn('sourceIps.length!==1',controller)
         self.assertIn('enteredAddress!==selectedAddress',controller)

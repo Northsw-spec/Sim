@@ -287,6 +287,28 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_isolated_icmp_probe_api_requires_auth_origin_and_exact_source(self):
+        from tools.legacy_ui_100_fixture import hundred_host_document
+        base={"document":hundred_host_document(),
+              "sourceInterfaceId":"host-000-ethg-000",
+              "sourceIPv4":"10.77.0.1","destinationIPv4":"10.77.0.100",
+              "requestTtl":8,"replyTtl":64,"acknowledgeUnboundTtl":True}
+        self.assertEqual(self.call("POST","/api/probes/icmp",base,authenticated=False)[0],401)
+        self.assertEqual(self.call("POST","/api/probes/icmp",base,origin=False)[0],403)
+        self.assertEqual(self.call("POST","/api/probes/icmp",
+                                  {**base,"acknowledgeUnboundTtl":False})[0],400)
+        self.assertEqual(self.call("POST","/api/probes/icmp",
+                                  {**base,"sourceIPv4":"10.77.0.123"})[0],422)
+        self.assertEqual(self.state.list_runs(),[])
+        status,run=self.call("POST","/api/probes/icmp",base)
+        self.assertEqual(status,202)
+        self.assertEqual(run["sourceDocumentId"],base["document"]["id"])
+        self.assertEqual(run["sourceRevision"],base["document"]["revision"])
+        self.assertEqual(run["probeSourceInterfaceId"],"host-000-ethg-000")
+        self.assertFalse(run["ttlApplied"])
+        self.assertFalse(run["packetPathObservable"])
+        self.assertIn(run["id"],self.state.runs)
+
     def test_authenticated_run_history_and_explicit_evidence_delete(self):
         run_id = "a" * 32
         folder = self.state.runs_root / run_id
