@@ -420,3 +420,17 @@ Inför varje stor ny fas måste följande kunna besvaras med källkod och verifi
 Om flera väsentligt olika, verkliga INET-scenarier inte kan passera dessa frågor utan specialfallsackumulering ska arkitekturen **underkännas och omformas innan expansion**. Om en ny ren grund är tekniskt bättre ska det sägas uttryckligen och motiveras med reproducerbara motbevis — inte försvaras genom tidigare investerade kodrader.
 
 **Högsta regel:** Ingen agent får påstå att nätverksbeteende fungerar utan verklig motorobservation på rätt version och revision. Ingen agent får ersätta användarens omfattande produktvision med en bekväm liten prototyp. Bygg rätt grund, bevisa att den håller, och väx därefter utan lappverk.
+
+
+### Dokumentationsanimering får aldrig förväxlas med INET-paket
+
+Två tydligt märkta mekanismer måste förbli åtskilda: **dokumenterad
+väg/animation från importerade källnät** visar en källbelagd uppgift
+utan bevisad trafik; **verklig paketanimation** kräver råverifierade
+OMNeT++/INET-observationer från relevant körning, med exakt käll-SHA
+och matchad proveniens. GUI, API, loggar och utbildningsresultat
+får aldrig uppgradera dokumenterade relationer eller ritade
+highlight-linjer till faktisk sändning, mottagning eller paketväg.
+För Wi-Fi fordras dessutom explicit radiointerface, radiomedium,
+fysisk INET-position och mobilitet samt både positiva och negativa
+motorpaketfall innan exekveringsstöd markeras som verifierat.

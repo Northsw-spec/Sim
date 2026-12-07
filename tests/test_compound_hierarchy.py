@@ -146,7 +146,8 @@ class CompoundHierarchyTests(unittest.TestCase):
             {"scope": "module", "moduleId": node_id, "path": key, "value": value}
             for node_id in ("wifi-a", "wifi-b")
             for key, value in (("mobility.typename", "StationaryMobility"),
-                               ("mobility.initFromDisplayString", True))
+                               ("mobility.initFromDisplayString", True),
+                               ("mobility.updateFromDisplayString", False))
         ]}
         original = copy.deepcopy(doc)
         self.assertEqual(validate_document(doc, INV), original)

@@ -199,3 +199,30 @@ position annotations, under the **same-HEAD evidence gate**.
 
 Sources: [INET 4.7 network configuration](https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html),
 [INET 4.7 interface differences](https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-interfaces.html).
+
+
+## 2026-12-08 – First stationary WLAN compilation contract
+
+\`sim/inet_wireless_boundary.py\` now performs **source-only**,
+fail-closed validation of a deliberately small INET 4.7.0 model:
+\`WirelessHost\`, \`AdhocHost\`, and \`AccessPoint\` require one
+root \`Ieee80211ScalarRadioMedium\` named \`radioMedium\`,
+one explicitly configured \`numWlanInterfaces = 1\` each, a
+source-authored \`nedPosition\`, and explicit per-node
+\`StationaryMobility\` with \`initFromDisplayString = true\` **and**
+\`updateFromDisplayString = false\`. Wildcard mobility settings,
+alternate medium paths, unbound positions and nested/multi-radio
+arrangements fail before NED emission. UI movement is not model movement.
+
+This check never asserts association, RF path loss, received ICMP,
+802.11 frame fidelity, or a supported executable wireless fact.
+Typed IPv4/ICMP WLAN adapters and matched real-engine **positive and
+negative** radio packet cases with independently replayed raw files
+remain mandatory before any WLAN execution claim. Neither source
+compilation nor a passing test of non-wireless engine scenarios
+substitutes for these proofs.
+
+References:
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.mobility.static.StationaryMobility.html

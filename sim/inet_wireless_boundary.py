@@ -20,6 +20,7 @@ SCALAR_MEDIUM = (
 STATIONARY_SETTINGS = {
     "mobility.typename": "StationaryMobility",
     "mobility.initFromDisplayString": True,
+    "mobility.updateFromDisplayString": False,
 }
 
 
@@ -41,16 +42,27 @@ def validate_wireless_source(plan: EngineIR) -> None:
                             "radio medium must be a root module named radioMedium")
     declared = {}
     for setting in plan.settings:
-        if setting.path in STATIONARY_SETTINGS:
-            if setting.scope != "module":
+        path = setting.path.casefold()
+        pattern = (setting.pattern or "").casefold()
+        if path.endswith("radiomediummodule"):
+            raise DocumentError("UNBOUND_RADIO_MEDIUM",
+                                "radio medium must not be redirected by INI override")
+        if setting.scope != "module":
+            if ("mobility" in path or "mobility" in pattern
+                    or "numwlaninterfaces" in path
+                    or path in {"typename", "initfromdisplaystring",
+                                "updatefromdisplaystring", "initialx", "initialy", "initialz"}):
                 raise DocumentError("UNBOUND_RADIO_MOBILITY",
-                                    "global/wildcard mobility can override physical position")
-            if setting.module_id in wireless:
-                declared[(setting.module_id, setting.path)] = setting.value
-        if setting.path == "numWlanInterfaces" and (
-                setting.scope != "module" or setting.module_id in wireless):
+                                    "global/wildcard INI options can rewrite physical radio inputs")
+        if path == "numwlaninterfaces" and setting.module_id in wireless:
             raise DocumentError("UNBOUND_RADIO_INTERFACE",
                                 "WLAN count must be source-declared on the NED module")
+        if setting.scope == "module" and setting.module_id in wireless:
+            if path.startswith("mobility.") and setting.path not in STATIONARY_SETTINGS:
+                raise DocumentError("UNBOUND_RADIO_MOBILITY",
+                                    "stationary source coordinates disallow extra mobility overrides")
+            if setting.path in STATIONARY_SETTINGS:
+                declared[(setting.module_id, setting.path)] = setting.value
     for identity, node in wireless.items():
         if node.parent_group is not None or node.ned_position is None:
             raise DocumentError("UNBOUND_RADIO_POSITION",

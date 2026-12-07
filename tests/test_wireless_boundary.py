@@ -35,7 +35,8 @@ def fixture():
             {"scope": "module", "moduleId": name, "path": key, "value": value}
             for name in ("host-a", "ap-a")
             for key, value in (("mobility.typename", "StationaryMobility"),
-                               ("mobility.initFromDisplayString", True))
+                               ("mobility.initFromDisplayString", True),
+                               ("mobility.updateFromDisplayString", False))
         ]},
     }
 
@@ -96,7 +97,7 @@ class WirelessBoundaryTests(unittest.TestCase):
                     compile_document(doc, INV)
 
     def test_mobility_override_cannot_invalidate_physical_source(self):
-        for case in ("missing", "disabled", "moving", "wildcard", "count-setting"):
+        for case in ("missing", "disabled", "moving", "display-update", "wildcard", "count-setting", "radio-redirect"):
             with self.subTest(case=case):
                 doc = fixture()
                 settings = doc["inetOverrides"]["settings"]
@@ -106,14 +107,21 @@ class WirelessBoundaryTests(unittest.TestCase):
                     settings[1]["value"] = False
                 elif case == "moving":
                     settings[0]["value"] = "MassMobility"
+                elif case == "display-update":
+                    settings[2]["value"] = True
                 elif case == "wildcard":
                     settings.append({"scope": "pattern", "pattern": "**",
                                      "path": "mobility.initFromDisplayString",
                                      "value": False})
-                else:
+                elif case == "count-setting":
                     settings.append({"scope": "pattern", "pattern": "**",
                                      "path": "numWlanInterfaces", "value": 2})
+                else:
+                    settings.append({"scope": "module", "moduleId": "host-a",
+                                     "path": "wlan[0].radio.radioMediumModule",
+                                     "value": "rogue-medium"})
                 error = ("UNBOUND_RADIO_INTERFACE" if case == "count-setting"
+                         else "UNBOUND_RADIO_MEDIUM" if case == "radio-redirect"
                          else "UNBOUND_RADIO_MOBILITY")
                 with self.assertRaisesRegex(DocumentError, error):
                     compile_document(doc, INV)

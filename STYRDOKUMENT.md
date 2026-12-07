@@ -228,3 +228,17 @@ chatt-/Codex-uppdrag återupptar arbetet: kontrollera först aktuell PR-HEAD.
 **Permanent säkerhets- och sanningsgräns:** Inga nätverksfakta får gissas, vare sig av programmet, AI, importlogik eller Codex. Endast användarens nya uttryckliga beslut kan ompröva detta förbud.
 
 **Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten, det permanenta gissningsförbudet och §6.1:s **appomfattande arkitekturgrind före import**. Detta styrdokument styr genomförandet; gamla renoveringsplaner är historiska referenser, inte parallella instruktioner. Inga nya funktionslager får byggas på en för fulla visionen otillräcklig/obestyrkt arkitektur, falsk evidens eller växande specialfall.
+
+
+### Dokumentationsanimering får aldrig förväxlas med INET-paket
+
+Två tydligt märkta mekanismer måste förbli åtskilda: **dokumenterad
+väg/animation från importerade källnät** visar en källbelagd uppgift
+utan bevisad trafik; **verklig paketanimation** kräver råverifierade
+OMNeT++/INET-observationer från relevant körning, med exakt käll-SHA
+och matchad proveniens. GUI, API, loggar och utbildningsresultat
+får aldrig uppgradera dokumenterade relationer eller ritade
+highlight-linjer till faktisk sändning, mottagning eller paketväg.
+För Wi-Fi fordras dessutom explicit radiointerface, radiomedium,
+fysisk INET-position och mobilitet samt både positiva och negativa
+motorpaketfall innan exekveringsstöd markeras som verifierat.
