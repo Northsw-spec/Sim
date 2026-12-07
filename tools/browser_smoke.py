@@ -262,6 +262,10 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("view-only mouse drag mutated INET network facts")
                     if "host-a" not in record["viewLayout"]["positions"]:
                         raise AssertionError("manual visual position was not persisted")
+                    # Legacy deliberately keeps lower project panels
+                    # collapsed; open them using the actual UI control.
+                    legacy.locator("#toggle-dropdowns").click()
+                    expect(legacy.locator("#saved-projects")).to_be_visible(timeout=12000)
                     legacy.locator("#saved-projects").select_option(saved["id"])
                     legacy.locator("#open-project").click()
                     expect(legacy.locator("#topology [data-node-id='host-a']")).to_have_attribute(
