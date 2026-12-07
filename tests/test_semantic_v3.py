@@ -92,9 +92,15 @@ class GraphArchitectureTests(unittest.TestCase):
         v2["inetOverrides"]["settings"] = [
             setting for setting in v2["inetOverrides"]["settings"] if setting["path"] != "config"
         ]
-        port = next(p for p in v2["interfaces"] if p["kind"] == "ethernet")
-        v2["ipv4Addresses"].append({"id": "typed-ip", "interfaceId": port["id"],
-                                    "address": "192.0.2.40", "prefixLength": 24})
+        # The v3 manual policy refuses any unaddressed active IP port.
+        # Compare faithful, COMPLETE v2/v3 address sources rather than
+        # relying on INET to silently auto-assign a missing address.
+        ports = [p for p in v2["interfaces"] if p["kind"] == "ethernet"]
+        for i, port in enumerate(ports):
+            v2["ipv4Addresses"].append({
+                "id": "typed-ip-" + str(i), "interfaceId": port["id"],
+                "address": "192.0.2." + str(40 + i), "prefixLength": 24,
+            })
         a = compile_document(v2, INVENTORY)
         migrated = migrate_v2_to_v3(v2, INVENTORY)
         # A true v3 adapter must not call the older v2 adapter.
