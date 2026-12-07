@@ -136,7 +136,7 @@ class NativeCaptureProvenanceTests(unittest.TestCase):
             self.assertEqual(observations[0]["capture"],capture)
             self.assertEqual(observations[0]["arpFrames"],1)
             self.assertFalse(observations[0]["packetPathVerified"])
-            with self.assertRaisesRegex(ValueError,"SHA-256"):
+            with self.assertRaisesRegex(ValueError,"differ from archived engine evidence"):
                 verify_pcap_capture_set(root,[capture],{name:"0"*64})
             file.write_bytes(raw+b"x")
             with self.assertRaises((ValueError,)):
