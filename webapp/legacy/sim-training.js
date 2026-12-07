@@ -13,7 +13,7 @@ function graphFingerprint(doc){
     doc.facts,doc.simulation,doc.inetOverrides]):null;
 }
 export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmReplace,downloadEvidence}){
-  let items=[],active=null,baseline=null,sequence=0,loadingScenarioId=null;
+  let items=[],active=null,baseline=null,sequence=0,loadingScenarioId=null,busy=false;
   const section=make("section",undefined,"panel-section");
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
@@ -46,8 +46,8 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     graphFingerprint(getDocument())!==null&&
     graphFingerprint(getDocument())!==baseline;
   function show(){
-    const item=chosen();load.disabled=!item;reference.disabled=!item;
-    assess.disabled=!(item&&active&&active.id===item.id&&!item.repairPolicy&&
+    const item=chosen();load.disabled=!item||busy;reference.disabled=!item||busy;
+    assess.disabled=busy||!(item&&active&&active.id===item.id&&!item.repairPolicy&&
       !!item.repairExpectations&&edited());
     info.replaceChildren();
     if(!item){info.textContent="Välj ett katalogscenario.";return;}
@@ -66,7 +66,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
       "räknas inte som reparation.","muted tiny"));
   }
   function invalidate(){
-    sequence++;evidence.replaceChildren();
+    sequence++;busy=false;evidence.replaceChildren();
     status.textContent="Tidigare körningsstatus hör till en annan arbetsyterevision.";
   }
   function onWorkspaceChange(doc,continuation=false){
@@ -82,10 +82,12 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     show();
   }
   select.addEventListener("change",()=>{
-    if(active&&active.id!==select.value){active=null;baseline=null;invalidate();}
-    show();
+    if(active&&active.id!==select.value){active=null;baseline=null;}
+    // An in-flight result may belong to a different catalogue choice.
+    invalidate();show();
   });
   refresh.addEventListener("click",async()=>{
+    if(busy)return;
     const token=++sequence;refresh.disabled=true;
     info.textContent="Läser Sims scenariokatalog…";
     try{
@@ -109,8 +111,10 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     }finally{refresh.disabled=false;}
   });
   load.addEventListener("click",async()=>{
+    if(busy)return;
     const item=chosen();if(!item||!confirmReplace())return;
-    const epoch=getEpoch(),token=++sequence;load.disabled=true;
+    const epoch=getEpoch(),token=++sequence;
+    busy=true;show();
     try{
       const result=await api("/api/scenarios/"+item.id+"/document");
       if(epoch!==getEpoch()||token!==sequence)return;
@@ -135,9 +139,14 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
         "INGET INET-resultat har körts.";
     }catch(error){
       if(token===sequence)status.textContent="Kataloginläsning avvisad: "+error.message;
-    }finally{loadingScenarioId=null;show();}
+    }finally{
+      loadingScenarioId=null;
+      if(token===sequence)busy=false;
+      show();
+    }
   });
   async function execute(mode){
+    if(busy)return;
     const item=chosen(),doc=getDocument();
     if(!item)return;
     if(mode==="REPAIR"&&(!active||active.id!==item.id||!edited()||
@@ -146,6 +155,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
         "XML-policy krävs för utfallskontroll.";return;
     }
     const epoch=getEpoch(),token=++sequence;
+    busy=true;show();
     const payload=mode==="REFERENCE"?{scenarioId:item.id}:
       {scenarioId:item.id,document:structuredClone(doc)};
     reference.disabled=true;assess.disabled=true;
@@ -183,7 +193,10 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     }catch(error){
       if(token===sequence&&epoch===getEpoch())
         status.textContent="INET-bedömningen avvisades: "+error.message;
-    }finally{show();}
+    }finally{
+      if(token===sequence)busy=false;
+      show();
+    }
   }
   reference.addEventListener("click",()=>execute("REFERENCE"));
   assess.addEventListener("click",()=>execute("REPAIR"));
