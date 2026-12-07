@@ -107,6 +107,7 @@ def main() -> int:
             engine_root=engine_root, inventory_path=inventory_path,
             timeout=args.timeout,
             record_eventlog=(label=="direct-link-intact-baseline"),
+            record_pcap=(label=="direct-link-intact-baseline"),
         )
         results.append(report)
         print(json.dumps({"id": label, "status": report["status"],

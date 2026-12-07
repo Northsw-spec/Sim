@@ -34,6 +34,7 @@ def _verified_case(
     label: str, document: dict, expected: dict, *,
     output: Path, engine_root: Path, inventory_path: Path, timeout: int,
     record_eventlog: bool = False,
+    record_pcap: bool = False,
 ) -> dict:
     run = output / label
     run.mkdir(parents=True, exist_ok=False)
@@ -49,6 +50,8 @@ def _verified_case(
     ]
     if record_eventlog:
         command.append("--record-eventlog")
+    if record_pcap:
+        command.append("--record-pcap")
     execute = subprocess.run(
         command,cwd=ROOT,capture_output=True,text=True,timeout=timeout+90)
     manifests = sorted(run.glob("scenario-*/manifest.json"))
@@ -121,6 +124,7 @@ def _verified_case(
     ping_observation = None
     arp_observation = None
     arp_packet_vectors = None
+    arp_pcap_frames = None
     if record_eventlog and label == "direct-link-intact-baseline":
         from sim.verified_icmp_reply import summarize_verified_ping_app
         from sim.sca import inspect_result_set
@@ -195,10 +199,47 @@ def _verified_case(
             "boundedTimelineTruncated":timeline["truncated"],
             "sourceRawVectorSha256":hashlib.sha256(vector_raw).hexdigest(),
         }
+    if record_pcap and label == "direct-link-intact-baseline":
+        from sim.pcap import verify_pcap_capture_set
+        from sim.evidence_io import read_bounded_regular_bytes
+        # The independent verifier already replayed the same PCAP bytes.
+        # The integration assertion now checks their concrete meaning at
+        # exact compiled interface modules; it never guesses a packet path.
+        captures=manifest.get("pcapCaptures",[])
+        if manifest.get("pcapCaptureRequested") is not True or len(captures)!=2:
+            raise RuntimeError(label + ": no native per-interface PCAP binding")
+        captures_by_owner={c["sourceModuleId"]:c for c in captures}
+        if set(captures_by_owner)!={"host-a","host-b"}:
+            raise RuntimeError(label + ": PCAP interfaces are not the two native hosts")
+        checked=verify_pcap_capture_set(path.parent,captures,manifest["rawFilesSha256"])
+        data={c["capture"]["sourceModuleId"]:c for c in checked}
+        source_requests=[
+            sample for sample in data["host-a"]["observations"]
+            if sample["opcode"]=="request"
+            and sample["senderIPv4"]=="192.168.42.1"
+            and sample["targetIPv4"]=="192.168.42.2"
+        ]
+        destination_replies=[
+            sample for sample in data["host-b"]["observations"]
+            if sample["opcode"]=="reply"
+            and sample["senderIPv4"]=="192.168.42.2"
+            and sample["targetIPv4"]=="192.168.42.1"
+        ]
+        if not source_requests or not destination_replies:
+            raise RuntimeError(label + ": native Ethernet PCAP lacks actual ARP request/reply bytes")
+        arp_pcap_frames={
+            "claim":"REAL_INET_ETHERNET_ARP_CAPTURE_BYTES_ONLY",
+            "sourceRequestSamples":source_requests[:20],
+            "destinationReplySamples":destination_replies[:20],
+            "pcapFiles":checked,
+            "requestReplyPaired":False,
+            "packetPathVerified":False,
+        }
     return {
         "pingAppReplySummary":ping_observation,
         "arpEndpointCounterSummary":arp_observation,
         "arpPacketSignalVectorProof":arp_packet_vectors,
+        "arpRawEthernetPcapProof":arp_pcap_frames,
         "kernelCableHops":traced_hops,
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],
