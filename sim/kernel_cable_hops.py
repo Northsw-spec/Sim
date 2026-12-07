@@ -1,0 +1,243 @@
+"""Fail-closed OMNeT++ kernel SendHop -> canonical NetworkDocument v3 cable.
+
+A SendHop may be shown on a cable ONLY when the eventlog independently
+describes exact module/gate IDs and an active kernel ConnectionCreated entry,
+AND both sides resolve through compiled NED names and the source v3 ports.
+A send is never evidence of delivery, ICMP success, protocol identity or RTT.
+"""
+from __future__ import annotations
+
+import shlex
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Mapping
+
+from .compiler import compile_document
+from .domain import validate_document
+
+MAX_KERNEL_ELOG_BYTES = 16 * 1024 * 1024
+MAX_KERNEL_LINE_BYTES = 16_384
+MAX_KERNEL_LINES = 250_000
+MAX_VISIBLE_CABLE_HOPS = 400
+
+
+def _entry(raw: str) -> tuple[str, dict[str, str]]:
+    parts = shlex.split(raw, posix=True)
+    if len(parts) < 1 or (len(parts) - 1) % 2:
+        raise ValueError("malformed kernel eventlog entry")
+    fields: dict[str, str] = {}
+    for i in range(1, len(parts), 2):
+        if parts[i] in fields:
+            raise ValueError("duplicate eventlog attribute")
+        fields[parts[i]] = parts[i + 1]
+    return parts[0], fields
+
+
+def _positive_id(value: str | None) -> int:
+    if value is None or not value.isascii() or not value.isdecimal():
+        raise ValueError("invalid eventlog module/gate identifier")
+    return int(value)
+
+
+def _nonnegative_id(value: str | None) -> int:
+    if value is None or not value.isascii() or not value.isdecimal():
+        raise ValueError("invalid eventlog event/message identifier")
+    return int(value)
+
+
+def _time(value: str | None) -> str:
+    if value is None:
+        raise ValueError("eventlog has no simulation timestamp")
+    try:
+        number = Decimal(value)
+    except (InvalidOperation, ValueError) as error:
+        raise ValueError("eventlog has an invalid simulation timestamp") from error
+    if not number.is_finite() or number < 0:
+        raise ValueError("eventlog simulation timestamp must be finite and nonnegative")
+    return str(number)
+
+
+def parse_declared_kernel_hops(
+        eventlog: Path, document: dict[str, Any],
+        inventory: Mapping[str, Any]) -> dict[str, Any]:
+    """Extract only kernel send operations on exactly source-declared ports."""
+    validated = validate_document(document, inventory)
+    if validated["schemaVersion"] != 3:
+        raise ValueError("kernel cable trace requires a canonical v3 source")
+    if (eventlog.is_symlink() or not eventlog.is_file()
+            or eventlog.stat().st_size > MAX_KERNEL_ELOG_BYTES):
+        raise ValueError("kernel eventlog missing, symlinked or oversized")
+    generated = compile_document(validated, inventory, record_eventlog=True)
+    network_name = generated.network_type.rsplit(".", 1)[-1]
+    by_id = {e["id"]: e for e in validated["elements"]}
+    # Only explicitly bound physical ports whose module identity survived
+    # INET adapter lowering can ever resolve to kernel gate IDs.
+    expected_ports: dict[tuple[str, str, int | None], str] = {}
+    for element in validated["elements"]:
+        if element["kind"] not in {"network.interface", "network.gate"}:
+            continue
+        parent = element.get("parentId")
+        if parent not in generated.module_names:
+            continue
+        bound = element.get("properties", {}).get("binding")
+        if not isinstance(bound, dict):
+            continue
+        gate = bound.get("gate")
+        index = bound.get("index")
+        if not isinstance(gate, str) or type(index) not in {int, type(None)}:
+            continue
+        name = network_name + "." + generated.module_names[parent]
+        key = (name, gate, index)
+        if key in expected_ports:
+            raise ValueError("ambiguous canonical port mapping")
+        expected_ports[key] = element["id"]
+    relation_by_ports: dict[tuple[str, str], str] = {}
+    for relation in validated["relations"]:
+        if relation["kind"] != "network.physical-link":
+            continue
+        pair = (relation["sourceId"], relation["targetId"])
+        for oriented in (pair, pair[::-1]):
+            if oriented in relation_by_ports:
+                raise ValueError("multiple physical cables share the same port pair")
+            relation_by_ports[oriented] = relation["id"]
+
+    modules: dict[int, str] = {}
+    gates: dict[tuple[int, int], tuple[str, int | None, bool]] = {}
+    connections: dict[tuple[int, int], tuple[int, int]] = {}
+    candidates: list[dict[str, Any]] = []
+    observed = 0
+    line_count = 0
+    event_number: int | None = None
+    sim_time: str | None = None
+    message: dict[str, str] | None = None
+    saw_begin = False
+    saw_end = False
+    first_nonempty = False
+    with eventlog.open("r", encoding="utf-8", errors="strict") as source:
+        for line_number, raw in enumerate(source, 1):
+            line_count = line_number
+            if line_count > MAX_KERNEL_LINES or len(raw.encode("utf-8")) > MAX_KERNEL_LINE_BYTES:
+                raise ValueError("kernel eventlog exceeds bounded inspection limits")
+            line = raw.rstrip("\r\n")
+            if not line or line.startswith("#") or line.startswith("- "):
+                continue
+            if not first_nonempty:
+                first_nonempty = True
+                if not line.startswith("SB "):
+                    raise ValueError("missing initial OMNeT++ SimulationBegin; eventlog may be truncated")
+            kind, fields = _entry(line)
+            if kind == "SB":
+                if saw_begin:
+                    raise ValueError("multiple eventlog simulation starts")
+                saw_begin = True
+            elif kind == "SE":
+                saw_end = True
+            elif kind == "MC":
+                module = _positive_id(fields.get("id"))
+                if module in modules:
+                    raise ValueError("duplicate eventlog module identity")
+                modules[module] = fields.get("n", "")
+            elif kind == "MD":
+                module = _positive_id(fields.get("id"))
+                modules.pop(module, None)
+                gates = {k: v for k, v in gates.items() if k[0] != module}
+                connections = {k: v for k, v in connections.items()
+                               if k[0] != module and v[0] != module}
+            elif kind == "GC":
+                owner = _positive_id(fields.get("m"))
+                gate_id = _positive_id(fields.get("g"))
+                name = fields.get("n")
+                if not name or len(name) > 160:
+                    raise ValueError("invalid eventlog gate name")
+                index_text = fields.get("i", "-1")
+                if not index_text.lstrip("-").isdigit():
+                    raise ValueError("invalid eventlog gate index")
+                idx = int(index_text)
+                if idx < -1:
+                    raise ValueError("invalid eventlog gate index")
+                output = fields.get("o") in {"1", "true"}
+                gates[(owner, gate_id)] = (name, None if idx == -1 else idx, output)
+            elif kind == "GD":
+                key = (_positive_id(fields.get("m")), _positive_id(fields.get("g")))
+                gates.pop(key, None)
+                connections.pop(key, None)
+            elif kind == "CC":
+                source_key = (_positive_id(fields.get("sm")),
+                              _positive_id(fields.get("sg")))
+                dest_key = (_positive_id(fields.get("dm")),
+                            _positive_id(fields.get("dg")))
+                connections[source_key] = dest_key
+            elif kind == "CD":
+                source_key = (_positive_id(fields.get("sm")),
+                              _positive_id(fields.get("sg")))
+                connections.pop(source_key, None)
+            elif kind == "E":
+                event_number = _nonnegative_id(fields.get("#"))
+                sim_time = _time(fields.get("t"))
+                message = None
+            elif kind == "BS":
+                # Pair only a fully described BeginSend within a current event.
+                message = fields if event_number is not None else None
+            elif kind == "SH":
+                if not saw_begin or event_number is None or sim_time is None or not message:
+                    continue
+                try:
+                    src = (_positive_id(fields.get("sm")),
+                           _positive_id(fields.get("sg")))
+                except ValueError:
+                    raise ValueError("SendHop has invalid source module or gate")
+                dest = connections.get(src)
+                if dest is None:
+                    continue
+                # Snapshot both gate descriptions at send-time: a later
+                # dynamic reconnect must not rewrite earlier evidence.
+                src_gate = gates.get(src)
+                dst_gate = gates.get(dest)
+                src_mod, dst_mod = modules.get(src[0]), modules.get(dest[0])
+                if not src_gate or not dst_gate or not src_mod or not dst_mod:
+                    continue
+                source_name, source_idx, output = src_gate
+                dest_name, dest_idx, dest_output = dst_gate
+                if not output or dest_output:
+                    continue
+                if source_name.endswith("$o"):
+                    source_name = source_name[:-2]
+                if dest_name.endswith("$i"):
+                    dest_name = dest_name[:-2]
+                source_port = expected_ports.get((src_mod, source_name, source_idx))
+                dest_port = expected_ports.get((dst_mod, dest_name, dest_idx))
+                if not source_port or not dest_port:
+                    continue
+                relation_id = relation_by_ports.get((source_port, dest_port))
+                if not relation_id:
+                    continue
+                discard = fields.get("d", "0")
+                if discard not in {"0", "1", "false", "true"}:
+                    raise ValueError("invalid kernel channel discard flag")
+                message_id = _nonnegative_id(message.get("id"))
+                if not message.get("c") or len(message["c"]) > 160:
+                    raise ValueError("untyped kernel message; cannot claim packet identity")
+                observed += 1
+                if len(candidates) < MAX_VISIBLE_CABLE_HOPS:
+                    candidates.append({
+                        "relationId": relation_id,
+                        "sourcePortId": source_port, "targetPortId": dest_port,
+                        "eventNumber": event_number, "simTimeSeconds": sim_time,
+                        "messageId": message_id,
+                        "messageClass": message["c"], "messageName": message.get("n", "")[:160],
+                        "channelDiscarded": discard in {"1", "true"},
+                        "eventlogLine": line_number,
+                        "sourceModuleId": src[0], "sourceGateId": src[1],
+                        "targetModuleId": dest[0], "targetGateId": dest[1],
+                    })
+    if not saw_begin or not first_nonempty:
+        raise ValueError("eventlog is empty or missing SimulationBegin")
+    return {
+        "schemaVersion": 1, "claim": "ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY",
+        "packetDeliveryVerified": False, "icmpSuccessVerified": False,
+        "messageClassIsProtocolProof": False,
+        "observations": candidates, "matchedHops": observed,
+        "truncatedForDisplay": observed > len(candidates),
+        "simulationEndedInLog": saw_end,
+        "recordedEventlogLines": line_count,
+    }
