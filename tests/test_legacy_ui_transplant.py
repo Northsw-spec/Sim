@@ -14,6 +14,22 @@ ASSET = ROOT / "webapp/legacy"
 
 
 class LegacyUiTransplantTests(unittest.TestCase):
+    def test_source_documentation_js_modules_are_served_on_same_origin(self):
+        # A module present in the checkout but missing from the explicit
+        # HTTP allowlist produces a 404 and silently prevents the entire
+        # Legacy presentation from booting in a REAL browser.
+        from sim.app import SimRequestHandler
+        handler = object.__new__(SimRequestHandler)
+        for name in ("documentation-layout.js", "documentation-rail-router.js"):
+            with self.subTest(asset=name):
+                supplied = handler._legacy_asset("/legacy/" + name)
+                self.assertIsNotNone(supplied)
+                body, mime = supplied
+                self.assertEqual(body, (ASSET / name).read_bytes())
+                self.assertEqual(mime, "text/javascript; charset=utf-8")
+        self.assertIsNone(handler._legacy_asset("/legacy/unknown-module.js"))
+        self.assertIsNone(handler._legacy_asset("/legacy/../../sim/app.py"))
+
     def test_original_shell_and_source_only_visual_extension_contracts(self):
         expected = {
             "index.html": "b5488bd2a276be6d18a51ea657ceff282d90e611f9ec819123fcb4b5a352b7ff",
