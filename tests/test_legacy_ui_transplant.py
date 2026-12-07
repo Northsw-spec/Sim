@@ -1,0 +1,76 @@
+"""Legacy UI fidelity contracts and explicitly source-only regression.
+
+Real interactions/ELK worker need Chrome; these tests do not claim packets.
+"""
+import hashlib
+import unittest
+from pathlib import Path
+
+from tools.legacy_ui_100_fixture import hundred_host_document
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSET = ROOT / "webapp/legacy"
+
+
+class LegacyUiTransplantTests(unittest.TestCase):
+    def test_exact_legacy_html_css_canvas_and_layout_adapter(self):
+        expected = {
+            "index.html": "b5488bd2a276be6d18a51ea657ceff282d90e611f9ec819123fcb4b5a352b7ff",
+            "styles.css": "17f4c4010596f7c7d1ef95a61d87e0d57f70f223b42a345e4bad450178542cdf",
+            "canvas.js": "4d8784d1151f426f05c26028620d03d52af9d63903aa8c3ff8b910a539372873",
+            "model.js": "fb5162ce9aa141814c96f9909ac3cbf360393476732fc26e3474549640fce030",
+            "ui/dom.js": "fa2298c4e3c7d7f15960c44904f7882899f79e5fe1d754c01f3a54c21fec2967",
+            "ui/workspace-panels.js": "707b40ca2795eb13070669a2f4921875b9965a873d36de4f1d6e9e798fbe9ade",
+            "features/layout/elk.js": "8503398dbc62a6f82ac4b494c57a14e87f08630e258751e3fa075d4321e9504b",
+            "vendor/elk-api.js": "ccca46175c05bbd280b5de6c9853103711e52c666a101f145b717e345363e24d",
+        }
+        for name, expected_sha in expected.items():
+            with self.subTest(asset=name):
+                actual=hashlib.sha256((ASSET/name).read_bytes()).hexdigest()
+                self.assertEqual(actual, expected_sha)
+
+    def test_original_local_elk_worker_reassembled_exactly(self):
+        names=[ASSET/"vendor"/f"elk-worker-part-{i:02d}.txt" for i in range(25)]
+        self.assertTrue(all(f.is_file() for f in names))
+        worker=b"".join(path.read_bytes() for path in names)
+        self.assertEqual(len(worker), 4899976)
+        self.assertEqual(hashlib.sha256(worker).hexdigest(),
+                         "275e6caf4af71c06f5afd673939bdb4c9a0edf6ad97b32476cb7bc6cfdc09d86")
+
+    def test_supplied_large_topology_shape_exact(self):
+        doc=hundred_host_document()
+        devices=[x for x in doc["elements"] if x["kind"]=="network.device"]
+        ports=[x for x in doc["elements"] if x["kind"]=="network.interface"]
+        self.assertEqual((len(devices),len(ports),len(doc["relations"]),len(doc["facts"])),
+                         (103,202,101,101))
+        self.assertEqual(doc["relations"][0]["id"],"core-switch-a-switch-b")
+        self.assertEqual(doc["relations"][0]["sourceId"],"switch-a-ethg-050")
+        self.assertEqual(doc["relations"][0]["targetId"],"switch-b-ethg-050")
+        self.assertEqual(doc["facts"][-1]["data"]["destinationAddress"],"10.77.0.100")
+
+    def test_legacy_html_button_and_context_identifiers_preserved(self):
+        html=(ASSET/"index.html").read_text(encoding="utf-8")
+        for identity in (
+            "new-project","import-project","external-import","preview-tables",
+            "export-project","export-xlsx","export-ods","save-project",
+            "layout-preview","layout-apply","layout-cancel","topology",
+            "probe-toggle","probe-source","probe-send","probe-replay",
+            "zoom-in","zoom-out","zoom-fit","toggle-dropdowns",
+            "canvas-context-menu","inspector","saved-projects",
+            "node-list","link-list","zone-list","local-api-auth-dialog",
+        ):
+            with self.subTest(identity=identity):
+                self.assertIn(f'id="{identity}"',html)
+
+    def test_legacy_frontend_cannot_import_old_network_core(self):
+        source="\n".join(p.read_text(encoding="utf-8") for p in
+                         [ASSET/"sim-ui.js",ASSET/"sim-adapter.js"])
+        for bad in ("/api/icmp/echo","/api/dhcp/dora","network_core/",
+                    "import {simulate", "legacyNetworkEngine"):
+            self.assertNotIn(bad,source)
+        self.assertIn('"/api/runs"',source)
+        self.assertIn('"/api/projects/validate"',source)
+
+
+if __name__=="__main__":
+    unittest.main()

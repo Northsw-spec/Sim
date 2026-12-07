@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111c2c">
+  <title>{{APP_NAME}} · Nätverkslabb</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <dialog id="local-api-auth-dialog" aria-labelledby="local-api-auth-title"
+      style="max-width:min(440px,92vw);padding:1.5rem;border-radius:12px;background:#18253c;color:#f4f7ff;border:1px solid #60728d">
+    <form id="local-api-auth-form" method="dialog">
+      <h2 id="local-api-auth-title">Lokal åtkomstnyckel</h2>
+      <p>Det privata lokala API:t kräver den tillfälliga nyckel som visas i terminalen när programmet startas. Nyckeln sparas inte i projektfilen eller webbadressen.</p>
+      <label for="local-api-access-key">Åtkomstnyckel från terminalen</label>
+      <input id="local-api-access-key" type="password" class="control" autocomplete="off"
+             autocapitalize="off" spellcheck="false" minlength="40" maxlength="128" required>
+      <p id="local-api-auth-feedback" role="status" aria-live="polite"></p>
+      <button id="local-api-auth-submit" class="btn btn-primary" type="submit">Lås upp lokalt API</button>
+    </form>
+  </dialog>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand" aria-label="{{APP_NAME}}"><div class="brand-mark" aria-hidden="true">◎</div><div><strong>{{APP_NAME}}</strong><small>CANONICAL NETWORK LAB · v0.1</small></div></div>
+      <div class="header-actions">
+        <button id="new-project" class="btn btn-ghost" type="button">Nytt</button>
+        <button id="import-project" class="btn btn-ghost" type="button" title="Projekt-JSON eller namngivna Devices/Interfaces/Links/Zones-tabeller">Strikt import</button>
+        <button id="external-import" class="btn btn-ghost" type="button">Extern dokumentation</button>
+        <button id="preview-tables" class="btn btn-ghost" type="button">Förhandsgranska tabeller</button>
+        <button id="export-project" class="btn btn-ghost" type="button" title="Projektbackup som bevarar nodernas X/Y och nätverksfakta">Exportera JSON</button>
+        <button id="export-xlsx" class="btn btn-outline" type="button" title="Nätverksdokumentation i XLSX utan X/Y; layout bevaras endast i projektfil">Exportera XLSX</button>
+        <button id="export-ods" class="btn btn-outline" type="button" title="Nätverksdokumentation i ODS utan X/Y; layout bevaras endast i projektfil">Exportera ODS</button>
+        <button id="save-project" class="btn btn-primary" type="button">Spara projekt</button>
+        <input id="preview-file" type="file" accept=".csv,.xlsx,.ods" hidden>
+        <input id="import-file" type="file" accept=".yadilab,application/json,.json,.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.ods,application/vnd.oasis.opendocument.spreadsheet" multiple hidden>
+      </div>
+    </header>
+    <dialog id="preview-dialog" aria-label="Förhandsgranska tabeller" style="max-width:min(900px,95vw);max-height:85vh;overflow:auto">
+      <h2>Förhandsgranska tabeller</h2>
+      <p>Endast förhandsvisning – inga nätverksobjekt importerade</p>
+      <label>CSV-avskiljare <select id="preview-delimiter"><option value="" selected disabled>Välj avskiljare</option><option value=",">Komma</option><option value=";">Semikolon</option></select></label>
+      <button id="preview-choose" type="button">Välj fil</button>
+      <button id="preview-close" type="button">Stäng</button>
+      <div id="preview-result" aria-live="polite"></div>
+    </dialog>
+    <dialog id="external-dialog" aria-label="Extern dokumentationsimport" style="width:min(1000px,96vw);max-height:90vh;overflow:auto">
+      <h2>Extern dokumentationsimport</h2>
+      <p>Granska originalceller och välj uttryckligen vilka uppgifter som får bli projektdata. Ingen nätverksuppgift skapas automatiskt.</p>
+      <button id="external-close" type="button">Stäng</button>
+      <h3>1 · Originalfiler</h3>
+      <input id="external-files" type="file" accept=".csv,.xlsx,.ods" multiple>
+      <div id="external-file-choices" aria-live="polite"></div>
+      <button id="external-inspect-files" type="button" disabled>Inspektera valda filer</button>
+      <label for="external-project-name">Projektnamn</label><input id="external-project-name" class="control" value="Dokumenterat nät" maxlength="120">
+      <div id="external-sources" aria-live="polite"></div>
+      <div id="external-source-focus" role="status" aria-live="polite"></div>
+      <h3>2 · Explicita mappningsvyer</h3>
+      <button id="external-add-view" type="button" disabled>Lägg till MappingView</button>
+      <div id="external-views"></div>
+      <h4>Återanvändbara mappningsprofiler</h4>
+      <p>En profil innehåller endast mappningsregler. Bind varje vy till en inspekterad tabell och välj originalrader på nytt.</p>
+      <button id="external-profile-export" type="button" disabled>Exportera mappningsprofil</button>
+      <label for="external-profile-file">Importera mappningsprofil (.json)</label>
+      <input id="external-profile-file" type="file" accept=".json,application/json">
+      <div id="external-profile-bindings" aria-live="polite"></div>
+      <button id="external-profile-confirm" type="button" disabled>Bekräfta tabellbindningar och ersätt MappingViews</button>
+      <p id="external-profile-status" aria-live="polite"></p>
+      <h4>Radunika beslut och exkluderingar</h4>
+      <p>Välj en granskad rad i en mappningsvy. Besluten kan ändras eller tas bort före kandidatbygget.</p>
+      <div id="external-decision-editor"></div>
+      <div id="external-decision-list" aria-live="polite"></div>
+      <details><summary>Avancerad teknisk JSON-vy för radbeslut</summary>
+        <label for="external-row-values">rowValues[]</label><textarea id="external-row-values" class="control" rows="3">[]</textarea>
+        <label for="external-exclusions">excludedUses[]</label><textarea id="external-exclusions" class="control" rows="3">[]</textarea>
+      </details>
+      <button id="external-plan-button" type="button" disabled>Bygg granskningsplan</button>
+      <div id="external-plan-result" aria-live="polite"></div>
+      <h3>3 · Vald kandidat</h3>
+      <button id="external-candidate-button" type="button" disabled>Begär kandidat för valda enheter</button>
+      <div id="external-candidate-result" aria-live="polite"></div>
+      <label class="check-line"><input id="external-warning" type="checkbox"> Originaldokumenten lagras inte i projektfilen. Behåll källfilerna eller exportera separat källpaket för senare kontroll av ursprungsceller. Enbart projektfilen kan inte återskapa den ursprungliga arbetsboken. Omappade källceller lagras inte automatiskt i projektet.</label>
+      <button id="external-apply" type="button" disabled>Godkänn och ersätt arbetsytan</button>
+      <button id="external-bundle-export" type="button" disabled>Exportera separat källpaket</button>
+      <h3>4 · Historisk proveniens efter Save/Open</h3>
+      <p id="external-status">Inget importkvitto öppnat.</p>
+      <div id="external-history" aria-live="polite"></div>
+      <label for="external-reattach-files">Återanslut alla originalfiler i historisk ordning</label>
+      <input id="external-reattach-files" type="file" accept=".csv,.xlsx,.ods" multiple>
+      <label for="external-bundle-file">Eller välj ett separat källpaket</label>
+      <input id="external-bundle-file" type="file" accept=".json,application/json">
+      <div id="external-verification" aria-live="polite"></div>
+    </dialog>
+    <div class="subbar"><span class="system-tag"><i class="status-dot"></i> LOKALT LABB</span><span class="separator">/</span><span id="breadcrumb">Nytt nätverkslabb</span><span class="subbar-spacer"></span><span id="save-indicator" class="save-state">Ej sparat</span></div>
+    <div class="workspace">
+      <aside class="panel left-panel" aria-label="Inventering">
+        <div class="panel-section">
+          <div class="eyebrow">ARBETSOMRÅDE</div>
+          <h2>Inventering</h2>
+          <p class="muted tiny">Endast uttryckligen skapade enheter och länkar.</p>
+        </div>
+        <div class="stats" aria-label="Resurser och länkar">
+          <div><strong id="count-nodes">0</strong><span>Enheter</span></div><div><strong id="count-links">0</strong><span>Länkar</span></div><div><strong id="count-zones">0</strong><span>Zoner</span></div>
+        </div>
+        <div class="panel-section action-stack">
+          <button id="add-node" class="btn btn-soft full" type="button"><span class="plus">+</span> Lägg till enhet</button>
+          <button id="add-zone" class="btn btn-outline full" type="button"><span class="plus">+</span> Lägg till zon</button>
+        </div>
+        <div class="list-header"><span>ENHETER</span><span id="node-list-size">0</span></div>
+        <div id="node-list" class="object-list" aria-label="Dokumenterade enheter"></div>
+        <div class="list-header"><span>LÄNKAR</span><span id="link-list-size">0</span></div>
+        <div id="link-list" class="object-list" aria-label="Dokumenterade länkar"></div>
+        <div class="list-header"><span>ZONER</span></div>
+        <div id="zone-list" class="object-list" aria-label="Deklarerade zoner"></div>
+        <div class="left-bottom">
+          <div class="eyebrow">SPARADE PROJEKT</div>
+          <label for="saved-projects" class="sr-only">Öppna sparat projekt</label>
+          <select id="saved-projects" class="control"><option value="">Välj sparat projekt…</option></select>
+          <button id="open-project" type="button" class="btn btn-outline full">Öppna valt projekt</button>
+          <p id="import-evidence-status" class="muted tiny" aria-live="polite">Inget historiskt importkvitto.</p>
+          <p class="muted tiny">Spara skriver riktiga <code>.yadilab</code>-filer på din dator via den lokala servern.</p>
+          <div class="eyebrow">MALLAR · SCHEMA 1.3</div>
+          <p class="muted tiny">Märkta demonstrationsexempel utan X/Y – ersätt demouppgifter med dokumenterade fakta. ELK placerar noderna vid import; spara projektfil för layoutbackup.</p>
+          <div class="template-links">
+            <a id="template-xlsx" class="btn btn-outline btn-small" href="/api/templates/xlsx" download="network-schema13-demo.xlsx">Excel-mall (.xlsx)</a>
+            <a id="template-ods" class="btn btn-outline btn-small" href="/api/templates/ods" download="network-schema13-demo.ods">Calc-mall (.ods)</a>
+          </div>
+        </div>
+      </aside>
+      <main class="canvas-column" aria-label="Topologiarbetsyta">
+        <div class="canvas-toolbar">
+          <div class="canvas-tab"><span class="tab-indicator"></span> Topologi <span class="tab-caption">/ dokumenterad graf</span></div>
+          <div class="canvas-tools"><button id="probe-toggle" class="btn btn-small btn-soft" type="button" aria-controls="probe-panel" aria-expanded="false">Skicka probe · Paketresa</button><button id="layout-preview" class="btn btn-small btn-outline" type="button" title="Beräkna valfri lokal ELK-layout utan att ändra nätverksmodellen">Föreslå ELK-layout</button><button id="toggle-dropdowns" class="btn btn-small btn-ghost" type="button" aria-pressed="false">Toggla Dropdowns</button><span id="canvas-mode">REDIGERING</span><button id="zoom-out" title="Zooma ut" aria-label="Zooma ut" class="icon-button" type="button">−</button><button id="zoom-in" title="Zooma in" aria-label="Zooma in" class="icon-button" type="button">+</button><button id="zoom-fit" class="btn btn-small btn-ghost" type="button">Anpassa</button></div>
+        </div>
+        <div class="canvas-container">
+          <section id="probe-panel" class="probe-panel" aria-label="Skicka ICMP-probe och spela upp paketresa" hidden>
+            <h3>ICMP-probe · paketresa</h3>
+            <p>Visar endast kabelöverföringar som den simulerade nätverksmotorn faktiskt rapporterar. Tidsförloppet är en visualisering, inte mätt RTT.</p>
+            <label for="probe-source">Källgränssnitt</label>
+            <select id="probe-source" class="control"></select>
+            <label for="probe-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="probe-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="probe-from-ip-status">
+          <span id="probe-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="probe-destination">To · IPv4 (klistra in måladress)</label>
+            <input id="probe-destination" class="control" type="text" autocomplete="off" placeholder="192.0.2.20">
+            <label for="probe-ttl">Echo Request TTL (1–255)</label>
+            <input id="probe-ttl" class="control" type="number" min="1" max="255" step="1" value="8">
+            <label for="probe-reply-ttl">Echo Reply TTL (simulerat, 1–255)</label>
+            <input id="probe-reply-ttl" class="control" type="number" min="1" max="255" step="1" value="64">
+            <p class="muted tiny">64 är en labbinställning, inte uppmätt TTL eller en tillverkares standard.</p>
+            <div class="probe-actions">
+              <button id="probe-send" class="btn btn-soft" type="button" disabled>Skicka ICMP-probe</button>
+              <button id="probe-replay" class="btn btn-outline" type="button" disabled>Spela upp igen</button>
+            </div>
+            <p id="probe-status" role="status" aria-live="polite">Ingen aktuell paketresa.</p>
+          </section>
+          <section id="layout-controls" class="layout-controls" aria-label="Förhandsvisning av automatisk layout" hidden><p id="layout-status" role="status" aria-live="polite">Ingen förhandsvisning.</p><div class="layout-actions"><button id="layout-apply" type="button" class="btn btn-small btn-primary" disabled>Tillämpa placering</button><button id="layout-cancel" type="button" class="btn btn-small btn-ghost" disabled>Avbryt</button></div></section>
+          <svg id="topology" aria-label="Nätverkstopologi med uttryckligen deklarerade länkar. Panorera med musens mittenknapp." role="img" tabindex="0"></svg>
+          <div id="empty-state" class="empty-state">
+            <div class="empty-illustration"><span class="empty-node">▣</span><span class="empty-line"></span><span class="empty-node">▣</span></div>
+            <h2>Ett nätverk börjar med en enhet</h2>
+            <p>Skapa enheter, deklarera portar och anslut dem. Inga nätverk eller kopplingar hittas på automatiskt.</p>
+            <button id="empty-add" class="btn btn-primary" type="button">+ Skapa första enheten</button>
+            <button id="load-example" class="btn btn-ghost" type="button">Öppna märkt demoexempel</button>
+          </div>
+          <div class="canvas-bottom"><span id="canvas-hint">Mittenknapp: panorera. Vänsterdrag: flytta enhet. Klicka två portar för kabel.</span><span class="chip" id="scale-label">100 %</span></div>
+        </div>
+        <div class="canvas-footer"><span>Visualisering: dokumenterade fakta, aldrig antagen uppkoppling.</span><span>{{APP_NAME}} · Lokal version</span></div>
+      </main>
+      <aside class="panel right-panel" aria-label="Inspektör och tester">
+        <div class="panel-section inspector-title"><div class="eyebrow">EGENSKAPER & LABB</div><h2 id="inspector-heading">Projekt</h2><p id="inspector-subtitle" class="muted tiny">Redigera källdokumenterade värden.</p></div>
+        <div id="inspector" class="inspector-body"></div>
+        <section class="trace-panel">
+          <div class="eyebrow">TOPOLOGISK SPÅRNING</div>
+          <h3>Undersök grafväg</h3>
+          <p class="muted tiny">Kontrollerar endast deklarerade noder, portar och länkar. Inte ping, VLAN, routing eller IP-trafik.</p>
+          <label for="trace-source">Från enhet</label><select id="trace-source" class="control"></select>
+          <label for="trace-target">Till enhet</label><select id="trace-target" class="control"></select>
+          <button id="run-trace" class="btn btn-soft full" type="button">Spåra dokumenterad väg</button>
+          <div id="trace-result" class="trace-result" aria-live="polite">Ingen spårning utförd.</div>
+        </section>
+        <section class="trace-panel" aria-label="ARP-diagnostik">
+          <div class="eyebrow">LAYER 2 · ARP</div>
+          <h3>Simulera ARP-förfrågan</h3>
+          <p class="muted tiny">En isolerad körning över deklarerade kablar och VLAN. Inte ping eller IP-routing. Tabellerna sparas inte.</p>
+          <label for="arp-source">Källgränssnitt</label><select id="arp-source" class="control" aria-describedby="arp-source-help"></select>
+          <p id="arp-source-help" class="muted tiny">ARP skickas från en bestämd port i ett lokalt VLAN. Källgränssnittet avgör vilken MAC-adress och vilken fysisk anslutning som används. En dator eller router kan ha flera gränssnitt, även om From-IPv4 redan är angiven.</p>
+          <label for="arp-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="arp-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="arp-from-ip-status">
+          <span id="arp-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="arp-target-ip">To · IPv4 (klistra in måladress)</label><input id="arp-target-ip" class="control" type="text" placeholder="192.0.2.20" autocomplete="off">
+          <button id="run-arp" class="btn btn-soft full" type="button">Simulera ARP</button>
+          <div id="arp-result" class="trace-result" aria-live="polite">Ingen ARP-simulering utförd.</div>
+        </section>
+        <section class="trace-panel" aria-label="DHCPv4 Discover Offer diagnostik">
+          <div class="eyebrow">LAYER 3 · DHCPv4 BOOTSTRAP</div>
+          <h3>DHCP – Discover / Offer</h3>
+          <p class="muted tiny">En tillfällig simulerad DISCOVER och OFFER via deklarerade kablar och VLAN. Välj klient och server uttryckligen. Ingen DHCPREQUEST/ACK, adresspool, lease eller ändring av projektet.</p>
+          <label for="dhcp-client">From · klientgränssnitt (utan IPv4)</label>
+          <select id="dhcp-client" class="control"></select>
+          <label for="dhcp-from-mac">From · klient-MAC (DHCP har ännu ingen klient-IPv4)</label>
+          <input id="dhcp-from-mac" class="control from-address" type="text" autocomplete="off" spellcheck="false" placeholder="02:00:00:00:00:01" aria-describedby="dhcp-from-mac-status">
+          <span id="dhcp-from-mac-status" class="small-muted" role="status" aria-live="polite">Måste matcha vald dokumenterad klientport.</span>
+          <label for="dhcp-server">To · servergränssnitt (host/router med IPv4)</label>
+          <select id="dhcp-server" class="control"></select>
+          <label for="dhcp-to-ip">To · DHCP-serverns IPv4 (klistra in)</label>
+          <input id="dhcp-to-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.1" aria-describedby="dhcp-to-ip-status">
+          <span id="dhcp-to-ip-status" class="small-muted" role="status" aria-live="polite">Måste matcha vald serverport.</span>
+          <label for="dhcp-offered-ip">Föreslagen IPv4 (inte tilldelad eller bevisat ledig)</label>
+          <input id="dhcp-offered-ip" class="control" type="text" placeholder="192.0.2.70" autocomplete="off">
+          <label for="dhcp-transaction-id">Transaktions-ID (1–4294967295)</label>
+          <input id="dhcp-transaction-id" class="control" type="number" min="1" max="4294967295" step="1" value="1">
+          <label for="dhcp-lease-seconds">Föreslagen leasetid i sekunder (60–604800)</label>
+          <input id="dhcp-lease-seconds" class="control" type="number" min="60" max="604800" step="1" value="3600">
+          <button id="run-dhcp" class="btn btn-soft full" type="button">Simulera DHCP Discover / Offer</button>
+          <div id="dhcp-result" class="trace-result" aria-live="polite">Ingen DHCP-simulering utförd.</div>
+        </section>
+        <section class="trace-panel" aria-label="DHCPv4 DORA-session">
+          <div class="eyebrow">LAYER 3 · DHCPv4 DORA</div>
+          <h3>DHCP – Discover / Offer / Request / ACK</h3>
+          <p class="muted tiny">En engångssimulering med fyra paketkodade DHCP-meddelanden över deklarerade kablar och VLAN. Välj klient, server och en begränsad adresspool uttryckligen. En BOUND-lease finns endast i minnet för detta anrop – klientens dokumenterade IPv4 ändras aldrig.</p>
+          <label for="dora-client">From · klientgränssnitt (utan IPv4)</label>
+          <select id="dora-client" class="control"></select>
+          <label for="dora-from-mac">From · klient-MAC (DHCP har ännu ingen klient-IPv4)</label>
+          <input id="dora-from-mac" class="control from-address" type="text" autocomplete="off" spellcheck="false" placeholder="02:00:00:00:00:01" aria-describedby="dora-from-mac-status">
+          <span id="dora-from-mac-status" class="small-muted" role="status" aria-live="polite">Måste matcha vald dokumenterad klientport.</span>
+          <label for="dora-server">To · servergränssnitt (host/router med IPv4)</label>
+          <select id="dora-server" class="control"></select>
+          <label for="dora-to-ip">To · DHCP-serverns IPv4 (klistra in)</label>
+          <input id="dora-to-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.1" aria-describedby="dora-to-ip-status">
+          <span id="dora-to-ip-status" class="small-muted" role="status" aria-live="polite">Måste matcha vald serverport.</span>
+          <label for="dora-pool-start">Adresspool från IPv4</label>
+          <input id="dora-pool-start" class="control" type="text" placeholder="192.0.2.70" autocomplete="off">
+          <label for="dora-pool-end">Adresspool till IPv4 (max 256 adresser)</label>
+          <input id="dora-pool-end" class="control" type="text" placeholder="192.0.2.90" autocomplete="off">
+          <label for="dora-transaction-id">Transaktions-ID (1–4294967295)</label>
+          <input id="dora-transaction-id" class="control" type="number" min="1" max="4294967295" step="1" value="1">
+          <label for="dora-lease-seconds">Simulerad leasetid i sekunder (60–604800)</label>
+          <input id="dora-lease-seconds" class="control" type="number" min="60" max="604800" step="1" value="3600">
+          <button id="run-dora" class="btn btn-soft full" type="button">Simulera full DHCP DORA</button>
+          <div id="dora-result" class="trace-result" aria-live="polite">Ingen DORA-simulering utförd. Inga adresser har tilldelats.</div>
+          <div class="eyebrow">FLERA KLIENTER · TILLFÄLLIG DHCP-SESSION</div>
+          <p class="muted tiny">Starta en session, tilldela flera klienter via DORA och flytta fram den <strong>simulerade</strong> tiden uttryckligen. Vid T1 kan klienten begära förnyelse direkt från servern (unicast), vid T2 via broadcast. Bara mottaget DHCPACK förlänger leasen. Ingen verklig klocka eller automatisk Save används.</p>
+          <div class="session-actions">
+            <button id="dora-session-start" type="button" class="btn btn-soft">Starta DHCP-session</button>
+            <button id="dora-session-run" type="button" class="btn btn-soft" disabled>Tilldela vald klient</button>
+            <button id="dora-session-renew" type="button" class="btn btn-soft" disabled>Förnya vald lease (T1/T2)</button>
+            <button id="dora-session-reset" type="button" class="btn btn-outline" disabled>Nollställ leases</button>
+            <button id="dora-session-stop" type="button" class="btn btn-outline" disabled>Avsluta session</button>
+          </div>
+          <label for="dora-session-advance-seconds">Flytta fram simulerad klocka (sekunder 1–604800)</label>
+          <input id="dora-session-advance-seconds" class="control" type="number" min="1" max="604800" step="1" value="60">
+          <button id="dora-session-advance" type="button" class="btn btn-outline full" disabled>Flytta fram DHCP-klockan</button>
+          <div id="dora-session-status" class="small-muted" role="status">Ingen aktiv DHCP-session.</div>
+          <div id="dora-session-clock-result" class="trace-result" aria-live="polite">Ingen simuleringstid har flyttats fram.</div>
+          <div class="eyebrow">FELINJICERING · BARA AKTIV SIMULERINGSSESSION</div>
+          <p class="muted tiny">Välj en dokumenterad aktiv kabel. Koppla bort den endast i den pågående DHCP-sessionens Ethernet-motor; återställ den när du vill testa återhämtning. Leases och simulerad tid behålls. Samma session stöder även administrativ avstängning av dokumenterade switchportar och tillfällig access-VLAN-isolering. Varken Builder-topologin eller projektfilen ändras.</p>
+          <label for="dora-session-fault-link">Fysiskt dokumenterad kabel</label>
+          <select id="dora-session-fault-link" class="control"></select>
+          <div class="session-actions">
+            <button id="dora-session-fault-break" type="button" class="btn btn-outline" disabled>Bryt kabel i sessionen</button>
+            <button id="dora-session-fault-restore" type="button" class="btn btn-soft" disabled>Återställ kabel i sessionen</button>
+          </div>
+          <div id="dora-session-fault-result" class="trace-result" aria-live="polite">Inga tillfälliga kabelavbrott.</div>
+          <label for="dora-session-port-fault">Dokumenterad aktiv switchport</label>
+          <select id="dora-session-port-fault" class="control"></select>
+          <div class="session-actions">
+            <button id="dora-session-port-down" type="button" class="btn btn-outline" disabled>Stäng switchport i sessionen</button>
+            <button id="dora-session-port-up" type="button" class="btn btn-soft" disabled>Aktivera switchport i sessionen</button>
+          </div>
+          <div id="dora-session-port-result" class="trace-result" aria-live="polite">Inga simulerade avstängda switchportar.</div>
+          <label for="dora-session-vlan-port">Dokumenterad hostansluten accessport</label>
+          <select id="dora-session-vlan-port" class="control"></select>
+          <label for="dora-session-vlan-target">Felaktigt VLAN (måste redan vara dokumenterat)</label>
+          <select id="dora-session-vlan-target" class="control"></select>
+          <div class="session-actions">
+            <button id="dora-session-vlan-set" type="button" class="btn btn-outline" disabled>Isolera port med fel VLAN</button>
+            <button id="dora-session-vlan-restore" type="button" class="btn btn-soft" disabled>Återställ ursprungligt VLAN</button>
+          </div>
+          <div id="dora-session-vlan-result" class="trace-result" aria-live="polite">Inga simulerade VLAN-ändringar.</div>
+          <div id="dora-session-result" class="trace-result" aria-live="polite">Inga sessionoperationer har körts.</div>
+          <div id="dora-session-renew-result" class="trace-result" aria-live="polite">Ingen DHCP-förnyelse har begärts.</div>
+          <div class="eyebrow">SIMULERADE LEASES (ENDAST MINNE)</div>
+          <div id="dora-session-leases" class="trace-result" aria-live="polite">Ingen aktiv lease-tabell.</div>
+        </section>
+        <section class="trace-panel" aria-label="Interaktiv DHCP-felsökning">
+          <div class="eyebrow">FELSÖKNINGSLABB · PROCESS OF ELIMINATION</div>
+          <h3>Varför kan klienten inte förnya sin DHCP-lease?</h3>
+          <p class="muted tiny">Utgå från valda klient-, server- och poolvärden ovan. Labbet verifierar först ett simulerat DHCPACK, går till T1 och injicerar ett dolt fel. På högre nivåer för du själv den virtuella tiden vidare till T2 eller exakt expiration – aldrig automatiskt. Vid utgången lease krävs ny fyrastegs-DORA, inte renewal. Facit visas endast efter verifierad återhämtning. Inget sparas.</p>
+          <label for="investigation-difficulty">Svårighetsgrad och tidsförlopp</label>
+          <select id="investigation-difficulty" class="control">
+            <option value="T1_ONLY">Grund – T1: DHCP unicast-förnyelse</option>
+            <option value="T2_REBIND">Medel – T1 → T2: DHCP broadcast-rebinding</option>
+            <option value="EXPIRY_RECOVERY">Avancerad – T1 → T2 → expiration → ny DORA</option>
+          </select>
+          <div class="session-actions">
+            <button id="investigation-start" type="button" class="btn btn-soft">Starta dolt felsökningsfall</button>
+            <button id="investigation-stop" type="button" class="btn btn-outline" disabled>Avsluta övning</button>
+          </div>
+          <div id="investigation-status" class="small-muted" role="status">Ingen felsökningsövning startad.</div>
+          <div class="eyebrow">VIRTUELL TID · ENDAST EFTER SIMULERAD DHCPREQUEST</div>
+          <button id="investigation-advance" type="button" class="btn btn-outline full" disabled>Flytta till nästa DHCP-gräns (T2 / expiration)</button>
+          <div id="investigation-clock-result" class="trace-result" aria-live="polite">Ingen tid har flyttats fram i denna övning.</div>
+          <div class="eyebrow">1 · GÖR EGNA OBSERVATIONER</div>
+          <label for="investigation-probe">Undersökning</label>
+          <select id="investigation-probe" class="control">
+            <option value="lease">Kontrollera klientens lease och T1/T2</option>
+            <option value="renew">Skicka simulerat DHCPREQUEST och observera resultat</option>
+            <option value="link">Mät simulerad kabel-/länkstatus</option>
+            <option value="port">Kontrollera switchportens administrativa status</option>
+            <option value="vlan">Kontrollera dokumenterat mot observerat access-VLAN</option>
+          </select>
+          <label for="investigation-link">Kabel att mäta</label>
+          <select id="investigation-link" class="control"></select>
+          <label for="investigation-port">Switchport att undersöka</label>
+          <select id="investigation-port" class="control"></select>
+          <button id="investigation-run-probe" type="button" class="btn btn-outline full" disabled>Genomför observation</button>
+          <div id="investigation-observations" class="trace-result" aria-live="polite">Inga observationer. Kontrollera först klientens lease och försök därefter förnya DHCP.</div>
+          <div class="eyebrow">2 · PRÖVA EN HYPOTES</div>
+          <label for="investigation-diagnosis">Vilken felkategori stöds av observationerna?</label>
+          <select id="investigation-diagnosis" class="control">
+            <option value="CABLE_DOWN">Fysiskt kabelavbrott</option>
+            <option value="PORT_SHUTDOWN">Administrativt avstängd switchport</option>
+            <option value="VLAN_MISMATCH">Fel VLAN på accessport</option>
+          </select>
+          <button id="investigation-submit" type="button" class="btn btn-soft full" disabled>Pröva diagnos</button>
+          <div id="investigation-verdict" class="trace-result" aria-live="polite">Diagnosen kräver ett misslyckat DHCPREQUEST och mätningar som skiljer felorsakerna åt.</div>
+          <div class="eyebrow">3 · VERIFIERA REPARATIONEN</div>
+          <button id="investigation-repair" type="button" class="btn btn-outline full" disabled>Återställ identifierat fel och testa simulerat DHCPACK</button>
+          <div id="investigation-recovery" class="trace-result" aria-live="polite">Ingen reparation utförd. Resultatet är inte verifierat.</div>
+        </section>
+        <section class="trace-panel" aria-label="Beständig Layer 2-session">
+          <div class="eyebrow">LAYER 2 · SESSION</div>
+          <h3>Stegvis nätverkslabb</h3>
+          <p class="muted tiny">Behåller inlärda MAC-/ARP-tabeller mellan operationer så länge projektet är oförändrat. Sessionen är endast i serverns arbetsminne, aldrig i projektfilen.</p>
+          <div class="session-actions">
+            <button id="session-start" type="button" class="btn btn-soft">Starta session</button>
+            <button id="session-reset" type="button" class="btn btn-outline" disabled>Nollställ tabeller</button>
+            <button id="session-stop" type="button" class="btn btn-outline" disabled>Avsluta</button>
+          </div>
+          <div id="session-status" class="small-muted" role="status">Ingen aktiv session.</div>
+          <label for="session-source">Källgränssnitt</label><select id="session-source" class="control"></select>
+          <label for="session-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="session-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="session-from-ip-status">
+          <span id="session-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="session-ip">To · IPv4 (klistra in måladress)</label><input id="session-ip" class="control" type="text" autocomplete="off" placeholder="192.0.2.20">
+          <button id="session-arp" class="btn btn-outline full" type="button" disabled>Skicka ARP i session</button>
+          <label for="session-from-mac">From · MAC (Ethernet)</label><input id="session-from-mac" class="control from-address" type="text" autocomplete="off" spellcheck="false" placeholder="02:00:00:00:00:01" aria-describedby="session-from-mac-status">
+          <span id="session-from-mac-status" class="small-muted" role="status" aria-live="polite">Måste matcha källgränssnittets MAC-adress.</span>
+          <label for="session-mac">To · MAC (Ethernet)</label><input id="session-mac" class="control" type="text" autocomplete="off" placeholder="FF:FF:FF:FF:FF:FF">
+          <button id="session-ethernet" class="btn btn-outline full" type="button" disabled>Skicka Ethernetram i session</button>
+          <div id="session-result" class="trace-result" aria-live="polite">Starta en session. Inga ramar eller ARP-förfrågningar skickas automatiskt.</div>
+        </section>
+        <section class="trace-panel" aria-label="Konfigurerad IPv4-routingtabell">
+          <div class="eyebrow">LAYER 3 · ROUTE LOOKUP</div>
+          <h3>Direktanslutna IPv4-prefix</h3>
+          <p class="muted tiny">Visar bara konfigurerade connected routes och longest-prefix match. Inte paketforwarding, nästa hopp, ping eller IP-reachability.</p>
+          <label for="route-source">Enhetens routingtabell</label>
+          <select id="route-source" class="control"></select>
+          <label for="route-destination-ip">Destinations-IPv4</label>
+          <input id="route-destination-ip" class="control" type="text" autocomplete="off" placeholder="192.0.2.25">
+          <button id="run-route-lookup" class="btn btn-soft full" type="button">Undersök routingtabell</button>
+          <div id="route-result" class="trace-result" aria-live="polite">Ingen routingtabell har undersökts.</div>
+        </section>
+        <section class="trace-panel" aria-label="IPv4-paketspårning">
+          <div class="eyebrow">LAYER 3 · IPv4 DATAGRAM</div>
+          <h3>Spåra IPv4-datagram</h3>
+          <p class="muted tiny">Ett experimentellt IPv4-datagram skickas genom explicit routing, ARP, kablar och VLAN. Ingen ping eller ICMP-reply. Varje körning har tomma ARP-/MAC-tabeller.</p>
+          <label for="ipv4-source">Källgränssnitt</label><select id="ipv4-source" class="control"></select>
+          <label for="ipv4-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="ipv4-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="ipv4-from-ip-status">
+          <span id="ipv4-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="ipv4-destination">To · IPv4 (klistra in måladress)</label>
+          <input id="ipv4-destination" class="control" type="text" autocomplete="off" placeholder="203.0.113.20">
+          <label for="ipv4-ttl">Start-TTL (1–255)</label>
+          <input id="ipv4-ttl" class="control" type="number" min="1" max="255" step="1" value="4">
+          <button id="run-ipv4-trace" type="button" class="btn btn-soft full">Simulera IPv4-paket</button>
+          <div id="ipv4-result" class="trace-result" aria-live="polite">Inget IPv4-datagram har skickats.</div>
+        </section>
+        <section class="trace-panel" aria-label="ICMP Echo Request och Reply">
+          <div class="eyebrow">LAYER 3 · ICMP ECHO</div>
+          <h3>Ping – verifierad tur och retur</h3>
+          <p class="muted tiny">Echo Request måste nå rätt port och Echo Reply måste verkligen hitta tillbaka. ARP, kablar, VLAN och routes simuleras för båda riktningar. Ingen uppmätt svarstid eller extern ping.</p>
+          <label for="ping-source">Källgränssnitt</label>
+          <select id="ping-source" class="control"></select>
+          <label for="ping-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="ping-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="ping-from-ip-status">
+          <span id="ping-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="ping-destination">To · IPv4 (klistra in måladress)</label>
+          <input id="ping-destination" class="control" type="text" autocomplete="off" placeholder="192.0.2.20">
+          <label for="ping-ttl">Echo Request TTL (1–255)</label>
+          <input id="ping-ttl" class="control" type="number" min="1" max="255" step="1" value="4">
+          <label for="ping-reply-ttl">Echo Reply TTL (simulerat, 1–255)</label>
+          <input id="ping-reply-ttl" class="control" type="number" min="1" max="255" step="1" value="64">
+          <p class="muted tiny">64 är en explicit labbinställning, inte verifierad mot en verklig värds operativsystem.</p>
+          <label for="ping-identifier">ICMP-identifierare (0–65535)</label>
+          <input id="ping-identifier" class="control" type="number" min="0" max="65535" step="1" value="1">
+          <label for="ping-sequence">ICMP-sekvens (0–65535)</label>
+          <input id="ping-sequence" class="control" type="number" min="0" max="65535" step="1" value="1">
+          <button id="run-ping" class="btn btn-soft full" type="button">Skicka ICMP Echo</button>
+          <div id="ping-result" class="trace-result" aria-live="polite">Ingen Echo-förfrågan har skickats.</div>
+        </section>
+        <section class="trace-panel" aria-label="Kontrollerad felsökningsövning">
+          <div class="eyebrow">FELSÖKNING · KONTROLLERAT FEL</div>
+          <h3>Jämför nätverksfel och återställning</h3>
+          <p class="muted tiny">Tre oberoende ICMP Echo-försök på kanoniska kopior: referens, exakt ett kontrollerat fel och fullständig återställning. Ingen ändring av arbetsytan eller sparad fil.</p>
+          <label for="trouble-source">Källgränssnitt</label>
+          <select id="trouble-source" class="control"></select>
+          <label for="trouble-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="trouble-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="trouble-from-ip-status">
+          <span id="trouble-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="trouble-destination">To · IPv4 (klistra in måladress)</label>
+          <input id="trouble-destination" class="control" type="text" autocomplete="off" placeholder="192.0.2.20">
+          <label for="trouble-type">Kontrollerat fel</label>
+          <select id="trouble-type" class="control">
+            <option value="LINK_DISABLED">Stäng av en kabel</option>
+            <option value="PORT_DISABLED">Stäng av en port</option>
+            <option value="ACCESS_VLAN_CHANGED">Byt access-VLAN</option>
+            <option value="TRUNK_VLAN_BLOCKED">Blockera VLAN på trunk</option>
+            <option value="IPV4_PREFIX_CHANGED">Ändra IPv4-prefix</option>
+            <option value="STATIC_ROUTE_REMOVED">Ta bort statisk route</option>
+            <option value="STATIC_NEXT_HOP_CHANGED">Ändra statisk next-hop</option>
+          </select>
+          <div id="trouble-link-fields">
+            <label for="trouble-link">Kabel att stänga av tillfälligt</label>
+            <select id="trouble-link" class="control"></select>
+          </div>
+          <div id="trouble-port-fields" hidden>
+            <label for="trouble-port">Port att stänga av tillfälligt</label>
+            <select id="trouble-port" class="control"></select>
+          </div>
+          <div id="trouble-vlan-fields" hidden>
+            <label for="trouble-vlan-port">Switchport med explicit VLAN-konfiguration</label>
+            <select id="trouble-vlan-port" class="control"></select>
+            <label for="trouble-vlan">Nytt access-VLAN / befintligt trunk-VLAN att blockera</label>
+            <input id="trouble-vlan" class="control" type="number" min="1" max="4094" step="1" value="20">
+          </div>
+          <div id="trouble-ipv4-fields" hidden>
+            <label for="trouble-ipv4-port">Port med explicit IPv4/CIDR</label>
+            <select id="trouble-ipv4-port" class="control"></select>
+            <label for="trouble-prefix">Nytt prefix (1–32)</label>
+            <input id="trouble-prefix" class="control" type="number" min="1" max="32" step="1" value="30">
+          </div>
+          <div id="trouble-route-fields" hidden>
+            <label for="trouble-route">Befintlig statisk route</label>
+            <select id="trouble-route" class="control"></select>
+            <div id="trouble-next-hop-fields" hidden>
+              <label for="trouble-next-hop">Felaktig men on-link next-hop IPv4</label>
+              <input id="trouble-next-hop" class="control" type="text" autocomplete="off" placeholder="192.0.2.254">
+            </div>
+          </div>
+          <label for="trouble-ttl">Echo Request TTL (1–255; Reply: simulerat 64)</label>
+          <input id="trouble-ttl" class="control" type="number" min="1" max="255" step="1" value="5">
+          <button id="run-troubleshoot" class="btn btn-soft full" type="button">Verifiera fel och återställning</button>
+          <div id="trouble-result" class="trace-result" aria-live="polite">Ingen kontrollerad felsökningsjämförelse utförd.</div>
+        </section>
+        <section class="trace-panel" aria-label="Dold ICMP routing och Layer 2 felsökning">
+          <div class="eyebrow">FELSÖKNINGSLABB · ROUTING ELLER LAYER 2?</div>
+          <h3>Varför fungerar inte ping mellan två hosts?</h3>
+          <p class="muted tiny">Välj en källa och en destination som redan har bevisats nå varandra via simulerade ICMP Echo Request/Reply i den lokala motorn. Labbet injicerar ett dolt, separat verifierat fel i dokumenterad kabel, avstängd switchport, VLAN, IPv4-adress eller nätmask; i routade nät även statisk route eller next-hop. Undersök först IP-uppgifter, routingtabeller och simulerade paket. DHCP-adressens ursprung är inte lagrat i projektet och markeras därför som EJ VERIFIERAT – aldrig automatiskt friskförklarat. Allt sker i minnet.</p>
+          <label for="icmp-lesson-case">Övningsfall i kursbanken</label>
+          <select id="icmp-lesson-case" class="control">
+            <option value="echo-reply">Fall A</option>
+            <option value="echo-reply-b">Fall B</option>
+          </select>
+          <div class="session-actions">
+            <button id="icmp-lesson-load" type="button" class="btn btn-outline">Läs in övningsprojektet</button>
+            <button id="icmp-lesson-start" type="button" class="btn btn-soft" disabled>Starta guidad Om–Då-övning</button>
+          </div>
+          <section id="icmp-lesson" class="icmp-lesson" aria-label="Guidad Om–Då-övning" hidden>
+            <h4>Om [observerat]:</h4>
+            <p id="icmp-lesson-symptom"></p>
+            <h4>Då [vad det faktiskt betyder]:</h4>
+            <p>Pingutbytet är ännu inte verifierat. Mät Echo Request och Echo Reply för att se var paketspåret stannar.</p>
+            <h4>Möjliga orsaker [inte fastställda/hypoteser]:</h4>
+            <fieldset>
+              <legend>Välj en hypotes att pröva</legend>
+              <label><input type="radio" name="icmp-lesson-hypothesis" value="route"> Ingen aktiv returroute matchar källans IPv4-adress.</label>
+              <label><input type="radio" name="icmp-lesson-hypothesis" value="arp"> En route matchar, men nästa hopp svarar inte på ARP.</label>
+              <label><input type="radio" name="icmp-lesson-hypothesis" value="ipv4"> En IPv4-adress eller dess nätmask är felkonfigurerad.</label>
+            </fieldset>
+            <fieldset>
+              <legend>Välj det minsta första test som du vill använda för att pröva hypotesen</legend>
+              <label><input type="radio" name="icmp-lesson-test" value="route"> Slå upp returvägen från b till källan 192.0.2.10.</label>
+              <label><input type="radio" name="icmp-lesson-test" value="ping"> Upprepa ping för att kontrollera om symptomet kvarstår.</label>
+              <label><input type="radio" name="icmp-lesson-test" value="port"> Jämför status och IPv4 på b/eth0 med dokumentationen.</label>
+            </fieldset>
+            <label for="icmp-lesson-reason">Vilken observation skulle tala emot din hypotes?</label>
+            <textarea id="icmp-lesson-reason" class="control" rows="2" maxlength="500" placeholder="Frivillig anteckning för den här övningen"></textarea>
+            <p id="icmp-lesson-plan" class="small-muted" role="status"></p>
+            <button id="icmp-lesson-review" type="button" class="btn btn-outline full" disabled>Registrera hypotes och test – gå vidare</button>
+            <div id="icmp-lesson-measurements" hidden>
+              <h4 id="icmp-lesson-limits" tabindex="-1">Vad detta inte bevisar:</h4>
+              <p>En utebliven svarspaketleverans räcker inte för att avgöra vilken konfiguration som orsakar felet.</p>
+              <h4>Nästa diagnostiska steg:</h4>
+              <p>Kör ICMP Echo. Slå upp källans IPv4 (192.0.2.10) i routingtabellen på b. Jämför sedan portstatus och IPv4/CIDR på b/eth0 med dokumentationen.</p>
+            </div>
+            <div id="icmp-lesson-interpretation" hidden>
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Jämför den valda hypotesen med returuppslaget och portmätningen. Kontrollera om tabellen saknar en matchande route eller om paketspåret visar att adressupplösningen till valt nästa hopp misslyckas.</p>
+              <ul>
+                <li><code>NO_ROUTE</code> betyder att ingen aktiv route matchar måladressen i uppslaget.</li>
+                <li><code>MATCH</code> tillsammans med <code>ARP_FAILED</code> i paketspåret betyder att uppslaget lyckades och adressupplösningen misslyckades.</li>
+                <li><code>TTL_EXPIRED</code> visar att paketets TTL tog slut innan vidarebefordran.</li>
+                <li>Ett fel på Echo Request stoppar framvägen. Ett returfel efter <code>DELIVERED</code> uppstår efter att Request nått målet.</li>
+              </ul>
+            </div>
+            <div id="icmp-lesson-action" hidden>
+              <h4>Åtgärd [först efter fastställd orsak]:</h4>
+              <p id="icmp-lesson-action-text"></p>
+            </div>
+            <div id="icmp-lesson-verification" hidden>
+              <h4>Verifiering [fungerar det nu?]:</h4>
+              <p id="icmp-lesson-verification-text" role="status"></p>
+              <h4>Beviskälla och begränsningar:</h4>
+              <p>Paketspåret är <code>SIMULATED</code>. Routing och portstatus är <code>SIMULATED_CONFIG</code> och jämförs med projektets dokumenterade konfiguration. Reply TTL 64 är simulatorns antagande. DHCP-ursprung är <code>UNKNOWN</code> och DHCP-kontrollen är <code>NOT_VERIFIED</code>. Motorresultaten avser övningsprojektet. RTT och verklig nätverkskontakt mäts inte.</p>
+            </div>
+          </section>
+          <label for="icmp-investigation-source">Källa med dokumenterad IPv4</label>
+          <select id="icmp-investigation-source" class="control"></select>
+          <label for="icmp-investigation-from-ip">From · IPv4 (klistra in dokumenterad källadress)</label>
+          <input id="icmp-investigation-from-ip" class="control from-address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.0.2.10" aria-describedby="icmp-investigation-from-ip-status">
+          <span id="icmp-investigation-from-ip-status" class="small-muted" role="status" aria-live="polite">Från-gränssnittet bestäms av adressen eller valet ovan.</span>
+          <label for="icmp-investigation-destination">To · IPv4 (klistra in måladress)</label>
+          <input id="icmp-investigation-destination" class="control" autocomplete="off" placeholder="203.0.113.20">
+          <label for="icmp-investigation-ttl">Echo Request TTL (2–255; Reply: simulerat 64)</label>
+          <input id="icmp-investigation-ttl" class="control" type="number" min="2" max="255" step="1" value="5">
+          <div class="session-actions">
+            <button id="icmp-investigation-start" type="button" class="btn btn-soft">Starta dolt ICMP-fall</button>
+            <button id="icmp-investigation-stop" type="button" class="btn btn-outline" disabled>Avsluta ICMP-fall</button>
+          </div>
+          <div id="icmp-investigation-status" class="small-muted" role="status">Ingen ICMP-övning startad.</div>
+          <div class="eyebrow">1 · SYSTEMATISKA MÄTNINGAR</div>
+          <label for="icmp-investigation-probe">Undersök</label>
+          <select id="icmp-investigation-probe" class="control">
+            <option value="address">Klientens dokumenterade IP och DHCP-bevisläge</option>
+            <option value="route">Routingtabell och longest-prefix match</option>
+            <option value="ping">Simulerat ICMP Echo över ARP och Layer 2</option>
+            <option value="link">Simulerad kabelstatus mot dokumentation</option>
+            <option value="port">Administrativ portstatus och IPv4/CIDR mot dokumentation</option>
+            <option value="vlan">Simulerad VLAN-konfiguration på switchport</option>
+          </select>
+          <label for="icmp-investigation-route-node">Enhet för routingtabell</label>
+          <select id="icmp-investigation-route-node" class="control"></select>
+          <label for="icmp-investigation-route-destination">Slå upp route till</label>
+          <select id="icmp-investigation-route-destination" class="control">
+            <option value="destination">Destinationens IPv4</option>
+            <option value="source">Källans IPv4 (returväg)</option>
+          </select>
+          <label for="icmp-investigation-link">Kabel att mäta</label>
+          <select id="icmp-investigation-link" class="control"></select>
+          <label for="icmp-investigation-port">Port att läsa administrativ status och IPv4/CIDR på</label>
+          <select id="icmp-investigation-port" class="control"></select>
+          <label for="icmp-investigation-vlan">Switchport att läsa VLAN på</label>
+          <select id="icmp-investigation-vlan" class="control"></select>
+          <button id="icmp-investigation-measure" type="button" class="btn btn-outline full" disabled>Utför simulerad mätning</button>
+          <div id="icmp-investigation-observations" class="trace-result" aria-live="polite">Börja med IP-konfiguration. Undersök routing, ICMP och länk/VLAN för att utesluta fel.</div>
+          <div class="eyebrow">2 · PRÖVA ROTORSAKEN</div>
+          <label for="icmp-investigation-diagnosis">Vilket fel stöds av mätningarna?</label>
+          <select id="icmp-investigation-diagnosis" class="control">
+            <option value="CABLE_DOWN">Layer 2: kabelavbrott</option>
+            <option value="PORT_SHUTDOWN">Layer 1/2: administrativt stängd switchport</option>
+            <option value="VLAN_MISMATCH">Layer 2: fel access-VLAN</option>
+            <option value="STATIC_ROUTE_MISSING">Layer 3: saknad statisk route</option>
+            <option value="IPV4_PREFIX_MISMATCH">Layer 3: fel IPv4-prefix/nätmask</option>
+            <option value="IPV4_HOST_ADDRESS_MISMATCH">Layer 3: ändrad IPv4-adress på destinationshost</option>
+            <option value="STATIC_NEXT_HOP_UNREACHABLE">Layer 3: fel statisk next-hop (ARP saknar svar)</option>
+          </select>
+          <button id="icmp-investigation-diagnose" type="button" class="btn btn-soft full" disabled>Pröva diagnos efter mätningar</button>
+          <div id="icmp-investigation-verdict" class="trace-result" aria-live="polite">Kräver ett misslyckat Echo-utbyte och mätningar på den väg där det misslyckas.</div>
+          <div class="eyebrow">3 · VERIFIERA ÅTERHÄMTNING</div>
+          <button id="icmp-investigation-repair" type="button" class="btn btn-outline full" disabled>Återställ det dolda felet och verifiera Echo Reply</button>
+          <div id="icmp-investigation-recovery" class="trace-result" aria-live="polite">Ingen reparation eller tvåvägskommunikation är ännu verifierad.</div>
+        </section>
+        <section id="external-tool-cards" class="trace-panel external-tool-cards" aria-label="Verktygskort">
+          <h3>Verktygskort</h3>
+          <p class="muted tiny">Välj ett verktyg för att tolka ett syntetiskt felsökningsexempel. Källänkar öppnar verktygens dokumentation.</p>
+
+          <details id="tool-wireshark" class="external-tool-card" name="external-tool-card">
+            <summary>Wireshark · ARP och ICMP</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Situation</h4>
+            <p>En klient får inget Echo Reply. Som i ICMP-övningarna behöver du skilja ett ARP-problem från ett senare stopp i paketvägen.</p>
+            <h4>Verktyg</h4>
+            <p>Wireshark visar paket som fångats på ett valt gränssnitt under ett avgränsat tidsintervall. Använd en godkänd fångstfil som du har rätt att läsa. För en separat ny fångst krävs godkänd mätpunkt och fångstbehörighet.</p>
+            <p>Öppna filen i Wireshark och skriv <code>arp || (icmp &amp;&amp; (icmp.type == 8 || icmp.type == 0))</code> i visningsfiltret. Filtret visar ett urval ur den redan insamlade fångsten.</p>
+            <details>
+              <summary>Observation</summary>
+              <p>Syntetiskt utdrag av protokollfält från två tänkta försök på klientporten. Tiderna är relativa. I försök 1 syns bara frågan. Försök 2 visar hur båda svarsparen kan se ut.</p>
+              <pre>Försök 1 · 0.000 s
+arp.opcode: 1
+arp.src.proto_ipv4: 192.0.2.10
+arp.dst.proto_ipv4: 192.0.2.1
+
+Försök 2 · 0.000 s / 0.002 s
+arp.opcode: 1 / 2
+arp.src.proto_ipv4: 192.0.2.10 / 192.0.2.1
+arp.dst.proto_ipv4: 192.0.2.1 / 192.0.2.10
+
+Försök 2 · 0.004 s / 0.010 s
+IPv4: 192.0.2.10 → 203.0.113.20 / omvänd riktning
+icmp.type: 8 / 0
+icmp.code: 0 / 0
+icmp.ident: 0x0042 / 0x0042
+icmp.seq: 1 / 1</pre>
+            </details>
+            <details>
+              <summary>Tolkning</summary>
+              <p>ARP opcode 1 är Request och 2 är Reply. Avsändar- och mål-IP anger vilken IPv4-adress som efterfrågas och vem som svarar. ICMP typ 8 är Echo Request och 0 är Echo Reply. Jämför omvända IPv4-adresser, identifierare och sekvensnummer för att knyta svar till begäran i utdraget.</p>
+            </details>
+            <details>
+              <summary>Begränsning</summary>
+              <p>En utebliven ARP Reply på klientens fångstpunkt bevisar inte att inget svar sändes på en annan mätpunkt. Möjliga hypoteser är att gatewayen aldrig svarade eller att svaret sändes men uteblev i klientens fångst. Ett ARP-svar räcker heller inte som bevis för att ICMP fungerade.</p>
+              <p>Fångster kan innehålla nyttolast, adresser och autentiseringsdata. Avgränsa inspelning och åtkomst. Dela bara godkända, sanerade utdrag.</p>
+            </details>
+            <details>
+              <summary>Nästa steg</summary>
+              <p>Jämför samma ARP-fråga vid klienten och nära gatewayen under samma försök. Om frågan når gatewayen och ett svar syns där, faller hypotesen att gatewayen aldrig svarade. Om frågan syns hos gatewayen utan svar trots bekräftad fångst i båda riktningarna, undersök gatewayens adress och porttillstånd.</p>
+            </details>
+            <p class="external-tool-source">Wireshark 4.6.0. Visningsfilter och fält källgranskade. Körning av exemplet är <code>NOT_VERIFIED</code>.</p>
+            <ul class="external-tool-sources">
+              <li><a href="https://www.wireshark.org/docs/wsug_html_chunked/ChWorkDisplayFilterSection.html" target="_blank" rel="noopener noreferrer">Wiresharks guide till visningsfilter</a></li>
+              <li><a href="https://www.wireshark.org/docs/dfref/a/arp.html" target="_blank" rel="noopener noreferrer">Wiresharks ARP-fält</a></li>
+              <li><a href="https://www.wireshark.org/docs/dfref/i/icmp.html" target="_blank" rel="noopener noreferrer">Wiresharks ICMP-fält</a></li>
+              <li><a href="https://www.rfc-editor.org/rfc/rfc826" target="_blank" rel="noopener noreferrer">RFC 826 · ARP</a></li>
+              <li><a href="https://www.rfc-editor.org/rfc/rfc792" target="_blank" rel="noopener noreferrer">RFC 792 · ICMP</a></li>
+            </ul>
+          </details>
+
+          <details id="tool-suzieq" class="external-tool-card" name="external-tool-card">
+            <summary>SuzieQ · Portar, grannar och rutter</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Situation</h4>
+            <p>En dokumenterad returväg finns men ping misslyckas. Du vill veta vad nätverksenheten rapporterade om porten, grannen och returvägen vid insamlingen.</p>
+            <h4>Verktyg</h4>
+            <p>SuzieQ analyserar insamlat tillstånd. Läs ett redan insamlat, åtkomstgodkänt dataset från enheter som stöds. Kontrollera namnrymd, enhet, VRF och insamlingstid. Separat insamling kräver godkänd inventeringsåtkomst och läsbehörighet till utrustningen.</p>
+            <p>I SuzieQ:s analys-CLI använder du <code>interface show</code>, <code>lldp show</code> och <code>route show</code>. Jämför posterna för samma enhet och tidsintervall.</p>
+            <details>
+              <summary>Observation</summary>
+              <p>Syntetiska, utvalda schemafält från en insamling kl. 10.05 UTC. Fältordningen är förenklad.</p>
+              <pre>namespace=ovning · hostname=r1
+interfaces: ifname=eth1 · adminState=up · state=up
+lldp: ifname=eth1 · peerHostname=r2 · peerIfname=eth2
+routes: vrf=default · prefix=192.0.2.0/24
+        nexthopIps=[203.0.113.1] · oifs=[eth1]</pre>
+            </details>
+            <details>
+              <summary>Tolkning</summary>
+              <p><code>adminState</code> är administrativt tillstånd och <code>state</code> är rapporterat porttillstånd. LLDP-raden anger den granne och port som rapporterats. Routeposten anger prefix, nästa hopp och utgående gränssnitt i insamlad VRF. Det är en observation vid insamlingen som kan jämföras med dokumenterad konfiguration.</p>
+            </details>
+            <details>
+              <summary>Begränsning</summary>
+              <p>LLDP visar rapporterad granninformation. Den bevisar varken exakt fysisk kabeldragning, rätt VLAN eller att nyttotrafik passerar. En registrerad route bevisar inte lyckad paketleverans. Möjliga hypoteser är att routen har ändrats sedan insamlingen eller att den fortfarande matchar men nästa hopp inte går att lösa med ARP.</p>
+              <p>Inventering kan innehålla interna namn, adresser och topologi. Begränsa läsbehörighet och dela bara godkända, sanerade utdrag.</p>
+            </details>
+            <details>
+              <summary>Nästa steg</summary>
+              <p>Jämför en färsk, godkänd insamling av samma VRF med port- och ARP-tillstånd i samma tidsfönster. Saknas en tidigare route stöder det första hypotesen. Finns routen kvar och en riktad mätning visar obesvarad ARP till dess nästa hopp, stöder det den andra.</p>
+            </details>
+            <p class="external-tool-source">SuzieQ v0.24.0. Analysflöde och schemafält källgranskade. Körning av exemplet är <code>NOT_VERIFIED</code>.</p>
+            <ul class="external-tool-sources">
+              <li><a href="https://github.com/netenglabs/suzieq/blob/v0.24.0/docs/analyzer.md" target="_blank" rel="noopener noreferrer">SuzieQ:s analysguide</a></li>
+              <li><a href="https://github.com/netenglabs/suzieq/blob/v0.24.0/suzieq/config/schema/interfaces.avsc" target="_blank" rel="noopener noreferrer">Interfaces-schemat</a></li>
+              <li><a href="https://github.com/netenglabs/suzieq/blob/v0.24.0/suzieq/config/schema/lldp.avsc" target="_blank" rel="noopener noreferrer">LLDP-schemat</a></li>
+              <li><a href="https://github.com/netenglabs/suzieq/blob/v0.24.0/suzieq/config/schema/routes.avsc" target="_blank" rel="noopener noreferrer">Routes-schemat</a></li>
+            </ul>
+          </details>
+
+          <details id="tool-netshot" class="external-tool-card" name="external-tool-card">
+            <summary>Netshot · Konfigurationshistorik</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Situation</h4>
+            <p>Ett driftfel börjar efter ett servicefönster. Du vill reda ut vilken del av den sparade konfigurationen som ändrades.</p>
+            <h4>Verktyg</h4>
+            <p>Netshot jämför konfigurationer som dess enhetsdrivrutin har samlat in. Du behöver läsbehörighet och två sparade snapshots för samma enhet med ett jämförbart konfigurationsobjekt. I Netshot öppnar du enheten i <strong>Devices</strong>, går till <strong>Configurations</strong>, väljer datum och klickar <strong>Compare</strong> för att jämföra med föregående snapshot.</p>
+            <details>
+              <summary>Observation</summary>
+              <p>Syntetiskt, leverantörsneutralt utdrag av en textdiff. Raden visar ett jämförbart konfigurationsvärde för samma port.</p>
+              <pre>Före 09.00 UTC → efter 09.15 UTC
+- Access-VLAN för klientport: 10
++ Access-VLAN för klientport: 20</pre>
+            </details>
+            <details>
+              <summary>Tolkning</summary>
+              <p>Minusraden försvann och plusraden tillkom mellan de två insamlade versionerna. Det pekar ut en möjlig oavsiktlig ändring. Kontrollera om den finns i det godkända ändringsunderlaget.</p>
+            </details>
+            <details>
+              <summary>Begränsning</summary>
+              <p>En konfigurationsskillnad bevisar inte driftorsaken. VLAN-bytet kan ha isolerat klienten, eller så kan ändringen ha varit avsiktlig medan ett separat returvägsproblem orsakade felet. Insamlingstiderna säger när versionerna lästes, och drivrutinen avgör vad som över huvud taget jämförs.</p>
+              <p>Konfigurationer kan innehålla hemligheter och intern topologi. Sanera före delning. En återställning kräver separat riskbedömning, ändringsgodkännande och plan för verifiering.</p>
+            </details>
+            <details>
+              <summary>Nästa steg</summary>
+              <p>Kontrollera den aktuella portens VLAN och följ klientens ARP och ICMP. Om klienten hamnade i fel VLAN och ARP mot dess gateway uteblir stärks VLAN-hypotesen. Om klienten når gatewayen och Request når målet, undersök Reply-vägen innan du föreslår återställning.</p>
+            </details>
+            <p class="external-tool-source">Netshot v0.25.2. Jämförelseflöde och läsbehörighet källgranskade. Körning av exemplet är <code>NOT_VERIFIED</code>.</p>
+            <ul class="external-tool-sources">
+              <li><a href="https://github.com/netshot-net/Netshot/blob/v0.25.2/docs/content/user-guide/devices.md#configuration-history" target="_blank" rel="noopener noreferrer">Netshots konfigurationshistorik</a></li>
+              <li><a href="https://github.com/netshot-net/Netshot/blob/v0.25.2/docs/content/user-guide/administration.md#permission-levels" target="_blank" rel="noopener noreferrer">Netshots behörighetsnivåer</a></li>
+            </ul>
+          </details>
+
+          <details id="tool-batfish" class="external-tool-card" name="external-tool-card">
+            <summary>Batfish · Reachability i en konfigurationsmodell</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Situation</h4>
+            <p>Inför en ändring vill du veta om en viss trafikriktning kan påverkas. Du har en referenskonfiguration och en föreslagen version.</p>
+            <h4>Verktyg</h4>
+            <p>Batfish analyserar inlästa konfigurationer i en modell. I en separat analysmiljö behövs åtkomst till två godkända snapshots, stöd för relevanta format och ett avgränsat flöde. Läs in versionerna, kontrollera parsning och varningar, jämför med frågan <code>differentialReachability</code> och undersök spåren i båda riktningarna separat.</p>
+            <details>
+              <summary>Observation</summary>
+              <p>Syntetiskt utdrag. Spårkolumnerna har kortats till sina slutstatusar för ett valt flöde och en inmatningsplats.</p>
+              <pre>Flow: r1 · 192.0.2.10 → 203.0.113.20 · ICMP
+Reference_Traces: ACCEPTED
+Snapshot_Traces: NO_ROUTE</pre>
+            </details>
+            <details>
+              <summary>Tolkning</summary>
+              <p><code>Flow</code> identifierar modellfrågan. <code>Reference_Traces</code> gäller referensversionen och <code>Snapshot_Traces</code> den jämförda versionen. För det visade spåret accepterar referensmodellen flödet vid destinationen. Den jämförda modellen saknar en route på vägen.</p>
+            </details>
+            <details>
+              <summary>Begränsning</summary>
+              <p><code>ACCEPTED</code> är en slutsats i den inlästa modellen. Den bevisar inte att trafik levererades på den faktiska utrustningen eller att ett svar kan komma tillbaka. Skillnaden kan bero på en verklig routeändring i underlaget eller på en saknad eller feltolkad konfiguration i ett snapshot.</p>
+              <p>Använd godkända, sanerade konfigurationer och skydda dem som nätverksdokumentation. Kör analysen i en separat kontrollerad miljö.</p>
+            </details>
+            <details>
+              <summary>Nästa steg</summary>
+              <p>Kontrollera enhetslistor, parsning, varningar och relevant route i båda underlagen. Om skillnaden försvinner med jämförbara underlag talar det emot en konfigurationsändring som orsak. Om den kvarstår, pröva den mot ett godkänt routeuppslag och en riktad paketmätning på utrustningen.</p>
+            </details>
+            <p class="external-tool-source">Batfish v2026.08.27. Frågan och spårkolumnerna källgranskade. Körning av exemplet är <code>NOT_VERIFIED</code>.</p>
+            <ul class="external-tool-sources">
+              <li><a href="https://batfish.readthedocs.io/en/latest/notebooks/differentialQuestions.html" target="_blank" rel="noopener noreferrer">Batfishs guide till differentialfrågor</a></li>
+              <li><a href="https://batfish.readthedocs.io/en/latest/notebooks/snapshot.html" target="_blank" rel="noopener noreferrer">Batfishs guide till snapshots och parsning</a></li>
+              <li><a href="https://github.com/batfish/batfish/blob/v2026.08.27/projects/question/src/main/java/org/batfish/question/differentialreachability/DifferentialReachabilityAnswerer.java" target="_blank" rel="noopener noreferrer">Batfishs versionsmärkta analyskod</a></li>
+            </ul>
+          </details>
+        </section>
+        <section id="protocol-lessons" class="trace-panel external-tool-cards" aria-label="Protokolllektioner">
+          <h3>Protokolllektioner</h3>
+          <p class="muted tiny">Välj ett test och tolka ett förberett utfall. Lektionerna använder syntetiska underlag.</p>
+          <details id="protocol-ospf" class="external-tool-card" name="protocol-lesson">
+            <summary>OSPF · Grannen stannar i Init</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Om [observerat]:</h4>
+            <p>I en syntetisk avläsning kl. 10.05 UTC rapporterar R1 att grannen R2 är i Init. Planen anger att paret ska bilda adjacency på Ethernetsegmentet, där R2 förväntas vara DR.</p>
+            <h4>Då [vad det faktiskt betyder]:</h4>
+            <p>R1 har tagit emot ett godtaget Hello från R2. R1 såg ännu inte sitt eget Router ID i R2:s Hello-lista. Tvåvägsigenkänning var därför inte bekräftad vid avläsningen.</p>
+            <h4>Möjliga orsaker [inte fastställda/hypoteser]:</h4>
+            <ul>
+              <li>R2 får eller godtar inte R1:s Hello, trots att R1 tar emot från R2.</li>
+              <li>En kort uppstartsfas förklarar tillståndet.</li>
+              <li>Rollerna i underlaget kan vara inaktuella. Två DROther kan stanna i 2-Way, men det förklarar inte kvarstående Init.</li>
+            </ul>
+            <details>
+              <summary>Vad detta inte bevisar:</summary>
+              <p>Init identifierar inget fysiskt kabelfel. Ett fel i area, autentisering eller Hello-parametrar kan få ett Hello att avvisas. Ett ömsesidigt avvisande kan ge Down, medan en ensidig avvikelse kan bidra till Init. MTU-problem vid databasutbytet brukar i stället visa sig kring ExStart eller Exchange.</p>
+              <p>Full krävs för förväntade adjacencies, exempelvis mot DR och BDR på ett broadcastsegment. Två DROther kan ha normal 2-Way. Inte ens Full bevisar end-to-end-trafik.</p>
+              <dl>
+                <dt><strong>Down</strong></dt>
+                <dd>Ingen aktuell grannkommunikation. På NBMA finns dessutom tillståndet Attempt.</dd>
+                <dt><strong>Init</strong></dt>
+                <dd>Hello mottaget. Tvåvägsigenkänning saknas.</dd>
+                <dt><strong>2-Way</strong></dt>
+                <dd>Den lokala routern ser sitt Router ID i grannens Hello och avgör om adjacency ska bildas.</dd>
+                <dt><strong>ExStart</strong></dt>
+                <dd>Routrarna förhandlar roller och startsekvens för Database Description.</dd>
+                <dt><strong>Exchange</strong></dt>
+                <dd>Routrarna utbyter Database Description med rubriker för LSA:er.</dd>
+                <dt><strong>Loading</strong></dt>
+                <dd>Saknade eller nyare LSA:er begärs tills listan över utestående begäranden är tom.</dd>
+                <dt><strong>Full</strong></dt>
+                <dd>Grannarna är fullt adjacenta och databassynkroniseringen mellan dem är klar.</dd>
+              </dl>
+            </details>
+            <details>
+              <summary>Nästa diagnostiska steg:</summary>
+              <p>Jämför grannstatus på båda sidor. FRRouting 10.4 dokumenterar show ip ospf neighbor. Här använder du bara de förberedda avläsningarna och Hello-observationerna.</p>
+              <div data-lesson-test>
+                <label for="ospf-test">Välj nästa test</label>
+                <select id="ospf-test" class="control">
+                  <option value="">Välj…</option>
+                  <option value="hello">Jämför Hello i båda riktningarna.</option>
+                  <option value="roles">Kontrollera roller och upprepa statusavläsningen.</option>
+                  <option value="other">Läs portarnas felräknare.</option>
+                </select>
+                <button type="button" class="btn btn-outline">Visa förberett utfall</button>
+              </div>
+            </details>
+            <div data-lesson-result aria-live="polite"></div>
+            <template data-outcome="other">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>NOT_VERIFIED. Det här testet saknar ett förberett utfall. Välj en annan mätning för att gå vidare.</p>
+            </template>
+            <template data-lesson-answer>
+              <div data-lesson-answer-controls>
+                <p>Vilken observation skulle tala emot din hypotes?</p>
+                <label for="ospf-interpretation">Välj den slutsats som stöds av utfallet</label>
+                <select id="ospf-interpretation" class="control">
+                  <option value="">Välj…</option>
+                  <option value="cable">En fysisk länk är bevisat trasig.</option>
+                  <option value="one-way">Hello når fram asymmetriskt i mätningen.</option>
+                  <option value="normal">Två DROther har normal 2-Way här.</option>
+                </select>
+                <button type="button" class="btn btn-soft">Pröva tolkningen</button>
+                <p data-lesson-feedback role="status"></p>
+              </div>
+            </template>
+            <template data-outcome="hello" data-correct="one-way">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Samma fem Hello-intervall, med båda riktningarna täckta. R1:s lokala mätpunkt visar sända Hello. R2:s mottagningspunkt visar inga av dem. R1 tar emot Hello från R2 utan R1:s Router ID. R1 fortsätter rapportera Init.</p>
+              <template data-lesson-review>
+                <p>Asymmetrin är belagd i det syntetiska mätintervallet. En ögonblicksbild vid uppstart räcker inte som förklaring till mönstret. Exakt stoppunkt och fysisk orsak är fortfarande UNKNOWN.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Lokalisera stoppet mellan mätpunkterna. Ändra exempelvis en portinställning först när den har visats hindra R1:s Hello i den riktningen.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Mät Hello igen i båda riktningar och kontrollera att båda ser varandras Router ID. Om R2 är DR ska avsedd adjacency stabiliseras i Full. Testa avsedd datatrafik separat.</p>
+              </template>
+            </template>
+            <template data-outcome="roles" data-correct="normal">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Alternativt syntetiskt utfall. Båda mottagna Hello listar den andra routerns Router ID. R1 och R2 är DROther. R3 är DR och båda har Full mot R3. R1 och R2 visar stabil 2-Way mot varandra.</p>
+              <template data-lesson-review>
+                <p>De ömsesidiga Hello-listorna talar emot att ensidiga Hello fortfarande förklarar läget. 2-Way är väntat för just detta par. Underlaget om vem som skulle vara DR stämde inte med observationen.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Rätta den felaktiga designförväntningen efter kontroll av avsedda roller. Det här utfallet motiverar ingen reparation av grannrelationen mellan R1 och R2.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Verifiera DR/BDR-roller och Full för de par där designen kräver det. Följ stabiliteten över tid och pröva dataplanet separat.</p>
+              </template>
+            </template>
+            <template data-lesson-sources>
+              <h4>Beviskälla och begränsningar:</h4>
+              <p>OSPFv2 enligt RFC 2328, särskilt §§ 7.5, 10.1 och 10.5. Kommandoreferens för FRRouting 10.4. Utdata är syntetiska och körningen är NOT_VERIFIED.</p>
+              <ul class="external-tool-sources">
+                <li><a href="https://www.rfc-editor.org/rfc/rfc2328" target="_blank" rel="noopener noreferrer">RFC 2328</a></li>
+                <li><a href="https://docs.frrouting.org/en/stable-10.4/ospfd.html" target="_blank" rel="noopener noreferrer">FRRouting 10.4 · OSPF</a></li>
+              </ul>
+            </template>
+          </details>
+          <details id="protocol-snmp" class="external-tool-card" name="protocol-lesson">
+            <summary>SNMP · Övervakningen får timeout</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Om [observerat]:</h4>
+            <p>Syntetiskt övervakningsutdrag kl. 10.10 UTC. En manager försökte läsa sysName.0 från 192.0.2.20 med SNMPv3. Efter 2 sekunder registrerades timeout för försöket.</p>
+            <h4>Då [vad det faktiskt betyder]:</h4>
+            <p>Managern fick inget användbart, matchande svar inom sin väntetid. SNMP används för övervakning och administration. En GET begär värdet för en angiven objektinstans, en OID.</p>
+            <h4>Möjliga orsaker [inte fastställda/hypoteser]:</h4>
+            <ul>
+              <li>Agenten är otillgänglig eller svarar inte.</li>
+              <li>SNMP-version, autentisering, säkerhetsnivå eller läsrättighet är fel.</li>
+              <li>Begäran eller svaret stoppas på vägen eller vid målet.</li>
+              <li>Enheten kan fortsätta vidarebefordra trafik medan övervakningsmätningen misslyckas.</li>
+            </ul>
+            <details>
+              <summary>Vad detta inte bevisar:</summary>
+              <p>SNMP hör till övervaknings- och administrationsplanet. Vidarebefordran sker i dataplanet. Timeout bevisar inte att routing, dataplan eller enheten är nere. SNMP är inte ett routingprotokoll.</p>
+              <p>SNMPv2c använder en community och har ingen kryptografisk meddelandeautentisering eller kryptering. SNMPv3 med USM kan använda exempelvis authNoPriv eller authPriv. Autentisering kontrollerar vem meddelandet kommer från, sekretess skyddar innehållet och auktorisation avgör vilka objekt som får läsas. En policy som begränsar källadresser eller transport kan stoppa kommunikationen tidigare. Särskilda fel kan ge Report, Response eller ett undantagsvärde beroende på version och implementation.</p>
+            </details>
+            <details>
+              <summary>Nästa diagnostiska steg:</summary>
+              <p>Jämför en IP-kontroll med observationer av den aktuella förfrågan vid båda ändar, eller pröva en godkänd kontroll-OID med samma säkerhetsprofil. Exemplet använder UDP 161 på agentsidan enligt den rekommenderade porten för SNMP-kommandon.</p>
+              <div data-lesson-test>
+                <label for="snmp-test">Välj nästa test</label>
+                <select id="snmp-test" class="control">
+                  <option value="">Välj…</option>
+                  <option value="path">Jämför ping och GET vid båda ändarna.</option>
+                  <option value="control">Jämför två GET med samma säkerhetsprofil.</option>
+                  <option value="other">Läs agentens lokala processlogg.</option>
+                </select>
+                <button type="button" class="btn btn-outline">Visa förberett utfall</button>
+              </div>
+            </details>
+            <div data-lesson-result aria-live="polite"></div>
+            <template data-outcome="other">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>NOT_VERIFIED. Det här testet saknar ett förberett utfall. Välj en annan mätning för att gå vidare.</p>
+            </template>
+            <template data-lesson-answer>
+              <div data-lesson-answer-controls>
+                <p>Vilken observation skulle tala emot din hypotes?</p>
+                <label for="snmp-interpretation">Välj den slutsats som stöds av utfallet</label>
+                <select id="snmp-interpretation" class="control">
+                  <option value="">Välj…</option>
+                  <option value="routing">Timeout visar att routingen är nere.</option>
+                  <option value="transport">IP svarar, men GET syns inte vid agenten.</option>
+                  <option value="object">Agenten svarar. Undersök OID och läsvy.</option>
+                </select>
+                <button type="button" class="btn btn-soft">Pröva tolkningen</button>
+                <p data-lesson-feedback role="status"></p>
+              </div>
+            </template>
+            <template data-outcome="path" data-correct="transport">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>ICMP Echo Reply når managern. Managerns mätpunkt visar ett utgående SNMPv3 GET till UDP 161. En samtidig mätning på enhetens ingång visar ICMP men inget motsvarande GET. Ingen SNMP Response når managern.</p>
+              <template data-lesson-review>
+                <p>ICMP och SNMP-testet har olika utfall. Det ger anledning att granska vägen och åtkomstreglerna för just SNMP. Underlaget avgör inte vilken utrustning eller regel som stoppade begäran, och agentens och behörighetens tillstånd är UNKNOWN.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Lokalisera förlusten mellan mätpunkterna. Om en godkänd kommunikationsregel bevisas stoppa begäran, korrigera den för rätt manager enligt ändringsprocessen.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Upprepa GET från samma godkända manager med avsedd version, säkerhetsnivå och OID. Bekräfta ett matchande svar och rätt värde eller explicit SNMP-fel.</p>
+              </template>
+            </template>
+            <template data-outcome="control" data-correct="object">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Alternativt syntetiskt utfall. Vid omprov med samma SNMPv3-profil och kontext får GET sysUpTime.0 ett värde. GET sysName.0 får en matchande Response med noSuchObject.</p>
+              <template data-lesson-review>
+                <p>Ett matchande svar talar emot total agent- eller transportförlust vid omprovet. noSuchObject betyder i denna GET att ingen potentiellt tillgänglig variabel har ett matchande objektprefix. Kontroll-OID:n kan vara åtkomlig samtidigt som mål-OID:n saknas eller ligger utanför läsvyn. Orsaken till den tidigare timeouten är fortfarande UNKNOWN.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Kontrollera OID och läsvy dokumenterat för den avsedda användaren. Korrigera OID eller behörighet först när respektive fel har styrkts.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Upprepa både kontrollen och avsedd GET. Särredovisa om rätt objektvärde, ett protokollfel eller timeout observeras.</p>
+              </template>
+            </template>
+            <template data-lesson-sources>
+              <h4>Beviskälla och begränsningar:</h4>
+              <p>SNMPv2c och SNMPv3 med USM och VACM. Standardernas GET-semantik och OID:er är källgranskade. Externa mätningar är NOT_VERIFIED.</p>
+              <ul class="external-tool-sources">
+                <li><a href="https://www.rfc-editor.org/rfc/rfc1901" target="_blank" rel="noopener noreferrer">RFC 1901 · SNMPv2c</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3411" target="_blank" rel="noopener noreferrer">RFC 3411 · SNMP-arkitektur</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3414" target="_blank" rel="noopener noreferrer">RFC 3414 · USM</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3415" target="_blank" rel="noopener noreferrer">RFC 3415 · VACM</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3416" target="_blank" rel="noopener noreferrer">RFC 3416 · GET och Response</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3417" target="_blank" rel="noopener noreferrer">RFC 3417 · Transport</a></li>
+                <li><a href="https://www.rfc-editor.org/rfc/rfc3418" target="_blank" rel="noopener noreferrer">RFC 3418 · systemobjekt</a></li>
+              </ul>
+            </template>
+          </details>
+          <details id="protocol-acl" class="external-tool-card" name="protocol-lesson">
+            <summary>ACL · Begäran passerar, svaret uteblir</summary>
+            <p class="external-tool-label">STATISKT ÖVNINGSEXEMPEL – EJ KÖRT I APPEN</p>
+            <h4>Om [observerat]:</h4>
+            <p>Syntetiska avläsningar kl. 10.15 UTC visar att en ICMP Echo Request från 192.0.2.10 når 203.0.113.20. Klienten ser inget matchande Echo Reply. En Linux-routers dokumenterade framåtfilter ligger på den förväntade vägen.</p>
+            <h4>Då [vad det faktiskt betyder]:</h4>
+            <p>Begäran nådde målet under försöket. Svaret saknas vid den observerade klientpunkten. Ett trafikfilter kan tillåta eller neka paket efter exempelvis adress, protokoll, port och gränssnitt.</p>
+            <h4>Möjliga orsaker [inte fastställda/hypoteser]:</h4>
+            <ul>
+              <li>En regel i filtret nekar returpaketet.</li>
+              <li>Svaret tar en annan väg än den dokumenterade.</li>
+              <li>Returrouten saknas eller ett annat hopp stoppar paketet.</li>
+              <li>Svaret når klientens nätsegment men stoppas vid klienten.</li>
+            </ul>
+            <details>
+              <summary>Vad detta inte bevisar:</summary>
+              <p>I det här nftables-exemplet prövas raderna i den visade kedjan i ordning. Den första matchande regeln med accept eller drop avslutar den kedjan. accept kan följas av prövning i en senare basiskedja eller hook. Att en regel finns i konfigurationen bevisar inte träff i försöket.</p>
+              <p>Ingress och egress är det inkommande respektive utgående gränssnittet sett från routern. Matcha käll- och måladress i rätt riktning, protokoll och portar när protokollet har portar. ICMP har typer och koder i stället för TCP-/UDP-portar. Reglerna här är tillståndslösa. En stateful policy kan i stället ta hänsyn till exempelvis ct state established. En tillåten Request innebär inte automatiskt en tillåten Reply.</p>
+            </details>
+            <details>
+              <summary>Nästa diagnostiska steg:</summary>
+              <p>Jämför ett spår mot den dokumenterade forward-kedjan i ett avgränsat Linux-exempel. Kontrollera både iifname och oifname. Endast denna basiskedja vid forward-hook ingår i det syntetiska fallet.</p>
+              <p>Dokumenterad syntetisk konfiguration</p>
+              <pre>table inet p5_demo {
+    chain transit {
+        type filter hook forward priority filter; policy accept;
+        iifname &quot;client-lan&quot; oifname &quot;server-lan&quot; ip saddr 192.0.2.10 ip daddr 203.0.113.20 icmp type echo-request counter accept
+        iifname &quot;server-lan&quot; oifname &quot;client-lan&quot; ip saddr 203.0.113.20 ip daddr 192.0.2.10 icmp type echo-reply counter drop
+    }
+}</pre>
+              <div data-lesson-test>
+                <label for="acl-test">Välj nästa test</label>
+                <select id="acl-test" class="control">
+                  <option value="">Välj…</option>
+                  <option value="match">Följ paket och regelträff på routern.</option>
+                  <option value="actual">Kontrollera svarets faktiska väg.</option>
+                  <option value="other">Läs klientens lokala filterlogg.</option>
+                </select>
+                <button type="button" class="btn btn-outline">Visa förberett utfall</button>
+              </div>
+            </details>
+            <div data-lesson-result aria-live="polite"></div>
+            <template data-outcome="other">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>NOT_VERIFIED. Det här testet saknar ett förberett utfall. Välj en annan mätning för att gå vidare.</p>
+            </template>
+            <template data-lesson-answer>
+              <div data-lesson-answer-controls>
+                <p>Vilken observation skulle tala emot din hypotes?</p>
+                <label for="acl-interpretation">Välj den slutsats som stöds av utfallet</label>
+                <select id="acl-interpretation" class="control">
+                  <option value="">Välj…</option>
+                  <option value="configuration">Filtret är orsaken eftersom regeln finns.</option>
+                  <option value="drop">Rätt Reply träffar routerns drop-regel.</option>
+                  <option value="different">Det här svaret går förbi filtret.</option>
+                </select>
+                <button type="button" class="btn btn-soft">Pröva tolkningen</button>
+                <p data-lesson-feedback role="status"></p>
+              </div>
+            </template>
+            <template data-outcome="match" data-correct="drop">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Syntetiskt spår för samma Echo-utbyte. Request: 192.0.2.10 → 203.0.113.20, ICMP typ 8, client-lan in och server-lan ut, regel 1 accept. Reply: 203.0.113.20 → 192.0.2.10, ICMP typ 0, server-lan in och client-lan valt som utgång, regel 2 drop. Räknaren för Reply-regeln ökar med ett i det isolerade försöket och inget matchande svar syns vid routerns utgång.</p>
+              <template data-lesson-review>
+                <p>Det förväntade utfallet för Reply enligt regel 2 är drop. Det förberedda spåret knyter rätt returpaket till regeln. Orsaken stöds i detta försök av den observerade träffen och paketets väg.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Om avsedd, godkänd policy ska tillåta just returflödet, begränsa ändringen till det verifierade villkoret. Granska även regelordning och oavsiktligt tillåten trafik före ändring.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Upprepa Echo-utbytet efter en godkänd ändring och följ både Request och Reply. Verifiera matchande Echo Reply hos klienten och kontrollera att trafik som ska nekas fortfarande nekas.</p>
+              </template>
+            </template>
+            <template data-outcome="actual" data-correct="different">
+              <h4>Förväntat resultat och tolkning:</h4>
+              <p>Alternativt syntetiskt utfall. Rätt Echo Reply följs över en annan router och syns på klientens nätsegment. Det matchas med omvända adresser, samma ICMP-identifierare och sekvens. Ingen träff syns i den dokumenterade routerns drop-regel i det isolerade försöket.</p>
+              <template data-lesson-review>
+                <p>Förväntat utfall för Reply genom den dokumenterade kedjan var drop. Den observerade vägen går förbi kedjan, vilket talar emot att just regeln stoppade detta svar. Klientens mottagning i nästa steg är UNKNOWN.</p>
+                <h4>Åtgärd [först efter fastställd orsak]:</h4>
+                <p>Ändra inte den här regeln på detta underlag. Kartlägg returvägen och undersök klientens mottagning innan någon åtgärd föreslås.</p>
+                <h4>Verifiering [fungerar det nu?]:</h4>
+                <p>Bekräfta faktisk väg och om rätt Reply når klientens nätstack. Om en mottagningsorsak styrks och åtgärdas, kör ett nytt Echo och kontrollera matchande svar.</p>
+              </template>
+            </template>
+            <template data-lesson-sources>
+              <h4>Beviskälla och begränsningar:</h4>
+              <p>Linux nftables 1.1.1. Syntax och ordning gäller detta plattformsexempel. Konfigurationen är dokumenterat syntetisk, spåren är förberedda och körningen är NOT_VERIFIED.</p>
+              <ul class="external-tool-sources">
+                <li><a href="https://netfilter.org/projects/nftables/manpage.html" target="_blank" rel="noopener noreferrer">nftables · Officiell manual</a></li>
+                <li><a href="https://netfilter.org/projects/nftables/files/nftables-1.1.1.tar.xz" target="_blank" rel="noopener noreferrer">nftables 1.1.1 · Versionskälla</a></li>
+              </ul>
+            </template>
+          </details>
+        </section>
+      </aside>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="canvas-context-menu" class="context-menu" role="menu" aria-label="IPv4-adresser" hidden></div>
+  </div>
+  <script src="/vendor/elk-api.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

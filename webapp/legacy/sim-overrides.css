@@ -1,0 +1,16 @@
+/* Only the three original inline style attributes are moved here so Sim's
+   strict CSP (style-src 'self') keeps working. All original legacy CSS stays. */
+#local-api-auth-dialog{
+  max-width:min(440px,92vw);padding:1.5rem;border-radius:12px;
+  background:#18253c;color:#f4f7ff;border:1px solid #60728d
+}
+#preview-dialog{max-width:min(900px,95vw);max-height:85vh;overflow:auto}
+#external-dialog{width:min(1000px,96vw);max-height:90vh;overflow:auto}
+/* Non-simulation readiness message does not cover the original toolbar. */
+#sim-engine-info{max-width:min(55vw,680px);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+@media(max-width:650px){#sim-engine-info{max-width:90vw}}
+/* Keep auto-generated inventory lists usable with 100+ hosts. */
+.object-list .object-item{text-align:left;overflow-wrap:anywhere}
+#topology [data-node-id]{cursor:grab}
+#topology [data-node-id]:active{cursor:grabbing}
