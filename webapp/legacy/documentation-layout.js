@@ -1,5 +1,6 @@
 /* Document-only overview. No physical links, INET ports, VLANs or motor state
    are inferred. Geometry is re-derived from the current view at every redraw. */
+import {routeAvoidingNodes} from './documentation-rail-router.js';
 export const DOC_WIDTH=174;
 export const docHeight=node=>68+Math.max(0,node.ports.length-6)*4;
 const compare=(a,b)=>a<b?-1:a>b?1:0;
@@ -295,6 +296,31 @@ export function documentationGeometry(project){
           [x,sy],[x,dy],[b.x,dy],way(b)]);
       }
       points=alternatives.sort((a,b)=>score(a)-score(b))[0];
+    }
+    // A documented relationship must never visually pass through an
+    // unrelated device card. Re-evaluate only after the simple, cheap corridor
+    // route fails this geometric invariant. The bounded router never invents
+    // source relations or physical INET ports.
+    const hitsUnrelatedNode=pts=>project.nodes.some(node=>{
+      if(node.id===na.id||node.id===nb.id)return false;
+      const rx1=node.x,rx2=node.x+DOC_WIDTH;
+      const ry1=node.y,ry2=node.y+docHeight(node);
+      for(let i=1;i<pts.length;i++){
+        const p=pts[i-1],q=pts[i];
+        if(p[0]===q[0]&&p[0]>rx1&&p[0]<rx2&&
+          Math.min(p[1],q[1])<ry2&&Math.max(p[1],q[1])>ry1)return true;
+        if(p[1]===q[1]&&p[1]>ry1&&p[1]<ry2&&
+          Math.min(p[0],q[0])<rx2&&Math.max(p[0],q[0])>rx1)return true;
+      }
+      return false;
+    });
+    // Port anchors have hundredth-pixel precision; evaluate collisions only
+    // against the same rounded geometry actually serialized to SVG. Without
+    // this, a micro-difference in the first two X values skips a real crossing.
+    points=points.map(p=>[Math.round(p[0]*100)/100,Math.round(p[1]*100)/100]);
+    if(hitsUnrelatedNode(points)||collisionCount(points)){
+      const detour=routeAvoidingNodes(a,b,na,nb,project,bounds);
+      if(detour&&!hitsUnrelatedNode(detour)&&!collisionCount(detour))points=detour;
     }
     const simplified=[];
     for(const raw of points){

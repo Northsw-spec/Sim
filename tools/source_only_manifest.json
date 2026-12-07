@@ -189,6 +189,7 @@
     "webapp/index.html",
     "webapp/legacy/canvas.js",
     "webapp/legacy/documentation-layout.js",
+    "webapp/legacy/documentation-rail-router.js",
     "webapp/legacy/features/layout/elk.js",
     "webapp/legacy/index.html",
     "webapp/legacy/model.js",

@@ -59,6 +59,19 @@ function verify(original,label){
     for(let i=1;i<points.length;i++)assert.ok(
       points[i][0]===points[i-1][0]||points[i][1]===points[i-1][1],
       'diagonal link '+link.id);
+    // For ordinary documented networks, each route must avoid *other node*
+    // cards too, not merely unrelated department/zone rectangles.
+    if(project.nodes.length<=120)for(const n of project.nodes){
+      if(n.id===link.a.node||n.id===link.b.node)continue;
+      for(let i=1;i<points.length;i++){
+        const [x1,y1]=points[i-1],[x2,y2]=points[i];
+        const crosses=(x1===x2&&x1>n.x&&x1<n.x+DOC_WIDTH&&
+          Math.max(y1,y2)>n.y&&Math.min(y1,y2)<n.y+docHeight(n))||
+          (y1===y2&&y1>n.y&&y1<n.y+docHeight(n)&&
+          Math.max(x1,x2)>n.x&&Math.min(x1,x2)<n.x+DOC_WIDTH);
+        assert.ok(!crosses,'unrelated node card crossed by '+link.id+' in '+label+' ('+n.id+')');
+      }
+    }
     for(const [zoneId,box] of bounds){
       const aZone=project.nodes.find(n=>n.id===link.a.node).zoneId;
       const bZone=project.nodes.find(n=>n.id===link.b.node).zoneId;
