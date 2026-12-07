@@ -939,6 +939,49 @@ def main(argv: list[str] | None = None) -> int:
                     expect(source_ui.locator("#topology [data-zone-id]")).to_have_count(15)
                     expect(source_ui.locator(".workspace")).to_have_class(
                         "workspace documentation-overview-mode")
+                    # The source documentation cannot send real PingApp traffic
+                    # without verified INET ports. The separate *visible*
+                    # documentation probe must offer node-pair graph checks
+                    # while never invoking a simulated traffic endpoint.
+                    sent_engine_probes=[]
+                    source_ui.on("request", lambda request:
+                        sent_engine_probes.append(request.url) if
+                        "/api/probes/" in request.url else None)
+                    source_ui.locator("#documentation-probe-open").click()
+                    expect(source_ui.locator("#probe-panel")).to_be_visible(timeout=5000)
+                    expect(source_ui.locator("#documentation-probe-panel")).to_be_visible(timeout=5000)
+                    expect(source_ui.locator("#probe-send")).to_be_hidden()
+                    expect(source_ui.locator("#documentation-probe-source option")).to_have_count(47)
+                    expect(source_ui.locator("#documentation-probe-target option")).to_have_count(47)
+                    source_ui.locator("#documentation-probe-source").select_option("node000")
+                    source_ui.locator("#documentation-probe-target").select_option("node001")
+                    source_ui.locator("#documentation-probe-send").click()
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "DOKUMENTATIONSPROBE – INGA PAKET SKICKADE",timeout=5000)
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "Källgraf: DEKLARERAD KEDJA FINNS (1 samband)")
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "Källrelationer (ID): link000")
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "ICMP-paket skickade: 0 · Verklig INET-körning: NEJ")
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.highlight")).to_have_count(1)
+                    source_ui.locator("#documentation-probe-target").select_option("node046")
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.highlight")).to_have_count(0)
+                    source_ui.locator("#documentation-probe-send").click()
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "DEKLARERAD KEDJA FINNS (2 samband)")
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.highlight")).to_have_count(2)
+                    source_ui.locator("#documentation-probe-clear").click()
+                    expect(source_ui.locator(
+                        "#topology path.documentation-edge.highlight")).to_have_count(0)
+                    expect(source_ui.locator("#documentation-probe-result")).to_contain_text(
+                        "Ingen aktuell dokumentationsprobe")
+                    if sent_engine_probes:
+                        raise AssertionError("documentation-only probe hit the REAL engine API: "+
+                            str(sent_engine_probes))
                     if source_ui.locator("#topology circle.documentation-port").count()!=92:
                         raise AssertionError("documentation connectors lost distinct UI-only identity")
                     junctions=source_ui.evaluate(r"""() => {

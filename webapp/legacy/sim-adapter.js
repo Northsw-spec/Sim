@@ -221,3 +221,65 @@ export function documentedGraphPath(project, start, end) {
   }
   return {nodes:nodes.reverse(),links:links.reverse(),claim:"DOCUMENTED_CONNECTIVITY_ONLY"};
 }
+
+// A read-only probe of EXPLICIT documentary relationships. This is never an
+// ICMP packet, a simulation, a forwarding decision or a reachability proof.
+// All relation endpoints must still match the original validated source.
+export function documentedConnectivityProbe(document, project, start, end) {
+  const overview=document?.provenance?.documentationOverview;
+  if(document?.schemaVersion!==3 ||
+    overview?.scope!=="DOCUMENTATION_ONLY" ||
+    overview?.identityClaim!=="SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE" ||
+    !Array.isArray(document?.elements)||!Array.isArray(document?.relations)||
+    !Array.isArray(project?.nodes)||!Array.isArray(project?.links))
+    throw Error("Dokumentationsprobe kräver ett källvaliderat dokumentationsnät.");
+  const sourceNodes=new Map(document.elements.filter(e=>
+    e.kind==="network.device" &&
+    e.properties?.documentation?.scope==="DOCUMENTATION_ONLY")
+    .map(e=>[e.id,e]));
+  if(sourceNodes.size!==project.nodes.length ||
+     project.nodes.some(n=>!sourceNodes.has(n.id)||!n.documentationOnly))
+    throw Error("Nodvyn skiljer sig från det dokumenterade källnätet.");
+  if(!sourceNodes.has(start)||!sourceNodes.has(end))
+    throw Error("Källa och mål måste vara befintliga dokumentationsnoder.");
+  if(start===end)throw Error("Välj två olika noder för dokumentationsproben.");
+  const relations=new Map();
+  for(const relation of document.relations){
+    if(relation.kind!=="documentation.connection" ||
+       relation.properties?.scope!=="DOCUMENTATION_ONLY" ||
+       !sourceNodes.has(relation.sourceId)||!sourceNodes.has(relation.targetId)||
+       relations.has(relation.id))
+      throw Error("Dokumentationsrelationen saknar kontrollerad källidentitet.");
+    relations.set(relation.id,relation);
+  }
+  if(relations.size!==project.links.length)
+    throw Error("Visualiserade samband skiljer sig från originalrelationerna.");
+  const projectedIds=new Set();
+  for(const link of project.links){
+    if(projectedIds.has(link.id))
+      throw Error("Flera visade samband använder samma käll-ID.");
+    projectedIds.add(link.id);
+    const original=relations.get(link.id);
+    if(!original||link.documentationOnly!==true||
+       !((link.a.node===original.sourceId&&link.b.node===original.targetId)||
+         (link.b.node===original.sourceId&&link.a.node===original.targetId)))
+      throw Error("En ritad länk matchar inte sin dokumenterade källrelation.");
+  }
+  const path=documentedGraphPath(project,start,end);
+  if(path && (path.claim!=="DOCUMENTED_CONNECTIVITY_ONLY"||
+      path.nodes.length!==path.links.length+1||
+      path.links.some(id=>!relations.has(id))))
+    throw Error("Källvägen saknar verifierbar grafidentitet.");
+  const addresses=id=>(sourceNodes.get(id).properties.documentation.interfaces||[])
+    .filter(x=>typeof x.ipv4==="string"&&x.ipv4.length&&Number.isInteger(x.prefix))
+    .map(x=>({interfaceId:x.id,address:x.ipv4,prefixLength:x.prefix}));
+  return {
+    claim:"DOCUMENTED_CONNECTIVITY_ONLY",
+    sourceId:start,targetId:end,sourceLabel:sourceNodes.get(start).properties.label||start,
+    targetLabel:sourceNodes.get(end).properties.label||end,
+    sourceAddresses:addresses(start),targetAddresses:addresses(end),
+    path:path?{nodes:[...path.nodes],links:[...path.links]}:null,
+    packetsSent:0,engineExecuted:false,
+    result:path?"DOCUMENTED_PATH_EXISTS":"NO_DOCUMENTED_PATH"
+  };
+}

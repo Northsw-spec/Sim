@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {documentationPositions,documentationGeometry,DOC_WIDTH,docHeight}
   from '../webapp/legacy/documentation-layout.js';
-import {projectFromV3} from '../webapp/legacy/sim-adapter.js';
+import {projectFromV3,documentedConnectivityProbe}
+  from '../webapp/legacy/sim-adapter.js';
 
 function fixture(zoneCount,perZone=3){
   const zones=Array.from({length:zoneCount},(_,i)=>({id:'z'+i,label:'Department '+i}));
@@ -30,6 +31,41 @@ function verify(original,label){
   assert.equal(project.nodes.length,original.elements.length);
   assert.equal(project.links.length,original.relations.length);
   assert.equal(new Set(project.nodes.map(n=>n.id)).size,project.nodes.length);
+  const probed=documentedConnectivityProbe(original,project,
+    project.nodes[0].id,project.nodes.at(-1).id);
+  assert.equal(probed.claim,'DOCUMENTED_CONNECTIVITY_ONLY');
+  assert.equal(probed.result,'DOCUMENTED_PATH_EXISTS');
+  assert.equal(probed.packetsSent,0);
+  assert.equal(probed.engineExecuted,false);
+  assert.ok(probed.path.links.length>0);
+  assert.equal(probed.path.nodes[0],project.nodes[0].id);
+  assert.equal(probed.path.nodes.at(-1),project.nodes.at(-1).id);
+  assert.ok(probed.path.links.every(id=>original.relations.some(l=>l.id===id)));
+  assert.equal(JSON.stringify(original),source,'probe changed its source graph');
+  assert.throws(()=>documentedConnectivityProbe(original,project,
+    project.nodes[0].id,project.nodes[0].id),/två olika noder/);
+  assert.throws(()=>documentedConnectivityProbe(original,project,
+    'not-a-source-node',project.nodes[0].id),/befintliga/);
+  const tampered=structuredClone(project);
+  if(tampered.links.length){
+    tampered.links[0].a.node='fake-link-endpoint';
+    assert.throws(()=>documentedConnectivityProbe(original,tampered,
+      project.nodes[0].id,project.nodes.at(-1).id),/matchar inte/);
+  }
+  if(original.provenance.documentationOverview.zones.length===3){
+    const isolated=structuredClone(original);
+    isolated.relations=isolated.relations.filter(l=>!l.id.startsWith('trunk'));
+    const isolatedView=projectFromV3(isolated,
+      documentationPositions(isolated),'disconnected').project;
+    const none=documentedConnectivityProbe(isolated,isolatedView,'n0-0','n1-0');
+    assert.equal(none.result,'NO_DOCUMENTED_PATH');
+    assert.equal(none.path,null);
+    assert.equal(none.packetsSent,0);
+    const notDocumentation=structuredClone(original);
+    notDocumentation.provenance.documentationOverview.scope='ENGINE_READY';
+    assert.throws(()=>documentedConnectivityProbe(notDocumentation,project,
+      project.nodes[0].id,project.nodes.at(-1).id),/källvaliderat/);
+  }
   const g=documentationGeometry(project);
   assert.equal(Object.keys(g.routes).length,original.relations.length);
   const bounds=[...g.bounds];

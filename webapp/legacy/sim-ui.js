@@ -8,7 +8,8 @@ import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
-        documentedGraphPath,exportedProject,documentationGridLayout} from "./sim-adapter.js";
+        documentedGraphPath,documentedConnectivityProbe,
+        exportedProject,documentationGridLayout} from "./sim-adapter.js";
 
 const $=id=>document.getElementById(id);
 const clone=v=>structuredClone(v);
@@ -145,11 +146,20 @@ function applyDocumentationFilters(){
     if(link.a.node===focus)related.add(link.b.node);
     if(link.b.node===focus)related.add(link.a.node);
   }
+  // A deliberately requested documentation-probe route takes precedence
+  // over a previously selected inspector node; do not dim its visual proof.
+  const pathIds=new Set([...document.querySelectorAll(
+    "#topology path.documentation-edge.highlight")].map(x=>x.dataset.linkId));
+  const pathNodes=new Set();
+  for(const link of state.view.links)if(pathIds.has(link.id)){
+    pathNodes.add(link.a.node);pathNodes.add(link.b.node);
+  }
   for(const node of document.querySelectorAll("#topology [data-node-id]"))
     node.classList.toggle("documentation-unrelated",!!focus&&
-      !related.has(node.dataset.nodeId));
+      !related.has(node.dataset.nodeId)&&!pathNodes.has(node.dataset.nodeId));
   for(const link of document.querySelectorAll("#topology path.documentation-edge"))
     link.classList.toggle("documentation-unrelated",!!focus&&
+      !pathIds.has(link.dataset.linkId)&&
       link.dataset.fromNode!==focus&&link.dataset.toNode!==focus);
   const count=$("documentation-filter-count");
   if(count)count.textContent=matched.size+" av "+state.view.nodes.length+
@@ -162,6 +172,15 @@ function updateDocumentationOverview(){
   const docs=sourceDocumentationMode();
   section.hidden=!docs;
   const workspace=document.querySelector(".workspace");
+  const probePanel=$("probe-panel"),probeToggle=$("probe-toggle");
+  probePanel?.classList.toggle("documentation-probe-mode",docs);
+  if($("documentation-probe-panel"))$("documentation-probe-panel").hidden=!docs;
+  if(probeToggle){
+    probeToggle.textContent=docs?"Dokumentationsprobe · grafväg":
+      "Skicka probe · Paketresa";
+    probeToggle.title=docs?"Kontroll av källdokumenterade samband, INTE ICMP.":
+      "Skicka verklig ICMP-probe via INET";
+  }
   workspace?.classList.toggle("documentation-overview-mode",docs &&
     !workspace.classList.contains("documentation-edit-mode"));
   if(!docs){
@@ -239,7 +258,13 @@ function mountDocumentationOverview(){
   });
   const count=document.createElement("span");count.id="documentation-filter-count";
   count.setAttribute("role","status");
-  actions.append(reset,edit,count);
+  const sourceProbe=document.createElement("button");
+  sourceProbe.id="documentation-probe-open";sourceProbe.type="button";
+  sourceProbe.className="btn btn-primary";
+  sourceProbe.textContent="Kontrollera dokumenterad väg";
+  sourceProbe.title="Källbaserad dokumentationsprobe. Ingen ICMP-trafik skickas.";
+  sourceProbe.addEventListener("click",openDocumentationProbe);
+  actions.append(reset,sourceProbe,edit,count);
   section.append(heading,note,controls,actions);
   document.querySelector(".canvas-column .canvas-toolbar").before(section);
 }
@@ -275,6 +300,7 @@ function updateView(){
   renderInventory();
   updateDocumentationOverview();
   updateProbeSources();
+  updateDocumentationProbeSources();
   faultLab?.refresh();
   if(coverage.omittedRelations.length)details(
     coverage.omittedRelations.length+" relationer är ännu inte visuellt projekterbara. "
@@ -303,6 +329,8 @@ function setSource(verified,name,info={},autoLayout=false){
   state.epoch++;
   trainingLab?.onWorkspaceChange(state.document,!!info.trainingContinuation);
   state.selected=null;state.pending=null;state.lastRun=null;
+  if($("documentation-probe-result"))$("documentation-probe-result").textContent=
+    "Ingen dokumentationsprobe utförd i detta källnät.";
   $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
   state.dirty=!info.saved;
   $("breadcrumb").textContent=state.name;
@@ -835,6 +863,132 @@ function updateProbeSources(){
   }
   if([...$("probe-source").options].some(o=>o.value===chosen))$("probe-source").value=chosen;
   $("probe-send").disabled=!state.view.nodes.some(n=>n.ports.some(p=>p.ipv4));
+}
+
+function openDocumentationProbe(){
+  if(!sourceDocumentationMode())return;
+  const panel=$("probe-panel");
+  panel.hidden=false;
+  $("probe-toggle").setAttribute("aria-expanded","true");
+  panel.scrollIntoView({block:"nearest"});
+}
+function updateDocumentationProbeSources(){
+  const from=$("documentation-probe-source"),to=$("documentation-probe-target");
+  if(!from||!to)return;
+  const oldFrom=from.value,oldTo=to.value;
+  from.replaceChildren();to.replaceChildren();
+  if(!sourceDocumentationMode()||!state.view){
+    $("documentation-probe-send").disabled=true;
+    return;
+  }
+  const names=new Set();
+  for(const node of state.view.nodes){
+    if(names.has(node.id))throw Error("Dokumentationsproben hittade dubbla nod-ID.");
+    names.add(node.id);
+    const original=state.document.elements.find(e=>e.id===node.id);
+    const ips=(original?.properties?.documentation?.interfaces||[])
+      .filter(x=>x.ipv4).map(x=>x.ipv4).slice(0,3).join(", ");
+    const label=node.label+" · "+node.id+(ips?" · "+ips:"");
+    for(const select of [from,to]){
+      const option=document.createElement("option");option.value=node.id;
+      option.textContent=label;select.append(option);
+    }
+  }
+  from.value=names.has(oldFrom)?oldFrom:(state.view.nodes[0]?.id||"");
+  to.value=names.has(oldTo)&&oldTo!==from.value?oldTo:
+    (state.view.nodes.find(n=>n.id!==from.value)?.id||"");
+  $("documentation-probe-send").disabled=state.view.nodes.length<2;
+}
+function mountDocumentationProbe(){
+  // Source-only diagnostic, NOT PingApp. Use the existing central probe panel
+  // so the full-width overview and ordinary editor share identical controls.
+  const panel=$("probe-panel");
+  const section=document.createElement("section");
+  section.id="documentation-probe-panel";
+  section.className="documentation-probe-panel";
+  section.hidden=true;
+  const heading=document.createElement("h3");
+  heading.textContent="Dokumentationsprobe · deklarerade samband";
+  const explanation=document.createElement("p");
+  explanation.className="source-note";
+  explanation.textContent="KÄLLGRAF, INTE ICMP. Denna kontroll söker en kedja av "+
+    "dokumenterade samband mellan två valda noder. Inga paket skickas, "+
+    "ingen faktisk switch-forwarding, routing, VLAN, ARP eller PingApp mäts.";
+  const selectors=document.createElement("div");
+  selectors.className="documentation-probe-selectors";
+  const field=(id,text)=>{
+    const label=document.createElement("label");label.textContent=text;
+    const select=document.createElement("select");
+    select.id=id;select.className="control";
+    label.append(select);selectors.append(label);return select;
+  };
+  const from=field("documentation-probe-source","Från dokumenterad nod");
+  const to=field("documentation-probe-target","Till dokumenterad nod");
+  const buttons=document.createElement("div");buttons.className="probe-actions";
+  const send=document.createElement("button");send.type="button";
+  send.id="documentation-probe-send";send.className="btn btn-primary";
+  send.textContent="Kontrollera dokumenterad väg";send.disabled=true;
+  const clear=document.createElement("button");clear.type="button";
+  clear.id="documentation-probe-clear";clear.className="btn btn-ghost";
+  clear.textContent="Rensa vägen";
+  buttons.append(send,clear);
+  const result=document.createElement("pre");result.id="documentation-probe-result";
+  result.className="trace-result";result.setAttribute("role","status");
+  result.setAttribute("aria-live","polite");result.textContent=
+    "Välj två dokumenterade noder och kontrollera relationerna.";
+  const limitation=document.createElement("p");limitation.className="source-note";
+  limitation.textContent="För riktig INET ICMP Echo krävs en separat körbar "+
+    "nätverksmodell med uttryckligen valda NED-enhetstyper, fysiska portar, "+
+    "kabeländar och IP-konfiguration. Dessa uppgifter finns inte i "+
+    "Arvidsjaur-källdokumentet. Källnätet ändras inte av denna kontroll.";
+  section.append(heading,explanation,selectors,buttons,result,limitation);
+  panel.prepend(section);
+  const reset=()=>{
+    result.textContent="Ingen aktuell dokumentationsprobe. "+
+      "Tidigare grafväg är inte längre vald.";
+    if(sourceDocumentationMode()&&state.view)drawCurrent();
+  };
+  from.addEventListener("change",reset);
+  to.addEventListener("change",reset);
+  clear.addEventListener("click",reset);
+  send.addEventListener("click",()=>{
+    if(!sourceDocumentationMode()||!state.view||!state.document)return;
+    const epoch=state.epoch,documentBefore=JSON.stringify(state.document);
+    try{
+      const answer=documentedConnectivityProbe(
+        state.document,state.view,from.value,to.value);
+      if(epoch!==state.epoch||documentBefore!==JSON.stringify(state.document))
+        throw Error("Arbetsytan ändrades under kontrollen.");
+      if(answer.claim!=="DOCUMENTED_CONNECTIVITY_ONLY"||
+         answer.packetsSent!==0||answer.engineExecuted!==false)
+        throw Error("Probe-resultatet överdriver källans tekniska bevis.");
+      const addressText=items=>items.length?
+        items.map(x=>x.address+"/"+x.prefixLength+" ("+x.interfaceId+")").join(", "):
+        "Ingen IPv4 dokumenterad";
+      const lines=[
+        "DOKUMENTATIONSPROBE – INGA PAKET SKICKADE",
+        "Källa: "+answer.sourceLabel+" ["+answer.sourceId+"]",
+        "Dokumenterad IPv4 källa: "+addressText(answer.sourceAddresses),
+        "Mål: "+answer.targetLabel+" ["+answer.targetId+"]",
+        "Dokumenterad IPv4 mål: "+addressText(answer.targetAddresses),
+        answer.path?
+          "Källgraf: DEKLARERAD KEDJA FINNS ("+answer.path.links.length+" samband)":
+          "Källgraf: INGEN DEKLARERAD KEDJA HITTADES",
+        ...(answer.path?[
+          "Noder i källkedjan: "+answer.path.nodes.join(" → "),
+          "Källrelationer (ID): "+answer.path.links.join(" → ")
+        ]:[]),
+        "ICMP-paket skickade: 0 · Verklig INET-körning: NEJ",
+        "Ping, ARP, VLAN, routing och leverans: EJ VERIFIERADE",
+        "Källgrafens resultat säger INTE om ping skulle fungera."
+      ];
+      result.textContent=lines.join("\n");
+      drawCurrent(answer.path?.links||[]);
+    }catch(error){
+      result.textContent="Dokumentationsprobe avvisad: "+error.message;
+      drawCurrent();
+    }
+  });
 }
 async function proposeELK({automatic=false}={}){
   if(state.busy||!state.view?.nodes.length)return;
@@ -1909,7 +2063,8 @@ function chooseSupportedAction(){
     "external-inspect-files","external-add-view","external-plan-button",
     "external-candidate-button","external-apply",
     "preview-documentation-build","preview-documentation-approve",
-    "preview-continue-to-import","documentation-reset","documentation-toggle-edit"
+    "preview-continue-to-import","documentation-reset","documentation-toggle-edit",
+    "documentation-probe-open","documentation-probe-send","documentation-probe-clear"
   ]);
   document.addEventListener("click",e=>{
     const button=e.target.closest?.("button,a");
@@ -2113,6 +2268,7 @@ function mountProbeCaptureOption(){
 function boot(){
   mountDocumentationOverview();
   mountProbeCaptureOption();
+  mountDocumentationProbe();
   const limitation=document.createElement("p");
   limitation.className="muted tiny";
   limitation.textContent="Sim/INET: Request TTL och Reply TTL i legacy-panelen "+

@@ -170,3 +170,24 @@
 }
 #external-documentation-result h4{margin:12px 0 5px}
 #external-documentation-result p{margin:6px 0}
+
+
+/* Documentation-only graph probe: never expose the actual INET PingApp
+   controls for a topology without physical port/NED/cable bindings. */
+#probe-panel.documentation-probe-mode > :not(#documentation-probe-panel){
+  display:none !important;
+}
+#documentation-probe-panel[hidden]{display:none !important}
+#documentation-probe-panel{display:grid;gap:12px;max-width:100%;
+  padding:12px 4px;color:#e0f2fc}
+#documentation-probe-panel h3{margin:0;color:#e5fcff}
+#documentation-probe-panel .source-note{margin:0;color:#b2cad9;
+  line-height:1.55;font-size:.86rem}
+.documentation-probe-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.documentation-probe-selectors label{display:grid;gap:5px;font-size:.85rem}
+.documentation-probe-selectors .control{width:100%;min-width:0}
+#documentation-probe-send{min-height:40px}
+#documentation-probe-result{white-space:pre-wrap;overflow-wrap:anywhere;
+  border:1px solid #32758d;background:#071c2b;color:#e0f6fc;
+  padding:12px;border-radius:8px;line-height:1.65}
+@media(max-width:700px){.documentation-probe-selectors{grid-template-columns:1fr}}
