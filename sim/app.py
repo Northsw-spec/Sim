@@ -42,6 +42,7 @@ from .compiler import compile_document
 from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
 from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
+from .link_fault_probes import prepare_link_fault_probe
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
@@ -662,6 +663,13 @@ class AppState(ProjectStoreMixin):
             with self.lock:
                 self.workers.pop(run_id, None)
 
+    def start_link_fault_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
+        candidate, metadata = prepare_link_fault_probe(payload, self.inventory)
+        # Reuse the one existing preflight compiler and INET worker; never a
+        # legacy/Python transport emulator. An accepted run is not evidence.
+        run = self.start_run({"document": candidate})
+        return {**run, **metadata}
+
     def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
         candidate, metadata = prepare_icmp_probe(payload, self.inventory)
         # Existing source-only compile and runner resource limits apply.
@@ -1246,6 +1254,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.ACCEPTED, self.state.start_run(payload))
             elif path == "/api/probes/icmp":
                 self._json(HTTPStatus.ACCEPTED, self.state.start_icmp_probe(payload))
+            elif path == "/api/probes/link-fault":
+                self._json(HTTPStatus.ACCEPTED, self.state.start_link_fault_probe(payload))
             elif path == "/api/import/inspect":
                 if set(payload) != {"files"}:
                     raise ValueError("import inspection accepts only a files array")

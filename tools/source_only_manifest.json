@@ -57,6 +57,7 @@
     "sim/inet_icmp_traffic_binding.py",
     "sim/inet_ipv4_binding.py",
     "sim/inet_link_failure_binding.py",
+    "sim/link_fault_probes.py",
     "sim/inet_ospfv2_binding.py",
     "sim/inet_stp_binding.py",
     "sim/inet_tcp_echo_binding.py",

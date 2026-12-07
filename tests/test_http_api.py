@@ -345,6 +345,31 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(self.call("GET","/api/runs/not-a-run/observations")[0],404)
         self.assertFalse(any(folder.rglob("*.vec")))
 
+    def test_isolated_link_fault_http_requires_authorization_and_preflight(self):
+        from tools.typed_v3_fault_fixture import direct_link_document
+        base = {"document":direct_link_document(broken=False),
+                "linkId":"access-cable","downAt":"39s","restoreAt":"41s"}
+        self.assertEqual(self.call("POST","/api/probes/link-fault",base,
+                                   authenticated=False)[0],401)
+        self.assertEqual(self.call("POST","/api/probes/link-fault",base,
+                                   origin=False)[0],403)
+        self.assertEqual(self.call("POST","/api/probes/link-fault",
+                                   {**base,"linkId":"nonexistent"})[0],422)
+        self.assertEqual(self.call("POST","/api/probes/link-fault",
+                                   {**base,"restoreAt":"38s"})[0],422)
+        self.assertEqual(self.state.list_runs(),[])
+        status,run=self.call("POST","/api/probes/link-fault",base)
+        self.assertEqual(status,202)
+        self.assertEqual(run["sourceDocumentId"],base["document"]["id"])
+        self.assertEqual(run["linkId"],base["linkId"])
+        self.assertEqual(run["sourcePortId"],"host-a-ethg-0")
+        self.assertFalse(run["packetLossObserved"])
+        self.assertFalse(run["recoveryVerified"])
+        self.assertFalse(run["originalNetworkModified"])
+        self.assertEqual(run["claim"],
+                         "REAL_INET_LINK_FAULT_RUN_WITHOUT_PACKET_DELIVERY_PROOF")
+        self.assertIn(run["id"],self.state.runs)
+
     def test_isolated_icmp_probe_api_requires_auth_origin_and_exact_source(self):
         from tools.legacy_ui_100_fixture import hundred_host_document
         base={"document":hundred_host_document(),
