@@ -287,6 +287,64 @@ class HttpApiTests(unittest.TestCase):
         self.assertFalse(response["engineCompilable"])
         self.assertEqual(response["added"]["vlans"], 1)
 
+    def test_kernel_cable_hops_uses_archived_source_and_detects_raw_tamper(self):
+        # The independent engine verifier is mocked in this *HTTP contract*
+        # test only. Pinned real-engine CI tests actual INET eventlogs.
+        from tools.typed_v3_fault_fixture import direct_link_document
+        from sim.compiler import compile_document
+        doc=direct_link_document(broken=False)
+        model=compile_document(doc,self.state.inventory,record_eventlog=True)
+        a=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-a"]
+        b=model.network_type.rsplit(".",1)[-1]+"."+model.module_names["host-b"]
+        log=("SB ov 0x0604 ev 2 rid real-test-fixture\\n"+
+             f"MC id 1 n {a} c inet::StandardHost\\n"+
+             f"MC id 2 n {b} c inet::StandardHost\\n"+
+             "GC m 1 g 11 n ethg$o i 0 o 1\\n"+
+             "GC m 2 g 21 n ethg$i i 0 o 0\\n"+
+             "CC sm 1 sg 11 dm 2 dg 21\\n"+
+             "E # 7 t 0.25 m 1 ce -1 msg 90\\n"+
+             "BS id 99 c inet::Packet n ping pe 7\\n"+
+             "SH sm 1 sg 11 pd 0.001 td 0.01 d 0\\n"+
+             "SE e 0 c 0 m completed\\n")
+        import hashlib
+        run_id="a"*32
+        folder=self.state.runs_root/run_id
+        runtime=folder/"engine-evidence"/"case"
+        (runtime/"results").mkdir(parents=True)
+        source=runtime/"document.json"
+        source.write_text(json.dumps(doc),encoding="utf-8")
+        raw=runtime/"results"/"sim-kernel.elog"
+        raw.write_text(log,encoding="utf-8")
+        manifest=runtime/"manifest.json"
+        manifest.write_text(json.dumps({
+            "kernelEventlogRequested":True,
+            "rawFilesSha256":{
+                "document.json":hashlib.sha256(source.read_bytes()).hexdigest(),
+                "results/sim-kernel.elog":hashlib.sha256(raw.read_bytes()).hexdigest(),
+            }
+        }),encoding="utf-8")
+        record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
+                "runDirectory":str(folder),
+                "sourceBinding":{"kind":"LINK_FAULT","kernelEventlogRequested":True,
+                    "sourceDocumentId":doc["id"],"sourceRevision":doc["revision"]}}
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only"}
+        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+            status,out=self.call("GET",f"/api/runs/{run_id}/cable-hops")
+            self.assertEqual(status,200)
+            self.assertEqual(out["claim"],"ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY")
+            self.assertEqual(out["matchedHops"],1)
+            self.assertEqual(out["observations"][0]["relationId"],"access-cable")
+            self.assertFalse(out["packetDeliveryVerified"])
+            self.assertEqual(verifier.call_count,1)
+            raw.write_text(log.replace("td 0.01","td 0.02"),encoding="utf-8")
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
+            raw.write_text(log,encoding="utf-8")
+            doc["revision"]+=1
+            source.write_text(json.dumps(doc),encoding="utf-8")
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
+
     def test_kernel_cable_hops_requires_real_verified_run_and_valid_source(self):
         run_id = "e"*32
         folder = self.state.runs_root/run_id
