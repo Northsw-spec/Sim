@@ -40,7 +40,11 @@ def _finite_number(value: Any) -> bool:
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:
     if document.get("schemaVersion") == 3:
-        return {entry["id"] for entry in document["elements"] if entry["kind"] == "network.device"}
+        # View-only coordinates are valid for every actual v3 graphical
+        # node, not merely physical INET devices. Generated NED groups and
+        # functional modules must remain freely draggable and persistable.
+        return {entry["id"] for entry in document["elements"]
+                if entry["kind"] in {"network.device", "network.module", "network.group"}}
     key = "devices" if document.get("schemaVersion") == 2 else "modules"
     return {entry["id"] for entry in document[key]}
 

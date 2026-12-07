@@ -117,7 +117,8 @@ export function projectFromV3(document, viewLayout = {}, name = "Sim") {
 }
 
 export function positionsFromProjection(project, document, zoom = 1) {
-  const validIds=new Set(document.elements.filter(e=>e.kind==="network.device").map(e=>e.id));
+  const validIds=new Set(document.elements.filter(e=>
+    ["network.device","network.module","network.group"].includes(e.kind)).map(e=>e.id));
   const positions={};
   for (const node of project.nodes) {
     if (!validIds.has(node.id)) continue;

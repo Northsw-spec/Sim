@@ -29,6 +29,25 @@ class LegacyUiTransplantTests(unittest.TestCase):
                 actual=hashlib.sha256((ASSET/name).read_bytes()).hexdigest()
                 self.assertEqual(actual, expected_sha)
 
+    def test_non_device_v3_coordinates_are_presentation_only(self):
+        from sim.projects import _document_device_ids, _project_layout
+        from tools.typed_v3_compound_fixture import hierarchical_document
+        document=hierarchical_document()
+        ids=_document_device_ids(document)
+        self.assertIn("site",ids)
+        self.assertIn("west-pod",ids)
+        self.assertIn("east-sink",ids)
+        result=_project_layout({
+            "positions":{
+                "site":{"x":10,"y":20},
+                "east-sink":{"x":300,"y":100},
+            },"zoom":1
+        },ids)
+        self.assertEqual(result["positions"]["east-sink"],{"x":300.0,"y":100.0})
+        self.assertNotIn("positions",document)
+        with self.assertRaises(ValueError):
+            _project_layout({"positions":{"nonexistent":{"x":1,"y":2}}},ids)
+
     def test_original_local_elk_worker_reassembled_exactly(self):
         names=[ASSET/"vendor"/f"elk-worker-part-{i:02d}.txt" for i in range(25)]
         self.assertTrue(all(f.is_file() for f in names))

@@ -67,7 +67,14 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn(b"openTypedEditor", typed_script)
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
-        for path, snippet in (("/v3", b"NetworkDocument v3"),
+        # The YadiLab legacy UI is now the public Sim root and /v3.
+        # The prior v3 editor is retained at /advanced for untransplanted
+        # protocols, and all old browser assets remain individually served.
+        for path, snippet in (("/", b'id="topology"'),
+                              ("/v3", b'id="topology"'),
+                              ("/legacy", b'id="topology"'),
+                              ("/advanced", b"NetworkDocument v3"),
+                              ("/classic", b"WORKSPACE"),
                               ("/v3.js", b"commit("),
                               ("/v3.css", b".v3-workspace")):
             code, content = self.call("GET", path, authenticated=False)
