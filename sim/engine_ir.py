@@ -405,7 +405,10 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("RESOURCE_LIMIT", "compound nesting exceeds eight levels")
             current = groups[current].parent_group
     nodes: dict[str, EngineNode] = {}
-    names: set[str] = set()
+    # OMNeT++ names are local to the containing compound module, not global
+    # across a network hierarchy. Preserve the legacy flat uniqueness rule
+    # because all old modules have parent_group=None.
+    names: set[tuple[str | None, str]] = set()
     total_gates = sum(len(group.scalar_gates or {}) for group in plan.groups)
     if total_gates > MAX_DOCUMENT_INTERFACES:
         raise DocumentError("RESOURCE_LIMIT", "generated compound gate budget exceeded")
@@ -423,9 +426,11 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         if node.ned_name is not None:
             if not isinstance(node.ned_name, str) or not NED_NAME_RE.fullmatch(node.ned_name):
                 raise DocumentError("INVALID_NED_NAME", "invalid bound module name", path)
-            if node.ned_name in names:
-                raise DocumentError("DUPLICATE_NED_NAME", "duplicate module projection name", path)
-            names.add(node.ned_name)
+            scoped_name = (node.parent_group, node.ned_name)
+            if scoped_name in names:
+                raise DocumentError("DUPLICATE_NED_NAME",
+                                    "duplicate module projection name in one NED scope", path)
+            names.add(scoped_name)
         if not isinstance(node.gate_sizes, Mapping):
             raise DocumentError("INVALID_GATE", "gateSizes must be a mapping", path)
         for gate, size in node.gate_sizes.items():

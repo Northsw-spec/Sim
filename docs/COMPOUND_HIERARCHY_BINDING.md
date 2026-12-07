@@ -76,14 +76,22 @@ be extended.
 
 ## Same-SHA pinned engine test
 
-`tools/run_v3_compound_integration.py` executes two source-driven
-real OMNeT++ 6.4.0/INET 4.7.0 cases (eleven after both inout media families):
+`tools/run_v3_compound_integration.py` contains twelve source-driven
+cases for real OMNeT++ 6.4.0 / INET 4.7.0 verification, including
+a specific scoped-name regression (subject to exact-HEAD engine proof):
 
 - `compound-two-pods-positive`: a generated site compound containing
   nested *west* and *east* compound modules. Both contain an independently
   bound real `ActivePacketSource.out --> PassivePacketSink.in`.
 - `compound-east-slow-control`: same source graph and seed, except east
   source is explicitly slowed from 0.7 seconds to 5 seconds.
+- `compound-two-pods-scoped-names`: two *different* generated compound
+  scopes each contain `source` and `sink` as repeated **local**
+  NED instance names. The full INET/scalar module paths must remain
+  different (`g_site.g_west.source` vs `g_site.g_east.source`).
+  Duplicate names *within one scope* still fail before compilation.
+  Previously, an overly global uniqueness check wrongly rejected
+  these perfectly valid hierarchical models.
 - `compound-ppp-direct-positive`: two INET hosts and a typed IPv4 configurator
   nested beneath site/physical-pod; a real PPP Cable and ICMP ping.
 - `compound-ethernet-ppp-positive`: nested INET hosts/router with explicit
@@ -125,3 +133,32 @@ Sources: [OMNeT++ packet transmissions](https://doc.omnetpp.org/manual/ch-simple
 [OMNeT++ NED language – modules and connections](https://doc.omnetpp.org/manual/ch-ned-lang),
 [OMNeT++ NED appendix – connection hierarchy](https://doc.omnetpp.org/manual/appendix-ned-ref),
 [INET 4.7 queueing modules](https://inet.omnetpp.org/docs/4.7/users-guide/ch-queueing.html).
+
+## 2026-12-07 – Scope-korrekt modulnamngivning
+
+`EngineIR.validate_engine_ir` and the shared NED compiler formerly
+rejected any repeated `nedName`, even when the modules lived under
+different generated compound ancestors. OMNeT++ NED module names are
+unique **within their parent compound scope**. This restriction
+unnecessarily prevented reusable nested physical/functional subnetworks.
+
+The validator now keys explicit names on `(parentGroup, nedName)`.
+The renderer performs the final namespace check **per compound**,
+including collisions with generated subcompound names. Absolute
+`module_names` remain distinct and are still used for INI scopes,
+INET configurator paths and native engine scalar evidence. Legacy
+flat v1/v2 modules still share `parentGroup=None` and thus retain
+their old global uniqueness rule. Naming-policy hashes, graph IDs
+and source-document values are not rewritten.
+
+**Falsification:** source-level tests in
+`tests/test_compound_hierarchy.py` verify positive two-scope reuse
+and negative same-scope duplicates, deterministic NED/INI after
+reordering, full-path uniqueness and exact original graph preservation.
+The added real-engine case
+`compound-two-pods-scoped-names` requires complete run-identity
+and independent raw scalar replay **on the commit that contains this
+change**. Do not claim engine acceptance before that run passes.
+
+Upstream: [OMNeT++ NED connections and module scopes](https://doc.omnetpp.org/manual/ch-ned-lang)
+and [NED reference – submodules](https://doc.omnetpp.org/manual/appendix-ned-ref).

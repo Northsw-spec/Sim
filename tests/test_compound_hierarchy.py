@@ -40,6 +40,44 @@ class CompoundHierarchyTests(unittest.TestCase):
         self.assertTrue(engine_binding_readiness(doc, INV)["engineCompilable"])
         self.assertEqual(doc, original)
 
+    def test_same_local_ned_name_is_valid_in_different_compound_scopes(self):
+        # Both pod source/sink modules use their usual local names. Their
+        # absolute paths stay distinct, so INET config and raw engine scalar
+        # observations cannot attribute one pod's evidence to another.
+        doc = hierarchical_document()
+        original = copy.deepcopy(doc)
+        for node_id in ("west-source", "east-source"):
+            resource(doc, node_id)["properties"]["binding"]["nedName"] = "source"
+        for node_id in ("west-sink", "east-sink"):
+            resource(doc, node_id)["properties"]["binding"]["nedName"] = "sink"
+        self.assertEqual(validate_document(doc, INV), doc)
+        model = compile_document(doc, INV)
+        self.assertEqual(model.ned_source.count("source: ActivePacketSource"), 2)
+        self.assertEqual(model.ned_source.count("sink: PassivePacketSink"), 2)
+        self.assertNotEqual(model.module_names["west-source"],
+                            model.module_names["east-source"])
+        self.assertNotEqual(model.module_names["west-sink"],
+                            model.module_names["east-sink"])
+        self.assertTrue(model.module_names["west-source"].endswith(".source"))
+        self.assertTrue(model.module_names["east-source"].endswith(".source"))
+        self.assertNotEqual(doc, original)
+        shuffled = copy.deepcopy(doc)
+        shuffled["elements"].reverse()
+        shuffled["relations"].reverse()
+        alternative = compile_document(shuffled, INV)
+        self.assertEqual((model.network_type, model.ned_source, model.ini_source),
+                         (alternative.network_type, alternative.ned_source,
+                          alternative.ini_source))
+
+    def test_same_local_name_in_same_compound_is_still_refused(self):
+        doc = hierarchical_document()
+        resource(doc, "west-source")["properties"]["binding"]["nedName"] = "shared"
+        resource(doc, "west-sink")["properties"]["binding"]["nedName"] = "shared"
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
+            validate_document(doc, INV)
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
+            compile_document(doc, INV)
+
     def test_native_v3_hierarchy_is_canonical_and_deterministic(self):
         doc = hierarchical_document()
         shuffled = copy.deepcopy(doc)

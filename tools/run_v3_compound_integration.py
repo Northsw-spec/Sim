@@ -35,12 +35,30 @@ def main() -> int:
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
 
     results: list[dict] = []
-    for identity, slow in (
-        ("compound-two-pods-positive", False),
-        ("compound-east-slow-control", True),
+    for identity, slow, reused_local_names in (
+        ("compound-two-pods-positive", False, False),
+        ("compound-east-slow-control", True, False),
+        # OMNeT++ scopes instance names to each compound. A physically
+        # independent pod may reuse source/sink without aliasing scalar
+        # evidence from another pod into the wrong absolute INET module.
+        ("compound-two-pods-scoped-names", False, True),
     ):
-        doc = validate_document(hierarchical_document(east_slow=slow), inventory)
+        source_doc = hierarchical_document(east_slow=slow)
+        if reused_local_names:
+            source_doc["id"] = "v3-ned-compound-reused-local-names"
+            local_names = {"west-source": "source", "east-source": "source",
+                           "west-sink": "sink", "east-sink": "sink"}
+            for node in source_doc["elements"]:
+                if node["id"] in local_names:
+                    node["properties"]["binding"]["nedName"] = local_names[node["id"]]
+        doc = validate_document(source_doc, inventory)
         model = compile_document(doc, inventory)
+        if reused_local_names:
+            if (model.ned_source.count("source: ActivePacketSource") != 2 or
+                    model.ned_source.count("sink: PassivePacketSink") != 2 or
+                    model.module_names["west-source"] ==
+                        model.module_names["east-source"]):
+                raise RuntimeError(identity + ": same-name scoped modules were aliased")
         for node in ("west-source", "west-sink", "east-source", "east-sink"):
             if model.module_names[node].count(".") != 2:
                 raise RuntimeError(identity + ": lost true two-level module hierarchy")

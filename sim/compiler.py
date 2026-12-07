@@ -150,8 +150,12 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     # The same names are used by INET adapters that target nested modules
     # (notably Ipv4NodeConfigurator's absolute configurator path).
     local_names, group_names, module_names = plan.resolved_ned_names()
-    if len(set(local_names.values())) != len(local_names):
-        raise DocumentError("IDENTITY_COLLISION", "stable NED name collision detected")
+    # Module instance names are scoped by the *owning* compound: two
+    # different pods may each contain a module named "host". The NED renderer
+    # checks per-compound collisions below, including generated group names.
+    # Absolute module_names remain unique for INI and evidence attribution.
+    if len(set(module_names.values())) != len(module_names):
+        raise DocumentError("IDENTITY_COLLISION", "duplicate fully scoped NED module path")
     if len(set(group_names.values())) != len(group_names):
         raise DocumentError("IDENTITY_COLLISION", "stable NED group name collision detected")
     # Local module names share a namespace with generated child group names.
