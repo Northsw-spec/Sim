@@ -45,6 +45,7 @@ from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .link_fault_probes import prepare_link_fault_probe
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
+from .verified_icmp_reply import summarize_verified_ping_app
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
 from .model_binding import model_types_for_document
@@ -950,6 +951,85 @@ class AppState(ProjectStoreMixin):
                 **observations,
             }
 
+    def observed_icmp_replies(self, run_id: str) -> dict[str, Any]:
+        """Actual PingApp source reply counts, not inferred packet delivery.
+
+        Only an independently verified terminal engine run with exact candidate
+        document and .sca hashes can produce this response. The run's source
+        binding must be a locally created isolated ICMP probe, never user-supplied.
+        """
+        if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
+            raise KeyError("run was not found")
+        with self._run_operation(run_id):
+            with self.lock:
+                record = self.runs.get(run_id)
+                if record is None:
+                    raise KeyError("run was not found")
+                binding = copy.deepcopy(record.get("sourceBinding"))
+                if (record.get("status") not in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
+                        or run_id in self.workers or not isinstance(binding, dict)
+                        or binding.get("kind") != "ICMP"
+                        or binding.get("kernelEventlogRequested") is not True):
+                    raise RuntimeError("no finished isolated ICMP run with verified INET evidence")
+                manifest_value = record.get("manifestPath")
+                status = record["status"]
+            source_sha = binding.get("sourceDocumentSha256")
+            if not isinstance(source_sha, str) or not re.fullmatch(r"[a-f0-9]{64}", source_sha):
+                raise RuntimeError("isolated ICMP source content hash is unavailable")
+            if not isinstance(manifest_value, str):
+                raise RuntimeError("verified ICMP evidence manifest is missing")
+            run_root = self.runs_root / run_id
+            evidence_root = run_root / "engine-evidence"
+            manifest_path = Path(manifest_value)
+            if (run_root.is_symlink() or evidence_root.is_symlink()
+                    or manifest_path.parent.is_symlink() or manifest_path.is_symlink()
+                    or manifest_path.name != "manifest.json" or not manifest_path.is_file()
+                    or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
+                raise RuntimeError("ICMP evidence manifest is outside the protected run")
+            try:
+                verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                if not verified.get("verified") or verified["status"] != status:
+                    raise ValueError("the independent verifier rejected this ICMP run")
+                raw = manifest_path.read_bytes()
+                if len(raw) > 32*1024*1024:
+                    raise ValueError("verified ICMP manifest exceeds the size limit")
+                evidence = loads_strict(raw, validate_complexity=False)
+                hashes = evidence.get("rawFilesSha256", {})
+                source_path = manifest_path.parent / "document.json"
+                results = manifest_path.parent / "results"
+                if (source_path.is_symlink() or not source_path.is_file()
+                        or results.is_symlink() or not results.is_dir()):
+                    raise ValueError("ICMP document or result directory is unavailable")
+                sca_files = list(results.glob("*.sca"))
+                if len(sca_files) != 1 or sca_files[0].is_symlink():
+                    raise ValueError("ICMP evidence needs exactly one regular native scalar file")
+                scalar_path = sca_files[0]
+                scalar_name = scalar_path.relative_to(manifest_path.parent).as_posix()
+                def verified_bytes(file: Path, label: str, expected: str | None) -> bytes:
+                    if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+                        raise ValueError(label + " has no raw-file checksum")
+                    data = file.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != expected:
+                        raise ValueError(label + " differs from the verified engine manifest")
+                    return data
+                source_bytes = verified_bytes(source_path,"document",hashes.get("document.json"))
+                scalar_bytes = verified_bytes(scalar_path,"scalars",hashes.get(scalar_name))
+                source = loads_strict(source_bytes)
+                result = summarize_verified_ping_app(source, self.inventory, binding, scalar_path)
+            except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
+                raise RuntimeError(
+                    "isolated PingApp observations not independently verifiable: " + str(error)
+                ) from error
+            return {
+                "runId":run_id, "status":status,
+                "sourceDocumentId":source["id"], "sourceRevision":source["revision"],
+                "sourceDocumentSha256":source_sha,
+                "manifestSha256":hashlib.sha256(raw).hexdigest(),
+                "scalarSha256":hashlib.sha256(scalar_bytes).hexdigest(),
+                "engineCommit":verified["commitSha"],
+                **result,
+            }
+
     def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
         """Source-bound, independently verified packet-signal readings only."""
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
@@ -1260,6 +1340,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/projects/"):
                 project_id = path.rsplit("/", 1)[-1]
                 self._json(HTTPStatus.OK, self.state.load_project(project_id))
+            elif path.startswith("/api/runs/") and path.endswith("/icmp-replies"):
+                run_id = path.split("/")[-2]
+                self._json(HTTPStatus.OK, self.state.observed_icmp_replies(run_id))
             elif path.startswith("/api/runs/") and path.endswith("/cable-hops"):
                 run_id = path.split("/")[-2]
                 self._json(HTTPStatus.OK, self.state.observed_run_cable_hops(run_id))
