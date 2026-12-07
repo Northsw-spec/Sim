@@ -115,6 +115,13 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn("await validateSource(candidate,validLayout)", controller)
         self.assertNotIn("network_core/", controller)
 
+    def test_route_lookup_explicitly_disclaims_engine_forwarding(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn("runSourceRouteLookup",controller)
+        self.assertIn("SOURCE_DOCUMENTATION_ONLY",controller)
+        self.assertIn("EJ motorobserverad",controller)
+        self.assertNotIn("route lookup succeeded",controller)
+
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn('"/api/runs"',controller)

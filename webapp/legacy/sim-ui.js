@@ -249,6 +249,13 @@ function renderInventory(){
   renderList("node-list",view.nodes,"node");
   renderList("link-list",view.links,"link");
   renderList("zone-list",view.zones,"zone");
+  const sourceSelect=$("route-source"),selectedSource=sourceSelect.value;
+  sourceSelect.replaceChildren();
+  for(const node of view.nodes){
+    const o=document.createElement("option");o.value=node.id;o.textContent=node.label;
+    sourceSelect.append(o);
+  }
+  if(view.nodes.some(n=>n.id===selectedSource))sourceSelect.value=selectedSource;
   for(const id of ["trace-source","trace-target"]){
     const select=$(id);const current=select.value;
     select.replaceChildren();
@@ -777,6 +784,58 @@ async function sendProbe(){
     $("probe-send").disabled=!state.view?.nodes.some(n=>n.ports.some(p=>p.ipv4));
   }
 }
+function ipv4Number(value){
+  const parts=String(value).split(".");
+  if(parts.length!==4||parts.some(x=>!/^(0|[1-9][0-9]{0,2})$/.test(x)||
+       Number(x)>255))throw Error("Ogiltig IPv4-adress: "+value);
+  return parts.reduce((acc,p)=>((acc<<8)|Number(p))>>>0,0);
+}
+function cidrInfo(address,prefixLength){
+  const bits=Number(prefixLength);
+  if(!Number.isInteger(bits)||bits<0||bits>32)throw Error("Ogiltigt IPv4-prefix.");
+  const mask=bits===0?0:(0xffffffff<<(32-bits))>>>0;
+  const network=(ipv4Number(address)&mask)>>>0;
+  const prefix=[24,16,8,0].map(shift=>(network>>>shift)&255).join(".");
+  return {network,mask,bits,prefix:prefix+"/"+bits};
+}
+function runSourceRouteLookup(){
+  const ownerId=$("route-source").value;
+  const node=state.view.nodes.find(n=>n.id===ownerId);
+  if(!node)throw Error("Välj en dokumenterad enhet.");
+  const destination=$("route-destination-ip").value.trim();
+  const address=destination?ipv4Number(destination):null;
+  const byId=new Map(state.document.elements.map(e=>[e.id,e]));
+  const rows=[];
+  for(const port of state.document.elements.filter(e=>e.parentId===ownerId&&
+      e.kind==="network.interface")){
+    for(const fact of state.document.facts.filter(f=>
+        f.ownerId===port.id&&f.kind==="network.ipv4.address")){
+      const ip=cidrInfo(fact.data.address,fact.data.prefixLength);
+      rows.push({...ip,kind:"CONNECTED",via:port.id,host:fact.data.address});
+    }
+  }
+  for(const fact of state.document.facts.filter(f=>f.ownerId===ownerId&&
+      f.kind==="network.ipv4.static-route")){
+    const [addr,length]=fact.data.destination.split("/");
+    const route=cidrInfo(addr,Number(length));
+    const out=fact.references?.find(r=>r.role==="outgoing-interface")?.targetId;
+    rows.push({...route,kind:"STATIC",via:out||"ej explicit",nextHop:fact.data.nextHop});
+  }
+  const matches=rows.filter(route=>address===null||
+    ((address&route.mask)>>>0)===route.network);
+  matches.sort((a,b)=>b.bits-a.bits||a.kind.localeCompare(b.kind));
+  const lines=[
+    "SOURCE_DOCUMENTATION_ONLY – EJ motorobserverad routingtabell eller paketleverans.",
+    "Enhet: "+ownerId+" · "+rows.length+" deklarerade prefix.",
+    ...(matches.length?matches.map((r,i)=>{
+      const selected=address!==null&&i===0?" [LÄNGSTA PREFIX I KÄLLDOKUMENTET]":"";
+      return r.prefix+" · "+r.kind+" · port "+r.via+
+        (r.nextHop?" · next-hop "+r.nextHop:" · dokumenterad IPv4 "+r.host)+selected;
+    }):["Inga dokumenterade matchande prefix."]),
+    "Portstatus, ARP, dynamisk routing, INET:s faktiska forwardingtabell och leverans är EJ verifierade."
+  ];
+  $("route-result").textContent=lines.join("\n");
+}
 function runDocumentedTrace(){
   const start=$("trace-source").value,end=$("trace-target").value;
   const trace=documentedGraphPath(state.view,start,end);
@@ -821,7 +880,7 @@ function chooseSupportedAction(){
     "save-project",
     "open-project","layout-preview","layout-apply","layout-cancel",
     "toggle-dropdowns","zoom-in","zoom-out","zoom-fit",
-    "probe-toggle","probe-send","probe-replay","run-trace",
+    "probe-toggle","probe-send","probe-replay","run-trace","run-route-lookup",
     "add-node","add-zone","empty-add","load-example",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
@@ -910,6 +969,7 @@ function bind(){
   click("probe-send",sendProbe);
   click("probe-replay",()=>details("Paketuppspelning kräver verifierad motorhändelse per kabel. Inte implementerad."));
   click("run-trace",runDocumentedTrace);
+  click("run-route-lookup",runSourceRouteLookup);
   $("topology").addEventListener("contextmenu",showContext);
   document.addEventListener("pointerdown",e=>{
     if(!e.target.closest?.("#canvas-context-menu"))closeMenu();

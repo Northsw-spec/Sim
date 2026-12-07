@@ -351,6 +351,13 @@ def main(argv: list[str] | None = None) -> int:
                     # The transplanted inspector must perform real, validated
                     # source edits, not merely display the legacy fields.
                     legacy.locator("#toggle-dropdowns").click()
+                    legacy.locator("#route-source").select_option("host-a")
+                    legacy.locator("#route-destination-ip").fill("10.77.2.2")
+                    legacy.locator("#run-route-lookup").click()
+                    expect(legacy.locator("#route-result")).to_contain_text(
+                        "SOURCE_DOCUMENTATION_ONLY",timeout=12000)
+                    expect(legacy.locator("#route-result")).to_contain_text(
+                        "10.77.2.0/24",timeout=12000)
                     host = legacy.locator("#topology [data-node-id='host-a']")
                     hit = host.bounding_box()
                     if not hit:
