@@ -60,11 +60,13 @@ def unique_arp_header_candidates(observation: Mapping[str, Any]) -> dict[str, An
 
     def request_key(row: Mapping[str, Any]) -> tuple:
         return (row["senderIPv4"], row["targetIPv4"],
-                row["senderMac"], tuple(row["vlanIds"]))
+                row["senderMac"], tuple(row["vlanIds"]),
+                tuple(row["vlanTagTypes"]))
 
     def reply_key(row: Mapping[str, Any]) -> tuple:
         return (row["targetIPv4"], row["senderIPv4"],
-                row["targetMac"], tuple(row["vlanIds"]))
+                row["targetMac"], tuple(row["vlanIds"]),
+                tuple(row["vlanTagTypes"]))
 
     requests = [r for r in samples if r["opcode"] == "request" and valid(r)]
     replies = [r for r in samples if r["opcode"] == "reply" and valid(r)
@@ -88,6 +90,7 @@ def unique_arp_header_candidates(observation: Mapping[str, Any]) -> dict[str, An
                 "sourceMac": req["senderMac"],
                 "targetMac": reply["senderMac"],
                 "vlanIds": req["vlanIds"],
+                "vlanTagTypes": req["vlanTagTypes"],
                 "requestFrameSha256": req["frameSha256"],
                 "replyFrameSha256": reply["frameSha256"],
                 "requestCaptureIndex": req["captureIndex"],

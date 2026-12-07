@@ -69,6 +69,51 @@ class NativeIcmpEchoPcapTests(unittest.TestCase):
         self.assertEqual(result["observations"][0]["vlanIds"],[100])
         self.assertEqual(unique_echo_header_candidates(result)["uniqueHeaderCandidates"],0)
 
+    def test_header_candidates_never_pair_distinct_vlan_contexts(self):
+        # The previous key used IPs, identifier, sequence and payload only.
+        # It incorrectly paired matching Echo headers across distinct VLANs.
+        request=_frame(seq=23,vlan=True)
+        reply=_frame(seq=23,reply=True,vlan=True)
+        self.assertEqual(unique_echo_header_candidates(
+            inspect_ethernet_ipv4_icmp_pcap(_pcap(request,reply)))
+            ["uniqueHeaderCandidates"],1)
+        untagged=_frame(seq=23,reply=True)
+        other_vid=bytearray(reply)
+        other_vid[14:16]=b"\x00\xc8"  # VID 200, same checksum-valid IP
+        other_tpid=bytearray(reply)
+        other_tpid[12:14]=b"\x88\xa8"  # 802.1ad vs 802.1Q
+        for incompatible in (untagged,bytes(other_vid),bytes(other_tpid)):
+            with self.subTest(vlan=incompatible[12:18]):
+                obs=inspect_ethernet_ipv4_icmp_pcap(_pcap(request,incompatible))
+                self.assertEqual(unique_echo_header_candidates(obs)
+                                 ["uniqueHeaderCandidates"],0)
+
+    def test_distinct_vlan_flows_with_reused_echo_id_and_seq_are_independent(self):
+        request=_frame(seq=25,vlan=True)
+        reply=_frame(seq=25,reply=True,vlan=True)
+        def vid200(frame: bytes) -> bytes:
+            changed=bytearray(frame)
+            changed[14:16]=b"\x00\xc8"
+            return bytes(changed)
+        observed=inspect_ethernet_ipv4_icmp_pcap(
+            _pcap(request,reply,vid200(request),vid200(reply)))
+        result=unique_echo_header_candidates(observed)
+        self.assertTrue(result["comparisonComplete"])
+        self.assertEqual(result["uniqueHeaderCandidates"],2)
+        self.assertEqual([x["vlanIds"] for x in result["observations"]],
+                         [[100],[200]])
+        self.assertEqual([x["vlanTagTypes"] for x in result["observations"]],
+                         [[0x8100],[0x8100]])
+        self.assertFalse(result["causalRequestReplyVerified"])
+
+    def test_vlan_priority_bits_do_not_change_vlan_identity(self):
+        request=_frame(seq=31,vlan=True)
+        reply=bytearray(_frame(seq=31,reply=True,vlan=True))
+        reply[14]|=0x20  # PCP=1, same VID=100 and same 802.1Q TPID
+        result=unique_echo_header_candidates(
+            inspect_ethernet_ipv4_icmp_pcap(_pcap(request,bytes(reply))))
+        self.assertEqual(result["uniqueHeaderCandidates"],1)
+
     def test_corrupted_ipv4_or_icmp_checksums_fail_closed(self):
         good=_frame()
         damaged_ip=bytearray(good)

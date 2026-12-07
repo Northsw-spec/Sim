@@ -57,6 +57,23 @@ class ArpHeaderCandidatesTests(unittest.TestCase):
             with self.subTest(count=len(frames)):
                 self.assertEqual(check(*frames)["uniqueHeaderCandidates"],0)
 
+    def test_arp_header_candidates_distinguish_8021q_from_8021ad(self):
+        request=frame(vlan=True)
+        reply=frame(reply=True,vlan=True)
+        self.assertEqual(check(request,reply)["uniqueHeaderCandidates"],1)
+        other_tpid=bytearray(reply)
+        other_tpid[12:14]=b"\x88\xa8"
+        self.assertEqual(check(request,bytes(other_tpid))
+                         ["uniqueHeaderCandidates"],0)
+        other_vid=bytearray(reply)
+        other_vid[14:16]=b"\x00\xc8"
+        self.assertEqual(check(request,bytes(other_vid))
+                         ["uniqueHeaderCandidates"],0)
+        same_vid_priority=bytearray(reply)
+        same_vid_priority[14]|=0x20
+        self.assertEqual(check(request,bytes(same_vid_priority))
+                         ["uniqueHeaderCandidates"],1)
+
     def test_multicast_sender_mac_cannot_establish_normal_arp_candidate(self):
         req=bytearray(frame())
         # Both Ethernet source and ARP sender set to a multicast MAC:

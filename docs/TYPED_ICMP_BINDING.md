@@ -239,8 +239,13 @@ används aldrig för Echo-tolkning.
 
 För en enskild, uttryckligen källbunden PCAP rapporteras separata
 **headerkandidater** när en request och en reply har omvända IP-adresser,
-samma ID/sekvens, exakt samma payloadhash, korrekt tidsordning och
-vardera identifieras unikt. Replays, dubbletter och olika sekvensnummer
+samma ID/sekvens, exakt samma payloadhash, samma ordnade VLAN-ID:n
+**och samma VLAN-tagtyper (TPID: 802.1Q/802.1ad)**, korrekt tidsordning och
+vardera identifieras unikt. PCP/DEI-prioriteringsbitarna ingår inte i
+VLAN-identiteten och behöver inte överensstämma. En reply över en annan
+VLAN-kontext kan vara legitim i ett routat nät men kräver annan kausal
+bevisning; denna begränsade rubrikjämförelse får inte gissa en sådan
+relation. Replays, dubbletter och olika sekvensnummer
 får inte fabricera ett par. Detta bevisar INTE en unik kausal
 paketresa, all packets delivered, att formulärets TTL-värde har använts
 eller RTT. Positiv riktig motorgrind kräver sådana native Echo-headerbyte
@@ -333,8 +338,8 @@ RFC 791 https://www.rfc-editor.org/rfc/rfc791.html .
 `sim.pcap_arp.unique_arp_header_candidates` identifierar **endast**
 oupplösta rubrikkandidater med omvända ARP sender/target-IP och korrekta
 svarande MAC-fält på samma inspelningsport. Den kräver fullständiga rådata,
-unik request- och reply-rubrik, VLAN-konsistens och replytid tidigast vid
-request. ARP-probes med `0.0.0.0` samt ARP announcements med identisk
+unik request- och reply-rubrik, samma ordnade VLAN-ID:n och VLAN-tagtyper
+(802.1Q/802.1ad) samt replytid tidigast vid request. ARP-probes med `0.0.0.0` samt ARP announcements med identisk
 sender/target-IP (RFC 5227) räknas inte som en sådan vanlig upplösning.
 Om råfilen innehåller trunkerade paketposter eller dolda ARP-dubbletter
 avvisas varje unik rubrikkandidat (`comparisonComplete=false`).

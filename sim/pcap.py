@@ -41,9 +41,11 @@ def _ethernet_arp(frame: bytes) -> dict[str, Any] | None:
     eth_type = int.from_bytes(frame[12:14], "big")
     cursor = 14
     vlans = []
+    vlan_tag_types = []
     while eth_type in (0x8100, 0x88a8):
         if len(vlans) >= 2 or len(frame) < cursor + 4:
             raise ValueError("PCAP Ethernet VLAN tag is invalid or truncated")
+        vlan_tag_types.append(eth_type)
         vlans.append(int.from_bytes(frame[cursor:cursor + 2], "big") & 0x0fff)
         eth_type = int.from_bytes(frame[cursor + 2:cursor + 4], "big")
         cursor += 4
@@ -66,6 +68,7 @@ def _ethernet_arp(frame: bytes) -> dict[str, Any] | None:
         "targetIPv4": str(ipaddress.IPv4Address(arp[24:28])),
         "opcode": "request" if opcode == 1 else "reply",
         "vlanIds": vlans,
+        "vlanTagTypes": vlan_tag_types,
     }
 
 
@@ -260,7 +263,8 @@ def compare_two_ethernet_arp_capture_points(
         # validate the independently parsed source fields for consistency.
         if any(row[key] != other[key] for key in
                ("opcode", "senderMac", "senderIPv4", "targetMac", "targetIPv4",
-                "ethernetSourceMac", "ethernetDestinationMac", "vlanIds")):
+                "ethernetSourceMac", "ethernetDestinationMac", "vlanIds",
+                "vlanTagTypes")):
             raise ValueError("identical frame digest has contradictory ARP fields")
         matches.append({
             "frameSha256": digest,
@@ -359,7 +363,9 @@ def compare_declared_cable_arp_capture_bytes(
                 continue
             if (sample["opcode"] != other["opcode"]
                     or sample["senderIPv4"] != other["senderIPv4"]
-                    or sample["targetIPv4"] != other["targetIPv4"]):
+                    or sample["targetIPv4"] != other["targetIPv4"]
+                    or sample["vlanIds"] != other["vlanIds"]
+                    or sample["vlanTagTypes"] != other["vlanTagTypes"]):
                 raise ValueError("equal frame digest has contradictory ARP fields")
             count += 1
             if len(observations) < MAX_VISIBLE_LINK_BYTE_MATCHES:

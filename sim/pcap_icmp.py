@@ -35,9 +35,11 @@ def _decode_icmp_echo(frame: bytes) -> dict[str, Any] | None:
     etype = int.from_bytes(frame[12:14], "big")
     cursor = 14
     vlans = []
+    vlan_tag_types = []
     while etype in (0x8100, 0x88a8):
         if len(vlans) >= 2 or len(frame) < cursor + 4:
             raise ValueError("Ethernet VLAN tag is truncated or excessive")
+        vlan_tag_types.append(etype)
         vlans.append(int.from_bytes(frame[cursor:cursor + 2], "big") & 0x0fff)
         etype = int.from_bytes(frame[cursor + 2:cursor + 4], "big")
         cursor += 4
@@ -88,6 +90,7 @@ def _decode_icmp_echo(frame: bytes) -> dict[str, Any] | None:
         "payloadSha256": hashlib.sha256(icmp[8:]).hexdigest(),
         "frameSha256": hashlib.sha256(frame).hexdigest(),
         "vlanIds": vlans,
+        "vlanTagTypes": vlan_tag_types,
         "ipv4HeaderChecksumValid": True,
         "icmpChecksumValid": True,
     }
@@ -191,6 +194,7 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
             s["destinationIPv4"] if reverse else s["sourceIPv4"],
             s["sourceIPv4"] if reverse else s["destinationIPv4"],
             s["icmpIdentifier"],s["icmpSequence"],s["payloadSha256"],
+            tuple(s["vlanIds"]), tuple(s["vlanTagTypes"]),
         )
     request_counts=Counter(key(s) for s in requests)
     reply_counts=Counter(key(s,True) for s in replies)
@@ -210,6 +214,8 @@ def unique_echo_header_candidates(icmp: dict[str, Any]) -> dict[str, Any]:
                 "sourceIPv4": req["sourceIPv4"],
                 "destinationIPv4": req["destinationIPv4"],
                 "payloadSha256": req["payloadSha256"],
+                "vlanIds": req["vlanIds"],
+                "vlanTagTypes": req["vlanTagTypes"],
                 "requestFrameSha256": req["frameSha256"],
                 "replyFrameSha256": rep["frameSha256"],
                 "requestCaptureIndex": req["captureIndex"],
@@ -339,7 +345,7 @@ def compare_declared_cable_icmp_echo_capture_bytes(
             other = right_unique[digest]
             for field in ("opcode", "sourceIPv4", "destinationIPv4",
                           "icmpIdentifier", "icmpSequence", "payloadSha256",
-                          "vlanIds", "capturedBytes"):
+                          "vlanIds", "vlanTagTypes", "capturedBytes"):
                 if sample[field] != other[field]:
                     raise ValueError("identical ICMP frame hash has contradictory fields")
             total += 1
