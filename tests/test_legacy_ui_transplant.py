@@ -154,6 +154,15 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('Lägg till VLAN-medlemskap',controller)
         self.assertNotIn('/api/dhcp/dora',controller)
 
+    def test_run_archive_uses_local_sim_history_without_faking_inet_evidence(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        for marker in ('setupRunArchive()', 'run-archive-refresh',
+                       'run-archive-list', '"/api/runs"',
+                       'Hämta råevidens (ej automatisk verifiering)',
+                       'inte ett nytt motorbevis'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,controller)
+
     def test_route_lookup_explicitly_disclaims_engine_forwarding(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn("runSourceRouteLookup",controller)

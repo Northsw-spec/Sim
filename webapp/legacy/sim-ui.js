@@ -1155,6 +1155,72 @@ async function addZone(){
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Ogiltigt ID.");
   await changeSource(d=>d.elements.push({id,kind:"network.group",properties:{}}));
 }
+
+function setupRunArchive(){
+  // Run records are LOCAL archived history, not evidence that the present
+  // document was ever simulated. Only the engine verifier can make that claim.
+  const panel=$("probe-panel");
+  const section=document.createElement("section");section.id="run-archive";
+  section.className="panel-section";
+  const title=document.createElement("h4");title.textContent="Lokal INET-körningshistorik";
+  const explanation=document.createElement("p");explanation.className="muted tiny";
+  explanation.textContent="Alla sparade körningar i detta lokala Sim-labb, "+
+    "oberoende av öppet projekt. Status är en arkivuppgift, inte ett nytt "+
+    "motorbevis. En råevidensnedladdning innebär ingen automatisk verifiering.";
+  const refresh=document.createElement("button");
+  refresh.id="run-archive-refresh";refresh.type="button";
+  refresh.className="btn btn-outline";refresh.textContent="Visa sparade körningar";
+  const list=document.createElement("div");list.id="run-archive-list";
+  list.className="trace-result";list.setAttribute("aria-live","polite");
+  list.textContent="Klicka för att läsa den lokala körningshistoriken.";
+  refresh.addEventListener("click",async()=>{
+    refresh.disabled=true;
+    list.textContent="Läser Sims lokala körningsarkiv…";
+    try{
+      const data=await api("/api/runs");
+      if(!Array.isArray(data.items)||data.items.length>10000)
+        throw Error("Ogiltigt svar från lokalt körningsarkiv.");
+      list.replaceChildren();
+      if(!data.items.length){
+        list.textContent="Det finns ännu inga sparade körningar.";
+      }
+      for(const entry of data.items){
+        if(!entry||typeof entry.id!=="string"||
+           !/^[a-f0-9]{32}$/.test(entry.id)||typeof entry.status!=="string")
+          throw Error("Ett körningskvitto har ogiltig identitet eller status.");
+        const item=document.createElement("div");
+        item.className="panel-section";
+        const detail=document.createElement("p");detail.className="muted tiny";
+        detail.textContent=entry.id+" · "+entry.status+
+          " · "+String(entry.createdAt||"tid okänd").slice(0,45)+
+          (entry.scenarioId?" · scenario "+String(entry.scenarioId).slice(0,80):"");
+        item.append(detail);
+        if(entry.error){
+          const error=document.createElement("p");error.className="muted tiny";
+          error.textContent="Rapporterat fel: "+String(entry.error).slice(0,400);
+          item.append(error);
+        }
+        if(SIM_STATUSES.has(entry.status)){
+          const evidence=document.createElement("button");evidence.type="button";
+          evidence.className="btn btn-outline";
+          evidence.textContent="Hämta råevidens (ej automatisk verifiering)";
+          evidence.addEventListener("click",()=>downloadProbeEvidence(entry.id)
+            .catch(error=>details("Evidenshämtning avvisad: "+error.message)));
+          item.append(evidence);
+        }else{
+          const active=document.createElement("p");active.className="muted tiny";
+          active.textContent="Körningen är ännu inte avslutad. Inga resultat antas.";
+          item.append(active);
+        }
+        list.append(item);
+      }
+    }catch(error){
+      list.textContent="Körningshistorik kunde inte verifieras: "+error.message;
+    }finally{refresh.disabled=false;}
+  });
+  section.append(title,explanation,refresh,list);
+  panel.append(section);
+}
 function chooseSupportedAction(){
   const supported=new Set([
     "new-project","import-project","export-project","export-xlsx","export-ods",
@@ -1162,6 +1228,7 @@ function chooseSupportedAction(){
     "open-project","layout-preview","layout-apply","layout-cancel",
     "toggle-dropdowns","zoom-in","zoom-out","zoom-fit",
     "probe-toggle","probe-send","probe-replay","run-trace","run-route-lookup",
+    "run-archive-refresh",
     "add-node","add-zone","empty-add","load-example",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
@@ -1181,6 +1248,7 @@ function chooseSupportedAction(){
 }
 function bind(){
   setupWorkspacePanels();
+  setupRunArchive();
   canvas=new TopologyCanvas($("topology"),{
     onSelect:select,onPort:selectPort,onMove:move,onEndMove:endMove,
     onScale:n=>$("scale-label").textContent=n+" %"

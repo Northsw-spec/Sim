@@ -397,6 +397,11 @@ def main(argv: list[str] | None = None) -> int:
                         "SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED","ENGINE_TESTED"
                     } for item in probe_runs):
                         raise AssertionError("probe claimed a successful run with no engine")
+                    legacy.locator("#run-archive-refresh").click()
+                    expect(legacy.locator("#run-archive-list")).to_contain_text(
+                        probe_runs[0]["id"],timeout=12000)
+                    expect(legacy.locator("#run-archive")).to_contain_text(
+                        "inte ett nytt motorbevis",timeout=12000)
                     expect(legacy.locator("#probe-replay")).to_be_disabled()
                     if legacy.locator("#observed-timeline").count():
                         raise AssertionError("missing INET engine generated a replay timeline")
