@@ -1,11 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.6
-**Datum:** 2026-12-06
+**Version:** 1.7
+**Datum:** 2026-12-07
 **Gäller för:** `Northsw-spec/Sim`, inklusive aktuell draft-implementation i PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad)
 **Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
 
-**Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; automatiskt dokumentationsflöde är ett **nytt krav, ännu inte implementerat**. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
+**Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; vissa avgränsade dokumentationsflöden är testade i Draft-PR #3, men det generella produktmålet, arkitekturgrindarna och verklig INET-körbarhet för importerade källdokument är **inte** därmed verifierade. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -87,6 +87,18 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 **Uttryckligen förbjudet lappverk:** automatisk kabel- eller portgissning, inferens från IP/subnet/närhet/zon/namn, tysta semantiska defaults, kund-/testfilsspecifika undantag, "smart" AI som skapar fakta, obunden dokumentationslänk som körbar fysisk kabel, dold partiell exekvering, en parallell importdomänmodell, egen duplicerad protokollsimulator, massor av smala ad hoc-adaptrar eller påståenden om stöd utan källbevis.
 
 **Två nivåer av förkunskapsgrind, i fast ordning:** (1) **först hela appvisionens arkitekturberedskap** enligt `MASTERPROMPT.md` §6.1 med adversariell prövning, riktad grundkomplettering och verkliga breddbevis; (2) **först därefter** importens specifika designgrind: godkänd versionerad relations-/proveniensmodell, dokumentationsrelation kontra fysisk EngineIR, atomisk kandidat-Apply, entydig mappning, ELK-invarians och negativa G5-DOC/G5-SIM-fall. Fas A får inte påbörjas före nivå 1. Implementera inte Fas B ovanpå en röd Fas A. Den här dokumentuppdateringen **levererar inte** själva funktionen.
+
+**4.6 GENOMFÖRANDEREGEL: DOKUMENTATIONSILLUSTRATION ÄR INTE PAKETANIMATION (beslut 2026-12-07)**
+
+Följ det överordnade, permanenta `MASTERPROMPT.md` §4.9.1 i **varje** import-, canvas-, probe-, replay-, UI-, adapter- och verifieringsändring:
+
+- **Två avgränsade funktioner:** `DOCUMENTED_CONNECTIVITY_ONLY` får enbart visa/stegvis markera deklarerade källrelationer och benämnas *illustration* eller *dokumentationsväg*. Motorbaserad paketanimation får endast återge konkret, revisions- och run-bunden OMNeT++/INET-observation av just de paket-/länkhändelser som faktiskt finns. Dela inte evidensstatus, trafikmarkörer, playback-flaggor eller testorakel på ett sätt som kan ge falska paketresultat.
+- **UI-kontrakt:** visa alltid skillnaden i text/legend, inte bara färg. Dokumentationsläge ska ange *inga paket skickade / ingen motorkörning*, och får inte visa en rörlig paketikon, RTT, förlust, lyckad ping eller simulerad forwarding. En grafväg är aldrig ett ICMP-bevis. Riktiga paket får inte animeras utan kontrollerad motoridentitet, modell-/dokumentrevision, tids-/tracekälla samt exakt mappning av berörda enheter/ändpunkter. Om observationer saknas, markera `UNKNOWN`/`BLOCKED` och erbjud inte en låtsasuppspelning.
+- **Tillståndslivscykel:** dokumentbyte, omimport, käll-/målval, drag/omlayout, ny dokumentrevision, avbrott och stale async-svar måste avsluta eller ogiltigförklara aktuell illustration. Stegvis genomgång är en ren presentationsfunktion och får inte mutera `NetworkDocument`, motorinställningar eller kör-/bevisarkiv.
+- **Testgrind med positiva och negativa fall:** (a) browser-E2E av dokumentationsgraf med flera led, stegvis framhävning, stop/restart, korrekt source relation-ID och oförändrad semantisk hash; (b) bevis att inga motor-/probe-anrop, INET-paketmarkörer, fabricerade tider eller falska leveranspåståenden uppkommer; (c) avslag på borttappad/stale/saknad källrelation; (d) **separat** riktig motorkörning för att tillåta paketanimation, plus negativa prov av saknad trace, fel run-ID, fel ändpunktsmappning och otillräcklig dataprecision. Statisk CI/browser-PASS för (a)–(c) får inte redovisas som motor-PASS för (d).
+- **Review-/stopregel:** underkänn PR-delen om dokumentationslänkar behandlas som körbara INET-portar, användaren kan förväxla en illustrerad grafkedja med faktiskt skickat ICMP, eller paket-/leveransdata interpoleras utan motorevidens. Begär teknisk komplettering av den fysiska modellen innan riktig simulering, inte automatiska gissningar.
+
+Detta avser även framtida avancerade animationer och andra protokoll än ICMP; det är **inte** en ny motor eller ett avsteg från full INET-räckvidd.
 
 ## 5. KAPABILITETSMATRIS OCH SANNINGSNIVÅER
 
