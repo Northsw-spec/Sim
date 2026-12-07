@@ -548,6 +548,22 @@ def main(argv: list[str] | None = None) -> int:
                         has_text="Aktivera port administrativt").first.click()
                     expect(legacy.locator("#inspector")).to_contain_text(
                         "admin: up",timeout=12000)
+                    # VLAN membership is documentation, NOT an invented
+                    # INET VLAN policy. Add and remove atomically.
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "KÄLLFAKTA, inte INET-policy",timeout=12000)
+                    member=legacy.locator("#inspector fieldset").filter(
+                        has_text="host-a-ethg-000").first
+                    member.locator('input[type="number"]').fill("42")
+                    member.locator("select").select_option("member.access")
+                    member.locator("button").filter(
+                        has_text="Lägg till VLAN-medlemskap").click()
+                    expect(legacy.locator("#inspector")).to_contain_text(
+                        "42 [member.access]",timeout=12000)
+                    legacy.locator("#inspector button").filter(
+                        has_text="Ta bort VLAN 42 member.access").first.click()
+                    expect(legacy.locator("#inspector")).not_to_contain_text(
+                        "42 [member.access]",timeout=12000)
                     legacy.locator("#toggle-dropdowns").click()
                     host = legacy.locator("#topology [data-node-id='host-a']")
                     old_transform = host.get_attribute("transform")

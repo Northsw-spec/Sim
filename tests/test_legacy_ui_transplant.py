@@ -115,6 +115,17 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn("await validateSource(candidate,validLayout)", controller)
         self.assertNotIn("network_core/", controller)
 
+    def test_v3_vlan_inspector_distinguishes_document_membership_from_inet_policy(self):
+        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        for marker in ('inspectorVlanMembership(', 'inspectorBoundVlanPolicy(',
+                       'Lägg till VLAN-medlemskap', 'Ta bort VLAN ',
+                       'network.layer2.vlan.policy', 'KÄLLFAKTA, inte INET-policy',
+                       'Spara VLAN-policy ', 'await validateSource(candidate,validLayout)'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker,controller)
+        self.assertIn('Lägg till VLAN-medlemskap',controller)
+        self.assertNotIn('/api/dhcp/dora',controller)
+
     def test_route_lookup_explicitly_disclaims_engine_forwarding(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         self.assertIn("runSourceRouteLookup",controller)

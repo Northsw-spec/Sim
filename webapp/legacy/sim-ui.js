@@ -325,6 +325,102 @@ function inspectorEditor(container,label,value,submit){
   field.append(input);container.append(field);
   action(container,"Spara "+label,()=>submit(input.value.trim()));
 }
+
+function inspectorVlanMembership(container,port){
+  const memberships=state.document.facts.filter(f=>
+    f.kind==="network.layer2.vlan"&&
+    f.references.some(r=>r.targetId===port.id));
+  const rendered=memberships.flatMap(f=>f.references
+    .filter(r=>r.targetId===port.id).map(r=>({fact:f,role:r.role})));
+  paragraph(container,"Deklarerade VLAN-medlemskap (KÄLLFAKTA, inte INET-policy): "+
+    (rendered.map(x=>x.fact.data.vlanId+" ["+x.role+"]").join(", ")||"Inga"));
+  for(const entry of rendered){
+    action(container,"Ta bort VLAN "+entry.fact.data.vlanId+" "+entry.role,
+      ()=>changeSource(d=>{
+        const f=d.facts.find(x=>x.id===entry.fact.id);
+        f.references=f.references.filter(r=>r.targetId!==port.id||
+          r.role!==entry.role);
+        if(f.references.length===0&&f.id.startsWith("ui-vlan-")){
+          d.facts=d.facts.filter(x=>x.id!==f.id);
+        }
+      }));
+  }
+  const vlanLabel=document.createElement("label");
+  vlanLabel.textContent="VLAN-ID (1–4094, deklarerat källmedlemskap)";
+  const vlanInput=document.createElement("input");vlanInput.type="number";
+  vlanInput.className="control";vlanInput.min="1";vlanInput.max="4094";
+  vlanInput.step="1";vlanInput.placeholder="42";vlanLabel.append(vlanInput);
+  const roleLabel=document.createElement("label");
+  roleLabel.textContent="Medlemskapsroll";
+  const roleSelect=document.createElement("select");roleSelect.className="control";
+  for(const [role,title] of [["member.access","Access"],["member.trunk","Trunk"]]){
+    const choice=document.createElement("option");choice.value=role;
+    choice.textContent=title;roleSelect.append(choice);
+  }
+  roleLabel.append(roleSelect);container.append(vlanLabel,roleLabel);
+  action(container,"Lägg till VLAN-medlemskap",()=>{
+    if(!/^([1-9][0-9]{0,3})$/.test(vlanInput.value)||
+       Number(vlanInput.value)>4094)throw Error("VLAN måste vara heltal 1–4094.");
+    const vlanId=Number(vlanInput.value),role=roleSelect.value;
+    if(!["member.access","member.trunk"].includes(role))
+      throw Error("Ogiltig VLAN-medlemskapsroll.");
+    // Refuse ambiguous two-mode membership or multiple access VLANs,
+    // instead of silently rewriting unrelated source facts.
+    const all=state.document.facts.filter(f=>f.kind==="network.layer2.vlan");
+    if(all.some(f=>f.references.some(r=>r.targetId===port.id&&
+        (f.data.vlanId===vlanId||role==="member.access"||
+          r.role==="member.access"&&role==="member.trunk"))))
+      throw Error("Porten har ett överlappande VLAN-medlemskap. "+
+        "Ta uttryckligen bort tidigare medlemskap före ändring.");
+    return changeSource(d=>{
+      let target=d.facts.find(f=>f.kind==="network.layer2.vlan"&&
+        f.data.vlanId===vlanId);
+      if(!target){
+        target={id:"ui-vlan-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+          kind:"network.layer2.vlan",kindVersion:1,data:{vlanId},references:[]};
+        d.facts.push(target);
+      }
+      target.references.push({role,targetId:port.id});
+    });
+  });
+}
+function inspectorBoundVlanPolicy(container,deviceId){
+  const policies=state.document.facts.filter(f=>
+    f.kind==="network.layer2.vlan.policy"&&f.kindVersion===1&&
+    f.ownerId===deviceId);
+  if(!policies.length){
+    paragraph(container,"Ingen explicit v3/INET VLAN-policy för denna enhet. "+
+      "Deklarerat access/trunk-medlemskap ovan är inte ett bevis för motorstyrd VLAN.");
+    return;
+  }
+  for(const policy of policies){
+    paragraph(container,"VLAN-policy "+policy.id+" · network.layer2.vlan.policy@1. "+
+      "Ändringar kräver Sim-validering och faktisk INET-bindning vid körning.");
+    for(const field of ["inboundFilter","outboundFilter","outboundMapper"]){
+      const label=document.createElement("label");
+      label.textContent=field+" (JSON enligt v3-katalogen)";
+      const textarea=document.createElement("textarea");
+      textarea.className="control";textarea.rows=4;
+      textarea.value=policy.data[field]===undefined?"":JSON.stringify(policy.data[field],null,2);
+      label.append(textarea);container.append(label);
+      action(container,"Spara VLAN-policy "+field,()=>{
+        let value;
+        if(!textarea.value.trim()&&field==="outboundMapper"){
+          return changeSource(d=>{
+            delete d.facts.find(f=>f.id===policy.id).data.outboundMapper;
+          });
+        }
+        try{value=JSON.parse(textarea.value);}
+        catch{throw Error("Ange strikt JSON för "+field+".");}
+        if(!value||Array.isArray(value)||typeof value!=="object")
+          throw Error("VLAN-policy måste vara ett JSON-objekt för "+field+".");
+        return changeSource(d=>{
+          d.facts.find(f=>f.id===policy.id).data[field]=value;
+        });
+      });
+    }
+  }
+}
 function editorForNode(box,node){
   const source=state.document.elements.find(e=>e.id===node.id);
   if(!source||source.kind==="network.group")return;
@@ -389,15 +485,13 @@ function editorForNode(box,node){
           binding.parameters.numEthInterfaces--;
       });
     });
-    const memberships=state.document.facts.filter(f=>
-      f.kind==="network.layer2.vlan"&&
-      f.references.some(ref=>ref.targetId===port.id));
-    paragraph(section,"Deklarerade VLAN: "+(memberships.map(f=>f.data.vlanId+
-      " ("+f.references.filter(r=>r.targetId===port.id)
-        .map(r=>r.role).join(", ")+")").join(", ")||"Inga"));
+    inspectorVlanMembership(section,port);
+    paragraph(section,"MAC: "+
+      (port.properties?.macAddress||"Ingen källdokumenterad MAC; INET kan skapa en dynamisk."));
     box.append(section);
   }
   if(source.kind!=="network.device")return;
+  inspectorBoundVlanPolicy(box,source.id);
   action(box,"Lägg till Ethernetport",()=>{
     const binding=source.properties?.binding;
     const count=binding?.gateSizes?.ethg;
