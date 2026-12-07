@@ -7,6 +7,7 @@ A send is never evidence of delivery, ICMP success, protocol identity or RTT.
 """
 from __future__ import annotations
 
+import io
 import shlex
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -58,15 +59,27 @@ def _time(value: str | None) -> str:
 
 
 def parse_declared_kernel_hops(
-        eventlog: Path, document: dict[str, Any],
+        eventlog: Path | bytes, document: dict[str, Any],
         inventory: Mapping[str, Any]) -> dict[str, Any]:
-    """Extract only kernel send operations on exactly source-declared ports."""
+    """Extract only real kernel sends on exactly source-declared ports.
+
+    The API supplies immutable, hash-checked bytes so the parser can never
+    observe a different .elog at the same path after verification.
+    """
     validated = validate_document(document, inventory)
     if validated["schemaVersion"] != 3:
         raise ValueError("kernel cable trace requires a canonical v3 source")
-    if (eventlog.is_symlink() or not eventlog.is_file()
-            or eventlog.stat().st_size > MAX_KERNEL_ELOG_BYTES):
-        raise ValueError("kernel eventlog missing, symlinked or oversized")
+    if isinstance(eventlog, bytes):
+        if len(eventlog) > MAX_KERNEL_ELOG_BYTES:
+            raise ValueError("kernel eventlog snapshot exceeds bounded size")
+        stream = io.StringIO(eventlog.decode("utf-8", errors="strict"))
+    elif isinstance(eventlog, Path):
+        if (eventlog.is_symlink() or not eventlog.is_file()
+                or eventlog.stat().st_size > MAX_KERNEL_ELOG_BYTES):
+            raise ValueError("kernel eventlog missing, symlinked or oversized")
+        stream = eventlog.open("r", encoding="utf-8", errors="strict")
+    else:
+        raise TypeError("kernel eventlog source must be Path or immutable bytes")
     generated = compile_document(validated, inventory, record_eventlog=True)
     network_name = generated.network_type.rsplit(".", 1)[-1]
     by_id = {e["id"]: e for e in validated["elements"]}
@@ -154,7 +167,7 @@ def parse_declared_kernel_hops(
     saw_begin = False
     saw_end = False
     first_nonempty = False
-    with eventlog.open("r", encoding="utf-8", errors="strict") as source:
+    with stream as source:
         for line_number, raw in enumerate(source, 1):
             line_count = line_number
             if line_count > MAX_KERNEL_LINES or len(raw.encode("utf-8")) > MAX_KERNEL_LINE_BYTES:

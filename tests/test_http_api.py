@@ -433,8 +433,12 @@ class HttpApiTests(unittest.TestCase):
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only"}
-        with mock.patch("sim.app.verify_evidence",return_value=proof) as verifier:
+        from sim.kernel_cable_hops import parse_declared_kernel_hops
+        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.app.parse_declared_kernel_hops",
+                         wraps=parse_declared_kernel_hops) as parser):
             status,out=self.call("GET",f"/api/runs/{run_id}/cable-hops")
+            self.assertIsInstance(parser.call_args.args[0],bytes)
             self.assertEqual(status,200)
             self.assertEqual(out["claim"],"ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY")
             self.assertEqual(out["sourceDocumentSha256"],"a"*64)

@@ -64,6 +64,19 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual((hop["sourceGateId"],hop["targetGateId"]),(11,21))
 
 
+    def test_verified_eventlog_byte_snapshot_is_not_changed_by_path_replacement(self):
+        doc,content=self.fixture_log()
+        path=self.make_log(content)
+        snapshot=path.read_bytes()
+        path.write_text(content.replace("SH sm 3 sg 11","SH sm 3 sg 999"),encoding="utf-8")
+        self.assertEqual(parse_declared_kernel_hops(snapshot,doc,INV)["matchedHops"],1)
+        self.assertEqual(parse_declared_kernel_hops(path,doc,INV)["matchedHops"],0)
+        with self.assertRaises(UnicodeError):
+            parse_declared_kernel_hops(bytes([255]),doc,INV)
+        from sim.kernel_cable_hops import MAX_KERNEL_ELOG_BYTES
+        with self.assertRaisesRegex(ValueError,"exceeds"):
+            parse_declared_kernel_hops(b"x"*(MAX_KERNEL_ELOG_BYTES+1),doc,INV)
+
     def test_end_send_plus_actual_receiver_event_confirms_only_kernel_module_arrival(self):
         doc,content=self.fixture_log()
         # Real INET pattern: top-level SH through ethg, ES scheduling into

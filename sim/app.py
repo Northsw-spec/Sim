@@ -934,13 +934,13 @@ class AppState(ProjectStoreMixin):
                     return data
                 source_bytes = verify_bytes(source_path,"document",
                                             hashes.get("document.json"))
-                verify_bytes(eventlog,"eventlog",hashes.get("results/sim-kernel.elog"))
+                eventlog_bytes = verify_bytes(eventlog,"eventlog",hashes.get("results/sim-kernel.elog"))
                 source = loads_strict(source_bytes)
                 if (source["schemaVersion"] != 3
                         or source["id"] != binding["sourceDocumentId"]
                         or source["revision"] != binding["sourceRevision"]):
                     raise ValueError("kernel eventlog no longer matches the probe source identity")
-                observations = parse_declared_kernel_hops(eventlog, source, self.inventory)
+                observations = parse_declared_kernel_hops(eventlog_bytes, source, self.inventory)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
                 raise RuntimeError("kernel cable evidence not independently verifiable: "+str(error)) from error
             return {
