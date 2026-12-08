@@ -59,6 +59,26 @@ def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
     return with_fcs(header + LLC + arp_packet(reply=reply))
 
 
+def qos_frame(original: bytes, *, qos_control: int = 0,
+              ht_control: bool = False, body: bytes | None = None) -> bytes:
+    """Rebuild a 3-/4-address native frame with real QoS bytes and CRC32."""
+    frame = original[:-4]
+    ctrl = int.from_bytes(frame[:2], "little")
+    if (ctrl >> 4) & 0xF:
+        raise ValueError("synthetic QoS test source must be plain Data")
+    ctrl |= 0x0080  # Data subtype=8, QoS Data
+    if ht_control:
+        ctrl |= 0x8000  # Order / HT Control present on QoS Data
+    extra_address = 6 if ctrl & 0x0300 == 0x0300 else 0
+    offset = 24 + extra_address
+    payload = frame[offset:] if body is None else body
+    raw = (ctrl.to_bytes(2, "little") + frame[2:offset]
+           + struct.pack("<H", qos_control)
+           + (b"\x00" * 4 if ht_control else b"")
+           + payload)
+    return with_fcs(raw)
+
+
 def pcap(*frames: bytes, linktype=105, start_seconds=5) -> bytes:
     result=struct.pack("<IHHiIII",0xa1b2c3d4,2,4,0,0,65535,linktype)
     for i,frame in enumerate(frames):
@@ -257,6 +277,84 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         struct.pack_into("<I", raw, 24 + 12, len(original) + 1)
         with self.assertRaisesRegex(ValueError, "truncated"):
             inspect_ieee80211_arp_bytes(bytes(raw))
+
+    def test_nonaggregate_qos_data_and_four_address_ht_control_are_decoded(self):
+        # A valid QoS Data MPDU with A-MSDU Present = 0 does contain
+        # a flat LLC/SNAP MSDU. Its two-byte QoS Control must be
+        # accounted for; four-address frames shift that field by six.
+        frames = (
+            qos_frame(frame_arp(to_ds=True), qos_control=0x0004),
+            qos_frame(frame_arp(reply=True, from_ds=True),
+                      qos_control=0x0003, ht_control=True),
+            qos_frame(frame_arp(to_ds=True, from_ds=True),
+                      qos_control=0x0011),
+        )
+        parsed = inspect_ieee80211_arp_bytes(pcap(*frames))
+        self.assertEqual(parsed["originalArpDataFrames"], 3)
+        self.assertEqual(parsed["nativeFcsValidatedFrameCount"], 3)
+        self.assertEqual(parsed["arpOpcodeCounts"], {"request": 2, "reply": 1})
+        self.assertEqual([x["rawArpHex"] for x in parsed["arpObservations"]],
+                         [arp_packet().hex(), arp_packet(reply=True).hex(),
+                          arp_packet().hex()])
+        self.assertIsNone(parsed["arpObservations"][2]["bssidMac80211"])
+
+    def test_crc_valid_qos_amsdu_must_not_look_like_flat_arp(self):
+        # Even if the body contains an ARP-looking raw LLC/SNAP header,
+        # QoS Control bit 7 means the payload is A-MSDU, NOT a flat MSDU.
+        # The older parser misclassified this as valid original ARP.
+        original = frame_arp(to_ds=True)
+        for label, frame in (
+            ("fake flat ARP", qos_frame(original, qos_control=0x0080)),
+            ("four-address with HT Control",
+             qos_frame(frame_arp(to_ds=True, from_ds=True),
+                       qos_control=0x0080, ht_control=True)),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(int.from_bytes(frame[-4:], "little"),
+                                 zlib.crc32(frame[:-4]))
+                with self.assertRaisesRegex(ValueError, "A-MSDU aggregate"):
+                    inspect_ieee80211_arp_bytes(pcap(frame))
+
+    def test_real_amsdu_subframe_must_not_be_misreported_as_zero_arp(self):
+        # A-MSDU begins with 6-byte destination, 6-byte source and
+        # 2-byte network-order MSDU length BEFORE its nested LLC/SNAP.
+        # Without a subframe decoder it must never be treated as an
+        # absence-of-ARP observation by the negative-SSID proof.
+        msdu = LLC + arp_packet()
+        aggregate_subframe = BCAST + STA + struct.pack("!H", len(msdu)) + msdu
+        aggregate = qos_frame(frame_arp(to_ds=True), qos_control=0x0080,
+                              body=aggregate_subframe)
+        self.assertEqual(int.from_bytes(aggregate[-4:], "little"),
+                         zlib.crc32(aggregate[:-4]))
+        for frames in ((aggregate,),
+                       (frame_arp(to_ds=True), aggregate,
+                        frame_arp(reply=True, from_ds=True))):
+            with self.subTest(frame_count=len(frames)), self.assertRaisesRegex(
+                    ValueError, "A-MSDU aggregate"):
+                inspect_ieee80211_arp_bytes(pcap(*frames))
+
+    def test_opaque_or_fragmented_data_without_snap_fails_closed(self):
+        # Valid CRC32 cannot make protected data plaintext-decodable;
+        # nor can a noninitial fragment with its SNAP header elsewhere
+        # be counted as zero ARP in the negative-SSID proof.
+        original = frame_arp(to_ds=True)[:-4]
+        for label, ctrl_bit, fragment in (
+            ("protected opaque data", 0x4000, 0),
+            ("first fragment with more fragments", 0x0400, 0),
+            ("noninitial fragment", 0, 2),
+        ):
+            with self.subTest(label=label):
+                raw = bytearray(original)
+                ctrl = int.from_bytes(raw[:2], "little") | ctrl_bit
+                raw[:2] = ctrl.to_bytes(2, "little")
+                raw[22] = (raw[22] & 0xF0) | fragment
+                raw[24:32] = b"\x17" * 8  # NO recognizable SNAP
+                frame = with_fcs(bytes(raw))
+                self.assertEqual(int.from_bytes(frame[-4:], "little"),
+                                 zlib.crc32(frame[:-4]))
+                with self.assertRaisesRegex(ValueError,
+                                             "protected/fragmented"):
+                    inspect_ieee80211_arp_bytes(pcap(frame))
 
     def test_protected_fragmented_and_null_data_headers_do_not_forge_plaintext_arp(self):
         req = frame_arp(to_ds=True)

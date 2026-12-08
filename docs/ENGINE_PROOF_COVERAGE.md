@@ -393,3 +393,59 @@ This remains *neither* proof of independent receiver acceptance
 Relevant independent standards/API references:
 https://www.rfc-editor.org/rfc/rfc826 and
 https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html
+
+
+## IEEE 802.11 QoS/A-MSDU and opaque-fragment fail-closed gate
+
+The native DLT105 WLAN RFC826 inspector is a **plain, complete,
+unaggregated MSDU** decoder, not a general 802.11 reassembler or
+decryptor. The first 2 bytes of the QoS Control field occur after
+the 24-byte MAC header (after Address4 at byte 30 in four-address WDS
+frames), followed by an optional 4-byte HT Control field if the
+QoS/Order bit requires it. IEEE 802.11 QoS Control **bit 7** indicates
+**A-MSDU Present**. Such an MPDU carries an A-MSDU subframe format
+with separate destination, source and length fields before each
+nested MSDU. Its body must not be interpreted as one ordinary
+LLC/SNAP packet, even when attacker-controlled bytes happen to start
+with an RFC826-looking SNAP header.
+
+The source-only adversarial tests deliberately construct real
+CRC32-FCS-valid QoS MPDUs, including three- and four-address variants
+and an HT Control variant. They verify:
+
+- Plain QoS Data frames with **A-MSDU bit cleared** are decoded
+  at the correct shifted LLC/SNAP offset and retain original
+  RFC826 bytes.
+- QoS frames with **A-MSDU bit set** are **rejected** whether
+  they contain a fake flat LLC/SNAP ARP header or a correctly formed
+  aggregated subframe. They can provide neither a positive decoded
+  ARP candidate nor a negative **zero ARP** proof unless a real
+  A-MSDU subframe decoder is implemented and independently tested.
+- Protected or fragmented 802.11 data frames are **rejected even
+  if their visible bytes do not start with SNAP**. Opaque encrypted
+  payload and missing earlier fragments must not be silently
+  classified as absent ARP in the negative SSID case.
+- Header bytes and the original 4-byte FCS must be nonoverlapping;
+  the CRC-protected FCS trailer is excluded from plain payload
+  extraction.
+
+These conservative rules apply **only to the bounded pinned native
+INET 4.7.0 research proof**, whose archived positive and negative
+DLT105 originals show no QoS/A-MSDU, protected, or fragmented data.
+Other legitimate 802.11 deployments commonly use QoS, encryption,
+fragmentation, aggregation and VLANs; this is **not** a rejection of
+their correctness or a simulation of their decryption/reassembly.
+A valid CRC32 is still not cryptographic authenticity or proof
+of frame reception.
+
+Independent implementation/standards corroboration:
+
+- IEEE 802.11 QoS Control bit 7 and subframe representation:
+  https://jarryshaw.github.io/PyPCAPKit/pcapkit/protocols/link/ieee802_11.html
+- Linux `mac80211` checks `IEEE80211_QOS_CTL_A_MSDU_PRESENT`
+  before A-MSDU handling:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/mellanox/linux/+/03fc0a2dc9f8c292fad8a1bcfb6d1f0dec1824be/net/mac80211/rx.c
+- IEEE 802.11 14-byte A-MSDU subframe header description:
+  https://s3-us-west-1.amazonaws.com/ptab-filings/IPR2023-01140/1013
+- INET 802.11 data frame protocol definitions:
+  https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html

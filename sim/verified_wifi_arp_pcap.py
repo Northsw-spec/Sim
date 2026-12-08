@@ -83,24 +83,37 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         to_ds = bool(ctrl & 0x0100)
         from_ds = bool(ctrl & 0x0200)
         qos = bool(subtype & 0x08)
-        # 24B basic MAC header, 6B address4 for WDS, 2B QoS Control,
-        # optionally 4B HT Control if Order bit set on QoS frames.
-        header_bytes = (24 + (6 if to_ds and from_ds else 0)
+        # 24B basic MAC header, optional 6B Address4 (WDS), then
+        # 2B QoS Control and 4B HT Control when indicated. FCS is a
+        # separate four-byte trailer and must NOT overlap these fields.
+        qos_offset = 24 + (6 if to_ds and from_ds else 0)
+        header_bytes = (qos_offset
                         + (2 if qos else 0)
                         + (4 if qos and (ctrl & 0x8000) else 0))
-        if len(frame) < header_bytes:
-            raise ValueError("truncated original 802.11 data header")
-        payload = frame[header_bytes:]
+        if len(frame) < header_bytes + 4:
+            raise ValueError("truncated original 802.11 data header or FCS")
+        if qos:
+            # QoS Control bit 7 = A-MSDU Present (IEEE 802.11).
+            # An A-MSDU contains subframe DA/SA/Length headers BEFORE
+            # each MSDU; it is not one flat LLC/SNAP payload. Refuse
+            # both the positive ARP candidate and a false negative
+            # 'no ARP' assertion when that aggregate is not decoded.
+            qos_control = int.from_bytes(frame[qos_offset:qos_offset+2], "little")
+            if qos_control & 0x0080:
+                raise ValueError("unparsed native IEEE80211 A-MSDU aggregate cannot prove ARP presence or absence")
+        # A protected MPDU is opaque to this plaintext-only inspector.
+        # Fragments can split the SNAP/RFC826 bytes over several frames.
+        # Neither can be silently skipped as 'zero ARP' in a negative
+        # SSID case just because the visible fragment lacks SNAP.
+        if (ctrl & (0x0400 | 0x4000)
+                or (int.from_bytes(frame[22:24], "little") & 0x000F)):
+            raise ValueError("unsupported protected/fragmented/null-data native 802.11 ARP")
+        payload = frame[header_bytes:-4]
         if not payload.startswith(SNAP_ARP):
             continue
-        if (subtype not in (0, 8)
-                or (ctrl & (0x0400 | 0x4000))
-                or (int.from_bytes(frame[22:24], "little") & 0x000F)):
-            # An ARP-looking payload in a null-data, protected or
-            # fragmented MAC frame is NOT an original, whole plaintext
-            # LLC/SNAP ARP data-unit observation.
+        if subtype not in (0, 8):
             raise ValueError("unsupported protected/fragmented/null-data native 802.11 ARP")
-        if len(payload) < len(SNAP_ARP) + 28 + 4:
+        if len(payload) < len(SNAP_ARP) + 28:
             raise ValueError("truncated original 802.11 LLC/SNAP ARP with FCS")
         arp = payload[len(SNAP_ARP):len(SNAP_ARP)+28]
         htype, ptype, hlen, plen, op = struct.unpack_from("!HHBBH", arp)
