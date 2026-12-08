@@ -15,6 +15,7 @@ from tools.audit_engine_coverage import (
     _extract_suite_cases, _index_original_raw_manifests,
     audit_engine, validate_contract, _assert_source_case_contract,
     _assert_same_control_family, _assert_original_run_inventory_complete,
+    _assert_exact_suite_case_ids,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
@@ -360,6 +361,51 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 with self.assertRaises(CoverageError):
                     _check_case(bad, COMMIT)
 
+
+
+    def test_all_81_native_case_identities_are_immutable_acceptance_obligations(self):
+        # A summary can match the expected count and have all original raw
+        # manifests, yet still quietly replace an *unnamed* protocol case.
+        # Pin every scenario label, not only selected positives/negatives.
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 81)
+        self.assertEqual(len(MANIFEST["suites"]), 17)
+        for suite in MANIFEST["suites"]:
+            with self.subTest(suite=suite["id"]):
+                expected = suite["allCaseIds"]
+                self.assertEqual(len(expected), suite["expectedCases"])
+                self.assertEqual(len(expected), len(set(expected)))
+                _assert_exact_suite_case_ids(suite["id"], list(reversed(expected)), expected)
+                substituted = list(expected)
+                substituted[-1] = "forged-other-native-case"
+                with self.assertRaisesRegex(CoverageError, "exact mandatory"):
+                    _assert_exact_suite_case_ids(suite["id"], substituted, expected)
+                with self.assertRaisesRegex(CoverageError, "exact mandatory"):
+                    _assert_exact_suite_case_ids(suite["id"], expected[:-1], expected)
+
+        for attack in ("remove_all_cases", "erase_case", "insert_case",
+                       "duplicate_case", "non_string", "positive_negative_overlap",
+                       "unlisted_negative", "unlisted_observation"):
+            with self.subTest(attack=attack):
+                contract = copy.deepcopy(MANIFEST)
+                suite = next(x for x in contract["suites"] if x["id"] == "v3-fault-evidence")
+                if attack == "remove_all_cases":
+                    del suite["allCaseIds"]
+                elif attack == "erase_case":
+                    suite["allCaseIds"].pop()
+                elif attack == "insert_case":
+                    suite["allCaseIds"][0] = "unknown-native-test"
+                elif attack == "duplicate_case":
+                    suite["allCaseIds"][0] = suite["allCaseIds"][1]
+                elif attack == "non_string":
+                    suite["allCaseIds"][0] = 123
+                elif attack == "positive_negative_overlap":
+                    suite["requiredNegativeIds"].append(suite["requiredCaseIds"][0])
+                elif attack == "unlisted_negative":
+                    suite["requiredNegativeIds"].append("invented-negative")
+                else:
+                    suite["observationOnlyIds"] = ["invented-observation"]
+                with self.assertRaises(CoverageError):
+                    validate_contract(contract)
 
     def test_native_suite_cannot_hide_or_reuse_any_original_engine_run(self):
         # A summary claiming two green replayed cases is not exhaustive if

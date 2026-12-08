@@ -39,6 +39,17 @@
         "missing-route-baseline",
         "missing-route-repaired",
         "native-v3-icmp-traffic"
+      ],
+      "allCaseIds": [
+        "two-router-positive",
+        "three-interface-router-positive",
+        "three-router-chain-positive",
+        "missing-route-baseline",
+        "missing-route-irrelevant-change",
+        "missing-route-repaired",
+        "wrong-next-hop",
+        "wrong-egress-interface",
+        "native-v3-icmp-traffic"
       ]
     },
     {
@@ -52,19 +63,31 @@
       ],
       "requiredNegativeIds": [
         "typed-v3-ospfv2-area-mismatch"
+      ],
+      "allCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers",
+        "typed-v3-ospfv2-area-mismatch"
       ]
     },
     {
       "id": "v3-rstp-evidence",
       "report": "suite-report.json",
       "format": "primary",
-      "expectedCases": 1
+      "expectedCases": 1,
+      "allCaseIds": [
+        "typed-v3-rstp-ring"
+      ]
     },
     {
       "id": "v3-vlan-evidence",
       "report": "suite-report.json",
       "format": "primary-negative",
-      "expectedCases": 2
+      "expectedCases": 2,
+      "allCaseIds": [
+        "typed-v3-vlan-two-switch",
+        "typed-v3-vlan-bad-tag"
+      ]
     },
     {
       "id": "v3-scale-evidence",
@@ -78,6 +101,15 @@
         "two-switch-100-ping10",
         "two-switch-100-ping",
         "one-switch-25-idle"
+      ],
+      "allCaseIds": [
+        "one-switch-10-ping",
+        "one-switch-25-ping",
+        "two-switch-50-ping",
+        "one-switch-25-idle",
+        "two-switch-100-ping",
+        "two-switch-50-ping10",
+        "two-switch-100-ping10"
       ]
     },
     {
@@ -87,6 +119,10 @@
       "expectedCases": 2,
       "requiredNegativeIds": [
         "udp-ospf-area-mismatch"
+      ],
+      "allCaseIds": [
+        "udp-ospf-positive",
+        "udp-ospf-area-mismatch"
       ]
     },
     {
@@ -95,6 +131,10 @@
       "format": "results",
       "expectedCases": 2,
       "requiredNegativeIds": [
+        "tcp-vlan-bad-tag"
+      ],
+      "allCaseIds": [
+        "tcp-vlan-positive",
         "tcp-vlan-bad-tag"
       ]
     },
@@ -108,6 +148,14 @@
         "vlan-rstp-icmp-bad-tag"
       ],
       "requiredCaseIds": [
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ],
+      "allCaseIds": [
+        "ospf-icmp-positive",
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-positive",
+        "vlan-rstp-icmp-bad-tag",
         "ospf-instance-v2-icmp-positive",
         "ospf-multiarea-abr-icmp-positive"
       ]
@@ -124,6 +172,13 @@
       "requiredCaseIds": [
         "shared-host-three-families",
         "shared-host-two-pings-udp-positive"
+      ],
+      "allCaseIds": [
+        "shared-host-positive",
+        "shared-host-ospf-area-mismatch",
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive",
+        "shared-host-two-pings-udp-area-mismatch"
       ]
     },
     {
@@ -334,7 +389,23 @@
             }
           ]
         }
-      }
+      },
+      "allCaseIds": [
+        "link-down-at-39s",
+        "direct-link-down-at-39s",
+        "link-up-direct-at-41s",
+        "parallel-secondary-down-at-39s",
+        "parallel-secondary-up-at-41s",
+        "cross-pod-local-down-at-39s",
+        "cross-pod-local-up-at-41s",
+        "directed-physical-down-at-39s",
+        "directed-physical-up-at-41s",
+        "link-intact-baseline",
+        "direct-link-intact-baseline",
+        "parallel-intact-baseline",
+        "cross-pod-local-intact-baseline",
+        "directed-physical-intact-baseline"
+      ]
     },
     {
       "id": "v3-ppp-evidence",
@@ -346,6 +417,12 @@
         "ethernet-ppp-positive"
       ],
       "requiredNegativeIds": [
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
+      ],
+      "allCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive",
         "ethernet-ppp-missing-route",
         "ethernet-ppp-no-static-routes"
       ]
@@ -360,6 +437,12 @@
         "dual-source-mux-positive"
       ],
       "requiredNegativeIds": [
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
+      ],
+      "allCaseIds": [
+        "source-sink-forward-positive",
+        "dual-source-mux-positive",
         "source-sink-slower-control",
         "dual-source-mux-slow-control"
       ]
@@ -384,6 +467,20 @@
         "compound-cross-pod-slow-control",
         "compound-cross-mixed-missing-route",
         "compound-cross-ethernet-missing-route"
+      ],
+      "allCaseIds": [
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive",
+        "compound-cross-ethernet-positive",
+        "compound-two-pods-scoped-names",
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route",
+        "compound-cross-ethernet-missing-route"
       ]
     },
     {
@@ -398,6 +495,12 @@
       "requiredNegativeIds": [
         "wireless-adhoc-far-negative",
         "wireless-typed-icmp-far-negative"
+      ],
+      "allCaseIds": [
+        "wireless-adhoc-near-positive",
+        "wireless-typed-icmp-near-positive",
+        "wireless-adhoc-far-negative",
+        "wireless-typed-icmp-far-negative"
       ]
     },
     {
@@ -409,6 +512,10 @@
         "infrastructure-ssid-matched-udp-positive"
       ],
       "requiredNegativeIds": [
+        "infrastructure-ssid-mismatched-udp-negative"
+      ],
+      "allCaseIds": [
+        "infrastructure-ssid-matched-udp-positive",
         "infrastructure-ssid-mismatched-udp-negative"
       ]
     },
@@ -422,6 +529,10 @@
       ],
       "requiredNegativeIds": [
         "infrastructure-wifi-pcap-ssid-mismatch"
+      ],
+      "allCaseIds": [
+        "infrastructure-wifi-pcap-ssid-matched",
+        "infrastructure-wifi-pcap-ssid-mismatch"
       ]
     },
     {
@@ -433,6 +544,10 @@
         "infrastructure-native-arp-matched-ssid"
       ],
       "requiredNegativeIds": [
+        "infrastructure-native-arp-wrong-ssid"
+      ],
+      "allCaseIds": [
+        "infrastructure-native-arp-matched-ssid",
         "infrastructure-native-arp-wrong-ssid"
       ]
     }

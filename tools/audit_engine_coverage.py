@@ -148,6 +148,20 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     or any(not isinstance(item, str) or not NAME.fullmatch(item) for item in ids)
                     or len(ids) != len(set(ids))):
                 _fail("invalid suite case ID contract: " + name)
+        # A count and a subset of named controls are not sufficient. Every
+        # real native experiment across all 17 suites needs a pinned label.
+        all_ids = entry.get("allCaseIds")
+        if (not isinstance(all_ids, list) or len(all_ids) != cases
+                or any(not isinstance(item, str) or not NAME.fullmatch(item)
+                       for item in all_ids)
+                or len(set(all_ids)) != cases):
+            _fail("native suite has incomplete mandatory case identities: " + name)
+        positive = set(entry.get("requiredCaseIds", []))
+        negative = set(entry.get("requiredNegativeIds", []))
+        observation = set(entry.get("observationOnlyIds", []))
+        if (positive & negative
+                or not (positive | negative | observation).issubset(set(all_ids))):
+            _fail("native suite control roles disagree with mandatory cases: " + name)
         # A report label alone cannot prove which cable intervention ran.
         if name == "v3-fault-evidence" and "requiredSourceByCase" not in entry:
             _fail("native fault case-to-source contract is missing")
@@ -337,6 +351,14 @@ def _assert_same_control_family(
 
 
 
+def _assert_exact_suite_case_ids(
+    suite: str, actual_ids: list[str], mandatory_ids: list[str],
+) -> None:
+    """A passed native run cannot substitute an undeclared case label."""
+    if len(actual_ids) != len(mandatory_ids) or set(actual_ids) != set(mandatory_ids):
+        _fail("native suite differs from exact mandatory case identities: " + suite)
+
+
 def _assert_original_run_inventory_complete(
     suite: str, cases: list[dict[str, Any]],
     originals: Mapping[str, Path],
@@ -396,6 +418,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
         if (any(not isinstance(identity, str) or not NAME.fullmatch(identity) for identity in ids)
                 or len(ids) != len(set(ids))):
             _fail("missing or duplicate engine scenario identities: " + name)
+        _assert_exact_suite_case_ids(name, ids, entry["allCaseIds"])
         required = set(entry.get("requiredCaseIds", []))
         negative = set(entry.get("requiredNegativeIds", []))
         if not (required | negative).issubset(set(ids)):
