@@ -41,6 +41,16 @@ class DomainAndCompilerTests(unittest.TestCase):
                       else migrate_v1_to_v3(original, INVENTORY))
             settings = (source["settings"] if schema == 1
                         else source["inetOverrides"]["settings"])
+            if schema == 3:
+                # A migrated v1 graph cannot execute its untyped legacy
+                # configurator XML. Remove that unrelated invalid override,
+                # as the established v3 ingress contract requires, so
+                # the alias test reaches the intended compiler boundary.
+                settings[:] = [
+                    row for row in settings
+                    if not (row["scope"] == "module"
+                            and row["path"] == "config")
+                ]
             settings.append({
                 "scope": "pattern", "pattern": same_key_pattern,
                 "path": "numApps", "value": 0,
