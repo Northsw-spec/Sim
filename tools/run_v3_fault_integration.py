@@ -25,6 +25,8 @@ from tools.typed_v3_fault_fixture import (  # noqa: E402
     parallel_link_document, parallel_link_expectations,
     cross_pod_local_ethernet_fault_document,
     cross_pod_local_ethernet_fault_expectations,
+    directed_arc_and_physical_fault_document,
+    directed_arc_and_physical_fault_expectations,
 )
 
 
@@ -52,10 +54,14 @@ def main() -> int:
     mixed_base = cross_pod_local_ethernet_fault_document(broken=False)
     mixed_down = cross_pod_local_ethernet_fault_document(broken=True)
     mixed_up = cross_pod_local_ethernet_fault_document(recovered=True)
+    functional_base = directed_arc_and_physical_fault_document(broken=False)
+    functional_down = directed_arc_and_physical_fault_document(broken=True)
+    functional_up = directed_arc_and_physical_fault_document(recovered=True)
     for group in ((ospf_base, ospf_down),
                   (direct_base, direct_down, direct_up),
                   (parallel_base, parallel_down, parallel_up),
-                  (mixed_base, mixed_down, mixed_up)):
+                  (mixed_base, mixed_down, mixed_up),
+                  (functional_base, functional_down, functional_up)):
         if len({doc["id"] for doc in group}) != 1:
             raise RuntimeError("controlled fault experiments changed document identity")
     for name in ("elements", "relations", "simulation"):
@@ -83,6 +89,17 @@ def main() -> int:
             or mixed_down["facts"] != mixed_up["facts"][:-1]):
         raise RuntimeError("mixed cross-pod controls differ beyond fault events")
 
+    for name in ("elements", "relations", "simulation"):
+        if (functional_base[name] != functional_down[name]
+                or functional_base[name] != functional_up[name]):
+            raise RuntimeError("directed/physical controls changed topology, seed or time axis")
+    if (functional_base["facts"] != functional_down["facts"][:-1]
+            or functional_down["facts"] != functional_up["facts"][:-1]):
+        raise RuntimeError("directed/physical controls differ beyond fault events")
+    if not any(row["kind"] == "network.directed-connection"
+               for row in functional_base["relations"]):
+        raise RuntimeError("directed/physical control has no real functional NED connection")
+
     results = []
     cases = (
         ("link-intact-baseline", ospf_base, timed_link_failure_expectations(broken=False), False, False),
@@ -99,6 +116,12 @@ def main() -> int:
          cross_pod_local_ethernet_fault_expectations(broken=True), True, False),
         ("cross-pod-local-up-at-41s", mixed_up,
          cross_pod_local_ethernet_fault_expectations(recovered=True), True, True),
+        ("directed-physical-intact-baseline", functional_base,
+         directed_arc_and_physical_fault_expectations(broken=False), False, False),
+        ("directed-physical-down-at-39s", functional_down,
+         directed_arc_and_physical_fault_expectations(broken=True), True, False),
+        ("directed-physical-up-at-41s", functional_up,
+         directed_arc_and_physical_fault_expectations(recovered=True), True, True),
     )
     for label, raw, expected, breaking, restoring in cases:
         document = validate_document(raw, inventory)
@@ -111,6 +134,11 @@ def main() -> int:
                     raise RuntimeError("missing executed cable transition binding: " + marker)
         elif 'scenarioManager.script' in output_model.ini_source:
             raise RuntimeError("intact control contains unexpected fault script")
+        if label.startswith("directed-physical-"):
+            if "packet-producer" not in output_model.module_names:
+                raise RuntimeError("functional source missing from combined native NED graph")
+            if "-->" not in output_model.ned_source:
+                raise RuntimeError("source-authored functional directed arc was not lowered")
         if label.startswith("parallel-") and breaking:
             if "ethg[1]" not in output_model.ini_source:
                 raise RuntimeError("secondary cable was not gate-addressed")
@@ -140,8 +168,9 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
         "scope": ("OSPF controls, direct IPv4 recovery, independent dual-cable "
-                  "gate-specific faults, and controlled nested-PPP/local-Ethernet "
-                  "break/restoration with native raw replay"),
+                  "gate-specific faults, controlled nested-PPP/local-Ethernet "
+                  "break/restoration and independent functional directed arcs "
+                  "in the same OMNeT++ timeline with native raw replay"),
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

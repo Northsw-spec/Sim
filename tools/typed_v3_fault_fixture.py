@@ -345,3 +345,34 @@ def cross_pod_local_ethernet_fault_expectations(
     coupled with a positive loss rate, proves real post-41s delivery.
     """
     return direct_link_expectations(broken=broken, recovered=recovered)
+
+
+def directed_arc_and_physical_fault_document(
+    *, broken: bool = True, recovered: bool = False,
+) -> dict:
+    """One real source->sink NED arc alongside an independently faulted cable.
+
+    Controls preserve their physical and functional topology, seed and workload.
+    Only the original source-authored Ethernet cable receives transitions.
+    """
+    from tools.typed_v3_directed_fixture import directed_packet_document
+
+    doc = direct_link_document(broken=broken, recovered=recovered)
+    functional = directed_packet_document(slow=True)
+    doc["id"] = "typed-v3-fault-with-directed-arc"
+    doc["elements"].extend(functional["elements"])
+    doc["relations"].extend(functional["relations"])
+    return doc
+
+
+def directed_arc_and_physical_fault_expectations(
+    *, broken: bool = True, recovered: bool = False,
+) -> dict:
+    """Require independent directed delivery and true Ethernet PingApp behavior."""
+    checks = direct_link_expectations(broken=broken, recovered=recovered)
+    checks["assertions"].extend([
+        {"moduleId": module, "scalar": "packets:count",
+         "operator": ">=", "value": 10}
+        for module in ("packet-producer", "packet-consumer")
+    ])
+    return checks

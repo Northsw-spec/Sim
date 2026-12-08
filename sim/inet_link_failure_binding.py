@@ -48,7 +48,9 @@ def source_link_transition_ini_contract(
             "MISSING_BINDING",
             "source link transitions require exactly one ScenarioManager",
         )
-    links = {connection.identity: connection for connection in plan.connections}
+    # Nonphysical directed module arcs share EngineIR but cannot own cable faults.
+    links = {connection.identity: connection for connection in plan.connections
+             if connection.direction == "bidirectional"}
     order = []
     for fact in events:
         owner = fact["ownerId"]
@@ -117,7 +119,10 @@ def project_v3_link_failure_to_ir(
     elements = {item["id"]: item for item in document["elements"]}
     links = {item["id"]: item for item in document["relations"]
              if item["kind"] == "network.physical-link"}
-    engine_links = {item.identity: item for item in plan.connections}
+    # Match physical-link source relations against physical EngineIR only:
+    # independent directed functional arcs must never disable Ethernet events.
+    engine_links = {item.identity: item for item in plan.connections
+                    if item.direction == "bidirectional"}
     affected_link_ids = {fact["ownerId"] for fact in events}
     # A *different*, unaffected cable may legitimately pass through a
     # generated compound boundary. Reject only an event directed at the

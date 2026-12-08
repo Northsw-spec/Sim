@@ -23,6 +23,7 @@ from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
 from tools.typed_v3_fault_fixture import (
     timed_link_failure_document, direct_link_document, parallel_link_document,
     cross_pod_local_ethernet_fault_document,
+    directed_arc_and_physical_fault_document,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,23 +73,25 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
 
 
-    def test_timed_fault_proof_contract_requires_all_eleven_native_cases(self):
-        # The real fault runner was expanded from 8 to 11 scenarios.
-        # Coverage must not silently admit an older 8-case report or
-        # substitute arbitrary extra cases for the three new controls.
+    def test_timed_fault_proof_contract_requires_all_fourteen_native_cases(self):
+        # The native fault runner includes three directed-plus-physical
+        # controls; the previous eleven-case contract must now fail closed.
+        # All named positive, negative and source-bound cases are mandatory.
         entry = next(s for s in MANIFEST["suites"]
                      if s["id"] == "v3-fault-evidence")
         self.assertEqual(entry["format"], "results")
-        self.assertEqual(entry["expectedCases"], 11)
+        self.assertEqual(entry["expectedCases"], 14)
         expected_positive = {
             "link-down-at-39s",
             "direct-link-down-at-39s", "link-up-direct-at-41s",
             "parallel-secondary-down-at-39s", "parallel-secondary-up-at-41s",
             "cross-pod-local-down-at-39s", "cross-pod-local-up-at-41s",
+            "directed-physical-down-at-39s", "directed-physical-up-at-41s",
         }
         expected_negative = {
             "link-intact-baseline", "direct-link-intact-baseline",
             "parallel-intact-baseline", "cross-pod-local-intact-baseline",
+            "directed-physical-intact-baseline",
         }
         self.assertEqual(set(entry["requiredCaseIds"]), expected_positive)
         self.assertEqual(set(entry["requiredNegativeIds"]), expected_negative)
@@ -100,10 +103,10 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn(entry, validate_contract(MANIFEST))
         # A report with the wrong number of rows is refused even when
         # all earlier controls are reported as "passed".
-        for wrong_count in (8, 10, 12):
+        for wrong_count in (8, 11, 13, 15):
             with self.subTest(wrong_count=wrong_count):
                 fake_report = {
-                    "cases": 11,
+                    "cases": 14,
                     "results": [{"id": str(i)} for i in range(wrong_count)],
                 }
                 with self.assertRaises(CoverageError):
@@ -125,6 +128,9 @@ class EngineProofCoverageContracts(unittest.TestCase):
             "cross-pod-local-intact-baseline": cross_pod_local_ethernet_fault_document(broken=False),
             "cross-pod-local-down-at-39s": cross_pod_local_ethernet_fault_document(),
             "cross-pod-local-up-at-41s": cross_pod_local_ethernet_fault_document(recovered=True),
+            "directed-physical-intact-baseline": directed_arc_and_physical_fault_document(broken=False),
+            "directed-physical-down-at-39s": directed_arc_and_physical_fault_document(),
+            "directed-physical-up-at-41s": directed_arc_and_physical_fault_document(recovered=True),
         }
         self.assertEqual(set(rules), set(sources))
         for label, document in sources.items():

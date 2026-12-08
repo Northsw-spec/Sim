@@ -13,7 +13,9 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from tools.typed_v3_fault_fixture import (timed_link_failure_document, direct_link_document,
                                           parallel_link_document, parallel_link_expectations,
-                                          cross_pod_local_ethernet_fault_document)
+                                          cross_pod_local_ethernet_fault_document,
+                                          directed_arc_and_physical_fault_document,
+                                          directed_arc_and_physical_fault_expectations)
 from tools.typed_v3_compound_fixture import cross_pod_physical_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,6 +163,56 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
                 if len(case["facts"]) > len(baseline["facts"]):
                     self.assertIn("src-gate", generated.ini_source)
                     self.assertNotIn("{{module:", generated.ini_source)
+
+    def test_unrelated_directed_arc_must_not_block_physical_fault(self):
+        # Real directed source/sink in the same NED graph as a timed Ethernet.
+        controls = (
+            directed_arc_and_physical_fault_document(broken=False),
+            directed_arc_and_physical_fault_document(),
+            directed_arc_and_physical_fault_document(recovered=True),
+        )
+        baseline, broken, recovered = controls
+        for field in ("id", "elements", "relations", "simulation"):
+            self.assertEqual(baseline[field], broken[field])
+            self.assertEqual(broken[field], recovered[field])
+        self.assertEqual(baseline["facts"], broken["facts"][:-1])
+        self.assertEqual(broken["facts"], recovered["facts"][:-1])
+        self.assertEqual(
+            {r["id"] for r in baseline["relations"] if r["kind"] == "network.physical-link"},
+            {"access-cable"})
+        self.assertEqual(
+            {r["id"] for r in baseline["relations"] if r["kind"] == "network.directed-connection"},
+            {"packet-processing-arc"})
+        for broken_state, recovered_state, doc in (
+            (False, False, baseline), (True, False, broken), (True, True, recovered)
+        ):
+            with self.subTest(broken=broken_state, recovered=recovered_state):
+                snapshot = copy.deepcopy(doc)
+                generated = self._render(doc)
+                self.assertEqual(doc, snapshot)
+                self.assertIn(" --> ", generated.ned_source)
+                self.assertIn("PingApp", generated.ini_source)
+                self.assertIn("packet-producer", generated.module_names)
+                if broken_state:
+                    self.assertIn("disconnect", generated.ini_source)
+                    self.assertIn("ethg[0]", generated.ini_source)
+                    self.assertNotIn("packet-processing-arc", generated.ini_source)
+                if recovered_state:
+                    self.assertIn("connect", generated.ini_source)
+                    self.assertIn("41s", generated.ini_source)
+                checks = directed_arc_and_physical_fault_expectations(
+                    broken=broken_state, recovered=recovered_state)
+                self.assertTrue(any(x["moduleId"] == "packet-consumer" and
+                                    x["scalar"] == "packets:count" for x in checks["assertions"]))
+
+    def test_physical_gate_mismatch_still_fails_with_directed_arc_present(self):
+        from sim.inet_link_failure_binding import project_v3_link_failure_to_ir
+        doc = validate_document(directed_arc_and_physical_fault_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        bad = replace(plan, connections=tuple(
+            c for c in plan.connections if c.direction != "bidirectional"))
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            project_v3_link_failure_to_ir(doc, bad, INV)
 
     def test_unrelated_compound_boundary_must_not_block_local_link_fault(self):
         # The same topology has both cross-pod PPP connections through
