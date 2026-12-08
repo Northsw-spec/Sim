@@ -118,6 +118,27 @@ def capture_host_app_bundles(
     return replace(after, settings=tuple(retained)), tuple(result)
 
 
+def _strict_app_values_equal(actual: Any, expected: Any) -> bool:
+    """Compare JSON-like INET fields with exact types at every depth.
+
+    Python considers True == 1 and 1234.0 == 1234, but an INET NED
+    integer port must not silently become a boolean or floating-point
+    parameter. The same guard applies to nested quantity/duration records
+    and future list-valued source app contracts.
+    """
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return (actual.keys() == expected.keys()
+                and all(_strict_app_values_equal(actual[key], value)
+                        for key, value in expected.items()))
+    if isinstance(expected, (list, tuple)):
+        return (len(actual) == len(expected)
+                and all(_strict_app_values_equal(a, b)
+                        for a, b in zip(actual, expected)))
+    return actual == expected
+
+
 def verify_host_app_emissions(
     before: EngineIR, after: EngineIR, adapter_id: str,
     expected_counts: Mapping[str, int], all_hosts: frozenset[str],
@@ -158,7 +179,7 @@ def verify_host_app_emissions(
             by_slot[index][suffix[1:]] = setting.value
         actual = [by_slot[index] for index in range(count)]
         expected = [dict(fields) for fields in expected_apps[host]]
-        if actual != expected:
+        if not _strict_app_values_equal(actual, expected):
             raise DocumentError(
                 "INVALID_APPLICATION_SEMANTICS",
                 adapter_id + " generated mismatched app class or parameters for " + host,

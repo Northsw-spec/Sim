@@ -148,3 +148,28 @@ source-kontraktfunktion. Ingen trafik simuleras av Python.
 Källtesternas adversariella mutationer är **inte** ett native
 engine-bevis; varje ny HEAD måste först passera den pinned
 verkliga OMNeT++/INET-matrisen innan dess beteende kan påstås.
+
+## Typstrikt källsemantik (2026-12-08)
+
+En djup jämförelse via vanlig Python-likhet är inte tillräcklig
+för att bevisa att INET får exakt rätt NED-parametertyp.
+Exempelvis gäller `True == 1` och `1234.0 == 1234` i Python,
+trots att INET:s UDP/TCP-portar deklareras som `int`.
+Den källbundna semantikgrinden använder därför en
+**rekursiv jämförelse av både exakt JSON-värdetyp och värde**:
+först `type(actual) is type(expected)`, därefter kontroll av
+nycklar, listor och underliggande värden. Numeriska alias kan
+inte smita igenom ens som nästlade element.
+
+Adversariella regressioner injicerar boolesk UDP-destinationsport
+i stället för heltalet 1, flyttal i stället för heltalsportar
+för både UDP-lyssnare och TCP-klient samt felaktiga nästlade
+värdetyper. Dessa är källkodstester av kompilatorns fail-closed-grind,
+inte påståenden om validerad native paketsimulering.
+
+Underlag: Python 3.12 `bool` är en `int`-subklass och jämförs
+numeriskt med 0/1; INET 4.7.0 deklarerar
+`UdpEchoApp.localPort` och `TcpEchoApp.localPort` som `int`:
+https://docs.python.org/3.12/library/stdtypes.html
+https://inet.omnetpp.org/docs/4.7/api/types/inet.applications.udpapp.UdpEchoApp.html
+https://inet.omnetpp.org/docs/4.7/api/types/inet.applications.tcpapp.TcpEchoApp.html

@@ -16,7 +16,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineSetting
 from sim.host_app_composition import (
-    MAX_TYPED_APPS_PER_HOST, capture_host_app_bundles,
+    MAX_TYPED_APPS_PER_HOST, _strict_app_values_equal, capture_host_app_bundles,
     compose_host_app_bundles, host_app_expectations, multiplexed_hosts,
 )
 from tools.typed_v3_multiapp_fixture import (multiapp_document, three_family_document,
@@ -440,6 +440,92 @@ class HostApplicationCompositionTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
                     project_v3_network(doc, EngineIR.from_graph(doc), INV,
                                        bindings=mutated)
+
+    def test_strict_source_semantics_compare_nested_json_types(self):
+        # Python considers True == 1 and 1234.0 == 1234, but the
+        # INET parameter types differ. This is a pure source-only guard.
+        canonical = {"apps": [
+            {"typename": "UdpBasicApp", "destPort": 1234,
+             "timer": {"type": "duration", "value": "1s"}},
+            {"typename": "TcpEchoApp", "enabled": True,
+             "metadata": [1, {"nested": False}]},
+        ]}
+        self.assertTrue(_strict_app_values_equal(canonical, copy.deepcopy(canonical)))
+        forged = copy.deepcopy(canonical)
+        forged["apps"][0]["destPort"] = 1234.0
+        self.assertFalse(_strict_app_values_equal(forged, canonical))
+        forged = copy.deepcopy(canonical)
+        forged["apps"][1]["metadata"][0] = True
+        self.assertFalse(_strict_app_values_equal(forged, canonical))
+        forged = copy.deepcopy(canonical)
+        forged["apps"][1]["metadata"][1]["nested"] = 0
+        self.assertFalse(_strict_app_values_equal(forged, canonical))
+        forged = copy.deepcopy(canonical)
+        forged["apps"][0]["timer"]["value"] = "1.0s"
+        self.assertFalse(_strict_app_values_equal(forged, canonical))
+
+    def test_udp_integer_port_cannot_be_replaced_by_equivalent_float(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        udp = next(item for item in scheduled if item.id == UDP_ID)
+
+        def float_port(document, plan, inventory):
+            after = udp.renderer(document, plan, inventory)
+            return replace(after, settings=plan.settings + tuple(
+                replace(setting, value=1234.0)
+                if (setting.module_id == "host-b"
+                    and setting.path == "app[0].localPort") else setting
+                for setting in after.settings[len(plan.settings):]
+            ))
+        mutated = tuple(replace(item, renderer=float_port)
+                        if item.id == UDP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=mutated)
+
+    def test_udp_integer_port_cannot_be_replaced_by_boolean_true(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = typed_udp_echo_document()
+        for fact in doc["facts"]:
+            if fact["kind"] == "network.service.udp-echo":
+                fact["data"]["listenPort"] = 1
+            if fact["kind"] == "network.traffic.udp-echo":
+                fact["data"]["destinationPort"] = 1
+        doc = validate_document(doc, INV)
+        schedule = plan_graph_bindings(doc)
+        udp = next(item for item in schedule if item.id == UDP_ID)
+
+        def bool_port(document, plan, inventory):
+            after = udp.renderer(document, plan, inventory)
+            return replace(after, settings=plan.settings + tuple(
+                replace(setting, value=True)
+                if (setting.module_id == "host-a"
+                    and setting.path == "app[0].destPort") else setting
+                for setting in after.settings[len(plan.settings):]
+            ))
+        mutated = tuple(replace(item, renderer=bool_port)
+                        if item.id == UDP_ID else item for item in schedule)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=mutated)
+
+    def test_tcp_integer_port_cannot_be_replaced_by_equivalent_float(self):
+        from sim.inet_tcp_echo_binding import BINDING_ID as TCP_ID
+        doc = validate_document(three_family_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        tcp = next(item for item in scheduled if item.id == TCP_ID)
+
+        def float_port(document, plan, inventory):
+            after = tcp.renderer(document, plan, inventory)
+            return replace(after, settings=plan.settings + tuple(
+                replace(setting, value=1000.0)
+                if (setting.module_id == "host-a"
+                    and setting.path == "app[0].connectPort") else setting
+                for setting in after.settings[len(plan.settings):]
+            ))
+        mutated = tuple(replace(item, renderer=float_port)
+                        if item.id == TCP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=mutated)
 
     def test_missing_source_app_contract_fails_closed(self):
         from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
