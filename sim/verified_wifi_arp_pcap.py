@@ -82,6 +82,19 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         opcode = "request" if op == 1 else "reply"
         operations[opcode] += 1
         if len(seen) < MAX_80211_ARP_SAMPLES:
+            # 802.11 address3 is NOT always the BSSID. Address meaning
+            # depends on the ToDS/FromDS bits (IEEE 802.11 three-/four-
+            # address framing). In particular, uplink addr3 is DA and
+            # downlink addr3 is SA; only non-DS addr3 is BSSID.
+            ra, ta, addr3 = frame[4:10], frame[10:16], frame[16:22]
+            if to_ds and from_ds:
+                source, destination, bssid = frame[24:30], addr3, None
+            elif to_ds:
+                source, destination, bssid = ta, addr3, ra
+            elif from_ds:
+                source, destination, bssid = addr3, ra, ta
+            else:
+                source, destination, bssid = ta, ra, addr3
             seen.append({
                 "opcode": opcode,
                 "timeSeconds": f"{seconds}.{fraction:0{digits}d}",
@@ -89,9 +102,11 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
                 "targetIpv4": str(ipaddress.IPv4Address(arp[24:28])),
                 "arpSourceMac": _mac(arp[8:14]),
                 "arpTargetMac": _mac(arp[18:24]),
-                "receiverMac80211": _mac(frame[4:10]),
-                "transmitterMac80211": _mac(frame[10:16]),
-                "bssidMac80211": _mac(frame[16:22]),
+                "receiverMac80211": _mac(ra),
+                "transmitterMac80211": _mac(ta),
+                "sourceMac80211": _mac(source),
+                "destinationMac80211": _mac(destination),
+                "bssidMac80211": _mac(bssid) if bssid is not None else None,
                 "toDistributionSystem": to_ds,
                 "fromDistributionSystem": from_ds,
                 "rawArpHex": arp.hex(),
