@@ -1,0 +1,168 @@
+"""Bounded original DLT105 802.11 ARP RFC826 bytes from native INET PCAP.
+
+Independent of the original MAC-management-frame parser. This module
+reads the actual captured IEEE 802.11 data-frame octets and LLC/SNAP,
+not inferred UDP packets, fabricated Ethernet cables or GlobalArp.
+Exact PCAP SHA and source interface identity must be verified by the
+caller before reading this immutable snapshot. Two identical captures
+are still *not* proof of independent wireless reception or a unique
+causal per-frame packet journey.
+"""
+from __future__ import annotations
+
+import ipaddress
+import struct
+from collections import Counter
+
+MAX_80211_ARP_PCAP_BYTES = 16 * 1024 * 1024
+MAX_80211_ARP_PCAP_RECORDS = 4096
+MAX_80211_ARP_SAMPLES = 128
+SNAP_ARP = b"\xaa\xaa\x03\x00\x00\x00\x08\x06"
+
+
+def _mac(raw: bytes) -> str:
+    return ":".join(f"{p:02x}" for p in raw)
+
+
+def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
+    if type(raw) is not bytes or len(raw) < 24 or len(raw) > MAX_80211_ARP_PCAP_BYTES:
+        raise ValueError("invalid bounded native IEEE80211 ARP PCAP")
+    header = {
+        b"\xd4\xc3\xb2\xa1": ("<", 1_000_000, 6),
+        b"\xa1\xb2\xc3\xd4": (">", 1_000_000, 6),
+        b"\x4d\x3c\xb2\xa1": ("<", 1_000_000_000, 9),
+        b"\xa1\xb2\x3c\x4d": (">", 1_000_000_000, 9),
+    }.get(raw[:4])
+    if header is None:
+        raise ValueError("not native classic IEEE80211 PCAP")
+    endian, precision, digits = header
+    major, minor, _zone, _sig, snaplen, link_type = struct.unpack_from(
+        endian + "HHiiII", raw, 4)
+    if major != 2 or minor != 4 or snaplen < 36 or snaplen > 65535 or link_type != 105:
+        raise ValueError("native ARP capture is not DLT 105")
+    offset, count, seen = 24, 0, []
+    operations: Counter = Counter()
+    while offset < len(raw):
+        count += 1
+        if count > MAX_80211_ARP_PCAP_RECORDS or len(raw) - offset < 16:
+            raise ValueError("excessive/truncated native Wi-Fi PCAP")
+        seconds, fraction, captured, original = struct.unpack_from(
+            endian + "IIII", raw, offset)
+        offset += 16
+        if (fraction >= precision or captured < 2 or captured > snaplen
+                or captured > original or offset + captured > len(raw)):
+            raise ValueError("invalid native Wi-Fi PCAP packet record")
+        frame = raw[offset:offset+captured]
+        offset += captured
+        ctrl = int.from_bytes(frame[:2], "little")
+        version, frame_type, subtype = ctrl & 3, (ctrl >> 2) & 3, (ctrl >> 4) & 15
+        if version != 0 or frame_type == 3:
+            raise ValueError("malformed original 802.11 frame control")
+        if frame_type != 2:
+            continue
+        to_ds = bool(ctrl & 0x0100)
+        from_ds = bool(ctrl & 0x0200)
+        qos = bool(subtype & 0x08)
+        # 24B basic MAC header, 6B address4 for WDS, 2B QoS Control,
+        # optionally 4B HT Control if Order bit set on QoS frames.
+        header_bytes = (24 + (6 if to_ds and from_ds else 0)
+                        + (2 if qos else 0)
+                        + (4 if qos and (ctrl & 0x8000) else 0))
+        if len(frame) < header_bytes:
+            raise ValueError("truncated original 802.11 data header")
+        payload = frame[header_bytes:]
+        if not payload.startswith(SNAP_ARP):
+            continue
+        if len(payload) < len(SNAP_ARP) + 28:
+            raise ValueError("truncated original 802.11 LLC/SNAP ARP")
+        arp = payload[len(SNAP_ARP):len(SNAP_ARP)+28]
+        htype, ptype, hlen, plen, op = struct.unpack_from("!HHBBH", arp)
+        if (htype, ptype, hlen, plen) != (1, 0x0800, 6, 4) or op not in (1, 2):
+            raise ValueError("invalid RFC826 ARP octets inside native Wi-Fi data frame")
+        opcode = "request" if op == 1 else "reply"
+        operations[opcode] += 1
+        if len(seen) < MAX_80211_ARP_SAMPLES:
+            seen.append({
+                "opcode": opcode,
+                "timeSeconds": f"{seconds}.{fraction:0{digits}d}",
+                "sourceIpv4": str(ipaddress.IPv4Address(arp[14:18])),
+                "targetIpv4": str(ipaddress.IPv4Address(arp[24:28])),
+                "arpSourceMac": _mac(arp[8:14]),
+                "arpTargetMac": _mac(arp[18:24]),
+                "receiverMac80211": _mac(frame[4:10]),
+                "transmitterMac80211": _mac(frame[10:16]),
+                "bssidMac80211": _mac(frame[16:22]),
+                "toDistributionSystem": to_ds,
+                "fromDistributionSystem": from_ds,
+                "rawArpHex": arp.hex(),
+                "rawSnapHeaderHex": payload[:8].hex(),
+            })
+    if count == 0:
+        raise ValueError("empty native original Wi-Fi ARP PCAP")
+    return {
+        "schemaVersion": 1,
+        "claim": "REAL_INET_80211_RFC826_ARP_PAYLOAD_OCTETS_ONLY",
+        "original80211PacketRecords": count,
+        "originalArpDataFrames": sum(operations.values()),
+        "arpOpcodeCounts": dict(sorted(operations.items())),
+        "arpObservations": seen,
+        "arpSampleDisplayTruncated": sum(operations.values()) > len(seen),
+        "individualArpTransactionCausalityVerified": False,
+        "pcapRadioMessageIdJoined": False,
+        "airDeliveryVerified": False,
+    }
+
+
+def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
+                                     wrong_ssid: bool) -> dict:
+    """Require a positive candidate RFC826 ARP request and reverse reply.
+
+    A pair of independently SHA-checked native capture *interfaces*
+    can contain identical packets. We DO NOT claim an independent
+    receiver confirmation, request/reply causal pairing or unique
+    radio-to-PCAP identity from these headers alone.
+    """
+    if set(captures) != {"host-a", "access-point"} or type(wrong_ssid) is not bool:
+        raise ValueError("wrong source-bound WLAN ARP capture owners")
+    left, right = captures["host-a"], captures["access-point"]
+    for entry in (left,right):
+        if entry.get("claim") != "REAL_INET_80211_RFC826_ARP_PAYLOAD_OCTETS_ONLY":
+            raise ValueError("invalid IEEE80211 ARP payload proof contract")
+        if entry["arpSampleDisplayTruncated"]:
+            raise ValueError("ARP source samples truncated before independent comparison")
+    if wrong_ssid:
+        if left["originalArpDataFrames"] or right["originalArpDataFrames"]:
+            raise ValueError("wrong station SSID still produced native 802.11 ARP data frames")
+        request_reply = []
+    else:
+        def matches(items: list[dict]) -> list[tuple]:
+            requests = [item for item in items if item["opcode"] == "request"
+                        and item["arpTargetMac"] == "00:00:00:00:00:00"]
+            replies = [item for item in items if item["opcode"] == "reply"]
+            found = []
+            for req in requests:
+                for rep in replies:
+                    if (req["sourceIpv4"] == rep["targetIpv4"]
+                            and req["targetIpv4"] == rep["sourceIpv4"]
+                            and req["arpSourceMac"] == rep["arpTargetMac"]
+                            and req["sourceIpv4"] != req["targetIpv4"]):
+                        found.append((req,rep))
+            return found
+        a, b = matches(left["arpObservations"]), matches(right["arpObservations"])
+        if not a or not b:
+            raise ValueError("both original WLAN PCAPs lack reversed ARP request/reply headers")
+        request_reply = [{
+            "request": a[0][0], "reply": a[0][1],
+            "requestAndReplyHeaderCandidatesOnly": True,
+        }]
+    return {
+        "schemaVersion": 1,
+        "claim": "TWO_CAPTURED_80211_ARP_HEADER_CANDIDATES_ONLY",
+        "wrongSsid": wrong_ssid,
+        "perCaptureArpFrameCounts": {
+            key: value["originalArpDataFrames"] for key,value in captures.items()
+        },
+        "headerCandidates": request_reply,
+        "arpRequestReplyCausallyPaired": False,
+        "wirelessPacketPathVerified": False,
+    }

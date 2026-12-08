@@ -48,6 +48,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/verified_wifi_radio_hops.py",
     "sim/verified_wifi_mac_boundary.py",
     "sim/verified_wifi_arp_wire.py",
+    "sim/verified_wifi_arp_pcap.py",
     "sim/semantic_v3.py",
     "capabilities/fact-model-v3.json",
     "capabilities/engine-proof-coverage-v1.json",

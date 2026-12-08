@@ -1,0 +1,127 @@
+"""Adversarial DLT105 802.11 LLC/SNAP RFC826 raw-octet decoder tests."""
+from __future__ import annotations
+
+import ipaddress
+import json
+import struct
+import unittest
+
+from sim.verified_wifi_arp_pcap import (
+    inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
+)
+
+STA=bytes.fromhex("0aaa00000001")
+AP=bytes.fromhex("0aaa00000002")
+BCAST=bytes.fromhex("ffffffffffff")
+LLC=bytes.fromhex("aaaa030000000806")
+
+
+def arp_packet(*, reply: bool=False) -> bytes:
+    a,b = (("10.0.0.2","10.0.0.1") if reply
+           else ("10.0.0.1","10.0.0.2"))
+    mac_a,mac_b = ((AP,STA) if reply else (STA,b"\x00"*6))
+    return (struct.pack("!HHBBH",1,0x0800,6,4,2 if reply else 1)
+            + mac_a + ipaddress.IPv4Address(a).packed
+            + mac_b + ipaddress.IPv4Address(b).packed)
+
+
+def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
+    flags=(0x0100 if to_ds else 0)|(0x0200 if from_ds else 0)
+    ctrl=0x0008|flags
+    header=struct.pack("<HH",ctrl,0)
+    header += (STA if reply else BCAST)
+    header += (AP if reply else STA)
+    header += AP
+    header += b"\x10\x00"
+    if to_ds and from_ds:
+        header += STA
+    return header + LLC + arp_packet(reply=reply) + b"\x00"*4
+
+
+def pcap(*frames: bytes, linktype=105) -> bytes:
+    result=struct.pack("<IHHiIII",0xa1b2c3d4,2,4,0,0,65535,linktype)
+    for i,frame in enumerate(frames):
+        result+=struct.pack("<IIII",i+5,10,len(frame),len(frame))+frame
+    return result
+
+
+class VerifiedWifiArpPcapTests(unittest.TestCase):
+    def test_exact_native_dlt105_arp_request_and_reply_bytes(self):
+        raw=pcap(frame_arp(to_ds=True),frame_arp(reply=True,from_ds=True))
+        parsed=inspect_ieee80211_arp_bytes(raw)
+        self.assertEqual(json.loads(json.dumps(parsed)),parsed)
+        self.assertEqual(parsed["originalArpDataFrames"],2)
+        self.assertEqual(parsed["arpOpcodeCounts"],{"request":1,"reply":1})
+        request,reply=parsed["arpObservations"]
+        self.assertEqual(request["sourceIpv4"],"10.0.0.1")
+        self.assertEqual(request["targetIpv4"],"10.0.0.2")
+        self.assertEqual(reply["sourceIpv4"],"10.0.0.2")
+        self.assertEqual(reply["targetIpv4"],"10.0.0.1")
+        self.assertEqual(request["rawSnapHeaderHex"],LLC.hex())
+        self.assertEqual(request["rawArpHex"],arp_packet().hex())
+        self.assertEqual(request["toDistributionSystem"],True)
+        self.assertEqual(reply["fromDistributionSystem"],True)
+        compared=compare_native_wifi_arp_captures(
+            {"host-a":parsed,"access-point":parsed},wrong_ssid=False)
+        self.assertEqual(compared["perCaptureArpFrameCounts"],
+                         {"host-a":2,"access-point":2})
+        self.assertEqual(len(compared["headerCandidates"]),1)
+        self.assertFalse(compared["arpRequestReplyCausallyPaired"])
+        self.assertFalse(compared["wirelessPacketPathVerified"])
+
+    def test_no_arp_data_on_negative_ssid_does_not_fake_protocol_proof(self):
+        beacon=bytes.fromhex("80000000")+BCAST+AP+AP+b"\x00\x00"+b"\x00"*10
+        parsed=inspect_ieee80211_arp_bytes(pcap(beacon))
+        self.assertEqual(parsed["originalArpDataFrames"],0)
+        verified=compare_native_wifi_arp_captures(
+            {"host-a":parsed,"access-point":parsed},wrong_ssid=True)
+        self.assertEqual(verified["headerCandidates"],[])
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a":inspect_ieee80211_arp_bytes(pcap(frame_arp())),
+                 "access-point":parsed},wrong_ssid=True)
+
+    def test_corrupted_80211_header_snap_arp_and_truncated_record_fail(self):
+        req=frame_arp(to_ds=True)
+        good=pcap(req)
+        for changed in (
+            pcap(req,linktype=1),
+            good[:22],
+            good[:-1],
+            good+b"\x00",
+            pcap(req[:12]),
+            pcap(req[:32]),
+            good.replace(LLC, bytes.fromhex("aaaa030000000806")[:-1]+b"\x05",1)
+                .replace(b"\x08\x06",b"\x08\x06",1),
+            good.replace(b"\xd4\xc3\xb2\xa1",b"\x02\x00\x02\x00",1),
+            pcap(req[:24]+LLC+b"\x00"*28),
+            good[:24]+struct.pack("<IIII",5,1000000,len(req),len(req))+req,
+        ):
+            with self.subTest(length=len(changed)):
+                if changed == good: continue
+                try:
+                    parsed=inspect_ieee80211_arp_bytes(changed)
+                except ValueError:
+                    pass
+                else:
+                    # A different valid EtherType is not an ARP packet;
+                    # that's okay only if no ARP claim was emitted.
+                    self.assertEqual(parsed["originalArpDataFrames"],0)
+
+    def test_reversed_reply_target_mac_and_wrong_module_fails_closed(self):
+        req=frame_arp()
+        reply=bytearray(frame_arp(reply=True))
+        # ARP target hardware MAC offset 24-byte MAC header + 8 LLC +
+        # 18 bytes into RFC826 payload.
+        reply[24+8+18:24+8+24]=BCAST
+        source=inspect_ieee80211_arp_bytes(pcap(req,bytes(reply)))
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a":source,"access-point":source},wrong_ssid=False)
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a":source,"wrong-ap":source},wrong_ssid=False)
+
+
+if __name__=="__main__":
+    unittest.main()

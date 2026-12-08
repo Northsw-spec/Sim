@@ -623,8 +623,10 @@ the original topology, one real AP→wired-node Eth100M cable,
 common seed, full STA/AP management, timed UDP source and
 SSID-matched/SSID-mismatched negative control. **No source-authored
 PCAP setting** is permitted. The trusted runner independently opts
-into real Wi-Fi DLT105 and Ethernet DLT1 PCAP plus bounded native
-kernel event logging.
+into real Wi-Fi DLT105 PCAP plus bounded native kernel event logging.
+Ethernet DLT1 capture is deliberately disabled in this experiment,
+because the pinned INET engine cannot serialize the AP's ARP bridge
+frame FCS under this configuration.
 
 The new \`sim/verified_wifi_arp_wire.py\` requires the original
 scalar file to show the *runtime* \`Arp\` type on the exact station
@@ -632,34 +634,48 @@ and recipient modules, exact ARP resolution/request/reply counters
 and corresponding real E/T/V samples, with 28-byte ARP packet
 lengths, valid ordering and no ambiguous evidence. The runtime
 suite requires original SHA digests and independent verifier replay,
-actual source-bound Ethernet ARP request/reply byte captures at
-both ends of AP→wired physical cable, and zero such frame activity
-and cable hops under the wrong-SSID control. **A matching Ethernet
-frame digest on both ports is not independent proof of a causally
-tracked ARP exchange or the same unique 802.11 frame as a radio
-kernel message**. This stays explicitly research-only, until
+actual source-bound 802.11 LLC/SNAP RFC826 request/reply byte
+captures at both recorded WLAN interfaces, and zero such
+frame activity and cable hops under the wrong-SSID control.
+**Matching original Wi-Fi PCAP frame payloads are not independent
+proof of a causally tracked ARP exchange or a unique radio
+message ID**, even when true wired-cable kernel arrivals exist. This stays explicitly research-only, until
 the full real-engine gate and negative control pass.
 
 Source: INET 4.7 user guide, IPv4/ARP; AccessPoint native L2 bridge.
 
 
-### Native Ethernet FCS serialization – first real local-ARP run correction
+### Native Ethernet FCS serialization – falsified adjustment and alternative proof
 
-The first ordinary-ARP research case on \`08afaa0\` demonstrated
-**actual INET-generated ARP traffic at t=5s** but the default
-Ethernet interface \`fcsMode="declared"\` contained no concrete
-four-octet FCS that native \`PcapRecorder\` could serialize.
-INET raised \`Cannot serialize Ethernet FCS without a properly
-computed FCS\` at the AP's \`eth[0].pcapRecorder[0]\`.
-The old test chain correctly failed and preserved its raw logs.
+The first ordinary-ARP research case \`08afaa0\` failed when INET's
+AP Ethernet \`PcapRecorder\` attempted to serialize a declared-only
+Ethernet FCS. Attempting to force \`EthernetInterface.fcsMode =
+"computed"\` in opt-in PCAP mode on \`19ef914\` failed with the
+**same original engine exception**. The ineffective change is
+**reverted**, along with its test; no falsely passing claim is retained.
 
-The trusted \`record_pcap=True\` compiler option now emits
-\`*.sourceNode.eth[index].fcsMode = "computed"\` **only** on
-the exactly source-bound Ethernet capture ports. The option
-does not modify the source document, default simulation
-or native pinned INET binary. This behavior is regression-tested
-alongside exact capture-path source binding and compiler
-determinism; real capture bytes still must pass the full
-same-commit positive and negative engine proofs.
+I inspected the actual original native Wi-Fi DLT105 PCAP from the
+failed run. It already contained a real IEEE 802.11 data frame,
+LLC/SNAP EtherType 0x0806 and 28-byte RFC826 ARP Request from
+10.0.0.1 to 10.0.0.2 at t=5.000050s. The Ethernet recorder itself
+failed before committing its intended bytes.
+
+New \`sim/verified_wifi_arp_pcap.py\` instead interprets exactly
+the **original, SHA-bound, real 802.11 data-frame bytes** from
+the station and AP. The fail-closed decoder handles MAC header
+length/ToDS/FromDS/QoS and validates LLC/SNAP and RFC826 ARP
+request/reply opcode, sender/target hardware/IP fields. The
+positive scenario requires reversed original ARP header candidates
+from both native Wi-Fi PCAPs, a real Arp sender/recipient E/T/V,
+and independent kernel cable-hops with received events on the
+physical AP→wired cable. The wrong-SSID scenario must not record
+any native 802.11 ARP data frames, Arp reply at the wired node,
+wired app packet or kernel cable-hop.
+
+**Interpretation:** Two network interface PCAP streams can contain
+identical observed frame bytes. This does not independently prove
+MAC reception, individual ARP request-to-reply causality, or
+one-to-one radio kernel message ID ⇄ ARP payload identity.
+No raw Ethernet PCAP proof is claimed for this experiment.
 
 Reference: https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ethernet.basic.EthernetInterface.html

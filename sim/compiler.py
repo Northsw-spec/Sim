@@ -379,11 +379,6 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 f"{scope}.pcapRecorder[0].fileFormat = \"pcap\"",
                 f"{scope}.pcapRecorder[0].pcapFile = \"${{resultdir}}/{filename}\"",
                 f"{scope}.pcapRecorder[0].verbose = false",
-                # INET 4.7 declares Ethernet FCS without computing bytes
-                # by default; native PCAP serialization requires computed
-                # Ethernet FCS. Only trusted, opt-in capture mode changes
-                # this parameter, NEVER source-authored document facts.
-                f"{scope}.fcsMode = \"computed\"",
             ])
     wifi_captures: list[dict[str, Any]] = []
     if record_wifi_pcap:

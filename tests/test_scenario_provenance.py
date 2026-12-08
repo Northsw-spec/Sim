@@ -36,6 +36,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/verified_wifi_radio_hops.py",
             "sim/verified_wifi_mac_boundary.py",
             "sim/verified_wifi_arp_wire.py",
+            "sim/verified_wifi_arp_pcap.py",
             "tools/typed_v3_compound_fixture.py",
             "tools/typed_v3_directed_fixture.py",
             "tools/typed_v3_ppp_fixture.py",

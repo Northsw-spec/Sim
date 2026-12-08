@@ -193,10 +193,13 @@ only a research-mode ARP source override from \`GlobalArp\` to
 real INET \`Arp\`, with only the station SSID differing across
 controls. It requires actual NED runtime module identity
 and native 28-octet ARP request/reply E/T/V samples, matching
-scalar counters and SHA-verified RFC826 PCAP bytes at both
-source-bound ends of the only physical AP→wired cable.
-A wrong-SSID case must fail to reach the wired receiver or
-produce ARP cable bytes; a positive case must show request
-and reply with a native ARP resolution completion. This is
+scalar counters and original, SHA-verified DLT105 802.11
+LLC/SNAP ARP Request/Reply bytes at both station/AP WLAN
+interfaces. Wired cable traversal is independently verified
+using kernel E/BS/SH/ES events; it is **not** claimed as
+raw Ethernet PCAP evidence. A wrong-SSID case must fail to
+reach the wired receiver or emit any 802.11 ARP data
+frames; a positive case must show native Arp resolution
+and reversed ARP request/reply header candidates. This is
 not proof of physical RF fidelity, WPA, or per-packet unique
 radio/ARP/PCAP causal identity.
