@@ -88,6 +88,63 @@ class EngineIRBoundaryTests(unittest.TestCase):
         validated = replace(with_ned, settings=settings)
         self.assertIs(validate_engine_ir(validated, INVENTORY), validated)
 
+
+    def test_auto_generated_ned_module_name_cannot_be_shadowed(self):
+        # The previous gate checked only two explicit NED names. One
+        # hash-derived m_<id> name + one explicit equal name escaped.
+        original = EngineIR.from_legacy(self._fixture())
+        self.assertIn("host-a", {n.identity for n in original.nodes})
+        self.assertIn("host-b", {n.identity for n in original.nodes})
+        implicit_alias = "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
+        corrupted = replace(original, nodes=tuple(
+            replace(node, ned_name=None) if node.identity == "host-a" else
+            replace(node, ned_name=implicit_alias) if node.identity == "host-b"
+            else node for node in original.nodes
+        ))
+        self.assertEqual(
+            [x for x in corrupted.nodes
+             if x.ned_name == implicit_alias].__len__(), 1)
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
+            validate_engine_ir(corrupted, INVENTORY)
+
+    def test_generated_compound_names_share_local_module_namespace(self):
+        # Within 'site', g_<west-pod> is a real NED group instance name.
+        # An explicitly named module in 'site' cannot take that name.
+        from sim.domain import validate_document
+        from tools.typed_v3_compound_fixture import hierarchical_document
+        from tools.typed_v3_directed_fixture import SINK
+
+        def observer(identity, scope, name):
+            return {
+                "id": identity, "kind": "network.module", "parentId": scope,
+                "properties": {"binding": {
+                    "engine": "inet", "nedType": SINK, "nedName": name,
+                    "gateSizes": {}, "parameters": {},
+                }},
+            }
+
+        base = hierarchical_document()
+        group_alias = "g_" + hashlib.sha256(b"west-pod").hexdigest()[:12]
+        conflicting = hierarchical_document()
+        conflicting["elements"].append(
+            observer("site-shadowing-group", "site", group_alias))
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
+            validate_document(conflicting, INVENTORY)
+
+        module_alias = "m_" + hashlib.sha256(b"west-source").hexdigest()[:12]
+        same_scope = hierarchical_document()
+        same_scope["elements"].append(
+            observer("west-shadowing-source", "west-pod", module_alias))
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_NED_NAME"):
+            validate_document(same_scope, INVENTORY)
+
+        # The *same* local name is valid in another generated scope.
+        isolated = hierarchical_document()
+        isolated["elements"].append(
+            observer("east-distinct-scope", "east-pod", module_alias))
+        self.assertEqual(validate_document(isolated, INVENTORY), isolated)
+        self.assertEqual(len(base["elements"]) + 1, len(isolated["elements"]))
+
     def test_graph_lowers_without_a_legacy_network_document(self):
         original = self._fixture()
         graph = self._executable_graph()

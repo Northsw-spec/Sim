@@ -769,3 +769,10 @@ https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/linklayer/ieee80211/
 
 IEEE 802.11 Address3 source semantics:
 https://web.mit.edu/6.263/www/802_11tut.pdf
+
+
+## Projected local NED-name collisions (2026-12-08)
+
+`EngineIR` uses explicit `nedName` when supplied and otherwise derives a local instance name `m_<sha256(identity)[:12]>`. Generated compound instances use `g_<sha256(group identity)[:12]>`. Both classes occupy **the same child-name namespace in their immediate NED scope**. Previously, validation checked only conflicts between two explicit module names and missed an explicit module shadowing an implicit module alias or a generated group alias. This could accept a source graph that compiles into conflicting OMNeT++ NED instance names. The model now validates all **projected** module aliases and generated compound aliases together by `(parentGroup, projectedName)`, fail-closed with `DUPLICATE_NED_NAME`. An identical leaf alias in two different NED scopes remains valid; IDs, source facts, vendor bindings and protocol behavior are unchanged.
+
+New adversarial tests cover legacy-flat automatic versus explicit aliases, nested module alias shadowing, generated compound alias shadowing, and positive re-use of an identical leaf alias in a separate NED scope. This is a source/EngineIR structural correction, **not** by itself native engine-delivery evidence or a change to the OSPF physical-reconnect blocker.

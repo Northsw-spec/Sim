@@ -415,10 +415,20 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("RESOURCE_LIMIT", "compound nesting exceeds eight levels")
             current = groups[current].parent_group
     nodes: dict[str, EngineNode] = {}
-    # OMNeT++ names are local to the containing compound module, not global
-    # across a network hierarchy. Preserve the legacy flat uniqueness rule
-    # because all old modules have parent_group=None.
+    # OMNeT++ resolves both generated compound instances and functional /
+    # physical modules in ONE local namespace per containing NED compound.
+    # Check the final projected names, not merely explicit nedName fields:
+    # an explicit name can shadow an automatically hashed module or group.
     names: set[tuple[str | None, str]] = set()
+    for group in plan.groups:
+        projected = "g_" + hashlib.sha256(
+            group.identity.encode("utf-8")).hexdigest()[:12]
+        scoped_name = (group.parent_group, projected)
+        if scoped_name in names:
+            raise DocumentError(
+                "DUPLICATE_NED_NAME",
+                "generated group instances collide within one NED scope")
+        names.add(scoped_name)
     total_gates = sum(len(group.scalar_gates or {}) for group in plan.groups)
     if total_gates > MAX_DOCUMENT_INTERFACES:
         raise DocumentError("RESOURCE_LIMIT", "generated compound gate budget exceeded")
@@ -433,14 +443,19 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 raise DocumentError("UNSUPPORTED_MODEL", "physical model is absent from INET inventory", path)
             if kinds[node.ned_type] not in {"module", "network", "simple"}:
                 raise DocumentError("INVALID_MODULE_TYPE", "NED declaration is not instantiable", path)
-        if node.ned_name is not None:
-            if not isinstance(node.ned_name, str) or not NED_NAME_RE.fullmatch(node.ned_name):
-                raise DocumentError("INVALID_NED_NAME", "invalid bound module name", path)
-            scoped_name = (node.parent_group, node.ned_name)
-            if scoped_name in names:
-                raise DocumentError("DUPLICATE_NED_NAME",
-                                    "duplicate module projection name in one NED scope", path)
-            names.add(scoped_name)
+        if node.ned_name is not None and (
+                not isinstance(node.ned_name, str)
+                or not NED_NAME_RE.fullmatch(node.ned_name)):
+            raise DocumentError("INVALID_NED_NAME", "invalid bound module name", path)
+        projected = node.ned_name or (
+            "m_" + hashlib.sha256(node.identity.encode("utf-8")).hexdigest()[:12])
+        scoped_name = (node.parent_group, projected)
+        if scoped_name in names:
+            raise DocumentError(
+                "DUPLICATE_NED_NAME",
+                "module or group projection name collides within one NED scope",
+                path)
+        names.add(scoped_name)
         if not isinstance(node.gate_sizes, Mapping):
             raise DocumentError("INVALID_GATE", "gateSizes must be a mapping", path)
         for gate, size in node.gate_sizes.items():
