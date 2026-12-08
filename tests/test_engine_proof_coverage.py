@@ -14,6 +14,7 @@ from tools.audit_engine_coverage import (
     CoverageError, _check_case, _check_original_raw,
     _extract_suite_cases, _index_original_raw_manifests,
     audit_engine, validate_contract, _assert_source_case_contract,
+    _assert_same_control_family,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
@@ -169,6 +170,80 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     row["documentId"] = "another-network"
                 with self.assertRaises(CoverageError):
                     _assert_source_case_contract(row, doc, expected)
+
+
+    def test_native_fault_control_sources_must_have_identical_non_event_graphs(self):
+        # Even two individually SHA-bound, real engine PASS cases are not a
+        # controlled intervention experiment if their other sources differ.
+        entry = next(s for s in MANIFEST["suites"] if s["id"] == "v3-fault-evidence")
+        rules = entry["requiredSourceByCase"]
+        groups = (
+            (timed_link_failure_document(broken=False), timed_link_failure_document()),
+            (direct_link_document(broken=False), direct_link_document(),
+             direct_link_document(recovered=True)),
+            (parallel_link_document(broken=False), parallel_link_document(),
+             parallel_link_document(recovered=True)),
+            (cross_pod_local_ethernet_fault_document(broken=False),
+             cross_pod_local_ethernet_fault_document(),
+             cross_pod_local_ethernet_fault_document(recovered=True)),
+            (directed_arc_and_physical_fault_document(broken=False),
+             directed_arc_and_physical_fault_document(),
+             directed_arc_and_physical_fault_document(recovered=True)),
+        )
+        families: dict[str, tuple[str, str]] = {}
+        for group in groups:
+            for doc in group:
+                checked = validate_document(doc, INV)
+                case = {"id": checked["id"], "documentId": checked["id"]}
+                _assert_same_control_family(case, checked, families)
+        self.assertEqual(len(families), 5)
+        for family in families:
+            self.assertIn(family, {r["documentId"] for r in rules.values()})
+
+        base = validate_document(direct_link_document(broken=False), INV)
+        compared = validate_document(direct_link_document(recovered=True), INV)
+        for attack in ("new_traffic", "changed_non_event_fact", "removed_fact",
+                       "element", "relation", "simulation_extra", "inet_override",
+                       "revision", "metadata"):
+            with self.subTest(attack=attack):
+                altered = copy.deepcopy(compared)
+                if attack == "new_traffic":
+                    duplicate = copy.deepcopy(altered["facts"][0])
+                    duplicate["id"] = "injected-extra-nonfault-fact"
+                    altered["facts"].append(duplicate)
+                elif attack == "changed_non_event_fact":
+                    altered["facts"][0]["id"] = "renamed-real-nonfault"
+                elif attack == "removed_fact":
+                    altered["facts"].pop(0)
+                elif attack == "element":
+                    altered["elements"][0]["id"] = "different-device-id"
+                elif attack == "relation":
+                    altered["relations"][0]["id"] = "different-physical-link"
+                elif attack == "simulation_extra":
+                    altered["simulation"]["unrelatedOverride"] = "changed"
+                elif attack == "inet_override":
+                    altered["inetOverrides"]["settings"].append(
+                        {"scope": "pattern", "pattern": "**",
+                         "path": "unrelatedParameter",
+                         "value": {"type": "string", "value": "changed"}})
+                elif attack == "revision":
+                    altered["revision"] += 1
+                else:
+                    altered["unrelatedMetadata"] = "changed"
+                state: dict[str, tuple[str, str]] = {}
+                _assert_same_control_family(
+                    {"id": "intact", "documentId": base["id"]}, base, state)
+                with self.assertRaisesRegex(CoverageError, "non-event source graph"):
+                    _assert_same_control_family(
+                        {"id": "recovered", "documentId": altered["id"]}, altered, state)
+
+        # Only fault transitions and nonsemantic ordering of regular facts
+        # may change. The normal three controls must not be rejected.
+        reordered = copy.deepcopy(compared)
+        reordered["facts"].reverse()
+        state: dict[str, tuple[str, str]] = {}
+        _assert_same_control_family({"id": "intact"}, base, state)
+        _assert_same_control_family({"id": "reordered-recovery"}, reordered, state)
 
     def test_fault_contract_missing_or_spoofed_cases_fail_closed(self):
         for attack in ("remove_mapping", "missing_case", "extra_case",

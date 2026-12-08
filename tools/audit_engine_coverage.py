@@ -306,6 +306,36 @@ def _assert_source_case_contract(
         _fail("native original link events contradict named intervention: " + identity)
 
 
+
+def _assert_same_control_family(
+    case: Mapping[str, Any], document: Mapping[str, Any],
+    fingerprints: dict[str, tuple[str, str]],
+) -> None:
+    """Compare independently archived native control sources, not suite claims.
+
+    Only explicitly authored link-down/link-up events may differ between
+    baseline, interruption and restoration for one named fault experiment.
+    The original simulation, topology, traffic, settings and all other facts
+    must remain identical. Fact input order is not semantically significant.
+    """
+    identity = case.get("id", case.get("documentId", "<unnamed>"))
+    source_id = document["id"]
+    neutral = {key: value for key, value in document.items() if key != "facts"}
+    neutral["facts"] = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] not in {"network.fault.link-down", "network.fault.link-up"}),
+        key=lambda fact: fact["id"],
+    )
+    fingerprint = hashlib.sha256(json.dumps(
+        neutral, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()
+    prior = fingerprints.get(source_id)
+    if prior is not None and prior[1] != fingerprint:
+        _fail("native fault controls changed non-event source graph: "
+              + prior[0] + " vs " + identity)
+    fingerprints.setdefault(source_id, (identity, fingerprint))
+
+
 def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                  commit: str) -> dict[str, Any]:
     suites = validate_contract(manifest)
@@ -328,6 +358,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
         if folder.parent != engine_root:
             _fail("suite report escaped its evidence root")
         original_manifests = _index_original_raw_manifests(folder)
+        control_families: dict[str, tuple[str, str]] = {}
         report = _json(folder / entry["report"])
         if report.get("status") != "PASS" or report.get("commitSha") != commit:
             _fail("suite not actually passed on this source SHA: " + name)
@@ -371,6 +402,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     _fail("positive source document identity/version mismatch: " + identity)
                 if source_rule is not None:
                     _assert_source_case_contract(case, doc, source_rule)
+                    _assert_same_control_family(case, doc, control_families)
                 if name in proof_source_suites and identity in negative:
                     continue  # Negative controls may not prove executable fact kinds.
                 facts = doc.get("facts")
