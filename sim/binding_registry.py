@@ -7,7 +7,7 @@ upstream NED declarations never grants an executable protocol binding.
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 import json
 from typing import Any, Callable, Mapping, Sequence
 
@@ -264,6 +264,30 @@ def plan_graph_bindings(
     return tuple(ready)
 
 
+def _strict_ir_equal(before: Any, after: Any) -> bool:
+    """Compare immutable IR contracts without Python numeric type coercion.
+
+    The engine IR contains dataclasses, mappings and JSON-like values. Normal
+    Python equality treats True == 1 and 1.0 == 1 as equal; neither conversion
+    is permitted when checking ownership of existing NED/INI declarations.
+    """
+    if type(before) is not type(after):
+        return False
+    if is_dataclass(before) and not isinstance(before, type):
+        return all(_strict_ir_equal(getattr(before, field.name),
+                                    getattr(after, field.name))
+                   for field in fields(before))
+    if isinstance(before, Mapping):
+        return (before.keys() == after.keys()
+                and all(_strict_ir_equal(value, after[key])
+                        for key, value in before.items()))
+    if isinstance(before, (tuple, list)):
+        return (len(before) == len(after)
+                and all(_strict_ir_equal(left, right)
+                        for left, right in zip(before, after)))
+    return before == after
+
+
 def _assert_adapter_effects(
     binding: GraphBindingContract, before: EngineIR, after: EngineIR,
     document: Mapping[str, Any] | None = None,
@@ -282,9 +306,10 @@ def _assert_adapter_effects(
     owned_ids.discard(None)
     stable_fields = ("identity", "revision", "seed", "time_limit",
                      "connections", "provenance", "naming_policy")
-    if any(getattr(before, field) != getattr(after, field) for field in stable_fields):
+    if any(not _strict_ir_equal(getattr(before, field), getattr(after, field))
+           for field in stable_fields):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " altered network identity or topology")
-    if after.settings[:len(before.settings)] != before.settings:
+    if not _strict_ir_equal(after.settings[:len(before.settings)], before.settings):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " rewrote existing INI settings")
     for setting in after.settings[len(before.settings):]:
         if not (
@@ -313,20 +338,22 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an INI setting on an unowned NED type")
-    if len(before.nodes) != len(after.nodes) or before.groups != after.groups:
+    if (len(before.nodes) != len(after.nodes)
+            or not _strict_ir_equal(before.groups, after.groups)):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed engine modules or compound hierarchy")
     for original, updated in zip(before.nodes, after.nodes):
         if (
             original.identity != updated.identity
             or original.ned_type != updated.ned_type
             or original.ned_name != updated.ned_name
-            or original.gate_sizes != updated.gate_sizes
-            or original.scalar_gates != updated.scalar_gates
+            or not _strict_ir_equal(original.gate_sizes, updated.gate_sizes)
+            or not _strict_ir_equal(original.scalar_gates, updated.scalar_gates)
             or original.parent_group != updated.parent_group
-            or original.ned_position != updated.ned_position
+            or not _strict_ir_equal(original.ned_position, updated.ned_position)
             or original.gate_sizes_present != updated.gate_sizes_present
             or original.parameters_present != updated.parameters_present
-            or any(name not in updated.parameters or updated.parameters[name] != value
+            or any(name not in updated.parameters
+                   or not _strict_ir_equal(value, updated.parameters[name])
                    for name, value in original.parameters.items())
             or set(updated.parameters) - set(original.parameters)
                - binding.node_parameter_claims

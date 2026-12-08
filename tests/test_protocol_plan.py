@@ -80,6 +80,80 @@ class ProtocolPlanTests(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
                 _assert_adapter_effects(b, plan, changed)
 
+    def test_numeric_type_alias_cannot_rewrite_prior_ir_or_ini(self):
+        # Python considers bool/int/float equivalent for many numeric
+        # values. These are different source contracts in OMNeT++ NED.
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.ipv4.address@1" in item.kinds)
+
+        for changed in (
+            replace(plan, seed=float(plan.seed)),
+            replace(plan, seed=True if plan.seed == 1 else float(plan.seed)),
+        ):
+            with self.subTest(field="seed", new_type=type(changed.seed).__name__):
+                self.assertEqual(changed.seed, plan.seed)
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, plan, changed)
+
+        original_setting = EngineSetting(
+            "module", "app[0].localPort", 1, module_id="host-a",
+        )
+        with_existing = replace(
+            plan, settings=plan.settings + (original_setting,),
+        )
+        for typed_alias in (True, 1.0):
+            changed = replace(
+                with_existing,
+                settings=with_existing.settings[:-1]
+                + (replace(original_setting, value=typed_alias),),
+            )
+            with self.subTest(field="prior_ini_setting", alias=typed_alias):
+                self.assertEqual(changed.settings[-1], original_setting)
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, with_existing, changed)
+
+    def test_numeric_type_alias_cannot_rewrite_physical_ir_details(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.ipv4.address@1" in item.kinds)
+        node = plan.nodes[0]
+        before_node = replace(
+            node, parameters={**node.parameters, "sourceInteger": 1},
+            gate_sizes={**node.gate_sizes, "testGateSize": 1},
+        )
+        before = replace(plan, nodes=(before_node,) + plan.nodes[1:])
+        for key in ("parameters", "gate_sizes"):
+            altered = replace(
+                before_node,
+                **{key: {**getattr(before_node, key),
+                         "sourceInteger" if key == "parameters"
+                         else "testGateSize": True}},
+            )
+            after = replace(before, nodes=(altered,) + before.nodes[1:])
+            with self.subTest(field=key):
+                self.assertEqual(getattr(before_node, key), getattr(altered, key))
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, before, after)
+
+        # The physical connection's nested, pinned channel parameters
+        # must also be compared without bool/int aliasing.
+        conn = plan.connections[0]
+        original_conn = replace(
+            conn, channel_parameters={**conn.channel_parameters, "testDelayCount": 1},
+        )
+        before = replace(plan, connections=(original_conn,) + plan.connections[1:])
+        changed_conn = replace(
+            original_conn,
+            channel_parameters={**original_conn.channel_parameters, "testDelayCount": True},
+        )
+        after = replace(before, connections=(changed_conn,) + before.connections[1:])
+        self.assertEqual(before.connections, after.connections)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(binding, before, after)
+
     def test_adapter_cannot_write_another_protocol_ini_setting(self):
         doc = validate_document(typed_ospf_document(), INV)
         plan = EngineIR.from_graph(doc)

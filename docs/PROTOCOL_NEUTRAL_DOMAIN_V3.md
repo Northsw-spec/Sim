@@ -141,3 +141,34 @@ Underlag:
 
 Motor- och råevidensgrindar måste fortsätta verifieras
 på exakt Git HEAD efter varje ändring.
+
+## Typstrikt integritetskontroll av hela adaptergränsen (2026-12-08)
+
+Källkompilatorn kräver att varje `GraphBindingContract` behåller
+föregående adapters `EngineIR`-värden, topology och källfakta
+oförändrade. Vanlig Python-dataclass-jämförelse är dock inte
+typstrikt: `True == 1` och `1.0 == 1` är sanna även om
+OMNeT++ NED skiljer på `bool`, `int` och `double`.
+
+`sim/binding_registry.py` använder nu `_strict_ir_equal`
+för identitet och simuleringskontrakt, anslutningar, tidigare
+emitterade INI-inställningar, grupper, nodernas gate-storlek och
+oföränderliga parameterfält. Jämförelsen vandrar rekursivt genom
+dataclasses, mappar, tupler/listor och skalärer och kräver både
+**samma exakta Python-typ och samma värde** i varje position.
+
+Regressionstesterna prövar att en felaktig adapter försöker
+byta `seed` från heltal till flyttal, en tidigare skriven
+INI-port från `1` till `True` eller `1.0`, en fysisk
+NED-nodparameter och gate-storlek från heltal till `True`
+och ett kanalfält från `1` till `True`. Inget av dessa får
+passera gränsen trots Pythons vanliga likhetsoperator.
+
+Detta skyddar **källkompilatorns integration**, men styrker
+inte att all verklig paketöverföring i OMNeT++/INET fungerar.
+Riktig pinned motorverifiering och råevidens på exakt commit
+krävs fortfarande separat.
+
+Primärkällor:
+- https://docs.python.org/3.12/library/stdtypes.html
+- https://doc.omnetpp.org/manual/appendix-ned-ref
