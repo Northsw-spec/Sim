@@ -514,3 +514,36 @@ Referenser:
   https://docs.python.org/3/library/json.html
 - Python felhantering och exception chaining:
   https://docs.python.org/3/tutorial/errors.html
+
+## Felsäker och formatstrikt källkontraktsgräns (2026-12-08)
+
+De oberoende källkontrakten för **INI-inställningar, NED-nodparametrar
+och INET-värdapplikationer** exekveras före respektive renderer och är
+själva granskad Python-kod. Tidigare skyddades rendererns undantag,
+men en felaktig källprojektion kunde lämna `None`, ett list-/map-
+fält av fel typ, `NaN` eller ett cykliskt objekt, eller kasta
+`TypeError`, och därmed ge ett oavsiktligt Python-undantag
+i kompilatorns jämförelsemekanismer.
+
+`_freeze_source_expectation` är nu en **generell,
+protokollneutral verifieringsgrind** för dessa tre kategorier.
+Den kräver rätt behållarform, `EngineSetting`-objekt för INI,
+ägare-och-parameterkartor för NED-noder respektive en lista
+över kompletta app-fältkartor per värd. Resultaten måste
+kunna serialiseras som strikt JSON (utan NaN, Infinity,
+cykliska objekt eller obekanta datatyper) och djupkopieras
+innan någon renderer körs. Oväntade orakelundantag eller
+ogiltiga resultat ger enhetlig
+`INVALID_BINDING_SOURCE_CONTRACT`; uttryckliga
+`DocumentError`-diagnoser behåller sina källbundna felkoder.
+
+Adversariella source-only-regressionstester provar alla tre
+kontraktfamiljer, felaktiga behållare, ovanliga icke-JSON-värden,
+kastade programmeringsundantag och oförändrade anroparindata.
+Detta ersätter inte native OMNeT++/INET-matrisen och
+innebär inte tillåtelse att exekvera godtycklig Python-kod
+från användare eller tredje part.
+
+Python-referenser:
+https://docs.python.org/3/library/json.html
+https://docs.python.org/3/tutorial/errors.html

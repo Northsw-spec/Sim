@@ -402,6 +402,69 @@ def _strict_ir_equal(before: Any, after: Any) -> bool:
     return before == after
 
 
+def _freeze_source_expectation(
+    binding: GraphBindingContract, kind: str, evaluate: Callable[[], Any],
+) -> Any:
+    """Bound and freeze source oracle results before any renderer is invoked.
+
+    An independent source oracle is still trusted Python. Contract bugs must
+    not escape as raw TypeError/KeyError, nor allow cyclic, non-JSON, or
+    structurally invalid predictions into the generic verifier.
+    """
+    try:
+        result = evaluate()
+        if kind == "settings":
+            if not isinstance(result, (tuple, list)):
+                raise TypeError("setting source contract must return a sequence")
+            if any(not isinstance(item, EngineSetting)
+                   or type(item.path) is not str
+                   or type(item.scope) is not str
+                   or (item.module_id is not None and type(item.module_id) is not str)
+                   or (item.pattern is not None and type(item.pattern) is not str)
+                   for item in result):
+                raise TypeError("setting source contract returned malformed EngineSetting")
+            result = tuple(result)
+            json_value = [
+                {"scope": item.scope, "path": item.path, "value": item.value,
+                 "moduleId": item.module_id, "pattern": item.pattern}
+                for item in result
+            ]
+        elif kind == "nodes":
+            if not isinstance(result, Mapping) or any(
+                    type(owner) is not str
+                    or not isinstance(parameters, Mapping)
+                    or any(type(name) is not str for name in parameters)
+                    for owner, parameters in result.items()):
+                raise TypeError("node source contract must map owner IDs to parameter maps")
+            json_value = result
+        elif kind == "apps":
+            if not isinstance(result, Mapping) or any(
+                    type(owner) is not str
+                    or not isinstance(apps, (tuple, list))
+                    or not apps
+                    or any(not isinstance(parameters, Mapping)
+                           or any(type(name) is not str for name in parameters)
+                           for parameters in apps)
+                    for owner, apps in result.items()):
+                raise TypeError("app source contract must map owners to nonempty app lists")
+            json_value = result
+        else:
+            raise ValueError("unrecognized source contract family")
+        # Reject NaN, infinity, cyclic lists, non-JSON objects and
+        # non-string sortable map keys before strict recursive comparison.
+        json.dumps(json_value, sort_keys=True, allow_nan=False)
+        return deepcopy(result)
+    except DocumentError:
+        # Valid source-specific diagnostics retain the original error code.
+        raise
+    except Exception as error:
+        raise DocumentError(
+            "INVALID_BINDING_SOURCE_CONTRACT",
+            binding.id + " has an invalid " + kind
+            + " source contract: " + type(error).__name__,
+        ) from error
+
+
 def _verify_node_source_effects(
     binding: GraphBindingContract, before: EngineIR, after: EngineIR,
     expected: Mapping[str, Mapping[str, Any]],
@@ -602,18 +665,21 @@ def project_v3_network(
     expected_ini_fields = {}
     for item in schedule:
         if item.setting_source_contract is not None:
-            expected_ini_fields[item.id] = deepcopy(tuple(
-                item.setting_source_contract(deepcopy(document), deepcopy(plan),
-                                             deepcopy(dict(inventory)))
-            ))
+            expected_ini_fields[item.id] = _freeze_source_expectation(
+                item, "settings",
+                lambda: item.setting_source_contract(
+                    deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
+                ),
+            )
         if item.node_parameter_claims:
             if item.node_source_contract is None:
                 raise DocumentError(
                     "INVALID_BINDING_REGISTRY",
                     item.id + " has no independent source node field contract",
                 )
-            expected_node_fields[item.id] = deepcopy(
-                item.node_source_contract(deepcopy(document))
+            expected_node_fields[item.id] = _freeze_source_expectation(
+                item, "nodes",
+                lambda: item.node_source_contract(deepcopy(document)),
             )
         if item.emits_host_apps:
             if item.app_source_contract is None:
@@ -621,8 +687,9 @@ def project_v3_network(
                     "INVALID_BINDING_REGISTRY",
                     item.id + " has no independent source app field contract",
                 )
-            expected_app_fields[item.id] = deepcopy(
-                item.app_source_contract(deepcopy(document))
+            expected_app_fields[item.id] = _freeze_source_expectation(
+                item, "apps",
+                lambda: item.app_source_contract(deepcopy(document)),
             )
     multi_expected_app_facts = {
         host: owners for host, owners in expected_app_facts.items()

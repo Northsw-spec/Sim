@@ -82,6 +82,106 @@ class ProtocolPlanTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
                     _assert_adapter_effects(binding, plan, candidate)
 
+    def test_source_setting_oracle_failures_are_contained_before_rendering(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        original_doc = copy.deepcopy(doc)
+        original_plan = copy.deepcopy(plan)
+        candidate = next(item for item in GRAPH_BINDINGS
+                         if "network.ipv4.address@1" in item.kinds)
+
+        def raises_bug(document, plan, inventory):
+            document["facts"].clear()
+            raise TypeError("deliberate source oracle bug")
+
+        def cyclic_setting(document, plan, inventory):
+            value = []
+            value.append(value)
+            return (EngineSetting("module", "config", value,
+                                  module_id="ip-config"),)
+
+        failures = (
+            ("exception", raises_bug),
+            ("none", lambda d, ir, inv: None),
+            ("dict-instead-of-setting", lambda d, ir, inv: ({"path": "config"},)),
+            ("nan", lambda d, ir, inv: (
+                EngineSetting("module", "config", float("nan"),
+                              module_id="ip-config"),)),
+            ("cyclic", cyclic_setting),
+        )
+        for reason, source_contract in failures:
+            updated = tuple(
+                replace(item, setting_source_contract=source_contract)
+                if item.id == candidate.id else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_SOURCE_CONTRACT"):
+                    project_v3_network(doc, plan, INV, bindings=updated)
+                self.assertEqual(doc, original_doc)
+                self.assertEqual(plan, original_plan)
+
+    def test_source_node_oracle_rejects_malformed_and_non_json_results(self):
+        doc = validate_document(typed_stp_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        original_doc = copy.deepcopy(doc)
+        target = next(item for item in GRAPH_BINDINGS
+                      if "network.layer2.stp.instance@1" in item.kinds)
+        for reason, source_contract in (
+            ("not-a-map", lambda d: ["hasStp"]),
+            ("malformed-node", lambda d: {"bridge-a": ["hasStp"]}),
+            ("non-json", lambda d: {"bridge-a": {"hasStp": object()}}),
+        ):
+            updated = tuple(
+                replace(item, node_source_contract=source_contract)
+                if item.id == target.id else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_SOURCE_CONTRACT"):
+                    project_v3_network(doc, plan, INV, bindings=updated)
+                self.assertEqual(doc, original_doc)
+
+    def test_source_app_oracle_rejects_malformed_predictions(self):
+        doc = validate_document(typed_udp_echo_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        original_doc = copy.deepcopy(doc)
+        target = next(item for item in GRAPH_BINDINGS
+                      if "network.traffic.udp-echo@1" in item.kinds)
+        for reason, source_contract in (
+            ("no-app-list", lambda d: {"host-a": None}),
+            ("wrong-field-map", lambda d: {"host-a": [None]}),
+            ("non-json-value",
+             lambda d: {"host-a": [{"typename": "UdpBasicApp",
+                                     "destPort": float("inf")}]}),
+        ):
+            updated = tuple(
+                replace(item, app_source_contract=source_contract)
+                if item.id == target.id else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_SOURCE_CONTRACT"):
+                    project_v3_network(doc, plan, INV, bindings=updated)
+                self.assertEqual(doc, original_doc)
+
+    def test_source_oracle_preserves_deliberate_domain_error(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        target = next(item for item in GRAPH_BINDINGS
+                      if "network.ipv4.address@1" in item.kinds)
+
+        def known_invalid_source(document, plan, inventory):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "source truth intentionally has no adapter")
+
+        updated = tuple(
+            replace(item, setting_source_contract=known_invalid_source)
+            if item.id == target.id else item for item in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            project_v3_network(doc, plan, INV, bindings=updated)
+
     def test_inventory_integrity_check_rejects_non_json_adapter_mutations(self):
         # A renderer sees an isolated inventory clone, but a malformed clone
         # must never crash json.dumps in the compiler's integrity checker.
