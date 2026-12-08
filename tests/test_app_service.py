@@ -114,6 +114,83 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(third["layoutRevision"],2)
 
 
+
+    def test_layout_only_noop_keeps_revision_timestamp_and_exact_project_bytes(self):
+        # A redundant Save must not burn a layout generation or invalidate
+        # another editor's still-current source/layout token.
+        document = json.loads(
+            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+                encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(
+                Path("/workspace/Sim-engine"), Path(temporary) / "data",
+                "test-key", "test-csrf")
+            first = state.save_project({
+                "name": "Idempotent layout", "document": document,
+                "viewLayout": {"positions": {}, "zoom": 1},
+            })
+            path = state.projects_root / (first["id"] + ".json")
+
+            def layout_save(base_revision: int, layout: dict) -> dict:
+                return state.save_project_layout({
+                    "projectId": first["id"],
+                    "baseDocumentRevision": first["revision"],
+                    "baseLayoutRevision": base_revision,
+                    "viewLayout": layout,
+                })
+
+            # Revision-zero legacy project with default view: no mutation.
+            initial_bytes = path.read_bytes()
+            unchanged = layout_save(0, first["viewLayout"])
+            self.assertEqual(unchanged["layoutRevision"], 0)
+            self.assertEqual(unchanged["updatedAt"], first["updatedAt"])
+            self.assertEqual(path.read_bytes(), initial_bytes)
+
+            # A real geometry edit creates exactly one new generation.
+            changed = layout_save(0, {
+                "positions": {"host-a": {"x": 17, "y": 29}},
+                "zoom": 1, "layoutRevision": 0,
+            })
+            self.assertEqual(changed["layoutRevision"], 1)
+            changed_bytes = path.read_bytes()
+            changed_at = changed["updatedAt"]
+            self.assertNotEqual(changed_bytes, initial_bytes)
+
+            # Repeated no-op at revision 1 is idempotent, regardless of
+            # client-side int-to-float JSON coordinate representation.
+            for attempt in range(2):
+                with self.subTest(attempt=attempt):
+                    duplicate = layout_save(1, {
+                        "positions": {"host-a": {"x": 17.0, "y": 29.0}},
+                        "zoom": 1.0, "layoutRevision": 1,
+                    })
+                    self.assertEqual(duplicate["layoutRevision"], 1)
+                    self.assertEqual(duplicate["updatedAt"], changed_at)
+                    self.assertEqual(path.read_bytes(), changed_bytes)
+
+            # Idempotence is NEVER permission to bypass optimistic CAS.
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                layout_save(0, changed["viewLayout"])
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project_layout({
+                    "projectId": first["id"],
+                    "baseDocumentRevision": first["revision"],
+                    "baseLayoutRevision": True,
+                    "viewLayout": changed["viewLayout"],
+                })
+            self.assertEqual(path.read_bytes(), changed_bytes)
+
+            # Another real edit advances the version and preserves source.
+            advanced = layout_save(1, {
+                "positions": {"host-a": {"x": 18, "y": 29}},
+                "zoom": 1, "layoutRevision": 1,
+            })
+            self.assertEqual(advanced["layoutRevision"], 2)
+            self.assertEqual(advanced["revision"], first["revision"])
+            self.assertEqual(
+                state.load_project(first["id"])["viewLayout"]["positions"]["host-a"],
+                {"x": 18.0, "y": 29.0})
+
     def test_document_save_cannot_launder_stale_or_forged_layout_revision(self):
         # A concurrent layout-only save leaves the source revision unchanged.
         # Old document-save requests without a layout guard used to overwrite

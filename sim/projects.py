@@ -375,16 +375,27 @@ class ProjectStoreMixin:
                     or payload["baseDocumentRevision"] != source["revision"]
                     or payload["baseLayoutRevision"] != revision):
                 raise RuntimeError("project layout changed on disk; reload before saving")
-            if revision >= 1_000_000_000:
-                raise ValueError("layout revision limit exceeded")
             clean = _project_layout(
                 payload["viewLayout"], _document_device_ids(source),
                 {r["id"]: (r["sourceId"], r["targetId"])
                  for r in source.get("relations", [])}, source["id"])
-            clean["layoutRevision"] = revision + 1
-            updated = {**current, "viewLayout": clean, "updatedAt": now_utc()}
-            raw, _ = self._serialize_project(updated)
-            saved = self._publish_project(directory_fd, project_id, raw, old_raw)
+            # The revision is a server-owned CAS token, not part of the
+            # presentation content. A repeated Save with the same normalized
+            # geometry is a genuine no-op: preserve the timestamp, exact file
+            # bytes, and layout revision instead of manufacturing a conflict
+            # for other editors which still hold the correct source snapshot.
+            def presentation(layout: dict[str, Any]) -> dict[str, Any]:
+                return {key: value for key, value in layout.items()
+                        if key != "layoutRevision"}
+            if presentation(clean) == presentation(current["viewLayout"]):
+                saved = current
+            else:
+                if revision >= 1_000_000_000:
+                    raise ValueError("layout revision limit exceeded")
+                clean["layoutRevision"] = revision + 1
+                updated = {**current, "viewLayout": clean, "updatedAt": now_utc()}
+                raw, _ = self._serialize_project(updated)
+                saved = self._publish_project(directory_fd, project_id, raw, old_raw)
         return {
             "id": saved["id"], "revision": saved["document"]["revision"],
             "layoutRevision": saved["viewLayout"]["layoutRevision"],
