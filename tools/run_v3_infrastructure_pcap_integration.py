@@ -21,6 +21,9 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.sca import MAX_SCA_BYTES  # noqa: E402
+from sim.observed_timeline import MAX_TIMELINE_VECTOR_BYTES  # noqa: E402
+from sim.verified_wifi_mac_boundary import verify_wifi_mac_boundary  # noqa: E402
 from sim.kernel_cable_hops import MAX_KERNEL_ELOG_BYTES  # noqa: E402
 from sim.verified_wifi_radio_hops import verify_native_wifi_radio_hops  # noqa: E402
 from sim.pcap_wifi import (  # noqa: E402
@@ -139,6 +142,38 @@ def main() -> int:
         result["wifiNativeKernelRadioProof"] = dict(
             radio_hops, sourceRawEventlogSha256=elog_digest,
             sourceRawEventlogPath=elog_rel)
+        # Independently inspect exact raw native MAC upper/lower E/T/V
+        # and scalar observations. Only SHA-authenticated files from the
+        # same independent replay can satisfy this source-bound gate.
+        source_mac_bytes = {}
+        source_mac_hashes = {}
+        for rel, maximum in (
+            ("results/General-#0.sca", MAX_SCA_BYTES),
+            ("results/General-#0.vec", MAX_TIMELINE_VECTOR_BYTES),
+        ):
+            raw = read_bounded_regular_bytes(manifest_path.parent / rel, maximum)
+            digest = hashlib.sha256(raw).hexdigest()
+            if (digest != manifest["rawFilesSha256"].get(rel)
+                    or digest != result["rawFilesSha256"].get(rel)):
+                raise RuntimeError(label + ": native 802.11 MAC scalar/vector SHA mismatch")
+            source_mac_bytes[rel] = raw
+            source_mac_hashes[rel] = digest
+        mac_boundary = verify_wifi_mac_boundary(
+            source_mac_bytes["results/General-#0.sca"],
+            source_mac_bytes["results/General-#0.vec"],
+            network_instance=model.network_type.rsplit(".", 1)[-1],
+            station_name=model.module_names["host-a"],
+            access_point_name=model.module_names["access-point"],
+            wired_host_name=model.module_names["host-b"],
+            wrong_ssid=bad_ssid,
+        )
+        if (mac_boundary["wiredSinkUdpPackets"] != (0 if bad_ssid else
+                mac_boundary["macCounts"]["accessPoint"]["sentToUpper"])
+                or mac_boundary["macUpperBoundaryForwardingObserved"] == bad_ssid
+                or mac_boundary["individualFrameAcceptedByMacVerified"] is not False):
+            raise RuntimeError(label + ": native MAC upper-boundary proof failed")
+        result["wifiNativeMacBoundaryProof"] = dict(
+            mac_boundary, sourceRawFilesSha256=source_mac_hashes)
         mgmt = [frame for capture in captures.values()
                 for frame in capture["sampleFrames"]]
         names = {frame["subtypeName"] for frame in mgmt}
@@ -172,7 +207,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-inet-infrastructure-80211-pcap",
         "status": "PASS", "cases": len(reports),
         "commitSha": reports[0]["commitSha"],
-        "claim": "SHA-verified native INET DLT105 management MAC headers plus independent E/BS/SD/SH/ES source-bound radio TX->receiver-module dispatch, same message ID/causal event/time; not MAC decoding or WPA/physical-air proof",
+        "claim": "SHA-verified native INET DLT105 MAC headers, E/BS/SD/SH/ES source-bound radio dispatch and E/T/V plus scalar IEEE80211 MAC lower-to-upper boundary counts; no causal frame-identity join or WPA/physical-air proof",
         "results": reports,
     }
     (output / "suite-report.json").write_text(

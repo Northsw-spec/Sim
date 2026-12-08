@@ -170,3 +170,16 @@ Wrong-SSID requires scan-only radio signals and zero source-bound
 send/receive dispatches. Reused static/fabricated counter or PCAP
 bytes alone cannot pass this gate. This is native kernel packet
 dispatch, not complete MAC receiver acceptance or WPA security proof.
+
+
+## Mandatory same-commit MAC upper-boundary raw-vector proof
+
+The existing two source-only 802.11 infrastructure-PCAP real-engine
+cases additionally require SHA-pinned native \`.sca\` scalar counts
+to agree with each \`.vec\` lower/MAC-upper/drop packet-length signal.
+The matched SSID positive case requires observed AP-MAC upper-layer
+packets in the authored UDP send interval and matching wired sink
+packet counts. The wrong-SSID negative case requires genuine MAC
+lower-layer receive activity but zero upper-layer data forwarding
+and zero wired sink reception. This is native upper-boundary
+telemetry and **not** per-frame decoder/FCS acceptance proof.

@@ -563,3 +563,52 @@ contains no native OMNeT++ message IDs. This adds a verified causal
 to serialized PCAP frames, receiver MAC acceptance or WPA.
 
 Reference: https://doc.omnetpp.org/manual/appendix-eventlog-file-format
+
+
+## Native 802.11 MAC upper/lower boundary – raw scalar and E/T/V proof
+
+INET 4.7.0 documents \`Ieee80211Mac.packetReceivedFromLower\`,
+\`packetSentToUpper\` and \`packetDropped\`. The real infrastructure
+AP/STA PCAP + eventlog suite now additionally reads exact
+\`results/General-#0.sca\` and \`results/General-#0.vec\` bytes
+**after** independent full engine replay and SHA checks. A separate
+bounded verifier (\`sim/verified_wifi_mac_boundary.py\`) resolves only
+the two source-bound \`wlan[0].mac\` modules and actual sender/sink
+\`app[0]\` scalars. Each native MAC scalar \`...:count\` must match
+exactly its corresponding E/T/V \`...:vector(packetBytes)\`
+sample length; missing/duplicate signal, invalid packet lengths,
+nonmonotone native event/time, fake modules and absent raw SHA fail
+closed. E/T/V timestamps of the AP's forwarded data must fall in
+the original 5–14 s authored application window.
+
+**Previously manually observed** in the actual 2026-12-08 INET
+raw engine case (72/72 predecessor):
+- Correct SSID: AP \`packetReceivedFromLower:count=42\`,
+  \`packetSentToUpper:count=36\`,
+  \`packetDrop:count=0\`; wired UdpSink receives 36.
+- Wrong SSID: AP \`packetReceivedFromLower:count=80\`,
+  \`packetSentToUpper:count=0\`,
+  \`packetDrop:count=0\`; wired UdpSink receives 0.
+- The station's MAC also receives native lower-layer packets in
+  both cases; its own upper-boundary counter is zero in this
+  one-directional UDP fixture.
+
+**Interpretation:** A wrong station SSID does NOT imply MAC's
+\`packetDropped\` counter is incremented. Probe/beacon exchanges
+are received at MAC even without an accepted station association,
+and the agent's negative SSID filter prevents the UDP data
+path from becoming operational. A positive \`packetSentToUpper\`
+is genuine INET MAC **upper interface emission**, not necessarily
+per-frame IEEE 802.11 CRC acceptance independently proven for
+every radio signal. There is still no direct join of a particular
+PCAP frame byte sequence to a native radio message ID, MAC event,
+or UDP sink packet. The new suite assertion is therefore deliberately
+named \`NATIVE_INET_WIFI_MAC_UPPER_BOUNDARY_VECTOR_AND_SCALAR_ONLY\`,
+with explicit \`individualFrameAcceptedByMacVerified=false\`,
+\`perFrameRadioToMacIdentityVerified=false\`, and
+\`malformedFrameDropBehaviorVerified=false\`. Separate corrupted-FCS
+negative tests would be necessary to claim validated MAC drop
+behavior rather than merely zero recorded drops.
+
+Upstream:
+https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mac.Ieee80211Mac.html

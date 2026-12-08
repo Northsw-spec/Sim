@@ -46,6 +46,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_wlan_interface_binding.py",
     "sim/verified_wifi_agent_trace.py",
     "sim/verified_wifi_radio_hops.py",
+    "sim/verified_wifi_mac_boundary.py",
     "sim/semantic_v3.py",
     "capabilities/fact-model-v3.json",
     "capabilities/engine-proof-coverage-v1.json",

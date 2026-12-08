@@ -34,6 +34,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/inet_wlan_interface_binding.py",
             "sim/verified_wifi_agent_trace.py",
             "sim/verified_wifi_radio_hops.py",
+            "sim/verified_wifi_mac_boundary.py",
             "tools/typed_v3_compound_fixture.py",
             "tools/typed_v3_directed_fixture.py",
             "tools/typed_v3_ppp_fixture.py",
