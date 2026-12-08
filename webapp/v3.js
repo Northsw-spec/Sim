@@ -605,6 +605,7 @@
       const payload={name,document:state.document,viewLayout:state.layout};
       if(state.projectId){
         payload.projectId=state.projectId;payload.baseRevision=state.baseRevision;
+        payload.baseLayoutRevision=state.layout.layoutRevision ?? 0;
       }
       const result=await api("/api/projects/save",payload);
       ensureUnchanged(epoch);

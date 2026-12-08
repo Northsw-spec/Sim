@@ -1210,7 +1210,11 @@ async function saveProject() {
   const epoch = state.workspaceEpoch;
   const snapshot = JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName });
   const body = { name: state.projectName, document: structuredClone(state.document), viewLayout: structuredClone(state.viewLayout) };
-  if (state.projectId) { body.projectId = state.projectId; body.baseRevision = state.baseRevision; }
+  if (state.projectId) {
+    body.projectId = state.projectId;
+    body.baseRevision = state.baseRevision;
+    body.baseLayoutRevision = state.viewLayout.layoutRevision ?? 0;
+  }
   state.savePending = true;
   try {
     const result = await api("/api/projects/save", { method: "POST", body });

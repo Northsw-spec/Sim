@@ -128,3 +128,10 @@ A27. **Arkitekturbeslut `REFINE`:** behåll NetworkDocument v2, versionerade
   tills separata adapters äger dessa kontrakt och passerar motorprov.
 
 [Blockerare och aktuell arbetsgräns](ARCHITECTURE_RENOVATION_POST_R0.md).
+
+
+## Project-save concurrency: document revision and view revision (2026-12-08)
+
+`save_project_layout` intentionally changes only `layoutRevision`, leaving the network document revision unchanged. Earlier `save_project` treated `baseLayoutRevision` as optional and accepted a stale `viewLayout` when `baseRevision` still matched, silently overwriting another tab's more recent positions. For existing projects with any recorded layout revision, `save_project` now **requires an exact integer `baseLayoutRevision`**, checked under the same per-project interprocess lock as `baseRevision`. Both v1/v2 and v3 browser editors submit it. The pre-layout-revision compatibility case (current layout revision 0) remains supported for legacy callers, but stale or forged layout revision fields are never accepted.
+
+The server now owns the `viewLayout.layoutRevision` counter in full document saves: it preserves the previous revision when presentation content is unchanged, increments it on any view-only change, prevents rollback/forgery, and retains existing revision-zero storage bytes when unchanged. An omitted `viewLayout` is never interpreted as an implicit wipe; it preserves and revalidates the current layout against the proposed network document. An adversarial project-storage test reproduces the stale overwrite and covers missing/mismatched/bool guards, forged view revisions, preserved positions, and monotonic revision changes. This protects project integrity but is **not** OMNeT++/INET protocol evidence.

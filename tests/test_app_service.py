@@ -113,6 +113,93 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(third["document"]["revision"],first["document"]["revision"])
             self.assertEqual(third["layoutRevision"],2)
 
+
+    def test_document_save_cannot_launder_stale_or_forged_layout_revision(self):
+        # A concurrent layout-only save leaves the source revision unchanged.
+        # Old document-save requests without a layout guard used to overwrite
+        # the newly saved positions without any conflict.
+        document = json.loads(
+            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+                encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(
+                Path("/workspace/Sim-engine"), Path(temporary) / "data",
+                "test-key", "test-csrf")
+            created = state.save_project({
+                "name": "Guarded layout", "document": document,
+                "viewLayout": {"positions": {"host-a": {"x": 10, "y": 20}},
+                               "zoom": 1},
+            })
+            project_id = created["id"]
+            self.assertEqual(created["viewLayout"].get("layoutRevision", 0), 0)
+            changed = state.save_project_layout({
+                "projectId": project_id,
+                "baseDocumentRevision": created["revision"],
+                "baseLayoutRevision": 0,
+                "viewLayout": {
+                    "positions": {"host-a": {"x": 30, "y": 40}},
+                    "zoom": 1, "layoutRevision": 0,
+                },
+            })
+            self.assertEqual(changed["layoutRevision"], 1)
+            stale = {
+                "projectId": project_id, "baseRevision": created["revision"],
+                "name": "Stale overwrite", "document": document,
+                "viewLayout": created["viewLayout"],
+            }
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project(stale)  # bypassed old optional guard
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project({**stale, "baseLayoutRevision": 0})
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project({
+                    **stale, "baseLayoutRevision": True,
+                    "viewLayout": changed["viewLayout"],
+                })
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project({
+                    **stale, "baseLayoutRevision": 1,
+                    "viewLayout": created["viewLayout"],
+                })
+            self.assertEqual(
+                state.load_project(project_id)["viewLayout"]["positions"]
+                ["host-a"], {"x": 30.0, "y": 40.0})
+            self.assertEqual(
+                state.load_project(project_id)["document"]["revision"],
+                created["revision"])
+
+            # The current UI submits both guards. A source-only change
+            # preserves the view revision; a simultaneous view update must
+            # advance the view revision, even on a document save.
+            preserved = state.save_project({
+                **stale, "baseLayoutRevision": 1,
+                "viewLayout": changed["viewLayout"],
+                "name": "Safe unchanged layout",
+            })
+            self.assertEqual(preserved["revision"], 2)
+            self.assertEqual(preserved["viewLayout"]["layoutRevision"], 1)
+            newer_layout = json.loads(json.dumps(preserved["viewLayout"]))
+            newer_layout["positions"]["host-a"] = {"x": 80, "y": 90}
+            advanced = state.save_project({
+                **stale, "baseRevision": preserved["revision"],
+                "baseLayoutRevision": 1, "viewLayout": newer_layout,
+                "name": "Safe changed layout",
+            })
+            self.assertEqual(advanced["revision"], 3)
+            self.assertEqual(advanced["viewLayout"]["layoutRevision"], 2)
+            self.assertEqual(
+                state.load_project(project_id)["viewLayout"]["positions"]["host-a"],
+                {"x": 80.0, "y": 90.0})
+
+            # A caller cannot silently reset the server-owned version.
+            forged = json.loads(json.dumps(advanced["viewLayout"]))
+            forged["layoutRevision"] = 0
+            with self.assertRaisesRegex(RuntimeError, "layout changed on disk"):
+                state.save_project({
+                    **stale, "baseRevision": advanced["revision"],
+                    "baseLayoutRevision": 2, "viewLayout": forged,
+                })
+
     def test_project_save_is_atomic_and_rejects_stale_revision(self):
         document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:

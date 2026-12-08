@@ -427,9 +427,51 @@ class ProjectStoreMixin:
                 current_revision = current["document"]["revision"]
                 if payload.get("baseRevision") != current_revision:
                     raise RuntimeError("project changed on disk; reload it before saving")
-                if ("baseLayoutRevision" in payload and
-                        payload["baseLayoutRevision"] != current["viewLayout"].get("layoutRevision", 0)):
+                # A layout-only edit intentionally does not advance the
+                # network document revision. Never let a document save erase
+                # such an edit with a stale, unguarded viewLayout payload.
+                current_layout = current["viewLayout"]
+                layout_revision = current_layout.get("layoutRevision", 0)
+                if "baseLayoutRevision" in payload:
+                    guard = payload["baseLayoutRevision"]
+                    if type(guard) is not int or guard != layout_revision:
+                        raise RuntimeError("project layout changed on disk; reload it before saving")
+                elif layout_revision != 0:
+                    # Historical pre-layout-revision clients may update a
+                    # never-edited legacy layout (revision 0); after the
+                    # first view edit an explicit revision guard is required.
                     raise RuntimeError("project layout changed on disk; reload it before saving")
+
+                if "viewLayout" not in payload:
+                    # An omitted view is not a request to discard existing
+                    # positions. Verify it against the proposed source graph.
+                    layout = _project_layout(
+                        current_layout, _document_device_ids(document),
+                        {r["id"]: (r["sourceId"], r["targetId"])
+                         for r in document.get("relations", [])}, document["id"])
+                # A nonzero saved layout revision must also be carried in
+                # the view payload itself. Otherwise a stale revision-zero
+                # view could be submitted with a fresh request guard.
+                if (layout_revision != 0 and
+                        layout.get("layoutRevision") != layout_revision) or (
+                        layout_revision == 0 and
+                        layout.get("layoutRevision", 0) != 0):
+                    raise RuntimeError("project layout changed on disk; reload it before saving")
+
+                before = {key: value for key, value in current_layout.items()
+                          if key != "layoutRevision"}
+                after = {key: value for key, value in layout.items()
+                         if key != "layoutRevision"}
+                if after != before:
+                    if layout_revision >= 1_000_000_000:
+                        raise ValueError("layout revision limit exceeded")
+                    layout["layoutRevision"] = layout_revision + 1
+                elif "layoutRevision" in current_layout:
+                    layout["layoutRevision"] = layout_revision
+                else:
+                    # Preserve existing revision-zero project bytes and the
+                    # legacy size-boundary storage compatibility contract.
+                    layout.pop("layoutRevision", None)
             else:
                 try:
                     os.stat(filename, dir_fd=directory_fd, follow_symlinks=False)
@@ -437,6 +479,9 @@ class ProjectStoreMixin:
                     pass
                 else:
                     raise RuntimeError("generated project id already exists")
+                # New project IDs have no prior layout generation. Uploaded
+                # or migrated view metadata must not forge a prior revision.
+                layout.pop("layoutRevision", None)
 
             document = dict(document)
             document["revision"] = current_revision + 1
