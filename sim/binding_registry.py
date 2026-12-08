@@ -12,7 +12,7 @@ import json
 from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError, validate_document
-from .engine_ir import EngineIR, EngineSetting, validate_engine_ir
+from .engine_ir import EngineIR, EngineNode, EngineSetting, validate_engine_ir
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
@@ -338,6 +338,17 @@ def plan_graph_bindings(
                     owner.id + " and " + other.id
                     + " declare overlapping INI parameter authority",
                 )
+            # No generic cross-adapter NED-node parameter compositor exists.
+            # Even dormant or mutually exclusive source kinds must not claim
+            # identical node fields and silently depend on scheduling order.
+            shared_nodes = owner.node_parameter_claims & other.node_parameter_claims
+            if shared_nodes:
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " claim the same NED node fields: "
+                    + ", ".join(sorted(shared_nodes)),
+                )
     owners = {kind: item for item in registrations for kind in item.kinds}
     facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}
     unknown = facts - owners.keys()
@@ -430,6 +441,25 @@ def _assert_adapter_effects(
     """
     if not isinstance(after, EngineIR):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " returned non-EngineIR")
+    # EngineIR is a frozen dataclass, but its annotations do not enforce
+    # runtime field types. A defective renderer can return None, a list,
+    # or a malformed EngineSetting/EngineNode. Check the boundary shape
+    # before accessing .path, .parameters or tuple slices, so the public
+    # compiler fails closed with a stable DocumentError rather than an
+    # uncontrolled AttributeError/TypeError.
+    if (type(after.settings) is not tuple
+            or any(not isinstance(row, EngineSetting)
+                   or not isinstance(row.path, str)
+                   for row in after.settings)
+            or type(after.nodes) is not tuple
+            or any(not isinstance(node, EngineNode)
+                   or not isinstance(node.parameters, Mapping)
+                   for node in after.nodes)
+            or type(after.groups) is not tuple):
+        raise DocumentError(
+            "UNSAFE_BINDING_EFFECT",
+            binding.id + " returned malformed EngineIR fields",
+        )
     owned_ids = {
         fact.get("ownerId") for fact in (document or {}).get("facts", ())
         if fact["kind"] + "@" + str(fact["kindVersion"]) in binding.kinds
@@ -612,7 +642,21 @@ def project_v3_network(
         before = deepcopy(plan)
         inventory_baseline = deepcopy(dict(inventory))
         adapter_inventory = deepcopy(inventory_baseline)
-        next_plan = item.renderer(deepcopy(document), deepcopy(plan), adapter_inventory)
+        # Catch unexpected implementation failures at the trusted adapter
+        # boundary. Deliberate domain diagnostics must remain unchanged;
+        # programming defects must not leak as uncaught API exceptions.
+        try:
+            next_plan = item.renderer(
+                deepcopy(document), deepcopy(plan), adapter_inventory,
+            )
+        except DocumentError:
+            raise
+        except Exception as error:
+            raise DocumentError(
+                "INVALID_BINDING_EXECUTION",
+                item.id + " raised an unexpected adapter implementation error: "
+                + type(error).__name__,
+            ) from error
         # Compare JSON encodings rather than Python dict equality: 1 == True
         # would otherwise hide an unauthorized NED inventory type mutation.
         def inventory_signature(value: Mapping[str, Any]) -> str:

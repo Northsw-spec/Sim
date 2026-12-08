@@ -450,3 +450,42 @@ företräde; den versionerade Sim-kompilatorn ska **inte**
 förlita sig på den tysta företrädesregeln för källägda
 protokolleffekter:
 https://doc.omnetpp.org/manual/ch-config-sim
+
+## Ägarkonflikter i NED-fält och kontrollerad adapterfelhantering (2026-12-08)
+
+Den protokollneutrala registreringsgrinden prövar nu inte bara
+överlappande INI-fält utan även **identiska NED-nodparameteranspråk**
+mellan två source-controlled adaptrar, också när en familj är
+inaktiv. RSTP äger `hasStp` och `spanningTreeProtocol`; en
+framtida adapter kan inte hävda samma fält utan en uttryckligen
+designad och versionsbunden nodkompositor. Att två adaptrar
+har varsitt semantiskt source-kontrakt räcker inte för att de
+ska få skriva till samma NED-nodparameter.
+
+`_assert_adapter_effects` validerar nu dessutom **resultatets
+runtimeform** innan några dataclassfält används: `settings`,
+`nodes` och `groups` ska vara tupler; varje emitterad inställning
+ska vara en `EngineSetting` med sträng-INI-väg; varje nod en
+`EngineNode` med parameterkarta. En trasig renderer som
+returnerar `None` eller felaktiga list-/dataclassvärden
+underkänns därför med kontrollerad `UNSAFE_BINDING_EFFECT`
+i stället för att falla på en oavsiktlig `AttributeError`.
+
+Om en registrerad, source-kontrollerad renderer kastar ett
+**oväntat Python-undantag**, normaliseras detta vid
+adaptergränsen till `INVALID_BINDING_EXECUTION`; originalets
+undantag behålls i Python exception chaining för utvecklarlogg.
+Kända `DocumentError`-diagnoser och deras felkoder
+passerar vidare oförändrade. Både dokumentet och `EngineIR`
+överlämnas fortfarande som djupkopior, så en misslyckad
+renderer kan inte mutera anroparens grunddata.
+
+Tre adversariella unittest-metoder (med flera isolerade
+felvarianter) provar dubbla NED-fältanspråk, trasiga
+returtyper och bevarad kontra omslagen felklass. Detta
+är en integrationsgrind för **inbyggd och granskad Python-kod**,
+inte en sandbox för att köra fientliga Python-plugins.
+
+Referenser:
+- Python exception chaining: https://docs.python.org/3/tutorial/errors.html
+- OMNeT++ NED/INI-konfiguration: https://doc.omnetpp.org/manual/ch-config-sim

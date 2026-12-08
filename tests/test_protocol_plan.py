@@ -40,6 +40,77 @@ class ProtocolPlanTests(unittest.TestCase):
         self.assertLess(ids.index(ipv4), ids.index(ospf))
         self.assertEqual(ids, [item.id for item in plan_graph_bindings(doc)])
 
+    def test_inactive_node_param_ownership_must_be_exclusive(self):
+        # INI claims have an exclusive registry; node fields need the same
+        # guarantee. An inactive future binding must not shadow RSTP node
+        # configuration, even if it supplies an otherwise valid oracle.
+        doc = typed_ospf_document()
+        for fields in (frozenset({"hasStp"}),
+                       frozenset({"spanningTreeProtocol"}),
+                       frozenset({"hasStp", "futureField"})):
+            adapter = GraphBindingContract(
+                id="future-node-conflict", inet_version="4.7.0",
+                kinds=frozenset({"future.node.conflict@1"}),
+                renderer=lambda d, ir, inv: ir,
+                node_parameter_claims=fields,
+                node_source_contract=lambda d: {},
+            )
+            with self.subTest(fields=sorted(fields)):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (adapter,))
+
+    def test_malformed_adapter_engine_ir_is_rejected_without_python_traceback(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        binding = next(item for item in GRAPH_BINDINGS
+                       if "network.ipv4.address@1" in item.kinds)
+        malformed = (
+            replace(plan, settings=None),
+            replace(plan, settings=list(plan.settings)),
+            replace(plan, settings=plan.settings + (None,)),
+            replace(plan, settings=plan.settings + (
+                EngineSetting("module", None, 1, module_id="host-a"),)),
+            replace(plan, nodes=None),
+            replace(plan, nodes=(None,) + plan.nodes[1:]),
+            replace(plan, nodes=(
+                replace(plan.nodes[0], parameters=None),) + plan.nodes[1:]),
+            replace(plan, groups=None),
+        )
+        for candidate in malformed:
+            with self.subTest(invalid_field=repr(candidate)[:120]):
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    _assert_adapter_effects(binding, plan, candidate)
+
+    def test_implementation_error_is_contained_but_domain_error_is_preserved(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        ipv4 = next(item for item in GRAPH_BINDINGS
+                    if "network.ipv4.address@1" in item.kinds)
+        snapshot = copy.deepcopy(doc)
+        plan_snapshot = copy.deepcopy(plan)
+
+        def broken_renderer(document, engine, inventory):
+            document["facts"].clear()
+            engine.nodes[0].parameters["untrusted"] = True
+            raise TypeError("injected protocol renderer programming bug")
+
+        for mode, renderer, expected in (
+            ("implementation-bug", broken_renderer, "INVALID_BINDING_EXECUTION"),
+            ("domain-error",
+             lambda d, ir, inv: (_ for _ in ()).throw(
+                 DocumentError("NOT_SEMANTICALLY_BOUND", "known source contract error")),
+             "NOT_SEMANTICALLY_BOUND"),
+        ):
+            scheduled = tuple(
+                replace(item, renderer=renderer)
+                if item.id == ipv4.id else item for item in GRAPH_BINDINGS)
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(DocumentError, expected):
+                    project_v3_network(doc, plan, INV, bindings=scheduled)
+                self.assertEqual(doc, snapshot)
+                self.assertEqual(plan, plan_snapshot)
+
     def test_inactive_adapters_cannot_claim_another_protocol_ini_namespace(self):
         # Even dormant future families must not shadow the already-owned
         # OSPF/XML, IPv4/config, VLAN or host-app namespaces. A complete
