@@ -36,6 +36,7 @@ def _verified_case(
     record_eventlog: bool = False,
     record_pcap: bool = False,
     record_wifi_pcap: bool = False,
+    permit_empty_ethernet_recorder_output: bool = False,
     eventlog_cable_policy: str = "require-received",
 ) -> dict:
     # Keep the pre-existing Ethernet cable proof strict by default.
@@ -62,6 +63,10 @@ def _verified_case(
         command.append("--record-pcap")
     if record_wifi_pcap:
         command.append("--record-wifi-pcap")
+    if permit_empty_ethernet_recorder_output:
+        if not record_pcap or eventlog_cable_policy != "require-absent":
+            raise ValueError("empty Ethernet capture is supported only in explicit negative control")
+        command.append("--permit-empty-ethernet-recorder-output")
     execute = subprocess.run(
         command,cwd=ROOT,capture_output=True,text=True,timeout=timeout+90)
     manifests = sorted(run.glob("scenario-*/manifest.json"))

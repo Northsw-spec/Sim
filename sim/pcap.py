@@ -149,6 +149,7 @@ def verify_pcap_capture_set(
     run_root: Path, captures: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     file_hashes: Mapping[str, str],
     *, allowed_wifi_paths: tuple[str, ...] = (),
+    permit_empty_recorder_output: bool = False,
 ) -> list[dict[str, Any]]:
     """Independently replay exact, SHA-checked native capture files.
 
@@ -159,6 +160,8 @@ def verify_pcap_capture_set(
     """
     if not isinstance(run_root, Path) or not isinstance(captures, (list, tuple)):
         raise ValueError("PCAP verification needs a trusted root and capture contract")
+    if type(permit_empty_recorder_output) is not bool:
+        raise ValueError("empty native PCAP allowance must be an explicit bool")
     results = run_root / "results"
     if results.is_symlink() or not results.is_dir():
         raise ValueError("PCAP result directory is unavailable or symlinked")
@@ -194,11 +197,37 @@ def verify_pcap_capture_set(
         sha = hashlib.sha256(raw).hexdigest()
         if sha != expected_hash:
             raise ValueError("PCAP raw bytes differ from archived engine evidence")
+        if not raw and permit_empty_recorder_output:
+            # INET 4.7 PcapWriter.open() creates an empty file, but delays
+            # the classic PCAP global header until its first writePacket().
+            # A zero-byte SHA-bound recorder output is NOT a valid PCAP,
+            # and is NOT independent evidence that no traffic occurred.
+            # Expose an incomplete capture instead of creating fake data.
+            replayed.append({
+                "capture": dict(item),
+                "rawSha256": sha,
+                "emptyRecorderOutput": True,
+                "claim": "HEADERLESS_EMPTY_NATIVE_RECORDER_OUTPUT_NO_TRAFFIC_PROOF",
+                "linkType": None,
+                "timePrecision": None,
+                "packetRecords": None,
+                "truncatedPacketRecords": None,
+                "arpFrames": None,
+                "observations": [],
+                "truncatedForDisplay": True,
+                "requestReplyPaired": False,
+                "packetPathVerified": False,
+                "neighborMappingVerified": False,
+                "deliveredAtDestinationVerified": False,
+                "icmpEcho": None,
+            })
+            continue
         parsed = inspect_ethernet_pcap(raw)
         echo = inspect_ethernet_ipv4_icmp_pcap(raw)
         replayed.append({
             "capture": dict(item),
             "rawSha256": sha,
+            "emptyRecorderOutput": False,
             **parsed,
             "icmpEcho": echo,
         })
@@ -347,10 +376,12 @@ def compare_declared_cable_arp_capture_bytes(
         # A capture truncated for display may hide repeated ARP frames.
         # Skip only affected cables; other fully observed cables may still
         # report genuine byte matches without claiming complete topology.
-        if (by_port[left]["truncatedForDisplay"] or
-                by_port[right]["truncatedForDisplay"] or
-                by_port[left].get("truncatedPacketRecords", 0) > 0 or
-                by_port[right].get("truncatedPacketRecords", 0) > 0):
+        if (by_port[left].get("emptyRecorderOutput") is True
+                or by_port[right].get("emptyRecorderOutput") is True
+                or by_port[left]["truncatedForDisplay"]
+                or by_port[right]["truncatedForDisplay"]
+                or by_port[left].get("truncatedPacketRecords", 0) > 0
+                or by_port[right].get("truncatedPacketRecords", 0) > 0):
             incomplete_cables += 1
             compared += 1
             continue
@@ -398,8 +429,9 @@ def compare_declared_cable_arp_capture_bytes(
         "rawByteMatches": count,
         "observations": observations,
         "truncatedForDisplay": count > len(observations)
-            or any(entry["truncatedForDisplay"] or
-                   entry.get("truncatedPacketRecords", 0) > 0
+            or any(entry["truncatedForDisplay"]
+                   or entry.get("emptyRecorderOutput") is True
+                   or (entry.get("truncatedPacketRecords") or 0) > 0
                    for entry in captures),
         "comparisonComplete": incomplete_cables == 0,
         "incompleteCables": incomplete_cables,

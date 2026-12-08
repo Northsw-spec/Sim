@@ -79,6 +79,7 @@ def main() -> int:
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
             record_eventlog=True, record_pcap=True, record_wifi_pcap=True,
+            permit_empty_ethernet_recorder_output=bad_ssid,
             eventlog_cable_policy="require-absent" if bad_ssid else "require-received",
         )
         paths = list((output/label).glob("scenario-*/manifest.json"))
@@ -87,6 +88,7 @@ def main() -> int:
         path = paths[0]
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if (manifest.get("pcapCaptureRequested") is not True
+                or manifest.get("permitEmptyEthernetRecorderOutput") is not bad_ssid
                 or manifest.get("wifiPcapCaptureRequested") is not True
                 or manifest.get("kernelEventlogRequested") is not True
                 or manifest.get("pcapCaptures") != list(model.pcap_captures)
@@ -118,15 +120,20 @@ def main() -> int:
         ethernet_checked = verify_pcap_capture_set(
             path.parent, model.pcap_captures, result["rawFilesSha256"],
             allowed_wifi_paths=tuple(item["relativePath"]
-                                     for item in model.wifi_pcap_captures))
+                                     for item in model.wifi_pcap_captures),
+            permit_empty_recorder_output=bad_ssid)
         if ethernet_checked != manifest.get("pcapObservations"):
             raise RuntimeError(label + ": independently replayed Ethernet PCAP differs")
         ethernet_cable = compare_declared_cable_arp_capture_bytes(
             ethernet_checked, document)
-        if (not ethernet_cable["comparisonComplete"]
-                or ethernet_cable["declaredCablesCompared"] != 1
-                or ethernet_cable["incompleteCables"] != 0):
-            raise RuntimeError(label + ": incomplete native Ethernet cable ARP bytes")
+        if (ethernet_cable["declaredCablesCompared"] != 1
+                or (not bad_ssid
+                    and (not ethernet_cable["comparisonComplete"]
+                         or ethernet_cable["incompleteCables"] != 0))
+                or (bad_ssid
+                    and (ethernet_cable["comparisonComplete"]
+                         or ethernet_cable["incompleteCables"] != 1))):
+            raise RuntimeError(label + ": untrusted or incomplete native Ethernet cable ARP evidence")
         ethernet_digests = {
             entry["capture"]["relativePath"]: entry["rawSha256"]
             for entry in ethernet_checked
@@ -160,14 +167,27 @@ def main() -> int:
         candidate = compare_native_wifi_arp_captures(
             recordings, wrong_ssid=bad_ssid)
         if bad_ssid:
+            # Pinned INET 4.7.0 defers writing the PCAP global header
+            # until a packet is emitted. Both DLT1 files are exactly zero
+            # bytes here. This is *absence of a capture*, NOT a verified
+            # zero-packet PCAP. Independent ARP vectors + kernel eventlog +
+            # WLAN evidence remain the negative observation gate.
             if (arp["wiredHostReplyCount"] != 0
                     or any(v["originalArpDataFrames"] for v in recordings.values())
-                    or any(entry["arpFrames"] != 0 for entry in ethernet_checked)
+                    or len(ethernet_checked) != 2
+                    or any(entry.get("emptyRecorderOutput") is not True
+                           or entry.get("arpFrames") is not None
+                           or entry.get("packetRecords") is not None
+                           or entry["observations"] != []
+                           or entry["rawSha256"] != hashlib.sha256(b"").hexdigest()
+                           for entry in ethernet_checked)
                     or ethernet_cable["rawByteMatches"] != 0
                     or result["kernelCableHops"]["matchedHops"] != 0):
-                raise RuntimeError(label + ": wrong SSID carried native ARP to bridged peer")
+                raise RuntimeError(label + ": wrong SSID observation or raw recorder provenance invalid")
         else:
-            if (arp["stationRequestCount"] < 1
+            if (any(entry.get("emptyRecorderOutput") is not False
+                    for entry in ethernet_checked)
+                    or arp["stationRequestCount"] < 1
                     or arp["wiredHostReplyCount"] < 1
                     or candidate["perCaptureArpFrameCounts"]["host-a"] < 2
                     or candidate["perCaptureArpFrameCounts"]["access-point"] < 2
@@ -215,6 +235,8 @@ def main() -> int:
             "sourceBoundEthernetPcapObservations": ethernet_checked,
             "declaredEthernetCableArpByteObservations": ethernet_cable,
             "wiredEthernetRfc826FrameBytesVerified": not bad_ssid,
+            "negativeEthernetRecorderOutputsEmptyHeaderless": bad_ssid,
+            "negativeEthernetZeroTrafficIndependentlyProvenByPcap": False,
             # Matching original bytes at both recorder locations cannot
             # establish unique packet identity or independent RF reception.
             "individualWiredPacketIdentityVerified": False,

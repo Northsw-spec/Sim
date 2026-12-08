@@ -120,6 +120,8 @@ def main() -> int:
                         help="Opt-in bounded Ethernet PCAP from exact INET interface modules.")
     parser.add_argument("--record-wifi-pcap", action="store_true",
                         help="Runner-owned bounded native IEEE 802.11 PCAP from exact station and AP modules.")
+    parser.add_argument("--permit-empty-ethernet-recorder-output", action="store_true",
+                        help="Research-only: preserve zero-byte native recorder output as INCOMPLETE (not a valid PCAP).")
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
     parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
@@ -129,6 +131,9 @@ def main() -> int:
         parser.error("--timeout must be positive")
     if args.record_pcap and not args.record_eventlog:
         parser.error("--record-pcap requires explicit --record-eventlog")
+    if args.permit_empty_ethernet_recorder_output and not args.record_pcap:
+        parser.error("empty Ethernet recorder allowance requires --record-pcap")
+
     _set_runner_limits(args.timeout)
 
     document_path = args.document.resolve()
@@ -368,7 +373,8 @@ def main() -> int:
             pcap_observations = verify_pcap_capture_set(
                 run_root, generated.pcap_captures, raw_hashes,
                 allowed_wifi_paths=tuple(
-                    item["relativePath"] for item in generated.wifi_pcap_captures))
+                    item["relativePath"] for item in generated.wifi_pcap_captures),
+                permit_empty_recorder_output=args.permit_empty_ethernet_recorder_output)
         except (ValueError, OSError, UnicodeError) as error:
             pcap_error = str(error)
     wifi_pcap_observations = []
@@ -399,7 +405,7 @@ def main() -> int:
         status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
-    elif wifi_pcap_error is not None:
+    elif wifi_pcap_error is not None or pcap_error is not None:
         status = "NOT_OBSERVABLE"
     elif not engine_identity_ok or not provenance["sourceStateVerified"] or len(sca_files) != 1 or not scalars or vector_observation is None:
         status = "NOT_OBSERVABLE"
@@ -430,6 +436,7 @@ def main() -> int:
         "verificationLevel": "real-OMNeT++-INET-simulation",
         "kernelEventlogRequested": args.record_eventlog,
         "pcapCaptureRequested": args.record_pcap,
+        "permitEmptyEthernetRecorderOutput": args.permit_empty_ethernet_recorder_output,
         "pcapCaptures": list(generated.pcap_captures),
         "wifiPcapCaptureRequested": args.record_wifi_pcap,
         "wifiPcapCaptures": list(generated.wifi_pcap_captures),

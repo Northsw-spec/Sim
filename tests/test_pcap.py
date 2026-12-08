@@ -198,6 +198,80 @@ class NativeCaptureProvenanceTests(unittest.TestCase):
                 verify_pcap_capture_set(root,[cap],{name:sha})
 
 
+    def test_inet_47_zero_byte_recorder_output_is_not_a_valid_pcap_or_arp_absence_proof(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from sim.pcap import (
+            verify_pcap_capture_set, compare_declared_cable_arp_capture_bytes)
+        empty_hash = hashlib.sha256(b"").hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "results").mkdir()
+            captures = [
+                {"sourceModuleId": owner, "sourcePortId": port,
+                 "interfaceIndex": 0,
+                 "engineInterfaceModule": "net." + owner + ".eth[0]",
+                 "relativePath": "results/sim-ethernet-" + char * 20 + ".pcap"}
+                for owner, port, char in (
+                    ("access-point", "ap-eth0", "a"),
+                    ("host-b", "host-b-eth0", "b"),
+                )
+            ]
+            hashes = {}
+            for capture in captures:
+                name = capture["relativePath"]
+                (root / name).write_bytes(b"")
+                hashes[name] = empty_hash
+            # Default never accepts a headerless file as a valid PCAP.
+            with self.assertRaisesRegex(ValueError, "missing supported classic PCAP"):
+                verify_pcap_capture_set(root, captures, hashes)
+            with self.assertRaises(ValueError):
+                verify_pcap_capture_set(
+                    root, captures, hashes, permit_empty_recorder_output="true")
+            observed = verify_pcap_capture_set(
+                root, captures, hashes, permit_empty_recorder_output=True)
+            self.assertEqual(len(observed), 2)
+            for entry in observed:
+                self.assertTrue(entry["emptyRecorderOutput"])
+                self.assertEqual(entry["rawSha256"], empty_hash)
+                self.assertIsNone(entry["packetRecords"])
+                self.assertIsNone(entry["arpFrames"])
+                self.assertEqual(entry["observations"], [])
+                self.assertTrue(entry["truncatedForDisplay"])
+                self.assertFalse(entry["packetPathVerified"])
+                self.assertFalse(entry["deliveredAtDestinationVerified"])
+                self.assertIn("NO_TRAFFIC_PROOF", entry["claim"])
+            comparison = compare_declared_cable_arp_capture_bytes(
+                observed, {"schemaVersion": 3, "relations": [
+                    {"id": "ap-to-wired", "kind": "network.physical-link",
+                     "sourceId": "ap-eth0", "targetId": "host-b-eth0"}]})
+            self.assertFalse(comparison["comparisonComplete"])
+            self.assertEqual(comparison["incompleteCables"], 1)
+            self.assertEqual(comparison["rawByteMatches"], 0)
+            # SHA, exact file set, parser and symlink rules still fail
+            # closed even if an explicit negative-control opt-in exists.
+            one = root / captures[0]["relativePath"]
+            one.write_bytes(b"\x00")
+            hashes[captures[0]["relativePath"]] = hashlib.sha256(b"\x00").hexdigest()
+            with self.assertRaises(ValueError):
+                verify_pcap_capture_set(
+                    root, captures, hashes, permit_empty_recorder_output=True)
+            one.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "SHA"):
+                verify_pcap_capture_set(
+                    root, captures, hashes, permit_empty_recorder_output=True)
+            hashes[captures[0]["relativePath"]] = empty_hash
+            one.unlink()
+            with self.assertRaisesRegex(ValueError, "missing"):
+                verify_pcap_capture_set(
+                    root, captures, hashes, permit_empty_recorder_output=True)
+            one.symlink_to(root / captures[1]["relativePath"])
+            with self.assertRaises(OSError):
+                verify_pcap_capture_set(
+                    root, captures, hashes, permit_empty_recorder_output=True)
+
+
 class TwoPortFrameByteComparisonTests(unittest.TestCase):
     def _record(self, frame_bytes, module, label):
         from sim.pcap import inspect_ethernet_pcap
