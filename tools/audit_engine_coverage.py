@@ -87,6 +87,11 @@ def _check_original_raw(
     if original_path is None:
         _fail("case does not match an original raw manifest SHA: " + identity)
     raw = _json(original_path)
+    # The report may omit this field (legacy suite layouts do), but the
+    # SHA-bound original engine manifest must positively prove a clean tree.
+    # Missing, false or non-boolean values must never become native evidence.
+    if raw.get("workingTreeClean") is not True:
+        _fail("original raw engine run has no verified clean source tree: " + identity)
     expected_seed = case.get("seed", case["independentReplay"].get("seed"))
     if (raw.get("commitSha") != commit
             or raw.get("status") != case.get("status")
@@ -186,8 +191,8 @@ def _check_case(case: Mapping[str, Any], commit: str,
     if (not isinstance(hashes, dict) or not hashes
             or any(not HEX64.fullmatch(str(sha)) for sha in hashes.values())):
         _fail("missing or malformed raw-file SHA-256 evidence: " + identity)
-    if case.get("workingTreeClean") is False:
-        _fail("uncommitted source tree contaminated an engine observation: " + identity)
+    if "workingTreeClean" in case and case["workingTreeClean"] is not True:
+        _fail("unclean or invalid report source-tree provenance: " + identity)
 
 
 def _extract_suite_cases(report: Mapping[str, Any], fmt: str, name: str) -> list[dict[str, Any]]:

@@ -180,7 +180,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         }
         _check_case(case, COMMIT)
         for method in ("lied_about_replay", "ambiguous_match", "wrong_source",
-                       "pretend_idle", "missing_binary_hash"):
+                       "pretend_idle", "missing_binary_hash", "spoof_clean_string"):
             with self.subTest(case=method):
                 bad = copy.deepcopy(case)
                 if method == "lied_about_replay":
@@ -191,8 +191,10 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     bad["independentReplay"]["commitSha"] = "b"*40
                 elif method == "pretend_idle":
                     bad["status"] = "ENGINE_TESTED"
-                else:
+                elif method == "missing_binary_hash":
                     bad["independentReplay"]["oppRunSha256"] = ""
+                else:
+                    bad["workingTreeClean"] = "true"
                 with self.assertRaises(CoverageError):
                     _check_case(bad, COMMIT)
 
@@ -213,6 +215,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 "oppRunSha256": "0"*64,
                 "inetLibrarySha256": "1"*64,
                 "rawFilesSha256": {"document.json": digest},
+                "workingTreeClean": True,
             }
             path = run / "manifest.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -227,6 +230,21 @@ class EngineProofCoverageContracts(unittest.TestCase):
             }
             indexed = _index_original_raw_manifests(directory)
             _check_original_raw(case, COMMIT, indexed)
+            # Omitting the report marker must not hide an unclean original.
+            for untrusted in (False, None, "true"):
+                with self.subTest(untrusted=untrusted):
+                    altered = copy.deepcopy(manifest)
+                    if untrusted is None:
+                        altered.pop("workingTreeClean")
+                    else:
+                        altered["workingTreeClean"] = untrusted
+                    path.write_text(json.dumps(altered), encoding="utf-8")
+                    suspect = copy.deepcopy(case)
+                    suspect["manifestSha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                    with self.assertRaisesRegex(CoverageError, "clean source tree"):
+                        _check_original_raw(suspect, COMMIT,
+                                            _index_original_raw_manifests(directory))
+            path.write_text(json.dumps(manifest), encoding="utf-8")
             source.write_text('{"schemaVersion":2}\n', encoding="utf-8")
             with self.assertRaisesRegex(CoverageError, "SHA-256 mismatch"):
                 _check_original_raw(case, COMMIT, indexed)
@@ -241,6 +259,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 "seed": 17, "assertions": [],
                 "oppRunSha256": "0"*64, "inetLibrarySha256": "1"*64,
                 "rawFilesSha256": {"../../forbidden": "0"*64},
+                "workingTreeClean": True,
             }
             path = run / "manifest.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
