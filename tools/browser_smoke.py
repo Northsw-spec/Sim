@@ -1316,10 +1316,21 @@ def main(argv: list[str] | None = None) -> int:
 
                     page.locator("#save-project").click()
                     expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    # Multiple editor contexts create several real saved
+                    # projects in the same API store. The first <option>
+                    # is NOT necessarily this v1 project's identity; it
+                    # can be an incompatible source-only v3 document.
+                    # Never silently open the default list row.
+                    saved_v1_id = page.evaluate("() => state.projectId")
+                    if not isinstance(saved_v1_id, str) or not saved_v1_id:
+                        raise AssertionError("saved v1 project lacks its canonical backend ID")
                     page.locator("#open-project").click()
                     expect(page.locator("#open-dialog")).to_be_visible()
+                    page.locator("#saved-projects").select_option(saved_v1_id)
                     page.locator("#confirm-open-project").click()
                     expect(page.locator("#open-dialog")).to_be_hidden(timeout=12000)
+                    if page.evaluate("() => state.projectId") != saved_v1_id:
+                        raise AssertionError("project open selected a different stored network")
                     expect(page.locator("#device-list .object-row")).to_have_count(2)
 
                     page.screenshot(path=str(screenshot_dir / "topology-1440x900.png"), full_page=True)
