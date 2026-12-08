@@ -100,7 +100,8 @@ from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       project_v3_icmp_to_ir, source_icmp_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
-from .inet_stp_binding import BINDING_ID as STP_BINDING_ID, project_v3_stp_to_ir
+from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
+                               project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to_ir
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
@@ -131,6 +132,9 @@ class GraphBindingContract:
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
+    node_source_contract: Callable[
+        [Mapping[str, Any]], Mapping[str, Mapping[str, Any]],
+    ] | None = None
     emits_host_apps: bool = False
     app_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
@@ -174,6 +178,7 @@ GRAPH_BINDINGS = (
         kinds=frozenset({"network.layer2.stp.instance@1"}),
         renderer=project_v3_stp_to_ir,
         node_parameter_claims=frozenset({"hasStp", "spanningTreeProtocol"}),
+        node_source_contract=source_stp_node_contract,
     ),
     GraphBindingContract(
         id=VLAN_BINDING_ID, inet_version=INET_VERSION,
@@ -286,6 +291,34 @@ def _strict_ir_equal(before: Any, after: Any) -> bool:
                 and all(_strict_ir_equal(left, right)
                         for left, right in zip(before, after)))
     return before == after
+
+
+def _verify_node_source_effects(
+    binding: GraphBindingContract, before: EngineIR, after: EngineIR,
+    expected: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Fail closed on omitted, fabricated, or semantically wrong node fields.
+
+    Only adapter-registered source projections know protocol-specific
+    parameters. This audit remains protocol-neutral and matches the
+    *exact newly added fields* per owner, rather than total node state.
+    """
+    if len(before.nodes) != len(after.nodes):
+        raise DocumentError("UNSAFE_BINDING_EFFECT",
+                            binding.id + " changed node inventory")
+    observed: dict[str, dict[str, Any]] = {}
+    for previous, current in zip(before.nodes, after.nodes):
+        delta = {
+            name: value for name, value in current.parameters.items()
+            if name not in previous.parameters
+        }
+        if delta:
+            observed[previous.identity] = delta
+    if not _strict_ir_equal(observed, dict(expected)):
+        raise DocumentError(
+            "INVALID_NODE_SEMANTICS",
+            binding.id + " omitted or corrupted source-authored node parameters",
+        )
 
 
 def _assert_adapter_effects(
@@ -437,7 +470,17 @@ def project_v3_network(
     # before any protocol renderer executes. A renderer cannot rewrite its
     # own test oracle, even if it is replaced by a faulty implementation.
     expected_app_fields = {}
+    expected_node_fields = {}
     for item in schedule:
+        if item.node_parameter_claims:
+            if item.node_source_contract is None:
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    item.id + " has no independent source node field contract",
+                )
+            expected_node_fields[item.id] = deepcopy(
+                item.node_source_contract(deepcopy(document))
+            )
         if item.emits_host_apps:
             if item.app_source_contract is None:
                 raise DocumentError(
@@ -479,6 +522,20 @@ def project_v3_network(
                 item.id + " mutated the pinned engine NED inventory",
             )
         _assert_adapter_effects(item, before, next_plan, document)
+        if item.node_parameter_claims:
+            _verify_node_source_effects(
+                item, before, next_plan, expected_node_fields[item.id],
+            )
+        # Every active source fact needs observable, owned engine effects.
+        # A registered adapter that simply returns the unchanged IR is NOT
+        # an implemented protocol binding. Host-app omissions are checked
+        # more precisely by the source-app inventory gate below.
+        if (not item.emits_host_apps
+                and _strict_ir_equal(before, next_plan)):
+            raise DocumentError(
+                "MISSING_BINDING_EFFECT",
+                item.id + " produced no engine configuration for authored facts",
+            )
         if item.emits_host_apps:
             verify_host_app_emissions(
                 before, next_plan, item.id,

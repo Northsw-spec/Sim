@@ -19,6 +19,37 @@ SWITCH_TYPE = "inet.node.ethernet.EthernetSwitch"
 L2_CONFIGURATOR = "inet.linklayer.configurator.common.L2NetworkConfigurator"
 
 
+def source_stp_node_contract(
+    document: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Project every explicit RSTP switch fact independently of rendering.
+
+    The central compiler must not accept a missing enablement, disabled
+    switch, or silently substituted protocol just because an adapter
+    owns these NED parameter names.
+    """
+    expected: dict[str, dict[str, Any]] = {}
+    for fact in document["facts"]:
+        if fact["kind"] != KIND or fact["kindVersion"] != VERSION:
+            continue
+        owner = fact["ownerId"]
+        if owner in expected:
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "duplicate source RSTP switch owner",
+            )
+        if fact["data"]["protocol"] != "rstp":
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "only explicitly authored RSTP has a pinned node contract",
+            )
+        expected[owner] = {
+            "hasStp": True,
+            "spanningTreeProtocol": "Rstp",
+        }
+    return expected
+
+
 def project_v3_stp_to_ir(document: dict[str, Any], plan: EngineIR,
                        inventory: Mapping[str, Any]) -> EngineIR:
     facts = [fact for fact in document["facts"]

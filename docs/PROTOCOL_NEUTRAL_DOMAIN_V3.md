@@ -172,3 +172,38 @@ krävs fortfarande separat.
 Primärkällor:
 - https://docs.python.org/3.12/library/stdtypes.html
 - https://doc.omnetpp.org/manual/appendix-ned-ref
+
+## Protokollneutral effektgrind och källbunden RSTP-semantik (2026-12-08)
+
+Att ett `GraphBindingContract` är registrerat ger inte rätt att
+påstå att ett nätverksfaktum har exekverbar semantik. Tidigare
+kunde en källa med exempelvis en OSPF-area godta en adapter som
+returnerade **oförändrad** `EngineIR`. Nu avvisas varje aktiv
+icke-appadapter som inte ger någon faktisk ägd IR-effekt med
+`MISSING_BINDING_EFFECT`. Ett tidigare test som avsiktligt
+godkände en testregistrerad DNS-no-op har ändrats till att
+**kräva avslag**. Kända lägre bevisnivåer får inte förväxlas
+med körbar semantik. För host-appar finns sedan tidigare
+striktare per-faktum-kontroller.
+
+En andra, oberoende kontroll granskar **nodparametrarnas
+exakta semantik**. Varje adapter med `node_parameter_claims`
+måste registrera `node_source_contract`. Den generella
+kompilatorn fryser källfaktumens förväntade nodfält innan
+renderers körs och jämför de **nytillkomna** NED-fälten per
+ursprungsnod med kontraktet, rekursivt typstrikt.
+RSTP @1:s egen källprojektion kräver uttryckligen
+`hasStp=True` och `spanningTreeProtocol="Rstp"`.
+Avsaknad, fel värde, fel protokollvariant eller extra
+otillåten parameter måste underkännas.
+
+Detta skyddar en konkret falsifierbar del av semantikbindningen;
+det är inte ett allmänt bevis för korrekt INET-protokollbeteende.
+Exempelvis återstår att versionera och verifiera
+**fullständiga source-to-INI-effekter** för IPv4, OSPF, VLAN
+och ScenarioManager, inte bara att adaptern genererat en
+icke-tom effekt. Native-replay på exakt HEAD krävs fortfarande.
+
+Underlag:
+- OMNeT++ NED parameter assignment: https://doc.omnetpp.org/manual/appendix-ned-ref
+- INET 4.7.0 EthernetSwitch/RSTP: https://inet.omnetpp.org/docs/4.7/api/types/inet.node.ethernet.EthernetSwitch.html

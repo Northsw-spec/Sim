@@ -201,10 +201,10 @@ class ProtocolPlanTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             project_v3_network(doc, plan, INV)
-        # Test-only registered adapter demonstrates wiring/extensibility; it
-        # does not claim DNS behavior or an actual INET implementation.
-        updated = project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (extension,))
-        self.assertIsInstance(updated, EngineIR)
+        # A registered no-op is NOT an implementation. The compiler must
+        # not silently accept the future DNS fact as executable traffic.
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
+            project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (extension,))
 
     def test_in_place_mutation_cannot_hide_owned_engine_changes(self):
         import copy
@@ -278,6 +278,66 @@ class ProtocolPlanTests(unittest.TestCase):
                 self.assertEqual(inventory, snapshot)
                 self.assertEqual(initial_plan, plan_snapshot)
                 self.assertEqual(doc, doc_snapshot)
+
+    def test_registered_nonapp_renderer_cannot_drop_ospf_effect(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        binding = next(item for item in scheduled
+                       if "network.routing.ospfv2.area@1" in item.kinds)
+        silent = tuple(replace(item, renderer=lambda document, ir, inv: ir)
+                       if item.id == binding.id else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
+
+    def test_stp_node_contract_rejects_missing_or_wrong_protocol_fields(self):
+        doc = validate_document(typed_stp_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        binding = next(item for item in scheduled
+                       if "network.layer2.stp.instance@1" in item.kinds)
+        for mutation in ("omit-enable", "disable-enable", "wrong-variant",
+                         "invent-field"):
+            def forge(document, ir, inventory):
+                result = binding.renderer(document, ir, inventory)
+                changed = []
+                for node in result.nodes:
+                    if node.identity != "switch-a":
+                        changed.append(node)
+                        continue
+                    params = dict(node.parameters)
+                    if mutation == "omit-enable":
+                        del params["hasStp"]
+                    elif mutation == "disable-enable":
+                        params["hasStp"] = False
+                    elif mutation == "wrong-variant":
+                        params["spanningTreeProtocol"] = "Stp"
+                    else:
+                        params["phantomParam"] = True
+                    changed.append(replace(node, parameters=params))
+                return replace(result, nodes=tuple(changed))
+            mutated = tuple(replace(item, renderer=forge)
+                            if item.id == binding.id else item
+                            for item in scheduled)
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(
+                        DocumentError,
+                        "INVALID_NODE_SEMANTICS" if mutation != "invent-field"
+                        else "UNSAFE_BINDING_EFFECT"):
+                    project_v3_network(
+                        doc, EngineIR.from_graph(doc), INV, bindings=mutated,
+                    )
+
+    def test_stp_node_claim_requires_independent_source_contract(self):
+        doc = validate_document(typed_stp_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        incomplete = tuple(
+            replace(item, node_source_contract=None)
+            if "network.layer2.stp.instance@1" in item.kinds else item
+            for item in scheduled
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            project_v3_network(
+                doc, EngineIR.from_graph(doc), INV, bindings=incomplete,
+            )
 
     def test_typed_app_adapter_cannot_write_into_another_device(self):
         doc = validate_document(typed_udp_echo_document(), INV)
