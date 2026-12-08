@@ -487,3 +487,29 @@ with an explicit trusted runner opt-in throughout compiler, runner,
 manifest and independent replay. Only the runner writes the recording
 INI. The source document remains unable to choose output paths,
 file format, recorder mode or native packet filter.
+
+
+### Native FCS serialization requirement exposed by the real engine
+
+The first runner-owned PCAP run on commit \`6992b18\` failed
+**inside INET's original PcapRecorder**, before any application
+traffic, because an \`Ieee80211FcsTrailer\` in default \`declared\`
+mode has no real 32-bit FCS bytes to serialize.
+This is not a missing motor binary or a false proof result.
+The pinned INET 4.7.0 Ieee80211Mac model explicitly supports
+\`fcsMode = "computed"\`; the native PCAP showcase also requires
+computed packet checksums.
+
+Only the trusted \`--record-wifi-pcap\` opt-in now emits
+\`*.hostA.wlan[0].mac.fcsMode = "computed"\` and the matching AP
+MAC option, with \`**.checksumMode = "computed"\` to serialize
+encapsulated payloads. Normal runs retain their unmodified defaults.
+Recorded and non-recorded runs are **not interchangeable**:
+the capture scenario intentionally exercises computed-FCS behavior.
+New real binary runs, exact SHA replay, positive and negative
+management frame observations and regression tests remain mandatory
+before any validated claim.
+
+References:
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mac.Ieee80211Mac.html
+- https://inet.omnetpp.org/docs/4.7/api/whatsnew.html

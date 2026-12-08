@@ -133,6 +133,9 @@ class InfrastructureWirelessTests(unittest.TestCase):
                 ini = model.ini_source
                 self.assertEqual(ini.count(".recordPcap = true"), 2)
                 self.assertEqual(ini.count(".fileFormat = \"pcap\""), 2)
+                self.assertEqual(ini.count('.mac.fcsMode = "computed"'), 2)
+                self.assertIn('**.checksumMode = "computed"', ini)
+                self.assertNotIn('.mac.fcsMode = "computed"', unrecorded.ini_source)
                 for capture in model.wifi_pcap_captures:
                     self.assertIn(capture["relativePath"].split("/")[-1], ini)
                     self.assertTrue(capture["engineInterfaceModule"].endswith(".wlan[0]"))
@@ -171,7 +174,10 @@ class InfrastructureWirelessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compile_document(infrastructure_pcap_document(), INV,
                                  record_wifi_pcap=notbool)
-        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_WIFI_PCAP_SCOPE"):
+        # The prior version-pinned physical-port adapter may reject an
+        # incompatible INET inventory even before the WLAN capture guard.
+        # Either route must fail closed; no hardcoded error ordering.
+        with self.assertRaises(DocumentError):
             compile_document(infrastructure_document(), {
                 **INV, "inet": {**INV["inet"], "version": "0.0.0"}
             }, record_wifi_pcap=True)

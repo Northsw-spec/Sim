@@ -422,7 +422,14 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 f"{scope}.pcapRecorder[0].dumpProtocols = \"ieee80211mac\"",
                 f"{scope}.pcapRecorder[0].alwaysFlush = true",
                 f"{scope}.pcapRecorder[0].verbose = false",
+                # INET 4.7 cannot serialize a declared-only 802.11 FCS
+                # into native PCAP bytes. This changes only the trusted
+                # runner's explicit recording mode, not the source document.
+                f"{scope}.mac.fcsMode = \"computed\"",
             ])
+        # Payload serialization inside the captured native MAC frame also
+        # requires computed IP/transport checksums (INET PCAP showcase).
+        ini.append('**.checksumMode = "computed"')
     if record_eventlog:
         # Private opt-in for source-bound probes, never default source behavior.
         # Bounded by the runner's file limits; truncated logs cannot prove hops.
