@@ -247,3 +247,39 @@ Primärkällor:
   (Matching Wildcards, first matching entry wins)
 - https://docs.omnetpp.org/6.4/userguide/ini-editor
   (6.4-specifik INI-konfiguration)
+
+## Exakt NED-resolverad INI-aliasering avvisas (2026-12-08)
+
+En ytterligare deterministisk konflikt återstår efter den
+protokollneutrala `EngineIR`-valideringen: dess dublettnyckel
+är `(scope, source-target, path)`. Två giltiga source-rader
+kan använda olika `scope` (`module` respektive
+`pattern`) men bli **exakt samma utskrivna INI-nyckel**
+efter att `moduleId` har mappats till det versionsbundna
+och eventuellt nästlade NED-instansnamnet, exempelvis
+`*.m_<hash>.numApps`.
+
+`sim/compiler.py` verifierar nu unikheten hos **samtliga
+färdiga INI-nycklar efter namnupplösning men före sortering
+och serialisering**. Två olika source-anspråk som leder
+till identisk utskriftsnyckel nekas med kontrollerad
+`DUPLICATE_SETTING` och båda källradernas
+`$.settings[index]`-positioner. Regeln omfattar både
+ärvda v1/v2-dokument och nativ/migrerad v3 samt oberoende
+av det faktiska värdet.
+
+Adversariella source-only-regressionstester provar en
+`module`-inställning kontra en `pattern`-inställning
+för *samma slutliga NED-nyckel* i både v1 och migrerad v3.
+En positiv kontroll verifierar att host A och host B med
+samma parameter**namn** men skilda modul**vägar**
+fortfarande kompileras. Detta skydd försöker **inte**
+avgöra om två *olika* wildcard-mönster ändå matchar samma
+parameter vid körning — sådan versionsbunden motorsemantik
+kräver ytterligare evidens.
+
+Upstream:
+- https://doc.omnetpp.org/manual/ch-config-sim
+  (OMNeT++ INI-första träff, avsedda NED-instansvägar)
+- https://docs.omnetpp.org/6.4/api/classomnetpp_1_1cConfigurationEx
+  (pinnad 6.4 konfigurator och parameteruppslag)

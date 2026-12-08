@@ -27,6 +27,45 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertEqual(INVENTORY["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         self.assertEqual(INVENTORY["productModules"][0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
 
+    def test_module_and_pattern_cannot_emit_the_same_ini_key(self):
+        # Both declarations pass source-level (scope, target, key)
+        # uniqueness: only the real NED module name reveals the collision.
+        from sim.engine_ir import EngineIR
+        from sim.semantic_v3 import migrate_v1_to_v3
+
+        original = load_fixture("direct-hosts.json")
+        paths = EngineIR.from_legacy(original).resolved_ned_names()[2]
+        same_key_pattern = "*." + paths["host-a"]
+        for schema in (1, 3):
+            source = (copy.deepcopy(original) if schema == 1
+                      else migrate_v1_to_v3(original, INVENTORY))
+            settings = (source["settings"] if schema == 1
+                        else source["inetOverrides"]["settings"])
+            settings.append({
+                "scope": "pattern", "pattern": same_key_pattern,
+                "path": "numApps", "value": 0,
+            })
+            with self.subTest(schema=schema):
+                # Verify this is a compiler alias, not a document
+                # duplicate or an unsupported source binding.
+                self.assertEqual(validate_document(source, INVENTORY), source)
+                with self.assertRaisesRegex(DocumentError,
+                                            "DUPLICATE_SETTING"):
+                    compile_document(source, INVENTORY)
+
+    def test_noncolliding_scoped_ini_keys_compile_without_restriction(self):
+        # Host A and B have identical parameter *names*, but different
+        # resolved NED module paths; they must remain independent.
+        from sim.engine_ir import EngineIR
+        source = load_fixture("direct-hosts.json")
+        names = EngineIR.from_legacy(source).resolved_ned_names()[2]
+        compiled = compile_document(source, INVENTORY)
+        self.assertNotEqual(names["host-a"], names["host-b"])
+        for host in ("host-a", "host-b"):
+            key = "*." + names[host] + ".numApps = "
+            self.assertIn(key, compiled.ini_source)
+        self.assertEqual(compiled.ini_source.count(".numApps = "), 2)
+
     def test_ini_wildcard_precedence_is_explicit_and_deterministic(self):
         # OMNeT++ 6.4 chooses the first matching INI wildcard. An
         # alphabetical sort used to emit **.numApps before a concrete

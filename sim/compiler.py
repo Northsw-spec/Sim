@@ -306,7 +306,15 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     # selector after all narrower patterns. Keep deterministic ordering
     # within each class for canonical-v3 permutation invariance.
     settings: list[tuple[int, str, str, Any]] = []
-    for setting in plan.settings:
+    # EngineIR validation checks duplicate settings by (scope, source target,
+    # path), before module IDs become NED paths. A raw pattern may name the
+    # very same final key as a module-scoped setting. Two byte-identical INI
+    # keys with different source authorities must not silently depend on
+    # first-match order, even when both source records were individually
+    # valid. Check *after* resolving module names, without approximating
+    # complex wildcard overlap in Python.
+    emitted_keys: dict[str, int] = {}
+    for index, setting in enumerate(plan.settings):
         if setting.scope == "module":
             target = "*." + module_names[setting.module_id] + "."
             precedence = 0
@@ -316,7 +324,17 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         else:
             target = ""
             precedence = 3
-        settings.append((precedence, target + setting.path,
+        emitted_path = target + setting.path
+        if emitted_path in emitted_keys:
+            raise DocumentError(
+                "DUPLICATE_SETTING",
+                "two distinct source INI settings emit the identical key "
+                + emitted_path + " (earlier at $.settings["
+                + str(emitted_keys[emitted_path]) + "])",
+                f"$.settings[{index}]",
+            )
+        emitted_keys[emitted_path] = index
+        settings.append((precedence, emitted_path,
                          _canonical_json(setting.value), setting.value))
     settings.sort(key=lambda item: (item[0], item[1], item[2]))
     # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
