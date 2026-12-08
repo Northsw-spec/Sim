@@ -294,13 +294,15 @@ class ProtocolPlanTests(unittest.TestCase):
         scheduled = plan_graph_bindings(doc)
         binding = next(item for item in scheduled
                        if "network.layer2.stp.instance@1" in item.kinds)
+        owner = next(fact["ownerId"] for fact in doc["facts"]
+                     if fact["kind"] == "network.layer2.stp.instance")
         for mutation in ("omit-enable", "disable-enable", "wrong-variant",
                          "invent-field"):
             def forge(document, ir, inventory):
                 result = binding.renderer(document, ir, inventory)
                 changed = []
                 for node in result.nodes:
-                    if node.identity != "switch-a":
+                    if node.identity != owner:
                         changed.append(node)
                         continue
                     params = dict(node.parameters)
