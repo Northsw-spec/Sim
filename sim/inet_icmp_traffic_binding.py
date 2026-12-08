@@ -68,6 +68,17 @@ def project_v3_icmp_to_ir(
         if node is None or node.ned_type not in NODE_TYPES:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "typed ICMP @2 source lacks a version-bound INET PingApp host type")
+        # A non-default NED numApps assignment is authoritative in
+        # OMNeT++ and cannot safely be superseded by an INI setting.
+        # UDP and TCP typed adapters already reject the same conflict;
+        # ICMP must not silently claim its app[0..N] vector is in
+        # charge when the original host NED also owns numApps.
+        if ("numApps" in node.parameters
+                or any(name.startswith("app[") for name in node.parameters)):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "typed ICMP PingApp conflicts with source NED application parameters",
+            )
         if node.ned_type == "inet.node.inet.AdhocHost" and not addresses.get(source):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "typed ad-hoc ICMP requires an explicit source IPv4 address")

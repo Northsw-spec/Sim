@@ -574,3 +574,39 @@ falsifies these omissions.
 The required total after this change is **75 audited cases across
 17 suites**, provided the *same-commit real engine audit* itself
 passes. Source-level counts alone are not sufficient acceptance.
+
+
+
+## Typed ICMP PingApp versus NED `numApps` authority
+
+INET 4.7.0 `ApplicationLayerNodeBase` declares
+`int numApps = default(0)` and the real submodule vector
+`app[numApps]: <> like IApp`. A generated host may explicitly
+assign `numApps` in its NED declaration. OMNeT++ distinguishes
+a *fixed* NED assignment from a default or an INI setting: a fixed
+NED value cannot be superseded by `omnetpp.ini`.
+
+The typed UDP/TCP adapters already reject an authored NED
+`numApps` when they own the host's application vector, but
+the typed ICMP PingApp adapter previously **did not**. It wrote
+`numApps=N` and `app[i]` to INI despite a competing source NED
+`numApps`, permitting a model that compiles into conflicting
+application authorities. The ICMP adapter now refuses that case
+**at the protocol-binding boundary**, including value-agreeing
+NED `numApps=1` and both supported `StandardHost` and
+`AdhocHost` families.
+
+Two adversarial source tests cover explicit NED `numApps` values
+0/1/2 for the conventional routed PingApp fixture and a
+source-owned ad-hoc typed PingApp. They also preserve the normal
+valid typed PingApp compilation. This is intentionally a **source
+configuration consistency test**, not evidence that the actual
+engine has run a conflicting input, nor proof of new ICMP protocol
+behavior.
+
+INET 4.7.0 sources:
+https://inet.omnetpp.org/inet/docs/4.7/api/files/src-inet-node-base-ApplicationLayerNodeBase.ned.html
+https://inet.omnetpp.org/inet/docs/4.7/api/types/inet.node.inet.StandardHost.html
+
+OMNeT++ NED-versus-INI precedence:
+https://doc.omnetpp.org/manual/ch-ned-lang
