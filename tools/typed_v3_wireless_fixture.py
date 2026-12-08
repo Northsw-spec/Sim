@@ -113,9 +113,15 @@ def typed_adhoc_ping_document(*, distant: bool = False) -> dict:
     ]
     doc["inetOverrides"]["settings"] = [
         entry for entry in doc["inetOverrides"]["settings"]
-        if not (entry["scope"] == "module"
-                and entry["moduleId"] in {"host-a", "host-b"}
-                and entry["path"].startswith("app["))
+        if not (
+            (entry["scope"] == "module"
+             and entry["moduleId"] in {"host-a", "host-b"}
+             and entry["path"].startswith("app["))
+            # The upstream UDP research scenario used this override, but
+            # typed/manual IPv4 must retain INET's directly connected
+            # interface route; shortest-path auto-routing remains disabled.
+            or (entry["scope"] == "pattern" and entry["path"] == "netmaskRoutes")
+        )
     ]
     return doc
 

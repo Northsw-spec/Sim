@@ -112,6 +112,19 @@ def _ipv4_settings(
     node_devices = {
         ports[address["interfaceId"]]["deviceId"] for address in addresses
     } | {route["deviceId"] for route in routes}
+    # A typed/manual IPv4 address still needs INET's connected-interface
+    # prefix route. Disabling netmaskRoutes makes even a directly reachable
+    # WLAN peer appear unroutable: real pinned ad-hoc ICMP dropped all nine
+    # probes with packetDropNoRoute before any Wi-Fi MAC transmission.
+    # This is not permission to synthesize shortest-path/static routes.
+    for setting in settings:
+        if (setting["path"].casefold().endswith("netmaskroutes")
+                and (setting["scope"] != "module"
+                     or setting.get("moduleId") in node_devices)):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "typed IPv4 forbids overriding kernel-connected interface routes",
+            )
     if has_configurator_config(modules, settings, config_id):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                             "typed IPv4/route facts cannot coexist with a configurator config override")

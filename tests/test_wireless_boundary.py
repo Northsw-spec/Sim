@@ -172,6 +172,7 @@ class WirelessBoundaryTests(unittest.TestCase):
                 self.assertIn("192.168.42.1", compiled.ini_source)
                 self.assertIn("192.168.42.2", compiled.ini_source)
                 self.assertIn("PingApp", compiled.ini_source)
+                self.assertNotIn("netmaskRoutes", compiled.ini_source)
                 self.assertEqual(doc, before)
                 assert_schema = typed_adhoc_ping_expectations(distant=distant)
                 self.assertEqual(len(assert_schema["assertions"]), 3)
@@ -210,7 +211,7 @@ class WirelessBoundaryTests(unittest.TestCase):
 
     def test_typed_wlan_does_not_infer_missing_ip_or_allow_competing_override(self):
         from tools.typed_v3_wireless_fixture import typed_adhoc_ping_document
-        for case in ("missing-ip", "missing-source-ip", "missing-radio", "bad-mobility", "override-ip"):
+        for case in ("missing-ip", "missing-source-ip", "missing-radio", "bad-mobility", "override-ip", "disable-connected-routes"):
             with self.subTest(case=case):
                 doc = typed_adhoc_ping_document()
                 if case == "missing-ip":
@@ -223,10 +224,15 @@ class WirelessBoundaryTests(unittest.TestCase):
                     for setting in doc["inetOverrides"]["settings"]:
                         if setting.get("moduleId") == "host-a" and setting["path"] == "mobility.initFromDisplayString":
                             setting["value"] = False
-                else:
+                elif case == "override-ip":
                     doc["inetOverrides"]["settings"].append({
                         "scope": "module", "moduleId": "ip-config", "path": "config",
                         "value": {"type": "xml", "value": "<config/>"},
+                    })
+                else:
+                    doc["inetOverrides"]["settings"].append({
+                        "scope": "pattern", "pattern": "**",
+                        "path": "netmaskRoutes", "value": "",
                     })
                 with self.assertRaises(DocumentError):
                     compile_document(doc, INV)

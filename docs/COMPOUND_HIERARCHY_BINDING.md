@@ -291,3 +291,24 @@ from observed engine packet effects.
 
 Sources: https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.AdhocHost.html
 and https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
+
+
+### 2026-12-08 – Raw-engine adversarial failure: connected route suppressed
+
+The first typed ad-hoc ICMP near run on \`70fbbe4\` **failed**:
+INET recorded 9 PingApp requests, 0 replies,
+\`hostA.ipv4.ip.packetDropNoRoute:count = 9\` and 0 MAC transmissions.
+The original untyped UDP *research* scenario had used the wildcard
+\`**.netmaskRoutes = ""\` as part of its setup; copying it into the
+manually addressed typed IPv4 fixture disabled connected interface
+routes while \`addStaticRoutes=false\` correctly forbade invented
+shortest-path routes. Successful Python compilation was therefore
+not valid protocol evidence. The typed fixture no longer supplies the
+conflicting wildcard, and \`sim/inet_ipv4_binding.py\` now rejects
+a user-supplied suppression of the connected-route kernel policy.
+The research-only upstream UDP fixture remains unchanged.
+
+This is a fault diagnosis from preserved original \`.sca\`, INI,
+manifest and native log, NOT a success claim. A new complete pinned
+real-engine run and independent raw replay on the corrected SHA
+must pass before acceptance.
