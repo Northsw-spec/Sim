@@ -258,7 +258,7 @@ class NativeCaptureProvenanceTests(unittest.TestCase):
                 verify_pcap_capture_set(
                     root, captures, hashes, permit_empty_recorder_output=True)
             one.write_bytes(b"")
-            with self.assertRaisesRegex(ValueError, "SHA"):
+            with self.assertRaisesRegex(ValueError, "differ from archived engine evidence"):
                 verify_pcap_capture_set(
                     root, captures, hashes, permit_empty_recorder_output=True)
             hashes[captures[0]["relativePath"]] = empty_hash
