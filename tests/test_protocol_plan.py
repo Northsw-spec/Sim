@@ -289,7 +289,10 @@ class ProtocolPlanTests(unittest.TestCase):
                        if "network.routing.ospfv2.area@1" in item.kinds)
         silent = tuple(replace(item, renderer=lambda document, ir, inv: ir)
                        if item.id == binding.id else item for item in scheduled)
-        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
+        # Exact source-to-INI auditing is stronger than the fallback no-op
+        # rejection. Once OSPF registers its field oracle, a missing XML
+        # must fail specifically as lost semantic configuration.
+        with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
             project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
 
     def test_ipv4_source_exact_xml_rejects_addresses_routes_and_policy_corruption(self):
