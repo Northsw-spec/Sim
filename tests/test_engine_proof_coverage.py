@@ -69,6 +69,43 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
 
 
+    def test_timed_fault_proof_contract_requires_all_eleven_native_cases(self):
+        # The real fault runner was expanded from 8 to 11 scenarios.
+        # Coverage must not silently admit an older 8-case report or
+        # substitute arbitrary extra cases for the three new controls.
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-fault-evidence")
+        self.assertEqual(entry["format"], "results")
+        self.assertEqual(entry["expectedCases"], 11)
+        expected_positive = {
+            "link-down-at-39s",
+            "direct-link-down-at-39s", "link-up-direct-at-41s",
+            "parallel-secondary-down-at-39s", "parallel-secondary-up-at-41s",
+            "cross-pod-local-down-at-39s", "cross-pod-local-up-at-41s",
+        }
+        expected_negative = {
+            "link-intact-baseline", "direct-link-intact-baseline",
+            "parallel-intact-baseline", "cross-pod-local-intact-baseline",
+        }
+        self.assertEqual(set(entry["requiredCaseIds"]), expected_positive)
+        self.assertEqual(set(entry["requiredNegativeIds"]), expected_negative)
+        self.assertFalse(expected_positive & expected_negative)
+        self.assertEqual(
+            len(entry["requiredCaseIds"]) + len(entry["requiredNegativeIds"]),
+            entry["expectedCases"],
+        )
+        self.assertIn(entry, validate_contract(MANIFEST))
+        # A report with the wrong number of rows is refused even when
+        # all earlier controls are reported as "passed".
+        for wrong_count in (8, 10, 12):
+            with self.subTest(wrong_count=wrong_count):
+                fake_report = {
+                    "cases": 11,
+                    "results": [{"id": str(i)} for i in range(wrong_count)],
+                }
+                with self.assertRaises(CoverageError):
+                    _extract_suite_cases(fake_report, "results", entry["id"])
+
     def test_nested_ospf_native_scenario_cannot_be_an_unaudited_sidecar(self):
         entry = next(s for s in MANIFEST["suites"]
                      if s["id"] == "v3-ospf-evidence")

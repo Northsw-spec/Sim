@@ -692,3 +692,38 @@ routertypen är `inet.node.inet.Router`, inte
 `inet.node.ospfv2.OspfRouter`. Den kända OSPF-
 återhämtningsblockeringen i `runtime_interactions.py`
 behålls oförändrad.
+
+## Täckningsgrinden är uppdaterad till exakt 11 genomförda fault-scenarier (2026-12-08)
+
+Första pinned-native-körningen av de tre nya
+cross-pod-scenarierna (commit `9dd0a060`) hade
+`completed/success` på hela det verkliga
+`run_v3_fault_integration.py`-steget med 11
+kontrollerade, återspelade fall. Den separata
+**release-/källtäckningsgrinden** underkände emellertid
+helhetsmatrisen med det exakta felet:
+`required engine case count was reduced or inflated: v3-fault-evidence`.
+Orsak: `capabilities/engine-proof-coverage-v1.json`
+deklarerade fortfarande **8** fall trots att runnern
+korrekt expanderats till **11**. Detta var ett
+**versionsdrivet testkontraktsfel**, inte ett uppmätt
+packet-drop- eller OMNeT++-fel.
+
+Manifestet kräver nu **exakt 11** scenarier med alla
+**7 namngivna positiva fel-/återställningsscenarier**
+och alla **4 namngivna baslinjekontroller**. Tre
+nyinförda obligatoriska namn är:
+`cross-pod-local-intact-baseline`,
+`cross-pod-local-down-at-39s` och
+`cross-pod-local-up-at-41s`.
+Det är inte ett generellt tillstånd att godta godtycklig
+täckning: auditorn kontrollerar fortfarande **exakt antal**,
+alla obligatoriska scenarionamn, källcommit,
+originalmanifester och samtliga råfilers SHA-256 mot
+den egna oberoende replayn.
+
+En ny unittest skyddar både det explicita 11-fallskontraktet
+och felaktiga listlängder. **Fullt native PASS gäller
+fortfarande bara när hela nykompilerade matrisen passerat
+på exakt den nya source-committen**, inte efter att enbart
+source-only-testet är grönt.
