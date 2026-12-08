@@ -425,7 +425,11 @@ class ProjectStoreMixin:
                 old_raw = self._read_project_bytes_at(directory_fd, filename)
                 current = self._project_from_bytes(old_raw, project_id)
                 current_revision = current["document"]["revision"]
-                if payload.get("baseRevision") != current_revision:
+                # Python bools compare equal to integers (True == 1).
+                # Revision tokens are strict integer CAS guards, not truthy
+                # flags. A coerced guard must never authorize an overwrite.
+                if (type(payload.get("baseRevision")) is not int
+                        or payload["baseRevision"] != current_revision):
                     raise RuntimeError("project changed on disk; reload it before saving")
                 # A layout-only edit intentionally does not advance the
                 # network document revision. Never let a document save erase

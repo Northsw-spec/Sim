@@ -226,6 +226,12 @@ class AppServiceTests(unittest.TestCase):
             }
             with self.assertRaisesRegex(RuntimeError, "changed on disk"):
                 state.save_project(stale)
+            # True == 1 in Python: a boolean must not act as the optimistic
+            # document revision token for an existing revision-one project.
+            with self.assertRaisesRegex(RuntimeError, "changed on disk"):
+                state.save_project({
+                    **stale, "baseRevision": True, "baseLayoutRevision": 0,
+                })
             loaded = state.load_project(first["id"])
             self.assertEqual(loaded["document"]["revision"], 1)
             self.assertEqual(len(loaded["document"]["modules"]), 3)

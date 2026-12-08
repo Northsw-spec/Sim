@@ -1805,6 +1805,70 @@ def main(argv: list[str] | None = None) -> int:
                     expect(graph_page.locator("#status")).to_contain_text(
                         "Källtroget v3-importkvitto",timeout=12000)
                     graph_page.screenshot(path=str(screenshot_dir / "v3-native-workbench.png"))
+                    # Two-tab adversarial conflict: another real browser tab
+                    # saves a presentation-only change while the v3 editor has
+                    # two unsaved network facts. Its source revision stays at
+                    # one; the stale editor must NOT overwrite its newer layout.
+                    persisted_before = state.load_project(saved_project_id)
+                    base_view = persisted_before["viewLayout"]
+                    peer_layout = json.loads(json.dumps(base_view))
+                    peer_layout.setdefault("positions", {})["v3-host-a"] = {
+                        "x": 321, "y": 123,
+                    }
+                    peer_layout["layoutRevision"] = base_view.get("layoutRevision", 0)
+                    peer_payload = {
+                        "projectId": saved_project_id,
+                        "baseDocumentRevision": persisted_before["document"]["revision"],
+                        "baseLayoutRevision": base_view.get("layoutRevision", 0),
+                        "viewLayout": peer_layout,
+                    }
+                    peer_tab = browser.new_page(
+                        viewport={"width": 900, "height": 700})
+                    peer_tab.on("pageerror", lambda error: page_errors.append(str(error)))
+                    peer_tab.add_init_script(
+                        "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
+                    try:
+                        peer_tab.goto(origin + "/advanced",
+                                      wait_until="domcontentloaded", timeout=20000)
+                        expect(peer_tab.locator("#status")).to_contain_text(
+                            "v3-dokument giltigt", timeout=12000)
+                        peer_result = peer_tab.evaluate(
+                            """async (payload) => {
+                                const res = await fetch('/api/projects/layout', {
+                                  method:'POST',
+                                  headers: {
+                                    'Content-Type':'application/json',
+                                    'X-Sim-Access-Key':sessionStorage.getItem('sim-local-access-key'),
+                                    'X-Sim-CSRF':document.body.dataset.csrfToken
+                                  },
+                                  body:JSON.stringify(payload)
+                                });
+                                return {status:res.status, body:await res.json()};
+                            }""", peer_payload)
+                        if peer_result["status"] != 200:
+                            raise AssertionError(
+                                "second-tab layout update failed: " + str(peer_result))
+                    finally:
+                        peer_tab.close()
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(2)
+                    with graph_page.expect_response(
+                            "**/api/projects/save", timeout=12000) as stale_save:
+                        graph_page.locator("#save").click()
+                    if stale_save.value.status != 409:
+                        raise AssertionError(
+                            "stale v3 editor overwrote newer second-tab layout: "
+                            + str(stale_save.value.status))
+                    expect(graph_page.locator("#status")).to_contain_text(
+                        "Sparning avvisad:", timeout=12000)
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(2)
+                    persisted_after = state.load_project(saved_project_id)
+                    if (persisted_after["document"] != persisted_before["document"]
+                            or persisted_after["viewLayout"]["positions"].get("v3-host-a")
+                               != {"x": 321.0, "y": 123.0}
+                            or persisted_after["viewLayout"].get("layoutRevision", 0)
+                               != base_view.get("layoutRevision", 0) + 1):
+                        raise AssertionError(
+                            "conflict overwrote source or failed to preserve peer layout")
                     graph_page.close()
 
                     if page_errors:
@@ -1816,6 +1880,7 @@ def main(argv: list[str] | None = None) -> int:
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
+                                      "v3SecondTabStaleSaveRejected": "PASS",
                                       "staleRunResponseRejected": "PASS", "twoHundredNodeCanvas": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:
