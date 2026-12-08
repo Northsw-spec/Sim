@@ -178,6 +178,52 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(evidence["matchedHops"],1)
         self.assertEqual(evidence["observations"][0]["relationId"],"access-cable")
 
+
+    def test_kernel_connection_cannot_precede_gate_creation_or_be_redeclared_live(self):
+        doc,content=self.fixture_log()
+        # The old parser stored CC without checking the declared GC lifecycle.
+        # A later GC could make an impossible connection look real at SH.
+        early_connection=content.replace(
+            "GC m 4 g 21 n ethg$i i 0 o 0\n"
+            "CC sm 3 sg 11 dm 4 dg 21\n",
+            "CC sm 3 sg 11 dm 4 dg 21\n"
+            "GC m 4 g 21 n ethg$i i 0 o 0\n")
+        duplicate_connection=content.replace(
+            "CC sm 3 sg 11 dm 4 dg 21\n",
+            "CC sm 3 sg 11 dm 4 dg 21\n"
+            "CC sm 3 sg 11 dm 4 dg 21\n")
+        for changed in (early_connection, duplicate_connection):
+            with self.subTest(case=changed[-220:]), self.assertRaisesRegex(
+                    ValueError, "connection created before|duplicate live"):
+                parse_declared_kernel_hops(self.make_log(changed),doc,INV)
+
+    def test_kernel_gate_lifecycle_and_direction_cannot_be_forged(self):
+        doc,content=self.fixture_log()
+        duplicated_gate=content.replace(
+            "GC m 4 g 21 n ethg$i i 0 o 0\n",
+            "GC m 4 g 21 n ethg$i i 0 o 0\n"
+            "GC m 4 g 21 n ethg$i i 0 o 0\n")
+        orphan_gate=content.replace(
+            "MC id 4 c inet::NodeBase pid 1 ",
+            "MC id 404 c inet::NodeBase pid 1 ")
+        # Previously o=17 or a missing output flag silently became
+        # input=False, letting a corrupted receiver gate match the cable.
+        invalid_output=content.replace(
+            "GC m 4 g 21 n ethg$i i 0 o 0",
+            "GC m 4 g 21 n ethg$i i 0 o 17")
+        missing_output=content.replace(
+            "GC m 4 g 21 n ethg$i i 0 o 0",
+            "GC m 4 g 21 n ethg$i i 0")
+        for changed in (duplicated_gate, orphan_gate, invalid_output, missing_output):
+            with self.subTest(case=changed[-220:]), self.assertRaisesRegex(
+                    ValueError, "duplicate kernel gate|before its parent|output direction"):
+                parse_declared_kernel_hops(self.make_log(changed),doc,INV)
+
+        # Real directed input/output + one GC/CC is still accepted; the
+        # legitimate GD -> GC -> CC recovery is checked separately above.
+        self.assertEqual(
+            parse_declared_kernel_hops(self.make_log(content),doc,INV)["matchedHops"],1)
+
     def test_event_numbers_and_simulation_clock_obey_omnet_eventlog_contract(self):
         doc,content=self.fixture_log()
         # Official format: events increase in event number and in

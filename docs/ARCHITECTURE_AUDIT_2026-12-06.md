@@ -544,3 +544,12 @@ motorns loggning och granskningsbar historik.
 för nya kombinationer, och negativa bevis för korrekt återspelning
 av just den observerade INET-motorkörningen. Dessa får inte beskrivas
 som gröna för att parsern har nya enhetstester.
+
+
+## Tillägg 2026-12-08 – motorns gate-livscykel måste styrka identifierad kabel
+
+`sim/kernel_cable_hops.py` används enbart för att tillskriva ett **observerat OMNeT++ SendHop** en **deklarerad fysisk kabel**, inte för att bevisa end-to-end-leverans eller protokollkorrekthet. En ny källgranskning fann tre acceptansluckor i händelseloggens livscykel: (1) `GC` kunde skriva över en redan existerande gate med samma modul-/gate-ID utan ett föregående `GD`; (2) `GC.o` behandlade godtyckliga eller saknade riktningsvärden som **input**, vilket kunde ge en felaktig kabelmatchning; (3) `CC` accepterades även när dess källa eller mottagare inte hade skapats med `GC`, och en andra `CC` med samma källa kunde ersätta ett påstått existerande samband utan `CD`.
+
+Parsern verifierar nu att gateägaren redan finns som `MC`, att varje `GC` är unik tills `GD`, att `GC.o` har en explicit giltig boolsk notation, och att varje `CC` refererar till två redan existerande gates och inte återansluter en upptagen sändargate utan borttagen anslutning. Den befintliga `GD → GC → CC`-regressionen för legitim återanslutning kvarstår. Nya negativa tester injicerar dubbla/orphan gates, falskt riktningsvärde, saknat riktningsfält, en connection som skapats före mottagargaten och en dubbel levande connection; alla måste ge `ValueError` innan någon falsk hop kan visas.
+
+Detta är en **source/evidence-reader-integritetsförändring**. En lyckad Python-körning bevisar endast kontraktskontrollen, inte paketleverans eller att en ny nätverksfunktion stöds. Full OMNeT++/INET-matris och originalrådatareplay på exakt HEAD krävs fortfarande. OSPF-link-up-konvergens ändras inte.

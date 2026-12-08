@@ -210,14 +210,28 @@ def parse_declared_kernel_hops(
                 name = fields.get("n")
                 if not name or len(name) > 160:
                     raise ValueError("invalid eventlog gate name")
+                key = (owner, gate_id)
+                if owner not in modules:
+                    raise ValueError("kernel gate created before its parent module")
+                if key in gates:
+                    # An existing numerical gate is not re-created without
+                    # GateDeleted. Overwriting its direction or index could
+                    # turn a different port into apparent physical evidence.
+                    raise ValueError("duplicate kernel gate creation without deletion")
                 index_text = fields.get("i", "-1")
                 if not index_text.lstrip("-").isdigit():
                     raise ValueError("invalid eventlog gate index")
                 idx = int(index_text)
                 if idx < -1:
                     raise ValueError("invalid eventlog gate index")
-                output = fields.get("o") in {"1", "true"}
-                gates[(owner, gate_id)] = (name, None if idx == -1 else idx, output)
+                direction_flag = fields.get("o")
+                if direction_flag not in {"0", "1", "false", "true"}:
+                    # Previously any unrecognized flag was treated as an
+                    # *input* gate. A corrupted output gate at the target
+                    # could then falsely match a real source-declared cable.
+                    raise ValueError("invalid kernel gate output direction flag")
+                output = direction_flag in {"1", "true"}
+                gates[key] = (name, None if idx == -1 else idx, output)
             elif kind == "GD":
                 key = (_positive_id(fields.get("m")), _positive_id(fields.get("g")))
                 gates.pop(key, None)
@@ -232,6 +246,15 @@ def parse_declared_kernel_hops(
                               _positive_id(fields.get("sg")))
                 dest_key = (_positive_id(fields.get("dm")),
                             _positive_id(fields.get("dg")))
+                # An actual OMNeT++ ConnectionCreated refers to two gates
+                # that already exist. A phantom CC recorded before GC must
+                # not become evidence when a future GC supplies the IDs.
+                if source_key not in gates or dest_key not in gates:
+                    raise ValueError("kernel connection created before its gates")
+                if source_key in connections:
+                    # A second live connection from the same output requires
+                    # an explicit ConnectionDeleted / GateDeleted first.
+                    raise ValueError("duplicate live kernel gate connection")
                 connections[source_key] = dest_key
             elif kind == "CD":
                 source_key = (_positive_id(fields.get("sm")),
