@@ -104,6 +104,7 @@ def inspect_ethernet_pcap(
         raise ValueError("unsupported PCAP version, snaplen or Ethernet link type")
     cursor = 24
     count, arp_total, truncated_records, verified_fcs = 0, 0, 0, 0
+    previous_native_time: int | None = None
     captured = []
     while cursor < len(raw):
         if len(raw) - cursor < 16:
@@ -123,6 +124,15 @@ def inspect_ethernet_pcap(
         frame = raw[cursor:cursor + captured_len]
         cursor += captured_len
         if require_pinned_inet47_original_fcs:
+            # This flag means the source is the dedicated single-run
+            # INET 4.7.0 recorder, NOT arbitrary Ethernet PCAP. Its
+            # original packet records are written at current simTime().
+            # Enforce nondecreasing timestamps for every frame, even
+            # non-ARP frames invisible to the RFC826 observations.
+            native_time = sec * precision + fraction
+            if previous_native_time is not None and native_time < previous_native_time:
+                raise ValueError("nonmonotonic pinned native Ethernet PCAP record timestamps")
+            previous_native_time = native_time
             if original_len != captured_len or len(frame) < 18:
                 raise ValueError("pinned native Ethernet PCAP has missing/truncated FCS")
             actual_fcs = int.from_bytes(frame[-4:], "little")
@@ -161,6 +171,7 @@ def inspect_ethernet_pcap(
     if require_pinned_inet47_original_fcs:
         parsed.update({
             "nativeEthernetFcsVerified": verified_fcs == count and count > 0,
+            "nativeEthernetRecordTimeOrderVerified": verified_fcs == count and count > 0,
             "nativeEthernetFcsValidatedFrames": verified_fcs,
             "nativeEthernetFcsValidatedArpFrames": arp_total,
             "pinnedInet47OriginalFcsCrc32IntegrityOnly": True,

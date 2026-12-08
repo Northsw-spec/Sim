@@ -118,12 +118,53 @@ class PcapEvidenceTests(unittest.TestCase):
                 strict=inspect_ethernet_pcap(
                     original,require_pinned_inet47_original_fcs=True)
                 self.assertTrue(strict["nativeEthernetFcsVerified"])
+                self.assertTrue(strict["nativeEthernetRecordTimeOrderVerified"])
                 self.assertTrue(strict["pinnedInet47OriginalFcsCrc32IntegrityOnly"])
                 self.assertEqual(strict["nativeEthernetFcsValidatedFrames"],2)
                 self.assertEqual(strict["nativeEthernetFcsValidatedArpFrames"],1)
                 self.assertFalse(strict["ethernetPacketInstanceCausalityVerified"])
                 for key,value in ordinary.items():
                     self.assertEqual(strict[key],value)
+
+    def test_pinned_inet_ethernet_checks_all_original_record_timestamps(self):
+        # A non-ARP Ethernet frame timestamp can be earlier than an
+        # otherwise valid original RFC826 ARP frame. The generic DLT1
+        # decoder is intentionally permissive: timestamp sorting is
+        # NOT universal in captured/merged PCAPs. The pinned,
+        # sequential engine recorder must fail closed instead.
+        arp = _with_native_fcs(_arp())
+        other = _with_native_fcs(
+            bytes.fromhex("aabbccddeeff0200000000010800")
+            + b"\x45" + b"\x00" * 40)
+        for endian,nanos in (("<",False),(">",True)):
+            with self.subTest(endian=endian,nanos=nanos):
+                header = _pcap(arp,endian=endian,nanos=nanos)
+                record = struct.pack(endian+"IIII",15,0,len(other),len(other))+other
+                ordered = header + record
+                valid = inspect_ethernet_pcap(
+                    ordered,require_pinned_inet47_original_fcs=True)
+                self.assertTrue(valid["nativeEthernetRecordTimeOrderVerified"])
+                self.assertEqual(valid["nativeEthernetFcsValidatedFrames"], 2)
+                second_header = len(header)
+                altered = bytearray(ordered)
+                struct.pack_into(endian+"II",altered,second_header,13,0)
+                # The invalid ordering is invisible if only the ARP
+                # observations (or only per-frame CRC32) are examined.
+                ordinary = inspect_ethernet_pcap(bytes(altered))
+                self.assertEqual(ordinary["arpFrames"],1)
+                self.assertNotIn("nativeEthernetRecordTimeOrderVerified",ordinary)
+                with self.assertRaisesRegex(ValueError,
+                                             "nonmonotonic pinned native Ethernet"):
+                    inspect_ethernet_pcap(
+                        bytes(altered),
+                        require_pinned_inet47_original_fcs=True)
+                # The recorder may write multiple packets with equal
+                # simulation timestamps; equality is not a regression.
+                struct.pack_into(endian+"II",altered,second_header,14,125)
+                equal = inspect_ethernet_pcap(
+                    bytes(altered),
+                    require_pinned_inet47_original_fcs=True)
+                self.assertTrue(equal["nativeEthernetRecordTimeOrderVerified"])
 
     def test_pinned_original_ethernet_crc32_tampering_is_rejected(self):
         arp=_with_native_fcs(_arp())

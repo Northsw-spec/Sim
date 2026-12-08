@@ -164,6 +164,7 @@ def main() -> int:
                     "rawSha256": original["rawSha256"],
                     "claim": "HEADERLESS_EMPTY_NO_ETHERNET_FCS_OR_ZERO_TRAFFIC_PROOF",
                     "nativeEthernetFcsVerified": False,
+                    "nativeEthernetRecordTimeOrderVerified": False,
                     "nativeFramesValidated": None,
                     "nativeArpFramesValidated": None,
                 }
@@ -177,12 +178,14 @@ def main() -> int:
             # Strictly checked FCS does not alter the already-replayed
             # original RFC826 ARP fields or packet timestamps.
             if (not checked_fcs["nativeEthernetFcsVerified"]
+                    or checked_fcs["nativeEthernetRecordTimeOrderVerified"] is not True
                     or checked_fcs["nativeEthernetFcsValidatedFrames"] != original["packetRecords"]
                     or checked_fcs["nativeEthernetFcsValidatedArpFrames"] != original["arpFrames"]
                     or any(original.get(key) != value
                            for key, value in checked_fcs.items()
                            if key not in {
                                "nativeEthernetFcsVerified",
+                               "nativeEthernetRecordTimeOrderVerified",
                                "nativeEthernetFcsValidatedFrames",
                                "nativeEthernetFcsValidatedArpFrames",
                                "pinnedInet47OriginalFcsCrc32IntegrityOnly",
@@ -194,6 +197,7 @@ def main() -> int:
                 "rawSha256": original["rawSha256"],
                 "claim": "PINNED_INET47_NATIVE_ETHERNET_CRC32_BYTES_ONLY",
                 "nativeEthernetFcsVerified": True,
+                "nativeEthernetRecordTimeOrderVerified": True,
                 "nativeFramesValidated": checked_fcs["nativeEthernetFcsValidatedFrames"],
                 "nativeArpFramesValidated": checked_fcs["nativeEthernetFcsValidatedArpFrames"],
                 "ethernetPacketInstanceCausalityVerified": False,
@@ -301,6 +305,9 @@ def main() -> int:
             "sourceBoundEthernetPcapObservations": ethernet_checked,
             "sourceBoundOriginalEthernetFcsByPort": ethernet_fcs_by_port,
             "positiveNativeEthernetFcsVerified": not bad_ssid,
+            "positiveNativeEthernetRecordTimeOrderVerified": not bad_ssid,
+            "bothSourceBoundWifiRecordTimeOrderVerified": candidate[
+                "allSourceBound80211RecordTimeOrderVerified"],
             "negativeEthernetFcsIndependentlyAvailable": False if bad_ssid else None,
             "declaredEthernetCableArpByteObservations": ethernet_cable,
             "crossMediumArpPcapTimeline": cross_medium_timeline,

@@ -46,6 +46,7 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         raise ValueError("native ARP capture is not DLT 105")
     offset, count, seen = 24, 0, []
     fcs_checked = 0
+    previous_record_time: int | None = None
     operations: Counter = Counter()
     while offset < len(raw):
         count += 1
@@ -57,6 +58,16 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         if (fraction >= precision or captured < 2 or captured > snaplen
                 or captured > original or offset + captured > len(raw)):
             raise ValueError("invalid native Wi-Fi PCAP packet record")
+        # The SHA-bound pinned INET 4.7.0 recorder emits simTime()
+        # in one sequential OMNeT++ discrete-event run. Unlike a
+        # generic/merged PCAP, this specific engine-owned recording
+        # must have nondecreasing timestamps for ALL native records,
+        # including management and control frames and SSID negatives.
+        # Equal times are valid: distinct events may share simTime().
+        record_time = seconds * precision + fraction
+        if previous_record_time is not None and record_time < previous_record_time:
+            raise ValueError("nonmonotonic original INET Wi-Fi PCAP record timestamps")
+        previous_record_time = record_time
         frame = raw[offset:offset+captured]
         offset += captured
         # INET 4.7.0 pinned DLT105 recorder exports actual 802.11 FCS
@@ -158,6 +169,7 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         "schemaVersion": 1,
         "claim": "REAL_INET_80211_RFC826_ARP_PAYLOAD_OCTETS_ONLY",
         "original80211PacketRecords": count,
+        "original80211RecordTimeOrderVerified": True,
         "original80211FrameFcsVerified": fcs_checked == count,
         "nativeFcsValidatedFrameCount": fcs_checked,
         "originalArpDataFrames": sum(operations.values()),
@@ -217,6 +229,8 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                 or entry.get("nativeFcsValidatedFrameCount")
                    != entry.get("original80211PacketRecords")):
             raise ValueError("native WLAN ARP provenance lacks verified original frame FCS")
+        if entry.get("original80211RecordTimeOrderVerified") is not True:
+            raise ValueError("native WLAN ARP provenance lacks verified original record time order")
     if wrong_ssid:
         if left["originalArpDataFrames"] or right["originalArpDataFrames"]:
             raise ValueError("wrong station SSID still produced native 802.11 ARP data frames")
@@ -317,6 +331,7 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
             key: value["originalArpDataFrames"] for key,value in captures.items()
         },
         "allSourceBound80211FrameFcsVerified": True,
+        "allSourceBound80211RecordTimeOrderVerified": True,
         "headerCandidates": request_reply,
         "arpRequestReplyCausallyPaired": False,
         "wirelessPacketPathVerified": False,

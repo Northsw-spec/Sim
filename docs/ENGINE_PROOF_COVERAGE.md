@@ -449,3 +449,58 @@ Independent implementation/standards corroboration:
   https://s3-us-west-1.amazonaws.com/ptab-filings/IPR2023-01140/1013
 - INET 802.11 data frame protocol definitions:
   https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html
+
+
+## Pinned native PCAP full-record time-order integrity gate
+
+The original bounded native-ARP research case uses **two WLAN DLT105
+recorders and two Ethernet DLT1 recorders** from one deterministic
+OMNeT++ 6.4.0 / INET 4.7.0 run. Original archived data from commit
+`bc34f963` were independently parsed before this change:
+
+- Matched SSID: **248** WLAN records per owner and **38** Ethernet
+  records per port, all original timestamps nondecreasing.
+- Wrong SSID: **280** WLAN records per owner, all original timestamps
+  nondecreasing; both Ethernet recorders are headerless **zero-byte**
+  outputs and do not establish any Ethernet timeline.
+
+This is a property of the **pinned sequential engine recorder**, not
+the generic PCAP format: INET's documented packet dumper writes packets
+at `simTime()` and OMNeT++ processes events in nondecreasing
+simulation time. By contrast, ordinary PCAP files can contain
+out-of-order records, e.g. after merging multiple capture sources;
+Wireshark supplies `reordercap` for exactly that case.
+
+The native **DLT105 inspector** now verifies a nondecreasing original
+timestamp for **every** bounded source record, including non-ARP
+management/control and wrong-SSID negative frames, before emitting
+`original80211RecordTimeOrderVerified=true`. The two source-bound
+WLAN owners must each present this independently verified flag to the
+ARP candidate comparer, which only then emits
+`allSourceBound80211RecordTimeOrderVerified=true`.
+
+The generic **DLT1 Ethernet parser remains permissive** for arbitrary
+PCAPs. Only `require_pinned_inet47_original_fcs=True`, already
+restricted to the original native research recorder, also enforces
+full-record chronological order. Each positive cable-end recorder
+must report `nativeEthernetRecordTimeOrderVerified=true`.
+Zero-byte negative Ethernet recorder files explicitly report
+unavailable/false time-order verification rather than inventing a
+zero-packet PCAP.
+
+The implementation compares **integer** timestamp ticks using
+the PCAP global header's exact microsecond/nanosecond precision.
+Equal timestamps are valid (multiple events may share `simTime()`);
+strict decreases fail closed **even if all original 802.11/Ethernet
+FCS CRC32 checks pass and the ARP request/reply itself remains
+plausibly ordered**. Tests falsify both positive and negative WLAN
+proofs and the positive Ethernet gate using altered *record headers
+only*, including non-ARP frames. A monotonic recording is necessary
+evidence consistency, **not** a proof of causal packet forwarding,
+independent wireless reception or synchronized clocks in an
+unrelated real-world capture.
+
+External references:
+- https://inet.omnetpp.org/docs/4.7/developers-guide/ch-packets.html
+- https://doc.omnetpp.org/manual/ch-simple-modules
+- https://www.wireshark.org/docs/man-pages/reordercap

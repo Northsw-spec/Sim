@@ -93,6 +93,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(parsed)),parsed)
         self.assertEqual(parsed["originalArpDataFrames"],2)
         self.assertTrue(parsed["original80211FrameFcsVerified"])
+        self.assertTrue(parsed["original80211RecordTimeOrderVerified"])
         self.assertEqual(parsed["nativeFcsValidatedFrameCount"],2)
         self.assertEqual(parsed["arpOpcodeCounts"],{"request":1,"reply":1})
         request,reply=parsed["arpObservations"]
@@ -110,6 +111,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
                          {"host-a":2,"access-point":2})
         self.assertEqual(len(compared["headerCandidates"]),1)
         self.assertTrue(compared["allSourceBound80211FrameFcsVerified"])
+        self.assertTrue(compared["allSourceBound80211RecordTimeOrderVerified"])
         real=compared["headerCandidates"][0]
         self.assertEqual(real["observedAp80211Address3"],
                          ":".join(f"{p:02x}" for p in AP))
@@ -226,6 +228,56 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
             compare_native_wifi_arp_captures(
                 {"host-a":inspect_ieee80211_arp_bytes(pcap(frame_arp())),
                  "access-point":parsed},wrong_ssid=True)
+
+    def test_all_native_wlan_records_must_be_monotonic_not_only_arp_pair(self):
+        # The request/reply times can remain 5 -> 7 seconds while a
+        # non-ARP management frame between them has an impossible
+        # earlier timestamp. All FCS are real and valid; the change
+        # is *only* to an original PCAP record timestamp.
+        beacon = with_fcs(bytes.fromhex("80000000") + BCAST + AP + AP
+                          + b"\x00\x00" + b"\x00" * 10)
+        request, reply = frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)
+        good = pcap(request, beacon, reply)
+        observed = inspect_ieee80211_arp_bytes(good)
+        self.assertEqual(observed["originalArpDataFrames"], 2)
+        self.assertTrue(observed["original80211RecordTimeOrderVerified"])
+        second_header = 24 + 16 + len(request)
+        altered = bytearray(good)
+        struct.pack_into("<II", altered, second_header, 4, 10)
+        # Native bytes and all original 802.11 FCSs are unchanged.
+        self.assertEqual(altered[second_header+16:],
+                         good[second_header+16:])
+        with self.assertRaisesRegex(ValueError, "nonmonotonic original INET Wi-Fi"):
+            inspect_ieee80211_arp_bytes(bytes(altered))
+        # Equal simTime on two consecutive events is permitted.
+        struct.pack_into("<II", altered, second_header, 5, 10)
+        self.assertTrue(inspect_ieee80211_arp_bytes(
+            bytes(altered))["original80211RecordTimeOrderVerified"])
+
+    def test_wrong_ssid_management_recorder_timestamp_regression_fails_closed(self):
+        beacon = with_fcs(bytes.fromhex("80000000") + BCAST + AP + AP
+                          + b"\x00\x00" + b"\x00" * 10)
+        good = pcap(beacon, beacon)
+        checked = inspect_ieee80211_arp_bytes(good)
+        self.assertEqual(checked["originalArpDataFrames"], 0)
+        self.assertTrue(checked["original80211RecordTimeOrderVerified"])
+        second_header = 24 + 16 + len(beacon)
+        changed = bytearray(good)
+        struct.pack_into("<II", changed, second_header, 3, 10)
+        with self.assertRaisesRegex(ValueError, "nonmonotonic original INET Wi-Fi"):
+            inspect_ieee80211_arp_bytes(bytes(changed))
+        import copy
+        for wrong_ssid in (False, True):
+            with self.subTest(wrong_ssid=wrong_ssid):
+                data = checked if wrong_ssid else inspect_ieee80211_arp_bytes(
+                    pcap(frame_arp(to_ds=True),
+                         frame_arp(reply=True, from_ds=True)))
+                second_owner = copy.deepcopy(data)
+                second_owner["original80211RecordTimeOrderVerified"] = False
+                with self.assertRaisesRegex(ValueError, "record time order"):
+                    compare_native_wifi_arp_captures(
+                        {"host-a": data, "access-point": second_owner},
+                        wrong_ssid=wrong_ssid)
 
     def test_real_native_80211_frame_fcs_and_negative_management_control(self):
         import copy
