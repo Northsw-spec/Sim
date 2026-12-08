@@ -187,6 +187,15 @@ def parse_declared_kernel_hops(
                     raise ValueError("multiple eventlog simulation starts")
                 saw_begin = True
             elif kind == "SE":
+                # SimulationEnd means that eventlog recording stopped, NOT
+                # that OMNeT++ exited successfully. The official eventlog
+                # contract supplies e=isError and c=resultCode. An errored
+                # run must never be presented as a completed kernel trace
+                # with positively attributed cable hops.
+                if (fields.get("e") not in {"0", "false"}
+                        or fields.get("c") != "0"):
+                    raise ValueError(
+                        "kernel simulation ended in error or has invalid SimulationEnd status")
                 saw_end = True
             elif kind == "MC":
                 module = _positive_id(fields.get("id"))

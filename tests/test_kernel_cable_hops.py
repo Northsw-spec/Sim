@@ -124,6 +124,39 @@ class KernelCableHopTests(unittest.TestCase):
         result=parse_declared_kernel_hops(self.make_log(discarded),doc,INV)
         self.assertEqual(result["receiverModuleArrivals"],0)
 
+
+    def test_simulation_end_must_report_success_not_only_exist(self):
+        doc,content=self.fixture_log()
+        # OMNeT++ official SE: e=isError, c=resultCode. Merely seeing an
+        # SE marker can NEVER turn an aborted, failed or malformed run
+        # into verified source-cable evidence.
+        successful=parse_declared_kernel_hops(self.make_log(content),doc,INV)
+        self.assertTrue(successful["simulationEndedInLog"])
+        self.assertEqual(successful["matchedHops"],1)
+        for ending in (
+            "SE e 1 c 0 m failed",
+            "SE e 0 c 7 m nonzero",
+            "SE e 1 c 7 m aborted",
+            "SE e true c 0 m error",
+            "SE e maybe c 0 m malformed",
+            "SE e 0 c unknown m malformed",
+            "SE e 0 m missing-result",
+            "SE c 0 m missing-error-flag",
+        ):
+            with self.subTest(ending=ending), self.assertRaisesRegex(
+                    ValueError,"SimulationEnd status"):
+                parse_declared_kernel_hops(
+                    self.make_log(content.replace(
+                        "SE e 0 c 0 m completed",ending)),
+                    doc,INV)
+        # Parsed booleans are explicitly representable as true/false as
+        # well as 0/1; a successful alternative spelling is not an abort.
+        alternate=parse_declared_kernel_hops(
+            self.make_log(content.replace("SE e 0 c 0", "SE e false c 0")),
+            doc,INV)
+        self.assertTrue(alternate["simulationEndedInLog"])
+        self.assertEqual(alternate["matchedHops"],1)
+
     def test_truncated_eventlog_without_simulation_end_is_rejected(self):
         doc,content=self.fixture_log()
         with self.assertRaisesRegex(ValueError,"SimulationEnd"):
