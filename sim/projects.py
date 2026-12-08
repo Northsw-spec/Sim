@@ -425,6 +425,14 @@ class ProjectStoreMixin:
                 old_raw = self._read_project_bytes_at(directory_fd, filename)
                 current = self._project_from_bytes(old_raw, project_id)
                 current_revision = current["document"]["revision"]
+                # A Save advances one source document. The project file ID
+                # is a storage identity, not permission to replace its
+                # NetworkDocument with a different source document ID.
+                # Import/new-document workflows must use Save As (no
+                # projectId), which cannot overwrite an existing project.
+                if document["id"] != current["document"]["id"]:
+                    raise RuntimeError(
+                        "project source identity changed; save as a new project")
                 # Python bools compare equal to integers (True == 1).
                 # Revision tokens are strict integer CAS guards, not truthy
                 # flags. A coerced guard must never authorize an overwrite.

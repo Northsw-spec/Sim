@@ -212,6 +212,63 @@ class AppServiceTests(unittest.TestCase):
                     "baseLayoutRevision": 2, "viewLayout": forged,
                 })
 
+
+    def test_existing_project_cannot_replace_its_source_document_identity(self):
+        # A document revision token guards against concurrent writes, but it
+        # is NOT authority to replace another root NetworkDocument identity.
+        # The old Save path could transparently swap document["id"] while
+        # retaining the original storage projectId and valid baseRevision.
+        document = json.loads(
+            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+                encoding="utf-8"))
+        switched = json.loads(json.dumps(document))
+        switched["id"] = "foreign-network-document"
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(
+                Path("/workspace/Sim-engine"), Path(temporary) / "data",
+                "test-key", "test-csrf")
+            created = state.save_project({
+                "name": "Original source", "document": document,
+                "viewLayout": {"positions": {}, "zoom": 1},
+            })
+            path = state.projects_root / (created["id"] + ".json")
+            original_bytes = path.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, "source identity changed"):
+                state.save_project({
+                    "projectId": created["id"],
+                    "baseRevision": created["revision"],
+                    "baseLayoutRevision": 0,
+                    "name": "Illegitimately replaced source",
+                    "document": switched,
+                    "viewLayout": created["viewLayout"],
+                })
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(
+                state.load_project(created["id"])["document"]["id"],
+                document["id"])
+
+            # Explicit Save As is supported, retains the new source identity
+            # and leaves the original bytes intact.
+            saved_as = state.save_project({
+                "name": "Imported as new source", "document": switched,
+                "viewLayout": {"positions": {}, "zoom": 1},
+            })
+            self.assertNotEqual(saved_as["id"], created["id"])
+            self.assertEqual(saved_as["document"]["id"], switched["id"])
+            self.assertEqual(path.read_bytes(), original_bytes)
+
+            # A normal revision of the original source is still accepted.
+            amended = state.save_project({
+                "projectId": created["id"],
+                "baseRevision": created["revision"],
+                "baseLayoutRevision": 0,
+                "name": "Original source revision",
+                "document": document,
+                "viewLayout": created["viewLayout"],
+            })
+            self.assertEqual(amended["document"]["id"], document["id"])
+            self.assertEqual(amended["revision"], created["revision"] + 1)
+
     def test_project_save_is_atomic_and_rejects_stale_revision(self):
         document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temporary:
