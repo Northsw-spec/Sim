@@ -25,6 +25,35 @@ def _key(fact: Mapping[str, Any]) -> str:
     return fact["kind"] + "@" + str(fact["kindVersion"])
 
 
+def source_tcp_app_contract(
+    document: Mapping[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    """Independent source->INET field contract for TCP client and echo app."""
+    apps: dict[str, list[dict[str, Any]]] = {}
+    for fact in document["facts"]:
+        kind = _key(fact)
+        if kind not in KINDS:
+            continue
+        data = fact["data"]
+        if kind == SERVICE_KIND:
+            fields = {
+                "typename": "TcpEchoApp",
+                "localAddress": "",
+                "localPort": data["listenPort"],
+            }
+        else:
+            fields = {
+                "typename": "TcpSessionApp",
+                "connectAddress": str(ipaddress.IPv4Address(data["destinationAddress"])),
+                "connectPort": data["destinationPort"],
+                "sendBytes": {"type": "quantity", "value": str(data["sendBytes"]) + "B"},
+                "tOpen": {"type": "duration", "value": data["tOpen"]},
+                "tSend": {"type": "duration", "value": data["tSend"]},
+            }
+        apps.setdefault(fact["ownerId"], []).append(fields)
+    return apps
+
+
 def project_v3_tcp_session_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:

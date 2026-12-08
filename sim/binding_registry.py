@@ -96,15 +96,17 @@ def project_v2_network(
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
-                                      project_v3_icmp_to_ir)
+                                      project_v3_icmp_to_ir, source_icmp_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
 from .inet_stp_binding import BINDING_ID as STP_BINDING_ID, project_v3_stp_to_ir
 from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to_ir
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
-                                   KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir)
+                                   KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
+                                   source_udp_app_contract)
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
-                                   KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir)
+                                   KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
+                                   source_tcp_app_contract)
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
     FACT_KIND as LINK_FAILURE_KIND,
@@ -129,6 +131,9 @@ class GraphBindingContract:
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
     emits_host_apps: bool = False
+    app_source_contract: Callable[
+        [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
+    ] | None = None
     allowed_setting_scopes: frozenset[str] = frozenset()
     allowed_setting_patterns: frozenset[str] = frozenset()
     module_targets_must_own_facts: bool = False
@@ -151,6 +156,7 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        app_source_contract=source_icmp_app_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
     ),
@@ -184,6 +190,7 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        app_source_contract=source_udp_app_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
     ),
@@ -203,6 +210,7 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
+        app_source_contract=source_tcp_app_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
     ),
@@ -397,6 +405,20 @@ def project_v3_network(
     # Every source-authored host app, including singleton hosts, is owed
     # exactly one emitted slot by its registered adapter.
     expected_app_facts = host_app_expectations(document, schedule)
+    # Freeze independently declared source-to-INI application expectations
+    # before any protocol renderer executes. A renderer cannot rewrite its
+    # own test oracle, even if it is replaced by a faulty implementation.
+    expected_app_fields = {}
+    for item in schedule:
+        if item.emits_host_apps:
+            if item.app_source_contract is None:
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    item.id + " has no independent source app field contract",
+                )
+            expected_app_fields[item.id] = deepcopy(
+                item.app_source_contract(deepcopy(document))
+            )
     multi_expected_app_facts = {
         host: owners for host, owners in expected_app_facts.items()
         if sum(owners.values()) > 1
@@ -419,6 +441,7 @@ def project_v3_network(
                 {host: owners[item.id] for host, owners in expected_app_facts.items()
                  if item.id in owners},
                 all_app_hosts,
+                expected_app_fields[item.id],
             )
             if multi_hosts:
                 next_plan, emitted = capture_host_app_bundles(

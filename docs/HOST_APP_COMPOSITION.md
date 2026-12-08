@@ -119,3 +119,32 @@ Dessa kontroller avser source-only-falsifikation av kompilatorfel.
 Korrekt protokollbeteende, paketleverans och maskinnära
 regressioner måste fortfarande verifieras i pinned
 OMNeT++/INET 4.7.0 på **exakt HEAD**.
+
+## Per-faktum-semantik för app-typ och parametrar (2026-12-08)
+
+En giltig `numApps` och kanoniska `app[i]`-index garanterar inte
+att rätt typ och värde har emitterats. De registrerade
+host-app-adaptrarna har därför ett separat, versionsbundet
+`app_source_contract` som byggs direkt från ursprungliga
+typed app-fakta **innan** någon renderer körs. Central kompilering
+jämför sedan exakt varje adapters råa, provisoriska slot-fält med
+den frysta ursprungsprojektionen.
+
+De första granskade kontrakten täcker alla hittills körbara
+host-app-fakta i INET 4.7.0: ICMP PingApp @2, UDP source/echo @1
+samt TCP session/echo @1. Varje slot måste ha rätt `typename`
+och exakt rätt fältnamn/värden: destination och port,
+tidsparametrar, meddelandelängd respektive TCP-bytes, med de
+versionsbundna format som INI-kompilatorn kräver. Extra eller
+borttappade app-fält underkänns med
+`INVALID_APPLICATION_SEMANTICS`, oavsett om värden har
+en eller flera appar. Flera ICMP-fakta binds till deterministiska
+index via faktats stabila ID.
+
+Den centrala verifieraren innehåller inga hårdkodade
+protokollnamn eller INET-apptyper. Nya host-app-adaptrar får
+inte markera `emits_host_apps=True` utan en separat registrerad
+source-kontraktfunktion. Ingen trafik simuleras av Python.
+Källtesternas adversariella mutationer är **inte** ett native
+engine-bevis; varje ny HEAD måste först passera den pinned
+verkliga OMNeT++/INET-matrisen innan dess beteende kan påstås.

@@ -42,6 +42,37 @@ def _assert_app_ownership(owner: str, plan: EngineIR) -> None:
                                 "UDP echo typed application conflicts with raw/typed INI app ownership")
 
 
+def source_udp_app_contract(
+    document: Mapping[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    """Independent source->INET field contract for UDP client and listener."""
+    apps: dict[str, list[dict[str, Any]]] = {}
+    for fact in document["facts"]:
+        kind = _kind(fact)
+        if kind not in KINDS:
+            continue
+        data = fact["data"]
+        if kind == KIND_SERVICE:
+            fields = {
+                "typename": "UdpEchoApp",
+                "localPort": data["listenPort"],
+            }
+        else:
+            fields = {
+                "typename": "UdpBasicApp",
+                "destAddresses": str(ipaddress.IPv4Address(data["destinationAddress"])),
+                "destPort": data["destinationPort"],
+                "messageLength": {
+                    "type": "quantity", "value": str(data["messageBytes"]) + "B",
+                },
+                "sendInterval": {"type": "duration", "value": data["sendInterval"]},
+                "startTime": {"type": "duration", "value": data["startTime"]},
+                "stopTime": {"type": "duration", "value": data["stopTime"]},
+            }
+        apps.setdefault(fact["ownerId"], []).append(fields)
+    return apps
+
+
 def project_v3_udp_echo_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:

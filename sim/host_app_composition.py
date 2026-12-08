@@ -121,10 +121,13 @@ def capture_host_app_bundles(
 def verify_host_app_emissions(
     before: EngineIR, after: EngineIR, adapter_id: str,
     expected_counts: Mapping[str, int], all_hosts: frozenset[str],
+    expected_apps: Mapping[str, Sequence[Mapping[str, Any]]],
 ) -> None:
-    """Audit even single-app hosts without rewriting their existing INI order.
+    """Audit exact source-bound per-app fields, even on single-app hosts.
 
-    Expected counts are frozen from original source facts, not renderer output.
+    Protocol-specific source projections are registered separately from
+    renderer implementations and are frozen before adapter execution.
+    This is compiler proof, not an INET runtime behavior claim.
     """
     _, emitted = capture_host_app_bundles(before, after, adapter_id, all_hosts)
     observed: dict[str, int] = {}
@@ -138,6 +141,28 @@ def verify_host_app_emissions(
             "INVALID_APPLICATION_BUNDLE",
             adapter_id + " omitted or invented source-authored host apps",
         )
+    if (set(expected_apps) != set(expected_counts)
+            or any(len(expected_apps[host]) != count
+                   for host, count in expected_counts.items())):
+        raise DocumentError(
+            "INVALID_APPLICATION_SEMANTICS",
+            adapter_id + " source app contract does not cover every authored fact",
+        )
+    for host, _, settings in emitted:
+        by_slot: dict[int, dict[str, Any]] = defaultdict(dict)
+        count = observed[host]
+        for setting in settings:
+            if setting.path == "numApps":
+                continue
+            index, suffix = _parse_provisional_app_path(setting.path, count)
+            by_slot[index][suffix[1:]] = setting.value
+        actual = [by_slot[index] for index in range(count)]
+        expected = [dict(fields) for fields in expected_apps[host]]
+        if actual != expected:
+            raise DocumentError(
+                "INVALID_APPLICATION_SEMANTICS",
+                adapter_id + " generated mismatched app class or parameters for " + host,
+            )
 
 
 def compose_host_app_bundles(

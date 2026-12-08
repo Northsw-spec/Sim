@@ -29,6 +29,31 @@ def _seconds(value: str) -> Decimal:
     return Decimal(match.group(1)) * _UNITS[match.group(2)]
 
 
+def source_icmp_app_contract(
+    document: Mapping[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    """Independently map every original ICMP @2 fact to one full PingApp.
+
+    Host and provisional slot order is stable by fact ID, matching the
+    published adapter contract, not the renderer's mutable IR output.
+    """
+    apps: dict[str, list[dict[str, Any]]] = {}
+    probes = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] == KIND and fact["kindVersion"] == VERSION),
+        key=lambda fact: fact["id"],
+    )
+    for fact in probes:
+        data = fact["data"]
+        apps.setdefault(fact["ownerId"], []).append({
+            "typename": "PingApp",
+            "destAddr": str(ipaddress.IPv4Address(data["destinationAddress"])),
+            "startTime": {"type": "duration", "value": data["startTime"]},
+            "stopTime": {"type": "duration", "value": data["stopTime"]},
+        })
+    return apps
+
+
 def project_v3_icmp_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:

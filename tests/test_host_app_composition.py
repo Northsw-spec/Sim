@@ -343,6 +343,116 @@ class HostApplicationCompositionTests(unittest.TestCase):
             project_v3_network(doc, EngineIR.from_graph(doc), INV,
                                bindings=mutated)
 
+    def test_wrong_app_type_is_rejected_even_with_correct_count(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        udp = next(item for item in scheduled if item.id == UDP_ID)
+
+        def forge_app_type(document, plan, inventory):
+            after = udp.renderer(document, plan, inventory)
+            return replace(after, settings=plan.settings + tuple(
+                replace(setting, value="PingApp")
+                if setting.module_id == "host-a" and setting.path == "app[0].typename"
+                else setting
+                for setting in after.settings[len(plan.settings):]
+            ))
+        mutated = tuple(replace(item, renderer=forge_app_type)
+                        if item.id == UDP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=mutated)
+
+    def test_udp_parameter_and_listener_port_corruption_is_rejected(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        schedule = plan_graph_bindings(doc)
+        udp = next(item for item in schedule if item.id == UDP_ID)
+        for host, path, value in (
+            ("host-a", "app[0].destPort", 9999),
+            ("host-a", "app[0].startTime", {"type": "duration", "value": "37s"}),
+            ("host-a", "app[0].destAddresses", "192.0.2.99"),
+            ("host-a", "app[0].sendInterval", {"type": "duration", "value": "2s"}),
+            ("host-b", "app[0].localPort", 9999),
+        ):
+            def forge_parameter(document, plan, inventory):
+                after = udp.renderer(document, plan, inventory)
+                return replace(after, settings=plan.settings + tuple(
+                    replace(setting, value=value)
+                    if setting.module_id == host and setting.path == path else setting
+                    for setting in after.settings[len(plan.settings):]
+                ))
+            mutated = tuple(replace(item, renderer=forge_parameter)
+                            if item.id == UDP_ID else item for item in schedule)
+            with self.subTest(host=host, path=path):
+                with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+                    project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                                       bindings=mutated)
+
+    def test_repeated_ping_fact_identity_cannot_be_swapped(self):
+        from sim.inet_icmp_traffic_binding import BINDING_ID as ICMP_ID
+        doc = validate_document(repeated_icmp_document(), INV)
+        schedule = plan_graph_bindings(doc)
+        icmp = next(item for item in schedule if item.id == ICMP_ID)
+
+        def swap_ping_start_times(document, plan, inventory):
+            after = icmp.renderer(document, plan, inventory)
+            new_settings = list(after.settings[len(plan.settings):])
+            slots = [i for i, setting in enumerate(new_settings)
+                     if setting.module_id == "host-a"
+                     and setting.path in ("app[0].startTime", "app[1].startTime")]
+            if len(slots) != 2:
+                raise AssertionError("test fixture must generate two ICMP app slots")
+            first, second = slots
+            new_settings[first] = replace(
+                new_settings[first], value=new_settings[second].value
+            )
+            new_settings[second] = replace(
+                new_settings[second], value=after.settings[len(plan.settings):][first].value
+            )
+            return replace(after, settings=plan.settings + tuple(new_settings))
+
+        mutated = tuple(replace(item, renderer=swap_ping_start_times)
+                        if item.id == ICMP_ID else item for item in schedule)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=mutated)
+
+    def test_tcp_client_and_echo_parameter_corruption_is_rejected(self):
+        from sim.inet_tcp_echo_binding import BINDING_ID as TCP_ID
+        doc = validate_document(three_family_document(), INV)
+        schedule = plan_graph_bindings(doc)
+        tcp = next(item for item in schedule if item.id == TCP_ID)
+        for host, path, value in (
+            ("host-a", "app[0].typename", "PingApp"),
+            ("host-a", "app[0].sendBytes", {"type": "quantity", "value": "8B"}),
+            ("host-a", "app[0].tOpen", {"type": "duration", "value": "37s"}),
+            ("host-b", "app[0].localPort", 2000),
+        ):
+            def corrupt(document, plan, inventory):
+                after = tcp.renderer(document, plan, inventory)
+                return replace(after, settings=plan.settings + tuple(
+                    replace(setting, value=value)
+                    if setting.module_id == host and setting.path == path else setting
+                    for setting in after.settings[len(plan.settings):]
+                ))
+            mutated = tuple(replace(item, renderer=corrupt)
+                            if item.id == TCP_ID else item for item in schedule)
+            with self.subTest(host=host, path=path):
+                with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_SEMANTICS"):
+                    project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                                       bindings=mutated)
+
+    def test_missing_source_app_contract_fails_closed(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        schedule = plan_graph_bindings(doc)
+        no_contract = tuple(
+            replace(item, app_source_contract=None)
+            if item.id == UDP_ID else item for item in schedule
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                               bindings=no_contract)
+
     def test_single_app_legacy_projection_is_unchanged(self):
         doc = typed_udp_echo_document()
         self.assertEqual(multiplexed_hosts(doc, plan_graph_bindings(doc)), frozenset())
