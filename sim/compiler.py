@@ -384,6 +384,14 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 # default declared FCS cannot serialize native DLT1 bytes.
                 f'{scope}.fcsMode = "computed"',
             ])
+        # INET 4.7.0 inserts Ethernet FCS at the node-level
+        # EthernetEncapsulation before the physical MAC interface.
+        # Merely setting eth[index].fcsMode leaves those AP-bridged
+        # frames declared-only and breaks actual DLT1 serialization.
+        # One exact owner-scoped declaration per device; do not emit
+        # duplicates for multiport nodes or change source documents.
+        for owner_id in sorted({node_id for node_id, _ in endpoints}):
+            ini.append(f'*.{module_names[owner_id]}.ethernet.fcsMode = "computed"')
     wifi_captures: list[dict[str, Any]] = []
     if record_wifi_pcap:
         # Only a single-root stationary WirelessHost + AccessPoint on the

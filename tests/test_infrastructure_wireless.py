@@ -182,6 +182,9 @@ class InfrastructureWirelessTests(unittest.TestCase):
                     module = model.module_names[cap["sourceModuleId"]]
                     self.assertIn(f'*.{module}.eth[0].fcsMode = "computed"',
                                   model.ini_source)
+                    self.assertEqual(
+                        model.ini_source.count(
+                            f'*.{module}.ethernet.fcsMode = "computed"'), 1)
                 self.assertEqual(model.ini_source.count(".recordPcap = true"), 4)
                 self.assertEqual(model.ini_source.count('.fileFormat = "pcap"'), 4)
                 self.assertEqual(model.ini_source.count('**.checksumMode = "computed"'), 1)
