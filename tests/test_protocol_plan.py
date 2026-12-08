@@ -40,6 +40,56 @@ class ProtocolPlanTests(unittest.TestCase):
         self.assertLess(ids.index(ipv4), ids.index(ospf))
         self.assertEqual(ids, [item.id for item in plan_graph_bindings(doc)])
 
+    def test_registered_effects_always_require_source_bound_contracts(self):
+        doc = typed_ospf_document()
+        illegal = [
+            GraphBindingContract(
+                "test-ini", "4.7.0", frozenset({"future.ini@1"}),
+                lambda d, ir, inv: ir, setting_claims=frozenset({"config"}),
+            ),
+            GraphBindingContract(
+                "test-node", "4.7.0", frozenset({"future.node@1"}),
+                lambda d, ir, inv: ir,
+                node_parameter_claims=frozenset({"hasStp"}),
+            ),
+            GraphBindingContract(
+                "test-app", "4.7.0", frozenset({"future.app@1"}),
+                lambda d, ir, inv: ir, emits_host_apps=True,
+                setting_claims=frozenset({"numApps"}),
+                setting_prefixes=frozenset({"app["}),
+            ),
+            GraphBindingContract(
+                "test-app-extra", "4.7.0", frozenset({"future.app.extra@1"}),
+                lambda d, ir, inv: ir, emits_host_apps=True,
+                app_source_contract=lambda d: {},
+                setting_claims=frozenset({"numApps", "unverifiedExtra"}),
+                setting_prefixes=frozenset({"app["}),
+            ),
+            GraphBindingContract(
+                "test-orphan", "4.7.0", frozenset({"future.orphan@1"}),
+                lambda d, ir, inv: ir,
+                setting_source_contract=lambda d, ir, inv: (),
+            ),
+        ]
+        for item in illegal:
+            with self.subTest(binding=item.id):
+                with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (item,))
+
+    def test_all_supported_effectful_adapters_have_independent_source_oracles(self):
+        for item in GRAPH_BINDINGS:
+            with self.subTest(binding=item.id):
+                if item.emits_host_apps:
+                    self.assertIsNotNone(item.app_source_contract)
+                if item.node_parameter_claims:
+                    self.assertIsNotNone(item.node_source_contract)
+                if item.setting_claims or item.setting_prefixes:
+                    if not item.emits_host_apps:
+                        self.assertIsNotNone(item.setting_source_contract)
+                    elif (item.setting_claims - {"numApps"}
+                          or item.setting_prefixes - {"app["}):
+                        self.assertIsNotNone(item.setting_source_contract)
+
     def test_duplicate_registration_is_refused(self):
         doc = typed_vlan_document()
         with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):

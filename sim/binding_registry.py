@@ -249,6 +249,45 @@ def plan_graph_bindings(
             or any(not item.id or not item.kinds for item in registrations)):
         raise DocumentError("INVALID_BINDING_REGISTRY",
                             "duplicate adapter ID, fact ownership or empty adapter")
+    # A registered effect is not a trusted implementation merely because
+    # its INI paths or node parameter names are whitelisted. Require the
+    # independent, source-authored oracle at the registration boundary,
+    # including for adapters that are not active in this particular document.
+    for item in registrations:
+        owned_ini = bool(item.setting_claims or item.setting_prefixes)
+        if item.emits_host_apps and item.app_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " emits host apps without a source app contract",
+            )
+        if (owned_ini and not item.emits_host_apps
+                and item.setting_source_contract is None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns INI fields without an exact source contract",
+            )
+        if (item.emits_host_apps
+                and (item.setting_claims - {"numApps"}
+                     or item.setting_prefixes - {"app["})
+                and item.setting_source_contract is None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns non-app INI fields without a source contract",
+            )
+        if item.node_parameter_claims and item.node_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns NED node fields without a source contract",
+            )
+        if (item.setting_source_contract is not None and not owned_ini
+                or item.node_source_contract is not None
+                and not item.node_parameter_claims
+                or item.app_source_contract is not None
+                and not item.emits_host_apps):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " registered an unowned or inactive source contract",
+            )
     owners = {kind: item for item in registrations for kind in item.kinds}
     facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}
     unknown = facts - owners.keys()

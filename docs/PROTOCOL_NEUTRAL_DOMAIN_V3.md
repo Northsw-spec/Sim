@@ -357,3 +357,30 @@ Upstream:
   https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator.html
 - INET 4.7 Network Autoconfiguration:
   https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-autoconfig.html
+
+## Fail-closed registreringsgrind för varje protokolladapter (2026-12-08)
+
+Nu har varje installerad adapter som äger INI-/nodparameterfält
+eller körbara host-applikationer ett deklarativt `source_contract`,
+kontrollerat mot exakt ursprungskälla. `plan_graph_bindings`
+underkänner nu redan vid **registrering**, även när just det
+protokollet inte är aktivt, en adapter som:
+- skriver INI-inställningar utan `setting_source_contract`;
+- skriver `EngineNode.parameters` utan `node_source_contract`;
+- emitterar host-appar utan `app_source_contract`;
+- emitterar appar **och ytterligare icke-app-parametrar** utan
+  separat kontrakt för de extra parametrarna;
+- registrerar ett source-kontrakt utan motsvarande ägd effekt.
+
+I de fall där en adapter deklarerar **inga** utmatningsfält alls
+fångar den befintliga generella `MISSING_BINDING_EFFECT`-
+grinden fortfarande en aktiv no-op. Registreringsgrinden
+ger däremot inte i sig protokollcertifiering: ett registrerat
+kontrakt måste fortfarande granskas mot official INET/NED-kod
+och köras genom riktiga motorprov med råevidens på exakt SHA.
+
+Adversariella source-only-regressionstester provar alla ovanstående
+kontraktbrott och en positiv inventering av samtliga nuvarande
+körbara protokolladaptrar. Detta är ett generellt skydd mot
+att nya protokollimplementeringar återintroducerar tidigare
+semantiska luckor.
