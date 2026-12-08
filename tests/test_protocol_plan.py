@@ -40,6 +40,59 @@ class ProtocolPlanTests(unittest.TestCase):
         self.assertLess(ids.index(ipv4), ids.index(ospf))
         self.assertEqual(ids, [item.id for item in plan_graph_bindings(doc)])
 
+    def test_inactive_adapters_cannot_claim_another_protocol_ini_namespace(self):
+        # Even dormant future families must not shadow the already-owned
+        # OSPF/XML, IPv4/config, VLAN or host-app namespaces. A complete
+        # source oracle does not confer permission to overwrite another's
+        # NED/INI authority.
+        doc = typed_ospf_document()
+        cases = (
+            ("exact-ospf", {"ospf.ospfConfig"}, set()),
+            ("prefix-shadows-ospf", set(), {"ospf."}),
+            ("prefix-shadows-vlan", set(), {"bridging."}),
+            ("exact-ipv4", {"addManualRoutes"}, set()),
+            ("prefix-shadows-apps", set(), {"app"}),
+            ("claims-app-count", {"numApps"}, set()),
+        )
+        for name, claims, prefixes in cases:
+            foreign = GraphBindingContract(
+                id="future-" + name, inet_version="4.7.0",
+                kinds=frozenset({"future." + name + "@1"}),
+                renderer=lambda document, ir, inventory: ir,
+                setting_claims=frozenset(claims),
+                setting_prefixes=frozenset(prefixes),
+                setting_source_contract=lambda document, ir, inventory: (),
+            )
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (foreign,))
+
+    def test_app_compositor_is_only_permitted_shared_ini_namespace(self):
+        # The three real application adapters legitimately own numApps
+        # and app[...], and must remain composable by their separate
+        # per-fact source-app verifier.
+        doc = typed_ospf_document()
+        planned = plan_graph_bindings(doc, GRAPH_BINDINGS)
+        self.assertTrue(planned)
+        apps = [binding for binding in GRAPH_BINDINGS if binding.emits_host_apps]
+        self.assertGreaterEqual(len(apps), 2)
+        for binding in apps:
+            self.assertIn("numApps", binding.setting_claims)
+            self.assertIn("app[", binding.setting_prefixes)
+
+    def test_registry_rejects_empty_prefix_that_would_own_every_ini_field(self):
+        doc = typed_ospf_document()
+        adapter = GraphBindingContract(
+            id="future-unbounded", inet_version="4.7.0",
+            kinds=frozenset({"future.unbounded@1"}),
+            renderer=lambda document, ir, inventory: ir,
+            setting_prefixes=frozenset({""}),
+            setting_source_contract=lambda document, ir, inventory: (),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            plan_graph_bindings(doc, GRAPH_BINDINGS + (adapter,))
+
     def test_registered_effects_always_require_source_bound_contracts(self):
         doc = typed_ospf_document()
         illegal = [

@@ -414,3 +414,39 @@ måste fortfarande visas av pinned OMNeT++/INET-matrisen.
 
 Primärkälla:
 https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator.html
+
+## Protokollneutral INI-auktoritet: exklusiva ägarskap (2026-12-08)
+
+En deklarerad `setting_source_contract` garanterar att en adapter
+emitterar sina egna källbundna fält exakt, men registrering av två
+adaptrar som hävdar **samma INI-inställning** (eller prefix som kan
+matcha samma inställning) skulle fortfarande skapa semantiskt
+tvetydigt ägarskap. Den registreringsgrind som verifierar source
+contracts underkänner därför nu också överlappande
+`setting_claims`/`setting_prefixes` även när en av
+protokollfamiljerna är inaktiv i det aktuella dokumentet.
+Tomma INI-prefix får inte användas som ett sätt att registrera
+hela parameterutrymmet.
+
+Det enda uttryckliga undantaget är **flera värdar/applikationsadaptrar
+som deklarerar både `numApps` och `app[`**. Dessa emitterar
+provisoriska index och är redan föremål för en särskild
+versionerad, källbunden per-faktum-verifiering och deterministisk
+host-app-komposition, varför delad auktoritet där är avsiktlig
+och separat reglerad. En annan adapter får däremot inte överta
+`numApps` eller hela `app`-prefixet.
+
+Adversariella source-only-regressionstester provar exakta
+OSPF-/IPv4-parametrar, överlappande OSPF-/VLAN-prefix,
+prefix som fångar host-app-namespace, främmande `numApps`
+och ett tomt prefix. Detta gäller redan vid **registrering**,
+innan någon nätverkshändelse eller INI-konfiguration körs.
+Nya protokoll som faktiskt behöver samäga samma NED-parameter
+kräver framöver en explicit deklarerad kompositionsmekanism,
+inte överlappande godtyckliga adapter-effects.
+
+OMNeT++ kan tillåta flera INI-patterns med ordningsberoende
+företräde; den versionerade Sim-kompilatorn ska **inte**
+förlita sig på den tysta företrädesregeln för källägda
+protokolleffekter:
+https://doc.omnetpp.org/manual/ch-config-sim

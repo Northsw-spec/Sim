@@ -289,6 +289,55 @@ def plan_graph_bindings(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " registered an unowned or inactive source contract",
             )
+    # A source oracle proves what one renderer emits; it does not confer
+    # exclusive ownership when two different adapters declare the *same*
+    # INI field or overlapping path prefixes. Detect those conflicts even
+    # for currently inactive protocol families, before any renderer runs.
+    #
+    # Only the host-application namespace is intentionally shared between
+    # app-producing adapters. Its numApps/app[i] effects are accounted for,
+    # individually checked, and assigned final slots by the separate
+    # source-bound host app compositor.
+    def shared_app_claim(owner: GraphBindingContract, key: str) -> bool:
+        return (owner.emits_host_apps
+                and key in {"numApps", "app["})
+
+    def overlaps(a: GraphBindingContract, b: GraphBindingContract) -> bool:
+        for name in a.setting_claims:
+            if (name in b.setting_claims
+                    and not (shared_app_claim(a, name)
+                             and shared_app_claim(b, name))):
+                return True
+            if any(name.startswith(prefix) for prefix in b.setting_prefixes):
+                return True
+        for name in b.setting_claims:
+            if any(name.startswith(prefix) for prefix in a.setting_prefixes):
+                return True
+        for left in a.setting_prefixes:
+            for right in b.setting_prefixes:
+                if (left.startswith(right) or right.startswith(left)):
+                    if not (left == right == "app["
+                            and a.emits_host_apps and b.emits_host_apps):
+                        return True
+        return False
+
+    for item in registrations:
+        if (any(not isinstance(name, str) or not name
+                for name in item.setting_claims)
+                or any(not isinstance(prefix, str) or not prefix
+                       for prefix in item.setting_prefixes)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " declared an empty or malformed INI ownership key",
+            )
+    for index, owner in enumerate(registrations):
+        for other in registrations[index + 1:]:
+            if overlaps(owner, other):
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " declare overlapping INI parameter authority",
+                )
     owners = {kind: item for item in registrations for kind in item.kinds}
     facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}
     unknown = facts - owners.keys()
