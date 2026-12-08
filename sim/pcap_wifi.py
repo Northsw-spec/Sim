@@ -102,3 +102,63 @@ def inspect_ieee80211_pcap(raw: bytes) -> dict:
         "airDeliveryVerified": False,
         "wpaAuthenticationVerified": False,
     }
+
+
+def verify_native_wifi_captures(run_root, captures, hashes) -> list[dict]:
+    """Independently replay exact source-owned 802.11 PCAP bytes and headers.
+
+    Also detects any unexpected/missing Wi-Fi file, type/name substitution,
+    symlink, incorrect SHA or invalid native management header.
+    """
+    import hashlib
+    import re
+    from collections.abc import Mapping
+    from pathlib import Path
+    from .evidence_io import read_bounded_regular_bytes
+
+    if not isinstance(run_root, Path) or not isinstance(captures, (tuple, list)):
+        raise ValueError("Wi-Fi capture replay requires trusted root and list")
+    if len(captures) not in (0, 2):
+        raise ValueError("Wi-Fi capture scope must be zero or two bounded WLAN interfaces")
+    paths = []
+    owners = []
+    for item in captures:
+        if not isinstance(item, Mapping):
+            raise ValueError("Wi-Fi capture contract is not a mapping")
+        path, owner, interface = (
+            item.get("relativePath"), item.get("sourceModuleId"),
+            item.get("engineInterfaceModule"))
+        if (not isinstance(path, str)
+                or not re.fullmatch(r"results/sim-wifi-[0-9a-f]{20}\.pcap", path)
+                or not isinstance(owner, str) or not owner
+                or not isinstance(interface, str)
+                or not interface.endswith(".wlan[0]")
+                or type(item.get("interfaceIndex")) is not int
+                or item["interfaceIndex"] != 0):
+            raise ValueError("unbound source Wi-Fi interface or path")
+        paths.append(path)
+        owners.append(owner)
+    if len(set(paths)) != len(paths) or len(set(owners)) != len(owners):
+        raise ValueError("ambiguous Wi-Fi source captures")
+    results = run_root / "results"
+    if results.is_symlink() or not results.is_dir():
+        raise ValueError("native Wi-Fi PCAP result directory is unsafe")
+    found = sorted("results/" + path.name for path in results.iterdir()
+                   if path.name.startswith("sim-wifi-") and path.suffix in (".pcap", ".pcapng"))
+    if found != sorted(paths):
+        raise ValueError("missing or unexpected native Wi-Fi capture")
+    replayed = []
+    for item in captures:
+        relative = item["relativePath"]
+        expected = hashes.get(relative) if isinstance(hashes, Mapping) else None
+        if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise ValueError("native Wi-Fi raw-file SHA is missing")
+        raw = read_bounded_regular_bytes(run_root / relative, MAX_WIFI_PCAP_BYTES)
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha != expected:
+            raise ValueError("native Wi-Fi PCAP bytes differ from raw manifest")
+        replayed.append({
+            "capture": dict(item), "sourceRawPcapSha256": sha,
+            "observations": inspect_ieee80211_pcap(raw),
+        })
+    return replayed

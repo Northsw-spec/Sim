@@ -145,6 +145,7 @@ _CAPTURE_PATH = re.compile(r"results/sim-ethernet-[0-9a-f]{20}\.pcap\Z")
 def verify_pcap_capture_set(
     run_root: Path, captures: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     file_hashes: Mapping[str, str],
+    *, allowed_wifi_paths: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     """Independently replay exact, SHA-checked native capture files.
 
@@ -168,9 +169,16 @@ def verify_pcap_capture_set(
         expected.append(path)
     if len(set(expected)) != len(expected):
         raise ValueError("PCAP capture paths are not unique")
+    # Another *independently compiled runner-owned* capture family may
+    # coexist, but untrusted source INI may never introduce extra paths.
+    if (not isinstance(allowed_wifi_paths, tuple)
+            or len(set(allowed_wifi_paths)) != len(allowed_wifi_paths)
+            or any(not re.fullmatch(r"results/sim-wifi-[0-9a-f]{20}\.pcap", name)
+                   for name in allowed_wifi_paths)):
+        raise ValueError("untrusted additional native Wi-Fi capture path")
     actual = sorted("results/" + path.name for path in results.iterdir()
                     if path.suffix in (".pcap", ".pcapng"))
-    if actual != sorted(expected):
+    if actual != sorted(expected + list(allowed_wifi_paths)):
         raise ValueError("missing or unexpected native PCAP files")
     from .pcap_icmp import inspect_ethernet_ipv4_icmp_pcap
     replayed: list[dict[str, Any]] = []

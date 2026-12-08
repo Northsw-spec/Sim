@@ -45,6 +45,7 @@ from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
+from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
@@ -117,6 +118,8 @@ def main() -> int:
                         help="Private explicit-probe recording, bounded kernel eventlog.")
     parser.add_argument("--record-pcap", action="store_true",
                         help="Opt-in bounded Ethernet PCAP from exact INET interface modules.")
+    parser.add_argument("--record-wifi-pcap", action="store_true",
+                        help="Runner-owned bounded native IEEE 802.11 PCAP from exact station and AP modules.")
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
     parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
@@ -228,7 +231,8 @@ def main() -> int:
     output_root.mkdir(parents=True, exist_ok=True)
     generated = compile_document(document, inventory,
                                  record_eventlog=args.record_eventlog,
-                                 record_pcap=args.record_pcap)
+                                 record_pcap=args.record_pcap,
+                                 record_wifi_pcap=args.record_wifi_pcap)
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", str(document.get("id", "network"))).strip("-_")[:40] or "network"
     run_root = output_root / f"scenario-{label}-{stamp}"
     suffix = 0
@@ -365,6 +369,14 @@ def main() -> int:
                 run_root, generated.pcap_captures, raw_hashes)
         except (ValueError, OSError, UnicodeError) as error:
             pcap_error = str(error)
+    wifi_pcap_observations = []
+    wifi_pcap_error = None
+    if args.record_wifi_pcap:
+        try:
+            wifi_pcap_observations = verify_native_wifi_captures(
+                run_root, generated.wifi_pcap_captures, raw_hashes)
+        except (ValueError, OSError, UnicodeError) as error:
+            wifi_pcap_error = str(error)
     engine_identity_ok = (
         version_match is not None
         and version_match.group(1) == engine_pin.get("omnetppVersion")
@@ -385,6 +397,8 @@ def main() -> int:
         status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
+    elif wifi_pcap_error is not None:
+        status = "NOT_OBSERVABLE"
     elif not engine_identity_ok or not provenance["sourceStateVerified"] or len(sca_files) != 1 or not scalars or vector_observation is None:
         status = "NOT_OBSERVABLE"
     else:
@@ -415,6 +429,10 @@ def main() -> int:
         "kernelEventlogRequested": args.record_eventlog,
         "pcapCaptureRequested": args.record_pcap,
         "pcapCaptures": list(generated.pcap_captures),
+        "wifiPcapCaptureRequested": args.record_wifi_pcap,
+        "wifiPcapCaptures": list(generated.wifi_pcap_captures),
+        "wifiPcapObservations": wifi_pcap_observations,
+        "wifiPcapError": wifi_pcap_error,
         "pcapObservations": pcap_observations,
         "pcapError": pcap_error,
         **provenance,

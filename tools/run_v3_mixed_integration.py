@@ -35,6 +35,7 @@ def _verified_case(
     output: Path, engine_root: Path, inventory_path: Path, timeout: int,
     record_eventlog: bool = False,
     record_pcap: bool = False,
+    record_wifi_pcap: bool = False,
 ) -> dict:
     run = output / label
     run.mkdir(parents=True, exist_ok=False)
@@ -52,6 +53,8 @@ def _verified_case(
         command.append("--record-eventlog")
     if record_pcap:
         command.append("--record-pcap")
+    if record_wifi_pcap:
+        command.append("--record-wifi-pcap")
     execute = subprocess.run(
         command,cwd=ROOT,capture_output=True,text=True,timeout=timeout+90)
     manifests = sorted(run.glob("scenario-*/manifest.json"))

@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import struct
 import unittest
+import hashlib
+import tempfile
+from pathlib import Path
 
-from sim.pcap_wifi import inspect_ieee80211_pcap
+from sim.pcap_wifi import inspect_ieee80211_pcap, verify_native_wifi_captures
+from sim.pcap import verify_pcap_capture_set
 
 STA = bytes.fromhex("021122334455")
 AP = bytes.fromhex("02aabbccddee")
@@ -76,6 +80,53 @@ class NativeWifiPcapTests(unittest.TestCase):
         frame[:2]=b"\x08\x00"
         with self.assertRaisesRegex(ValueError,"no native IEEE"):
             inspect_ieee80211_pcap(make_pcap(bytes(frame)))
+
+
+    def test_runner_owned_source_bound_wifi_captures_replay_exact_bytes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            results=root/"results"
+            results.mkdir()
+            paths = [
+                "results/sim-wifi-" + "0"*20 + ".pcap",
+                "results/sim-wifi-" + "1"*20 + ".pcap",
+            ]
+            captures = [
+                {"sourceModuleId": owner, "interfaceIndex": 0,
+                 "engineInterfaceModule": "SimNetwork_proof."+name+".wlan[0]",
+                 "relativePath": path}
+                for owner,name,path in zip(
+                    ("host-a","access-point"),("hostA","accessPoint"),paths)
+            ]
+            original = make_pcap(make_frame(4,BCAST),make_frame(0))
+            hashes={}
+            for path in paths:
+                (root/path).write_bytes(original)
+                hashes[path]=hashlib.sha256(original).hexdigest()
+            verified=verify_native_wifi_captures(root,captures,hashes)
+            self.assertEqual(len(verified),2)
+            self.assertEqual(verified[0]["observations"]["subtypeCounts"][
+                "association-request"],1)
+            self.assertEqual(
+                verify_pcap_capture_set(
+                    root, [], hashes, allowed_wifi_paths=tuple(paths)), [])
+            for invalid in (
+                ("results/extra.pcap",),
+                (paths[0], paths[0]),
+                ("results/sim-wifi-"+"z"*20+".pcap",),
+            ):
+                with self.subTest(extra=invalid):
+                    with self.assertRaises(ValueError):
+                        verify_pcap_capture_set(
+                            root, [], hashes, allowed_wifi_paths=invalid)
+            (root/paths[1]).write_bytes(original + b"\x00")
+            with self.assertRaises(ValueError):
+                verify_native_wifi_captures(root,captures,hashes)
+            (root/paths[1]).write_bytes(original)
+            hashes[paths[1]]="f"*64
+            with self.assertRaises(ValueError):
+                verify_native_wifi_captures(root,captures,hashes)
+
 
 
 if __name__ == "__main__":

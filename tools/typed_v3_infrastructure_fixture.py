@@ -138,29 +138,14 @@ def infrastructure_expectations(*, ssid_mismatch: bool = False) -> dict:
     ]}
 
 
-def infrastructure_pcap_document(*, ssid_mismatch: bool = False) -> dict:
-    """Source-authored native INET PcapRecorder at both real WLAN interfaces.
 
-    Explicit experiment only; the engine's original PCAP raw bytes must be
-    independently integrity-checked and decoded before any MAC-frame claim.
+def infrastructure_pcap_document(*, ssid_mismatch: bool = False) -> dict:
+    """Normal INET infrastructure source; the runner exclusively owns PCAP.
+
+    No native PCAP INI setting is permissible inside any source document.
+    Runner-owned record_wifi_pcap is an explicit, bounded external opt-in.
     """
     doc = infrastructure_document(ssid_mismatch=ssid_mismatch)
     doc["id"] = ("v3-infra-wifi-pcap-ssid-mismatch" if ssid_mismatch
                  else "v3-infra-wifi-pcap-ssid-matched")
-    for identity, filename in (
-        ("host-a", "sim-infra-station.pcap"),
-        ("access-point", "sim-infra-ap.pcap"),
-    ):
-        settings = (
-            ("wlan[0].recordPcap", True),
-            ("wlan[0].pcapRecorder[0].fileFormat", "pcap"),
-            ("wlan[0].pcapRecorder[0].pcapFile", "$" + "{resultdir}/" + filename),
-            ("wlan[0].pcapRecorder[0].dumpProtocols", "ieee80211mac"),
-            ("wlan[0].pcapRecorder[0].alwaysFlush", True),
-            ("wlan[0].pcapRecorder[0].verbose", False),
-        )
-        doc["inetOverrides"]["settings"].extend(
-            {"scope": "module", "moduleId": identity, "path": key, "value": value}
-            for key, value in settings
-        )
     return doc

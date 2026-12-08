@@ -22,18 +22,12 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.pcap_wifi import (  # noqa: E402
-    MAX_WIFI_PCAP_BYTES, inspect_ieee80211_pcap,
+    verify_native_wifi_captures,
 )
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
     infrastructure_pcap_document, infrastructure_expectations,
 )
-
-PCAP_SOURCES = {
-    "host-a": "results/sim-infra-station.pcap",
-    "access-point": "results/sim-infra-ap.pcap",
-}
-
 
 def main() -> int:
     arg = argparse.ArgumentParser(description=__doc__)
@@ -54,39 +48,53 @@ def main() -> int:
     ):
         source = infrastructure_pcap_document(ssid_mismatch=bad_ssid)
         document = validate_document(source, inventory)
-        model = compile_document(document, inventory)
+        # All capture options come exclusively from the trusted runner.
+        # The source document must not contain ANY native PCAP INI setting.
+        model = compile_document(document, inventory, record_wifi_pcap=True)
         if (model.status != "GENERATED_NOT_RUN"
                 or len(document["relations"]) != 1
                 or document["relations"][0]["id"] != "ap-to-wired"
                 or model.ini_source.count(".recordPcap = true") != 2
                 or model.ini_source.count(".fileFormat = \"pcap\"") != 2
-                or any(name not in model.ini_source
-                       for name in ("sim-infra-station.pcap", "sim-infra-ap.pcap"))
+                or len(model.wifi_pcap_captures) != 2
+                or {item["sourceModuleId"] for item in model.wifi_pcap_captures}
+                   != {"host-a", "access-point"}
                 or "radioIn[1]" in model.ned_source):
             raise RuntimeError(label + ": source did not request exactly two native WLAN PCAPs")
         result = _verified_case(
             label, document, infrastructure_expectations(ssid_mismatch=bad_ssid),
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
+            record_wifi_pcap=True,
         )
         manifests = list((output / label).glob("scenario-*/manifest.json"))
         if len(manifests) != 1:
             raise RuntimeError(label + ": missing unique native run manifest")
         manifest_path = manifests[0]
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("wifiPcapCaptureRequested") is not True:
+            raise RuntimeError(label + ": native WLAN capture was not runner-owned")
+        if manifest.get("wifiPcapCaptures") != list(model.wifi_pcap_captures):
+            raise RuntimeError(label + ": native WLAN capture source contract differs")
+        replayed = verify_native_wifi_captures(
+            manifest_path.parent, model.wifi_pcap_captures,
+            result["rawFilesSha256"])
+        if replayed != manifest.get("wifiPcapObservations"):
+            raise RuntimeError(label + ": independently replayed WLAN bytes disagree")
         captures = {}
-        for source_id, relative_path in PCAP_SOURCES.items():
-            raw_file = manifest_path.parent / relative_path
-            raw = read_bounded_regular_bytes(raw_file, MAX_WIFI_PCAP_BYTES)
-            digest = hashlib.sha256(raw).hexdigest()
-            if (digest != manifest.get("rawFilesSha256", {}).get(relative_path)
-                    or digest != result["rawFilesSha256"].get(relative_path)
+        for item in replayed:
+            capture = item["capture"]
+            source_id, digest = (
+                capture["sourceModuleId"], item["sourceRawPcapSha256"])
+            if (digest != result["rawFilesSha256"].get(capture["relativePath"])
                     or result["commitSha"] != manifest.get("commitSha")):
-                raise RuntimeError(label + ": captured native WLAN frames failed replay SHA")
-            decoded = inspect_ieee80211_pcap(raw)
-            captures[source_id] = dict(decoded, sourceRawPcapSha256=digest,
-                                       sourceDocumentModuleId=source_id,
-                                       relativePath=relative_path)
+                raise RuntimeError(label + ": native WLAN SHA/commit mismatch")
+            captures[source_id] = dict(
+                item["observations"], sourceRawPcapSha256=digest,
+                sourceDocumentModuleId=source_id,
+                relativePath=capture["relativePath"])
+        if set(captures) != {"host-a", "access-point"}:
+            raise RuntimeError(label + ": missing one of two source WLAN capture points")
         mgmt = [frame for capture in captures.values()
                 for frame in capture["sampleFrames"]]
         names = {frame["subtypeName"] for frame in mgmt}

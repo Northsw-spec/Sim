@@ -117,8 +117,14 @@ class InfrastructureWirelessTests(unittest.TestCase):
                 doc = infrastructure_pcap_document(ssid_mismatch=mismatch)
                 original = copy.deepcopy(doc)
                 self.assertEqual(validate_document(doc, INV), original)
-                model = compile_document(doc, INV)
+                unrecorded = compile_document(doc, INV)
+                self.assertNotIn(".recordPcap = true", unrecorded.ini_source)
+                model = compile_document(doc, INV, record_wifi_pcap=True)
                 self.assertEqual(model.status, "GENERATED_NOT_RUN")
+                self.assertEqual(len(model.wifi_pcap_captures), 2)
+                self.assertEqual(
+                    {cap["sourceModuleId"] for cap in model.wifi_pcap_captures},
+                    {"host-a", "access-point"})
                 self.assertEqual(len(doc["relations"]), 1)
                 self.assertEqual(doc["relations"][0]["id"], "ap-to-wired")
                 self.assertIn("Eth100M", model.ned_source)
@@ -127,8 +133,11 @@ class InfrastructureWirelessTests(unittest.TestCase):
                 ini = model.ini_source
                 self.assertEqual(ini.count(".recordPcap = true"), 2)
                 self.assertEqual(ini.count(".fileFormat = \"pcap\""), 2)
-                for filename in ("sim-infra-station.pcap", "sim-infra-ap.pcap"):
-                    self.assertIn(filename, ini)
+                for capture in model.wifi_pcap_captures:
+                    self.assertIn(capture["relativePath"].split("/")[-1], ini)
+                    self.assertTrue(capture["engineInterfaceModule"].endswith(".wlan[0]"))
+                self.assertFalse(any("pcap" in item["path"].casefold()
+                                     for item in doc["inetOverrides"]["settings"]))
                 self.assertEqual(doc, original)
         matching = infrastructure_pcap_document(ssid_mismatch=False)
         different = infrastructure_pcap_document(ssid_mismatch=True)
@@ -143,6 +152,29 @@ class InfrastructureWirelessTests(unittest.TestCase):
             {key for key in a if a[key] != b[key]},
             {"wlan[0].agent.defaultSsid"},
         )
+
+    def test_native_wifi_recording_is_runner_only_and_rejects_user_ini(self):
+        for path, value in (
+            ("wlan[0].recordPcap", True),
+            ("wlan[0].pcapRecorder[0].pcapFile", "spoof.pcap"),
+            ("wlan[0].pcapRecorder[0].fileFormat", "pcap"),
+        ):
+            with self.subTest(path=path):
+                doc = infrastructure_pcap_document()
+                doc["inetOverrides"]["settings"].append({
+                    "scope": "module", "moduleId": "host-a",
+                    "path": path, "value": value,
+                })
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_INI_SETTING"):
+                    compile_document(doc, INV, record_wifi_pcap=True)
+        for notbool in (1, "true", None):
+            with self.assertRaises(ValueError):
+                compile_document(infrastructure_pcap_document(), INV,
+                                 record_wifi_pcap=notbool)
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_WIFI_PCAP_SCOPE"):
+            compile_document(infrastructure_document(), {
+                **INV, "inet": {**INV["inet"], "version": "0.0.0"}
+            }, record_wifi_pcap=True)
 
     def test_broken_ap_gate_or_invented_station_cable_fails_closed(self):
         for case in ("missing-ap-gate", "bad-ap-index", "radio-as-cable",

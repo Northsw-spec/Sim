@@ -40,6 +40,7 @@ class GeneratedModel:
     module_names: Mapping[str, str]
     status: str = "GENERATED_NOT_RUN"
     pcap_captures: tuple[dict[str, Any], ...] = ()
+    wifi_pcap_captures: tuple[dict[str, Any], ...] = ()
 
 
 def _canonical_json(value: Any) -> str:
@@ -124,12 +125,18 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
 
 def compile_document(document: Any, inventory: Mapping[str, Any],
                      *, record_eventlog: bool = False,
-                     record_pcap: bool = False) -> GeneratedModel:
+                     record_pcap: bool = False,
+                     record_wifi_pcap: bool = False) -> GeneratedModel:
     """Compile the validated, typed engine IR to NED/INI; no simulator here."""
     if type(record_eventlog) is not bool:
         raise ValueError("kernel eventlog recording must be an explicit bool")
     if type(record_pcap) is not bool:
         raise ValueError("Ethernet PCAP recording must be an explicit bool")
+    if type(record_wifi_pcap) is not bool:
+        raise ValueError("Wi-Fi PCAP recording must be an explicit bool")
+    if record_wifi_pcap and (not isinstance(document, Mapping) or document.get("schemaVersion") != 3):
+        raise DocumentError("UNSUPPORTED_WIFI_PCAP_SCOPE",
+                            "runner-owned native Wi-Fi capture requires a canonical v3 source")
     if record_pcap and (not isinstance(document, Mapping) or document.get("schemaVersion") != 3):
         raise DocumentError("UNSUPPORTED_PCAP_SCOPE",
                             "source-bound PCAP requires canonical NetworkDocument v3 port IDs")
@@ -373,6 +380,49 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 f"{scope}.pcapRecorder[0].pcapFile = \"${{resultdir}}/{filename}\"",
                 f"{scope}.pcapRecorder[0].verbose = false",
             ])
+    wifi_captures: list[dict[str, Any]] = []
+    if record_wifi_pcap:
+        # Only a single-root stationary WirelessHost + AccessPoint on the
+        # exact pinned INET 4.7.0 model may be observed in this research
+        # runner. These are native IEEE 802.11 MAC capture ports and must
+        # NEVER be reinterpreted as physical NED cables or Ethernet ports.
+        eligible_types = frozenset({
+            "inet.node.inet.WirelessHost",
+            "inet.node.wireless.AccessPoint",
+        })
+        radio_node_types = frozenset({
+            *eligible_types, "inet.node.inet.AdhocHost",
+        })
+        wireless_nodes = [node for node in modules if node.ned_type in radio_node_types]
+        if (inventory.get("inet", {}).get("version") != "4.7.0"
+                or len(wireless_nodes) != 2
+                or {node.ned_type for node in wireless_nodes} != eligible_types
+                or any(node.parent_group is not None
+                       or node.parameters.get("numWlanInterfaces") != 1
+                       for node in wireless_nodes)):
+            raise DocumentError("UNSUPPORTED_WIFI_PCAP_SCOPE",
+                                "native WLAN recording requires one explicit WirelessHost and AccessPoint")
+        for node in sorted(wireless_nodes, key=lambda node: node.identity):
+            filename = "sim-wifi-" + hashlib.sha256(
+                (node.identity + "\0wlan0").encode("utf-8")
+            ).hexdigest()[:20] + ".pcap"
+            scope = f"*.{module_names[node.identity]}.wlan[0]"
+            wifi_captures.append({
+                "sourceModuleId": node.identity,
+                "interfaceIndex": 0,
+                "engineInterfaceModule": network_name + "." + module_names[node.identity] + ".wlan[0]",
+                "relativePath": "results/" + filename,
+            })
+            # PcapRecorder is an INET NetworkInterface subclass module.
+            # Only the trusted runner may enable it and choose output names.
+            ini.extend([
+                f"{scope}.recordPcap = true",
+                f"{scope}.pcapRecorder[0].fileFormat = \"pcap\"",
+                f"{scope}.pcapRecorder[0].pcapFile = \"$"+"{resultdir}/"+f"{filename}\"",
+                f"{scope}.pcapRecorder[0].dumpProtocols = \"ieee80211mac\"",
+                f"{scope}.pcapRecorder[0].alwaysFlush = true",
+                f"{scope}.pcapRecorder[0].verbose = false",
+            ])
     if record_eventlog:
         # Private opt-in for source-bound probes, never default source behavior.
         # Bounded by the runner's file limits; truncated logs cannot prove hops.
@@ -401,4 +451,5 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         ini_source=ini_source,
         module_names=module_names,
         pcap_captures=tuple(captures),
+        wifi_pcap_captures=tuple(wifi_captures),
     )

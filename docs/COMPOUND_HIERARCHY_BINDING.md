@@ -435,11 +435,19 @@ satisfy the test. A new complete pinned real-engine run is mandatory.
 
 INET 4.7.0 includes a native PcapRecorder at each NetworkInterface
 with \`recordPcap\` / \`pcapRecorder[0]\`. The research-only v3 infrastructure
-scenario can now explicitly request two **classic, DLT 105 IEEE80211**
-files at the source-station \`hostA.wlan[0]\` and
+scenario can now be executed with an explicitly runner-owned,
+bounded opt-in that writes two **classic, DLT 105 IEEE80211** files at the source-station \`hostA.wlan[0]\` and
 \`accessPoint.wlan[0]\`. This requires no new engine binary, radio cable
 or falsely registered SSID product fact. The two same-seed cases differ
 only in the source station's SSID, not in topology or capture settings.
+Native PCAP controls are NEVER accepted from a user-authored v3
+`inetOverrides` setting: `UNSAFE_INI_SETTING` remains mandatory.
+The trusted runner flag `--record-wifi-pcap` injects only two
+source/INET-version-specific capture options, with exact file
+paths and module identities recorded in the original run manifest.
+The independent verifier recompiles that flag and replays *both*
+original PCAP files and SHA-256 digests, in addition to the prior
+scalar/vector/agent checks. Unexpected native capture files fail closed.
 
 \`sim/pcap_wifi.py\` reads bounded immutable raw PCAP bytes and
 decodes the true 802.11 Frame Control type/subtype and three original
@@ -466,3 +474,16 @@ Upstream INET 4.7:
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.common.NetworkInterface.html
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.common.packet.recorder.PcapRecorder.html
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-collecting-results.html
+
+
+### Adversarial correction: protected result ownership
+
+The first PCAP implementation attempt was correctly rejected by the
+source-only test suite: the fixture tried to include native
+\`recordPcap\` in the user's \`inetOverrides\`, which the existing
+\`sim/compiler.py\` rejects as \`UNSAFE_INI_SETTING\`. The test failure
+was real and was **not** bypassed. The implementation was replaced
+with an explicit trusted runner opt-in throughout compiler, runner,
+manifest and independent replay. Only the runner writes the recording
+INI. The source document remains unable to choose output paths,
+file format, recorder mode or native packet filter.

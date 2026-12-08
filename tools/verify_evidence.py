@@ -31,6 +31,7 @@ from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.json_contract import loads_strict  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
+from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 
 
@@ -299,15 +300,32 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("PCAP capture request must be a boolean")
     if pcap_requested and not eventlog_flag:
         raise EvidenceVerificationError("PCAP capture needs explicit kernel eventlog")
+    wifi_requested = manifest.get("wifiPcapCaptureRequested", False)
+    if type(wifi_requested) is not bool:
+        raise EvidenceVerificationError("Wi-Fi PCAP request must be a boolean")
     generated = compile_document(
-        document, inventory, record_eventlog=eventlog_flag, record_pcap=pcap_requested)
+        document, inventory, record_eventlog=eventlog_flag,
+        record_pcap=pcap_requested, record_wifi_pcap=wifi_requested)
+    if manifest.get("wifiPcapCaptures", []) != list(generated.wifi_pcap_captures):
+        raise EvidenceVerificationError("Wi-Fi PCAP capture sources differ from the compiled network")
+    if manifest.get("wifiPcapError") is not None:
+        raise EvidenceVerificationError("runner reported invalid native Wi-Fi capture")
+    try:
+        wifi_replayed = verify_native_wifi_captures(
+            run_root, generated.wifi_pcap_captures, manifest["rawFilesSha256"])
+    except (ValueError, OSError, UnicodeError) as error:
+        raise EvidenceVerificationError("native Wi-Fi PCAP raw replay failed: " + str(error)) from error
+    if wifi_replayed != manifest.get("wifiPcapObservations", []):
+        raise EvidenceVerificationError("native Wi-Fi PCAP observations differ from independent replay")
     if manifest.get("pcapCaptures", []) != list(generated.pcap_captures):
         raise EvidenceVerificationError("PCAP capture sources differ from the compiled network")
     if manifest.get("pcapError") is not None:
         raise EvidenceVerificationError("runner reported invalid native PCAP evidence")
     try:
         pcap_replayed = verify_pcap_capture_set(
-            run_root, generated.pcap_captures, manifest["rawFilesSha256"])
+            run_root, generated.pcap_captures, manifest["rawFilesSha256"],
+            allowed_wifi_paths=tuple(
+                item["relativePath"] for item in generated.wifi_pcap_captures))
     except (ValueError, OSError, UnicodeError) as error:
         raise EvidenceVerificationError("native Ethernet PCAP replay failed: " + str(error)) from error
     if pcap_replayed != manifest.get("pcapObservations", []):
