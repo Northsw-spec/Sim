@@ -127,11 +127,23 @@ class AppServiceTests(unittest.TestCase):
                 "test-key", "test-csrf")
             created = state.save_project({
                 "name": "Guarded layout", "document": document,
-                "viewLayout": {"positions": {"host-a": {"x": 10, "y": 20}},
-                               "zoom": 1},
+                "viewLayout": {"positions": {}, "zoom": 1},
             })
             project_id = created["id"]
             self.assertEqual(created["viewLayout"].get("layoutRevision", 0), 0)
+
+            # An initial layout with actual positions already represents
+            # generation 1, not a phantom unsaved revision 0. This also
+            # protects the 100-host ELK browser save/reload flow.
+            initially_laid_out = state.save_project({
+                "name": "Initially positioned", "document": document,
+                "viewLayout": {"positions": {"host-a": {"x": 11, "y": 22}},
+                               "zoom": 1, "layoutRevision": 999},
+            })
+            self.assertEqual(initially_laid_out["viewLayout"]["layoutRevision"], 1)
+            self.assertEqual(
+                state.load_project(initially_laid_out["id"])["viewLayout"]["layoutRevision"], 1)
+
             changed = state.save_project_layout({
                 "projectId": project_id,
                 "baseDocumentRevision": created["revision"],

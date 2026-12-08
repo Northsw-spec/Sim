@@ -479,9 +479,21 @@ class ProjectStoreMixin:
                     pass
                 else:
                     raise RuntimeError("generated project id already exists")
-                # New project IDs have no prior layout generation. Uploaded
-                # or migrated view metadata must not forge a prior revision.
-                layout.pop("layoutRevision", None)
+                # New project IDs have no prior layout generation; uploaded
+                # client revision counters are not trusted. However a newly
+                # saved nonempty visual layout (including routed 100-host
+                # drawings) is already a persisted layout generation. Record
+                # generation 1, rather than silently marking it untouched.
+                has_initial_layout = (
+                    bool(layout["positions"]) or layout["zoom"] != 1.0
+                    or bool(layout.get("routes")) or bool(layout.get("pan"))
+                    or bool(layout.get("panelStates"))
+                    or bool(layout.get("lockedPositions"))
+                )
+                if has_initial_layout:
+                    layout["layoutRevision"] = 1
+                else:
+                    layout.pop("layoutRevision", None)
 
             document = dict(document)
             document["revision"] = current_revision + 1
