@@ -153,5 +153,85 @@ class WirelessBoundaryTests(unittest.TestCase):
 
 
 
+    def test_typed_wlan_is_indexed_not_a_physical_radio_gate(self):
+        from tools.typed_v3_wireless_fixture import (
+            typed_adhoc_ping_document, typed_adhoc_ping_expectations,
+        )
+        for distant in (False, True):
+            with self.subTest(distant=distant):
+                doc = typed_adhoc_ping_document(distant=distant)
+                before = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), before)
+                self.assertEqual(len([e for e in doc["elements"]
+                                      if e["kind"] == "network.interface"]), 2)
+                compiled = compile_document(doc, INV)
+                self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
+                self.assertNotIn("    connections:", compiled.ned_source)
+                self.assertNotIn("radioIn[1]", compiled.ned_source)
+                self.assertIn("wlan0", compiled.ini_source)
+                self.assertIn("192.168.42.1", compiled.ini_source)
+                self.assertIn("192.168.42.2", compiled.ini_source)
+                self.assertIn("PingApp", compiled.ini_source)
+                self.assertEqual(doc, before)
+                assert_schema = typed_adhoc_ping_expectations(distant=distant)
+                self.assertEqual(len(assert_schema["assertions"]), 3)
+
+    def test_wlan_index_only_no_gate_rename_or_duplicate(self):
+        from tools.typed_v3_wireless_fixture import typed_adhoc_ping_document
+        cases = ("gate-masquerade", "missing-index", "index-1", "wrong-index-type",
+                 "duplicate-index", "wrong-device", "invented-air-cable")
+        for case in cases:
+            with self.subTest(case=case):
+                doc = typed_adhoc_ping_document()
+                port = next(e for e in doc["elements"] if e["id"] == "if-host-a-wlan0")
+                if case == "gate-masquerade":
+                    port["properties"]["binding"] = {"gate": "radioIn", "index": 0}
+                elif case == "missing-index":
+                    port["properties"]["binding"] = {}
+                elif case == "index-1":
+                    port["properties"]["binding"]["wlanIndex"] = 1
+                elif case == "wrong-index-type":
+                    port["properties"]["binding"]["wlanIndex"] = True
+                elif case == "duplicate-index":
+                    duplicate = copy.deepcopy(port)
+                    duplicate["id"] = "if-duplicate"
+                    doc["elements"].append(duplicate)
+                elif case == "wrong-device":
+                    next(e for e in doc["elements"] if e["id"] == "host-a")[
+                        "properties"]["binding"]["nedType"] = "inet.node.inet.StandardHost"
+                else:
+                    doc["relations"].append({
+                        "id": "invented-wlan-cable", "kind": "network.physical-link",
+                        "sourceId": "if-host-a-wlan0", "targetId": "if-host-b-wlan0",
+                        "properties": {},
+                    })
+                with self.assertRaises(DocumentError):
+                    compile_document(doc, INV)
+
+    def test_typed_wlan_does_not_infer_missing_ip_or_allow_competing_override(self):
+        from tools.typed_v3_wireless_fixture import typed_adhoc_ping_document
+        for case in ("missing-ip", "missing-source-ip", "missing-radio", "bad-mobility", "override-ip"):
+            with self.subTest(case=case):
+                doc = typed_adhoc_ping_document()
+                if case == "missing-ip":
+                    doc["facts"] = [f for f in doc["facts"] if f["id"] != "ip-b"]
+                elif case == "missing-source-ip":
+                    doc["facts"] = [f for f in doc["facts"] if f["id"] != "ip-a"]
+                elif case == "missing-radio":
+                    doc["elements"] = [e for e in doc["elements"] if e["id"] != "medium"]
+                elif case == "bad-mobility":
+                    for setting in doc["inetOverrides"]["settings"]:
+                        if setting.get("moduleId") == "host-a" and setting["path"] == "mobility.initFromDisplayString":
+                            setting["value"] = False
+                else:
+                    doc["inetOverrides"]["settings"].append({
+                        "scope": "module", "moduleId": "ip-config", "path": "config",
+                        "value": {"type": "xml", "value": "<config/>"},
+                    })
+                with self.assertRaises(DocumentError):
+                    compile_document(doc, INV)
+
+
+
 if __name__ == "__main__":
     unittest.main()

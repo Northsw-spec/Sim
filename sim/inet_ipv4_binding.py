@@ -15,6 +15,7 @@ from typing import Any
 
 from .domain import DocumentError, validate_document
 from .physical_bindings import resolve_port
+from .inet_wlan_interface_binding import ADHOC_HOST, resolve_wlan_interface
 
 INET_VERSION = "4.7.0"
 CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
@@ -25,6 +26,9 @@ ETHERNET_NODE_TYPES = frozenset({
     "inet.node.inet.Router",
     "inet.node.ospfv2.OspfRouter",
 })
+# WLAN is a distinct, version-verified *logical* interface family.
+# AdhocHost static-route support is NOT granted by an IP address proof.
+IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({ADHOC_HOST})
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 
@@ -35,10 +39,13 @@ def _interface_name(
     node = devices[port["deviceId"]]
     # Keep the existing IPv4-capable node family. Expanding physical ports is
     # not proof that every discovered NED type supports this IPv4 adapter.
-    if node["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
+    if node["binding"]["nedType"] not in IPV4_NODE_TYPES:
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "this NED node family has no verified typed IPv4 binding")
-    media = {"ethernet": "network.ethernet", "ppp": "network.ppp"}.get(port.get("kind"))
     binding = port.get("binding")
+    if port.get("kind") == "wlan":
+        return resolve_wlan_interface(node["binding"]["nedType"], binding,
+                                      node["binding"], inventory)
+    media = {"ethernet": "network.ethernet", "ppp": "network.ppp"}.get(port.get("kind"))
     if media is None or not isinstance(binding, Mapping):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv4 interface needs an explicit supported physical binding")
     contract = resolve_port(
@@ -227,7 +234,8 @@ def project_v3_ipv4_to_ir(
     ]
     interfaces = [
         {"id": entity["id"], "deviceId": entity["parentId"],
-         "kind": {"network.ethernet": "ethernet", "network.ppp": "ppp"}.get(
+         "kind": {"network.ethernet": "ethernet", "network.ppp": "ppp",
+                  "network.wlan": "wlan"}.get(
              entity["properties"]["mediaKind"], "other"),
          "adminState": entity["properties"]["adminState"],
          "binding": entity["properties"]["binding"]}
@@ -255,8 +263,8 @@ def project_v3_ipv4_to_ir(
         missing = sorted(
             interface["id"] for interface in interfaces
             if interface["adminState"] == "up"
-            and interface["kind"] in {"ethernet", "ppp"}
-            and by_device[interface["deviceId"]]["binding"]["nedType"] in ETHERNET_NODE_TYPES
+            and interface["kind"] in {"ethernet", "ppp", "wlan"}
+            and by_device[interface["deviceId"]]["binding"]["nedType"] in IPV4_NODE_TYPES
             and interface["id"] not in covered
         )
         if missing:

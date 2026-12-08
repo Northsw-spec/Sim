@@ -191,12 +191,14 @@
       "id": "v3-wireless-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 4,
       "requiredCaseIds": [
-        "wireless-adhoc-near-positive"
+        "wireless-adhoc-near-positive",
+        "wireless-typed-icmp-near-positive"
       ],
       "requiredNegativeIds": [
-        "wireless-adhoc-far-negative"
+        "wireless-adhoc-far-negative",
+        "wireless-typed-icmp-far-negative"
       ]
     }
   ]

@@ -79,3 +79,57 @@ def adhoc_expectations(*, distant: bool = False) -> dict:
          "scalar": "packetReceived:count",
          "operator": "=" if distant else ">=", "value": 0 if distant else 4},
     ]}
+
+
+def typed_adhoc_ping_document(*, distant: bool = False) -> dict:
+    """Explicit v3 WLAN interfaces and *manual* IPv4 + typed ICMP facts.
+
+    There is no radioIn NED gate binding: wlanIndex=0 names INET's
+    logical wlan0, never an Ethernet/PPP connector or a cable.
+    """
+    doc = adhoc_document(distant=distant)
+    doc["id"] = "v3-typed-adhoc-far-icmp-control" if distant else "v3-typed-adhoc-near-icmp"
+    for entity in doc["elements"]:
+        if entity["id"] in {"host-a", "host-b"}:
+            entity["properties"]["binding"]["parameters"].pop("numApps")
+    doc["elements"].extend([
+        {"id": "if-" + identity + "-wlan0",
+         "kind": "network.interface", "parentId": identity,
+         "properties": {"mediaKind": "network.wlan", "adminState": "up",
+                        "binding": {"wlanIndex": 0}}}
+        for identity in ("host-a", "host-b")
+    ])
+    doc["facts"] = [
+        {"id": "ip-a", "kind": "network.ipv4.address", "kindVersion": 1,
+         "ownerId": "if-host-a-wlan0", "data": {
+             "address": "192.168.42.1", "prefixLength": 24}, "references": []},
+        {"id": "ip-b", "kind": "network.ipv4.address", "kindVersion": 1,
+         "ownerId": "if-host-b-wlan0", "data": {
+             "address": "192.168.42.2", "prefixLength": 24}, "references": []},
+        {"id": "icmp-radio", "kind": "network.traffic.icmp", "kindVersion": 2,
+         "ownerId": "host-a", "data": {
+             "destinationAddress": "192.168.42.2", "startTime": "5s", "stopTime": "14s"},
+         "references": [{"role": "destination", "targetId": "host-b"}]},
+    ]
+    doc["inetOverrides"]["settings"] = [
+        entry for entry in doc["inetOverrides"]["settings"]
+        if not (entry["scope"] == "module"
+                and entry["moduleId"] in {"host-a", "host-b"}
+                and entry["path"].startswith("app["))
+    ]
+    return doc
+
+
+def typed_adhoc_ping_expectations(*, distant: bool = False) -> dict:
+    """Motor-produced PingApp scalars: sent in both cases; replies only near."""
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": "host-a", "moduleSuffix": "app[0]",
+         "scalar": "Pings sent", "operator": ">=", "value": 4},
+        {"moduleId": "host-a", "moduleSuffix": "app[0]",
+         "scalar": "pingRxSeq:count",
+         "operator": "=" if distant else ">", "value": 0},
+        {"moduleId": "host-a", "moduleSuffix": "app[0]",
+         "scalar": "ping loss rate (%)",
+         "operator": "=" if distant else "<",
+         "value": 100},
+    ]}

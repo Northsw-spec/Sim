@@ -255,3 +255,39 @@ radio outcomes remain unverified.
 Upstream:
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.AdhocHost.html
+
+
+## 2026-12-08 – First typed, logical wlan0 + manual IPv4 / ICMP (engine-required)
+
+INET \`AdhocHost\` exposes the logical \`wlan[0]\` interface and separately
+the \`radioIn[]\` physical signal reception gate. They are **not**
+interchangeable. The canonical v3 \`network.interface\` source may now
+declare \`mediaKind: "network.wlan"\` and
+\`binding: {"wlanIndex": 0}\`, only for the pinned INET 4.7.0
+\`AdhocHost\` with \`numWlanInterfaces: 1\`.
+\`sim/inet_wlan_interface_binding.py\` projects that index to INET
+\`wlan0\`, without fabricating a gate, channel or cable. Duplicate logical
+indices, non-integer/out-of-range indices, wrong model families, unbound
+positions and invented physical WLAN cables fail closed.
+
+The existing typed IPv4 \`network.ipv4.address@1\` contract can now
+express **manual** WLAN addresses on \`wlan0\`. The existing versioned
+\`network.traffic.icmp@2\` PingApp adapter admits source \`AdhocHost\`
+for **this narrow experimental composition**. No new fact kind is
+registered, no untyped IPv4-address inference is permitted, and static
+routes on AdhocHost remain intentionally unbound. The old NED-only
+research fixtures continue to exist separately.
+
+The release-blocking exact-commit real INET matrix now demands two
+**additional** typed cases: authored wlan0 IPv4 near/positive PingApp
+replies and a distance-only far/negative control that still sends
+PingApp requests but receives none. Engine-run byte provenance,
+independent replay and the global coverage gate are mandatory. Until
+these tests actually pass on HEAD, the typed combination is NOT
+verified. Even after they pass, it does not prove AP association,
+802.11 frame identities, RF calibration, vendor features or arbitrary
+wireless media/topologies. Documentary visualizations remain separate
+from observed engine packet effects.
+
+Sources: https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.AdhocHost.html
+and https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html

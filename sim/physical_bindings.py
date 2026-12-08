@@ -221,6 +221,13 @@ def validate_physical_execution(
         if not isinstance(parent_binding, dict):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "physical port parent has no declared NED model")
+        if props["mediaKind"] == "network.wlan":
+            from .inet_wlan_interface_binding import resolve_wlan_interface
+            resolve_wlan_interface(parent_binding["nedType"], binding,
+                                   parent_binding, inventory)
+            # No physical cable/gate is created by a logical wlan[index].
+            media[item["id"]] = "network.wlan"
+            continue
         resolved_ports[item["id"]] = resolve_port(
             parent_binding["nedType"], binding["gate"], props["mediaKind"],
             inventory, contracts=contracts,
@@ -248,6 +255,9 @@ def validate_physical_execution(
                                 "graph relation has no physical INET adapter")
         source = media.get(relation["sourceId"])
         target = media.get(relation["targetId"])
+        if source == "network.wlan" or target == "network.wlan":
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "802.11 logical WLAN interfaces must never become physical NED cables")
         if source is None or target is None or source != target:
             raise DocumentError(
                 "NOT_SEMANTICALLY_BOUND",

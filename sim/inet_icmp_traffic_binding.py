@@ -17,7 +17,7 @@ INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-icmp-ping-app-v2"
 KIND = "network.traffic.icmp"
 VERSION = 2
-NODE_TYPE = "inet.node.inet.StandardHost"
+NODE_TYPES = frozenset({"inet.node.inet.StandardHost", "inet.node.inet.AdhocHost"})
 _UNITS = {"ns": Decimal("0.000000001"), "us": Decimal("0.000001"),
           "ms": Decimal("0.001"), "s": Decimal(1), "min": Decimal(60), "h": Decimal(3600)}
 
@@ -65,9 +65,12 @@ def project_v3_icmp_to_ir(
     for probe in probes:
         source = probe.get("ownerId")
         node = nodes.get(source)
-        if node is None or node.ned_type != NODE_TYPE:
+        if node is None or node.ned_type not in NODE_TYPES:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                "typed ICMP @2 currently binds only inet StandardHost")
+                                "typed ICMP @2 source lacks a version-bound INET PingApp host type")
+        if node.ned_type == "inet.node.inet.AdhocHost" and not addresses.get(source):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "typed ad-hoc ICMP requires an explicit source IPv4 address")
         destinations = [ref["targetId"] for ref in probe["references"]
                         if ref["role"] == "destination"]
         if len(destinations) != 1:

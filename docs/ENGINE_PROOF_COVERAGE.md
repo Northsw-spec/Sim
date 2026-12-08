@@ -90,3 +90,15 @@ och pinned motorbinärer kontrolleras av samma
 generella release-grind. Fall och faktaregister
 har uppdaterats tillsammans för att undvika
 grön CI där arkitekturen bara låtsas stödja fel.
+
+
+## Typed WLAN extension – release gate
+
+The required \`v3-wireless-evidence\` suite contains **four** cases:
+two original upstream NED/INI ad-hoc near/far UDP research controls
+and two new typed \`network.wlan\` \`wlanIndex=0\` manual-IPv4/PingApp
+near/far controls. These cases are independently replayed against
+pinned OMNeT++/INET binary hashes at the exact revision and checked
+by \`tools/audit_engine_coverage.py --mode engine\`. The suite is
+mandatory even though it does **not** create a new registered fact kind.
+A green source-only test is not a valid engine proof.

@@ -35,7 +35,9 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # than freezing the overall count at ten when capabilities expand.
         self.assertEqual(len(suites), 14)
         wireless = next(x for x in suites if x["id"] == "v3-wireless-evidence")
-        self.assertEqual(wireless["expectedCases"], 2)
+        self.assertEqual(wireless["expectedCases"], 4)
+        self.assertIn("wireless-typed-icmp-near-positive", wireless["requiredCaseIds"])
+        self.assertIn("wireless-typed-icmp-far-negative", wireless["requiredNegativeIds"])
         self.assertIn("wireless-adhoc-near-positive", wireless["requiredCaseIds"])
         self.assertIn("wireless-adhoc-far-negative", wireless["requiredNegativeIds"])
         self.assertTrue(any(x["id"] == "v3-compound-evidence" for x in suites))

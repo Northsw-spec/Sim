@@ -65,6 +65,7 @@
     "sim/inet_udp_echo_binding.py",
     "sim/inet_vlan_binding.py",
     "sim/inet_wireless_boundary.py",
+    "sim/inet_wlan_interface_binding.py",
     "sim/json_contract.py",
     "sim/kernel_cable_hops.py",
     "sim/link_fault_probes.py",

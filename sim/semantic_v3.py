@@ -305,6 +305,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 
     parents: dict[str, str] = {}
     bindings: set[tuple[str, str, int]] = set()
+    wlan_bindings: set[tuple[str, int]] = set()
     gate_expectations: set[tuple[str, str, int]] = set()
     functional_vector_expectations: set[tuple[str, str, int]] = set()
     total_bound_gates = 0
@@ -419,6 +420,20 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             binding = properties.get("binding")
             if binding is not None:
                 binding = _mapping(binding, "$.elements.properties.binding")
+                if properties["mediaKind"] == "network.wlan":
+                    # WLAN is a logical INET wlan[index], NOT a cGate or NED
+                    # cable endpoint. Only the version-pinned execution
+                    # registry can decide which node/index is supported.
+                    if (set(binding) != {"wlanIndex"}
+                            or type(binding["wlanIndex"]) is not int
+                            or binding["wlanIndex"] < 0):
+                        _error("INVALID_BINDING",
+                               "WLAN interface requires only nonnegative wlanIndex")
+                    key = (parent, binding["wlanIndex"])
+                    if key in wlan_bindings:
+                        _error("DUPLICATE_BINDING", "same WLAN logical interface index declared twice")
+                    wlan_bindings.add(key)
+                    continue
                 if set(binding) != {"gate", "index"}:
                     _error("INVALID_BINDING", "physical interface binding needs only gate and index")
                 gate, index = binding.get("gate"), binding.get("index")

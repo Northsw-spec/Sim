@@ -20,6 +20,7 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_wireless_fixture import (  # noqa: E402
     adhoc_document, adhoc_expectations,
+    typed_adhoc_ping_document, typed_adhoc_ping_expectations,
 )
 
 
@@ -57,6 +58,32 @@ def main() -> int:
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Separate product-relevant typed IPv4 and PingApp proof, NOT a mock:
+    # wlanIndex=0 is a logical INET interface; no radioIn gate or physical wire.
+    for label, distant in (
+        ("wireless-typed-icmp-near-positive", False),
+        ("wireless-typed-icmp-far-negative", True),
+    ):
+        document = validate_document(
+            typed_adhoc_ping_document(distant=distant), inventory)
+        model = compile_document(document, inventory)
+        if (model.status != "GENERATED_NOT_RUN"
+                or model.ned_source.count("AdhocHost") != 3
+                or model.ned_source.count('@display("p=') != 2
+                or "    connections:" in model.ned_source
+                or "radioIn[1]" in model.ned_source
+                or "wlan0" not in model.ini_source
+                or "PingApp" not in model.ini_source):
+            raise RuntimeError(label + ": typed WLAN IPv4/ICMP projection is not source faithful")
+        report = _verified_case(
+            label, document, typed_adhoc_ping_expectations(distant=distant),
+            output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout,
+        )
+        reports.append(report)
+        print(json.dumps({"id": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if len({r["commitSha"] for r in reports}) != 1 or len({r["seed"] for r in reports}) != 1:
         raise RuntimeError("radio matrix source or PRNG seed was not matched")
     if not all(r["workingTreeClean"] for r in reports):
@@ -66,7 +93,7 @@ def main() -> int:
         "suite": "v3-actual-inet-80211-adhoc-research",
         "status": "PASS", "cases": len(reports),
         "commitSha": reports[0]["commitSha"],
-        "claim": "native INET app packet counters and matched near/far radio control only; no typed WLAN binding",
+        "claim": "native INET ad-hoc UDP radio controls plus typed wlan0 manual IPv4 and PingApp counters, all raw-replayed; not AP association or general WLAN fidelity",
         "results": reports,
     }
     (output / "suite-report.json").write_text(
