@@ -183,3 +183,20 @@ packet counts. The wrong-SSID negative case requires genuine MAC
 lower-layer receive activity but zero upper-layer data forwarding
 and zero wired sink reception. This is native upper-boundary
 telemetry and **not** per-frame decoder/FCS acceptance proof.
+
+
+## Version-pinned native local ARP infrastructure release gate
+
+New **v3-infrastructure-native-arp-evidence** suite, two compulsory
+positive/negative cases in the same seed and model. This changes
+only a research-mode ARP source override from \`GlobalArp\` to
+real INET \`Arp\`, with only the station SSID differing across
+controls. It requires actual NED runtime module identity
+and native 28-octet ARP request/reply E/T/V samples, matching
+scalar counters and SHA-verified RFC826 PCAP bytes at both
+source-bound ends of the only physical AP→wired cable.
+A wrong-SSID case must fail to reach the wired receiver or
+produce ARP cable bytes; a positive case must show request
+and reply with a native ARP resolution completion. This is
+not proof of physical RF fidelity, WPA, or per-packet unique
+radio/ARP/PCAP causal identity.

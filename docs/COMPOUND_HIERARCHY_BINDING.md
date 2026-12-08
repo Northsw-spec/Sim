@@ -612,3 +612,32 @@ behavior rather than merely zero recorded drops.
 
 Upstream:
 https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mac.Ieee80211Mac.html
+
+
+## Native INET Arp over real infrastructure WLAN (new mandatory binary probe)
+
+Unlike the earlier research path, this separate, source-authored
+experiment explicitly substitutes \`inet.networklayer.arp.ipv4.Arp\`
+for \`GlobalArp\` on actual INET WLAN and wired host. It retains
+the original topology, one real AP→wired-node Eth100M cable,
+common seed, full STA/AP management, timed UDP source and
+SSID-matched/SSID-mismatched negative control. **No source-authored
+PCAP setting** is permitted. The trusted runner independently opts
+into real Wi-Fi DLT105 and Ethernet DLT1 PCAP plus bounded native
+kernel event logging.
+
+The new \`sim/verified_wifi_arp_wire.py\` requires the original
+scalar file to show the *runtime* \`Arp\` type on the exact station
+and recipient modules, exact ARP resolution/request/reply counters
+and corresponding real E/T/V samples, with 28-byte ARP packet
+lengths, valid ordering and no ambiguous evidence. The runtime
+suite requires original SHA digests and independent verifier replay,
+actual source-bound Ethernet ARP request/reply byte captures at
+both ends of AP→wired physical cable, and zero such frame activity
+and cable hops under the wrong-SSID control. **A matching Ethernet
+frame digest on both ports is not independent proof of a causally
+tracked ARP exchange or the same unique 802.11 frame as a radio
+kernel message**. This stays explicitly research-only, until
+the full real-engine gate and negative control pass.
+
+Source: INET 4.7 user guide, IPv4/ARP; AccessPoint native L2 bridge.

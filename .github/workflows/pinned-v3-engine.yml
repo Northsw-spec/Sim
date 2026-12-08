@@ -58,6 +58,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-infrastructure-pcap-evidence" \
             --timeout 55
+      - name: Run pinned INET ordinary ARP over Wi-Fi bridge and reject wrong SSID
+        run: |
+          python3 tools/run_v3_infrastructure_native_arp.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-infrastructure-native-arp-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

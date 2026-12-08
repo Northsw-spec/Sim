@@ -224,6 +224,18 @@
       "requiredNegativeIds": [
         "infrastructure-wifi-pcap-ssid-mismatch"
       ]
+    },
+    {
+      "id": "v3-infrastructure-native-arp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "infrastructure-native-arp-matched-ssid"
+      ],
+      "requiredNegativeIds": [
+        "infrastructure-native-arp-wrong-ssid"
+      ]
     }
   ]
 }

@@ -149,3 +149,46 @@ def infrastructure_pcap_document(*, ssid_mismatch: bool = False) -> dict:
     doc["id"] = ("v3-infra-wifi-pcap-ssid-mismatch" if ssid_mismatch
                  else "v3-infra-wifi-pcap-ssid-matched")
     return doc
+
+
+def infrastructure_native_arp_document(*, ssid_mismatch: bool = False) -> dict:
+    """Isolate real INET IPv4 Arp traffic, not the GlobalArp shared oracle.
+
+    The topology/seed/SSID/traffic stay the same as the prior positive and
+    negative experiments. The sole protocol substitution is Arp rather
+    than GlobalArp; only the station SSID differs between these two cases.
+    """
+    doc = infrastructure_document(ssid_mismatch=ssid_mismatch)
+    doc["id"] = ("v3-infra-native-arp-wrong-ssid" if ssid_mismatch
+                 else "v3-infra-native-arp-matched-ssid")
+    configured = [
+        setting for setting in doc["inetOverrides"]["settings"]
+        if setting["path"] == "arp.typename"
+    ]
+    if (len(configured) != 1
+            or configured[0].get("scope") != "pattern"
+            or configured[0].get("pattern") != "**"
+            or configured[0].get("value") != "GlobalArp"):
+        raise ValueError("unexpected inherited ARP override")
+    # Explicit INET's real local Arp (not GlobalArp). This pins the
+    # research-mode module type even if future upstream defaults change.
+    configured[0]["value"] = "Arp"
+    return doc
+
+
+def infrastructure_native_arp_expectations(*, ssid_mismatch: bool = False) -> dict:
+    """The original UDP + association negative controls, with local ARP.
+
+    Native ARP counters and *captured Ethernet frame bytes* are verified
+    separately after the same engine run's raw manifest SHA replay.
+    """
+    rubric = infrastructure_expectations(ssid_mismatch=ssid_mismatch)
+    rubric["assertions"].extend([
+        {"moduleId": "host-a", "moduleSuffix": "ipv4.arp",
+         "scalar": "arpRequestSent:count", "operator": ">=", "value": 1},
+        {"moduleId": "host-b", "moduleSuffix": "ipv4.arp",
+         "scalar": "arpReplySent:count",
+         "operator": "=" if ssid_mismatch else ">=",
+         "value": 0 if ssid_mismatch else 1},
+    ])
+    return rubric

@@ -35,6 +35,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/verified_wifi_agent_trace.py",
             "sim/verified_wifi_radio_hops.py",
             "sim/verified_wifi_mac_boundary.py",
+            "sim/verified_wifi_arp_wire.py",
             "tools/typed_v3_compound_fixture.py",
             "tools/typed_v3_directed_fixture.py",
             "tools/typed_v3_ppp_fixture.py",
@@ -42,6 +43,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/typed_v3_wireless_fixture.py",
             "tools/run_v3_infrastructure_integration.py",
             "tools/run_v3_infrastructure_pcap_integration.py",
+            "tools/run_v3_infrastructure_native_arp.py",
             "tools/typed_v3_infrastructure_fixture.py",
         }
         self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))
