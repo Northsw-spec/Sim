@@ -67,11 +67,10 @@ class DomainAndCompilerTests(unittest.TestCase):
     def test_module_settings_sort_before_broad_universal_pattern(self):
         # Prefix target '*' has no bearing on protocol semantics: only
         # precedence class matters. Do not let a catch-all match first.
+        # The canonical fixture already contains **.fcsMode. Reuse it:
+        # adding a second identical wildcard would correctly fail as
+        # DUPLICATE_SETTING, masking the precedence regression.
         doc = load_fixture("direct-hosts.json")
-        doc["settings"].append({
-            "scope": "pattern", "pattern": "**",
-            "path": "fcsMode", "value": "computed",
-        })
         result = compile_document(doc, INVENTORY)
         self.assertIn("**.fcsMode = \"computed\"", result.ini_source)
         self.assertLess(
