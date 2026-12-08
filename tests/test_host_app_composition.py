@@ -112,6 +112,49 @@ class HostApplicationCompositionTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
             self._plan(doc)
 
+    def test_provisional_app_indices_require_canonical_ascii_decimal(self):
+        plan = self._plan(typed_udp_echo_document())
+        for alias in ("app[00].destAddr", "app[٠].destAddr", "app[000].destAddr"):
+            with self.subTest(alias=alias):
+                forged = replace(plan, settings=plan.settings + (
+                    EngineSetting("module", "numApps", 1, module_id="host-a"),
+                    EngineSetting("module", "app[0].typename", "PingApp",
+                                  module_id="host-a"),
+                    EngineSetting("module", "app[0].destAddr", "192.0.2.10",
+                                  module_id="host-a"),
+                    EngineSetting("module", alias, "192.0.2.11",
+                                  module_id="host-a"),
+                ))
+                with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+                    capture_host_app_bundles(
+                        plan, forged, "injected-alias", frozenset({"host-a"}),
+                    )
+
+    def test_direct_multiapp_composition_rejects_reindexed_path_alias(self):
+        doc = validate_document(typed_udp_echo_document(), INV)
+        base = EngineIR.from_graph(doc)
+        def bundle(owner, app_type, extra=()):
+            return ("host-a", owner, (
+                EngineSetting("module", "numApps", 1, module_id="host-a"),
+                EngineSetting("module", "app[0].typename", app_type,
+                              module_id="host-a"),
+                *extra,
+            ))
+        # Both raw names are distinct, but app[00].destAddr would normalize
+        # onto an existing app[0].destAddr when the first bundle is composed.
+        first = bundle("alias-owner", "PingApp", (
+            EngineSetting("module", "app[0].destAddr", "192.0.2.10",
+                          module_id="host-a"),
+            EngineSetting("module", "app[00].destAddr", "192.0.2.11",
+                          module_id="host-a"),
+        ))
+        second = bundle("other-owner", "UdpBasicApp")
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            compose_host_app_bundles(
+                base, frozenset({"host-a"}), (first, second),
+                {"host-a": {"alias-owner": 1, "other-owner": 1}},
+            )
+
     def test_invalid_multi_probe_app_bundle_is_not_silently_truncated(self):
         plan = self._plan(typed_udp_echo_document())
         bad = replace(plan, settings=plan.settings + (

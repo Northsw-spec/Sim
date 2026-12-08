@@ -55,6 +55,26 @@ def multiplexed_hosts(
     )
 
 
+def _parse_provisional_app_path(path: str, count: int) -> tuple[int, str]:
+    """Accept only unique ASCII decimal slot spellings before reindexing.
+
+    app[00] and app[0] may be distinct raw strings, but would become
+    the same slot after normalization. Reject aliases, not just duplicate
+    raw paths, to avoid conflicting INI authority.
+    """
+    match = re.fullmatch(
+        r"app\[(0|[1-9][0-9]*)\]\.([A-Za-z][A-Za-z0-9_.]*)", path,
+    )
+    if (match is None
+            or len(match.group(1)) > len(str(MAX_TYPED_APPS_PER_HOST - 1))
+            or int(match.group(1)) >= count):
+        raise DocumentError(
+            "INVALID_APPLICATION_BUNDLE",
+            "noncanonical or out-of-range provisional app path: " + path,
+        )
+    return int(match.group(1)), "." + match.group(2)
+
+
 def capture_host_app_bundles(
     before: EngineIR, after: EngineIR, adapter_id: str,
     hosts: frozenset[str],
@@ -93,10 +113,7 @@ def capture_host_app_bundles(
         for setting in settings:
             if setting.path == "numApps":
                 continue
-            match = re.fullmatch(r"app\[(\d+)\]\.([A-Za-z][A-Za-z0-9_.]*)", setting.path)
-            if match is None or int(match.group(1)) >= count:
-                raise DocumentError("INVALID_APPLICATION_BUNDLE",
-                                    adapter_id + " wrote outside owned provisional app slots")
+            _parse_provisional_app_path(setting.path, count)
         result.append((host, adapter_id, tuple(settings)))
     return replace(after, settings=tuple(retained)), tuple(result)
 
@@ -178,11 +195,8 @@ def compose_host_app_bundles(
             for setting in settings:
                 if setting.path == "numApps":
                     continue
-                match = re.fullmatch(r"app\[(\d+)\](\..+)", setting.path)
-                if match is None or int(match.group(1)) >= count:
-                    raise DocumentError("INVALID_APPLICATION_BUNDLE",
-                                        "invalid application offset in registered adapter")
-                new_path = "app[" + str(offset + int(match.group(1))) + "]" + match.group(2)
+                slot, suffix = _parse_provisional_app_path(setting.path, count)
+                new_path = "app[" + str(offset + slot) + "]" + suffix
                 additions.append(replace(setting, path=new_path))
             offset += count
     return replace(plan, settings=plan.settings + tuple(additions))

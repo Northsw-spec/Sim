@@ -14,9 +14,10 @@ INI-resurs krockade.
 ## Komposition utan ny nätverksmotor
 
 `GraphBindingContract.emits_host_apps` deklarerar en särskild
-versionerad kapabilitet. Bara när minst två **skilda** explicit
-registrerade adapterfamiljer förekommer på samma host aktiveras
-`sim/host_app_composition.py`:
+versionerad kapabilitet. Alla källskapade host-appar granskas mot originalfakta via
+`sim/host_app_composition.py`, även på värdar med **en enda** app.
+När minst två explicita app-fakta finns på samma värd, även från samma
+adapterfamilj, aktiveras dessutom en gemensam INET-slotkomposition:
 
 1. Varje adapter renderar en separat, versionsbunden temporär
    `numApps=N`-bundle med exakt en `app[i].typename` per
@@ -27,10 +28,10 @@ registrerade adapterfamiljer förekommer på samma host aktiveras
 3. Efter alla beroenden genereras ett samlat `numApps=N` och
    en egen `app[i]`-konfiguration för varje adapter i stabil
    adapter-ID-ordning.
-4. Avsaknad av bundle, rå app-override, dubbla parametrar,
-   alias till `app[1]` i ett provisoriskt kontrakt och fler
-   än 16 apps per host avvisas. Den slutliga `EngineIR`-valideringen
-   görs först när alla settings har fått bestämda platser.
+4. Saknade eller extra appar, råa app-overrides, dubbla parametrar,
+   icke-kanoniska indexalias såsom `app[00]` respektive `app[٠]`,
+   index utanför `numApps` och fler än 16 appar per värd avvisas.
+   Den slutliga `EngineIR`-valideringen görs efter platstilldelning.
 
 Ingen app-process simuleras av Python. Den faktiska
 PingApp/UdpBasicApp/UdpEchoApp körs i OMNeT++/INET 4.7.0.
@@ -75,8 +76,8 @@ service-kontrakt. Det tredje verkliga nätverksfallet
 i `tools/run_v3_multiapp_integration.py` kräver
 sju separata skalärer som bevis för faktiskt skickad
 och mottagen ICMP-, UDP- och TCP-trafik.
-Fallet är **inte godkänt** förrän pinned motor-CI
-på samma SHA har verifierat dem och råevidensen.
+Fallet får endast godkännas när pinned motor-CI
+på **exakt granskad SHA** har verifierat råevidensen.
 
 ## Flera instanser av samma protokoll
 
@@ -95,5 +96,26 @@ och en UDP-klient på samma värd** med en UDP-ekoserver
 på målet, både korrekt OSPF och area-mismatch.
 Båda ICMP-apparna och UDP-trafiken måste ha
 separata skalärer i samma körning och rå evidensreplay.
-Dessa nya fall är öppna tills pinned CI på aktuell
-SHA är grönt.
+Varje senare kodändring kräver en ny motorverifiering på exakt
+SHA; äldre godkända körningar kan inte återanvändas som bevis för
+den aktuella revisionen.
+
+## Källbundet revisionsskydd för app-bundles (2026-12-08)
+
+Varje registrerad host-app-renderer måste producera exakt en
+applikation per författat typed app-faktum på *varje* berörd värd,
+inte endast vid kombinerade adapterfamiljer. Före själva slotkompositionen
+kontrolleras varje bundles `numApps`, deklarerade `app[i].typename`,
+parametervägar och att rätt adapter har levererat rätt antal appar.
+
+Provisoriska slotindex måste vara **kanoniska ASCII-decimaltal**
+utan inledande nollor. Exempelvis kan `app[00].destAddr`
+annars normaliseras till samma slutliga inställning som
+`app[0].destAddr`. Unicode-decimalsiffror som `app[٠]` godtas
+inte heller. Samma strikt validerare används vid insamling och
+slutlig multiapp-omindexering, även när komposition anropas direkt.
+
+Dessa kontroller avser source-only-falsifikation av kompilatorfel.
+Korrekt protokollbeteende, paketleverans och maskinnära
+regressioner måste fortfarande verifieras i pinned
+OMNeT++/INET 4.7.0 på **exakt HEAD**.
