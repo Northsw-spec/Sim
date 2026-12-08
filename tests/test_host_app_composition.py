@@ -17,7 +17,7 @@ from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineSetting
 from sim.host_app_composition import (
     MAX_TYPED_APPS_PER_HOST, capture_host_app_bundles,
-    compose_host_app_bundles, multiplexed_hosts,
+    compose_host_app_bundles, host_app_expectations, multiplexed_hosts,
 )
 from tools.typed_v3_multiapp_fixture import (multiapp_document, three_family_document,
                                              repeated_icmp_document)
@@ -150,6 +150,103 @@ class HostApplicationCompositionTests(unittest.TestCase):
         self.assertIn('app[1].typename = "UdpBasicApp"', first_output)
         self.assertIn('app[1].typename = "UdpBasicApp"', second_output)
 
+    def test_source_inventory_requires_all_three_protocol_owners_per_host(self):
+        doc = three_family_document()
+        obligations = host_app_expectations(doc, plan_graph_bindings(doc))
+        self.assertEqual(set(obligations), {"host-a", "host-b"})
+        self.assertEqual(sum(obligations["host-a"].values()), 3)
+        self.assertEqual(len(obligations["host-a"]), 3)
+        self.assertEqual(sum(obligations["host-b"].values()), 2)
+        self.assertEqual(len(obligations["host-b"]), 2)
+        reordered = copy.deepcopy(doc)
+        reordered["facts"].reverse()
+        self.assertEqual(obligations,
+                         host_app_expectations(reordered, plan_graph_bindings(reordered)))
+
+    def test_silent_omission_of_third_protocol_cannot_pass_two_surviving_apps(self):
+        # This is a deliberate adversarial registered-renderer mutation.
+        # The old compositor required total >= 2, therefore a 3-protocol
+        # source could silently lose the third protocol without any error.
+        from sim.inet_tcp_echo_binding import BINDING_ID as TCP_ID
+        doc = validate_document(three_family_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        tcp = next(item for item in scheduled if item.id == TCP_ID)
+        self.assertEqual(len(host_app_expectations(doc, scheduled)["host-a"]), 3)
+
+        def omit_tcp_client(document, plan, inventory):
+            after = tcp.renderer(document, plan, inventory)
+            return replace(
+                after,
+                settings=plan.settings + tuple(
+                    setting for setting in after.settings[len(plan.settings):]
+                    if setting.module_id != "host-a"
+                ),
+            )
+
+        mutated = tuple(replace(item, renderer=omit_tcp_client)
+                        if item.id == TCP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError,
+                                     "INVALID_APPLICATION_BUNDLE"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                               bindings=mutated)
+
+    def test_omitted_second_ping_cannot_hide_behind_udp_app(self):
+        # Both PingApp facts are original and should produce two slots.
+        # This forged renderer still emits a *syntactically valid* one-slot
+        # PingApp bundle; old code accepted it with the surviving UDP slot.
+        from sim.inet_icmp_traffic_binding import BINDING_ID as ICMP_ID
+        doc = validate_document(repeated_icmp_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        icmp = next(item for item in scheduled if item.id == ICMP_ID)
+        self.assertEqual(
+            host_app_expectations(doc, scheduled)["host-a"][ICMP_ID], 2)
+
+        def omit_second_probe(document, plan, inventory):
+            after = icmp.renderer(document, plan, inventory)
+            altered = []
+            for setting in after.settings[len(plan.settings):]:
+                if setting.module_id == "host-a":
+                    if setting.path.startswith("app[1]."):
+                        continue
+                    if setting.path == "numApps":
+                        setting = replace(setting, value=1)
+                altered.append(setting)
+            return replace(after, settings=plan.settings + tuple(altered))
+
+        mutated = tuple(replace(item, renderer=omit_second_probe)
+                        if item.id == ICMP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError,
+                                     "INVALID_APPLICATION_BUNDLE"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                               bindings=mutated)
+
+    def test_two_valid_bundles_cannot_impersonate_wrong_adapter_id(self):
+        doc = validate_document(three_family_document(), INV)
+        requirements = host_app_expectations(doc, plan_graph_bindings(doc))
+        source_expected = requirements["host-a"]
+        adapters = sorted(source_expected)
+        self.assertEqual(len(adapters), 3)
+        original = self._plan(doc)
+        base = EngineIR.from_graph(doc)
+        def bundle(owner):
+            return (
+                "host-a", owner,
+                (EngineSetting("module", "numApps", 1, module_id="host-a"),
+                 EngineSetting("module", "app[0].typename",
+                               "PingApp", module_id="host-a")),
+            )
+        # Two are syntactically complete, but neither a third missing
+        # owner nor a fabricated adapter ID may satisfy source facts.
+        forged = [bundle(adapters[0]), bundle("unregistered-adapter")]
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            compose_host_app_bundles(
+                base, frozenset({"host-a"}), forged,
+                {"host-a": source_expected},
+            )
+        self.assertTrue(any(x.path == "numApps" and x.value == 3
+                            for x in original.settings
+                            if x.module_id == "host-a"))
+
     def test_single_app_legacy_projection_is_unchanged(self):
         doc = typed_udp_echo_document()
         self.assertEqual(multiplexed_hosts(doc, plan_graph_bindings(doc)), frozenset())
@@ -201,7 +298,10 @@ class HostApplicationCompositionTests(unittest.TestCase):
              EngineSetting("module", "app[0].typename", "UdpBasicApp", module_id="host-a")),
         )
         with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
-            compose_host_app_bundles(plan, frozenset({"host-a"}), [entry])
+            compose_host_app_bundles(
+                plan, frozenset({"host-a"}), [entry],
+                {"host-a": {"one-adapter": 1, "missing-adapter": 1}},
+            )
 
     def test_bounded_host_app_count_is_enforced(self):
         plan = self._plan(typed_udp_echo_document())
@@ -212,7 +312,11 @@ class HostApplicationCompositionTests(unittest.TestCase):
             for i in range(MAX_TYPED_APPS_PER_HOST + 1)
         ]
         with self.assertRaisesRegex(DocumentError, "RESOURCE_LIMIT"):
-            compose_host_app_bundles(plan, frozenset({"host-a"}), bundles)
+            compose_host_app_bundles(
+                plan, frozenset({"host-a"}), bundles,
+                {"host-a": {f"adapter-{i}": 1
+                            for i in range(MAX_TYPED_APPS_PER_HOST + 1)}},
+            )
 
 
 if __name__ == "__main__":

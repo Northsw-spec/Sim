@@ -19,19 +19,37 @@ from .engine_ir import EngineIR, EngineSetting
 MAX_TYPED_APPS_PER_HOST = 16
 
 
-def multiplexed_hosts(
+def host_app_expectations(
     document: Mapping[str, Any], schedule: Sequence[Any],
-) -> frozenset[str]:
-    """Find hosts receiving apps from more than one explicit source adapter."""
-    counts: dict[str, int] = defaultdict(int)
+) -> dict[str, dict[str, int]]:
+    """Source-bound app inventory: one typed app per executable app fact.
+
+    This is derived *before* any adapter runs. Otherwise two successful
+    protocol bundles can mask a third registered adapter silently dropping
+    its fact, and two apps can mask one missing repeated PingApp instance.
+    All currently registered INET 4.7 host-app facts bind one real app each.
+    """
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for adapter in schedule:
         if not adapter.emits_host_apps:
             continue
         for fact in document["facts"]:
             kind = fact["kind"] + "@" + str(fact["kindVersion"])
-            if kind in adapter.kinds and fact.get("ownerId") is not None:
-                counts[fact["ownerId"]] += 1
-    return frozenset(host for host, count in counts.items() if count > 1)
+            host = fact.get("ownerId")
+            if kind in adapter.kinds and host is not None:
+                counts[host][adapter.id] += 1
+    return {
+        host: dict(sorted(adapters.items()))
+        for host, adapters in sorted(counts.items())
+        if sum(adapters.values()) > 1
+    }
+
+
+def multiplexed_hosts(
+    document: Mapping[str, Any], schedule: Sequence[Any],
+) -> frozenset[str]:
+    """Find hosts receiving more than one explicit typed application fact."""
+    return frozenset(host_app_expectations(document, schedule))
 
 
 def capture_host_app_bundles(
@@ -84,8 +102,16 @@ def compose_host_app_bundles(
     plan: EngineIR,
     multi_hosts: frozenset[str],
     bundles: Sequence[tuple[str, str, tuple[EngineSetting, ...]]],
+    expected_app_facts: Mapping[str, Mapping[str, int]],
 ) -> EngineIR:
-    """Assign stable INET app slots; reject incomplete/competing authorities."""
+    """Assign stable INET app slots only after exact source-to-app accounting.
+
+    A syntactically valid bundle is not enough: every originally authored
+    app fact must produce exactly one slot under its registered adapter.
+    """
+    if set(expected_app_facts) != set(multi_hosts):
+        raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                            "app fact inventory and multiplexed hosts diverged")
     if not multi_hosts:
         if bundles:
             raise DocumentError("INVALID_APPLICATION_BUNDLE", "unexpected app bundle")
@@ -110,6 +136,17 @@ def compose_host_app_bundles(
                                 host + " is missing one or more promised protocol apps")
         if total > MAX_TYPED_APPS_PER_HOST:
             raise DocumentError("RESOURCE_LIMIT", "too many concurrently bound apps on " + host)
+        required = expected_app_facts[host]
+        if (set(owners) != set(required)
+                or any(type(required[adapter]) is not int
+                       or required[adapter] < 1
+                       or type(count) is not int
+                       or count != required[adapter]
+                       for adapter, count in zip(owners, counts))):
+            raise DocumentError(
+                "INVALID_APPLICATION_BUNDLE",
+                host + " is missing or miscounting source-authored protocol apps",
+            )
         additions.append(EngineSetting("module", "numApps", total, module_id=host))
         offset = 0
         for (_, settings), count in zip(apps, counts):

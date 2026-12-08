@@ -391,9 +391,13 @@ def project_v3_network(
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
     from .host_app_composition import (
-        capture_host_app_bundles, compose_host_app_bundles, multiplexed_hosts,
+        capture_host_app_bundles, compose_host_app_bundles, host_app_expectations,
     )
-    multi_hosts = multiplexed_hosts(document, schedule)
+    # Freeze per-adapter obligations from the original typed facts BEFORE
+    # executing any renderer. A later adapter cannot silently omit one
+    # source-authored application when other protocols still supply two.
+    expected_app_facts = host_app_expectations(document, schedule)
+    multi_hosts = frozenset(expected_app_facts)
     app_bundles = []
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
@@ -410,5 +414,5 @@ def project_v3_network(
             )
             app_bundles.extend(emitted)
         plan = next_plan
-    plan = compose_host_app_bundles(plan, multi_hosts, app_bundles)
+    plan = compose_host_app_bundles(plan, multi_hosts, app_bundles, expected_app_facts)
     return validate_engine_ir(plan, inventory)

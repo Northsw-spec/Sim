@@ -610,3 +610,48 @@ https://inet.omnetpp.org/inet/docs/4.7/api/types/inet.node.inet.StandardHost.htm
 
 OMNeT++ NED-versus-INI precedence:
 https://doc.omnetpp.org/manual/ch-ned-lang
+
+
+
+## Exact accounting of source-authored host application facts
+
+The graph's typed host-app composition previously checked only that
+a multiplexed host ended with **at least two** apps. This is
+insufficient when three different executable app facts exist on a
+host: a trusted, source-controlled adapter can accidentally emit no
+app for one of those facts, while the other two apps still satisfy
+`total >= 2`. Likewise, a renderer can drop one of two declared
+PingApp facts, change its provisional `numApps=2` to 1, and hide
+the omission behind one independently emitted UDP app.
+
+The compiler now computes an immutable-by-convention **per-host,
+per-adapter app-count obligation from the original validated facts
+and the registered adapter schedule, before invoking renderers**.
+The compositor accepts each multiplexed host only when:
+
+- Every registered source app owner has **exactly one** returned
+  provisional bundle, with no extra or impersonated adapter IDs;
+- Its emitted `numApps` equals the count of distinct executable app
+  facts owned by that adapter for that exact host, including repeated
+  ICMP @2 facts;
+- All the existing bundle/slot validation, duplicate prevention,
+  deterministic sorting and 16-app resource cap still hold.
+
+The newly required source inventory is not inferred from emitted
+INI settings. This closes a real **silent omission** failure mode
+at the protocol-independent binding boundary without changing
+the INET 4.7.0 application implementation or the timing engine.
+
+Four additional source-only adversarial tests cover a genuine
+three-protocol source/dual-service target inventory; a registered
+TCP adapter silently dropping one client's entire bundle; a
+registered ICMP adapter dropping the second PingApp while retaining
+a valid one-app bundle; and syntactically valid bundles falsely
+claiming a different adapter's source fact. The first two omission
+cases would pass the earlier `total >= 2` acceptance gate.
+These are **contract tests**, not fake OMNeT++ delivery proofs.
+
+Existing pinned native multiapp real-engine cases and all other
+required cases must still pass on the same commit, with their raw
+source manifests and independent replay verified by the 75-case
+global engine-proof auditor.
