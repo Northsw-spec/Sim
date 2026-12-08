@@ -29,12 +29,20 @@ def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
     flags=(0x0100 if to_ds else 0)|(0x0200 if from_ds else 0)
     ctrl=0x0008|flags
     header=struct.pack("<HH",ctrl,0)
-    header += (STA if reply else BCAST)
-    header += (AP if reply else STA)
-    header += AP
-    header += b"\x10\x00"
     if to_ds and from_ds:
-        header += STA
+        # WDS: addr1=RA, addr2=TA, addr3=DA, addr4=SA; no BSSID.
+        addresses=(AP,STA,BCAST,STA)
+    elif to_ds:
+        # Station -> AP: addr1=BSSID, addr2=SA, addr3=DA.
+        addresses=(AP,STA,BCAST)
+    elif from_ds:
+        # AP -> station: addr1=DA, addr2=BSSID, addr3=SA.
+        addresses=(STA,AP,AP if reply else STA)
+    else:
+        addresses=(STA if reply else BCAST,
+                   AP if reply else STA,AP)
+    header += b"".join(addresses)
+    header += b"\x10\x00"
     return header + LLC + arp_packet(reply=reply) + b"\x00"*4
 
 
@@ -68,6 +76,28 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         self.assertEqual(len(compared["headerCandidates"]),1)
         self.assertFalse(compared["arpRequestReplyCausallyPaired"])
         self.assertFalse(compared["wirelessPacketPathVerified"])
+
+    def test_80211_address_roles_follow_distribution_system_bits(self):
+        raw=pcap(frame_arp(to_ds=True), frame_arp(reply=True,from_ds=True),
+                 frame_arp(), frame_arp(to_ds=True,from_ds=True))
+        frames=inspect_ieee80211_arp_bytes(raw)["arpObservations"]
+        uplink,downlink,ibss,wds=frames
+        def mac(value):
+            return ":".join(f"{part:02x}" for part in value)
+        self.assertEqual(uplink["receiverMac80211"],mac(AP))
+        self.assertEqual(uplink["transmitterMac80211"],mac(STA))
+        self.assertEqual(uplink["sourceMac80211"],mac(STA))
+        self.assertEqual(uplink["destinationMac80211"],mac(BCAST))
+        # addr3 is a broadcast destination here, not the BSSID.
+        self.assertEqual(uplink["bssidMac80211"],mac(AP))
+        self.assertEqual(downlink["sourceMac80211"],mac(AP))
+        self.assertEqual(downlink["destinationMac80211"],mac(STA))
+        self.assertEqual(downlink["bssidMac80211"],mac(AP))
+        self.assertEqual(ibss["bssidMac80211"],mac(AP))
+        self.assertEqual(ibss["destinationMac80211"],mac(BCAST))
+        self.assertIsNone(wds["bssidMac80211"])
+        self.assertEqual(wds["sourceMac80211"],mac(STA))
+        self.assertEqual(wds["destinationMac80211"],mac(BCAST))
 
     def test_no_arp_data_on_negative_ssid_does_not_fake_protocol_proof(self):
         beacon=bytes.fromhex("80000000")+BCAST+AP+AP+b"\x00\x00"+b"\x00"*10
