@@ -127,19 +127,37 @@ class KernelCableHopTests(unittest.TestCase):
 
     def test_simulation_end_must_report_success_not_only_exist(self):
         doc,content=self.fixture_log()
-        # OMNeT++ official SE: e=isError, c=resultCode. Merely seeing an
-        # SE marker can NEVER turn an aborted, failed or malformed run
-        # into verified source-cable evidence.
-        successful=parse_declared_kernel_hops(self.make_log(content),doc,INV)
-        self.assertTrue(successful["simulationEndedInLog"])
-        self.assertEqual(successful["matchedHops"],1)
+        # The actual 2026-12-08 pinned 6.4.0 native artifact ended with
+        # SE e 0 c 38 m "Simulation time limit reached -- at t=16s,
+        # event #3558". E_SIMTIME is 38 in the pinned errmsg.h enum.
+        # e=isError is authoritative; c is an integer termination reason,
+        # NOT a second error boolean. Both normal forms must remain valid.
+        for ending in (
+            "SE e 0 c 0 m completed",
+            'SE e 0 c 38 m "Simulation time limit reached -- at t=16s, event #3558"',
+            "SE e false c 38 m normal-time-limit",
+            "SE e 0 c 13 m normal-termination",
+        ):
+            with self.subTest(ending=ending):
+                result=parse_declared_kernel_hops(
+                    self.make_log(content.replace(
+                        "SE e 0 c 0 m completed",ending)),doc,INV)
+                self.assertTrue(result["simulationEndedInLog"])
+                self.assertEqual(result["matchedHops"],1)
+                self.assertFalse(result["packetDeliveryVerified"])
+
+        # A simulated abort is signaled by e=1 regardless of c, and any
+        # missing/unparseable/out-of-range signed int result code is invalid.
         for ending in (
             "SE e 1 c 0 m failed",
-            "SE e 0 c 7 m nonzero",
+            "SE e 1 c 38 m failed-despite-time-limit-code",
             "SE e 1 c 7 m aborted",
             "SE e true c 0 m error",
             "SE e maybe c 0 m malformed",
             "SE e 0 c unknown m malformed",
+            "SE e 0 c 1.5 m malformed",
+            "SE e 0 c 2147483648 m overflow",
+            "SE e 0 c -2147483649 m underflow",
             "SE e 0 m missing-result",
             "SE c 0 m missing-error-flag",
         ):
@@ -147,15 +165,7 @@ class KernelCableHopTests(unittest.TestCase):
                     ValueError,"SimulationEnd status"):
                 parse_declared_kernel_hops(
                     self.make_log(content.replace(
-                        "SE e 0 c 0 m completed",ending)),
-                    doc,INV)
-        # Parsed booleans are explicitly representable as true/false as
-        # well as 0/1; a successful alternative spelling is not an abort.
-        alternate=parse_declared_kernel_hops(
-            self.make_log(content.replace("SE e 0 c 0", "SE e false c 0")),
-            doc,INV)
-        self.assertTrue(alternate["simulationEndedInLog"])
-        self.assertEqual(alternate["matchedHops"],1)
+                        "SE e 0 c 0 m completed",ending)),doc,INV)
 
     def test_truncated_eventlog_without_simulation_end_is_rejected(self):
         doc,content=self.fixture_log()

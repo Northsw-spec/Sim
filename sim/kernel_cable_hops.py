@@ -8,6 +8,7 @@ A send is never evidence of delivery, ICMP success, protocol identity or RTT.
 from __future__ import annotations
 
 import io
+import re
 import shlex
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -187,13 +188,19 @@ def parse_declared_kernel_hops(
                     raise ValueError("multiple eventlog simulation starts")
                 saw_begin = True
             elif kind == "SE":
-                # SimulationEnd means that eventlog recording stopped, NOT
-                # that OMNeT++ exited successfully. The official eventlog
-                # contract supplies e=isError and c=resultCode. An errored
-                # run must never be presented as a completed kernel trace
-                # with positively attributed cable hops.
+                # The upstream OMNeT++ eventlog specification distinguishes
+                # e=isError from c=resultCode. IMPORTANT: a successful
+                # simulation-time-limit termination produces e=0 c=38 in
+                # pinned OMNeT++ 6.4.0 (E_SIMTIME), NOT c=0. Only e signals
+                # error; c is still required to be a valid signed C++ int.
+                # This prevents both false native-run rejection and forged
+                # malformed or explicitly errored termination evidence.
+                result_code = fields.get("c")
                 if (fields.get("e") not in {"0", "false"}
-                        or fields.get("c") != "0"):
+                        or result_code is None
+                        or len(result_code) > 11
+                        or re.fullmatch(r"-?(?:0|[1-9][0-9]*)", result_code) is None
+                        or not (-2147483648 <= int(result_code) <= 2147483647)):
                     raise ValueError(
                         "kernel simulation ended in error or has invalid SimulationEnd status")
                 saw_end = True
