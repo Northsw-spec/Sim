@@ -255,6 +255,11 @@ def parse_declared_kernel_hops(
                     # A second live connection from the same output requires
                     # an explicit ConnectionDeleted / GateDeleted first.
                     raise ValueError("duplicate live kernel gate connection")
+                if dest_key in connections.values():
+                    # cGate::connectTo() rejects a destination that already
+                    # has a previous gate. One input cannot have two active
+                    # incoming connections in the real OMNeT++ kernel.
+                    raise ValueError("destination kernel gate already connected")
                 connections[source_key] = dest_key
             elif kind == "CD":
                 source_key = (_positive_id(fields.get("sm")),

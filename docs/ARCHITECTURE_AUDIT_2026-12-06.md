@@ -553,3 +553,12 @@ som gröna för att parsern har nya enhetstester.
 Parsern verifierar nu att gateägaren redan finns som `MC`, att varje `GC` är unik tills `GD`, att `GC.o` har en explicit giltig boolsk notation, och att varje `CC` refererar till två redan existerande gates och inte återansluter en upptagen sändargate utan borttagen anslutning. Den befintliga `GD → GC → CC`-regressionen för legitim återanslutning kvarstår. Nya negativa tester injicerar dubbla/orphan gates, falskt riktningsvärde, saknat riktningsfält, en connection som skapats före mottagargaten och en dubbel levande connection; alla måste ge `ValueError` innan någon falsk hop kan visas.
 
 Detta är en **source/evidence-reader-integritetsförändring**. En lyckad Python-körning bevisar endast kontraktskontrollen, inte paketleverans eller att en ny nätverksfunktion stöds. Full OMNeT++/INET-matris och originalrådatareplay på exakt HEAD krävs fortfarande. OSPF-link-up-konvergens ändras inte.
+
+
+## Tillägg 2026-12-08 – verifierat OMNeT++ 6.4-kontrakt för mottagargate och tidigare testförväntning
+
+Den officiella [OMNeT++ 6.4 cGate API](https://docs.omnetpp.org/6.4/api/classomnetpp_1_1cGate) anger att `connectTo()` binder källgatens `getNextGate()` mot mottagarens `getPreviousGate()` och vägrar anslutning till redan uppkopplade gates. `cGate` har en enda föregående gate; två olika `CC` med **samma mottagar-identifierare** är därför inte en verklig OMNeT++-modell. Den tidigare källintegritetskontrollen avvisade bara två levande `CC` med **samma källa**, inte två källor mot samma destination.
+
+`sim/kernel_cable_hops.py` avvisar nu även dubbelt upptagen mottagargate genom `destination kernel gate already connected`. Ett nytt adversariellt prov injicerar två verkligt existerande `GC`-sändare som hävdar anslutning till en enda `GC`-mottagare och kräver en hård avvisning; positiv kontroll med först en `CD` och därefter ny `CC` tillåter ny koppling men ger **inte** ett kabelhoppsbevis för den frånkopplade ursprungskällan. Därutöver korrigeras ett historiskt källtest som väntade `matchedHops=0` för `CC` mot en *aldrig skapad gate*. Efter den föregående fail-closed-korrigeringen ska detta i stället ge `ValueError` för en logg som inte kan representera en verklig kernel-graf.
+
+OMNeT++ har fortfarande ensam ägare av alla faktiska paket, händelser och gate-tillstånd. Korrigeringen avser **endast oberoende läsning av händelselogg**, inte protokoll-exekvering eller ett nyimplementerat kernel-simuleringssteg. Inget native PASS ärvs till ny commit innan exakt HEAD har körts.

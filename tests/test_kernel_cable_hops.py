@@ -144,13 +144,22 @@ class KernelCableHopTests(unittest.TestCase):
             text.replace("SH sm 3 sg 11","SH sm 3 sg 999"),
             text.replace("MC id 4 c inet::NodeBase pid 1 n ","MC id 4 c inet::NodeBase pid 1 n UNTRUSTED."),
             text.replace("GC m 4 g 21 n ethg$i","GC m 4 g 21 n nonsense"),
-            text.replace("CC sm 3 sg 11 dm 4 dg 21","CC sm 3 sg 11 dm 4 dg 999"),
             text.replace("MC id 4 c inet::NodeBase pid 1","MC id 4 c inet::NodeBase pid 999"),
         ):
             with self.subTest(changed=changed[-160:]):
                 result=parse_declared_kernel_hops(self.make_log(changed),doc,INV)
                 self.assertEqual(result["observations"],[])
                 self.assertEqual(result["matchedHops"],0)
+
+        # A CC to an uncreated destination gate is not merely an unmatched
+        # but otherwise well-formed cable: it contradicts OMNeT++ gate
+        # lifecycle. A strict reader must reject the entire forged log.
+        missing_destination_gate=text.replace(
+            "CC sm 3 sg 11 dm 4 dg 21",
+            "CC sm 3 sg 11 dm 4 dg 999")
+        with self.assertRaisesRegex(ValueError, "connection created before its gates"):
+            parse_declared_kernel_hops(
+                self.make_log(missing_destination_gate),doc,INV)
 
     def test_dynamic_cable_disconnect_does_not_infer_old_send(self):
         doc,text=self.fixture_log()
@@ -196,6 +205,36 @@ class KernelCableHopTests(unittest.TestCase):
             with self.subTest(case=changed[-220:]), self.assertRaisesRegex(
                     ValueError, "connection created before|duplicate live"):
                 parse_declared_kernel_hops(self.make_log(changed),doc,INV)
+
+
+    def test_kernel_connection_destination_cannot_have_two_live_sources(self):
+        doc,content=self.fixture_log()
+        # Real OMNeT++ cGate::connectTo() uses one getPreviousGate()
+        # pointer per destination. Two different source gates cannot both
+        # lead to one live destination gate even if both CC records exist.
+        secondary = (
+            "MC id 5 c inet::NodeBase pid 1 n alternate cm 1\n"
+            "GC m 5 g 31 n ethg$o i 0 o 1\n"
+        )
+        impossible = content.replace(
+            "GC m 3 g 11 n ethg$o i 0 o 1\n",
+            secondary+"GC m 3 g 11 n ethg$o i 0 o 1\n")
+        impossible = impossible.replace(
+            "CC sm 3 sg 11 dm 4 dg 21\n",
+            "CC sm 3 sg 11 dm 4 dg 21\n"
+            "CC sm 5 sg 31 dm 4 dg 21\n")
+        with self.assertRaisesRegex(ValueError, "destination kernel gate already connected"):
+            parse_declared_kernel_hops(self.make_log(impossible), doc, INV)
+
+        # Actual CD frees the gate, so connecting a different live source
+        # is valid; the original first source can no longer claim its SH.
+        disconnected = impossible.replace(
+            "CC sm 5 sg 31 dm 4 dg 21\n",
+            "CD sm 3 sg 11\n"
+            "CC sm 5 sg 31 dm 4 dg 21\n")
+        result = parse_declared_kernel_hops(self.make_log(disconnected), doc, INV)
+        self.assertEqual(result["matchedHops"], 0)
+        self.assertEqual(result["observations"], [])
 
     def test_kernel_gate_lifecycle_and_direction_cannot_be_forged(self):
         doc,content=self.fixture_log()
