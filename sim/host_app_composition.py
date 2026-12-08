@@ -24,7 +24,8 @@ def host_app_expectations(
 ) -> dict[str, dict[str, int]]:
     """Source-bound app inventory: one typed app per executable app fact.
 
-    This is derived *before* any adapter runs. Otherwise two successful
+    This is derived *before* any adapter runs, for single and shared hosts.
+    Otherwise two successful
     protocol bundles can mask a third registered adapter silently dropping
     its fact, and two apps can mask one missing repeated PingApp instance.
     All currently registered INET 4.7 host-app facts bind one real app each.
@@ -41,7 +42,6 @@ def host_app_expectations(
     return {
         host: dict(sorted(adapters.items()))
         for host, adapters in sorted(counts.items())
-        if sum(adapters.values()) > 1
     }
 
 
@@ -49,7 +49,10 @@ def multiplexed_hosts(
     document: Mapping[str, Any], schedule: Sequence[Any],
 ) -> frozenset[str]:
     """Find hosts receiving more than one explicit typed application fact."""
-    return frozenset(host_app_expectations(document, schedule))
+    return frozenset(
+        host for host, owners in host_app_expectations(document, schedule).items()
+        if sum(owners.values()) > 1
+    )
 
 
 def capture_host_app_bundles(
@@ -96,6 +99,28 @@ def capture_host_app_bundles(
                                     adapter_id + " wrote outside owned provisional app slots")
         result.append((host, adapter_id, tuple(settings)))
     return replace(after, settings=tuple(retained)), tuple(result)
+
+
+def verify_host_app_emissions(
+    before: EngineIR, after: EngineIR, adapter_id: str,
+    expected_counts: Mapping[str, int], all_hosts: frozenset[str],
+) -> None:
+    """Audit even single-app hosts without rewriting their existing INI order.
+
+    Expected counts are frozen from original source facts, not renderer output.
+    """
+    _, emitted = capture_host_app_bundles(before, after, adapter_id, all_hosts)
+    observed: dict[str, int] = {}
+    for host, owner, settings in emitted:
+        if owner != adapter_id or host in observed:
+            raise DocumentError("INVALID_APPLICATION_BUNDLE",
+                                adapter_id + " emitted an ambiguous app owner")
+        observed[host] = next(s.value for s in settings if s.path == "numApps")
+    if observed != dict(expected_counts):
+        raise DocumentError(
+            "INVALID_APPLICATION_BUNDLE",
+            adapter_id + " omitted or invented source-authored host apps",
+        )
 
 
 def compose_host_app_bundles(

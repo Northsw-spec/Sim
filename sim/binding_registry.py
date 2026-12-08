@@ -392,12 +392,17 @@ def project_v3_network(
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "legacy network XML requires typed network facts")
     from .host_app_composition import (
         capture_host_app_bundles, compose_host_app_bundles, host_app_expectations,
+        verify_host_app_emissions,
     )
-    # Freeze per-adapter obligations from the original typed facts BEFORE
-    # executing any renderer. A later adapter cannot silently omit one
-    # source-authored application when other protocols still supply two.
+    # Every source-authored host app, including singleton hosts, is owed
+    # exactly one emitted slot by its registered adapter.
     expected_app_facts = host_app_expectations(document, schedule)
-    multi_hosts = frozenset(expected_app_facts)
+    multi_expected_app_facts = {
+        host: owners for host, owners in expected_app_facts.items()
+        if sum(owners.values()) > 1
+    }
+    multi_hosts = frozenset(multi_expected_app_facts)
+    all_app_hosts = frozenset(expected_app_facts)
     app_bundles = []
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
@@ -408,11 +413,20 @@ def project_v3_network(
         before = deepcopy(plan)
         next_plan = item.renderer(deepcopy(document), deepcopy(plan), inventory)
         _assert_adapter_effects(item, before, next_plan, document)
-        if item.emits_host_apps and multi_hosts:
-            next_plan, emitted = capture_host_app_bundles(
-                before, next_plan, item.id, multi_hosts,
+        if item.emits_host_apps:
+            verify_host_app_emissions(
+                before, next_plan, item.id,
+                {host: owners[item.id] for host, owners in expected_app_facts.items()
+                 if item.id in owners},
+                all_app_hosts,
             )
-            app_bundles.extend(emitted)
+            if multi_hosts:
+                next_plan, emitted = capture_host_app_bundles(
+                    before, next_plan, item.id, multi_hosts,
+                )
+                app_bundles.extend(emitted)
         plan = next_plan
-    plan = compose_host_app_bundles(plan, multi_hosts, app_bundles, expected_app_facts)
+    plan = compose_host_app_bundles(
+        plan, multi_hosts, app_bundles, multi_expected_app_facts,
+    )
     return validate_engine_ir(plan, inventory)

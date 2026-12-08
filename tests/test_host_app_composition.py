@@ -247,6 +247,59 @@ class HostApplicationCompositionTests(unittest.TestCase):
                             for x in original.settings
                             if x.module_id == "host-a"))
 
+    def test_single_app_host_cannot_silently_lose_client_or_listener(self):
+        # Both endpoints have one source-authored UDP app fact each.
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        udp = next(item for item in scheduled if item.id == UDP_ID)
+        expected = host_app_expectations(doc, scheduled)
+        self.assertEqual(expected["host-a"], {UDP_ID: 1})
+        self.assertEqual(expected["host-b"], {UDP_ID: 1})
+        self.assertEqual(multiplexed_hosts(doc, scheduled), frozenset())
+
+        for missing_host in ("host-a", "host-b"):
+            def omit_one_application(document, plan, inventory):
+                after = udp.renderer(document, plan, inventory)
+                return replace(
+                    after,
+                    settings=plan.settings + tuple(
+                        setting for setting in after.settings[len(plan.settings):]
+                        if setting.module_id != missing_host
+                    ),
+                )
+            mutated = tuple(replace(item, renderer=omit_one_application)
+                            if item.id == UDP_ID else item for item in scheduled)
+            with self.subTest(missing_host=missing_host):
+                with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+                    project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                                       bindings=mutated)
+
+    def test_single_app_host_cannot_fabricate_second_application(self):
+        from sim.inet_udp_echo_binding import BINDING_ID as UDP_ID
+        doc = validate_document(typed_udp_echo_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        udp = next(item for item in scheduled if item.id == UDP_ID)
+
+        def invent_second_application(document, plan, inventory):
+            after = udp.renderer(document, plan, inventory)
+            emitted = []
+            for setting in after.settings[len(plan.settings):]:
+                if setting.module_id == "host-a" and setting.path == "numApps":
+                    setting = replace(setting, value=2)
+                emitted.append(setting)
+            emitted.append(EngineSetting("module", "app[1].typename",
+                                         "PingApp", module_id="host-a"))
+            emitted.append(EngineSetting("module", "app[1].destAddr",
+                                         "192.168.2.2", module_id="host-a"))
+            return replace(after, settings=plan.settings + tuple(emitted))
+
+        mutated = tuple(replace(item, renderer=invent_second_application)
+                        if item.id == UDP_ID else item for item in scheduled)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            project_v3_network(doc, EngineIR.from_graph(doc), INV,
+                               bindings=mutated)
+
     def test_single_app_legacy_projection_is_unchanged(self):
         doc = typed_udp_echo_document()
         self.assertEqual(multiplexed_hosts(doc, plan_graph_bindings(doc)), frozenset())
