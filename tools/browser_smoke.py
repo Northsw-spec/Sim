@@ -313,6 +313,22 @@ def main(argv: list[str] | None = None) -> int:
                     # distinct hosts and a 51-port switch, verifying EVERY
                     # declared port center and orthogonal cable after each.
                     moved={}
+                    def live_node_box(locator, node_id):
+                        # Each locator query resolves against the current
+                        # SVG. A redraw between the visibility assertion
+                        # and bounding_box() may briefly return None.
+                        # Retry only that transient absence, on browser
+                        # animation frames; a persistent missing/zero-sized
+                        # hit target is still a hard failure.
+                        for attempt in range(16):
+                            expect(locator).to_be_visible(timeout=10000)
+                            box=locator.bounding_box()
+                            if box and box["width"]>0 and box["height"]>0:
+                                return box
+                            legacy.evaluate(
+                                "() => new Promise(resolve => requestAnimationFrame(resolve))")
+                        raise AssertionError(
+                            f"100-host SVG node never acquired a hit target: {node_id}")
                     for node_id in ("host-000","host-023","host-049",
                                     "host-050","host-099","switch-a"):
                         legacy.locator("#zoom-fit").click()
@@ -324,11 +340,7 @@ def main(argv: list[str] | None = None) -> int:
                         # targets, but a real human cannot reliably drag them.
                         # Use actual mouse-wheel input anchored at this node;
                         # never bypass the UI with a forced DOM transform.
-                        expect(node).to_be_visible(timeout=10000)
-                        rect=node.bounding_box()
-                        if not rect or rect["width"]<=0 or rect["height"]<=0:
-                            raise AssertionError(
-                                f"100-host overview has no visible node: {node_id}: {rect}")
+                        rect=live_node_box(node,node_id)
                         for zoom_step in range(34):
                             if rect["width"]>=8 and rect["height"]>=8:
                                 break
@@ -340,10 +352,7 @@ def main(argv: list[str] | None = None) -> int:
                             if zoom_step==0:
                                 expect(legacy.locator("#topology")).not_to_have_attribute(
                                     "viewBox",initial_view,timeout=4000)
-                            rect=node.bounding_box()
-                            if not rect or rect["width"]<=0 or rect["height"]<=0:
-                                raise AssertionError(
-                                    f"100-host wheel zoom lost target: {node_id}: {rect}")
+                            rect=live_node_box(node,node_id)
                         if rect["width"]<8 or rect["height"]<8:
                             raise AssertionError(
                                 f"unusable 100-host drag hit target after wheel zoom: "

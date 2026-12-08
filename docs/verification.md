@@ -130,3 +130,30 @@ omkörning av samma push-jobb passerade. Detta är en explicit
 testrobusthetskorrigering efter analyserat originalutdata, inte en
 tyst nedprioritering av den verkliga browserkontrollen. Den påverkar
 inte `EngineIR`, OMNeT++/INET-motorn eller applikationens canvas.
+
+## Stabil Playwright-dragprovning vid SVG-omrendering (2026-12-08)
+
+En ny intermittent körning i [Static CI push #48115914633](https://github.com/Northsw-spec/Sim/actions/runs/48115914633)
+misslyckades på `host-000` med `bounding_box() is None`
+**omedelbart efter** `expect(node).to_be_visible()`.
+Playwrights dokumentation beskriver `bounding_box()` som
+`None` när ett element just då inte är synligt, medan
+`to_be_visible` och locator kan vara korrekta på ett tidigare
+renderat element. Den dynamiska ELK/SVG-omrenderingen är
+en rimlig kapplöpningsorsak. Det är inte bevis för en trasig
+nätverksmotor eller brist i IPv4-koden som ändrades samtidigt.
+
+E2E-testets 100-host real-pointer-matris använder nu en liten
+`live_node_box` som **återupplöser locatorn** och avläser dess
+faktiska bounding box under högst 16 browser animation frames,
+endast om ett tidigare avläst element tillfälligt saknade
+skärmavtryck. Den verkliga musscrollens zoom, skärmyta på
+minst 8×8 CSS-pixlar, riktiga musdrag, nodförflyttning samt
+alla 101 port-/kabelgeometrier är **oförändrade** som
+acceptanskrav. En permanent osynlig eller felrenderad nod
+underkänns fortfarande; inga fiktiva DOM-transformer,
+syntetiska paket eller test-skip infördes.
+
+Upstream:
+- https://playwright.dev/python/docs/actionability
+- https://playwright.dev/python/docs/api/class-locator
