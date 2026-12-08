@@ -63,6 +63,9 @@ def _ethernet_arp(frame: bytes) -> dict[str, Any] | None:
         "ethernetSourceMac": source_mac,
         "ethernetDestinationMac": dest_mac,
         "senderMac": _mac(arp[8:14]),
+        # Retain exact original RFC826 28-octet payload, never derived from
+        # packet names, scalars or decoded textual address values.
+        "rawArpHex": arp.hex(),
         "senderIPv4": str(ipaddress.IPv4Address(arp[14:18])),
         "targetMac": _mac(arp[18:24]),
         "targetIPv4": str(ipaddress.IPv4Address(arp[24:28])),

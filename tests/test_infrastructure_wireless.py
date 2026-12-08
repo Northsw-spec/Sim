@@ -15,7 +15,7 @@ from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import resolve_port
 from tools.typed_v3_infrastructure_fixture import (
     AP, ETH_CHANNEL, SSID, infrastructure_document, infrastructure_expectations,
-    infrastructure_pcap_document,
+    infrastructure_pcap_document, infrastructure_native_arp_document,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,6 +158,35 @@ class InfrastructureWirelessTests(unittest.TestCase):
             {key for key in a if a[key] != b[key]},
             {"wlan[0].agent.defaultSsid"},
         )
+
+    def test_joint_native_arp_wifi_and_ethernet_capture_is_source_bound(self):
+        for mismatch in (False, True):
+            with self.subTest(mismatch=mismatch):
+                doc = infrastructure_native_arp_document(ssid_mismatch=mismatch)
+                old = copy.deepcopy(doc)
+                model = compile_document(doc, INV, record_eventlog=True,
+                                         record_pcap=True, record_wifi_pcap=True)
+                self.assertEqual(doc, old)
+                self.assertEqual(len(model.pcap_captures), 2)
+                self.assertEqual(len(model.wifi_pcap_captures), 2)
+                self.assertEqual(
+                    {cap["sourceModuleId"] for cap in model.pcap_captures},
+                    {"access-point", "host-b"})
+                self.assertEqual(
+                    {cap["sourcePortId"] for cap in model.pcap_captures},
+                    {"ap-eth0", "host-b-eth0"})
+                self.assertEqual(
+                    {cap["sourceModuleId"] for cap in model.wifi_pcap_captures},
+                    {"access-point", "host-a"})
+                for cap in model.pcap_captures:
+                    module = model.module_names[cap["sourceModuleId"]]
+                    self.assertIn(f'*.{module}.eth[0].fcsMode = "computed"',
+                                  model.ini_source)
+                self.assertEqual(model.ini_source.count(".recordPcap = true"), 4)
+                self.assertEqual(model.ini_source.count('.fileFormat = "pcap"'), 4)
+                self.assertEqual(model.ini_source.count('**.checksumMode = "computed"'), 1)
+                self.assertNotIn('.fcsMode = "computed"',
+                                 compile_document(doc, INV).ini_source)
 
     def test_native_wifi_recording_is_runner_only_and_rejects_user_ini(self):
         for path, value in (

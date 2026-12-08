@@ -60,6 +60,8 @@ class PcapEvidenceTests(unittest.TestCase):
                 self.assertEqual(result["observations"][0]["senderIPv4"],"192.0.2.1")
                 self.assertEqual(result["observations"][0]["targetIPv4"],"192.0.2.2")
                 self.assertEqual(result["observations"][0]["senderMac"],"02:00:00:00:00:01")
+                self.assertEqual(result["observations"][0]["rawArpHex"],
+                                 _arp(vlan=vlan)[18 if vlan else 14:][:28].hex())
                 self.assertEqual(result["observations"][0]["vlanIds"],[100] if vlan else [])
                 self.assertFalse(result["requestReplyPaired"])
                 self.assertFalse(result["packetPathVerified"])
@@ -128,6 +130,7 @@ class ScopedPcapCompilerTests(unittest.TestCase):
         for target in capture.pcap_captures:
             node=capture.module_names[target["sourceModuleId"]]
             self.assertIn(f"*.{node}.eth[0].recordPcap = true",capture.ini_source)
+            self.assertIn(f'*.{node}.eth[0].fcsMode = "computed"', capture.ini_source)
             self.assertIn("results/sim-ethernet-",target["relativePath"])
             self.assertTrue(target["relativePath"].endswith(".pcap"))
         self.assertEqual(capture.ini_source,

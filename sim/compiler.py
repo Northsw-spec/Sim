@@ -379,6 +379,10 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 f"{scope}.pcapRecorder[0].fileFormat = \"pcap\"",
                 f"{scope}.pcapRecorder[0].pcapFile = \"${{resultdir}}/{filename}\"",
                 f"{scope}.pcapRecorder[0].verbose = false",
+                f"{scope}.pcapRecorder[0].alwaysFlush = true",
+                # Exact source-bound EthernetInterface FCS only. INET's
+                # default declared FCS cannot serialize native DLT1 bytes.
+                f'{scope}.fcsMode = "computed"',
             ])
     wifi_captures: list[dict[str, Any]] = []
     if record_wifi_pcap:
@@ -429,6 +433,8 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             ])
         # Payload serialization inside the captured native MAC frame also
         # requires computed IP/transport checksums (INET PCAP showcase).
+    if record_pcap or record_wifi_pcap:
+        # Native Ethernet and WLAN PCAP need serializable checksums.
         ini.append('**.checksumMode = "computed"')
     if record_eventlog:
         # Private opt-in for source-bound probes, never default source behavior.

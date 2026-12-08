@@ -25,6 +25,9 @@ from sim.sca import MAX_SCA_BYTES  # noqa: E402
 from sim.observed_timeline import MAX_TIMELINE_VECTOR_BYTES  # noqa: E402
 from sim.verified_wifi_arp_wire import verify_wifi_real_arp  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
+from sim.pcap import (  # noqa: E402
+    verify_pcap_capture_set, compare_declared_cable_arp_capture_bytes,
+)
 from sim.verified_wifi_arp_pcap import (  # noqa: E402
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
     MAX_80211_ARP_PCAP_BYTES, summarize_native_wifi_capture_provenance,
@@ -54,12 +57,16 @@ def main() -> int:
         source = infrastructure_native_arp_document(ssid_mismatch=bad_ssid)
         document = validate_document(source, inventory)
         model = compile_document(document, inventory,
-                                 record_wifi_pcap=True,
+                                 record_pcap=True, record_wifi_pcap=True,
                                  record_eventlog=True)
         if (model.status != "GENERATED_NOT_RUN"
                 or "GlobalArp" in model.ini_source
                 or "**.arp.typename = \"Arp\"" not in model.ini_source
-                or model.pcap_captures
+                or len(model.pcap_captures) != 2
+                or {item["sourceModuleId"] for item in model.pcap_captures}
+                   != {"access-point", "host-b"}
+                or {item["sourcePortId"] for item in model.pcap_captures}
+                   != {"ap-eth0", "host-b-eth0"}
                 or len(model.wifi_pcap_captures) != 2
                 or len(document["relations"]) != 1
                 or document["relations"][0]["id"] != "ap-to-wired"
@@ -71,7 +78,7 @@ def main() -> int:
                 ssid_mismatch=bad_ssid),
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
-            record_eventlog=True, record_wifi_pcap=True,
+            record_eventlog=True, record_pcap=True, record_wifi_pcap=True,
             eventlog_cable_policy="require-absent" if bad_ssid else "require-received",
         )
         paths = list((output/label).glob("scenario-*/manifest.json"))
@@ -79,10 +86,10 @@ def main() -> int:
             raise RuntimeError(label + ": missing one original native run manifest")
         path = paths[0]
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        if (manifest.get("pcapCaptureRequested") is not False
+        if (manifest.get("pcapCaptureRequested") is not True
                 or manifest.get("wifiPcapCaptureRequested") is not True
                 or manifest.get("kernelEventlogRequested") is not True
-                or manifest.get("pcapCaptures") != []
+                or manifest.get("pcapCaptures") != list(model.pcap_captures)
                 or manifest.get("wifiPcapCaptures") != list(model.wifi_pcap_captures)):
             raise RuntimeError(label + ": missing runner-owned original PCAP/eventlog contracts")
         raw_evidence = {}
@@ -106,11 +113,28 @@ def main() -> int:
             wired_host_name=model.module_names["host-b"],
             wrong_ssid=bad_ssid,
         )
-        # All original 802.11 packet bytes and wired cable kernel hops
-        # are SHA-verified, without enabling Ethernet PcapRecorder:
-        # INET 4.7 cannot serialize AP's declared-only Ethernet FCS
-        # when converting the real unicast/broadcast ARP frame. Never
-        # replace this with a fake Ethernet packet or skip native checks.
+        # Joint original native DLT1 and DLT105 capture on the same
+        # engine run, with trusted recording-only FCS/checksum mode.
+        ethernet_checked = verify_pcap_capture_set(
+            path.parent, model.pcap_captures, result["rawFilesSha256"],
+            allowed_wifi_paths=tuple(item["relativePath"]
+                                     for item in model.wifi_pcap_captures))
+        if ethernet_checked != manifest.get("pcapObservations"):
+            raise RuntimeError(label + ": independently replayed Ethernet PCAP differs")
+        ethernet_cable = compare_declared_cable_arp_capture_bytes(
+            ethernet_checked, document)
+        if (not ethernet_cable["comparisonComplete"]
+                or ethernet_cable["declaredCablesCompared"] != 1
+                or ethernet_cable["incompleteCables"] != 0):
+            raise RuntimeError(label + ": incomplete native Ethernet cable ARP bytes")
+        ethernet_digests = {
+            entry["capture"]["relativePath"]: entry["rawSha256"]
+            for entry in ethernet_checked
+        }
+        if (len(ethernet_digests) != 2
+                or any(digest != manifest["rawFilesSha256"].get(rel)
+                       for rel, digest in ethernet_digests.items())):
+            raise RuntimeError(label + ": Ethernet raw bytes not SHA-bound to manifest")
         checked = verify_native_wifi_captures(
             path.parent, model.wifi_pcap_captures, result["rawFilesSha256"])
         recordings = {}
@@ -138,6 +162,8 @@ def main() -> int:
         if bad_ssid:
             if (arp["wiredHostReplyCount"] != 0
                     or any(v["originalArpDataFrames"] for v in recordings.values())
+                    or any(entry["arpFrames"] != 0 for entry in ethernet_checked)
+                    or ethernet_cable["rawByteMatches"] != 0
                     or result["kernelCableHops"]["matchedHops"] != 0):
                 raise RuntimeError(label + ": wrong SSID carried native ARP to bridged peer")
         else:
@@ -147,16 +173,51 @@ def main() -> int:
                     or candidate["perCaptureArpFrameCounts"]["access-point"] < 2
                     or result["kernelCableHops"]["receiverModuleArrivals"] < 2):
                 raise RuntimeError(label + ": original INET WLAN ARP request/reply absent")
+            header = candidate["headerCandidates"][0]
+            originals = {
+                "request": header["request"]["rawArpHex"],
+                "reply": header["reply"]["rawArpHex"],
+            }
+            # The exact original 28-octet RFC826 bytes must be captured at
+            # BOTH declared physical Ethernet ports. Neither scalar/eventlog
+            # packet names nor reconstructed synthetic frames qualify.
+            for capture in ethernet_checked:
+                if (capture["truncatedForDisplay"]
+                        or capture["truncatedPacketRecords"] != 0):
+                    raise RuntimeError(label + ": incomplete Ethernet ARP PCAP")
+                for opcode, raw_hex in originals.items():
+                    matching = [
+                        row for row in capture["observations"]
+                        if (row["opcode"] == opcode and row["rawArpHex"] == raw_hex
+                            and row["ethernetSourceMac"] == row["senderMac"]
+                            and (opcode != "reply"
+                                 or row["ethernetDestinationMac"]
+                                    == header["request"]["arpSourceMac"]))
+                    ]
+                    if not matching:
+                        raise RuntimeError(label + ": missing original RFC826 Ethernet "
+                                           + opcode + " at " + capture["capture"]["sourcePortId"])
+            if (ethernet_cable["rawByteMatches"] < 2
+                    or {row["opcode"] for row in ethernet_cable["observations"]}
+                       != {"request", "reply"}
+                    or any(row["relationId"] != "ap-to-wired"
+                           for row in ethernet_cable["observations"])):
+                raise RuntimeError(label + ": missing unique Ethernet request/reply "
+                                   "byte matches at canonical cable endpoints")
         result["nativeInfrastructureArpProof"] = {
-            "claim": "REAL_INET_IPV4_ARP_VECTORS_AND_80211_RFC826_BYTES_ONLY",
-            "sourceRawFilesSha256": {**digest_map, **radio_digests},
+            "claim": "REAL_INET_IPV4_ARP_VECTORS_80211_AND_ETHERNET_RFC826_BYTES",
+            "sourceRawFilesSha256": {**digest_map, **radio_digests,
+                                     **ethernet_digests},
             "nativeArp": arp,
             "wifiArpPcapObservations": recordings,
             "dualWifiCaptureArpHeaderCandidates": candidate,
             "wifiCaptureProvenance": capture_provenance,
-            # Neither a module label in .elog nor an 802.11 ARP payload
-            # establishes original Ethernet RFC826 octets on the AP wire.
-            "wiredEthernetRfc826FrameBytesVerified": False,
+            "sourceBoundEthernetPcapObservations": ethernet_checked,
+            "declaredEthernetCableArpByteObservations": ethernet_cable,
+            "wiredEthernetRfc826FrameBytesVerified": not bad_ssid,
+            # Matching original bytes at both recorder locations cannot
+            # establish unique packet identity or independent RF reception.
+            "individualWiredPacketIdentityVerified": False,
             "wrongSsid": bad_ssid,
             "individualArpTransactionCausalityVerified": False,
             "wireless80211ArpHeaderBytesVerified": not bad_ssid,
@@ -180,7 +241,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-inet-ordinary-wifi-arp",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "claim": "Actual INET Arp module type, ETV request/reply, SHA-pinned DLT105 802.11 LLC/SNAP RFC826 request/reply original bytes and real cable kernel arrival; no GlobalArp or per-frame radio/ARP causal join",
+        "claim": "Actual native INET Arp ETV, SHA-bound DLT105 WLAN and DLT1 Ethernet RFC826 original bytes on both cable ports, kernel arrivals; no unique packet-instance or RF causal join",
         "results": results,
     }
     (output/"suite-report.json").write_text(
