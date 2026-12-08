@@ -67,6 +67,14 @@ def source_link_transition_ini_contract(
             "src-gate": link.source.gate + "[" + str(link.source.index) + "]",
         }
         if operation == "connect":
+            # Keep source-contract lowering fail-closed for unsupported
+            # reconnection media; do not let ElementTree see channel=None
+            # before the adapter raises its documented source error.
+            if not link.channel_type or link.channel_parameters:
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    "reconnection requires explicit restorable channel type",
+                )
             attrs.update({
                 "dest-module": "{{module:" + link.target.node_id + "}}",
                 "dest-gate": link.target.gate + "[" + str(link.target.index) + "]",
