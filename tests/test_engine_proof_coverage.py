@@ -14,7 +14,7 @@ from tools.audit_engine_coverage import (
     CoverageError, _check_case, _check_original_raw,
     _extract_suite_cases, _index_original_raw_manifests,
     audit_engine, validate_contract, _assert_source_case_contract,
-    _assert_same_control_family,
+    _assert_same_control_family, _assert_original_run_inventory_complete,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
@@ -359,6 +359,57 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     bad["workingTreeClean"] = "true"
                 with self.assertRaises(CoverageError):
                     _check_case(bad, COMMIT)
+
+
+    def test_native_suite_cannot_hide_or_reuse_any_original_engine_run(self):
+        # A summary claiming two green replayed cases is not exhaustive if
+        # the source archive actually contains a third, perhaps failed, run.
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            for name, status in (
+                ("positive", "CUSTOM_ASSERTIONS_PASSED"),
+                ("negative", "CUSTOM_ASSERTIONS_PASSED"),
+                ("unreported-failure", "ENGINE_FAILED"),
+            ):
+                run = directory / ("scenario-" + name)
+                run.mkdir()
+                (run / "manifest.json").write_text(
+                    json.dumps({"scenario": name, "status": status}) + "\n",
+                    encoding="utf-8",
+                )
+            originals = _index_original_raw_manifests(directory)
+            cases = [
+                {"id": path.parent.name,
+                 "manifestSha256": digest}
+                for digest, path in originals.items()
+            ]
+            self.assertEqual(len(cases), 3)
+            _assert_original_run_inventory_complete("synthetic-native", cases, originals)
+
+            # An unattested failed experiment may not be omitted even when
+            # every reported successful case has a correct SHA and replay.
+            retained = [row for row in cases
+                        if "unreported-failure" not in row["id"]]
+            self.assertEqual(len(retained), 2)
+            with self.assertRaisesRegex(CoverageError, "unreported original"):
+                _assert_original_run_inventory_complete(
+                    "synthetic-native", retained, originals)
+
+            for attack in ("reuse_sha", "invented_sha", "invalid_digest",
+                           "missing_digest"):
+                with self.subTest(attack=attack):
+                    falsified = copy.deepcopy(cases)
+                    if attack == "reuse_sha":
+                        falsified[1]["manifestSha256"] = falsified[0]["manifestSha256"]
+                    elif attack == "invented_sha":
+                        falsified[1]["manifestSha256"] = "f" * 64
+                    elif attack == "invalid_digest":
+                        falsified[1]["manifestSha256"] = "f" * 63
+                    else:
+                        del falsified[1]["manifestSha256"]
+                    with self.assertRaises(CoverageError):
+                        _assert_original_run_inventory_complete(
+                            "synthetic-native", falsified, originals)
 
     def test_raw_manifest_and_all_claimed_file_hashes_are_rechecked(self):
         with tempfile.TemporaryDirectory() as root:

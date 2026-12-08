@@ -336,6 +336,33 @@ def _assert_same_control_family(
     fingerprints.setdefault(source_id, (identity, fingerprint))
 
 
+
+def _assert_original_run_inventory_complete(
+    suite: str, cases: list[dict[str, Any]],
+    originals: Mapping[str, Path],
+) -> None:
+    """Require a one-to-one claim for every original native run in a suite.
+
+    A summary may neither reuse one real run under multiple case labels nor
+    silently leave an additional original run (including a failed run)
+    outside the mandatory coverage ledger. SHA matching alone is insufficient.
+    """
+    claimed: dict[str, str] = {}
+    for case in cases:
+        identity = case.get("id", case.get("documentId", "<unnamed>"))
+        digest = case.get("manifestSha256")
+        if not isinstance(digest, str) or not HEX64.fullmatch(digest):
+            _fail("native suite has missing or malformed original run claim: " + suite)
+        if digest in claimed:
+            _fail("native suite reuses one original engine run for two cases: "
+                  + claimed[digest] + " vs " + identity)
+        claimed[digest] = identity
+    if set(claimed) - set(originals):
+        _fail("native suite claimed an original run absent from source archive: " + suite)
+    if set(originals) - set(claimed):
+        _fail("native suite contains an unreported original engine run: " + suite)
+
+
 def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                  commit: str) -> dict[str, Any]:
     suites = validate_contract(manifest)
@@ -413,6 +440,9 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                         _fail("malformed versioned fact in verified source")
                     kind = fact["kind"] + "@" + str(fact.get("kindVersion"))
                     observed.add(kind)
+        # All original runs in the archived suite, not just the successful
+        # rows selected by its summary, must have exactly one audited claim.
+        _assert_original_run_inventory_complete(name, cases, original_manifests)
         suite_counts[name] = len(cases)
 
     if len(engine_binary_pairs) != 1:

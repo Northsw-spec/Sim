@@ -655,3 +655,10 @@ Existing pinned native multiapp real-engine cases and all other
 required cases must still pass on the same commit, with their raw
 source manifests and independent replay verified by the 75-case
 global engine-proof auditor.
+
+
+## Complete original-run accounting for every native suite (2026-12-08)
+
+The global pinned-engine coverage audit now requires a strict **one-to-one mapping between reported native cases and every archived original `manifest.json` in each of the 17 mandatory suites**. Existing integrity checks still verify the source commit, clean working tree, SHA-256 of each original manifest and source artifact, assertion rubric, identical engine binaries, and independent replay. The new accounting check refuses either (1) two named cases claiming the same original engine run or (2) an additional original engine run that is not represented in the report—even if that unreported run failed while all the selected cases passed. A claimed original absent from the source archive also fails closed.
+
+This prevents cherry-picking only successful native runs for the global coverage ledger. The adversarial unit test creates three distinct original manifests (including a deliberately failed one), first requires complete accounting, then verifies rejection of an omitted original, a duplicate manifest claim, a forged SHA, and malformed or missing SHA. The check is an **evidence-accounting safeguard**, not proof of any untested protocol state or OSPF reconvergence.
