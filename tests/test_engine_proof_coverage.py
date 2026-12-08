@@ -13,14 +13,17 @@ from sim.domain import validate_document
 from tools.audit_engine_coverage import (
     CoverageError, _check_case, _check_original_raw,
     _extract_suite_cases, _index_original_raw_manifests,
-    audit_engine, validate_contract,
+    audit_engine, validate_contract, _assert_source_case_contract,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
 )
 from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
-from tools.typed_v3_fault_fixture import timed_link_failure_document, direct_link_document
+from tools.typed_v3_fault_fixture import (
+    timed_link_failure_document, direct_link_document, parallel_link_document,
+    cross_pod_local_ethernet_fault_document,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -105,6 +108,84 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 }
                 with self.assertRaises(CoverageError):
                     _extract_suite_cases(fake_report, "results", entry["id"])
+
+
+    def test_exact_native_fault_case_source_mapping(self):
+        entry = next(s for s in MANIFEST["suites"] if s["id"] == "v3-fault-evidence")
+        rules = entry["requiredSourceByCase"]
+        sources = {
+            "link-intact-baseline": timed_link_failure_document(broken=False),
+            "link-down-at-39s": timed_link_failure_document(),
+            "direct-link-intact-baseline": direct_link_document(broken=False),
+            "direct-link-down-at-39s": direct_link_document(),
+            "link-up-direct-at-41s": direct_link_document(recovered=True),
+            "parallel-intact-baseline": parallel_link_document(broken=False),
+            "parallel-secondary-down-at-39s": parallel_link_document(),
+            "parallel-secondary-up-at-41s": parallel_link_document(recovered=True),
+            "cross-pod-local-intact-baseline": cross_pod_local_ethernet_fault_document(broken=False),
+            "cross-pod-local-down-at-39s": cross_pod_local_ethernet_fault_document(),
+            "cross-pod-local-up-at-41s": cross_pod_local_ethernet_fault_document(recovered=True),
+        }
+        self.assertEqual(set(rules), set(sources))
+        for label, document in sources.items():
+            with self.subTest(case=label):
+                checked = validate_document(document, INV)
+                _assert_source_case_contract(
+                    {"id": label, "documentId": checked["id"]}, checked, rules[label],
+                )
+        label = "link-up-direct-at-41s"
+        expected = rules[label]
+        down = validate_document(direct_link_document(), INV)
+        with self.assertRaisesRegex(CoverageError, "link events"):
+            _assert_source_case_contract(
+                {"id": label, "documentId": down["id"]}, down, expected)
+        correct = validate_document(direct_link_document(recovered=True), INV)
+        for attack in ("retime", "retarget", "extra", "seed", "time_axis",
+                       "source_id", "report_id"):
+            with self.subTest(attack=attack):
+                doc = copy.deepcopy(correct)
+                row = {"id": label, "documentId": doc["id"]}
+                if attack == "retime":
+                    doc["facts"][-1]["data"]["at"] = "42s"
+                elif attack == "retarget":
+                    doc["facts"][-1]["ownerId"] = "wrong-cable"
+                elif attack == "extra":
+                    extra = copy.deepcopy(doc["facts"][-1])
+                    extra["id"] = "injected-extra-reconnect"
+                    doc["facts"].append(extra)
+                elif attack == "seed":
+                    doc["simulation"]["seed"] = 18
+                elif attack == "time_axis":
+                    doc["simulation"]["simTimeLimit"] = "111s"
+                elif attack == "source_id":
+                    doc["id"] = "another-network"
+                else:
+                    row["documentId"] = "another-network"
+                with self.assertRaises(CoverageError):
+                    _assert_source_case_contract(row, doc, expected)
+
+    def test_fault_contract_missing_or_spoofed_cases_fail_closed(self):
+        for attack in ("remove_mapping", "missing_case", "extra_case",
+                       "wrong_kind", "string_seed", "duplicate_event"):
+            with self.subTest(attack=attack):
+                contract = copy.deepcopy(MANIFEST)
+                entry = next(s for s in contract["suites"] if s["id"] == "v3-fault-evidence")
+                rules = entry["requiredSourceByCase"]
+                if attack == "remove_mapping":
+                    del entry["requiredSourceByCase"]
+                elif attack == "missing_case":
+                    del rules["link-up-direct-at-41s"]
+                elif attack == "extra_case":
+                    rules["invented"] = copy.deepcopy(rules["link-down-at-39s"])
+                elif attack == "wrong_kind":
+                    rules["link-up-direct-at-41s"]["events"][-1]["kindVersion"] = 99
+                elif attack == "string_seed":
+                    rules["link-up-direct-at-41s"]["seed"] = "17"
+                else:
+                    rules["link-up-direct-at-41s"]["events"].append(
+                        copy.deepcopy(rules["link-up-direct-at-41s"]["events"][0]))
+                with self.assertRaises(CoverageError):
+                    validate_contract(contract)
 
     def test_nested_ospf_native_scenario_cannot_be_an_unaudited_sidecar(self):
         entry = next(s for s in MANIFEST["suites"]
@@ -215,12 +296,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 "oppRunSha256": "0"*64,
                 "inetLibrarySha256": "1"*64,
                 "rawFilesSha256": {"document.json": digest},
-                "workingTreeClean": True,
+                "workingTreeClean": True, "scenarioId": "test-evidence-document",
             }
             path = run / "manifest.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
             case = {
-                "id": "test-evidence", "status": "CUSTOM_ASSERTIONS_PASSED",
+                "id": "test-evidence", "documentId": "test-evidence-document",
+                "status": "CUSTOM_ASSERTIONS_PASSED",
                 "seed": 17, "assertions": observations,
                 "manifestSha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "rawFilesSha256": {"document.json": digest},
@@ -230,6 +312,10 @@ class EngineProofCoverageContracts(unittest.TestCase):
             }
             indexed = _index_original_raw_manifests(directory)
             _check_original_raw(case, COMMIT, indexed)
+            swapped = copy.deepcopy(case)
+            swapped["documentId"] = "substituted-source-document"
+            with self.assertRaisesRegex(CoverageError, "document identity"):
+                _check_original_raw(swapped, COMMIT, indexed)
             # Omitting the report marker must not hide an unclean original.
             for untrusted in (False, None, "true"):
                 with self.subTest(untrusted=untrusted):

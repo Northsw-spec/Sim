@@ -145,7 +145,152 @@
         "direct-link-intact-baseline",
         "parallel-intact-baseline",
         "cross-pod-local-intact-baseline"
-      ]
+      ],
+      "requiredSourceByCase": {
+        "link-intact-baseline": {
+          "documentId": "typed-v3-timed-link-down",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "link-down-at-39s": {
+          "documentId": "typed-v3-timed-link-down",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "break-host-a-router-a-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-a",
+              "at": "39s"
+            }
+          ]
+        },
+        "direct-link-intact-baseline": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "direct-link-down-at-39s": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "link-up-direct-at-41s": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            },
+            {
+              "id": "direct-cable-restore-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "access-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "parallel-intact-baseline": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "parallel-secondary-down-at-39s": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "parallel-secondary-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "secondary-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "parallel-secondary-up-at-41s": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "parallel-secondary-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "secondary-cable",
+              "at": "39s"
+            },
+            {
+              "id": "parallel-secondary-reconnect-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "secondary-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "cross-pod-local-intact-baseline": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "cross-pod-local-down-at-39s": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "cross-pod-local-eth-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ethernet-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "cross-pod-local-up-at-41s": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "cross-pod-local-eth-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ethernet-cable",
+              "at": "39s"
+            },
+            {
+              "id": "cross-pod-local-eth-restore-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "ethernet-cable",
+              "at": "41s"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "v3-ppp-evidence",

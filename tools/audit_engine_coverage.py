@@ -99,6 +99,8 @@ def _check_original_raw(
             or raw.get("assertions") != case.get("assertions")
             or raw.get("rawFilesSha256") != case.get("rawFilesSha256")):
         _fail("report diverges from original raw engine observations: " + identity)
+    if "documentId" in case and raw.get("scenarioId") != case["documentId"]:
+        _fail("reported document identity differs from original engine run: " + identity)
     replay = case["independentReplay"]
     if (raw.get("oppRunSha256") != replay.get("oppRunSha256")
             or raw.get("inetLibrarySha256") != replay.get("inetLibrarySha256")):
@@ -146,6 +148,42 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     or any(not isinstance(item, str) or not NAME.fullmatch(item) for item in ids)
                     or len(ids) != len(set(ids))):
                 _fail("invalid suite case ID contract: " + name)
+        # A report label alone cannot prove which cable intervention ran.
+        if name == "v3-fault-evidence" and "requiredSourceByCase" not in entry:
+            _fail("native fault case-to-source contract is missing")
+        source_cases = entry.get("requiredSourceByCase")
+        if source_cases is not None:
+            names = set(entry.get("requiredCaseIds", [])) | set(entry.get("requiredNegativeIds", []))
+            if (fmt != "results" or not isinstance(source_cases, dict)
+                    or set(source_cases) != names or len(names) != cases):
+                _fail("required native source cases are incomplete: " + name)
+            for identity, rule in source_cases.items():
+                if (not isinstance(rule, dict)
+                        or set(rule) != {"documentId", "seed", "simTimeLimit", "events"}
+                        or not isinstance(rule["documentId"], str)
+                        or not NAME.fullmatch(rule["documentId"])
+                        or type(rule["seed"]) is not int or rule["seed"] < 0
+                        or not isinstance(rule["simTimeLimit"], str)
+                        or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:ns|us|ms|s|min|h)",
+                                            rule["simTimeLimit"])
+                        or not isinstance(rule["events"], list)
+                        or len(rule["events"]) > 32):
+                    _fail("invalid native source case: " + identity)
+                event_ids = []
+                for item in rule["events"]:
+                    if (not isinstance(item, dict)
+                            or set(item) != {"id", "kind", "kindVersion", "ownerId", "at"}
+                            or not all(isinstance(item[key], str) and item[key]
+                                       for key in ("id", "kind", "ownerId", "at"))
+                            or item["kind"] not in {"network.fault.link-down",
+                                                    "network.fault.link-up"}
+                            or type(item["kindVersion"]) is not int
+                            or item["kindVersion"] !=
+                            (2 if item["kind"] == "network.fault.link-down" else 1)):
+                        _fail("invalid native source event: " + identity)
+                    event_ids.append(item["id"])
+                if len(event_ids) != len(set(event_ids)):
+                    _fail("duplicate native source event: " + identity)
         indexed[name] = entry
     sources = manifest.get("proofSourceSuiteIds")
     if (not isinstance(sources, list) or not sources
@@ -231,6 +269,43 @@ def _extract_suite_cases(report: Mapping[str, Any], fmt: str, name: str) -> list
     return cases
 
 
+def _assert_source_case_contract(
+    case: Mapping[str, Any], document: Mapping[str, Any],
+    rule: Mapping[str, Any],
+) -> None:
+    """Bind the required native label to its exact, SHA-bound source events."""
+    identity = case.get("id", case.get("documentId", "<unnamed>"))
+    if (case.get("documentId") != rule["documentId"]
+            or document.get("id") != rule["documentId"]
+            or document.get("schemaVersion") != 3):
+        _fail("native label does not match required source document: " + identity)
+    simulation = document.get("simulation")
+    if (not isinstance(simulation, dict)
+            or simulation.get("seed") != rule["seed"]
+            or simulation.get("simTimeLimit") != rule["simTimeLimit"]):
+        _fail("native source seed or time axis differs: " + identity)
+    facts = document.get("facts")
+    if not isinstance(facts, list):
+        _fail("native source has no original facts: " + identity)
+    actual = []
+    for fact in facts:
+        if not isinstance(fact, dict):
+            _fail("invalid native source fact: " + identity)
+        if fact.get("kind") not in {"network.fault.link-down", "network.fault.link-up"}:
+            continue
+        data = fact.get("data")
+        if not isinstance(data, dict):
+            _fail("invalid native link event source: " + identity)
+        actual.append({
+            "id": fact.get("id"), "kind": fact["kind"],
+            "kindVersion": fact.get("kindVersion"),
+            "ownerId": fact.get("ownerId"), "at": data.get("at"),
+        })
+    if sorted(actual, key=lambda x: str(x["id"])) != sorted(
+            rule["events"], key=lambda x: x["id"]):
+        _fail("native original link events contradict named intervention: " + identity)
+
+
 def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                  commit: str) -> dict[str, Any]:
     suites = validate_contract(manifest)
@@ -279,7 +354,8 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             _check_original_raw(case, commit, original_manifests)
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
-            if name in proof_source_suites and identity not in negative:
+            source_rule = entry.get("requiredSourceByCase", {}).get(identity)
+            if source_rule is not None or (name in proof_source_suites and identity not in negative):
                 # A verified assertion is not enough to prove a *fact kind*:
                 # tie it to the exact source document whose SHA was preserved.
                 try:
@@ -293,6 +369,10 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 doc = _json(path)
                 if doc.get("schemaVersion") != 3 or doc.get("id") != case.get("documentId"):
                     _fail("positive source document identity/version mismatch: " + identity)
+                if source_rule is not None:
+                    _assert_source_case_contract(case, doc, source_rule)
+                if name in proof_source_suites and identity in negative:
+                    continue  # Negative controls may not prove executable fact kinds.
                 facts = doc.get("facts")
                 if not isinstance(facts, list):
                     _fail("positive source document missing facts: " + identity)
