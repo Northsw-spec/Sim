@@ -380,18 +380,15 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 f"{scope}.pcapRecorder[0].pcapFile = \"${{resultdir}}/{filename}\"",
                 f"{scope}.pcapRecorder[0].verbose = false",
                 f"{scope}.pcapRecorder[0].alwaysFlush = true",
-                # Exact source-bound EthernetInterface FCS only. INET's
-                # default declared FCS cannot serialize native DLT1 bytes.
-                f'{scope}.fcsMode = "computed"',
             ])
-        # INET 4.7.0 inserts Ethernet FCS at the node-level
-        # EthernetEncapsulation before the physical MAC interface.
-        # Merely setting eth[index].fcsMode leaves those AP-bridged
-        # frames declared-only and breaks actual DLT1 serialization.
-        # One exact owner-scoped declaration per device; do not emit
-        # duplicates for multiport nodes or change source documents.
+        # Pinned INET 4.7 AP/LinkLayerNodeBase/EthernetSwitch NED modules
+        # assign descendants' *.fcsMode = this.fcsMode, a NON-DEFAULT
+        # assignment that cannot be overridden by per-child INI values.
+        # Change only the exact physical capture-owner node parameter,
+        # letting NED propagate to both EthernetEncapsulation and MAC.
+        # Every node is included once even with many captured interfaces.
         for owner_id in sorted({node_id for node_id, _ in endpoints}):
-            ini.append(f'*.{module_names[owner_id]}.ethernet.fcsMode = "computed"')
+            ini.append(f'*.{module_names[owner_id]}.fcsMode = "computed"')
     wifi_captures: list[dict[str, Any]] = []
     if record_wifi_pcap:
         # Only a single-root stationary WirelessHost + AccessPoint on the
