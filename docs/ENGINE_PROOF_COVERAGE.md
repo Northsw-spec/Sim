@@ -353,3 +353,43 @@ INET 4.7 API:
 - https://www.rfc-editor.org/rfc/rfc826
 - https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
+
+
+## Pinned infrastructure ARP L2 envelope fidelity (DLT105 + DLT1)
+
+Original SHA-checked native INET 4.7.0 PCAP inspection established
+for this *specific untagged wired/AP infrastructure research fixture*:
+
+- Uplink Wi-Fi ARP request: 802.11 **ToDS** station-to-AP uses
+  receiver Address1 = AP BSSID (unicast) while **destination Address3
+  is Ethernet broadcast** `ff:ff:ff:ff:ff:ff`. The ARP request
+  sender MAC matches the station's 802.11 transmitter/source. RFC826
+  request's target hardware field is zero.
+- Both DLT1 Ethernet cable-end recordings: the original RFC826
+  request is a **broadcast Ethernet frame** from the station MAC,
+  **without VLAN tagging**.
+- Both DLT1 Ethernet cable-end recordings: the reply is a **unicast
+  Ethernet frame** to the requesting station's MAC, from the wired
+  host's original RFC826 sender MAC, without VLAN tagging.
+- Downlink Wi-Fi ARP reply: **FromDS** AP-to-station, recipient
+  Address1 is the requesting station. The pinned INET 4.7.0 AP still
+  rewrites Address3 to its own MAC; transparent original wired
+  Ethernet source MAC preservation is NOT claimed.
+
+The bounded positive native-ARP proof now fails if a frame's ARP
+payload is correct but its 802.11 Address3 or Ethernet destination
+is wrong (for example a forged unicast ARP request), if an Ethernet
+frame unexpectedly carries a VLAN tag, or if the Ethernet source
+disagrees with its original ARP sender. This is intentionally a
+**fixture-specific** L2 contract: other legitimate networks can
+use VLAN-tagged Ethernet or other ARP traffic shapes, and generic
+PCAP parsing is **not** changed or restricted.
+
+Two new positive flags record only validated shape consistency:
+`nativeInfrastructureArpL2BroadcastAndUnicastEnvelopeVerified`
+and `nativeInfrastructureEthernetArpUntaggedVerified`.
+This remains *neither* proof of independent receiver acceptance
+*nor* complete physical packet forwarding / causal identity.
+Relevant independent standards/API references:
+https://www.rfc-editor.org/rfc/rfc826 and
+https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html

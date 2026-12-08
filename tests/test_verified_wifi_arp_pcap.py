@@ -370,6 +370,7 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
                     ":".join(f"{p:02x}" for p in BCAST)
                     if opcode == "request" else request["arpSourceMac"],
                 "capturedBytes": 64, "originalBytes": 64,
+                "vlanIds": [], "vlanTagTypes": [],
                 "timeSeconds": time, "frameSha256": digest,
             }
 
@@ -399,6 +400,8 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
         self.assertTrue(result["crossMediumBytePayloadAgreementVerified"])
         self.assertTrue(result["crossMediumPcapTemporalOrderingVerified"])
         self.assertTrue(result["ethernetCableEndFrameBytesAgree"])
+        self.assertTrue(result["nativeInfrastructureArpL2BroadcastAndUnicastEnvelopeVerified"])
+        self.assertTrue(result["nativeInfrastructureEthernetArpUntaggedVerified"])
         self.assertTrue(result["bothSourceBoundWlanRecorderTimelinesVerified"])
         self.assertEqual(result["wifiRequestTimeSecondsByOwner"],
                          {"host-a": "5.000010", "access-point": "5.000010"})
@@ -486,6 +489,69 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
             {"host-a": host, "access-point": ap_early}, wrong_ssid=False)
         with self.assertRaisesRegex(ValueError, "timestamps are out of order"):
             self.checked(shifted_early, captures)
+
+    def test_original_80211_request_unicast_destination_cannot_pose_as_broadcast_arp(self):
+        req = bytearray(frame_arp(to_ds=True)[:-4])
+        # ToDS Address3 is the final destination; the receiver Address1
+        # is the unicast AP. Give ARP request a unicast Address3 while
+        # leaving the RFC826 bytes untouched. Its native FCS is VALID.
+        req[16:22] = STA
+        modified_req = with_fcs(bytes(req))
+        self.assertEqual(int.from_bytes(modified_req[-4:], "little"),
+                         zlib.crc32(modified_req[:-4]))
+        parsed = inspect_ieee80211_arp_bytes(pcap(
+            modified_req, frame_arp(reply=True, from_ds=True)))
+        self.assertEqual(parsed["originalArpDataFrames"], 2)
+        self.assertEqual(parsed["arpObservations"][0]["rawArpHex"],
+                         arp_packet().hex())
+        self.assertEqual(parsed["arpObservations"][0]["destinationMac80211"],
+                         ":".join(f"{p:02x}" for p in STA))
+        with self.assertRaisesRegex(ValueError, "lack reversed ARP"):
+            compare_native_wifi_arp_captures(
+                {"host-a": parsed, "access-point": parsed},
+                wrong_ssid=False)
+
+    def test_ethernet_l2_unicast_broadcast_and_vlan_spoofing_fail_even_if_both_ports_match(self):
+        import copy
+        baseline, valid = self.fixtures()
+        cases = [
+            ("request made unicast", 0, "ethernetDestinationMac",
+             ":".join(f"{p:02x}" for p in STA)),
+            ("reply made broadcast", 1, "ethernetDestinationMac",
+             ":".join(f"{p:02x}" for p in BCAST)),
+            ("request incorrectly VLAN tagged", 0, "vlanIds", [100]),
+            ("reply incorrectly VLAN tagged", 1, "vlanTagTypes", [0x8100]),
+            ("ARP request source differs from payload", 0, "ethernetSourceMac",
+             ":".join(f"{p:02x}" for p in WIRED)),
+        ]
+        for label, frame_idx, field, value in cases:
+            with self.subTest(label=label):
+                captures = copy.deepcopy(valid)
+                for capture in captures:
+                    capture["observations"][frame_idx][field] = value
+                    # Simulate one matching new whole-frame digest at BOTH
+                    # cable endpoints. Matching SHA cannot override an
+                    # invalid L2 envelope in this fixture.
+                    capture["observations"][frame_idx]["frameSha256"] = "c"*64
+                with self.assertRaisesRegex(ValueError,
+                                             "missing or ambiguous identical"):
+                    self.checked(baseline, captures)
+
+    def test_selected_wifi_candidate_l2_envelope_mutation_fails_at_cross_medium_boundary(self):
+        import copy
+        baseline, captures = self.fixtures()
+        for opcode,field,value in (
+            ("request", "destinationMac80211", ":".join(f"{p:02x}" for p in STA)),
+            ("reply", "destinationMac80211", ":".join(f"{p:02x}" for p in BCAST)),
+        ):
+            with self.subTest(opcode=opcode,field=field):
+                proof = copy.deepcopy(baseline)
+                item = proof["headerCandidates"][0]
+                item[opcode][field] = value
+                item["sourceBoundWlanHeaderCandidatesByOwner"]["host-a"][opcode][field] = value
+                item["sourceBoundWlanHeaderCandidatesByOwner"]["access-point"][opcode][field] = value
+                with self.assertRaisesRegex(ValueError, "L2 envelope mismatch"):
+                    self.checked(proof, captures)
 
     def test_second_wifi_source_owner_timestamp_and_header_mutations(self):
         import copy

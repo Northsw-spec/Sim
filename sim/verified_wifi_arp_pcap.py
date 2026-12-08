@@ -21,6 +21,7 @@ MAX_80211_ARP_PCAP_BYTES = 16 * 1024 * 1024
 MAX_80211_ARP_PCAP_RECORDS = 4096
 MAX_80211_ARP_SAMPLES = 128
 SNAP_ARP = b"\xaa\xaa\x03\x00\x00\x00\x08\x06"
+ARP_ETHERNET_BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 
 
 def _mac(raw: bytes) -> str:
@@ -233,6 +234,12 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                             and req["bssidMac80211"] is not None
                             and req["bssidMac80211"] == rep["bssidMac80211"]
                             and req["sourceMac80211"] == req["arpSourceMac"]
+                            # This pinned infrastructure research case
+                            # resolves an unknown wired peer via an L2
+                            # broadcast ARP request. An 802.11 ToDS
+                            # receiver (AP) is unicast, but Address3 is
+                            # the original broadcast destination.
+                            and req["destinationMac80211"] == ARP_ETHERNET_BROADCAST_MAC
                             # Pinned INET 4.7 Ieee80211Mac::encapsulate()
                             # hardcodes AP->STA Address3 to mib->address,
                             # even if the bridged payload's RFC826 sender
@@ -350,6 +357,20 @@ def verify_arp_cross_medium_temporal_order(
     if (req["opcode"] != "request" or rep["opcode"] != "reply"
             or req["rawArpHex"] == rep["rawArpHex"]):
         raise ValueError("invalid original WLAN ARP request/reply candidate")
+    # Verify the original 802.11 envelope again at this public proof
+    # boundary. A syntactically valid RFC826 request hidden inside a
+    # wrong-MAC unicast 802.11 ToDS frame is not the observed broadcast
+    # resolution transaction of the pinned network fixture.
+    if (req.get("destinationMac80211") != ARP_ETHERNET_BROADCAST_MAC
+            or req.get("sourceMac80211") != req.get("arpSourceMac")
+            or rep.get("destinationMac80211") != req.get("arpSourceMac")
+            or rep.get("arpTargetMac") != req.get("arpSourceMac")
+            or req.get("toDistributionSystem") is not True
+            or req.get("fromDistributionSystem") is not False
+            or rep.get("toDistributionSystem") is not False
+            or rep.get("fromDistributionSystem") is not True
+            or req.get("bssidMac80211") != rep.get("bssidMac80211")):
+        raise ValueError("native infrastructure WLAN ARP L2 envelope mismatch")
     by_owner = candidate.get("sourceBoundWlanHeaderCandidatesByOwner")
     if type(by_owner) is not dict or set(by_owner) != {"host-a", "access-point"}:
         raise ValueError("missing both source-bound original WLAN ARP recorder observations")
@@ -412,8 +433,15 @@ def verify_arp_cross_medium_temporal_order(
                     and row.get("targetIPv4") == wlan["targetIpv4"]
                     and row.get("targetMac") == wlan["arpTargetMac"]
                     and row.get("ethernetSourceMac") == wlan["arpSourceMac"]
-                    and (opcode != "reply"
-                         or row.get("ethernetDestinationMac") == req["arpSourceMac"])
+                    # No VLAN policy is configured in this native ARP
+                    # research fixture. A tagged or unexpected unicast
+                    # request cannot silently reuse the same 28-byte
+                    # RFC826 payload and be called the same L2 exchange.
+                    and row.get("vlanIds") == []
+                    and row.get("vlanTagTypes") == []
+                    and row.get("ethernetDestinationMac") == (
+                        ARP_ETHERNET_BROADCAST_MAC if opcode == "request"
+                        else req["arpSourceMac"])
                     and row.get("capturedBytes") == row.get("originalBytes"))
             ]
             if len(rows) != 1:
@@ -465,6 +493,8 @@ def verify_arp_cross_medium_temporal_order(
         "crossMediumBytePayloadAgreementVerified": True,
         "crossMediumPcapTemporalOrderingVerified": True,
         "ethernetCableEndFrameBytesAgree": True,
+        "nativeInfrastructureArpL2BroadcastAndUnicastEnvelopeVerified": True,
+        "nativeInfrastructureEthernetArpUntaggedVerified": True,
         "independent80211ReceiverObservationVerified": False,
         "crossMediumPacketIdentityVerified": False,
         "causalRadioToEthernetFrameJoinVerified": False,
