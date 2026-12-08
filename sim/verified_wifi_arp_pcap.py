@@ -160,7 +160,20 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                     if (req["sourceIpv4"] == rep["targetIpv4"]
                             and req["targetIpv4"] == rep["sourceIpv4"]
                             and req["arpSourceMac"] == rep["arpTargetMac"]
-                            and req["sourceIpv4"] != req["targetIpv4"]):
+                            and req["sourceIpv4"] != req["targetIpv4"]
+                            # An AP bridge candidate needs an uplink STA
+                            # request and a downlink AP reply, with the
+                            # same BSSID. Merely finding RFC826 pairs in
+                            # unrelated 802.11 frames is not sufficient.
+                            and req["toDistributionSystem"] is True
+                            and req["fromDistributionSystem"] is False
+                            and rep["toDistributionSystem"] is False
+                            and rep["fromDistributionSystem"] is True
+                            and req["bssidMac80211"] is not None
+                            and req["bssidMac80211"] == rep["bssidMac80211"]
+                            and req["sourceMac80211"] == req["arpSourceMac"]
+                            and rep["sourceMac80211"] == rep["arpSourceMac"]
+                            and rep["destinationMac80211"] == req["sourceMac80211"]):
                         found.append((req,rep))
             return found
         a, b = matches(left["arpObservations"]), matches(right["arpObservations"])

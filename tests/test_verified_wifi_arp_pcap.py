@@ -141,9 +141,30 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
                     # that's okay only if no ARP claim was emitted.
                     self.assertEqual(parsed["originalArpDataFrames"],0)
 
+    def test_unrelated_mac_modes_and_bssid_mismatch_do_not_pass_as_ap_bridge(self):
+        rogue=bytes.fromhex("0aaa000000ff")
+        good_req=frame_arp(to_ds=True)
+        good_reply=frame_arp(reply=True,from_ds=True)
+        bad_bssid=bytearray(good_reply)
+        bad_bssid[10:16]=rogue  # FromDS transmitter/BSSID, not source.
+        bad_station=bytearray(good_req)
+        bad_station[10:16]=rogue  # ToDS source differs from RFC826 sender.
+        for req,reply in (
+            (frame_arp(),good_reply),  # non-DS cannot be station->AP
+            (good_req,frame_arp(reply=True,to_ds=True)),  # reply not AP->STA
+            (good_req,bytes(bad_bssid)),
+            (bytes(bad_station),good_reply),
+        ):
+            with self.subTest(req=req[:24].hex(),reply=reply[:24].hex()):
+                parsed=inspect_ieee80211_arp_bytes(pcap(req,reply))
+                self.assertEqual(parsed["originalArpDataFrames"],2)
+                with self.assertRaises(ValueError):
+                    compare_native_wifi_arp_captures(
+                        {"host-a":parsed,"access-point":parsed},wrong_ssid=False)
+
     def test_reversed_reply_target_mac_and_wrong_module_fails_closed(self):
-        req=frame_arp()
-        reply=bytearray(frame_arp(reply=True))
+        req=frame_arp(to_ds=True)
+        reply=bytearray(frame_arp(reply=True,from_ds=True))
         # ARP target hardware MAC offset 24-byte MAC header + 8 LLC +
         # 18 bytes into RFC826 payload.
         reply[24+8+18:24+8+24]=BCAST
