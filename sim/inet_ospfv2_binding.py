@@ -5,7 +5,7 @@ algorithm in Python and does not infer a router ID, an area or a port mode.
 """
 from __future__ import annotations
 
- import ipaddress
+import ipaddress
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from typing import Any, Mapping
