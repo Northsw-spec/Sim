@@ -40,6 +40,72 @@ class ProtocolPlanTests(unittest.TestCase):
         self.assertLess(ids.index(ipv4), ids.index(ospf))
         self.assertEqual(ids, [item.id for item in plan_graph_bindings(doc)])
 
+    def test_inactive_ned_ini_parameter_owners_cannot_shadow_one_another(self):
+        # NED's fixed assignment is resolved before any INI wildcard.
+        # Conflicts must be refused when registered, not discovered only
+        # after a genuine INET run reports an ineffective INI entry.
+        doc = typed_ospf_document()
+        cases = (
+            ("stp-exact", frozenset({"hasStp"}), frozenset()),
+            ("stp-prefix", frozenset(), frozenset({"spanningTree"})),
+            ("app-vector", frozenset({"numApps"}), frozenset()),
+        )
+        for name, claims, prefixes in cases:
+            foreign = GraphBindingContract(
+                id="future-cross-channel-" + name, inet_version="4.7.0",
+                kinds=frozenset({"future.cross.channel." + name + "@1"}),
+                renderer=lambda d, ir, inv: ir,
+                setting_claims=claims, setting_prefixes=prefixes,
+                setting_source_contract=lambda d, ir, inv: (),
+            )
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (foreign,))
+
+    def test_same_adapter_cannot_claim_a_field_via_ned_and_ini(self):
+        doc = typed_ospf_document()
+        for claims, prefixes in (
+            (frozenset({"hasStp"}), frozenset()),
+            (frozenset(), frozenset({"has"})),
+        ):
+            foreign = GraphBindingContract(
+                id="future-double-channel", inet_version="4.7.0",
+                kinds=frozenset({"future.double.channel@1"}),
+                renderer=lambda d, ir, inv: ir,
+                setting_claims=claims, setting_prefixes=prefixes,
+                setting_source_contract=lambda d, ir, inv: (),
+                node_parameter_claims=frozenset({"hasStp"}),
+                node_source_contract=lambda d: {},
+            )
+            with self.subTest(claims=claims, prefixes=prefixes):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (foreign,))
+
+    def test_invalid_ned_ownership_field_names_fail_with_document_error(self):
+        doc = typed_ospf_document()
+        for malformed in (frozenset({""}), frozenset({123}),
+                          frozenset({None})):
+            foreign = GraphBindingContract(
+                id="future-malformed-node-field", inet_version="4.7.0",
+                kinds=frozenset({"future.malformed.node@1"}),
+                renderer=lambda d, ir, inv: ir,
+                node_parameter_claims=malformed,
+                node_source_contract=lambda d: {},
+            )
+            with self.subTest(malformed=repr(malformed)):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings(doc, GRAPH_BINDINGS + (foreign,))
+
+    def test_real_independent_ned_and_ini_bindings_still_coexist(self):
+        # Source-controlled STP node fields and IPv4/OSPF/VLAN/host-app INI
+        # fields are distinct, and the registry should not overreject them.
+        doc = typed_stp_document()
+        scheduled = plan_graph_bindings(doc)
+        self.assertTrue(scheduled)
+
     def test_inactive_node_param_ownership_must_be_exclusive(self):
         # INI claims have an exclusive registry; node fields need the same
         # guarantee. An inactive future binding must not shadow RSTP node

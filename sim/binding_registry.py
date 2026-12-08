@@ -321,14 +321,33 @@ def plan_graph_bindings(
                         return True
         return False
 
+    # OMNeT++ fixes a non-default parameter assigned in NED before
+    # looking at omnetpp.ini. A source-correct INI adapter can therefore
+    # become a silent no-op if another adapter owns the same NED field.
+    # This registry has no type-scoped cross-channel composition mechanism:
+    # conservatively reject overlapping NED/INI authority even when the
+    # source fact families are currently inactive or mutually exclusive.
+    def ini_covers_node_field(writer: GraphBindingContract, field: str) -> bool:
+        return (field in writer.setting_claims
+                or any(field.startswith(prefix)
+                       for prefix in writer.setting_prefixes))
+
     for item in registrations:
-        if (any(not isinstance(name, str) or not name
+        if (any(type(name) is not str or not name
                 for name in item.setting_claims)
-                or any(not isinstance(prefix, str) or not prefix
-                       for prefix in item.setting_prefixes)):
+                or any(type(prefix) is not str or not prefix
+                       for prefix in item.setting_prefixes)
+                or any(type(name) is not str or not name
+                       for name in item.node_parameter_claims)):
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
-                item.id + " declared an empty or malformed INI ownership key",
+                item.id + " declared an empty or malformed parameter ownership key",
+            )
+        if any(ini_covers_node_field(item, field)
+               for field in item.node_parameter_claims):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns a parameter in both NED and INI channels",
             )
     for index, owner in enumerate(registrations):
         for other in registrations[index + 1:]:
@@ -348,6 +367,15 @@ def plan_graph_bindings(
                     owner.id + " and " + other.id
                     + " claim the same NED node fields: "
                     + ", ".join(sorted(shared_nodes)),
+                )
+            if (any(ini_covers_node_field(owner, field)
+                    for field in other.node_parameter_claims)
+                    or any(ini_covers_node_field(other, field)
+                           for field in owner.node_parameter_claims)):
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " claim the same NED/INI parameter through separate channels",
                 )
     owners = {kind: item for item in registrations for kind in item.kinds}
     facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}

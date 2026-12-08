@@ -579,3 +579,39 @@ anroparens ursprungsinventarium.
 
 Officiell Pythonreferens:
 https://docs.python.org/3/library/json.html
+
+## Exklusiv parameterauktoritet mellan NED- och INI-kanaler (2026-12-08)
+
+Två registrerade `GraphBindingContract`-adaptrar skyddades redan
+mot överlappande INI-vägar eller NED-nodparametrar var för sig.
+Men grinden saknade ett **korskanalstest**: en registrerad adapter
+kunde deklarera `node_parameter_claims={"hasStp"}`, medan en annan
+hade `setting_claims={"hasStp"}` eller ett matchande INI-prefix.
+Båda source-oracles kunde passera, men en inställning av samma
+parameter direkt i NED kan i OMNeT++ inte åsidosättas med en
+senare INI-inställning. Det kan ge en **tyst verkningslös
+protokollkonfiguration**.
+
+`plan_graph_bindings` avvisar nu även dessa **korsvisa NED/INI-
+anspråk**, oberoende av om protokollen för närvarande är aktiva.
+Det gäller även när *en och samma adapter* försöker äga ett
+fält i båda kanalerna. Namn och prefix valideras som icke-tomma
+strängar redan innan någon uppsättning jämförs, så exempelvis
+`node_parameter_claims={123}` inte kan orsaka okontrollerade
+fel i senare `sorted`- eller prefixoperationer.
+
+Adversariella source-only-regressionstester täcker främmande
+INI-auktoritet över RSTP:s `hasStp` och
+`spanningTreeProtocol`, host-apparnas `numApps`,
+intern NED/INI-dubbelägning och felaktiga fältnamn.
+Den positiva kontrollen säkerställer att de befintliga
+protokolladaptrarna fortfarande kan planeras ihop.
+
+Grinden är avsiktligt konservativ: en framtida legitim
+användning av samma parameternamn på bevisligen skilda NED-
+modultyper ska representeras med **typbegränsade
+ägarskapskontrakt**, inte med tyst dubbelägning.
+
+Officiell OMNeT++-källa:
+https://doc.omnetpp.org/manual/ch-config-sim
+(Assigning Module Parameters / precedence / entries with no effect).
