@@ -10,6 +10,7 @@ This is NOT direct association-handshake evidence or a product SSID fact.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -20,6 +21,9 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
+from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.observed_timeline import MAX_TIMELINE_VECTOR_BYTES  # noqa: E402
+from sim.verified_wifi_agent_trace import verify_wifi_agent_trace  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
     infrastructure_document, infrastructure_expectations,
@@ -70,6 +74,30 @@ def main() -> int:
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
         )
+        # The runner has now checked the exact engine binary, all raw SHA256
+        # and a separate verifier replay of this same run. Inspect *only*
+        # the bound native vector bytes and refuse made-up command sequences,
+        # missing samples, spoofed module names, or a stale file hash.
+        manifests = list((output / label).glob("scenario-*/manifest.json"))
+        if len(manifests) != 1:
+            raise RuntimeError(label + ": no unique original engine manifest")
+        manifest_path = manifests[0]
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        vector_path = manifest_path.parent / "results" / "General-#0.vec"
+        vector_rel = "results/General-#0.vec"
+        vector_raw = read_bounded_regular_bytes(vector_path, MAX_TIMELINE_VECTOR_BYTES)
+        vector_digest = hashlib.sha256(vector_raw).hexdigest()
+        if (vector_digest != manifest.get("rawFilesSha256", {}).get(vector_rel)
+                or vector_digest != result["rawFilesSha256"].get(vector_rel)
+                or result["commitSha"] != manifest.get("commitSha")):
+            raise RuntimeError(label + ": native agent vector SHA/commit differs from raw replay")
+        trace = verify_wifi_agent_trace(
+            vector_raw,
+            engine_module=f"{model.network_type}.{sta_name}.wlan[0].agent",
+            ssid_mismatch=mismatched,
+            app_start_seconds="5",
+        )
+        result["wifiAgentVectorProof"] = dict(trace, sourceRawVecSha256=vector_digest)
         results.append(result)
         print(json.dumps({"id": label, "status": result["status"],
                           "commitSha": result["commitSha"]}, sort_keys=True), flush=True)
@@ -83,7 +111,7 @@ def main() -> int:
         "suite": "v3-inet-infrastructure-ssid-dependent-udp",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "claim": "native INET UDP delivery through Wi-Fi AP->Ethernet bridge plus station-agent management command confirmation counts, matched versus mismatched SSID; no direct 802.11 frame-byte proof",
+        "claim": "native INET AP->Ethernet UDP delivery plus independent SHA-pinned raw agent E/T/V scan/authenticate/associate ordering and wrong-SSID scan-only control; no 802.11 frame-byte proof",
         "results": results,
     }
     (output / "suite-report.json").write_text(

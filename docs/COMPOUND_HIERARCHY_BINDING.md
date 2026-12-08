@@ -382,3 +382,36 @@ not a decoded association-request or association-response frame,
 nor a complete state-machine or authentication proof. Recording and
 decoding management frames (with observed AP/station addresses) is a
 separate future validation step.
+
+## 2026-12-08 – Independent native INET station-agent E/T/V sequence proof
+
+The infrastructure Wi-Fi suite now requires a **separate, source-pinned
+raw-vector inspector** (sim/verified_wifi_agent_trace.py), after the
+engine-run manifest, SHA-256 integrity and independent raw replay succeed.
+It reads only the verified original results/General-#0.vec bytes via a
+bounded, no-follow file descriptor. It resolves the exact source station
+through the compiled NED network type and the source node's NED name.
+This rejects spoofed module names or missing/ambiguous vectors.
+
+The positively matched SSID must have the exact sequence of native
+INET 4.7 station-agent E/T/V request codes 1, 2, 4 (scan, authenticate,
+associate), with matching accepted confirmations in the same code
+order and nondecreasing simulation event/time and no rejected commands.
+The association confirmation must predate the authored 5 s application
+start. The mismatched SSID must issue only scanning requests, with
+rejected scan confirmations and absolutely no accepted confirmation
+or association request. The source fixture, SSID-only negative
+difference, exact binary SHA and existing UDP assertions are unchanged.
+All raw observed event numbers/timestamps and the source SHA are
+retained in the suite report; every malformed code, missing signal,
+invalid time, nonmonotone event or ambiguous declaration fails closed.
+
+**Evidence boundary:** This is the actual INET management **agent
+primitive timeline**. The code **does not claim** actual transmitted
+802.11 association-request or response frame bytes, a MAC-level
+packet flow, WPA/WPA2/WPA3 authentication or vendor fidelity. Those
+claims require independent per-frame capture with endpoints/subtype.
+A source-only pass is not proof; exact-HEAD pinned CI and full
+coverage audit must pass to accept this incremental claim.
+
+Upstream: https://inet.omnetpp.org/docs/4.7/api/files/src-inet-linklayer-ieee80211-mgmt-Ieee80211Primitives.msg.html

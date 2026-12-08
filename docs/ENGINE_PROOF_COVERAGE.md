@@ -115,3 +115,16 @@ AccessPoint/WirelessHost/Ethernet source apart from station SSID filter.
 Both require SHA-linked raw engine observations and independent replay.
 Neither test creates a typed Wi-Fi SSID fact, claims physical association
 frames, nor upgrades discovery labels to verified protocol coverage.
+
+## SHA-bound native station-agent E/T/V evidence requirement
+
+Each mandatory infrastructure case must independently prove exact
+station-agent request/accept/reject code order from SHA-verified
+original INET .vec bytes, not just aggregate scalar counts. The
+positive SSID case proves native scan/authenticate/associate
+**agent commands and confirmations** before application traffic;
+the negative SSID case proves scan-only retries and zero accepted
+confirmations. This additional check is fail-closed inside the
+same real integration runner after independent raw replay. The
+suite remains an upstream research scenario, not a fully registered
+SSID product adapter or a decoded 802.11 MAC frame proof.

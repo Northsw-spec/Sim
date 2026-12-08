@@ -31,6 +31,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/run_v3_directed_integration.py",
             "tools/run_v3_ppp_integration.py",
             "sim/inet_wlan_interface_binding.py",
+            "sim/verified_wifi_agent_trace.py",
             "tools/typed_v3_compound_fixture.py",
             "tools/typed_v3_directed_fixture.py",
             "tools/typed_v3_ppp_fixture.py",
