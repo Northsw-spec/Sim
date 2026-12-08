@@ -402,6 +402,27 @@ def _strict_ir_equal(before: Any, after: Any) -> bool:
     return before == after
 
 
+def _require_exact_json_tree(value: Any) -> None:
+    """Reject values that json.dumps silently coerces away from their type.
+
+    JSON object members must have string keys, and JSON arrays are lists.
+    Python's encoder also accepts numeric/bool mapping keys and tuples,
+    silently rewriting their types. That would make source-oracle or pinned
+    inventory signatures non-injective: {"1": v} and {1: v} serialize
+    identically. Call json.dumps first to detect circular/non-finite data.
+    """
+    if type(value) is dict:
+        for key, child in value.items():
+            if type(key) is not str:
+                raise TypeError("JSON object key is not a string")
+            _require_exact_json_tree(child)
+    elif type(value) is list:
+        for child in value:
+            _require_exact_json_tree(child)
+    elif type(value) not in (str, int, float, bool, type(None)):
+        raise TypeError("value would be coerced or is not a JSON value")
+
+
 def _freeze_source_expectation(
     binding: GraphBindingContract, kind: str, evaluate: Callable[[], Any],
 ) -> Any:
@@ -450,9 +471,11 @@ def _freeze_source_expectation(
             json_value = result
         else:
             raise ValueError("unrecognized source contract family")
-        # Reject NaN, infinity, cyclic lists, non-JSON objects and
-        # non-string sortable map keys before strict recursive comparison.
+        # json.dumps permits integer/bool object keys and tuples, silently
+        # coercing them to strings/arrays. Verify the *original* tree as
+        # well, so signatures and source oracles cannot hide type changes.
         json.dumps(json_value, sort_keys=True, allow_nan=False)
+        _require_exact_json_tree(json_value)
         return deepcopy(result)
     except DocumentError:
         # Valid source-specific diagnostics retain the original error code.
@@ -732,10 +755,12 @@ def project_v3_network(
             # is different from the normal mismatch check: json.dumps
             # would otherwise raise ValueError/TypeError to the API.
             try:
-                return json.dumps(
+                encoded = json.dumps(
                     value, sort_keys=True, separators=(",", ":"),
                     ensure_ascii=False, allow_nan=False,
                 )
+                _require_exact_json_tree(value)
+                return encoded
             except (TypeError, ValueError, OverflowError, RecursionError) as error:
                 raise DocumentError(
                     "UNSAFE_BINDING_EFFECT",

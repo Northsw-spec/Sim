@@ -547,3 +547,35 @@ från användare eller tredje part.
 Python-referenser:
 https://docs.python.org/3/library/json.html
 https://docs.python.org/3/tutorial/errors.html
+
+## JSON-nyckelaliasing får inte dölja ändrade protokollfakta (2026-12-08)
+
+Python `json.dumps` kan serialisera exempelvis både `{"1": "x"}`
+och `{1: "x"}` till **samma JSON-sträng**. Det kodar också Python-
+tupler som JSON-arrayer. En tidigare verifieringsgrind jämförde
+kanoniserad JSON för det pinnade NED-inventariet, vilket därför inte
+var injektivt: en felaktig adapter kunde byta datatyp på en nästlad
+inventarienyckel utan att signaturen ändrades. Samma godkännande av
+objekt med numeriska nycklar fanns i de frysta INI-, nod- och
+värdapp-källkontrakten.
+
+`_require_exact_json_tree` verifierar nu **hela originalträdet**
+rekursivt, efter att `json.dumps(..., allow_nan=False)` redan har
+kontrollerat cykler, icke-serialiserbara objekt och ogiltiga numeriska
+värden. Mapparnas nycklar måste vara **exakt strängar** och
+JSON-arrayer måste vara riktiga listor (inte konverterade Python-
+tupler). Övriga värden måste vara en av JSON:s explicita primitiva
+datatyper. Grinden används både i källprojektionerna och när
+kompilatorn verifierar att NED-inventariet är oförändrat efter
+varje renderer. Respektive existerande felsignatur bevaras:
+`INVALID_BINDING_SOURCE_CONTRACT` för källförväntningar,
+`UNSAFE_BINDING_EFFECT` för muterat inventarium.
+
+Adversariella source-only-regressionstester provar nästlade
+heltals-/bool-/flyttalsnycklar och tuple-till-list-konvertering
+hos INI-, node- och app-kontrakt samt verkligt byte av
+inventarienyckeltyp på en isolerad adapter, utan påverkan på
+anroparens ursprungsinventarium.
+
+Officiell Pythonreferens:
+https://docs.python.org/3/library/json.html

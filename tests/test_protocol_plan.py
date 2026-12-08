@@ -82,6 +82,91 @@ class ProtocolPlanTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
                     _assert_adapter_effects(binding, plan, candidate)
 
+    def test_source_oracles_cannot_silently_coerce_json_member_keys_or_arrays(self):
+        # Python json.dumps({1: "x"}) == json.dumps({"1": "x"}).
+        # A compiler oracle must reject this ambiguity *before* checking
+        # its rendered fields, across INI, node and host-app predictions.
+        for family, factory, owned_kind, contract_field, source_contract in (
+            (
+                "ini", typed_ospf_document, "network.ipv4.address@1",
+                "setting_source_contract",
+                lambda doc, ir, inv: (
+                    EngineSetting(
+                        "module", "config",
+                        {"type": "map", "value": {"ports": {1: "up"}}},
+                        module_id="ip-config",
+                    ),
+                ),
+            ),
+            (
+                "nodes", typed_stp_document, "network.layer2.stp.instance@1",
+                "node_source_contract",
+                lambda doc: {"bridge-a": {
+                    "hasStp": True, "spanningTreeProtocol": "Rstp",
+                    "nested": {"ports": {True: "up"}},
+                }},
+            ),
+            (
+                "apps", typed_udp_echo_document, "network.traffic.udp-echo@1",
+                "app_source_contract",
+                lambda doc: {"host-a": [
+                    {"typename": "UdpBasicApp",
+                     "ports": {"1.5": "ok", 1.5: "shadow"}},
+                ]},
+            ),
+            (
+                "python-tuple", typed_ospf_document, "network.ipv4.address@1",
+                "setting_source_contract",
+                lambda doc, ir, inv: (
+                    EngineSetting("module", "config",
+                                  {"type": "map", "value": ("one", "two")},
+                                  module_id="ip-config"),
+                ),
+            ),
+        ):
+            doc = validate_document(factory(), INV)
+            plan = EngineIR.from_graph(doc)
+            original_doc = copy.deepcopy(doc)
+            binding = next(item for item in GRAPH_BINDINGS
+                           if owned_kind in item.kinds)
+            scheduled = tuple(
+                replace(item, **{contract_field: source_contract})
+                if item.id == binding.id else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(family=family):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_SOURCE_CONTRACT"):
+                    project_v3_network(doc, plan, INV, bindings=scheduled)
+                self.assertEqual(doc, original_doc)
+
+    def test_inventory_string_to_numeric_key_alias_cannot_hide_mutation(self):
+        # Without a recursive key-type check, both forms have exactly the
+        # same JSON signature and a source-controlled adapter can rewrite
+        # an inventory field without the inventory guard noticing.
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        candidate = next(item for item in GRAPH_BINDINGS
+                         if "network.ipv4.address@1" in item.kinds)
+        for key, replacement in (("1", 1), ("true", True), ("1.5", 1.5)):
+            inventory = copy.deepcopy(INV)
+            inventory["_test_invariant"] = {"nested": {key: "same-value"}}
+            original_inventory = copy.deepcopy(inventory)
+
+            def mutate_keys(document, engine, cloned_inventory):
+                nested = cloned_inventory["_test_invariant"]["nested"]
+                nested[replacement] = nested.pop(key)
+                return engine
+
+            scheduled = tuple(
+                replace(item, renderer=mutate_keys)
+                if item.id == candidate.id else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(rewritten_key=key):
+                with self.assertRaisesRegex(DocumentError,
+                                            "UNSAFE_BINDING_EFFECT"):
+                    project_v3_network(doc, plan, inventory, bindings=scheduled)
+                self.assertEqual(inventory, original_inventory)
+
     def test_source_setting_oracle_failures_are_contained_before_rendering(self):
         doc = validate_document(typed_ospf_document(), INV)
         plan = EngineIR.from_graph(doc)
