@@ -184,8 +184,13 @@ def infrastructure_native_arp_expectations(*, ssid_mismatch: bool = False) -> di
     """
     rubric = infrastructure_expectations(ssid_mismatch=ssid_mismatch)
     rubric["assertions"].extend([
+        # An unassociated STA does not even initiate native local ARP:
+        # original negative engine proof observed 0 requests and 0
+        # resolution attempts (versus one successful exchange when paired).
         {"moduleId": "host-a", "moduleSuffix": "ipv4.arp",
-         "scalar": "arpRequestSent:count", "operator": ">=", "value": 1},
+         "scalar": "arpRequestSent:count",
+         "operator": "=" if ssid_mismatch else ">=",
+         "value": 0 if ssid_mismatch else 1},
         {"moduleId": "host-b", "moduleSuffix": "ipv4.arp",
          "scalar": "arpReplySent:count",
          "operator": "=" if ssid_mismatch else ">=",

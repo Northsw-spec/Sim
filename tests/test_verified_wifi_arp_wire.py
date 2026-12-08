@@ -20,7 +20,7 @@ def raw_arp(*, negative: bool = False) -> tuple[bytes, bytes]:
     for owner, module in (("station", STATION), ("wiredSink", SINK)):
         scalars.append(f'par {module} typename "\\"inet.networklayer.arp.ipv4.Arp\\""\n')
         initiated, completed, requests, replies = (
-            (1, 0, 1, 0) if negative and owner == "station" else
+            (0, 0, 0, 0) if negative and owner == "station" else
             (1, 1, 1, 0) if owner == "station" else
             (0, 0, 0, 0) if negative else (0, 0, 0, 1)
         )
@@ -60,8 +60,13 @@ class NativeWifiArpTests(unittest.TestCase):
             self.assertEqual(len(arp),1)
             self.assertEqual(arp[0]["value"],"Arp")
             self.assertNotIn("GlobalArp",json.dumps(document))
-            self.assertEqual(len(infrastructure_native_arp_expectations(
-                ssid_mismatch=(document is negative))["assertions"]),7)
+            rubric=infrastructure_native_arp_expectations(
+                ssid_mismatch=(document is negative))["assertions"]
+            self.assertEqual(len(rubric),7)
+            self.assertEqual(rubric[5]["scalar"],"arpRequestSent:count")
+            self.assertEqual(rubric[5]["operator"],
+                             "=" if document is negative else ">=")
+            self.assertEqual(rubric[5]["value"],0 if document is negative else 1)
 
     def test_actual_arp_type_and_exact_native_vectors_required(self):
         for negative in (False,True):
@@ -69,7 +74,8 @@ class NativeWifiArpTests(unittest.TestCase):
                 sca,vec=raw_arp(negative=negative)
                 evidence=inspect(sca,vec,negative)
                 self.assertEqual(json.loads(json.dumps(evidence)),evidence)
-                self.assertEqual(evidence["stationRequestCount"],1)
+                self.assertEqual(evidence["stationRequestCount"],
+                                 0 if negative else 1)
                 self.assertEqual(evidence["wiredHostReplyCount"],0 if negative else 1)
                 self.assertEqual(evidence["globalArpUsed"],False)
                 self.assertFalse(evidence["arpRequestReplyCausallyPaired"])
@@ -110,6 +116,12 @@ class NativeWifiArpTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect(sca.replace(b"arpReplySent:count 0",b"arpReplySent:count 1"),
                     vec,True)
+        with self.assertRaises(ValueError):
+            inspect(sca.replace(b"arpResolutionInitiated:count 0",
+                                b"arpResolutionInitiated:count 1",1),vec,True)
+        with self.assertRaises(ValueError):
+            inspect(sca.replace(b"arpRequestSent:count 0",
+                                b"arpRequestSent:count 1",1),vec,True)
         with self.assertRaises(ValueError):
             inspect(sca,b"\xff"+vec,True)
 

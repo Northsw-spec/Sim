@@ -179,21 +179,27 @@ def verify_wifi_real_arp(
                 raise ValueError("ARP packet vector count contradicts native scalar")
     source_requests = samples[("station", "request")]
     sink_replies = samples[("wiredSink", "reply")]
-    if (len(source_requests) < 1
-            or scalar_values[("station", "arpResolutionInitiated:count")] < 1
-            or scalar_values[("wiredSink", "arpRequestSent:count")] != 0
+    if (scalar_values[("wiredSink", "arpRequestSent:count")] != 0
             or scalar_values[("station", "arpReplySent:count")] != 0
             or any(Decimal(x["simTimeSeconds"]) < start
                    for x in source_requests)):
         raise ValueError("ARP station/recipient direction and start time differ")
     if wrong_ssid:
-        if (sink_replies or scalar_values[("station", "arpResolutionCompleted:count")] != 0):
-            raise ValueError("wrong-SSID case resolved a reachable ARP peer")
+        # The real negative INET run has no native ARP initiation at all;
+        # requests are not sent from a station without association.
+        if (source_requests or sink_replies
+                or scalar_values[("station", "arpResolutionInitiated:count")] != 0
+                or scalar_values[("station", "arpResolutionCompleted:count")] != 0
+                or scalar_values[("station", "arpResolutionFailed:count")] != 0
+                or scalar_values[("wiredSink", "arpResolutionCompleted:count")] != 0):
+            raise ValueError("wrong SSID initiated ARP or resolved an unreachable peer")
     else:
-        if (len(sink_replies) < 1
+        if (len(source_requests) < 1
+                or len(sink_replies) < 1
+                or scalar_values[("station", "arpResolutionInitiated:count")] < 1
                 or scalar_values[("station", "arpResolutionCompleted:count")] < 1
                 or any(Decimal(x["simTimeSeconds"]) < start for x in sink_replies)):
-            raise ValueError("no real INET ARP resolution and remote reply")
+            raise ValueError("no real INET ARP request/reply and completed resolution")
     return {
         "schemaVersion": 1,
         "claim": "REAL_INET_IPV4_ARP_SCALARS_AND_ORIGINAL_PACKET_VECTORS_ONLY",

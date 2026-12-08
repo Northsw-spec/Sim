@@ -679,3 +679,32 @@ one-to-one radio kernel message ID ⇄ ARP payload identity.
 No raw Ethernet PCAP proof is claimed for this experiment.
 
 Reference: https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ethernet.basic.EthernetInterface.html
+
+
+### Wrong-SSID native Arp negative control: no request is emitted
+
+The first complete, successful native ARP + Wi-Fi PCAP positive
+engine case on \`fee9ddf\` showed the real STA module emitted **one**
+original Arp Request, the wired recipient emitted **one** original
+Arp Reply and the wired UDP sink received **36** packets. Both
+original 802.11 PCAP files contain RFC826 ARP Request/Reply
+bytes (including a duplicated original request). This positive
+case **passed all independent SHA, E/T/V, native scalar and NED
+runtime type checks**.
+
+The native, wrong-SSID control ran without an engine crash but the
+initial research **rubric itself** was wrong. It required an ARP
+Request even from a station that had never associated. The original
+run reports **0** for STA \`arpRequestSent\`,
+\`arpResolutionInitiated\`, \`arpResolutionCompleted\`,
+recipient \`arpReplySent\`, original 802.11 ARP data frames,
+wired sink UDP packets and physical wired-kernel hops. Those
+are coherent **negative** observations, not missing expected
+successful traffic. The negative rubric and independently replayed
+ARP parser now **require exactly zero** for each forbidden
+operation instead of permitting ARP network activity.
+
+This is not a reduction in a positive proof threshold: the
+matching-SSID case still requires at least one actual native
+28-byte request, one reply, one completed resolution, genuine
+802.11 frame bytes and delivered UDP traffic.
