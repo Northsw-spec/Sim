@@ -85,6 +85,22 @@ class InfrastructureWirelessTests(unittest.TestCase):
         self.assertEqual(positive_claim["assertions"][1]["operator"], ">=")
         self.assertEqual(negative_claim["assertions"][1]["value"], 0)
         self.assertEqual(negative_claim["assertions"][1]["operator"], "=")
+        # A green UDP result alone cannot claim association. Demand raw
+        # native station-agent management confirmation counters as well.
+        for rubric in (positive_claim, negative_claim):
+            self.assertEqual(len(rubric["assertions"]), 5)
+            self.assertEqual(
+                {a["scalar"] for a in rubric["assertions"][2:]},
+                {"sentRequest:count", "acceptConfirm:count", "dropConfirm:count"},
+            )
+            self.assertTrue(all(a["moduleSuffix"] == "wlan[0].agent"
+                                for a in rubric["assertions"][2:]))
+        self.assertEqual(positive_claim["assertions"][3]["value"], 3)
+        self.assertEqual(positive_claim["assertions"][3]["operator"], ">=")
+        self.assertEqual(positive_claim["assertions"][4]["value"], 0)
+        self.assertEqual(negative_claim["assertions"][3]["value"], 0)
+        self.assertEqual(negative_claim["assertions"][3]["operator"], "=")
+        self.assertEqual(negative_claim["assertions"][4]["value"], 3)
 
     def test_broken_ap_gate_or_invented_station_cable_fails_closed(self):
         for case in ("missing-ap-gate", "bad-ap-index", "radio-as-cable",

@@ -119,4 +119,20 @@ def infrastructure_expectations(*, ssid_mismatch: bool = False) -> dict:
          "scalar": "packetReceived:count",
          "operator": "=" if ssid_mismatch else ">=",
          "value": 0 if ssid_mismatch else 4},
+        # Native INET WLAN station management agent stats, not fabricated
+        # association messages or an inferred PHY/MAC packet trace.
+        # Positive: 3 management command confirmations accepted, none
+        # rejected. SSID mismatch: no accepted confirmations, repeated
+        # unsuccessful requests. The pinned evidence archive originally
+        # observed (sent, accepted, dropped) = (3,3,0) vs (40,0,39).
+        {"moduleId": "host-a", "moduleSuffix": "wlan[0].agent",
+         "scalar": "sentRequest:count", "operator": ">=", "value": 3},
+        {"moduleId": "host-a", "moduleSuffix": "wlan[0].agent",
+         "scalar": "acceptConfirm:count",
+         "operator": "=" if ssid_mismatch else ">=",
+         "value": 0 if ssid_mismatch else 3},
+        {"moduleId": "host-a", "moduleSuffix": "wlan[0].agent",
+         "scalar": "dropConfirm:count",
+         "operator": ">=" if ssid_mismatch else "=",
+         "value": 3 if ssid_mismatch else 0},
     ]}

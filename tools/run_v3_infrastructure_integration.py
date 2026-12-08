@@ -83,7 +83,7 @@ def main() -> int:
         "suite": "v3-inet-infrastructure-ssid-dependent-udp",
         "status": "PASS", "cases": len(results),
         "commitSha": results[0]["commitSha"],
-        "claim": "native INET app-layer UDP delivery through AP wireless->Ethernet bridge, matched versus mismatched station SSID, no direct handshake proof",
+        "claim": "native INET UDP delivery through Wi-Fi AP->Ethernet bridge plus station-agent management command confirmation counts, matched versus mismatched SSID; no direct 802.11 frame-byte proof",
         "results": results,
     }
     (output / "suite-report.json").write_text(

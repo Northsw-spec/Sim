@@ -354,3 +354,31 @@ Upstream references:
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.WirelessHost.html
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mgmt.Ieee80211MgmtAp.html
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mgmt.Ieee80211AgentSta.html
+
+
+### 2026-12-08 – Independent association-agent counter falsification
+
+After the first 70/70 successful real-engine experiment on
+\`bfbfd3f\`, the preserved unmodified \`.sca\` files were inspected
+rather than inferring an AP handshake from received UDP alone:
+
+| INET upstream station \`wlan[0].agent\` raw scalar | Matched SSID | Wrong SSID |
+|---|---:|---:|
+| \`sentRequest:count\` | 3 | 40 |
+| \`acceptConfirm:count\` | 3 | 0 |
+| \`dropConfirm:count\` | 0 | 39 |
+| \`UdpBasicApp packetSent:count\` | 36 | 36 |
+| Wired \`UdpSink packetReceived:count\` | 36 | 0 |
+
+The mandatory raw-evidence rubric is now **strengthened** to require
+native agent request and accepted/rejected management confirmation
+counters in **both** cases, in addition to UDP transmission/delivery.
+No threshold was weakened, and the original SSID-only source delta
+is preserved. A new complete, exact-commit pinned run is required
+before claiming these newly mandatory signals passed.
+
+**No false frame claim:** these are management-agent *count* results,
+not a decoded association-request or association-response frame,
+nor a complete state-machine or authentication proof. Recording and
+decoding management frames (with observed AP/station addresses) is a
+separate future validation step.
