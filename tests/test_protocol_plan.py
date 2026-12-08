@@ -289,6 +289,44 @@ class ProtocolPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
             project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
 
+    def test_vlan_source_exact_ini_contract_rejects_parameter_corruption(self):
+        doc = validate_document(typed_vlan_document(), INV)
+        scheduled = plan_graph_bindings(doc)
+        binding = next(item for item in scheduled
+                       if "network.layer2.vlan.policy@1" in item.kinds)
+        for mutation in ("wrong-typename", "wrong-filter", "missing-mapper",
+                         "invent-field"):
+            def forge(document, ir, inventory):
+                result = binding.renderer(document, ir, inventory)
+                emitted = list(result.settings[len(ir.settings):])
+                if mutation == "wrong-typename":
+                    index = next(i for i, setting in enumerate(emitted)
+                                 if setting.path == "bridging.vlanPolicy.typename")
+                    emitted[index] = replace(emitted[index], value="OtherPolicy")
+                elif mutation == "wrong-filter":
+                    index = next(i for i, setting in enumerate(emitted)
+                                 if setting.path.endswith("inboundFilter.acceptedVlanIds"))
+                    forged = copy.deepcopy(emitted[index].value)
+                    first_port = next(iter(forged["value"]))
+                    forged["value"][first_port] = [81]
+                    emitted[index] = replace(emitted[index], value=forged)
+                elif mutation == "missing-mapper":
+                    emitted = [setting for setting in emitted
+                               if not setting.path.endswith("outboundMapper.mappedVlanIds")]
+                else:
+                    emitted.append(replace(
+                        emitted[0], path="bridging.vlanPolicy.phantomSetting",
+                    ))
+                return replace(result, settings=ir.settings + tuple(emitted))
+            mutated = tuple(replace(item, renderer=forge)
+                            if item.id == binding.id else item
+                            for item in scheduled)
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+                    project_v3_network(
+                        doc, EngineIR.from_graph(doc), INV, bindings=mutated,
+                    )
+
     def test_stp_node_contract_rejects_missing_or_wrong_protocol_fields(self):
         doc = validate_document(typed_stp_document(), INV)
         scheduled = plan_graph_bindings(doc)

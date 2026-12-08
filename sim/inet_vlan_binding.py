@@ -71,6 +71,63 @@ def _mapper(value: Any, node: Any) -> dict[str, dict[str, int]]:
     return mapped
 
 
+def source_vlan_ini_contract(
+    document: Mapping[str, Any], plan: EngineIR,
+) -> tuple[EngineSetting, ...]:
+    """Independently specify the full pinned VLAN policy INI side effects.
+
+    Each original source fact owns the exact typename, inbound/outbound
+    filters and optional outbound mapper on one physical engine node.
+    This runs before any adapter renderer and does not trust rendered IR.
+    """
+    nodes = {node.identity: node for node in plan.nodes}
+    expected: list[EngineSetting] = []
+    owners: set[str] = set()
+    for fact in sorted(document["facts"], key=lambda item: item["id"]):
+        if fact["kind"] != KIND or fact["kindVersion"] != VERSION:
+            continue
+        owner = fact["ownerId"]
+        if owner in owners:
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "duplicate source VLAN policy for one device",
+            )
+        owners.add(owner)
+        node = nodes.get(owner)
+        if node is None or node.ned_type not in SUPPORTED:
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "VLAN source policy owner is not a supported physical host/switch",
+            )
+        data = fact["data"]
+        inbound = _filter(data["inboundFilter"], node, "inboundFilter")
+        outbound = _filter(data["outboundFilter"], node, "outboundFilter")
+        if set(inbound) != set(outbound):
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "VLAN source filter scopes are inconsistent",
+            )
+        fields: list[tuple[str, Any]] = [
+            ("bridging.vlanPolicy.typename", "VlanPolicyLayer"),
+            ("bridging.vlanPolicy.inboundFilter.acceptedVlanIds",
+             {"type": "map", "value": inbound}),
+            ("bridging.vlanPolicy.outboundFilter.acceptedVlanIds",
+             {"type": "map", "value": outbound}),
+        ]
+        if "outboundMapper" in data:
+            mapped = _mapper(data["outboundMapper"], node)
+            if set(mapped) - set(inbound):
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    "outbound mapper contains unfiltered source port",
+                )
+            fields.append(("bridging.vlanPolicy.outboundMapper.mappedVlanIds",
+                           {"type": "map", "value": mapped}))
+        expected.extend(EngineSetting("module", name, value, module_id=owner)
+                        for name, value in fields)
+    return tuple(expected)
+
+
 def project_v3_vlan_to_ir(document: dict[str, Any], plan: EngineIR,
                        inventory: Mapping[str, Any]) -> EngineIR:
     facts=[f for f in document["facts"] if f["kind"]==KIND and f["kindVersion"]==VERSION]

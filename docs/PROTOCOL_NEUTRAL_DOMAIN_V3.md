@@ -207,3 +207,41 @@ icke-tom effekt. Native-replay på exakt HEAD krävs fortfarande.
 Underlag:
 - OMNeT++ NED parameter assignment: https://doc.omnetpp.org/manual/appendix-ned-ref
 - INET 4.7.0 EthernetSwitch/RSTP: https://inet.omnetpp.org/docs/4.7/api/types/inet.node.ethernet.EthernetSwitch.html
+
+## Fält-exakt källkontrakt för INI-adaptrar: 802.1Q VLAN (2026-12-08)
+
+En annan felklass är att en korrekt registrerad adapter kan skriva
+**felaktiga, men ägda, INI-värden**. Enbart känd inställningsväg
+och icke-tom effekt bevisar inte rätt VLAN-ID, inkommande/
+utgående filter eller taggmappning.
+
+`GraphBindingContract.setting_source_contract` tillåter ett
+separat versionsbundet kontrakt med samtliga förväntade
+`EngineSetting`-effekter. Kontraktet beräknas och isoleras direkt
+från originalets typade fakta och ursprungliga nodbindingar
+**före** någon renderer körs. Den generella kompilatorn kräver
+att varje INI-inställnings path, modulägare, scope, värdetyp,
+värde och ordningsposition exakt motsvarar detta kontrakt.
+Kontrollen ligger efter adapters befintliga ownership-guard,
+men innan slutlig IR-komposition.
+
+För `network.layer2.vlan.policy@1` granskas nu alla
+`VlanPolicyLayer`-inställningar inklusive `inboundFilter`,
+`outboundFilter` och den valfria `outboundMapper`. Adversariella
+tester injicerar annan policytyp, förvanskad filterlista,
+borttappad mappning och påhittad policyparameter; alla
+måste underkännas som `INVALID_SETTING_SEMANTICS`.
+Läsningen av data och grundvalidering för per-port-VLAN
+återanvänder fortfarande samma små rena filter/mappnings-
+hjälpfunktioner som adaptern; kontraktet kan därför inte
+bevisa dessa hjälpfunktioners egen protokollkorrekthet.
+
+Det generiska kontraktet möjliggör samma kontroll för fler
+protokoll, men det har **ännu inte** införts för IPv4/XML,
+OSPF/XML eller ScenarioManager/XML. Även efter sådana
+source-only-kontroller krävs pinned OMNeT++/INET-körningar
+och råevidens för protokollbeteende.
+
+Underlag:
+- INET 4.7.0 VLAN Policy: https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.vlan.VlanPolicyLayer.html
+- OMNeT++ NED konfigurationsregler: https://doc.omnetpp.org/manual/ch-config-sim

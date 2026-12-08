@@ -12,7 +12,7 @@ import json
 from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError, validate_document
-from .engine_ir import EngineIR, validate_engine_ir
+from .engine_ir import EngineIR, EngineSetting, validate_engine_ir
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
@@ -102,7 +102,8 @@ from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
-from .inet_vlan_binding import BINDING_ID as VLAN_BINDING_ID, project_v3_vlan_to_ir
+from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
+                                project_v3_vlan_to_ir, source_vlan_ini_contract)
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
                                    source_udp_app_contract)
@@ -132,6 +133,9 @@ class GraphBindingContract:
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
+    setting_source_contract: Callable[
+        [Mapping[str, Any], EngineIR], Sequence[EngineSetting],
+    ] | None = None
     node_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Mapping[str, Any]],
     ] | None = None
@@ -185,6 +189,7 @@ GRAPH_BINDINGS = (
         kinds=frozenset({"network.layer2.vlan.policy@1"}),
         renderer=project_v3_vlan_to_ir,
         setting_prefixes=frozenset({"bridging.vlanPolicy."}),
+        setting_source_contract=source_vlan_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
     ),
@@ -471,7 +476,12 @@ def project_v3_network(
     # own test oracle, even if it is replaced by a faulty implementation.
     expected_app_fields = {}
     expected_node_fields = {}
+    expected_ini_fields = {}
     for item in schedule:
+        if item.setting_source_contract is not None:
+            expected_ini_fields[item.id] = deepcopy(tuple(
+                item.setting_source_contract(deepcopy(document), deepcopy(plan))
+            ))
         if item.node_parameter_claims:
             if item.node_source_contract is None:
                 raise DocumentError(
@@ -522,6 +532,14 @@ def project_v3_network(
                 item.id + " mutated the pinned engine NED inventory",
             )
         _assert_adapter_effects(item, before, next_plan, document)
+        if item.setting_source_contract is not None:
+            emitted_settings = next_plan.settings[len(before.settings):]
+            if not _strict_ir_equal(
+                    emitted_settings, expected_ini_fields[item.id]):
+                raise DocumentError(
+                    "INVALID_SETTING_SEMANTICS",
+                    item.id + " generated mismatched source-authored INI settings",
+                )
         if item.node_parameter_claims:
             _verify_node_source_effects(
                 item, before, next_plan, expected_node_fields[item.id],
