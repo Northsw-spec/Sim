@@ -21,6 +21,66 @@ RECOVERY_KIND = "network.fault.link-up@1"
 SCENARIO_TYPE = "inet.common.scenario.ScenarioManager"
 
 
+def source_link_transition_ini_contract(
+    document: Mapping[str, Any], plan: EngineIR,
+) -> tuple[EngineSetting, ...]:
+    """Independently specify each authored ScenarioManager XML action.
+
+    Literal event time, exact physical source gate and the declared
+    channel for reconnects are derived from original facts/connections.
+    Validity and event-state constraints stay with the runtime adapter;
+    this projection audits its resulting INI effect against source.
+    """
+    events = [
+        fact for fact in document["facts"]
+        if (fact["kind"] == "network.fault.link-down"
+            and fact["kindVersion"] == 2)
+        or (fact["kind"] == "network.fault.link-up"
+            and fact["kindVersion"] == 1)
+    ]
+    if not events:
+        return ()
+    controllers = [node.identity for node in plan.nodes
+                   if node.ned_type == SCENARIO_TYPE]
+    if len(controllers) != 1:
+        raise DocumentError(
+            "MISSING_BINDING",
+            "source link transitions require exactly one ScenarioManager",
+        )
+    links = {connection.identity: connection for connection in plan.connections}
+    order = []
+    for fact in events:
+        owner = fact["ownerId"]
+        if owner not in links:
+            raise DocumentError(
+                "INVALID_FACT_OWNER", "link transition refers to no physical cable",
+            )
+        operation = "connect" if fact["kind"] == "network.fault.link-up" else "disconnect"
+        order.append((_seconds(fact["data"]["at"]), owner,
+                      fact["id"], operation, fact["data"]["at"]))
+    root = ET.Element("scenario")
+    for _, owner, _, operation, at in sorted(order):
+        link = links[owner]
+        attrs = {
+            "t": at,
+            "src-module": "{{module:" + link.source.node_id + "}}",
+            "src-gate": link.source.gate + "[" + str(link.source.index) + "]",
+        }
+        if operation == "connect":
+            attrs.update({
+                "dest-module": "{{module:" + link.target.node_id + "}}",
+                "dest-gate": link.target.gate + "[" + str(link.target.index) + "]",
+                "channel-type": link.channel_type,
+            })
+        ET.SubElement(root, operation, attrs)
+    return (EngineSetting(
+        "module", "script",
+        {"type": "xml", "value": ET.tostring(
+            root, encoding="unicode", short_empty_elements=True)},
+        module_id=controllers[0],
+    ),)
+
+
 def project_v3_link_failure_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:

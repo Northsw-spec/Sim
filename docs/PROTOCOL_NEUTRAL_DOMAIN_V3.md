@@ -245,3 +245,33 @@ och råevidens för protokollbeteende.
 Underlag:
 - INET 4.7.0 VLAN Policy: https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.vlan.VlanPolicyLayer.html
 - OMNeT++ NED konfigurationsregler: https://doc.omnetpp.org/manual/ch-config-sim
+
+## Fält-exakt källkontrakt för ScenarioManager:s kabelhändelser (2026-12-08)
+
+`network.fault.link-down@2` och `network.fault.link-up@1`
+får nu egna källbundna INI-förväntningar via den generella
+`setting_source_contract`-grinden, oberoende av hur
+`project_v3_link_failure_to_ir` faktiskt renderar sin XML.
+
+Varje event-ID, ägd fysisk länk, tidpunkt, exakt NED-modul
+och gate-index samt kanaltyp vid återkoppling hämtas ur
+ursprungsgrafen och `EngineIR`-förbindelserna **innan**
+renderingen. En fryst förväntad `script`-inställning
+jämförs exakt med emitterad ScenarioManager-konfiguration.
+Adversariella source-only-tester injicerar förskjuten
+händelsetid, fel fysiskt portindex, utebliven återkoppling,
+annan kanaltyp och en påhittad extra kabelhändelse. Alla
+måste underkännas som `INVALID_SETTING_SEMANTICS`.
+
+Scenariots giltiga state transitions och händelsegränser
+prövas fortfarande av den befintliga adaptervalideringen.
+Denna extra grind verifierar att inget av de godkända
+källfaktumen förvrängs eller tyst tappas under INI-lowering.
+Det är inte ett bevis att fysisk reconnection/OSPF-routes
+verkligen återställs; sådana påståenden kräver råa INET-
+paket/scalars efter interventionen på exakt HEAD.
+
+Underlag:
+- OMNeT++ INI/XML-parameterregler: https://doc.omnetpp.org/manual/ch-config-sim
+- INET 4.7.0 ScenarioManager NED:
+  https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html

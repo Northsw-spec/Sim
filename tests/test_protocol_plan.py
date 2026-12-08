@@ -20,6 +20,7 @@ from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 from tools.typed_v3_udp_fixture import typed_udp_echo_document
 from tools.typed_v3_stp_fixture import typed_stp_document
+from tools.typed_v3_fault_fixture import direct_link_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -288,6 +289,55 @@ class ProtocolPlanTests(unittest.TestCase):
                        if item.id == binding.id else item for item in scheduled)
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
             project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
+
+    def test_scenario_source_exact_xml_contract_rejects_rewritten_events(self):
+        import xml.etree.ElementTree as ET
+        doc = validate_document(direct_link_document(recovered=True), INV)
+        scheduled = plan_graph_bindings(doc)
+        binding = next(item for item in scheduled
+                       if "network.fault.link-down@2" in item.kinds)
+        for mutation in ("wrong-time", "wrong-port", "omit-reconnect",
+                         "wrong-channel", "extra-action"):
+            def forge(document, ir, inventory):
+                result = binding.renderer(document, ir, inventory)
+                emitted = list(result.settings[len(ir.settings):])
+                index = next(i for i, setting in enumerate(emitted)
+                             if setting.scope == "module" and setting.path == "script")
+                setting = emitted[index]
+                xml = ET.fromstring(setting.value["value"])
+                actions = list(xml)
+                if mutation == "wrong-time":
+                    actions[0].set("t", "40s")
+                elif mutation == "wrong-port":
+                    actions[0].set("src-gate", "ethg[7]")
+                elif mutation == "omit-reconnect":
+                    xml.remove(next(action for action in actions
+                                    if action.tag == "connect"))
+                elif mutation == "wrong-channel":
+                    next(action for action in actions if action.tag == "connect").set(
+                        "channel-type", "WrongChannel",
+                    )
+                else:
+                    ET.SubElement(xml, "disconnect", {
+                        "t": "42s", "src-module": "{{module:host-a}}",
+                        "src-gate": "ethg[0]",
+                    })
+                emitted[index] = replace(
+                    setting, value={
+                        "type": "xml", "value": ET.tostring(
+                            xml, encoding="unicode", short_empty_elements=True,
+                        ),
+                    },
+                )
+                return replace(result, settings=ir.settings + tuple(emitted))
+            mutated = tuple(replace(item, renderer=forge)
+                            if item.id == binding.id else item
+                            for item in scheduled)
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+                    project_v3_network(
+                        doc, EngineIR.from_graph(doc), INV, bindings=mutated,
+                    )
 
     def test_vlan_source_exact_ini_contract_rejects_parameter_corruption(self):
         doc = validate_document(typed_vlan_document(), INV)

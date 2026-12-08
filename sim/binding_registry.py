@@ -115,7 +115,7 @@ from .inet_link_failure_binding import (
     FACT_KIND as LINK_FAILURE_KIND,
     RECOVERY_KIND as LINK_RECOVERY_KIND,
     SCENARIO_TYPE as SCENARIO_MANAGER_NED,
-    project_v3_link_failure_to_ir,
+    project_v3_link_failure_to_ir, source_link_transition_ini_contract,
 )
 
 @dataclass(frozen=True)
@@ -210,6 +210,7 @@ GRAPH_BINDINGS = (
         kinds=frozenset({LINK_FAILURE_KIND, LINK_RECOVERY_KIND}),
         renderer=project_v3_link_failure_to_ir,
         setting_claims=frozenset({"script"}),
+        setting_source_contract=source_link_transition_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
     ),
