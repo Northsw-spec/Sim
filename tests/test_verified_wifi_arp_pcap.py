@@ -41,8 +41,11 @@ def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
     else:
         addresses=(STA if reply else BCAST,
                    AP if reply else STA,AP)
-    header += b"".join(addresses)
+    # Sequence Control precedes address4 in a WDS four-address header.
+    header += b"".join(addresses[:3])
     header += b"\x10\x00"
+    if len(addresses)==4:
+        header += addresses[3]
     return header + LLC + arp_packet(reply=reply) + b"\x00"*4
 
 
