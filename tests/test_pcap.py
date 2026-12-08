@@ -128,6 +128,8 @@ class ScopedPcapCompilerTests(unittest.TestCase):
         for target in capture.pcap_captures:
             node=capture.module_names[target["sourceModuleId"]]
             self.assertIn(f"*.{node}.eth[0].recordPcap = true",capture.ini_source)
+            self.assertIn(f'*.{node}.eth[0].fcsMode = "computed"', capture.ini_source)
+            self.assertNotIn(f'*.{node}.eth[0].fcsMode = "computed"', normal.ini_source)
             self.assertIn("results/sim-ethernet-",target["relativePath"])
             self.assertTrue(target["relativePath"].endswith(".pcap"))
         self.assertEqual(capture.ini_source,

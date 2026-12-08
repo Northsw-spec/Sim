@@ -641,3 +641,25 @@ kernel message**. This stays explicitly research-only, until
 the full real-engine gate and negative control pass.
 
 Source: INET 4.7 user guide, IPv4/ARP; AccessPoint native L2 bridge.
+
+
+### Native Ethernet FCS serialization – first real local-ARP run correction
+
+The first ordinary-ARP research case on \`08afaa0\` demonstrated
+**actual INET-generated ARP traffic at t=5s** but the default
+Ethernet interface \`fcsMode="declared"\` contained no concrete
+four-octet FCS that native \`PcapRecorder\` could serialize.
+INET raised \`Cannot serialize Ethernet FCS without a properly
+computed FCS\` at the AP's \`eth[0].pcapRecorder[0]\`.
+The old test chain correctly failed and preserved its raw logs.
+
+The trusted \`record_pcap=True\` compiler option now emits
+\`*.sourceNode.eth[index].fcsMode = "computed"\` **only** on
+the exactly source-bound Ethernet capture ports. The option
+does not modify the source document, default simulation
+or native pinned INET binary. This behavior is regression-tested
+alongside exact capture-path source binding and compiler
+determinism; real capture bytes still must pass the full
+same-commit positive and negative engine proofs.
+
+Reference: https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ethernet.basic.EthernetInterface.html
