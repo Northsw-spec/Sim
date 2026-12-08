@@ -23,6 +23,7 @@ SCENARIO_TYPE = "inet.common.scenario.ScenarioManager"
 
 def source_link_transition_ini_contract(
     document: Mapping[str, Any], plan: EngineIR,
+    inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
     """Independently specify each authored ScenarioManager XML action.
 

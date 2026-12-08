@@ -22,6 +22,7 @@ from tools.typed_v3_vlan_fixture import typed_vlan_document
 from tools.typed_v3_udp_fixture import typed_udp_echo_document
 from tools.typed_v3_stp_fixture import typed_stp_document
 from tools.typed_v3_fault_fixture import direct_link_document
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -290,6 +291,68 @@ class ProtocolPlanTests(unittest.TestCase):
                        if item.id == binding.id else item for item in scheduled)
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
             project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
+
+    def test_ipv4_source_exact_xml_rejects_addresses_routes_and_policy_corruption(self):
+        import xml.etree.ElementTree as ET
+        for document_factory in (typed_ospf_document, ethernet_ppp_document,
+                                 ppp_direct_document):
+            doc = validate_document(document_factory(), INV)
+            schedule = plan_graph_bindings(doc)
+            ipv4 = next(item for item in schedule
+                        if "network.ipv4.address@1" in item.kinds)
+            mutations = ("wrong-address", "wrong-mask", "missing-interface",
+                         "invent-route", "wrong-configurator-ref",
+                         "auto-routing-enabled")
+            if any(f["kind"] == "network.ipv4.static-route"
+                   for f in doc["facts"]):
+                mutations += ("wrong-gateway", "missing-route")
+            for mutation in mutations:
+                def forge(document, ir, inventory):
+                    result = ipv4.renderer(document, ir, inventory)
+                    emitted = list(result.settings[len(ir.settings):])
+                    idx = next(i for i, setting in enumerate(emitted)
+                               if setting.path == "config")
+                    setting = emitted[idx]
+                    root = ET.fromstring(setting.value["value"])
+                    if mutation == "wrong-address":
+                        root.find("interface").set("address", "203.0.113.99")
+                    elif mutation == "wrong-mask":
+                        root.find("interface").set("netmask", "255.0.0.0")
+                    elif mutation == "missing-interface":
+                        root.remove(root.find("interface"))
+                    elif mutation == "invent-route":
+                        ET.SubElement(root, "route", {
+                            "hosts": "{{module:host-a}}",
+                            "destination": "203.0.113.0",
+                            "netmask": "255.255.255.0",
+                            "gateway": "203.0.113.1",
+                        })
+                    elif mutation == "wrong-gateway":
+                        root.find("route").set("gateway", "203.0.113.254")
+                    elif mutation == "missing-route":
+                        root.remove(root.find("route"))
+                    if mutation in {"wrong-address", "wrong-mask", "missing-interface",
+                                    "invent-route", "wrong-gateway", "missing-route"}:
+                        emitted[idx] = replace(
+                            setting, value={"type": "xml", "value": ET.tostring(
+                                root, encoding="unicode", short_empty_elements=True)},
+                        )
+                    elif mutation == "wrong-configurator-ref":
+                        j = next(i for i, row in enumerate(emitted)
+                                 if row.path == "ipv4.configurator.networkConfiguratorModule")
+                        emitted[j] = replace(emitted[j], value="unregistered")
+                    elif mutation == "auto-routing-enabled":
+                        j = next(i for i, row in enumerate(emitted)
+                                 if row.path == "addStaticRoutes")
+                        emitted[j] = replace(emitted[j], value=True)
+                    return replace(result, settings=ir.settings + tuple(emitted))
+                mutated = tuple(replace(item, renderer=forge)
+                                if item.id == ipv4.id else item for item in schedule)
+                with self.subTest(fixture=document_factory.__name__, mutation=mutation):
+                    with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+                        project_v3_network(
+                            doc, EngineIR.from_graph(doc), INV, bindings=mutated,
+                        )
 
     def test_ospf_source_exact_xml_rejects_mutated_router_area_and_ports(self):
         import xml.etree.ElementTree as ET

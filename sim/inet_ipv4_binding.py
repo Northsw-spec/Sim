@@ -233,6 +233,143 @@ def _lower_ipv4_to_inet(
     return validate_document(legacy, inventory)
 
 
+def source_ipv4_ini_contract(
+    document: Mapping[str, Any], plan: "EngineIR",
+    inventory: Mapping[str, Any],
+) -> tuple["EngineSetting", ...]:
+    """Independently audit manual IPv4 addresses/routes and policy switches.
+
+    Read only source-authored typed facts and the original physical bindings.
+    This does NOT call the normal _ipv4_settings renderer; all actual INET
+    effects must match this frozen source oracle, including default-route
+    policy, network-configurator references, XML masks and every route.
+    The shared _interface_name resolves only explicitly version-bound
+    physical interface families from the pinned INET inventory.
+    """
+    from .engine_ir import EngineSetting
+
+    addresses = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] == "network.ipv4.address" and fact["kindVersion"] == 1),
+        key=lambda fact: fact["id"],
+    )
+    routes = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] == "network.ipv4.static-route" and fact["kindVersion"] == 1),
+        key=lambda fact: fact["id"],
+    )
+    if not addresses and not routes:
+        return ()
+    elements = {item["id"]: item for item in document["elements"]}
+    devices = {
+        item["id"]: {"id": item["id"], "binding": item["properties"]["binding"]}
+        for item in document["elements"] if item["kind"] == "network.device"
+    }
+    configurators = [
+        node for node in plan.nodes if node.ned_type == CONFIGURATOR
+    ]
+    if len(configurators) != 1:
+        raise DocumentError(
+            "MISSING_BINDING", "manual IPv4 requires exactly one configurator",
+        )
+    configurator_id = configurators[0].identity
+    configurator_path = plan.resolved_ned_names()[2][configurator_id]
+    affected_nodes = {
+        elements[fact["ownerId"]]["parentId"] for fact in addresses
+    } | {fact["ownerId"] for fact in routes}
+    settings: list[EngineSetting] = []
+    for path, required in (("addStaticRoutes", False),
+                           ("assignAddresses", True)):
+        matches = [
+            setting for setting in plan.settings
+            if setting.path.casefold().split(".")[-1] == path.casefold()
+            and (setting.scope != "module"
+                 or setting.module_id == configurator_id)
+        ]
+        if (len(matches) > 1 or any(
+                setting.scope != "module"
+                or setting.path != path
+                or type(setting.value) is not bool
+                or setting.value is not required for setting in matches)):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "source IPv4 policy conflicts with an explicit INI override",
+            )
+        if not matches:
+            settings.append(EngineSetting(
+                "module", path, required, module_id=configurator_id,
+            ))
+    for device_id in sorted(affected_nodes):
+        settings.append(EngineSetting(
+            "module", "ipv4.configurator.networkConfiguratorModule",
+            configurator_path, module_id=device_id,
+        ))
+    root = ET.Element("config")
+    for fact in addresses:
+        port = elements[fact["ownerId"]]
+        owner = port["parentId"]
+        binding = {
+            "deviceId": owner,
+            "kind": {
+                "network.ethernet": "ethernet",
+                "network.ppp": "ppp",
+                "network.wlan": "wlan",
+            }.get(port["properties"]["mediaKind"], "other"),
+            "binding": port["properties"]["binding"],
+        }
+        address = str(ipaddress.IPv4Address(fact["data"]["address"]))
+        prefix = fact["data"]["prefixLength"]
+        mask = str(ipaddress.IPv4Network("0.0.0.0/" + str(prefix)).netmask)
+        ET.SubElement(root, "interface", {
+            "hosts": "{{module:" + owner + "}}",
+            "names": _interface_name(binding, devices, inventory),
+            "address": address,
+            "netmask": mask,
+        })
+    for fact in routes:
+        owner = fact["ownerId"]
+        if devices[owner]["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND", "source IPv4 route owner is unsupported",
+            )
+        route = ipaddress.IPv4Network(fact["data"]["destination"], strict=True)
+        args = {
+            "hosts": "{{module:" + owner + "}}",
+            "destination": str(route.network_address),
+            "netmask": str(route.netmask),
+            "gateway": str(ipaddress.IPv4Address(fact["data"]["nextHop"])),
+        }
+        outgoing = [
+            reference["targetId"] for reference in fact["references"]
+            if reference["role"] == "outgoing-interface"
+        ]
+        if outgoing:
+            port = elements[outgoing[0]]
+            if port["parentId"] != owner:
+                raise DocumentError(
+                    "MISSING_REFERENCE", "source IPv4 route port has wrong owner",
+                )
+            binding = {
+                "deviceId": owner,
+                "kind": {
+                    "network.ethernet": "ethernet",
+                    "network.ppp": "ppp",
+                    "network.wlan": "wlan",
+                }.get(port["properties"]["mediaKind"], "other"),
+                "binding": port["properties"]["binding"],
+            }
+            args["interface"] = _interface_name(binding, devices, inventory)
+        if "metric" in fact["data"]:
+            args["metric"] = str(fact["data"]["metric"])
+        ET.SubElement(root, "route", args)
+    settings.append(EngineSetting(
+        "module", "config", {"type": "xml", "value": ET.tostring(
+            root, encoding="unicode", short_empty_elements=True)},
+        module_id=configurator_id,
+    ))
+    return tuple(settings)
+
+
 def project_v3_ipv4_to_ir(
     document: dict[str, Any], plan: "EngineIR", inventory: Mapping[str, Any],
 ) -> "EngineIR":

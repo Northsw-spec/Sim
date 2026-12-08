@@ -309,3 +309,51 @@ protokollet. Full native-körning och rå paketevidens krävs.
 Officiella INET 4.7-källor:
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.routing.ospfv2.Ospfv2.html
 - https://inet.omnetpp.org/docs/4.7/users-guide/ch-routing.html
+
+## Fullständiga källbundna IPv4-/statiska-route-effekter (2026-12-08)
+
+`network.ipv4.address@1` och `network.ipv4.static-route@1`
+får ett separat versionsbundet källkontrakt med **samtliga INI-
+effekter**. Den generella kontraktsfunktionen tar nu dessutom
+ett *isolerat och pinnat NED-inventarium* som inparameter;
+det gör att källkontrollen kan kräva verifierad NED gate-/
+media-to-interface-mappning för Ethernet, PPP och WLAN utan
+några generiska eller gissade `ethX`-namn. De tidigare
+VLAN/OSPF/Scenario-kontrakten följer samma interface (men
+kräver inte fysisk mappning själva).
+
+`source_ipv4_ini_contract` läser endast ursprungliga typed
+IPv4-fakta, ursprunglig `EngineIR` och inventariet.
+Den anropar **inte** den ordinarie
+`_ipv4_settings`-renderern. Källkontraktet kräver exakt
+`addStaticRoutes=False` och `assignAddresses=True`
+där inte dessa redan finns explicit med samma booleska typ,
+exakt hänvisning till rätt versionerad, eventuellt nästlad
+IPv4NetworkConfigurator på varje berörd enhet samt en
+sammanhängande `config`-XML med **en explicit interface
+per source-faktum** och en `route` per source-route.
+Värd, NED-interface, IP-adress, nätmask, destination, next
+hop, valfri output-interface och metric måste matcha
+originalet exakt. Inga extra/uteblivna deklarationer tillåts.
+
+Adversariella source-only-tester provar fel adress, fel mask,
+borttappat interface, påhittad route, borttappad route,
+fel gateway, fel referens till nätverkskonfiguratorn och
+återaktivering av automatisk routing på Ethernet-, PPP-
+och OSPF-fixturer. Fel måste ge
+`INVALID_SETTING_SEMANTICS`, inte giltigt simuleringsresultat.
+
+Det gemensamma fysiska interface-resolver-kontraktet och
+NED-namnresolutionen är fortfarande delad auktoritet mellan
+ordinarie lowering och källkontrollen. Dessa behöver
+fortfarande testas med faktisk pinned INET på exakt HEAD
+för att undvika två kodvägar med ett gemensamt fel. Kontrollens
+syfte är att upptäcka avsiktlig/oavsiktlig **semantisk förlust
+under adapterrenderering**, inte att bevisa hela
+TCP/IP-stackens beteende.
+
+Upstream:
+- INET 4.7 Ipv4NetworkConfigurator:
+  https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator.html
+- INET 4.7 Network Autoconfiguration:
+  https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-autoconfig.html

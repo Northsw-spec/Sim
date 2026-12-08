@@ -73,6 +73,7 @@ def _mapper(value: Any, node: Any) -> dict[str, dict[str, int]]:
 
 def source_vlan_ini_contract(
     document: Mapping[str, Any], plan: EngineIR,
+    inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
     """Independently specify the full pinned VLAN policy INI side effects.
 

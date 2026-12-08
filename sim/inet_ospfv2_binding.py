@@ -29,6 +29,7 @@ def _key(fact: dict[str, Any]) -> str:
 
 def source_ospfv2_ini_contract(
     document: Mapping[str, Any], plan: EngineIR,
+    inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
     """Independently project every original OSPF area/router/interface fact.
 
@@ -71,8 +72,10 @@ def source_ospfv2_ini_contract(
     root = ET.Element("OSPFASConfig")
     for area_id in sorted(area_facts):
         area = ET.SubElement(root, "Area", {"id": area_id})
-        for raw_range in sorted(area_facts[area_id]["data"]["ranges"]):
-            network = ipaddress.IPv4Network(raw_range, strict=True)
+        for network in sorted(
+                (ipaddress.IPv4Network(value, strict=True)
+                 for value in area_facts[area_id]["data"]["ranges"]),
+                key=lambda value: str(value)):
             ET.SubElement(area, "AddressRange", {
                 "address": str(network.network_address),
                 "mask": str(network.netmask),

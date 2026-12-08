@@ -95,7 +95,7 @@ def project_v2_network(
 
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
-from .inet_ipv4_binding import project_v3_ipv4_to_ir
+from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       project_v3_icmp_to_ir, source_icmp_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
@@ -135,7 +135,7 @@ class GraphBindingContract:
     setting_prefixes: frozenset[str] = frozenset()
     node_parameter_claims: frozenset[str] = frozenset()
     setting_source_contract: Callable[
-        [Mapping[str, Any], EngineIR], Sequence[EngineSetting],
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineSetting],
     ] | None = None
     node_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Mapping[str, Any]],
@@ -157,6 +157,7 @@ GRAPH_BINDINGS = (
         renderer=project_v3_ipv4_to_ir,
         setting_claims=frozenset({"config", "addStaticRoutes", "assignAddresses",
                                   "ipv4.configurator.networkConfiguratorModule"}),
+        setting_source_contract=source_ipv4_ini_contract,
     ),
     GraphBindingContract(
         id=ICMP_BINDING_ID, inet_version=INET_VERSION,
@@ -483,7 +484,8 @@ def project_v3_network(
     for item in schedule:
         if item.setting_source_contract is not None:
             expected_ini_fields[item.id] = deepcopy(tuple(
-                item.setting_source_contract(deepcopy(document), deepcopy(plan))
+                item.setting_source_contract(deepcopy(document), deepcopy(plan),
+                                             deepcopy(dict(inventory)))
             ))
         if item.node_parameter_claims:
             if item.node_source_contract is None:
