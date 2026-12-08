@@ -5,6 +5,7 @@ the separate pinned INET binary run can satisfy the runtime proof gate.
 """
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -77,6 +78,9 @@ class NativeWifiRadioHopsTests(unittest.TestCase):
         for bad in (False, True):
             with self.subTest(wrong_ssid=bad):
                 result = verify(fake_native_radio_log(wrong_ssid=bad), bad)
+                # The real integration harness persists full JSON. A Decimal
+                # leak used to pass the radio proof but fail the report write.
+                self.assertEqual(json.loads(json.dumps(result)), result)
                 self.assertEqual(result["wirelessSignalSends"], 4)
                 self.assertEqual(result["receiverModuleEventArrivals"], 4)
                 self.assertTrue(result["kernelRadioDispatchVerified"])

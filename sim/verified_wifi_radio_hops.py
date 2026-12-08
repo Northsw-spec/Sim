@@ -218,6 +218,10 @@ def verify_native_wifi_radio_hops(
                     match["receiverEventNumber"] = n
                     match["receiverTimeSeconds"] = str(t)
                     match["receiverModuleEventObserved"] = True
+                    # Decimal is an internal exact comparison value only.
+                    # Export original time as a string, never a JSON-incompatible
+                    # Python Decimal that breaks the audited suite report.
+                    del match["arrivalDecimal"]
             current = (n, t, mid)
             event_count += 1
         elif kind == "BS":
