@@ -143,7 +143,10 @@ class DirectedVectorCompositionTests(unittest.TestCase):
     def test_vector_cannot_be_bound_as_an_unindexed_scalar(self):
         doc=directed_vector_document()
         get(doc,"mux-in-0")["properties"]["binding"].pop("index")
-        with self.assertRaisesRegex(DocumentError,"UNBOUND_INTERFACE"):
+        # A scalar mux.in alongside indexed mux.in[1] is now rejected
+        # immediately as an ambiguous local NED gate shape; it must not
+        # reach the later vector-completeness or IR-lowering checks.
+        with self.assertRaisesRegex(DocumentError,"AMBIGUOUS_GATE_SHAPE"):
             validate_document(doc,INV)
         with self.assertRaisesRegex(DocumentError,"NOT_SEMANTICALLY_BOUND"):
             resolve_directed_gate(MULTIPLEXER,"in","input",INV)
