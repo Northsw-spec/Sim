@@ -155,3 +155,18 @@ receive chain with unambiguous per-message identity exists. PCAP files at
 two interfaces may contain duplicates of the same captured bytes; matching
 them alone cannot prove a radio reception. This gate keeps the difference
 explicit and does not change compiled OMNeT++/INET binary artifacts.
+
+
+## Native Wi-Fi kernel radio SendDirect / receiver-event proof gate
+
+Both mandatory \`v3-infrastructure-pcap-evidence\` cases now additionally
+require actual hashed OMNeT++ \`.elog\` E/BS/SD/SH/ES cause-and-effect,
+with explicit source-bound module ancestry, true peer radioIn gates,
+unaltered message ID, strictly checked simulated arrival time and an
+executed receiver radio-module event. Matched SSID requires a timed
+and directionally correct Auth/Auth-OK/Assoc/AssocResp-OK sequence.
+Wrong-SSID requires scan-only radio signals and zero source-bound
+**Ethernet** cable crossings, but must still prove native wireless
+send/receive dispatches. Reused static/fabricated counter or PCAP
+bytes alone cannot pass this gate. This is native kernel packet
+dispatch, not complete MAC receiver acceptance or WPA security proof.

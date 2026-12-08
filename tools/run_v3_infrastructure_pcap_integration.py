@@ -21,6 +21,8 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.kernel_cable_hops import MAX_KERNEL_ELOG_BYTES  # noqa: E402
+from sim.verified_wifi_radio_hops import verify_native_wifi_radio_hops  # noqa: E402
 from sim.pcap_wifi import (  # noqa: E402
     verify_native_wifi_captures,
 )
@@ -50,7 +52,8 @@ def main() -> int:
         document = validate_document(source, inventory)
         # All capture options come exclusively from the trusted runner.
         # The source document must not contain ANY native PCAP INI setting.
-        model = compile_document(document, inventory, record_wifi_pcap=True)
+        model = compile_document(
+            document, inventory, record_wifi_pcap=True, record_eventlog=True)
         if (model.status != "GENERATED_NOT_RUN"
                 or len(document["relations"]) != 1
                 or document["relations"][0]["id"] != "ap-to-wired"
@@ -66,6 +69,7 @@ def main() -> int:
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
             record_wifi_pcap=True, record_eventlog=True,
+            eventlog_cable_policy="require-absent" if bad_ssid else "require-received",
         )
         manifests = list((output / label).glob("scenario-*/manifest.json"))
         if len(manifests) != 1:
@@ -75,6 +79,35 @@ def main() -> int:
         if (manifest.get("kernelEventlogRequested") is not True
                 or "results/sim-kernel.elog" not in result["rawFilesSha256"]):
             raise RuntimeError(label + ": missing SHA-bound native OMNeT++ eventlog")
+        # Independently replay immutable, source-bound native .elog bytes:
+        # BS+SD+SH+ES proves a sendDirect, while a later E proves an
+        # actual radio module dispatch for the same message and cause.
+        elog_rel = "results/sim-kernel.elog"
+        elog_raw = read_bounded_regular_bytes(
+            manifest_path.parent / elog_rel, MAX_KERNEL_ELOG_BYTES)
+        elog_digest = hashlib.sha256(elog_raw).hexdigest()
+        if (elog_digest != manifest["rawFilesSha256"].get(elog_rel)
+                or elog_digest != result["rawFilesSha256"].get(elog_rel)
+                or manifest["commitSha"] != result["commitSha"]):
+            raise RuntimeError(label + ": native radio eventlog integrity/SHA mismatch")
+        cable_hops = result["kernelCableHops"]
+        if (not isinstance(cable_hops, dict)
+                or (bad_ssid and (cable_hops["matchedHops"] != 0
+                                  or cable_hops["receiverModuleArrivals"] != 0))
+                or (not bad_ssid and (cable_hops["matchedHops"] < 1
+                                     or cable_hops["receiverModuleArrivals"] < 1))):
+            raise RuntimeError(label + ": native wired-cable control contradicts source SSID")
+        radio_hops = verify_native_wifi_radio_hops(
+            elog_raw, network_name=model.network_type.rsplit(".", 1)[-1],
+            station_name=model.module_names["host-a"],
+            access_point_name=model.module_names["access-point"],
+            ssid_mismatch=bad_ssid, application_start_seconds="5",
+        )
+        if (radio_hops["receiverModuleEventArrivals"] < 4
+                or radio_hops["wirelessSignalSends"]
+                   != radio_hops["receiverModuleEventArrivals"]
+                or not radio_hops["kernelRadioDispatchVerified"]):
+            raise RuntimeError(label + ": missing exact native radio sender/receiver dispatches")
         if manifest.get("wifiPcapCaptureRequested") is not True:
             raise RuntimeError(label + ": native WLAN capture was not runner-owned")
         if manifest.get("wifiPcapCaptures") != list(model.wifi_pcap_captures):
@@ -98,6 +131,14 @@ def main() -> int:
                 relativePath=capture["relativePath"])
         if set(captures) != {"host-a", "access-point"}:
             raise RuntimeError(label + ": missing one of two source WLAN capture points")
+        # Equal *counts* across raw recordings and native radio events
+        # are a consistency check, NOT a per-frame ID/PCAP-byte join.
+        if (radio_hops["wirelessSignalSends"] != captures["host-a"]["packetCount"]
+                or radio_hops["wirelessSignalSends"] != captures["access-point"]["packetCount"]):
+            raise RuntimeError(label + ": native radio event count differs from recorded MAC frames")
+        result["wifiNativeKernelRadioProof"] = dict(
+            radio_hops, sourceRawEventlogSha256=elog_digest,
+            sourceRawEventlogPath=elog_rel)
         mgmt = [frame for capture in captures.values()
                 for frame in capture["sampleFrames"]]
         names = {frame["subtypeName"] for frame in mgmt}
@@ -131,7 +172,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-inet-infrastructure-80211-pcap",
         "status": "PASS", "cases": len(reports),
         "commitSha": reports[0]["commitSha"],
-        "claim": "SHA-verified native INET DLT105 management frame headers and MAC address bytes; no air-hop or WPA security proof",
+        "claim": "SHA-verified native INET DLT105 management MAC headers plus independent E/BS/SD/SH/ES source-bound radio TX->receiver-module dispatch, same message ID/causal event/time; not MAC decoding or WPA/physical-air proof",
         "results": reports,
     }
     (output / "suite-report.json").write_text(

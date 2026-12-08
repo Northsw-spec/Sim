@@ -36,7 +36,14 @@ def _verified_case(
     record_eventlog: bool = False,
     record_pcap: bool = False,
     record_wifi_pcap: bool = False,
+    eventlog_cable_policy: str = "require-received",
 ) -> dict:
+    # Keep the pre-existing Ethernet cable proof strict by default.
+    # An explicit all-negative wireless SSID control cannot fabricate
+    # a LAN cable hop merely to meet an unrelated positive criterion.
+    if (eventlog_cable_policy not in {"require-received", "require-absent"}
+            or (not record_eventlog and eventlog_cable_policy != "require-received")):
+        raise ValueError("invalid explicit native kernel cable proof policy")
     run = output / label
     run.mkdir(parents=True, exist_ok=False)
     doc_path = run / "document.json"
@@ -117,10 +124,14 @@ def _verified_case(
         eventlog=path.parent/"results"/"sim-kernel.elog"
         traced_hops=parse_declared_kernel_hops(
             eventlog,document,json.loads(inventory_path.read_text(encoding="utf-8")))
-        if traced_hops["matchedHops"]<1:
-            raise RuntimeError(label + ": real INET eventlog had no source-bound cable SendHop")
-        if traced_hops["receiverModuleArrivals"]<1:
-            raise RuntimeError(label + ": no real INET E event reached the declared receiver node")
+        if eventlog_cable_policy == "require-received":
+            if traced_hops["matchedHops"]<1:
+                raise RuntimeError(label + ": real INET eventlog had no source-bound cable SendHop")
+            if traced_hops["receiverModuleArrivals"]<1:
+                raise RuntimeError(label + ": no real INET E event reached the declared receiver node")
+        elif (traced_hops["matchedHops"] != 0
+                or traced_hops["receiverModuleArrivals"] != 0):
+            raise RuntimeError(label + ": negative source case unexpectedly crossed the wired cable")
         if (traced_hops["packetDeliveryVerified"] is not False
                 or traced_hops["icmpSuccessVerified"] is not False):
             raise RuntimeError(label + ": kernel receipt falsely asserted application delivery")

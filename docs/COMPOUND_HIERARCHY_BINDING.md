@@ -513,3 +513,53 @@ before any validated claim.
 References:
 - https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mac.Ieee80211Mac.html
 - https://inet.omnetpp.org/docs/4.7/api/whatsnew.html
+
+
+## Native radio-level causal arrival, not just duplicated WLAN PCAP
+
+The bounded Wi-Fi infrastructure PCAP cases now also use the trusted
+runner's native **kernel eventlog**. The first run exposed a real
+test design problem: the existing shared evidence harness mandated
+at least one declared **Ethernet** cable SendHop whenever eventlogging
+was enabled. That is correct for normal positive Ethernet tests but
+contradicts the wrong-SSID negative case (no wired packet delivery).
+The harness now demands an explicit and stricter
+\`eventlog_cable_policy\`: default \`require-received\` retains all
+previous positive proofs; the wrong-SSID case explicitly requires
+\`require-absent\` (zero physically source-bound cable sends or
+receiver-module arrivals). There is **no** skip/optional mode.
+
+The SHA-verifier authenticates the unchanged original \`sim-kernel.elog\`
+bytes against the runner manifest and replay report. New independent
+\`sim/verified_wifi_radio_hops.py\` matches the *real* OMNeT++:
+- \`MC\` module ancestry: exactly source-bound WirelessHost, AccessPoint,
+  their \`wlan[0]\` and pinned \`Ieee80211Radio\` modules;
+- \`GC\` input gates and \`BS\` original WirelessSignal message-ID,
+  tree-ID, class and name on the actual sending radio;
+- \`SD\` direct send to the opposite network node's real \`radioIn[0]\`,
+  with \`SH\` traversal via that node and its \`wlan[0]\`;
+- \`ES\` kernel scheduled arrival with the same message-ID, source radio,
+  destination radio, causal send event and strictly checked propagation
+  timestamp;
+- a later, independent \`E\` event at the exact **destination radio
+  module**, with the same message-ID/cause/arrival time and higher
+  event number.
+
+Every WirelessSignal in this exact bounded scenario must have a
+matching executed destination event. The matching SSID case must
+show \`Auth\`, \`Auth-OK\`, \`Assoc\`, \`AssocResp-OK\` flowing in the
+correct directions and causal sequence before UDP start. Wrong-SSID
+must show repeated \`ProbeReq\` and **no** authentication/association
+signals or wired-cable delivery. Original radio-signal count must
+match each original MAC PCAP file's packet count (aggregate integrity
+comparison, NOT identity joined to PCAP bytes).
+
+**Crucial limit:** A real OMNeT++ kernel dispatch to the opposite
+radio module is *not automatically* successful MAC decoding, RF
+signal-strength calibration or real-world air delivery. The earlier
+802.11 PCAP data proves MAC header bytes independently, but PCAP
+contains no native OMNeT++ message IDs. This adds a verified causal
+**kernel module-hop** without falsely claiming a packet-ID join
+to serialized PCAP frames, receiver MAC acceptance or WPA.
+
+Reference: https://doc.omnetpp.org/manual/appendix-eventlog-file-format
