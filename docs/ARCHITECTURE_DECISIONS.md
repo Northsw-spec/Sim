@@ -140,3 +140,10 @@ The server now owns the `viewLayout.layoutRevision` counter in full document sav
 ### New-project initial layout generation and browser smoke (2026-12-08)
 
 A new project with nonempty `viewLayout.positions`/ELK route cache, a non-default zoom, pan or stored panel/lock states **already has a persisted presentation layout**. Its server-assigned `layoutRevision` must therefore be **1**, even when the network document is initially created; an entirely default empty layout may remain revision 0 for compatibility and exact file-size tests. The browser's real 100-host save/reload smoke explicitly requires revision ≥ 1 and exposed this initialization regression. The server ignores a client-supplied initial revision such as 999 rather than treating it as authoritative. A new test covers both the empty baseline and actual initialized presentation content.
+
+
+### Classic v2-editor: persisterad layoutrevision skiljs från layoutobjektet (2026-12-08)
+
+Browser-smoke på `66af68f3` passerade den initiala 100-host-/ELK-layoutgrinden men upptäckte ett senare HTTP **409** vid upprepad projektsparning efter typad v2-VLAN-CSV-import. Den klassiska klienten härledde `baseLayoutRevision` från `state.viewLayout.layoutRevision`; den lokala `state.viewLayout` kan emellertid återskapas av asynkron dokumentvalidering och hade inget fristående fält för senast serverbekräftade revision. Den klassiska editorn spårar nu `state.baseLayoutRevision` separat från lokala geometrier, uppdaterar den vid Open/Save, återställer den vid nya projekt och använder den i båda fälten av den versionerade Save-begäran. Vid samtidig lokal dragning efter ett Save-svar får osparade koordinater ligga kvar men den persistenta revisionsbasen avancerar. Browser-smoke kontrollerar nu den faktiska serverrevisionen mot klientens bas **före** importens andra Save och visar klient-/servervärden samt toast vid fel.
+
+Korrigeringen är avsedd att åtgärda en verkligt observerad Save-konflikt utan att tillåta gamla flikar skriva över nyare data. Den får inte räknas som godkänd förrän exakt nya HEAD passerar browser-E2E och projektens källtester.

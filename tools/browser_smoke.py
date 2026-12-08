@@ -1512,8 +1512,34 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#typed-editor-open").click()
                     expect(page.locator("#typed-entries .typed-record")).to_have_count(2)
                     page.locator("#typed-dialog .dialog-close").click()
+                    # Re-opening an existing project must retain its
+                    # independently saved layout revision across typed
+                    # editor and import-validation state changes.
+                    observed_base = page.evaluate(
+                        "() => ({projectId:state.projectId, "
+                        "baseRevision:state.baseRevision, "
+                        "baseLayoutRevision:state.baseLayoutRevision, "
+                        "viewRevision:state.viewLayout.layoutRevision ?? null})")
+                    on_disk = page.request.get(
+                        origin + "/api/projects/" + observed_base["projectId"],
+                        headers={"X-Sim-Access-Key":"browser-test-key"}).json()
+                    expected_base = on_disk["viewLayout"].get("layoutRevision", 0)
+                    if observed_base["baseLayoutRevision"] != expected_base:
+                        raise AssertionError(
+                            "browser lost persisted layout base after import: "
+                            + str(observed_base) + " vs " + str(expected_base))
                     page.locator("#save-project").click()
-                    expect(page.locator("#save-status")).to_have_text("Sparat lokalt", timeout=12000)
+                    try:
+                        expect(page.locator("#save-status")).to_have_text(
+                            "Sparat lokalt", timeout=12000)
+                    except AssertionError:
+                        print("IMPORT RESAVE DIAGNOSTICS",
+                              json.dumps({"client":observed_base,
+                                          "savedLayoutRevision":expected_base,
+                                          "toast":page.locator("#toast").inner_text(),
+                                          "saveStatus":page.locator("#save-status").inner_text()},
+                                         ensure_ascii=False),flush=True)
+                        raise
                     with page.expect_download(timeout=12000) as imported_export:
                         page.locator("#export-project").click()
                     after_import = json.loads(Path(imported_export.value.path()).read_text(encoding="utf-8"))

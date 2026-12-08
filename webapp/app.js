@@ -11,6 +11,8 @@ const state = {
   viewLayout: { positions: {}, zoom: 1 },
   projectId: null,
   baseRevision: null,
+  // Last confirmed view generation survives local validation/redraws.
+  baseLayoutRevision: null,
   projectName: "Nytt nätverkslabb",
   dirty: true,
   selected: null,
@@ -204,7 +206,13 @@ async function commitDocumentCandidate(candidate, intendedLayout = state.viewLay
     const ids = new Set((isV2(verified.document) ? verified.document.devices : verified.document.modules).map((item) => item.id));
     const positions = Object.fromEntries(
       Object.entries(state.viewLayout.positions || {}).filter(([id]) => ids.has(id)));
-    state.viewLayout = { positions, zoom: state.viewLayout.zoom };
+    // Source validation may complete after a presentation-only drag.
+    // Preserve the saved generation even when stale route caches are pruned.
+    state.viewLayout = {
+      positions, zoom: state.viewLayout.zoom,
+      ...(state.baseLayoutRevision !== null
+        ? { layoutRevision: state.baseLayoutRevision } : {}),
+    };
   }
   state.engineReadiness = { compilable: verified.engineCompilable, blocker: verified.engineBlocker };
   return verified;
@@ -720,6 +728,7 @@ async function loadScenarioIntoWorkspace() {
     state.projectName = state.currentScenario.title;
     state.projectId = null;
     state.baseRevision = null;
+    state.baseLayoutRevision = null;
     state.selected = null;
     state.document.modules.forEach((module, index) => ensurePosition(module, index));
     markDirty("Scenario laddat · ej sparat");
@@ -1213,7 +1222,10 @@ async function saveProject() {
   if (state.projectId) {
     body.projectId = state.projectId;
     body.baseRevision = state.baseRevision;
-    body.baseLayoutRevision = state.viewLayout.layoutRevision ?? 0;
+    // A view object is not authoritative for the last server version.
+    body.baseLayoutRevision = state.baseLayoutRevision ??
+      state.viewLayout.layoutRevision ?? 0;
+    body.viewLayout.layoutRevision = body.baseLayoutRevision;
   }
   state.savePending = true;
   try {
@@ -1224,6 +1236,7 @@ async function saveProject() {
     }
     state.projectId = result.id;
     state.baseRevision = result.revision;
+    state.baseLayoutRevision = result.viewLayout.layoutRevision ?? 0;
     if (JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName }) === snapshot) {
       state.document = result.document;
       state.viewLayout = result.viewLayout;
@@ -1231,6 +1244,8 @@ async function saveProject() {
       toast("Projektet sparat atomiskt på den här datorn.");
     } else {
       state.document.revision = result.revision;
+      // Retain later unsaved positions; adopt only the committed generation.
+      state.viewLayout.layoutRevision = state.baseLayoutRevision;
       markDirty("Nya ändringar efter senaste sparning är inte sparade");
       toast("En äldre revision sparades. Senare ändringar finns kvar och måste sparas igen.");
     }
@@ -1276,6 +1291,7 @@ async function confirmOpenProject() {
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
     state.baseRevision = project.document.revision;
+    state.baseLayoutRevision = checked.viewLayout.layoutRevision ?? 0;
     state.document = checked.document;
     state.viewLayout = checked.viewLayout;
     state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
@@ -1325,6 +1341,7 @@ async function importProjectFile(file) {
     state.engineReadiness = { compilable: validated.engineCompilable, blocker: validated.engineBlocker };
     state.projectId = null;
     state.baseRevision = null;
+    state.baseLayoutRevision = null;
     state.projectName = project.name || file.name.replace(/\.(sim|json)$/i, "");
     state.selected = null;
     markDirty("Importerad · ej sparat lokalt");
@@ -1366,6 +1383,7 @@ function resetProject() {
   state.viewLayout = { positions: {}, zoom: 1 };
   state.projectId = null;
   state.baseRevision = null;
+  state.baseLayoutRevision = null;
   state.projectName = "Nytt nätverkslabb";
   state.selected = null;
   state.currentRun = null;
