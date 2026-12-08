@@ -11,6 +11,7 @@ causal per-frame packet journey.
 from __future__ import annotations
 
 import ipaddress
+import re
 import struct
 from collections import Counter
 from decimal import Decimal
@@ -218,8 +219,25 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         a, b = matches(left["arpObservations"]), matches(right["arpObservations"])
         if not a or not b:
             raise ValueError("both original WLAN PCAPs lack reversed ARP request/reply headers")
+        # Each recorder's independent syntax check is insufficient:
+        # otherwise two source-bound PCAP owners could contain DIFFERENT
+        # internally plausible exchanges, and a[0] would be promoted as
+        # a cross-recorder candidate without any common RFC826 payload.
+        common = [
+            (req, rep) for req, rep in a
+            if any(
+                (req["rawArpHex"] == other_req["rawArpHex"]
+                 and rep["rawArpHex"] == other_rep["rawArpHex"]
+                 and req["bssidMac80211"] == other_req["bssidMac80211"]
+                 and rep["bssidMac80211"] == other_rep["bssidMac80211"])
+                for other_req, other_rep in b
+            )
+        ]
+        if len(common) != 1:
+            raise ValueError("native WLAN recorders lack one unambiguous common RFC826 payload pair")
         request_reply = [{
-            "request": a[0][0], "reply": a[0][1],
+            "request": common[0][0], "reply": common[0][1],
+            "commonOriginalArpPayloadsAcrossCaptureOwnersVerified": True,
             "requestAndReplyHeaderCandidatesOnly": True,
             "inet47ApAddress3UsesApMac": True,
             "ethernetOriginMacPreservedIn80211Address3": False,
@@ -239,4 +257,137 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         "wirelessPacketPathVerified": False,
         "transparent80211SourceMacFidelityVerified": False,
         "pinnedInet47ApAddress3RewritingObserved": not wrong_ssid,
+    }
+
+
+def verify_arp_cross_medium_temporal_order(
+    wifi_candidate: dict, ethernet_captures: list[dict],
+    *, expected_ports: dict[str, str],
+) -> dict:
+    """Check original DLT105 and DLT1 RFC826 octet/timestamp consistency.
+
+    The caller must independently verify each original recorder's SHA-256,
+    interface ownership, and source document. The observed four-stage
+    ordering is a *necessary* consistency check, not an identification
+    of physical frames or a proof of causal bridging.
+    """
+    if (type(wifi_candidate) is not dict
+            or wifi_candidate.get("wrongSsid") is not False
+            or type(wifi_candidate.get("headerCandidates")) is not list
+            or len(wifi_candidate["headerCandidates"]) != 1
+            or type(expected_ports) is not dict
+            or len(expected_ports) != 2
+            or any(type(p) is not str or not p or type(owner) is not str
+                   or not owner for p, owner in expected_ports.items())
+            or len(set(expected_ports.values())) != 2
+            or type(ethernet_captures) is not list
+            or len(ethernet_captures) != 2):
+        raise ValueError("invalid source-bound cross-medium ARP proof contract")
+
+    def stamp(value: object) -> Decimal:
+        # PCAP v2.4 timestamp fields are unsigned seconds and precisely
+        # six or nine decimal fractional digits, never NaN/exponents.
+        if (type(value) is not str or not re.fullmatch(
+                r"(?:0|[1-9][0-9]{0,9})\.(?:[0-9]{6}|[0-9]{9})", value)):
+            raise ValueError("non-native or invalid PCAP timestamp")
+        result = Decimal(value)
+        if not result.is_finite() or result < 0:
+            raise ValueError("nonfinite or negative native PCAP timestamp")
+        return result
+
+    candidate = wifi_candidate["headerCandidates"][0]
+    if (type(candidate) is not dict
+            or candidate.get("requestAndReplyHeaderCandidatesOnly") is not True
+            or candidate.get("commonOriginalArpPayloadsAcrossCaptureOwnersVerified") is not True
+            or candidate.get("arpPayloadOriginMacPreserved") is not True):
+        raise ValueError("unverified common native WLAN ARP payloads")
+    req, rep = candidate["request"], candidate["reply"]
+    if (req["opcode"] != "request" or rep["opcode"] != "reply"
+            or req["rawArpHex"] == rep["rawArpHex"]):
+        raise ValueError("invalid original WLAN ARP request/reply candidate")
+    wlan_req_time, wlan_rep_time = (
+        stamp(req["timeSeconds"]), stamp(rep["timeSeconds"]))
+    if wlan_req_time >= wlan_rep_time:
+        raise ValueError("original WLAN request does not precede reply")
+
+    by_port: dict[str, dict] = {}
+    for entry in ethernet_captures:
+        if type(entry) is not dict or type(entry.get("capture")) is not dict:
+            raise ValueError("native Ethernet recorder lacks trusted interface identity")
+        capture = entry["capture"]
+        port = capture.get("sourcePortId")
+        if (port not in expected_ports
+                or capture.get("sourceModuleId") != expected_ports[port]
+                or port in by_port
+                or entry.get("emptyRecorderOutput") is not False
+                or entry.get("truncatedForDisplay") is not False
+                or entry.get("truncatedPacketRecords") != 0
+                or type(entry.get("observations")) is not list
+                or entry.get("arpFrames") != len(entry["observations"])):
+            raise ValueError("incomplete or misattributed native Ethernet ARP capture")
+        by_port[port] = entry
+    if set(by_port) != set(expected_ports):
+        raise ValueError("missing source-bound Ethernet recorder port")
+
+    native_matches: dict[str, dict[str, dict]] = {}
+    for port, entry in by_port.items():
+        native_matches[port] = {}
+        for opcode, wlan in (("request", req), ("reply", rep)):
+            rows = [
+                row for row in entry["observations"]
+                if (row.get("opcode") == opcode
+                    and row.get("rawArpHex") == wlan["rawArpHex"]
+                    and row.get("senderMac") == wlan["arpSourceMac"]
+                    and row.get("senderIPv4") == wlan["sourceIpv4"]
+                    and row.get("targetIPv4") == wlan["targetIpv4"]
+                    and row.get("targetMac") == wlan["arpTargetMac"]
+                    and row.get("ethernetSourceMac") == wlan["arpSourceMac"]
+                    and (opcode != "reply"
+                         or row.get("ethernetDestinationMac") == req["arpSourceMac"])
+                    and row.get("capturedBytes") == row.get("originalBytes"))
+            ]
+            if len(rows) != 1:
+                raise ValueError("missing or ambiguous identical original RFC826 Ethernet frame")
+            native_matches[port][opcode] = rows[0]
+
+    for opcode in ("request", "reply"):
+        hashes = [native_matches[port][opcode].get("frameSha256")
+                  for port in sorted(by_port)]
+        if (any(type(d) is not str or not re.fullmatch(r"[a-f0-9]{64}", d)
+                for d in hashes) or hashes[0] != hashes[1]):
+            raise ValueError("original Ethernet frame bytes differ between declared cable ports")
+
+    request_times = {
+        port: stamp(rows["request"]["timeSeconds"])
+        for port, rows in native_matches.items()
+    }
+    reply_times = {
+        port: stamp(rows["reply"]["timeSeconds"])
+        for port, rows in native_matches.items()
+    }
+    if not (wlan_req_time < min(request_times.values())
+            and max(request_times.values()) < min(reply_times.values())
+            and max(reply_times.values()) < wlan_rep_time):
+        raise ValueError("native Wi-Fi/Ethernet RFC826 packet timestamps are out of order")
+
+    return {
+        "schemaVersion": 1,
+        "claim": "CONSISTENT_NATIVE_RFC826_CROSS_MEDIUM_PCAP_TIMELINE_ONLY",
+        "wifiRequestTimeSeconds": req["timeSeconds"],
+        "ethernetRequestTimeSecondsByPort": {
+            port: native_matches[port]["request"]["timeSeconds"]
+            for port in sorted(by_port)
+        },
+        "ethernetReplyTimeSecondsByPort": {
+            port: native_matches[port]["reply"]["timeSeconds"]
+            for port in sorted(by_port)
+        },
+        "wifiReplyTimeSeconds": rep["timeSeconds"],
+        "crossMediumBytePayloadAgreementVerified": True,
+        "crossMediumPcapTemporalOrderingVerified": True,
+        "ethernetCableEndFrameBytesAgree": True,
+        "independent80211ReceiverObservationVerified": False,
+        "crossMediumPacketIdentityVerified": False,
+        "causalRadioToEthernetFrameJoinVerified": False,
+        "physicalCableDeliveryVerified": False,
     }

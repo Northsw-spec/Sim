@@ -9,6 +9,7 @@ import unittest
 from sim.verified_wifi_arp_pcap import (
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
     summarize_native_wifi_capture_provenance,
+    verify_arp_cross_medium_temporal_order,
 )
 
 STA=bytes.fromhex("0aaa00000001")
@@ -259,6 +260,141 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_native_wifi_arp_captures(
                 {"host-a":source,"wrong-ap":source},wrong_ssid=False)
+
+
+
+
+class NativeCrossMediumArpTimelineTests(unittest.TestCase):
+    EXPECTED_PORTS = {"ap-eth0": "access-point", "host-b-eth0": "host-b"}
+
+    def fixtures(self):
+        wifi = inspect_ieee80211_arp_bytes(
+            pcap(frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)))
+        proof = compare_native_wifi_arp_captures(
+            {"host-a": wifi, "access-point": wifi}, wrong_ssid=False)
+        request, reply = (
+            proof["headerCandidates"][0]["request"],
+            proof["headerCandidates"][0]["reply"])
+
+        def row(wlan, opcode, time, digest):
+            return {
+                "opcode": opcode, "rawArpHex": wlan["rawArpHex"],
+                "senderMac": wlan["arpSourceMac"],
+                "targetMac": wlan["arpTargetMac"],
+                "senderIPv4": wlan["sourceIpv4"],
+                "targetIPv4": wlan["targetIpv4"],
+                "ethernetSourceMac": wlan["arpSourceMac"],
+                "ethernetDestinationMac":
+                    ":".join(f"{p:02x}" for p in BCAST)
+                    if opcode == "request" else request["arpSourceMac"],
+                "capturedBytes": 64, "originalBytes": 64,
+                "timeSeconds": time, "frameSha256": digest,
+            }
+
+        captures = [
+            {
+                "capture": {"sourcePortId": port, "sourceModuleId": owner},
+                "emptyRecorderOutput": False,
+                "truncatedForDisplay": False,
+                "truncatedPacketRecords": 0,
+                "arpFrames": 2,
+                "observations": [
+                    row(request, "request", "5.000010", "a" * 64),
+                    row(reply, "reply", "5.000020", "b" * 64),
+                ],
+            }
+            for port, owner in self.EXPECTED_PORTS.items()
+        ]
+        return proof, captures
+
+    def checked(self, proof, captures):
+        return verify_arp_cross_medium_temporal_order(
+            proof, captures, expected_ports=self.EXPECTED_PORTS)
+
+    def test_exact_native_payloads_and_order_on_both_declared_ports(self):
+        proof, captures = self.fixtures()
+        result = self.checked(proof, captures)
+        self.assertTrue(result["crossMediumBytePayloadAgreementVerified"])
+        self.assertTrue(result["crossMediumPcapTemporalOrderingVerified"])
+        self.assertTrue(result["ethernetCableEndFrameBytesAgree"])
+        self.assertEqual(result["ethernetRequestTimeSecondsByPort"],
+                         {"ap-eth0": "5.000010", "host-b-eth0": "5.000010"})
+        for key in ("crossMediumPacketIdentityVerified",
+                    "causalRadioToEthernetFrameJoinVerified",
+                    "physicalCableDeliveryVerified",
+                    "independent80211ReceiverObservationVerified"):
+            self.assertFalse(result[key])
+
+    def test_two_individually_plausible_but_different_wlan_recorders_fail(self):
+        source = inspect_ieee80211_arp_bytes(
+            pcap(frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)))
+        rogue_sta = bytes.fromhex("0aaa000000ff")
+        other = inspect_ieee80211_arp_bytes(pcap(
+            frame_arp(to_ds=True).replace(STA, rogue_sta),
+            frame_arp(reply=True, from_ds=True).replace(STA, rogue_sta),
+        ))
+        self.assertEqual(other["originalArpDataFrames"], 2)
+        # Both independently contain legitimate req/reply candidates;
+        # differing RFC826 octets cannot be treated as common evidence.
+        compare_native_wifi_arp_captures(
+            {"host-a": other, "access-point": other}, wrong_ssid=False)
+        with self.assertRaisesRegex(ValueError, "common RFC826 payload pair"):
+            compare_native_wifi_arp_captures(
+                {"host-a": source, "access-point": other}, wrong_ssid=False)
+
+    def test_ethernet_byte_timing_and_identity_mutations_fail_closed(self):
+        import copy
+        baseline, valid = self.fixtures()
+        mutations = [
+            ("request before WLAN", 0, 0, "timeSeconds", "4.999999"),
+            ("reply after WLAN", 1, 1, "timeSeconds", "7.000000"),
+            ("wired reply before request", 1, 0, "timeSeconds", "5.000030"),
+            ("nonnumeric timestamp", 0, 1, "timeSeconds", "NaN"),
+            ("nanosecond-like exponent", 0, 0, "timeSeconds", "5e0"),
+            ("different raw RFC826 payload", 0, 0, "rawArpHex", "00" * 28),
+            ("different raw frame digest", 0, 1, "frameSha256", "c" * 64),
+            ("wrong sender MAC", 0, 1, "senderMac", "ff:ff:ff:ff:ff:ff"),
+            ("wrong ethernet destination", 0, 1, "ethernetDestinationMac",
+             "ff:ff:ff:ff:ff:ff"),
+        ]
+        for label, port_idx, row_idx, key, value in mutations:
+            with self.subTest(label=label):
+                captures = copy.deepcopy(valid)
+                captures[port_idx]["observations"][row_idx][key] = value
+                with self.assertRaises(ValueError):
+                    self.checked(baseline, captures)
+        for label, change in (
+            ("wrong interface owner", lambda c: c[0]["capture"].update(
+                sourceModuleId="unexpected")),
+            ("unknown interface", lambda c: c[0]["capture"].update(
+                sourcePortId="wrong")),
+            ("truncated recorder", lambda c: c[0].update(
+                truncatedForDisplay=True)),
+            ("empty recorder", lambda c: c[0].update(
+                emptyRecorderOutput=True)),
+            ("hidden ARP sample", lambda c: c[0].update(
+                arpFrames=3)),
+            ("partial packet", lambda c: c[0].update(
+                truncatedPacketRecords=1)),
+            ("repeated original request", lambda c: (
+                c[0]["observations"].append(c[0]["observations"][0].copy()),
+                c[0].update(arpFrames=3))),
+        ):
+            with self.subTest(label=label):
+                captures = copy.deepcopy(valid)
+                change(captures)
+                with self.assertRaises(ValueError):
+                    self.checked(baseline, captures)
+
+    def test_negative_control_cannot_claim_positive_cross_medium_timeline(self):
+        proof, captures = self.fixtures()
+        proof["wrongSsid"] = True
+        with self.assertRaises(ValueError):
+            self.checked(proof, captures)
+        proof, captures = self.fixtures()
+        proof["headerCandidates"][0]["commonOriginalArpPayloadsAcrossCaptureOwnersVerified"] = False
+        with self.assertRaisesRegex(ValueError, "unverified common"):
+            self.checked(proof, captures)
 
 
 if __name__=="__main__":

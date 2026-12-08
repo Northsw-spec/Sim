@@ -196,12 +196,18 @@ and native 28-octet ARP request/reply E/T/V samples, matching
 scalar counters and original, SHA-verified DLT105 802.11
 LLC/SNAP ARP Request/Reply bytes at both station/AP WLAN
 interfaces. Wired cable traversal is independently verified
-using kernel E/BS/SH/ES events; it is **not** claimed as
-raw Ethernet PCAP evidence. A wrong-SSID case must fail to
-reach the wired receiver or emit any 802.11 ARP data
-frames; a positive case must show native Arp resolution
-and reversed ARP request/reply header candidates. This is
-not proof of physical RF fidelity, WPA, or per-packet unique
+using kernel E/BS/SH/ES events, and the positive case now separately
+requires source-bound native DLT1 Ethernet PCAP recordings from **both**
+declared ends of the AP-to-host cable. Exact RFC826 28-octet payloads
+must agree with the captured 802.11 request/reply and have unique full
+Ethernet frame hashes on both cable ports. The wrong-SSID case must
+fail to reach the wired receiver or emit any 802.11 ARP data frames.
+INET 4.7.0 creates a **0-byte headerless recorder output** when there
+is no Ethernet frame. This output is NOT a valid PCAP, and the
+negative case explicitly records incomplete Ethernet evidence, not
+a PCAP-derived claim of zero traffic. The negative gate therefore
+continues to require separate native kernel/ARP/WLAN observations.
+This is not proof of physical RF fidelity, WPA, or per-packet unique
 radio/ARP/PCAP causal identity.
 
 
@@ -222,3 +228,33 @@ radio/kernellog events, and UDP receipt all remain mandatory.
 Claims are bounded to *working INET native ARP research
 path* with \`transparent80211SourceMacFidelityVerified=false\`;
 a standards-fidelity assertion remains unproved.
+
+
+## Adversarial raw RFC826 cross-medium timeline consistency gate
+
+The native-Arp positive scenario must have one **common original
+RFC826 request/reply payload pair** across the two separately source-bound
+802.11 recorder outputs. Merely finding *different*, internally
+plausible ARP exchanges in each recorder is insufficient. Identical
+byte streams still do not constitute independent receiver observations.
+
+For that common payload pair, **both** declared Ethernet cable-end
+PCAPs must independently contain one complete request and one complete
+reply with identical original RFC826 bytes, coherent source/target
+addresses and matching full Ethernet frame SHA-256. A new conservative
+PCAP time-window condition rejects any evidence without the ordered
+sequence:
+
+1. Wi-Fi uplink ARP request.
+2. Ethernet request at **both** cable-end recorders.
+3. Ethernet reply at **both** cable-end recorders.
+4. Wi-Fi downlink ARP reply.
+
+Microsecond/nanosecond native PCAP timestamps must be valid; reversed,
+out-of-order, ambiguous, truncated, misattributed and mismatched frames
+fail closed. The gate is recorded as
+`CONSISTENT_NATIVE_RFC826_CROSS_MEDIUM_PCAP_TIMELINE_ONLY`.
+It verifies an observed ordering **only**, not packet-instance identity,
+physical cable delivery, independent Wi-Fi receiver acceptance or
+an unbroken radio-to-Ethernet causal chain. Those claims remain false.
+The wrong-SSID negative control cannot obtain a positive timeline.

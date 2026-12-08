@@ -31,6 +31,7 @@ from sim.pcap import (  # noqa: E402
 from sim.verified_wifi_arp_pcap import (  # noqa: E402
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
     MAX_80211_ARP_PCAP_BYTES, summarize_native_wifi_capture_provenance,
+    verify_arp_cross_medium_temporal_order,
 )
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
@@ -166,6 +167,7 @@ def main() -> int:
             radio_digests_by_owner)
         candidate = compare_native_wifi_arp_captures(
             recordings, wrong_ssid=bad_ssid)
+        cross_medium_timeline = None
         if bad_ssid:
             # Pinned INET 4.7.0 defers writing the PCAP global header
             # until a packet is emitted. Both DLT1 files are exactly zero
@@ -224,6 +226,13 @@ def main() -> int:
                            for row in ethernet_cable["observations"])):
                 raise RuntimeError(label + ": missing unique Ethernet request/reply "
                                    "byte matches at canonical cable endpoints")
+            # A strict cross-medium timestamp consistency check is separate
+            # from native byte identity, NED cable identity, and kernel hops.
+            # It establishes ordering only, never individual packet causality.
+            cross_medium_timeline = verify_arp_cross_medium_temporal_order(
+                candidate, ethernet_checked,
+                expected_ports={"ap-eth0": "access-point",
+                                "host-b-eth0": "host-b"})
         result["nativeInfrastructureArpProof"] = {
             "claim": "REAL_INET_IPV4_ARP_VECTORS_80211_AND_ETHERNET_RFC826_BYTES",
             "sourceRawFilesSha256": {**digest_map, **radio_digests,
@@ -234,6 +243,7 @@ def main() -> int:
             "wifiCaptureProvenance": capture_provenance,
             "sourceBoundEthernetPcapObservations": ethernet_checked,
             "declaredEthernetCableArpByteObservations": ethernet_cable,
+            "crossMediumArpPcapTimeline": cross_medium_timeline,
             "wiredEthernetRfc826FrameBytesVerified": not bad_ssid,
             "negativeEthernetRecorderOutputsEmptyHeaderless": bad_ssid,
             "negativeEthernetZeroTrafficIndependentlyProvenByPcap": False,
