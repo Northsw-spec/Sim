@@ -13,6 +13,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from tools.typed_v3_fault_fixture import (timed_link_failure_document, direct_link_document,
                                           parallel_link_document, parallel_link_expectations)
+from tools.typed_v3_compound_fixture import cross_pod_physical_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -132,6 +133,74 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
             with self.subTest(scope=scope), self.assertRaisesRegex(
                     DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
                 self._render(doc)
+
+    def test_unrelated_compound_boundary_must_not_block_local_link_fault(self):
+        # The same topology has both cross-pod PPP connections through
+        # generated group gates and a conventional *local* Ethernet cable.
+        # A fault on the local cable must not be rejected merely because
+        # another physical relation happens to cross a compound boundary.
+        for recovered in (False, True):
+            doc = cross_pod_physical_document(mixed=True)
+            doc["elements"].append({
+                "id": "scenario-manager", "kind": "network.device",
+                "properties": {"binding": {
+                    "engine": "inet",
+                    "nedType": "inet.common.scenario.ScenarioManager",
+                    "nedName": "scenarioManager",
+                    "gateSizes": {}, "parameters": {},
+                }},
+            })
+            doc["facts"].append({
+                "id": "break-local-ethernet", "kind": "network.fault.link-down",
+                "kindVersion": 2, "ownerId": "ethernet-cable",
+                "data": {"at": "2s"}, "references": [],
+            })
+            if recovered:
+                doc["facts"].append({
+                    "id": "recover-local-ethernet",
+                    "kind": "network.fault.link-up", "kindVersion": 1,
+                    "ownerId": "ethernet-cable", "data": {"at": "3s"},
+                    "references": [],
+                })
+            snapshot = copy.deepcopy(doc)
+            with self.subTest(recovered=recovered):
+                generated = self._render(doc)
+                self.assertEqual(doc, snapshot)
+                self.assertIn("scenarioManager.script", generated.ini_source)
+                self.assertIn("disconnect", generated.ini_source)
+                self.assertIn("2s", generated.ini_source)
+                self.assertIn("src-gate", generated.ini_source)
+                # The affected local host is nested in an actual NED pod;
+                # no module ID or unresolved template is allowed in INI.
+                self.assertIn(generated.module_names["host-a"],
+                              generated.ini_source)
+                self.assertNotIn("{{module:", generated.ini_source)
+                if recovered:
+                    self.assertIn("connect", generated.ini_source)
+                    self.assertIn("3s", generated.ini_source)
+                    self.assertIn("inet.node.ethernet.Eth100M",
+                                  generated.ini_source)
+
+    def test_compound_boundary_itself_remains_an_unsupported_fault_target(self):
+        # No source contract claims a gate-addressable link transition for
+        # generated scalar group boundaries; they must still fail closed.
+        doc = cross_pod_physical_document(mixed=True)
+        doc["elements"].append({
+            "id": "scenario-manager", "kind": "network.device",
+            "properties": {"binding": {
+                "engine": "inet",
+                "nedType": "inet.common.scenario.ScenarioManager",
+                "nedName": "scenarioManager",
+                "gateSizes": {}, "parameters": {},
+            }},
+        })
+        doc["facts"].append({
+            "id": "unsupported-boundary-break", "kind": "network.fault.link-down",
+            "kindVersion": 2, "ownerId": "cross-pod-ppp-cable",
+            "data": {"at": "2s"}, "references": [],
+        })
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            self._render(doc)
 
     def test_parallel_links_cannot_be_disconnected_by_ambiguous_pair(self):
         doc = timed_link_failure_document()

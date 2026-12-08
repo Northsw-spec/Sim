@@ -615,3 +615,45 @@ modultyper ska representeras med **typbegränsade
 Officiell OMNeT++-källa:
 https://doc.omnetpp.org/manual/ch-config-sim
 (Assigning Module Parameters / precedence / entries with no effect).
+
+## Tidsstyrda kabelfel i blandade grupp- och direktkabeltopologier (2026-12-08)
+
+En tidigare alltför bred säkerhetsgrind i
+`inet_link_failure_binding.py` blockerade **varje** tidsstyrd
+länkhändelse om **någon fysisk relation var som helst i
+dokumentet** var ansluten till en genererad `network.gate`
+på en nästlad NED-grupp. Det gällde även när den faktiskt
+felinjicerade kabeln var en helt fristående, direkt ansluten
+länk med uttrycklig `ethg[index]`-bindning. Även
+käll-/IR-jämförelsen av endpoint-gates kördes för alla
+kablarnas källportar, inklusive orelaterade scalar
+gruppgrindar som inte har något indexfält. Det var en
+protokollneutral **kompositionsbrist**, inte en faktisk
+gräns i ScenarioManagers hantering av den direkt adresserade
+lokala kabeln.
+
+Korrigeringen beräknar nu `affected_link_ids` från de
+versionerade `network.fault.link-down@2` och
+`network.fault.link-up@1`-fakta som faktiskt finns.
+Endast de utpekade kabelrelationerna kontrolleras för
+icke-stödda gruppgrindar och jämförs på källport/index
+mot EngineIR. Övriga relationer behåller den generella
+fysiska topologivalideringen, men kan inte längre slå ut
+en giltig, separat ScenarioManager-adapter.
+
+Två adversariella unittest-metoder provar en riktig
+nested group-topologi med **cross-pod PPP-passager
+och lokal Ethernet**: en 2s-lokal `disconnect`,
+en separat 3s-lokal `connect` som återställer samma
+kabel, bibehållen källa och korrekta låsta
+NED-modulvägar. En direkt händelse på den genererade
+gruppgränsens `network.gate` måste däremot fortsatt
+nekas med `NOT_SEMANTICALLY_BOUND`.
+
+Detta ger **source-/kompilatorbevis** för en
+ tidigare blockerad kombination. Fysisk återhämtning
+på just denna kombination behöver fortsatt egen
+pinnad native-motorevidens innan den påstås verifierad.
+
+Officiell INET 4.7.0 ScenarioManager-bindning:
+https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html

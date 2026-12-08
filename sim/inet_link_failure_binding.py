@@ -118,21 +118,28 @@ def project_v3_link_failure_to_ir(
     links = {item["id"]: item for item in document["relations"]
              if item["kind"] == "network.physical-link"}
     engine_links = {item.identity: item for item in plan.connections}
+    affected_link_ids = {fact["ownerId"] for fact in events}
+    # A *different*, unaffected cable may legitimately pass through a
+    # generated compound boundary. Reject only an event directed at the
+    # boundary itself: ScenarioManager's gate-index semantics for a
+    # generated scalar inout group gate are not yet native-verified.
     if any(elements[port]["kind"] == "network.gate"
-           for link in links.values()
+           for link_id, link in links.items() if link_id in affected_link_ids
            for port in (link["sourceId"], link["targetId"])):
-        # ScenarioManager's src-module/src-gate script addresses a device
-        # and a vector index. A generated scalar inout group boundary
-        # requires a separate, engine-tested event adapter and cannot be
-        # mistaken for a device's indexed physical port.
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "timed link faults on compound boundary cables are not verified")
     if set(links) != set(engine_links):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "timed faults require the source physical link map to match engine IR")
-    # The source gate uniquely identifies a link even when two devices have
-    # multiple parallel cables. Refuse any discrepancy with the typed IR.
+    # Inspect only cables with authored transitions. For unrelated links
+    # (including valid compound-boundary arcs), the general physical IR
+    # validator owns their integrity; their gate shape must not disable
+    # this independently supported fault adapter.
+    # The source gate uniquely identifies a transitioned link even in a
+    # parallel pair, without guessing which module-pair cable is broken.
     for link_id, link in links.items():
+        if link_id not in affected_link_ids:
+            continue
         connection = engine_links[link_id]
         source_port = elements[link["sourceId"]]
         target_port = elements[link["targetId"]]
