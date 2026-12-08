@@ -660,8 +660,20 @@ def project_v3_network(
         # Compare JSON encodings rather than Python dict equality: 1 == True
         # would otherwise hide an unauthorized NED inventory type mutation.
         def inventory_signature(value: Mapping[str, Any]) -> str:
-            return json.dumps(value, sort_keys=True, separators=(",", ":"),
-                              ensure_ascii=False, allow_nan=False)
+            # Even the *integrity checker* must fail closed if an adapter
+            # inserts NaN, a circular reference or a non-JSON object. This
+            # is different from the normal mismatch check: json.dumps
+            # would otherwise raise ValueError/TypeError to the API.
+            try:
+                return json.dumps(
+                    value, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                )
+            except (TypeError, ValueError, OverflowError, RecursionError) as error:
+                raise DocumentError(
+                    "UNSAFE_BINDING_EFFECT",
+                    item.id + " corrupted the pinned NED inventory structure",
+                ) from error
         frozen_signature = inventory_signature(inventory_baseline)
         if (inventory_signature(adapter_inventory) != frozen_signature
                 or inventory_signature(dict(inventory)) != frozen_signature):

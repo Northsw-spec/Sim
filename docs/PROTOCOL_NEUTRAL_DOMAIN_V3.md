@@ -489,3 +489,28 @@ inte en sandbox för att köra fientliga Python-plugins.
 Referenser:
 - Python exception chaining: https://docs.python.org/3/tutorial/errors.html
 - OMNeT++ NED/INI-konfiguration: https://doc.omnetpp.org/manual/ch-config-sim
+
+## Felsäker NED-inventarieintegritet (2026-12-08)
+
+En adapter körs på en djupkopierad version av det versionerade
+NED-inventariet, och alla ändringar jämförs mot originalets
+kanoniska JSON-innehåll. Integritetskontrollen måste även
+hantera **korrupta objekt som inte kan serialiseras till JSON**:
+`NaN`, cykliska listor och instanser av främmande Python-klasser
+skulle tidigare kasta `ValueError` eller `TypeError`
+direkt från `json.dumps` och därmed kringgå den avsedda
+`UNSAFE_BINDING_EFFECT`-diagnosen.
+
+Den kanoniska signaturfunktionen avvisar dessa typer som
+`UNSAFE_BINDING_EFFECT` och bevarar grundundantaget via
+Python exception chaining, utan att låta ändringen påverka
+anroparens ursprungliga inventarium, källdokument eller IR.
+Adversariella source-only-tester injicerar alla tre formerna
+av icke-JSON-värden på en isolerad adapter, och kräver både
+kontrollerad felklass och oförändrade ursprungsobjekt.
+
+Referenser:
+- Python `json.dumps(..., allow_nan=False)`:
+  https://docs.python.org/3/library/json.html
+- Python felhantering och exception chaining:
+  https://docs.python.org/3/tutorial/errors.html

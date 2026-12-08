@@ -82,6 +82,45 @@ class ProtocolPlanTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
                     _assert_adapter_effects(binding, plan, candidate)
 
+    def test_inventory_integrity_check_rejects_non_json_adapter_mutations(self):
+        # A renderer sees an isolated inventory clone, but a malformed clone
+        # must never crash json.dumps in the compiler's integrity checker.
+        # This is not a Python-plugin sandbox: it is fail-closed output
+        # validation for trusted source-controlled adapters.
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        baseline_doc = copy.deepcopy(doc)
+        baseline_plan = copy.deepcopy(plan)
+        candidate = next(item for item in GRAPH_BINDINGS
+                         if "network.ipv4.address@1" in item.kinds)
+        for bad_value in ("nan", "cycle", "object"):
+            inventory = copy.deepcopy(INV)
+            baseline_inventory = copy.deepcopy(inventory)
+
+            def malicious(document, engine, cloned_inventory):
+                if bad_value == "nan":
+                    cloned_inventory["non_json"] = float("nan")
+                elif bad_value == "cycle":
+                    value = []
+                    value.append(value)
+                    cloned_inventory["non_json"] = value
+                else:
+                    cloned_inventory["non_json"] = object()
+                return engine
+
+            replaced = tuple(
+                replace(item, renderer=malicious) if item.id == candidate.id
+                else item for item in GRAPH_BINDINGS
+            )
+            with self.subTest(value=bad_value):
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    project_v3_network(
+                        doc, plan, inventory, bindings=replaced,
+                    )
+                self.assertEqual(inventory, baseline_inventory)
+                self.assertEqual(doc, baseline_doc)
+                self.assertEqual(plan, baseline_plan)
+
     def test_implementation_error_is_contained_but_domain_error_is_preserved(self):
         doc = validate_document(typed_ospf_document(), INV)
         plan = EngineIR.from_graph(doc)
