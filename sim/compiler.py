@@ -17,8 +17,8 @@ OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
 OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
 RUNNER_OWNED_RESULT_PATHS = frozenset({
     "vector-buffer", "output-vectors-memory-limit",
-    # A user INI override must not disable verification that all declared
-    # INET parameters were actually consumed by the running network.
+    # These options were introduced in OMNeT++ 6.5, and must not be
+    # inserted into pinned 6.4.0 models by authored INI overrides.
     "unused-entry-check", "unused-entry-check-time",
     "record-eventlog", "eventlog-file", "eventlog-max-size",
     "eventlog-min-truncated-size",
@@ -306,16 +306,11 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             target = ""
         settings.append((target + setting.path, _canonical_json(setting.value), setting.value))
     settings.sort(key=lambda item: (item[0], item[1]))
-    # OMNeT++ otherwise only warns when a source-authored parameter never
-    # takes effect (wrong submodule path, typo, fixed NED assignment or an
-    # earlier overlapping wildcard). Fail the real engine run instead of
-    # silently treating generated INI as evidence of protocol semantics.
-    # Check at end: some parameters belong to dynamically created modules.
-    # Identical runner-owned settings apply across legacy and canonical v3,
-    # retaining the established cross-schema deterministic output contract.
+    # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
+    # unused-entry-check / unused-entry-check-time options. Do not copy
+    # options from the latest online manual into a pinned older engine.
     ini = ["[General]", f"network = sim.generated.{network_name}",
-           f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}",
-           "unused-entry-check = error", "unused-entry-check-time = end"]
+           f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}"]
     for path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]

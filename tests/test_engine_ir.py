@@ -4,12 +4,13 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
-from sim.engine_ir import EngineIR
+from sim.engine_ir import EngineIR, EngineSetting, validate_engine_ir
 from sim.semantic_v3 import migrate_v1_to_v3
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,54 @@ class EngineIRBoundaryTests(unittest.TestCase):
                                               separators=(",", ":")).encode("utf-8")).hexdigest()[:12]
         generated = compile_document(original, INVENTORY)
         self.assertEqual(generated.network_type, "sim.generated.SimNetwork_" + expected)
+
+    def test_fixed_ned_parameter_cannot_be_overridden_by_module_or_global_ini(self):
+        # OMNeT++ 6.4 reads a fixed NED assignment before ini. This gate
+        # detects the two exact conflicts we can prove from the source IR
+        # without inventing a Python interpretation of all INI selectors.
+        for schema, plan in (
+            ("legacy", EngineIR.from_legacy(self._fixture())),
+            ("graph", EngineIR.from_graph(self._executable_graph())),
+        ):
+            node = next(n for n in plan.nodes if n.identity == "host-a")
+            nodes = tuple(
+                replace(n, parameters={**n.parameters, "numApps": 1})
+                if n.identity == node.identity else n for n in plan.nodes
+            )
+            clean_settings = tuple(
+                s for s in plan.settings
+                if not (s.scope == "module"
+                        and s.module_id == "host-a"
+                        and s.path == "numApps")
+            )
+            clean = replace(plan, nodes=nodes, settings=clean_settings)
+            self.assertIs(validate_engine_ir(clean, INVENTORY), clean)
+            for conflicting in (
+                EngineSetting("module", "numApps", 3, module_id="host-a"),
+                EngineSetting("pattern", "numApps", 3, pattern="**"),
+            ):
+                with self.subTest(schema=schema, scope=conflicting.scope):
+                    modified = replace(
+                        clean, settings=clean.settings + (conflicting,),
+                    )
+                    with self.assertRaisesRegex(
+                            DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+                        validate_engine_ir(modified, INVENTORY)
+
+    def test_unrelated_ini_path_is_not_mistaken_for_direct_ned_parameter(self):
+        plan = EngineIR.from_legacy(self._fixture())
+        with_ned = replace(plan, nodes=tuple(
+            replace(n, parameters={**n.parameters, "numApps": 1})
+            if n.identity == "host-a" else n for n in plan.nodes
+        ))
+        # Nested settings and assignments to another module are not direct
+        # fixed parameter collisions; only true same-node root keys match.
+        settings = tuple(s for s in with_ned.settings
+                         if not (s.scope == "module"
+                                 and s.module_id == "host-a"
+                                 and s.path == "numApps"))
+        validated = replace(with_ned, settings=settings)
+        self.assertIs(validate_engine_ir(validated, INVENTORY), validated)
 
     def test_graph_lowers_without_a_legacy_network_document(self):
         original = self._fixture()

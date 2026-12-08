@@ -31,28 +31,20 @@ class KernelEventlogOptionTests(unittest.TestCase):
             "eventlog-min-truncated-size = 8MiB\n", ""),baseline.ini_source)
 
 
-    def test_no_ineffective_ini_entries_are_allowed_in_generated_models(self):
-        # The real OMNeT++ engine, not a Python imitation, audits whether
-        # configuration entries actually reach a NED parameter.
-        for source in (direct_link_document(broken=False),):
-            with self.subTest(schema=source["schemaVersion"]):
-                generated = compile_document(validate_document(source, INV), INV)
-                self.assertEqual(
-                    generated.ini_source.count("unused-entry-check = error"), 1,
-                )
-                self.assertEqual(
-                    generated.ini_source.count("unused-entry-check-time = end"), 1,
-                )
-                self.assertIn("unused-entry-check = error\n", generated.ini_source)
-                self.assertNotIn("unused-entry-check = warning", generated.ini_source)
-                self.assertNotIn("unused-entry-check = off", generated.ini_source)
+    def test_pinned_engine_does_not_emit_options_added_in_omnet_65(self):
+        # The current online manual describes 6.5.0. Sim's native proof
+        # is deliberately pinned to OMNeT++ 6.4.0.
+        doc = validate_document(direct_link_document(broken=False), INV)
+        generated = compile_document(doc, INV)
+        self.assertNotIn("unused-entry-check =", generated.ini_source)
+        self.assertNotIn("unused-entry-check-time =", generated.ini_source)
 
-    def test_source_cannot_disable_native_unused_ini_verification(self):
+    def test_future_engine_options_cannot_be_injected_into_pinned_64_ini(self):
         original = direct_link_document(broken=False)
         for option, value in (
             ("unused-entry-check", "off"),
-            ("unused-entry-check", "warning"),
-            ("unused-entry-check-time", "initialization"),
+            ("unused-entry-check", "error"),
+            ("unused-entry-check-time", "end"),
         ):
             doc = copy.deepcopy(original)
             doc["inetOverrides"]["settings"].append({

@@ -158,44 +158,41 @@ Upstream:
 - https://playwright.dev/python/docs/actionability
 - https://playwright.dev/python/docs/api/class-locator
 
-## Native-grind: missade INI-inställningar är hårda fel (2026-12-08)
+## Versionslåst motor: OMNeT++ 6.4.0 och NED/INI-konflikter (2026-12-08)
 
-En exekverbar `NetworkDocument` kan ge korrekt källbunden
-`EngineIR` och ändå innehålla en INI-väg som **aldrig får effekt**
-hos OMNeT++: ett namn kan vara felstavat, en modul kan saknas
-på det valda NED-trädet, ett tidigare wildcard kan vinna
-precedens eller ett fast NED-värde kan göra INI-värdet
-verkningslöst. Att endast jämföra source-fakta och genererad
-INI-sträng upptäcker inte nödvändigtvis dessa fel.
+En genomgång av den aktuella OMNeT++-manualen identifierade
+`unused-entry-check` och `unused-entry-check-time` som ett attraktivt
+sätt att göra verkningslösa INI-rader till körfel. En föregående
+ändring införde dessa i genererad INI. **Den var versionsfelaktig**:
+de två alternativen **infördes först i OMNeT++ 6.5.0**.
+Projektets bevisade motor är däremot **OMNeT++ 6.4.0/INET 4.7.0**.
+Detta har korrigerats: inga 6.5-only-optioner genereras och
+källöverskrivningar som försöker införa dem underkänns.
+Motorkompatibilitet får inte grundas på den senaste manualen
+utan explicit versionskontroll.
 
-OMNeT++ har en **egen runtimekontroll** för detta. Nu
-genererar `sim/compiler.py` alltid:
-- `unused-entry-check = error`
-- `unused-entry-check-time = end`
+För OMNeT++ 6.4.0 har en ytterligare **source-only** kontroll
+lagts i `validate_engine_ir` för kända, exakt verifierbara
+konflikter: ett fast `EngineNode.parameters[name]` kan inte
+åtsidosättas med en `module`-INI-inställning med samma
+`moduleId` och `path=name`, eller ett universellt
+`pattern="**"` med samma rotnyckel. Sådana kollisioner ger nu
+`DUPLICATE_SEMANTIC_AUTHORITY`, inte ett skenbart lyckat
+konfigurationsresultat. Nästlade paths och andra modulparametrar
+får fortsatt användas. Tolkning av godtyckliga **snävare**
+OMNeT++-wildcards implementeras **inte** i Python; det skulle
+kräva separat versionsbunden motorverifiering.
 
-Det är **riktiga OMNeT++-konfigurationsalternativ**, inte
-Python-protokollmockning. `end` väljs för att inte falskt
-underkänna parametrar i moduler som skapas dynamiskt efter
-initialisering. Förekomster som inte konsumeras ska alltså
-få motorn att avsluta med ett fel i stället för en varning.
-Inställningen gäller även äldre dokumentformat för att behålla
-det redan testade identiska NED/INI-utdata-kontraktet mellan
-migrerade och ursprungliga dokument; giltiga legacy-scenarier
-måste fortsatt klara samma native-verifiering.
+Nya regressionstester täcker v1/v3-källornas
+NED-/INI-ägarkonflikter, oförändrade giltiga motorinställningar
+och avvisning av 6.5-only INI-optioner. Den existerande
+riktiga pinned-native-matrisen är fortsatt obligatorisk
+på varje ny HEAD; ingen uppgradering av motorn har gjorts.
 
-`_validate_runner_owned_result_options` blockerar nu
-källauktoriteter som försöker skriva över
-`unused-entry-check` eller `unused-entry-check-time`.
-Två nya unittest-metoder prövar ett riktigt typed v3-dokument
-och avvisar explicita `off`, `warning` och
-`initialization`-överskrivningar. Motorns own check omfattar
-NED-parametertilldelningar och `typename`, men **inte**
-alla resultat-/recording-options eller om NED-koden använder
-varje parameter internt. Detta skydd är därför ett ytterligare
-motorevidenskrav, inte ett protokollfidelitetsbevis.
-
-Primärkällor:
+Officiella källor:
+- https://github.com/omnetpp/omnetpp/discussions/1531
+  (OMNeT++ 6.5.0 release notes: `unused-entry-check` introduced)
+- https://docs.omnetpp.org/api/APIChanges.html
+  (OMNeT++ 6.5 `cConfigurationEx::getUnusedEntries()`)
 - https://doc.omnetpp.org/manual/ch-config-sim
-  (10.3.3 Entries That Have No Effect)
-- https://doc.omnetpp.org/manual/appendix-config-options
-  (`unused-entry-check` och `unused-entry-check-time`)
+  (aktuell manual, **inte** automatiskt giltig för 6.4)
