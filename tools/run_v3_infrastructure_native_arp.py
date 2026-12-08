@@ -27,7 +27,7 @@ from sim.verified_wifi_arp_wire import verify_wifi_real_arp  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 from sim.verified_wifi_arp_pcap import (  # noqa: E402
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
-    MAX_80211_ARP_PCAP_BYTES,
+    MAX_80211_ARP_PCAP_BYTES, summarize_native_wifi_capture_provenance,
 )
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
@@ -115,6 +115,7 @@ def main() -> int:
             path.parent, model.wifi_pcap_captures, result["rawFilesSha256"])
         recordings = {}
         radio_digests = {}
+        radio_digests_by_owner = {}
         for capture in checked:
             owner = capture["capture"]["sourceModuleId"]
             rel = capture["capture"]["relativePath"]
@@ -127,6 +128,11 @@ def main() -> int:
                 raise RuntimeError(label + ": original WLAN ARP PCAP SHA mismatch")
             recordings[owner] = inspect_ieee80211_arp_bytes(original)
             radio_digests[rel] = digest
+            if owner in radio_digests_by_owner:
+                raise RuntimeError(label + ": duplicated source-bound WLAN capture owner")
+            radio_digests_by_owner[owner] = digest
+        capture_provenance = summarize_native_wifi_capture_provenance(
+            radio_digests_by_owner)
         candidate = compare_native_wifi_arp_captures(
             recordings, wrong_ssid=bad_ssid)
         if bad_ssid:
@@ -147,6 +153,10 @@ def main() -> int:
             "nativeArp": arp,
             "wifiArpPcapObservations": recordings,
             "dualWifiCaptureArpHeaderCandidates": candidate,
+            "wifiCaptureProvenance": capture_provenance,
+            # Neither a module label in .elog nor an 802.11 ARP payload
+            # establishes original Ethernet RFC826 octets on the AP wire.
+            "wiredEthernetRfc826FrameBytesVerified": False,
             "wrongSsid": bad_ssid,
             "individualArpTransactionCausalityVerified": False,
             "wireless80211ArpHeaderBytesVerified": not bad_ssid,

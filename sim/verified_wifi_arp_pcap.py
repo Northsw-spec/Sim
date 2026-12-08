@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 import struct
 from collections import Counter
+from decimal import Decimal
 
 MAX_80211_ARP_PCAP_BYTES = 16 * 1024 * 1024
 MAX_80211_ARP_PCAP_RECORDS = 4096
@@ -128,6 +129,30 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
     }
 
 
+def summarize_native_wifi_capture_provenance(sha256_by_owner: dict[str, str]) -> dict:
+    """Classify SHA-checked native capture bytes without inventing independent RF reception.
+
+    Callers MUST first SHA-verify original per-file bytes and module identities.
+    Different file hashes do not themselves prove independent receiver delivery.
+    """
+    if (type(sha256_by_owner) is not dict
+            or set(sha256_by_owner) != {"host-a", "access-point"}
+            or any(type(value) is not str or len(value) != 64
+                   or any(char not in "0123456789abcdef" for char in value)
+                   for value in sha256_by_owner.values())):
+        raise ValueError("invalid source-bound native WLAN capture SHA-256 provenance")
+    ordered = dict(sorted(sha256_by_owner.items()))
+    distinct = len(set(ordered.values()))
+    return {
+        "schemaVersion": 1,
+        "sourceBoundCaptureSha256": ordered,
+        "distinctRawByteStreams": distinct,
+        "sourceBoundCapturesByteIdentical": distinct == 1,
+        "independent80211ReceiverObservationVerified": False,
+        "radioPacketIdentityJoinedToCaptures": False,
+    }
+
+
 def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                                      wrong_ssid: bool) -> dict:
     """Require a positive candidate RFC826 ARP request and reverse reply.
@@ -163,6 +188,9 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                             and req["targetIpv4"] == rep["sourceIpv4"]
                             and req["arpSourceMac"] == rep["arpTargetMac"]
                             and req["sourceIpv4"] != req["targetIpv4"]
+                            # Temporal ordering is a necessary, but not a
+                            # sufficient, condition for a causal ARP exchange.
+                            and Decimal(req["timeSeconds"]) < Decimal(rep["timeSeconds"])
                             # An AP bridge candidate needs an uplink STA
                             # request and a downlink AP reply, with the
                             # same BSSID. Merely finding RFC826 pairs in

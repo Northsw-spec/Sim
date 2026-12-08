@@ -8,6 +8,7 @@ import unittest
 
 from sim.verified_wifi_arp_pcap import (
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
+    summarize_native_wifi_capture_provenance,
 )
 
 STA=bytes.fromhex("0aaa00000001")
@@ -149,6 +150,41 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_native_wifi_arp_captures(
                 {"host-a":not_current,"access-point":not_current},wrong_ssid=False)
+
+    def test_capture_sha_provenance_does_not_double_count_identical_pcap(self):
+        same = summarize_native_wifi_capture_provenance({
+            "host-a": "a" * 64, "access-point": "a" * 64,
+        })
+        self.assertEqual(same["distinctRawByteStreams"], 1)
+        self.assertTrue(same["sourceBoundCapturesByteIdentical"])
+        self.assertFalse(same["independent80211ReceiverObservationVerified"])
+        self.assertFalse(same["radioPacketIdentityJoinedToCaptures"])
+        distinct = summarize_native_wifi_capture_provenance({
+            "host-a": "a" * 64, "access-point": "b" * 64,
+        })
+        self.assertEqual(distinct["distinctRawByteStreams"], 2)
+        self.assertFalse(distinct["sourceBoundCapturesByteIdentical"])
+        # Two different byte streams still do not establish receiver-side
+        # packet identity or independent PHY reception.
+        self.assertFalse(distinct["independent80211ReceiverObservationVerified"])
+        for invalid in (
+            {}, {"host-a": "a" * 64},
+            {"host-a": "A" * 64, "access-point": "a" * 64},
+            {"host-a": "a" * 64, "access-point": "z" * 64},
+            {"host-a": "a" * 63, "access-point": "a" * 64},
+            {"host-a": "a" * 64, "access-point": "a" * 64, "rogue": "a" * 64},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                summarize_native_wifi_capture_provenance(invalid)
+
+    def test_reversed_timestamps_do_not_make_an_arp_request_reply_exchange(self):
+        reversed_capture = inspect_ieee80211_arp_bytes(
+            pcap(frame_arp(reply=True, from_ds=True), frame_arp(to_ds=True)))
+        self.assertEqual(reversed_capture["originalArpDataFrames"], 2)
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a": reversed_capture, "access-point": reversed_capture},
+                wrong_ssid=False)
 
     def test_no_arp_data_on_negative_ssid_does_not_fake_protocol_proof(self):
         beacon=bytes.fromhex("80000000")+BCAST+AP+AP+b"\x00\x00"+b"\x00"*10
