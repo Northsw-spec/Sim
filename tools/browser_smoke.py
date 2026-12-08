@@ -1679,11 +1679,27 @@ def main(argv: list[str] | None = None) -> int:
                     graph_page.locator("#confirm-edit").click()
                     expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
                     expect(graph_page.locator("#relations-list .v3-record")).to_have_count(1)
-                    graph_page.locator("#save").click()
+                    # The open dialog lists BOTH migrated legacy projects
+                    # and the newly saved native-v3 project. Its first option
+                    # is not a stable identity; a prior smoke used the
+                    # default selection and sometimes reopened the legacy
+                    # project. Capture the actual saved ID from the real API
+                    # response and explicitly select that exact project.
+                    with graph_page.expect_response("**/api/projects/save", timeout=12000) as saved_response:
+                        graph_page.locator("#save").click()
+                    saved_project_id = saved_response.value.json().get("id")
+                    if not isinstance(saved_project_id, str) or not saved_project_id:
+                        raise AssertionError("native v3 save returned no stable project ID")
                     expect(graph_page.locator("#status")).to_contain_text("Sparat atomiskt",timeout=12000)
                     graph_page.locator("#open").click()
+                    expect(graph_page.locator("#projects-dialog")).to_be_visible(timeout=12000)
+                    graph_page.locator("#projects").select_option(value=saved_project_id, timeout=12000)
                     graph_page.locator("#confirm-open").click()
                     expect(graph_page.locator("#status")).to_contain_text("V3-projekt öppnat",timeout=12000)
+                    # Verify actual persisted content, not only a transient
+                    # toast. A legacy migration must never satisfy this test.
+                    expect(graph_page.locator("#elements-list .v3-record")).to_have_count(4)
+                    expect(graph_page.locator("#relations-list .v3-record")).to_have_count(1)
                     graph_page.locator("#new-fact").click()
                     graph_page.locator("#field-kind").select_option("network.ipv4.address@1")
                     graph_page.locator("#field-owner").select_option(
