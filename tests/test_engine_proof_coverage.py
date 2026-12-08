@@ -33,7 +33,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 15)
+        self.assertEqual(len(suites), 16)
+        pcap = next(x for x in suites if x["id"] == "v3-infrastructure-pcap-evidence")
+        self.assertEqual(pcap["expectedCases"], 2)
+        self.assertIn("infrastructure-wifi-pcap-ssid-matched", pcap["requiredCaseIds"])
+        self.assertIn("infrastructure-wifi-pcap-ssid-mismatch", pcap["requiredNegativeIds"])
         infra = next(x for x in suites if x["id"] == "v3-infrastructure-evidence")
         self.assertEqual(infra["expectedCases"], 2)
         self.assertIn("infrastructure-ssid-matched-udp-positive", infra["requiredCaseIds"])

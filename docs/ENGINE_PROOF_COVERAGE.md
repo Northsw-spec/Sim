@@ -128,3 +128,16 @@ confirmations. This additional check is fail-closed inside the
 same real integration runner after independent raw replay. The
 suite remains an upstream research scenario, not a fully registered
 SSID product adapter or a decoded 802.11 MAC frame proof.
+
+
+## Native IEEE 802.11 header byte-capture release gate
+
+The source-only infrastructure MAC research test has **two**
+additional release-blocking real INET cases under
+\`v3-infrastructure-pcap-evidence\`. Both require the original
+source-bound station and AP PCAP files, SHA-256 verification against
+independently replayed engine manifests, bounded strict
+DLT_IEEE802_11 parsing, genuine management subtype and MAC header
+bytes. One case has matched SSID; the wrong-SSID control must not
+show authentication or association frames. This does not register
+an executable 802.11 vendor/security fact or assert WPA.

@@ -25,6 +25,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/observed_timeline.py",
             "sim/verified_isolated_probe.py",
             "sim/pcap.py",
+            "sim/pcap_wifi.py",
             "sim/sca.py",
             "tools/verify_evidence.py",
             "tools/run_v3_compound_integration.py",
@@ -38,6 +39,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/run_v3_wireless_integration.py",
             "tools/typed_v3_wireless_fixture.py",
             "tools/run_v3_infrastructure_integration.py",
+            "tools/run_v3_infrastructure_pcap_integration.py",
             "tools/typed_v3_infrastructure_fixture.py",
         }
         self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))

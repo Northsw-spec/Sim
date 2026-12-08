@@ -52,6 +52,12 @@ jobs:
       - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination "$RUNNER_TEMP/sim-engine"
+      - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
+        run: |
+          python3 tools/run_v3_infrastructure_pcap_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-infrastructure-pcap-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

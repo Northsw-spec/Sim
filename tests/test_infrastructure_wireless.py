@@ -15,6 +15,7 @@ from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import resolve_port
 from tools.typed_v3_infrastructure_fixture import (
     AP, ETH_CHANNEL, SSID, infrastructure_document, infrastructure_expectations,
+    infrastructure_pcap_document,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,6 +110,39 @@ class InfrastructureWirelessTests(unittest.TestCase):
         self.assertEqual(negative_claim["assertions"][3]["value"], 0)
         self.assertEqual(negative_claim["assertions"][3]["operator"], "=")
         self.assertEqual(negative_claim["assertions"][4]["value"], 3)
+
+    def test_source_authored_wlan_capture_does_not_invent_ned_radio_cable(self):
+        for mismatch in (False, True):
+            with self.subTest(mismatch=mismatch):
+                doc = infrastructure_pcap_document(ssid_mismatch=mismatch)
+                original = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), original)
+                model = compile_document(doc, INV)
+                self.assertEqual(model.status, "GENERATED_NOT_RUN")
+                self.assertEqual(len(doc["relations"]), 1)
+                self.assertEqual(doc["relations"][0]["id"], "ap-to-wired")
+                self.assertIn("Eth100M", model.ned_source)
+                self.assertNotIn("hostA.ethg[", model.ned_source)
+                self.assertNotIn("radioIn[1]", model.ned_source)
+                ini = model.ini_source
+                self.assertEqual(ini.count(".recordPcap = true"), 2)
+                self.assertEqual(ini.count(".fileFormat = \"pcap\""), 2)
+                for filename in ("sim-infra-station.pcap", "sim-infra-ap.pcap"):
+                    self.assertIn(filename, ini)
+                self.assertEqual(doc, original)
+        matching = infrastructure_pcap_document(ssid_mismatch=False)
+        different = infrastructure_pcap_document(ssid_mismatch=True)
+        self.assertEqual(matching["elements"], different["elements"])
+        self.assertEqual(matching["relations"], different["relations"])
+        self.assertEqual(matching["simulation"], different["simulation"])
+        a = {x["path"]:(x.get("moduleId"), x["value"])
+             for x in matching["inetOverrides"]["settings"]}
+        b = {x["path"]:(x.get("moduleId"), x["value"])
+             for x in different["inetOverrides"]["settings"]}
+        self.assertEqual(
+            {key for key in a if a[key] != b[key]},
+            {"wlan[0].agent.defaultSsid"},
+        )
 
     def test_broken_ap_gate_or_invented_station_cable_fails_closed(self):
         for case in ("missing-ap-gate", "bad-ap-index", "radio-as-cable",

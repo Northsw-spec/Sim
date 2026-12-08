@@ -429,3 +429,40 @@ before appending the exact source station and wlan[0].agent. A source
 regression test fixes this source-to-engine namespace projection.
 No vector signal was ignored, fabricated, loosened or renamed to
 satisfy the test. A new complete pinned real-engine run is mandatory.
+
+
+## 2026-12-08 – First real 802.11 MAC header byte capture (independent proof pending)
+
+INET 4.7.0 includes a native PcapRecorder at each NetworkInterface
+with \`recordPcap\` / \`pcapRecorder[0]\`. The research-only v3 infrastructure
+scenario can now explicitly request two **classic, DLT 105 IEEE80211**
+files at the source-station \`hostA.wlan[0]\` and
+\`accessPoint.wlan[0]\`. This requires no new engine binary, radio cable
+or falsely registered SSID product fact. The two same-seed cases differ
+only in the source station's SSID, not in topology or capture settings.
+
+\`sim/pcap_wifi.py\` reads bounded immutable raw PCAP bytes and
+decodes the true 802.11 Frame Control type/subtype and three original
+MAC address fields, never a reconstructed source configuration.
+Malformed/truncated files, non-802.11 link type, unreasonable sizes
+and empty management captures fail closed. The integration harness
+demands SHA-256 equality against the independently replayed
+run's manifest for **both** capture sources. Positive source scenario
+requires native probe/authentication/association frame types; the
+negative wrong-SSID control must record scanning but no association
+or authentication management frames. Until full pinned real INET
+tests pass the new \`v3-infrastructure-pcap-evidence\` suite, these
+are claims of required observations, not verified product capabilities.
+
+**Interpretation boundary:** Native classic PCAP by itself does not
+carry unambiguous per-record capture *direction*, independent air-hop
+causal delivery or WPA security proof. The 802.11 header MAC
+transmitter and receiver are genuine original frame bytes, not
+proof that a given recorder was the radio transmitter. Future
+Radiotap/PCAPng or per-frame event evidence is still needed for
+stronger direction and signal fidelity.
+
+Upstream INET 4.7:
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.common.NetworkInterface.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.common.packet.recorder.PcapRecorder.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-collecting-results.html

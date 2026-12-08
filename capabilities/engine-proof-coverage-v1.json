@@ -212,6 +212,18 @@
       "requiredNegativeIds": [
         "infrastructure-ssid-mismatched-udp-negative"
       ]
+    },
+    {
+      "id": "v3-infrastructure-pcap-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "infrastructure-wifi-pcap-ssid-matched"
+      ],
+      "requiredNegativeIds": [
+        "infrastructure-wifi-pcap-ssid-mismatch"
+      ]
     }
   ]
 }
