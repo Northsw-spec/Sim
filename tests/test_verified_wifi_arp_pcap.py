@@ -299,8 +299,8 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
                 "truncatedPacketRecords": 0,
                 "arpFrames": 2,
                 "observations": [
-                    row(request, "request", "5.000010", "a" * 64),
-                    row(reply, "reply", "5.000020", "b" * 64),
+                    row(request, "request", "5.000100", "a" * 64),
+                    row(reply, "reply", "5.000200", "b" * 64),
                 ],
             }
             for port, owner in self.EXPECTED_PORTS.items()
@@ -318,7 +318,7 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
         self.assertTrue(result["crossMediumPcapTemporalOrderingVerified"])
         self.assertTrue(result["ethernetCableEndFrameBytesAgree"])
         self.assertEqual(result["ethernetRequestTimeSecondsByPort"],
-                         {"ap-eth0": "5.000010", "host-b-eth0": "5.000010"})
+                         {"ap-eth0": "5.000100", "host-b-eth0": "5.000100"})
         for key in ("crossMediumPacketIdentityVerified",
                     "causalRadioToEthernetFrameJoinVerified",
                     "physicalCableDeliveryVerified",
@@ -348,7 +348,7 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
         mutations = [
             ("request before WLAN", 0, 0, "timeSeconds", "4.999999"),
             ("reply after WLAN", 1, 1, "timeSeconds", "7.000000"),
-            ("wired reply before request", 1, 0, "timeSeconds", "5.000030"),
+            ("wired reply before request", 1, 0, "timeSeconds", "5.000300"),
             ("nonnumeric timestamp", 0, 1, "timeSeconds", "NaN"),
             ("nanosecond-like exponent", 0, 0, "timeSeconds", "5e0"),
             ("different raw RFC826 payload", 0, 0, "rawArpHex", "00" * 28),
