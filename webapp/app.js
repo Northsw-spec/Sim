@@ -547,7 +547,14 @@ function renderInspector() {
 async function validateCandidate(document, viewLayout = state.viewLayout) {
   const moduleIds = new Set((isV2(document) ? document.devices : document.modules).map((module) => module.id));
   const positions = Object.fromEntries(Object.entries(viewLayout.positions || {}).filter(([id]) => moduleIds.has(id)));
-  return api("/api/projects/validate", { method: "POST", body: { project: { document, viewLayout: { positions, zoom: viewLayout.zoom || 1 } } } });
+  // A validated view is not a new layout generation. Carry forward the
+  // server-issued revision while pruning positions for deleted modules.
+  // Never synthesize a revision for a genuinely unsaved new workspace.
+  const validatedLayout = { positions, zoom: viewLayout.zoom || 1 };
+  if (Object.prototype.hasOwnProperty.call(viewLayout, "layoutRevision")) {
+    validatedLayout.layoutRevision = viewLayout.layoutRevision;
+  }
+  return api("/api/projects/validate", { method: "POST", body: { project: { document, viewLayout: validatedLayout } } });
 }
 
 async function applyModuleEdit() {
@@ -1284,14 +1291,20 @@ async function confirmOpenProject() {
     const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
     const project = await api(`/api/projects/${encodeURIComponent(id)}`);
     if (![1, 2].includes(project.document.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
+    // The persisted record is authoritative for the concurrency token.
+    // Revalidation may canonicalize positions but must not reset its version.
+    const persistedLayoutRevision = project.viewLayout.layoutRevision ?? 0;
     const checked = await validateCandidate(project.document, project.viewLayout);
+    if ((checked.viewLayout.layoutRevision ?? 0) !== persistedLayoutRevision) {
+      throw new Error("Valideringen förlorade layoutrevisionen. Projektet har inte öppnats.");
+    }
     if (state.workspaceEpoch !== epoch || state.document !== prior || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under projektöppningen. Inga ändringar skrevs över.");
     state.workspaceEpoch++;
     resetTrainingHistory();
     state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
     state.projectId = project.id;
     state.baseRevision = project.document.revision;
-    state.baseLayoutRevision = checked.viewLayout.layoutRevision ?? 0;
+    state.baseLayoutRevision = persistedLayoutRevision;
     state.document = checked.document;
     state.viewLayout = checked.viewLayout;
     state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
