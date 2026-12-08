@@ -59,10 +59,10 @@ def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
     return with_fcs(header + LLC + arp_packet(reply=reply))
 
 
-def pcap(*frames: bytes, linktype=105) -> bytes:
+def pcap(*frames: bytes, linktype=105, start_seconds=5) -> bytes:
     result=struct.pack("<IHHiIII",0xa1b2c3d4,2,4,0,0,65535,linktype)
     for i,frame in enumerate(frames):
-        result+=struct.pack("<IIII",i+5,10,len(frame),len(frame))+frame
+        result+=struct.pack("<IIII",i+start_seconds,10,len(frame),len(frame))+frame
     return result
 
 
@@ -349,10 +349,11 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
     EXPECTED_PORTS = {"ap-eth0": "access-point", "host-b-eth0": "host-b"}
 
     def fixtures(self):
-        wifi = inspect_ieee80211_arp_bytes(
-            pcap(frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)))
+        native = pcap(frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True))
+        wifi_a = inspect_ieee80211_arp_bytes(native)
+        wifi_ap = inspect_ieee80211_arp_bytes(native)
         proof = compare_native_wifi_arp_captures(
-            {"host-a": wifi, "access-point": wifi}, wrong_ssid=False)
+            {"host-a": wifi_a, "access-point": wifi_ap}, wrong_ssid=False)
         request, reply = (
             proof["headerCandidates"][0]["request"],
             proof["headerCandidates"][0]["reply"])
@@ -398,6 +399,11 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
         self.assertTrue(result["crossMediumBytePayloadAgreementVerified"])
         self.assertTrue(result["crossMediumPcapTemporalOrderingVerified"])
         self.assertTrue(result["ethernetCableEndFrameBytesAgree"])
+        self.assertTrue(result["bothSourceBoundWlanRecorderTimelinesVerified"])
+        self.assertEqual(result["wifiRequestTimeSecondsByOwner"],
+                         {"host-a": "5.000010", "access-point": "5.000010"})
+        self.assertEqual(result["wifiReplyTimeSecondsByOwner"],
+                         {"host-a": "6.000010", "access-point": "6.000010"})
         self.assertEqual(result["ethernetRequestTimeSecondsByPort"],
                          {"ap-eth0": "5.000100", "host-b-eth0": "5.000100"})
         for key in ("crossMediumPacketIdentityVerified",
@@ -422,6 +428,93 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "common RFC826 payload pair"):
             compare_native_wifi_arp_captures(
                 {"host-a": source, "access-point": other}, wrong_ssid=False)
+
+    def test_common_candidate_excludes_earlier_unshared_wifi_transaction(self):
+        # The host-side recorder can contain an extra, valid earlier
+        # ARP exchange that the AP recorder lacks. Selecting a[0]
+        # rather than the uniquely COMMON pair would silently report
+        # the wrong original RFC826 sender MAC.
+        rogue = bytes.fromhex("0aaa000000ff")
+        req0 = bytearray(frame_arp(to_ds=True)[:-4])
+        rep0 = bytearray(frame_arp(reply=True, from_ds=True)[:-4])
+        req0[24+8+24:24+8+28] = ipaddress.IPv4Address("10.0.0.9").packed
+        rep0[24+8+14:24+8+18] = ipaddress.IPv4Address("10.0.0.9").packed
+        rep0[24+8+8:24+8+14] = rogue
+        req, rep = frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)
+        host = inspect_ieee80211_arp_bytes(pcap(
+            with_fcs(bytes(req0)), with_fcs(bytes(rep0)), req, rep))
+        ap = inspect_ieee80211_arp_bytes(pcap(req, rep))
+        proof = compare_native_wifi_arp_captures(
+            {"host-a": host, "access-point": ap}, wrong_ssid=False)
+        common = proof["headerCandidates"][0]
+        self.assertEqual(common["observedOriginalArpSenderMac"],
+                         ":".join(f"{p:02x}" for p in WIRED))
+        self.assertEqual(common["request"]["timeSeconds"], "7.000010")
+        self.assertEqual(common["reply"]["timeSeconds"], "8.000010")
+        bound = common["sourceBoundWlanHeaderCandidatesByOwner"]
+        self.assertEqual(bound["host-a"]["request"]["timeSeconds"], "7.000010")
+        self.assertEqual(bound["access-point"]["request"]["timeSeconds"], "5.000010")
+        self.assertEqual(bound["access-point"]["reply"]["timeSeconds"], "6.000010")
+
+    def test_duplicate_common_request_in_only_second_recorder_fails_closed(self):
+        req, rep = frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)
+        host = inspect_ieee80211_arp_bytes(pcap(req, rep))
+        ap = inspect_ieee80211_arp_bytes(pcap(req, req, rep))
+        # Two AP request observations can both be paired with the same
+        # reply. The earlier implementation found one common host pair,
+        # treated AP's two alternatives as 'any', and accepted it.
+        with self.assertRaisesRegex(ValueError, "ambiguous repeated common"):
+            compare_native_wifi_arp_captures(
+                {"host-a": host, "access-point": ap}, wrong_ssid=False)
+
+    def test_second_wifi_recorder_outside_ethernet_window_fails_closed(self):
+        baseline, captures = self.fixtures()
+        req, rep = frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)
+        host = inspect_ieee80211_arp_bytes(pcap(req, rep))
+        ap = inspect_ieee80211_arp_bytes(pcap(req, rep, start_seconds=8))
+        shifted = compare_native_wifi_arp_captures(
+            {"host-a": host, "access-point": ap}, wrong_ssid=False)
+        self.assertEqual(shifted["headerCandidates"][0]["request"]["timeSeconds"],
+                         baseline["headerCandidates"][0]["request"]["timeSeconds"])
+        # Correct ARP bytes from both source-bound recorders are not
+        # sufficient if the AP observes that request AFTER Ethernet.
+        with self.assertRaisesRegex(ValueError, "timestamps are out of order"):
+            self.checked(shifted, captures)
+        ap_early = inspect_ieee80211_arp_bytes(pcap(
+            req, rep, start_seconds=4))
+        shifted_early = compare_native_wifi_arp_captures(
+            {"host-a": host, "access-point": ap_early}, wrong_ssid=False)
+        with self.assertRaisesRegex(ValueError, "timestamps are out of order"):
+            self.checked(shifted_early, captures)
+
+    def test_second_wifi_source_owner_timestamp_and_header_mutations(self):
+        import copy
+        baseline, captures = self.fixtures()
+        changes = [
+            ("AP request after wired request", "request", "timeSeconds",
+             "5.000300", "timestamps are out of order"),
+            ("AP reply before wired reply", "reply", "timeSeconds",
+             "5.000150", "timestamps are out of order"),
+            ("AP corrupted time", "request", "timeSeconds",
+             "NaN", "invalid PCAP timestamp"),
+            ("AP different original bytes", "reply", "rawArpHex",
+             "00"*28, "mismatched original ARP header bytes"),
+            ("AP different original BSSID", "reply", "bssidMac80211",
+             "ff:ff:ff:ff:ff:ff", "mismatched original ARP header bytes"),
+        ]
+        for label, opcode, field, value, error in changes:
+            with self.subTest(label=label):
+                proof = copy.deepcopy(baseline)
+                owned = proof["headerCandidates"][0][
+                    "sourceBoundWlanHeaderCandidatesByOwner"]
+                owned["access-point"][opcode][field] = value
+                with self.assertRaisesRegex(ValueError,error):
+                    self.checked(proof, captures)
+        proof = copy.deepcopy(baseline)
+        del proof["headerCandidates"][0][
+            "sourceBoundWlanHeaderCandidatesByOwner"]["access-point"]
+        with self.assertRaisesRegex(ValueError,"both source-bound"):
+            self.checked(proof, captures)
 
     def test_ethernet_byte_timing_and_identity_mutations_fail_closed(self):
         import copy

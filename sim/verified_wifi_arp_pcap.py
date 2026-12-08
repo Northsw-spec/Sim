@@ -249,31 +249,45 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         a, b = matches(left["arpObservations"]), matches(right["arpObservations"])
         if not a or not b:
             raise ValueError("both original WLAN PCAPs lack reversed ARP request/reply headers")
-        # Each recorder's independent syntax check is insufficient:
-        # otherwise two source-bound PCAP owners could contain DIFFERENT
-        # internally plausible exchanges, and a[0] would be promoted as
-        # a cross-recorder candidate without any common RFC826 payload.
-        common = [
-            (req, rep) for req, rep in a
-            if any(
-                (req["rawArpHex"] == other_req["rawArpHex"]
-                 and rep["rawArpHex"] == other_rep["rawArpHex"]
-                 and req["bssidMac80211"] == other_req["bssidMac80211"]
-                 and rep["bssidMac80211"] == other_rep["bssidMac80211"])
-                for other_req, other_rep in b
-            )
-        ]
-        if len(common) != 1:
+        # A common *byte payload* is not necessarily a common packet
+        # instance, and the two recorder timestamps can differ. Keep
+        # both source-bound observations instead of silently substituting
+        # the first owner's timestamps for the access-point recorder.
+        # Keyed grouping is bounded by the 128 parsed ARP observations
+        # and avoids the quadratic cross-product of all potential pairs.
+        def grouped(pairs: list[tuple]) -> dict[tuple[str, str, str], list[tuple]]:
+            found: dict[tuple[str, str, str], list[tuple]] = {}
+            for request, reply in pairs:
+                key = (request["rawArpHex"], reply["rawArpHex"],
+                       request["bssidMac80211"])
+                found.setdefault(key, []).append((request, reply))
+            return found
+
+        owner_a, owner_b = grouped(a), grouped(b)
+        common_keys = owner_a.keys() & owner_b.keys()
+        if len(common_keys) != 1:
             raise ValueError("native WLAN recorders lack one unambiguous common RFC826 payload pair")
+        key = next(iter(common_keys))
+        if len(owner_a[key]) != 1 or len(owner_b[key]) != 1:
+            # One owner may contain more than one plausible instance of
+            # identical raw ARP bytes (retries / repeated transactions).
+            # Do NOT silently select the first and claim a unique pair.
+            raise ValueError("native WLAN recorders have ambiguous repeated common RFC826 payload pairs")
+        req, rep = owner_a[key][0]
+        other_req, other_rep = owner_b[key][0]
         request_reply = [{
-            "request": common[0][0], "reply": common[0][1],
+            "request": req, "reply": rep,
+            "sourceBoundWlanHeaderCandidatesByOwner": {
+                "host-a": {"request": req, "reply": rep},
+                "access-point": {"request": other_req, "reply": other_rep},
+            },
             "commonOriginalArpPayloadsAcrossCaptureOwnersVerified": True,
             "requestAndReplyHeaderCandidatesOnly": True,
             "inet47ApAddress3UsesApMac": True,
             "ethernetOriginMacPreservedIn80211Address3": False,
             "arpPayloadOriginMacPreserved": True,
-            "observedAp80211Address3": a[0][1]["sourceMac80211"],
-            "observedOriginalArpSenderMac": a[0][1]["arpSourceMac"],
+            "observedAp80211Address3": rep["sourceMac80211"],
+            "observedOriginalArpSenderMac": rep["arpSourceMac"],
         }]
     return {
         "schemaVersion": 1,
@@ -336,10 +350,35 @@ def verify_arp_cross_medium_temporal_order(
     if (req["opcode"] != "request" or rep["opcode"] != "reply"
             or req["rawArpHex"] == rep["rawArpHex"]):
         raise ValueError("invalid original WLAN ARP request/reply candidate")
-    wlan_req_time, wlan_rep_time = (
-        stamp(req["timeSeconds"]), stamp(rep["timeSeconds"]))
-    if wlan_req_time >= wlan_rep_time:
-        raise ValueError("original WLAN request does not precede reply")
+    by_owner = candidate.get("sourceBoundWlanHeaderCandidatesByOwner")
+    if type(by_owner) is not dict or set(by_owner) != {"host-a", "access-point"}:
+        raise ValueError("missing both source-bound original WLAN ARP recorder observations")
+    required_header_fields = (
+        "opcode", "rawArpHex", "sourceIpv4", "targetIpv4",
+        "arpSourceMac", "arpTargetMac", "bssidMac80211",
+        "sourceMac80211", "destinationMac80211",
+        "toDistributionSystem", "fromDistributionSystem",
+    )
+    wlan_req_times: dict[str, Decimal] = {}
+    wlan_rep_times: dict[str, Decimal] = {}
+    for owner in ("host-a", "access-point"):
+        pair = by_owner[owner]
+        if (type(pair) is not dict
+                or set(pair) != {"request", "reply"}
+                or type(pair["request"]) is not dict
+                or type(pair["reply"]) is not dict):
+            raise ValueError("invalid source-bound WLAN ARP request/reply recorder pair")
+        owner_req, owner_rep = pair["request"], pair["reply"]
+        for observed, selected in ((owner_req, req), (owner_rep, rep)):
+            if any(observed.get(key) != selected.get(key)
+                   for key in required_header_fields):
+                raise ValueError("source-bound WLAN recorder has mismatched original ARP header bytes")
+        if owner == "host-a" and (owner_req != req or owner_rep != rep):
+            raise ValueError("selected WLAN candidate differs from original host-a recorder")
+        wlan_req_times[owner] = stamp(owner_req["timeSeconds"])
+        wlan_rep_times[owner] = stamp(owner_rep["timeSeconds"])
+        if wlan_req_times[owner] >= wlan_rep_times[owner]:
+            raise ValueError("source-bound WLAN recorder request does not precede reply")
 
     by_port: dict[str, dict] = {}
     for entry in ethernet_captures:
@@ -396,15 +435,19 @@ def verify_arp_cross_medium_temporal_order(
         port: stamp(rows["reply"]["timeSeconds"])
         for port, rows in native_matches.items()
     }
-    if not (wlan_req_time < min(request_times.values())
+    if not (max(wlan_req_times.values()) < min(request_times.values())
             and max(request_times.values()) < min(reply_times.values())
-            and max(reply_times.values()) < wlan_rep_time):
+            and max(reply_times.values()) < min(wlan_rep_times.values())):
         raise ValueError("native Wi-Fi/Ethernet RFC826 packet timestamps are out of order")
 
     return {
         "schemaVersion": 1,
         "claim": "CONSISTENT_NATIVE_RFC826_CROSS_MEDIUM_PCAP_TIMELINE_ONLY",
         "wifiRequestTimeSeconds": req["timeSeconds"],
+        "wifiRequestTimeSecondsByOwner": {
+            owner: by_owner[owner]["request"]["timeSeconds"]
+            for owner in sorted(by_owner)
+        },
         "ethernetRequestTimeSecondsByPort": {
             port: native_matches[port]["request"]["timeSeconds"]
             for port in sorted(by_port)
@@ -414,6 +457,11 @@ def verify_arp_cross_medium_temporal_order(
             for port in sorted(by_port)
         },
         "wifiReplyTimeSeconds": rep["timeSeconds"],
+        "wifiReplyTimeSecondsByOwner": {
+            owner: by_owner[owner]["reply"]["timeSeconds"]
+            for owner in sorted(by_owner)
+        },
+        "bothSourceBoundWlanRecorderTimelinesVerified": True,
         "crossMediumBytePayloadAgreementVerified": True,
         "crossMediumPcapTemporalOrderingVerified": True,
         "ethernetCableEndFrameBytesAgree": True,

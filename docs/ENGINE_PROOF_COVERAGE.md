@@ -314,3 +314,42 @@ recordings must also fail the positive gate. CRC-32 validates bytes
 under the pinned recorder convention only: it is **not**
 cryptographic authenticity, independent cable-delivery observation,
 unique packet-instance causality, or general Ethernet vendor fidelity.
+
+
+## Dual-source WLAN-to-Ethernet original PCAP timing gate
+
+The native RFC826 candidate is selected by the **unique common
+request+reply byte payload and BSSID across the two WLAN source owners**.
+The comparison retains the separately SHA-bound original request and
+reply observation records for BOTH `host-a` and `access-point`. It
+rejects multiple plausible repeated pairings on either recorder;
+merely finding one possible match on the other recorder is not
+sufficient. The selected candidate's original AP/ARP source metadata
+comes from the uniquely selected pair, **not** from an earlier
+unrelated transaction in the host recorder.
+
+The positive cross-medium condition now checks the full original
+chronology across all FOUR source-bound PCAP owners:
+
+1. Both WLAN recorder request timestamps occur before the earliest
+   wired-Ethernet cable-end request.
+2. Both wired-Ethernet requests precede both wired replies.
+3. Both wired replies precede the earliest WLAN recorder reply.
+4. Each WLAN owner's own original request precedes its reply.
+
+Original PCAP microsecond/nanosecond precision is preserved. The
+result records `wifiRequestTimeSecondsByOwner`,
+`wifiReplyTimeSecondsByOwner`, and
+`bothSourceBoundWlanRecorderTimelinesVerified=true`. These are
+necessary **consistency conditions**, not proof of causal packet
+forwarding, independent RF reception or unique retransmission
+identity. A syntactically valid second WLAN capture with correct
+RFC826 bytes but *inconsistent* original timestamps must fail closed.
+
+The RFC826 packet shape and the 802.11 MAC header/address layout
+were cross-checked against the independent standards and the pinned
+INET 4.7 API:
+
+- https://www.rfc-editor.org/rfc/rfc826
+- https://inet.omnetpp.org/docs/4.7/api/types/msg-inet--Ieee80211DataHeader.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
