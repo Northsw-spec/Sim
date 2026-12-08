@@ -639,31 +639,27 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
         if key in seen_settings:
             raise DocumentError("DUPLICATE_SETTING", "INI setting is defined more than once", path)
         seen_settings.add(key)
-        # A non-default NED parameter assignment is fixed: OMNeT++ 6.4
-        # cannot override it with an INI value. Reject the two provably
-        # colliding source forms here, even when both were individually
-        # syntactically valid and the adapter registry claimed no conflict.
-        # A nested INI path (app[0].typename, ipv4.foo.bar, etc.) is NOT a
-        # direct NED parameter on its containing device.
+        validate_ini_value(setting.value, path + ".value")
+        # A *conflicting* direct module assignment is verifiably ineffective:
+        # a non-default NED assignment is fixed before INI resolution.
+        # Existing pinned IPv4 fixtures intentionally write an identical
+        # addStaticRoutes=false value in both channels; do not break those
+        # working source documents or mistake agreement for a contradiction.
+        # Compare JSON encodings AND leaf type: Python considers True == 1.
+        # Only exact per-module root paths are checked. Matching arbitrary
+        # OMNeT++ wildcard selectors here would overreach without a pinned
+        # engine pattern resolver; that needs separate native evidence.
         if (setting.scope == "module"
                 and setting.path in nodes[setting.module_id].parameters):
-            raise DocumentError(
-                "DUPLICATE_SEMANTIC_AUTHORITY",
-                "INI assignment cannot override a fixed NED node parameter",
-                path,
-            )
-        # ** matches every depth and therefore all directly declared
-        # NED parameters. Do not assert that narrower INI selectors match:
-        # those require the real OMNeT++ pattern resolver.
-        if (setting.scope == "pattern" and setting.pattern == "**"
-                and any(setting.path in node.parameters
-                        for node in plan.nodes)):
-            raise DocumentError(
-                "DUPLICATE_SEMANTIC_AUTHORITY",
-                "global INI wildcard cannot override a fixed NED parameter",
-                path,
-            )
-        validate_ini_value(setting.value, path + ".value")
+            fixed = nodes[setting.module_id].parameters[setting.path]
+            if (type(fixed) is not type(setting.value)
+                    or json.dumps(fixed, sort_keys=True, allow_nan=False)
+                    != json.dumps(setting.value, sort_keys=True, allow_nan=False)):
+                raise DocumentError(
+                    "DUPLICATE_SEMANTIC_AUTHORITY",
+                    "INI assignment contradicts a fixed NED node parameter",
+                    path,
+                )
         if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
             for ref in MODULE_REF_RE.findall(setting.value["value"]):
                 if ref not in nodes:

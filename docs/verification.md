@@ -171,17 +171,26 @@ källöverskrivningar som försöker införa dem underkänns.
 Motorkompatibilitet får inte grundas på den senaste manualen
 utan explicit versionskontroll.
 
-För OMNeT++ 6.4.0 har en ytterligare **source-only** kontroll
-lagts i `validate_engine_ir` för kända, exakt verifierbara
-konflikter: ett fast `EngineNode.parameters[name]` kan inte
-åtsidosättas med en `module`-INI-inställning med samma
-`moduleId` och `path=name`, eller ett universellt
-`pattern="**"` med samma rotnyckel. Sådana kollisioner ger nu
-`DUPLICATE_SEMANTIC_AUTHORITY`, inte ett skenbart lyckat
-konfigurationsresultat. Nästlade paths och andra modulparametrar
-får fortsatt användas. Tolkning av godtyckliga **snävare**
-OMNeT++-wildcards implementeras **inte** i Python; det skulle
-kräva separat versionsbunden motorverifiering.
+För OMNeT++ 6.4.0 finns nu i stället en **source-only**
+kontroll i `validate_engine_ir` för bevisbart motstridiga
+**direkt adresserade** parameterauktoriteter: en fast
+`EngineNode.parameters[name]` får inte motsägas av en
+`module`-INI-inställning med samma `moduleId` och
+`path=name`. **Exakt lika, typstrikt** NED/INI-värden
+accepteras eftersom sedan tidigare körbara, motorverifierade
+IPv4-fixturer avsiktligt deklarerar samma
+`addStaticRoutes=False` på båda ställena. En tidigare för
+bred version av kontrollen avvisade även dessa och ledde till
+47 felande source-only-tester; den har omedelbart snävats in.
+Olika värden eller olika datatyper (inklusive
+`True` kontra `1`) ger `DUPLICATE_SEMANTIC_AUTHORITY`.
+
+Universella och andra OMNeT++-wildcard-inställningar
+**prövas inte** med en påhittad Python-matcher, eftersom
+det skulle ge falska sammanträffanden för NED-parametrar på
+modultyper där inställningen inte alls är tillämplig.
+Fortsatt verifiering av eventuellt verkningslösa wildcards
+kräver rätt version av motorn och separat råevidens.
 
 Nya regressionstester täcker v1/v3-källornas
 NED-/INI-ägarkonflikter, oförändrade giltiga motorinställningar
