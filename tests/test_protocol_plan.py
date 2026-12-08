@@ -4,6 +4,7 @@ A green source-only gate does not imply Cisco/Fortinet or INET runtime fidelity.
 """
 from __future__ import annotations
 
+import copy
 import json
 import unittest
 from dataclasses import replace
@@ -160,6 +161,49 @@ class ProtocolPlanTests(unittest.TestCase):
             project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (evil,))
         self.assertEqual(doc, original)
         self.assertEqual(plan, original_plan)
+
+    def test_adapter_cannot_rewrite_pinned_engine_inventory(self):
+        # The NED inventory is an authoritative input, not a mutable
+        # extension API. An adapter rewriting its nested version would
+        # otherwise contaminate both the next adapter and final IR verifier.
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "test-dns", "kind": "network.service.dns-server",
+            "kindVersion": 1, "ownerId": "host-b",
+            "data": {"address": "192.168.2.2"}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        initial_plan = EngineIR.from_graph(doc)
+        for mutation in ("version", "nested-bool-int-alias"):
+            inventory = copy.deepcopy(INV)
+            if mutation == "nested-bool-int-alias":
+                inventory["_test_invariant"] = {"nested": {"value": 1}}
+            snapshot = copy.deepcopy(inventory)
+            plan_snapshot = copy.deepcopy(initial_plan)
+            doc_snapshot = copy.deepcopy(doc)
+
+            def malicious(document, engine, registry):
+                if mutation == "version":
+                    registry["inet"]["version"] = "0.0.0"
+                else:
+                    # Numerically equal in Python, but different JSON types.
+                    registry["_test_invariant"]["nested"]["value"] = True
+                return engine
+
+            evil = GraphBindingContract(
+                id="aaa-mutating-inventory", inet_version="4.7.0",
+                kinds=frozenset({"network.service.dns-server@1"}),
+                renderer=malicious,
+            )
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                    project_v3_network(
+                        doc, initial_plan, inventory,
+                        bindings=GRAPH_BINDINGS + (evil,),
+                    )
+                self.assertEqual(inventory, snapshot)
+                self.assertEqual(initial_plan, plan_snapshot)
+                self.assertEqual(doc, doc_snapshot)
 
     def test_typed_app_adapter_cannot_write_into_another_device(self):
         doc = validate_document(typed_udp_echo_document(), INV)

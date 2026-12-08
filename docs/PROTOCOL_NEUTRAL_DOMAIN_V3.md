@@ -104,3 +104,40 @@ Endast `inet.generic@1` är i dagsläget körbar; Cisco/Fortinet-profilerna
 fysisk portadapter måste matcha NED-typ, gate och medium för varje
 körbart gränssnitt. Detta frigör kärngrafen från antagandet att alla
 framtida portfamiljer råkar heta `ethg`.
+
+## Isolering av NED-inventarium mellan protokolladaptrar (2026-12-08)
+
+`EngineIR` och källdokumentet djupkopierades redan före varje
+`GraphBindingContract.renderer`, men kompilatorn lämnade tidigare det
+gemensamma och föränderliga `inventory` direkt till adapterkoden.
+En felaktigt implementerad adapter kunde därmed ändra en versionerad
+NED-deklaration i inventariet som nästa adapter eller den centrala
+`validate_engine_ir` skulle läsa.
+
+Den protokollneutrala kompilatorn överlämnar nu en **djupkopierad
+inventariekopia** per adapter, och avvisar alla mutationer genom att
+jämföra kanoniska JSON-signaturer av kopian och det ursprungliga
+inventariet efter renderingen. JSON används eftersom numeriskt
+ekvivalenta Python-värden `True` och `1` måste betraktas som olika
+typer för ett NED-faktakontrakt. Även det ursprungliga inventariet
+kontrolleras oförändrat efter varje adapter.
+
+Adversariella source-only-regressionstester manipulerar både
+`inet.version` och ett nästlat numeriskt fält där `1` ersätts
+med `True`; båda måste få `UNSAFE_BINDING_EFFECT` utan att
+anroparens källgraf, `EngineIR` eller inventarium förändras.
+
+Detta skyddar **källkompilatorns integrationsgräns**; det gör
+inte Python-adaptrarna till en säker sandbox för godtycklig
+fientlig plugin-kod. Rendererfunktionerna är fortfarande
+source-kontrollerade och får inte laddas direkt från användardata.
+
+Underlag:
+- Python `copy.deepcopy`: https://docs.python.org/3/library/copy.html
+- OMNeT++ NED-deklarationer och INI-parametrar:
+  https://doc.omnetpp.org/manual/appendix-ned-ref
+- INET 4.7 ApplicationLayerNodeBase:
+  https://inet.omnetpp.org/docs/4.7/api/types/inet.node.base.ApplicationLayerNodeBase.html
+
+Motor- och råevidensgrindar måste fortsätta verifieras
+på exakt Git HEAD efter varje ändring.

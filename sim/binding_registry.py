@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+import json
 from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError, validate_document
@@ -429,11 +430,27 @@ def project_v3_network(
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
             raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
-        # Frozen dataclasses are not deeply immutable: node parameters and
-        # INI values are JSON-like mappings. Isolate input and output so an
-        # adapter cannot disguise an in-place mutation of another owner.
+        # Frozen dataclasses are not deeply immutable. Isolate source,
+        # EngineIR and the pinned NED inventory for each adapter. In
+        # particular, passing the shared inventory directly would allow a
+        # faulty renderer to rewrite the very declarations used by the final
+        # compiler validation, or affect subsequent adapter behavior.
         before = deepcopy(plan)
-        next_plan = item.renderer(deepcopy(document), deepcopy(plan), inventory)
+        inventory_baseline = deepcopy(dict(inventory))
+        adapter_inventory = deepcopy(inventory_baseline)
+        next_plan = item.renderer(deepcopy(document), deepcopy(plan), adapter_inventory)
+        # Compare JSON encodings rather than Python dict equality: 1 == True
+        # would otherwise hide an unauthorized NED inventory type mutation.
+        def inventory_signature(value: Mapping[str, Any]) -> str:
+            return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                              ensure_ascii=False, allow_nan=False)
+        frozen_signature = inventory_signature(inventory_baseline)
+        if (inventory_signature(adapter_inventory) != frozen_signature
+                or inventory_signature(dict(inventory)) != frozen_signature):
+            raise DocumentError(
+                "UNSAFE_BINDING_EFFECT",
+                item.id + " mutated the pinned engine NED inventory",
+            )
         _assert_adapter_effects(item, before, next_plan, document)
         if item.emits_host_apps:
             verify_host_app_emissions(
