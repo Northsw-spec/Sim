@@ -70,6 +70,8 @@ EVIDENCE_SOURCE_FILES = (
     "tools/typed_v3_compound_fixture.py",
     "tools/run_v3_wireless_integration.py",
     "tools/typed_v3_wireless_fixture.py",
+    "tools/run_v3_infrastructure_integration.py",
+    "tools/typed_v3_infrastructure_fixture.py",
     "tools/typed_v3_directed_fixture.py",
     "tools/typed_v3_ppp_fixture.py",
     "tools/audit_engine_coverage.py",

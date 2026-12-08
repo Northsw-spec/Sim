@@ -1,0 +1,122 @@
+"""Pinned INET 4.7 infrastructure-Wi-Fi bridge research, source-authored.
+
+This fixture tests an actual WirelessHost -> AccessPoint -> Ethernet-host
+path, with a matching versus nonmatching STA SSID. It does NOT claim an
+independently observed association handshake, IEEE 802.11 frame-level
+proof, or a product-level SSID configuration fact.
+
+One physical Eth100M cable exists ONLY between AP and wired sink.
+Wireless medium connectivity is never fabricated as an OMNeT++ cable.
+"""
+from __future__ import annotations
+
+RADIO = "inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium"
+AP = "inet.node.wireless.AccessPoint"
+WIFI_STA = "inet.node.inet.WirelessHost"
+WIRED_HOST = "inet.node.inet.StandardHost"
+CONFIG = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
+ETH_CHANNEL = "inet.node.ethernet.Eth100M"
+SSID = "SimLabInfrastructure"
+
+
+def infrastructure_document(*, ssid_mismatch: bool = False) -> dict:
+    def device(identity: str, kind: str, name: str, *,
+               x: int | None = None, gates: dict | None = None,
+               params: dict | None = None) -> dict:
+        binding = {
+            "engine": "inet", "nedType": kind, "nedName": name,
+            "gateSizes": gates if gates is not None else {},
+            "parameters": params if params is not None else {},
+        }
+        if x is not None:
+            binding["nedPosition"] = {"x": x, "y": 120}
+        return {"id": identity, "kind": "network.device",
+                "properties": {"binding": binding}}
+
+    def module(identity: str, kind: str, name: str) -> dict:
+        return {"id": identity, "kind": "network.module",
+                "properties": {"binding": {
+                    "engine": "inet", "nedType": kind, "nedName": name,
+                    "gateSizes": {}, "parameters": {},
+                }}}
+
+    def eth_port(identity: str, owner: str) -> dict:
+        return {"id": identity, "kind": "network.interface",
+                "parentId": owner, "properties": {
+                    "mediaKind": "network.ethernet", "adminState": "up",
+                    "binding": {"gate": "ethg", "index": 0},
+                }}
+
+    def setting(identity: str, path: str, value: object) -> dict:
+        return {"scope": "module", "moduleId": identity, "path": path, "value": value}
+
+    duration = lambda value: {"type": "duration", "value": value}
+    quantity = lambda value: {"type": "quantity", "value": value}
+
+    return {
+        "schemaVersion": 3,
+        "id": ("v3-infra-ssid-mismatch" if ssid_mismatch
+               else "v3-infra-ssid-matched"),
+        "revision": 0,
+        "elements": [
+            device("host-a", WIFI_STA, "hostA", x=180,
+                   params={"numWlanInterfaces": 1, "numApps": 1}),
+            device("access-point", AP, "accessPoint", x=220,
+                   gates={"ethg": 1}, params={"numWlanInterfaces": 1}),
+            device("host-b", WIRED_HOST, "hostB",
+                   gates={"ethg": 1}, params={"numApps": 1}),
+            module("medium", RADIO, "radioMedium"),
+            module("ip-config", CONFIG, "configurator"),
+            eth_port("ap-eth0", "access-point"),
+            eth_port("host-b-eth0", "host-b"),
+        ],
+        "relations": [{
+            "id": "ap-to-wired",
+            "kind": "network.physical-link",
+            "sourceId": "ap-eth0", "targetId": "host-b-eth0",
+            "properties": {"channelType": ETH_CHANNEL, "channelParameters": {}},
+        }],
+        # Explicitly native INET NED/INI *research*, not typed IPv4/SSID facts.
+        "facts": [],
+        "simulation": {"simTimeLimit": "16s", "seed": 17},
+        "inetOverrides": {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+            *[setting(device_id, path, value)
+              for device_id in ("host-a", "access-point")
+              for path, value in (
+                  ("mobility.typename", "StationaryMobility"),
+                  ("mobility.initFromDisplayString", True),
+                  ("mobility.updateFromDisplayString", False),
+              )],
+            setting("host-a", "wlan[0].mgmt.typename", "Ieee80211MgmtSta"),
+            setting("host-a", "wlan[0].agent.typename", "Ieee80211AgentSta"),
+            setting("host-a", "wlan[0].agent.defaultSsid",
+                    "SimLabWrongSsid" if ssid_mismatch else SSID),
+            setting("access-point", "wlan[0].mgmt.typename", "Ieee80211MgmtAp"),
+            setting("access-point", "wlan[0].mgmt.ssid", SSID),
+            setting("access-point", "wlan[0].mgmt.numAuthSteps", 2),
+            setting("host-a", "app[0].typename", "UdpBasicApp"),
+            setting("host-a", "app[0].destAddresses", "hostB"),
+            setting("host-a", "app[0].destPort", 1000),
+            setting("host-a", "app[0].messageLength", quantity("100B")),
+            setting("host-a", "app[0].sendInterval", duration("250ms")),
+            setting("host-a", "app[0].startTime", duration("5s")),
+            setting("host-a", "app[0].stopTime", duration("14s")),
+            setting("host-b", "app[0].typename", "UdpSink"),
+            setting("host-b", "app[0].localPort", 1000),
+            # GlobalArp is research-only; these cases DO NOT prove
+            # ordinary wireless ARP exchange or 802.11 handshake frames.
+            {"scope": "pattern", "pattern": "**",
+             "path": "arp.typename", "value": "GlobalArp"},
+        ]},
+    }
+
+
+def infrastructure_expectations(*, ssid_mismatch: bool = False) -> dict:
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": "host-a", "moduleSuffix": "app[0]",
+         "scalar": "packetSent:count", "operator": ">=", "value": 4},
+        {"moduleId": "host-b", "moduleSuffix": "app[0]",
+         "scalar": "packetReceived:count",
+         "operator": "=" if ssid_mismatch else ">=",
+         "value": 0 if ssid_mismatch else 4},
+    ]}

@@ -312,3 +312,45 @@ This is a fault diagnosis from preserved original \`.sca\`, INI,
 manifest and native log, NOT a success claim. A new complete pinned
 real-engine run and independent raw replay on the corrected SHA
 must pass before acceptance.
+
+
+## 2026-12-08 – First infrastructure AP-bridge/SSID experiment (proof pending)
+
+The new independent research-only \`v3-infrastructure-evidence\` suite
+contains two same-seed, same-topology real pinned INET 4.7.0 cases:
+\`WirelessHost\` -> \`AccessPoint\` -> \`StandardHost\` UDP. Only the
+AP-to-wired-host segment uses a real declared \`Eth100M\` cable between
+\`ethg[0]\` interfaces. The station-to-AP RF segment is provided solely
+by one explicit \`Ieee80211ScalarRadioMedium\` and source NED
+positions, **never** a fictitious WLAN cable. The pinned physical port
+contract for \`AccessPoint.ethg[]\` now recognizes a true INET Ethernet
+gate; it is **not** a new WLAN port adapter.
+
+The source declares full IEEE 802.11 station management
+(\`Ieee80211MgmtSta\` + \`Ieee80211AgentSta\`) and AP management
+(\`Ieee80211MgmtAp\`), not the simplified management models
+that omit scanning/authentication/association. It pins the AP SSID and
+the station's allowed \`defaultSsid\`. The two cases differ ONLY in
+the station's SSID filter, apart from document identity and expected
+delivery rubric. Both must show \`UdpBasicApp\` sent packets; only the
+matching-SSID case may show the required \`UdpSink\` receptions, while
+the mismatch must show zero receptions. \`GlobalArp\` continues to
+be explicit and confined to this unbound upstream NED/INI research
+fixture; neither normal ARP exchange nor RF path-loss calibration
+is claimed.
+
+**Evidence boundary:** App-layer delivery and a negative SSID filter
+alone do NOT directly prove management association frames, successful
+authentication state transitions or packet bytes. Therefore the
+experiment's claim is narrowly **SSID-dependent observed UDP delivery
+through a real upstream AP bridge**, not '802.11 association proven'.
+A future real raw management-frame/event-vector capture is required
+before any association-handshake claim. Until the exact-HEAD pinned
+binary experiment and independent raw replay PASS, even the narrower
+bridge/SSID delivery claim remains unverified.
+
+Upstream references:
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.node.wireless.AccessPoint.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.node.inet.WirelessHost.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mgmt.Ieee80211MgmtAp.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.linklayer.ieee80211.mgmt.Ieee80211AgentSta.html

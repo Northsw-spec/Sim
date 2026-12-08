@@ -95,6 +95,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-wireless-evidence" \
             --timeout 45
+      - name: Run real INET infrastructure Wi-Fi AP bridge and SSID negative control
+        run: |
+          python3 tools/run_v3_infrastructure_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-infrastructure-evidence" \
+            --timeout 55
       - name: Run real typed OSPFv2 topology and replay evidence
         run: |
           python3 tools/run_v3_ospf_integration.py \

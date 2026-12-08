@@ -93,6 +93,10 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
             "inet.node.inet.Router",
             "inet.node.ospfv2.OspfRouter",
             "inet.node.ethernet.EthernetSwitch",
+            # INET 4.7.0 AccessPoint owns an actual ethg[] NED gate.
+            # Verified bridge experiment must establish its radio->LAN path;
+            # this is NOT a WLAN cable or a wireless physical port mapping.
+            "inet.node.wireless.AccessPoint",
         }),
         gate="ethg", media_kind="network.ethernet",
         inet_interface_prefix="eth",

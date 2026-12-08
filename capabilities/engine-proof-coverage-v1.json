@@ -200,6 +200,18 @@
         "wireless-adhoc-far-negative",
         "wireless-typed-icmp-far-negative"
       ]
+    },
+    {
+      "id": "v3-infrastructure-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "infrastructure-ssid-matched-udp-positive"
+      ],
+      "requiredNegativeIds": [
+        "infrastructure-ssid-mismatched-udp-negative"
+      ]
     }
   ]
 }

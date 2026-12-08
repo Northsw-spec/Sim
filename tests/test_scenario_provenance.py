@@ -36,6 +36,8 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/typed_v3_ppp_fixture.py",
             "tools/run_v3_wireless_integration.py",
             "tools/typed_v3_wireless_fixture.py",
+            "tools/run_v3_infrastructure_integration.py",
+            "tools/typed_v3_infrastructure_fixture.py",
         }
         self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))
         self.assertEqual(len(EVIDENCE_SOURCE_FILES), len(set(EVIDENCE_SOURCE_FILES)))

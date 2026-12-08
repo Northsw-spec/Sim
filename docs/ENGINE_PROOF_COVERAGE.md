@@ -102,3 +102,16 @@ pinned OMNeT++/INET binary hashes at the exact revision and checked
 by \`tools/audit_engine_coverage.py --mode engine\`. The suite is
 mandatory even though it does **not** create a new registered fact kind.
 A green source-only test is not a valid engine proof.
+
+
+## Native infrastructure Wi-Fi proof gate (research only)
+
+The \`v3-infrastructure-evidence\` suite is **mandatory** and includes:
+\`infrastructure-ssid-matched-udp-positive\` (source sends and wired
+sink receives) plus
+\`infrastructure-ssid-mismatched-udp-negative\` (source still sends but
+wired sink receives zero), both with identical pinned INET 4.7.0
+AccessPoint/WirelessHost/Ethernet source apart from station SSID filter.
+Both require SHA-linked raw engine observations and independent replay.
+Neither test creates a typed Wi-Fi SSID fact, claims physical association
+frames, nor upgrades discovery labels to verified protocol coverage.

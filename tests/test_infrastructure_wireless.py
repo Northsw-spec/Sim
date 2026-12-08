@@ -1,0 +1,121 @@
+"""Static falsification of the first AP/SSID real-engine research fixture.
+
+These tests certify only source contracts. Radio bridging, association and
+packet delivery require the separately pinned INET raw-observation suite.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, validate_document
+from sim.physical_bindings import resolve_port
+from tools.typed_v3_infrastructure_fixture import (
+    AP, ETH_CHANNEL, SSID, infrastructure_document, infrastructure_expectations,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
+
+
+class InfrastructureWirelessTests(unittest.TestCase):
+    def test_exact_ap_wired_bridge_and_station_radio_compile_source_only(self):
+        for mismatch in (False, True):
+            with self.subTest(mismatch=mismatch):
+                doc = infrastructure_document(ssid_mismatch=mismatch)
+                original = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), original)
+                self.assertEqual(len(doc["relations"]), 1)
+                cable = doc["relations"][0]
+                self.assertEqual(cable["id"], "ap-to-wired")
+                self.assertEqual(cable["properties"]["channelType"], ETH_CHANNEL)
+                self.assertEqual({cable["sourceId"], cable["targetId"]},
+                                 {"ap-eth0", "host-b-eth0"})
+                self.assertNotIn("host-a", cable["sourceId"] + cable["targetId"])
+                compiled = compile_document(doc, INV)
+                self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
+                self.assertIn("radioMedium: Ieee80211ScalarRadioMedium",
+                              compiled.ned_source)
+                self.assertIn("accessPoint: AccessPoint", compiled.ned_source)
+                self.assertIn("Eth100M", compiled.ned_source)
+                self.assertIn("Ieee80211MgmtAp", compiled.ini_source)
+                self.assertIn("Ieee80211MgmtSta", compiled.ini_source)
+                self.assertIn("Ieee80211AgentSta", compiled.ini_source)
+                self.assertIn("defaultSsid", compiled.ini_source)
+                self.assertEqual(original, doc)
+
+    def test_ap_physical_ethg_is_not_a_wireless_gate_or_inferred_port(self):
+        mapped = resolve_port(AP, "ethg", "network.ethernet", INV)
+        self.assertEqual(mapped.inet_interface_prefix, "eth")
+        for gate, media in (("radioIn", "network.ethernet"),
+                            ("ethg", "network.wlan"),
+                            ("radioIn", "network.wlan")):
+            with self.subTest(gate=gate, media=media):
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    resolve_port(AP, gate, media, INV)
+
+    def test_both_cases_have_identical_runtime_sources_except_ssid_and_document_id(self):
+        positive = infrastructure_document(ssid_mismatch=False)
+        negative = infrastructure_document(ssid_mismatch=True)
+        self.assertEqual(positive["simulation"], negative["simulation"])
+        self.assertEqual(positive["elements"], negative["elements"])
+        self.assertEqual(positive["relations"], negative["relations"])
+        self.assertEqual(positive["facts"], negative["facts"])
+        def changed_settings(document):
+            return {
+                (s["scope"], s.get("moduleId"), s.get("pattern"), s["path"]):
+                s["value"] for s in document["inetOverrides"]["settings"]
+            }
+        a = changed_settings(positive)
+        b = changed_settings(negative)
+        different = {key for key in a if a[key] != b[key]}
+        self.assertEqual(different, {
+            ("module", "host-a", None, "wlan[0].agent.defaultSsid")
+        })
+        self.assertEqual(a[("module", "access-point", None, "wlan[0].mgmt.ssid")], SSID)
+        self.assertEqual(a[("module", "host-a", None, "wlan[0].agent.defaultSsid")], SSID)
+        self.assertNotEqual(b[("module", "host-a", None, "wlan[0].agent.defaultSsid")], SSID)
+        positive_claim = infrastructure_expectations(ssid_mismatch=False)
+        negative_claim = infrastructure_expectations(ssid_mismatch=True)
+        self.assertEqual(positive_claim["assertions"][0], negative_claim["assertions"][0])
+        self.assertEqual(positive_claim["assertions"][1]["value"], 4)
+        self.assertEqual(positive_claim["assertions"][1]["operator"], ">=")
+        self.assertEqual(negative_claim["assertions"][1]["value"], 0)
+        self.assertEqual(negative_claim["assertions"][1]["operator"], "=")
+
+    def test_broken_ap_gate_or_invented_station_cable_fails_closed(self):
+        for case in ("missing-ap-gate", "bad-ap-index", "radio-as-cable",
+                     "no-medium", "missing-position", "missing-mobility"):
+            with self.subTest(case=case):
+                doc = infrastructure_document()
+                by_id = {e["id"]: e for e in doc["elements"]}
+                if case == "missing-ap-gate":
+                    by_id["access-point"]["properties"]["binding"]["gateSizes"] = {}
+                elif case == "bad-ap-index":
+                    by_id["ap-eth0"]["properties"]["binding"]["index"] = 1
+                elif case == "radio-as-cable":
+                    doc["relations"].append({
+                        "id": "radio-wire", "kind": "network.physical-link",
+                        "sourceId": "host-a", "targetId": "access-point",
+                        "properties": {"channelType": ETH_CHANNEL,
+                                       "channelParameters": {}},
+                    })
+                elif case == "no-medium":
+                    doc["elements"] = [e for e in doc["elements"] if e["id"] != "medium"]
+                elif case == "missing-position":
+                    del by_id["access-point"]["properties"]["binding"]["nedPosition"]
+                else:
+                    doc["inetOverrides"]["settings"] = [
+                        s for s in doc["inetOverrides"]["settings"]
+                        if not (s.get("moduleId") == "host-a"
+                                and s["path"] == "mobility.initFromDisplayString")
+                    ]
+                with self.assertRaises(DocumentError):
+                    compile_document(doc, INV)
+
+
+if __name__ == "__main__":
+    unittest.main()
