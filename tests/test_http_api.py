@@ -153,13 +153,28 @@ class HttpApiTests(unittest.TestCase):
                                    authenticated=False)[0],401)
         self.assertEqual(self.call("POST","/api/projects/layout",request,
                                    origin=False)[0],403)
+        # A no-op is still an authorized, guarded Save, but does not create
+        # an artificial layout revision or an avoidable conflict.
         status,result=self.call("POST","/api/projects/layout",request)
+        self.assertEqual(status,200)
+        self.assertEqual(result["document"]["revision"],saved["revision"])
+        self.assertEqual(result["layoutRevision"],0)
+        self.assertEqual(result["viewLayout"].get("layoutRevision",0),0)
+        status,result=self.call("POST","/api/projects/layout",request)
+        self.assertEqual(status,200)
+        self.assertEqual(result["layoutRevision"],0)
+        # A real geometry edit creates generation one, after which stale
+        # requests are still correctly rejected on both revision guards.
+        changed={**request,"viewLayout":{
+            "positions":{"host-a":{"x":101,"y":202}},
+            "zoom":1,"layoutRevision":0}}
+        status,result=self.call("POST","/api/projects/layout",changed)
         self.assertEqual(status,200)
         self.assertEqual(result["document"]["revision"],saved["revision"])
         self.assertEqual(result["layoutRevision"],1)
         self.assertEqual(self.call("POST","/api/projects/layout",request)[0],409)
         self.assertEqual(self.call("POST","/api/projects/layout",
-                                  {**request,"baseDocumentRevision":-1,
+                                  {**changed,"baseDocumentRevision":-1,
                                    "baseLayoutRevision":1})[0],409)
 
     def test_api_never_reports_success_when_saved_project_fails_load_validation(self):

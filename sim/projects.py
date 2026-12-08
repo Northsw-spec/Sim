@@ -398,7 +398,10 @@ class ProjectStoreMixin:
                 saved = self._publish_project(directory_fd, project_id, raw, old_raw)
         return {
             "id": saved["id"], "revision": saved["document"]["revision"],
-            "layoutRevision": saved["viewLayout"]["layoutRevision"],
+            # Legacy revision-zero files deliberately omit layoutRevision.
+            # A true no-op must return the logical generation 0 without
+            # mutating the original file just to materialize that field.
+            "layoutRevision": saved["viewLayout"].get("layoutRevision", 0),
             "document": saved["document"], "viewLayout": saved["viewLayout"],
             "updatedAt": saved["updatedAt"],
         }
