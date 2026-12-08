@@ -27,6 +27,7 @@ from sim.verified_wifi_arp_wire import verify_wifi_real_arp  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 from sim.pcap import (  # noqa: E402
     verify_pcap_capture_set, compare_declared_cable_arp_capture_bytes,
+    inspect_ethernet_pcap, MAX_CAPTURE_BYTES,
 )
 from sim.verified_wifi_arp_pcap import (  # noqa: E402
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
@@ -143,6 +144,62 @@ def main() -> int:
                 or any(digest != manifest["rawFilesSha256"].get(rel)
                        for rel, digest in ethernet_digests.items())):
             raise RuntimeError(label + ": Ethernet raw bytes not SHA-bound to manifest")
+        # A second, strictly opt-in interpretation of the ORIGINAL SHA-bound
+        # INET 4.7.0 DLT1 recording. The general-purpose Ethernet PCAP
+        # interpreter must not presume every DLT1 capture includes FCS.
+        # The pinned research fixture demonstrably DOES export FCS; insist
+        # that every native frame (including non-ARP) passes original CRC32.
+        ethernet_fcs_by_port = {}
+        for original in ethernet_checked:
+            declared = original["capture"]
+            port = declared["sourcePortId"]
+            if port in ethernet_fcs_by_port or port not in {"ap-eth0", "host-b-eth0"}:
+                raise RuntimeError(label + ": repeated/untrusted Ethernet FCS source port")
+            if bad_ssid:
+                # The upstream negative recorder is 0 bytes with no
+                # PCAP header. It is not a valid zero-packet PCAP and
+                # cannot establish CRC32 integrity or absence of traffic.
+                ethernet_fcs_by_port[port] = {
+                    "sourceModuleId": declared["sourceModuleId"],
+                    "rawSha256": original["rawSha256"],
+                    "claim": "HEADERLESS_EMPTY_NO_ETHERNET_FCS_OR_ZERO_TRAFFIC_PROOF",
+                    "nativeEthernetFcsVerified": False,
+                    "nativeFramesValidated": None,
+                    "nativeArpFramesValidated": None,
+                }
+                continue
+            rel = declared["relativePath"]
+            raw = read_bounded_regular_bytes(path.parent / rel, MAX_CAPTURE_BYTES)
+            if hashlib.sha256(raw).hexdigest() != original["rawSha256"]:
+                raise RuntimeError(label + ": Ethernet FCS raw snapshot differs from source-bound PCAP")
+            checked_fcs = inspect_ethernet_pcap(
+                raw, require_pinned_inet47_original_fcs=True)
+            # Strictly checked FCS does not alter the already-replayed
+            # original RFC826 ARP fields or packet timestamps.
+            if (not checked_fcs["nativeEthernetFcsVerified"]
+                    or checked_fcs["nativeEthernetFcsValidatedFrames"] != original["packetRecords"]
+                    or checked_fcs["nativeEthernetFcsValidatedArpFrames"] != original["arpFrames"]
+                    or any(original.get(key) != value
+                           for key, value in checked_fcs.items()
+                           if key not in {
+                               "nativeEthernetFcsVerified",
+                               "nativeEthernetFcsValidatedFrames",
+                               "nativeEthernetFcsValidatedArpFrames",
+                               "pinnedInet47OriginalFcsCrc32IntegrityOnly",
+                               "ethernetPacketInstanceCausalityVerified",
+                           })):
+                raise RuntimeError(label + ": verified native FCS changes original Ethernet PCAP observations")
+            ethernet_fcs_by_port[port] = {
+                "sourceModuleId": declared["sourceModuleId"],
+                "rawSha256": original["rawSha256"],
+                "claim": "PINNED_INET47_NATIVE_ETHERNET_CRC32_BYTES_ONLY",
+                "nativeEthernetFcsVerified": True,
+                "nativeFramesValidated": checked_fcs["nativeEthernetFcsValidatedFrames"],
+                "nativeArpFramesValidated": checked_fcs["nativeEthernetFcsValidatedArpFrames"],
+                "ethernetPacketInstanceCausalityVerified": False,
+            }
+        if set(ethernet_fcs_by_port) != {"ap-eth0", "host-b-eth0"}:
+            raise RuntimeError(label + ": incomplete source-bound Ethernet FCS recorders")
         checked = verify_native_wifi_captures(
             path.parent, model.wifi_pcap_captures, result["rawFilesSha256"])
         recordings = {}
@@ -242,6 +299,9 @@ def main() -> int:
             "dualWifiCaptureArpHeaderCandidates": candidate,
             "wifiCaptureProvenance": capture_provenance,
             "sourceBoundEthernetPcapObservations": ethernet_checked,
+            "sourceBoundOriginalEthernetFcsByPort": ethernet_fcs_by_port,
+            "positiveNativeEthernetFcsVerified": not bad_ssid,
+            "negativeEthernetFcsIndependentlyAvailable": False if bad_ssid else None,
             "declaredEthernetCableArpByteObservations": ethernet_cable,
             "crossMediumArpPcapTimeline": cross_medium_timeline,
             "wiredEthernetRfc826FrameBytesVerified": not bad_ssid,

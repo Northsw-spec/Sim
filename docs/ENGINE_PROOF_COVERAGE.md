@@ -281,3 +281,36 @@ recorder**, not a universal assertion about every DLT105 PCAP capture
 in other tools or hardware. IEEE 802.11 CRC-32 detects accidental
 byte corruption; it is **not** cryptographic authenticity, proof of
 receiver-side MAC acceptance, RF fidelity, or unique packet identity.
+
+
+## Pinned native Ethernet FCS integrity gate (complements 802.11 FCS)
+
+The same positive `v3-infrastructure-native-arp-evidence` pinned
+INET 4.7.0 research run exports **DLT1 Ethernet with original 4-byte
+little-endian FCS** on the AP wired interface and wired host interface.
+The original archived positive run contains **38 original frame
+records on each cable-end recorder** (including 2 ARP frames per port),
+and all 76 original Ethernet frames independently pass CRC-32 over
+the preceding Ethernet bytes. In the archived wrong-SSID control both
+Ethernet recorder files are exactly zero bytes and have **no valid
+PCAP header**; they cannot support a positive FCS verification or
+PCAP proof of zero packets.
+
+To avoid incorrectly asserting that every Ethernet PCAP contains
+FCS, the general DLT1 parser's default behavior is preserved. The
+positive native-ARP research case explicitly invokes an opt-in
+`require_pinned_inet47_original_fcs` check on the **original,
+SHA-bound PCAP from both source-bound cable ports**. It checks full
+capture length and CRC-32 of **every recorded Ethernet frame**
+(including non-ARP), then verifies the parsed RFC826 observations
+remain identical to the already independently replayed originals.
+The negative case records FCS evidence as **unavailable**, not as a
+verified zero-frame PCAP.
+
+Tampering with native destination/source MAC, ARP bytes, non-ARP
+payload or any FCS must fail even when the file SHA-256 has been
+recomputed; intentional capture truncation, absent FCS, and empty
+recordings must also fail the positive gate. CRC-32 validates bytes
+under the pinned recorder convention only: it is **not**
+cryptographic authenticity, independent cable-delivery observation,
+unique packet-instance causality, or general Ethernet vendor fidelity.

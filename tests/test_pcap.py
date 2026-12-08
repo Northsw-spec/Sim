@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 import struct
 import unittest
+import zlib
 
 from sim.pcap import inspect_ethernet_pcap, MAX_CAPTURE_BYTES
 
@@ -17,6 +18,10 @@ def _arp(opcode=1, vlan=False):
     payload+=sender+ipaddress.IPv4Address("192.0.2.1").packed
     payload+=target+ipaddress.IPv4Address("192.0.2.2").packed
     return eth+header+payload+b"\x00"*18
+
+
+def _with_native_fcs(frame: bytes) -> bytes:
+    return frame + zlib.crc32(frame).to_bytes(4, "little")
 
 
 def _pcap(frame: bytes, *, endian="<", nanos=False, linktype=1, incl=None, orig=None):
@@ -93,6 +98,75 @@ class PcapEvidenceTests(unittest.TestCase):
             inspect_ethernet_pcap(b"x"*(MAX_CAPTURE_BYTES+1))
         with self.assertRaises(TypeError):
             inspect_ethernet_pcap("not raw bytes")
+
+    def test_pinned_inet47_original_ethernet_fcs_on_every_packet(self):
+        # The real native DLT1 recorder stores original Ethernet bytes
+        # including a little-endian 4-byte CRC32 FCS. This opt-in gate
+        # must cover non-ARP frames too, not only the two RFC826 frames.
+        arp=_with_native_fcs(_arp())
+        ipv4=_with_native_fcs(bytes.fromhex("aabbccddeeff0200000000010800")
+                               + b"\x45" + b"\x00"*40)
+        for endian,nanos in (("<",False),(">",True)):
+            with self.subTest(endian=endian,nanos=nanos):
+                data=_pcap(arp,endian=endian,nanos=nanos)
+                fractional=222
+                record=struct.pack(
+                    endian+"IIII",15,fractional,len(ipv4),len(ipv4))+ipv4
+                original=data+record
+                ordinary=inspect_ethernet_pcap(original)
+                self.assertNotIn("nativeEthernetFcsVerified",ordinary)
+                strict=inspect_ethernet_pcap(
+                    original,require_pinned_inet47_original_fcs=True)
+                self.assertTrue(strict["nativeEthernetFcsVerified"])
+                self.assertTrue(strict["pinnedInet47OriginalFcsCrc32IntegrityOnly"])
+                self.assertEqual(strict["nativeEthernetFcsValidatedFrames"],2)
+                self.assertEqual(strict["nativeEthernetFcsValidatedArpFrames"],1)
+                self.assertFalse(strict["ethernetPacketInstanceCausalityVerified"])
+                for key,value in ordinary.items():
+                    self.assertEqual(strict[key],value)
+
+    def test_pinned_original_ethernet_crc32_tampering_is_rejected(self):
+        arp=_with_native_fcs(_arp())
+        ipv4=_with_native_fcs(bytes.fromhex("aabbccddeeff0200000000010800")
+                               + b"\x45" + b"\x00"*40)
+        raw=_pcap(arp)+struct.pack("<IIII",15,0,len(ipv4),len(ipv4))+ipv4
+        # A SHA may be recomputed over altered evidence. Native FCS
+        # independently detects uncorrelated corruption in either frame.
+        for label,offset in (
+            ("ethernet source MAC",40+6),
+            ("ARP opcode",40+14+6),
+            ("ARP sender IPv4",40+14+14),
+            ("ARP frame FCS",40+len(arp)-1),
+            ("non-ARP IPv4 payload",40+len(arp)+16+14),
+            ("non-ARP frame FCS",len(raw)-1),
+        ):
+            with self.subTest(label=label):
+                altered=bytearray(raw)
+                altered[offset]^=1
+                with self.assertRaisesRegex(ValueError,"FCS CRC32 mismatch"):
+                    inspect_ethernet_pcap(
+                        bytes(altered),
+                        require_pinned_inet47_original_fcs=True)
+
+    def test_native_fcs_requirement_refuses_truncated_missing_or_empty_frames(self):
+        frame=_with_native_fcs(_arp())
+        original=_pcap(frame)
+        self.assertEqual(inspect_ethernet_pcap(original)["arpFrames"],1)
+        for label,changed in (
+            ("missing actual FCS",_pcap(frame[:-4])),
+            ("captured shorter than original",_pcap(frame[:-1],orig=len(frame))),
+            ("full empty global header",original[:24]),
+            ("short Ethernet frame",_pcap(bytes.fromhex(
+                "aabbccddeeff0200000000010800"))),
+        ):
+            with self.subTest(label=label),self.assertRaises(ValueError):
+                inspect_ethernet_pcap(
+                    changed,require_pinned_inet47_original_fcs=True)
+        for invalid in ("true",None,0,1):
+            with self.subTest(invalid=invalid),self.assertRaisesRegex(
+                    ValueError,"option must be a bool"):
+                inspect_ethernet_pcap(
+                    original,require_pinned_inet47_original_fcs=invalid)
 
     def test_non_arp_ethernet_packets_not_fabricated_as_arp(self):
         ipv4=(bytes.fromhex("aabbccddeeff0200000000010800")+b"\x45"+b"\x00"*40)

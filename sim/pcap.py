@@ -10,6 +10,7 @@ import hashlib
 from collections import Counter
 import ipaddress
 import re
+import zlib
 from pathlib import Path
 from typing import Mapping
 
@@ -75,12 +76,21 @@ def _ethernet_arp(frame: bytes) -> dict[str, Any] | None:
     }
 
 
-def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
+def inspect_ethernet_pcap(
+    raw: bytes, *, require_pinned_inet47_original_fcs: bool = False,
+) -> dict[str, Any]:
     """Parse immutable PCAP bytes, preserving bounded ARP frame metadata.
 
     A decoded ARP request/reply is direct evidence of *captured bytes at this
     capture point*, not proof that the message traversed an adjacent cable.
+
+    The native INET 4.7.0 research recorder includes 4 original Ethernet
+    FCS octets. Its explicitly opt-in proof verifies all recorded frames,
+    not just ARP, against little-endian IEEE CRC-32. Generic DLT1 Ethernet
+    PCAP does not guarantee FCS inclusion and remains unaffected by default.
     """
+    if type(require_pinned_inet47_original_fcs) is not bool:
+        raise ValueError("pinned native Ethernet FCS option must be a bool")
     if not isinstance(raw, bytes):
         raise TypeError("PCAP parser requires immutable bytes")
     if len(raw) > MAX_CAPTURE_BYTES:
@@ -93,7 +103,7 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
     if major != 2 or minor != 4 or not 1 <= snaplen <= MAX_FRAME_BYTES or network != 1:
         raise ValueError("unsupported PCAP version, snaplen or Ethernet link type")
     cursor = 24
-    count, arp_total, truncated_records = 0, 0, 0
+    count, arp_total, truncated_records, verified_fcs = 0, 0, 0, 0
     captured = []
     while cursor < len(raw):
         if len(raw) - cursor < 16:
@@ -112,6 +122,14 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
             truncated_records += 1
         frame = raw[cursor:cursor + captured_len]
         cursor += captured_len
+        if require_pinned_inet47_original_fcs:
+            if original_len != captured_len or len(frame) < 18:
+                raise ValueError("pinned native Ethernet PCAP has missing/truncated FCS")
+            actual_fcs = int.from_bytes(frame[-4:], "little")
+            expected_fcs = zlib.crc32(frame[:-4]) & 0xFFFFFFFF
+            if actual_fcs != expected_fcs:
+                raise ValueError("pinned native Ethernet PCAP original FCS CRC32 mismatch")
+            verified_fcs += 1
         arp = _ethernet_arp(frame)
         if arp is None:
             continue
@@ -125,7 +143,7 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
                 "originalBytes": original_len,
                 **arp,
             })
-    return {
+    parsed = {
         "schemaVersion": 1,
         "claim": "ENGINE_CAPTURED_ETHERNET_ARP_FRAMES_ONLY",
         "linkType": "ETHERNET",
@@ -140,6 +158,17 @@ def inspect_ethernet_pcap(raw: bytes) -> dict[str, Any]:
         "neighborMappingVerified": False,
         "deliveredAtDestinationVerified": False,
     }
+    if require_pinned_inet47_original_fcs:
+        parsed.update({
+            "nativeEthernetFcsVerified": verified_fcs == count and count > 0,
+            "nativeEthernetFcsValidatedFrames": verified_fcs,
+            "nativeEthernetFcsValidatedArpFrames": arp_total,
+            "pinnedInet47OriginalFcsCrc32IntegrityOnly": True,
+            "ethernetPacketInstanceCausalityVerified": False,
+        })
+        if count == 0:
+            raise ValueError("pinned Ethernet FCS gate has no native packet records")
+    return parsed
 
 
 _CAPTURE_PATH = re.compile(r"results/sim-ethernet-[0-9a-f]{20}\.pcap\Z")
