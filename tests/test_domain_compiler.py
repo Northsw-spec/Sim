@@ -27,6 +27,58 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertEqual(INVENTORY["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         self.assertEqual(INVENTORY["productModules"][0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
 
+    def test_ini_wildcard_precedence_is_explicit_and_deterministic(self):
+        # OMNeT++ 6.4 chooses the first matching INI wildcard. An
+        # alphabetical sort used to emit **.numApps before a concrete
+        # *.host.numApps, silently reversing intended priority.
+        from sim.engine_ir import EngineIR
+        original = load_fixture("direct-hosts.json")
+        source = copy.deepcopy(original)
+        source["settings"].extend([
+            {"scope": "pattern", "pattern": "**",
+             "path": "numApps", "value": 0},
+            {"scope": "pattern", "pattern": "*.preferred",
+             "path": "numApps", "value": 2},
+        ])
+        result = compile_document(source, INVENTORY)
+        host_path = EngineIR.from_legacy(source).resolved_ned_names()[2]["host-a"]
+        lines = result.ini_source.splitlines()
+        explicit = "*." + host_path + ".numApps = 1"
+        narrower = "*.preferred.numApps = 2"
+        universal = "**.numApps = 0"
+        self.assertIn(explicit, lines)
+        self.assertIn(narrower, lines)
+        self.assertIn(universal, lines)
+        self.assertLess(lines.index(explicit), lines.index(narrower))
+        self.assertLess(lines.index(narrower), lines.index(universal))
+        # Source order is not authority for the generated canonical INI.
+        reversed_source = copy.deepcopy(source)
+        reversed_source["settings"].reverse()
+        reordered = compile_document(reversed_source, INVENTORY)
+        # v1 legacy network type names are source-hash-sensitive, so
+        # compare the INI parameter records rather than [General] network.
+        emitted = lambda value: [
+            row for row in value.ini_source.splitlines()
+            if row.endswith(".numApps = 1")
+            or row in {narrower, universal}
+        ]
+        self.assertEqual(emitted(result), emitted(reordered))
+
+    def test_module_settings_sort_before_broad_universal_pattern(self):
+        # Prefix target '*' has no bearing on protocol semantics: only
+        # precedence class matters. Do not let a catch-all match first.
+        doc = load_fixture("direct-hosts.json")
+        doc["settings"].append({
+            "scope": "pattern", "pattern": "**",
+            "path": "fcsMode", "value": "computed",
+        })
+        result = compile_document(doc, INVENTORY)
+        self.assertIn("**.fcsMode = \"computed\"", result.ini_source)
+        self.assertLess(
+            result.ini_source.index("*."),
+            result.ini_source.index("**.fcsMode"),
+        )
+
     def test_two_different_topologies_compile_deterministically(self):
         direct = load_fixture("direct-hosts.json")
         switched = load_fixture("switched-hosts.json")

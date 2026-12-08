@@ -296,22 +296,35 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     lines.append("}")
     ned_source = "\n".join(lines) + "\n"
 
-    settings: list[tuple[str, str, Any]] = []
+    # OMNeT++ 6.4 uses FIRST MATCH for wildcard INI parameter
+    # assignments. Sorting the final key lexically alone is unsafe:
+    # "**.numApps" sorts before "*.host.numApps" even though the
+    # explicit module assignment should be authoritative. Do not invent
+    # a Python wildcard matcher or infer user-supplied pattern overlap.
+    # Instead guarantee the one ordering we can prove from the source:
+    # explicit modules before all patterns, and the universal "**"
+    # selector after all narrower patterns. Keep deterministic ordering
+    # within each class for canonical-v3 permutation invariance.
+    settings: list[tuple[int, str, str, Any]] = []
     for setting in plan.settings:
         if setting.scope == "module":
             target = "*." + module_names[setting.module_id] + "."
+            precedence = 0
         elif setting.scope == "pattern":
             target = setting.pattern + "."
+            precedence = 2 if setting.pattern == "**" else 1
         else:
             target = ""
-        settings.append((target + setting.path, _canonical_json(setting.value), setting.value))
-    settings.sort(key=lambda item: (item[0], item[1]))
+            precedence = 3
+        settings.append((precedence, target + setting.path,
+                         _canonical_json(setting.value), setting.value))
+    settings.sort(key=lambda item: (item[0], item[1], item[2]))
     # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
     # unused-entry-check / unused-entry-check-time options. Do not copy
     # options from the latest online manual into a pinned older engine.
     ini = ["[General]", f"network = sim.generated.{network_name}",
            f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}"]
-    for path, _canonical_value, value in settings:
+    for _precedence, path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]
             text = MODULE_REF_RE.sub(lambda match: module_names[match.group(1)], text)

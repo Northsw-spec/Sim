@@ -205,3 +205,45 @@ Officiella källor:
   (OMNeT++ 6.5 `cConfigurationEx::getUnusedEntries()`)
 - https://doc.omnetpp.org/manual/ch-config-sim
   (aktuell manual, **inte** automatiskt giltig för 6.4)
+
+## Korrekt prioritet för INI-wildcards i OMNeT++ 6.4 (2026-12-08)
+
+En adversariell granskning av `sim/compiler.py` fann en
+**reell ordningsrisk**: inställningar sorterades alfabetiskt
+efter den fullständiga INI-nyckeln, och exempelvis
+`**.numApps` hamnade då **före** `*.host.numApps`.
+OMNeT++ använder dock **första matchande wildcard** när en
+parameter får sin INI-inställning. En generisk catch-all
+kunde således vinna över en uttryckligt angiven
+modulparameter trots att källmodellen skilde dem åt.
+
+Den versionslåsta kompilatorn använder nu en
+**deklarativ företrädesklass** innan stabil nyckelsortering:
+1. `module`-scope, explicit adresserad inställning på en
+   namngiven modul;
+2. `pattern`-scope med annat selector-mönster än `**`;
+3. `pattern="**"`, universellt catch-all;
+4. `global`-scope för options som inte är per-modulparametrar.
+
+Ordningen är reproducerbar även när källdokumentets
+listor permuteras. Korrigeringen är avgränsad:
+**ingen egen wildcardmatchare eller slutsats om överlapp**
+mellan två godtyckliga mer avgränsade patterns införs.
+De behöver framtida versionsbunden motorverifiering.
+Den rättar däremot den entydigt felaktiga föregående
+alfabetiska prioriteringen utan att ändra det
+protokollneutrala `EngineIR` eller källkontrakten.
+
+Nya source-only-regressionstester provar explicit host
+`numApps` kontra avgränsat pattern kontra `**`,
+verifierar deterministiskt utdata under omkastade
+source-inställningar samt catch-all-stabilitet.
+Hela OMNeT++/INET-matrisen måste fortfarande passera
+på exakt nya HEAD för att denna ändring ska betraktas
+som fullständigt testad.
+
+Primärkällor:
+- https://doc.omnetpp.org/manual/ch-config-sim
+  (Matching Wildcards, first matching entry wins)
+- https://docs.omnetpp.org/6.4/userguide/ini-editor
+  (6.4-specifik INI-konfiguration)
