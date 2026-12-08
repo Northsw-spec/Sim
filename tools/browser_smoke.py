@@ -318,15 +318,36 @@ def main(argv: list[str] | None = None) -> int:
                         legacy.locator("#zoom-fit").click()
                         node=legacy.locator(
                             f"#topology [data-node-id='{node_id}']")
-                        # Zoom-fit and ELK's SVG scene layout may complete
-                        # asynchronously. A bounding-box read immediately
-                        # after the button click races with rendering on
-                        # loaded CI browsers; visibility means a nonempty
-                        # rendered target and is the actual drag precondition.
+                        # Fit is a full-topology *overview*. For 100 hosts,
+                        # CSS hit targets can legitimately be subpixel at
+                        # ~6 % zoom. Playwright's to_be_visible allows those
+                        # targets, but a real human cannot reliably drag them.
+                        # Use actual mouse-wheel input anchored at this node;
+                        # never bypass the UI with a forced DOM transform.
                         expect(node).to_be_visible(timeout=10000)
                         rect=node.bounding_box()
-                        if not rect or rect["width"]<=1 or rect["height"]<=1:
-                            raise AssertionError(f"unusable 100-host drag hit target: {node_id}")
+                        if not rect or rect["width"]<=0 or rect["height"]<=0:
+                            raise AssertionError(
+                                f"100-host overview has no visible node: {node_id}: {rect}")
+                        for zoom_step in range(34):
+                            if rect["width"]>=8 and rect["height"]>=8:
+                                break
+                            cx=rect["x"]+rect["width"]/2
+                            cy=rect["y"]+rect["height"]/2
+                            initial_view=legacy.locator("#topology").get_attribute("viewBox")
+                            legacy.mouse.move(cx,cy)
+                            legacy.mouse.wheel(0,-120)
+                            if zoom_step==0:
+                                expect(legacy.locator("#topology")).not_to_have_attribute(
+                                    "viewBox",initial_view,timeout=4000)
+                            rect=node.bounding_box()
+                            if not rect or rect["width"]<=0 or rect["height"]<=0:
+                                raise AssertionError(
+                                    f"100-host wheel zoom lost target: {node_id}: {rect}")
+                        if rect["width"]<8 or rect["height"]<8:
+                            raise AssertionError(
+                                f"unusable 100-host drag hit target after wheel zoom: "
+                                f"{node_id}: {rect}")
                         x,y=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
                         original=node.get_attribute("transform")
                         legacy.mouse.move(x,y)

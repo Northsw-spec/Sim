@@ -103,3 +103,30 @@ Evidenspaketet ligger i denna delade workspace under `work/` och har inte laddat
 ## Aktuell verifiering för PR #2
 
 Aktuella R0/R1-resultat, källkodstester, arkitekturgranskning och uttryckliga blockerare finns i [motorverifieringsrapporten](ENGINE_VERIFICATION_2026-12-05.md) och [renoveringsstatusen](RENOVATION_STATUS_2026-12-05.md). På kodrevision `d602b14ad47c25a3053f469dc2def872a78b3f96` passerade den rena motormatrisen 10/10 och 148 Python-tester passerade. Den offentliga [10-scenariers evidensbilagan](evidence/pr2-engine-evidence-d602b14ad47c25a3053f469dc2def872a78b3f96.tar.xz) innehåller aktuella manifest och råfiler; en oberoende andra-aktörs replay återstår. API-skalningsproven passerade 10/25/50 värdar men gav `std::bad_alloc` vid 100/200; detta är dokumenterat som fel, inte kapacitetslöfte. PR #1-tabellerna ovan är historiska och inte ersättning för aktuella manifest.
+
+## Stor topologi: verklig mushjulszoom före pointer-drag (2026-12-08)
+
+Browser smoke-testet importerar 100 värdar och två switchar, applicerar
+ELK-layout, sparar/återöppnar projektet och kontrollerar kablars portbundna
+koordinater efter att **sex olika** noder har dragits med riktiga
+Playwright-musgester. Vid `Anpassa` (zoom-fit) visas hela topologin som
+översikt, vilket i 1440×900-testfönstret kan innebära omkring **6 %**
+zoom. Den observerade originalskärmbilden från en misslyckad körning
+visade detta. Ett synligt SVG-element är inte nödvändigtvis en praktiskt
+användbar mus-träffyta vid den skalan.
+
+Testet använder nu **riktiga mushjulshändelser, förankrade i aktuell
+nodposition**, tills dess faktiska skärmavtryck är minst 8×8 CSS-pixlar.
+Det validerar uttryckligen att `viewBox` ändras efter första zoomsteget;
+ett icke reagerande zoomverktyg kan därför inte passera. Därefter körs
+samma riktiga pointer-drag och samma 101 port-/kabelgeometriska
+assertioner som tidigare. Ingen DOM-manipulation, mockad dragning eller
+sänkt geometriacceptans används.
+
+Tidigare intermittenta fel på identisk commit: GitHub Actions
+Static CI push #48110155419 misslyckades på `host-000` vid
+full-fit-översikt, medan Static CI PR #48110172017 och en riktad
+omkörning av samma push-jobb passerade. Detta är en explicit
+testrobusthetskorrigering efter analyserat originalutdata, inte en
+tyst nedprioritering av den verkliga browserkontrollen. Den påverkar
+inte `EngineIR`, OMNeT++/INET-motorn eller applikationens canvas.
