@@ -93,7 +93,10 @@ def main() -> int:
             raise RuntimeError(label + ": native agent vector SHA/commit differs from raw replay")
         trace = verify_wifi_agent_trace(
             vector_raw,
-            engine_module=f"{model.network_type}.{sta_name}.wlan[0].agent",
+            # OMNeT's NED compiler uses a package-qualified network type,
+            # while native .vec module paths begin at the NED instance name.
+            # Do not let the package qualifier masquerade as an INET module.
+            engine_module=f"{model.network_type.rsplit('.', 1)[-1]}.{sta_name}.wlan[0].agent",
             ssid_mismatch=mismatched,
             app_start_seconds="5",
         )

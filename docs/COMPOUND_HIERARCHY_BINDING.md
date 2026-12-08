@@ -415,3 +415,17 @@ A source-only pass is not proof; exact-HEAD pinned CI and full
 coverage audit must pass to accept this incremental claim.
 
 Upstream: https://inet.omnetpp.org/docs/4.7/api/files/src-inet-linklayer-ieee80211-mgmt-Ieee80211Primitives.msg.html
+
+### Native .vec module name scope – diagnosed fail-closed regression
+
+On the first raw trace gate, the strict parser correctly refused a
+module name that began with the source compiler's NED package name
+'sim.generated.' instead of the native engine's network instance name
+'SimNetwork_...'. The production compiler returns a qualified
+GeneratedModel.network_type; raw INET .vec signal declarations are
+prefixed with the unqualified generated network instance name.
+The integration call now drops **only** that static NED package qualifier
+before appending the exact source station and wlan[0].agent. A source
+regression test fixes this source-to-engine namespace projection.
+No vector signal was ignored, fabricated, loosened or renamed to
+satisfy the test. A new complete pinned real-engine run is mandatory.

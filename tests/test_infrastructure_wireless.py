@@ -37,6 +37,14 @@ class InfrastructureWirelessTests(unittest.TestCase):
                 self.assertNotIn("host-a", cable["sourceId"] + cable["targetId"])
                 compiled = compile_document(doc, INV)
                 self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
+                # GeneratedModel.network_type includes sim.generated package;
+                # the engine's .vec signals have only the network instance.
+                self.assertTrue(compiled.network_type.startswith("sim.generated.SimNetwork_"))
+                sta_agent = (compiled.network_type.rsplit(".", 1)[-1] + "." +
+                             compiled.module_names["host-a"] + ".wlan[0].agent")
+                self.assertTrue(sta_agent.startswith("SimNetwork_"))
+                self.assertNotIn("sim.generated.", sta_agent)
+                self.assertTrue(sta_agent.endswith(".hostA.wlan[0].agent"))
                 self.assertIn("radioMedium: Ieee80211ScalarRadioMedium",
                               compiled.ned_source)
                 self.assertIn("accessPoint: AccessPoint", compiled.ned_source)
