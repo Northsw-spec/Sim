@@ -130,7 +130,11 @@ def _ipv4_settings(
                             "typed IPv4/route facts cannot coexist with a configurator config override")
     # Typed facts own these INET policy switches, too. NED module
     # parameters and INI overrides must not silently restore defaults.
-    policy = {"addStaticRoutes": False, "assignAddresses": True}
+    # Manual routes in config XML are independent of automatic shortest
+    # paths. Explicitly enable addManualRoutes, otherwise an authored route
+    # can silently disappear when a raw override disables manual routes.
+    policy = {"addStaticRoutes": False, "assignAddresses": True,
+              "addManualRoutes": True}
     config_parameters = configurators[0].get("parameters", {})
     if any(field in config_parameters and (
             type(config_parameters[field]) is not bool
@@ -279,7 +283,8 @@ def source_ipv4_ini_contract(
     } | {fact["ownerId"] for fact in routes}
     settings: list[EngineSetting] = []
     for path, required in (("addStaticRoutes", False),
-                           ("assignAddresses", True)):
+                           ("assignAddresses", True),
+                           ("addManualRoutes", True)):
         matches = [
             setting for setting in plan.settings
             if setting.path.casefold().split(".")[-1] == path.casefold()

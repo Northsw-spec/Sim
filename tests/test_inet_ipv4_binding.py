@@ -55,6 +55,34 @@ class InetIpv4BindingTests(unittest.TestCase):
         self.assertIn("addStaticRoutes = false", result.ini_source)
         self.assertIn('interface=\\"eth1\\"', result.ini_source)
 
+    def test_v3_manual_routes_must_remain_enabled_without_shortest_path_synthesis(self):
+        doc = ethernet_ppp_document()
+        output = compile_document(validate_document(doc, INV), INV)
+        self.assertIn("addStaticRoutes = false", output.ini_source)
+        self.assertIn("addManualRoutes = true", output.ini_source)
+        self.assertIn("route", output.ini_source)
+        for authority in ("module-override", "ned-parameter", "pattern-override"):
+            altered = ethernet_ppp_document()
+            if authority == "module-override":
+                altered["inetOverrides"]["settings"].append({
+                    "scope": "module", "moduleId": "ip-config",
+                    "path": "addManualRoutes", "value": False,
+                })
+            elif authority == "pattern-override":
+                altered["inetOverrides"]["settings"].append({
+                    "scope": "pattern", "pattern": "**",
+                    "path": "addManualRoutes", "value": False,
+                })
+            else:
+                configurator = next(item for item in altered["elements"]
+                                    if item["id"] == "ip-config")
+                configurator["properties"]["binding"]["parameters"][
+                    "addManualRoutes"] = False
+            with self.subTest(authority=authority):
+                with self.assertRaisesRegex(DocumentError,
+                                            "DUPLICATE_SEMANTIC_AUTHORITY"):
+                    compile_document(altered, INV)
+
     def test_no_static_route_facts_never_enable_inet_autoroutes(self):
         doc = ppp_direct_document()  # two explicit /24 addresses, ZERO route facts
         self.assertFalse(any(f["kind"] == "network.ipv4.static-route" for f in doc["facts"]))

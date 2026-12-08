@@ -384,3 +384,33 @@ kontraktbrott och en positiv inventering av samtliga nuvarande
 körbara protokolladaptrar. Detta är ett generellt skydd mot
 att nya protokollimplementeringar återintroducerar tidigare
 semantiska luckor.
+
+## Viktig INET 4.7-rättelse: manuella routes måste vara aktiverade
+
+`Ipv4NetworkConfigurator.addManualRoutes` är **separat från**
+`addStaticRoutes`. INET 4.7:s NED-kontrakt beskriver att
+`addManualRoutes` läser manuella `<route>` från `config`-XML
+oberoende av automatisk generering. Den tidigare kompilatorn
+krävde `addStaticRoutes=False` för att inte hitta på
+Dijkstra-/shortest-path-routes, men underkände inte en explicit
+`addManualRoutes=False` från NED- eller INI-konfiguration.
+Då kunde en korrekt XML-källroute **ignoreras vid runtime**.
+
+Både normal IPv4-lowering och den oberoende
+`source_ipv4_ini_contract` kräver nu typstrikt:
+`addStaticRoutes=False`, `assignAddresses=True` och
+`addManualRoutes=True`. Identiska explicita NED-parametrar
+är fortsatt tillåtna, men motsägande källauktoriteter i
+NED-/module-/pattern-INI blockeras som
+`DUPLICATE_SEMANTIC_AUTHORITY`; om inget explicit värde
+finns emitteras inställningen. Det garanterar att inga
+manuella routes tyst avaktiveras på kompilatornivå.
+
+Adversariella source-only-tester provar dessa tre
+konfliktsätt och falsifierar en registrerad IPv4-renderer
+som emitterar `addManualRoutes=False`.
+Faktisk korrekt route installation och vidarebefordran
+måste fortfarande visas av pinned OMNeT++/INET-matrisen.
+
+Primärkälla:
+https://inet.omnetpp.org/docs/4.7/api/types/inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator.html

@@ -355,7 +355,7 @@ class ProtocolPlanTests(unittest.TestCase):
                         if "network.ipv4.address@1" in item.kinds)
             mutations = ("wrong-address", "wrong-mask", "missing-interface",
                          "invent-route", "wrong-configurator-ref",
-                         "auto-routing-enabled")
+                         "auto-routing-enabled", "disable-manual-routes")
             if any(f["kind"] == "network.ipv4.static-route"
                    for f in doc["facts"]):
                 mutations += ("wrong-gateway", "missing-route")
@@ -398,6 +398,10 @@ class ProtocolPlanTests(unittest.TestCase):
                         j = next(i for i, row in enumerate(emitted)
                                  if row.path == "addStaticRoutes")
                         emitted[j] = replace(emitted[j], value=True)
+                    elif mutation == "disable-manual-routes":
+                        j = next(i for i, row in enumerate(emitted)
+                                 if row.path == "addManualRoutes")
+                        emitted[j] = replace(emitted[j], value=False)
                     return replace(result, settings=ir.settings + tuple(emitted))
                 mutated = tuple(replace(item, renderer=forge)
                                 if item.id == ipv4.id else item for item in schedule)
