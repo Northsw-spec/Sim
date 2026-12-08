@@ -157,3 +157,45 @@ syntetiska paket eller test-skip infördes.
 Upstream:
 - https://playwright.dev/python/docs/actionability
 - https://playwright.dev/python/docs/api/class-locator
+
+## Native-grind: missade INI-inställningar är hårda fel (2026-12-08)
+
+En exekverbar `NetworkDocument` kan ge korrekt källbunden
+`EngineIR` och ändå innehålla en INI-väg som **aldrig får effekt**
+hos OMNeT++: ett namn kan vara felstavat, en modul kan saknas
+på det valda NED-trädet, ett tidigare wildcard kan vinna
+precedens eller ett fast NED-värde kan göra INI-värdet
+verkningslöst. Att endast jämföra source-fakta och genererad
+INI-sträng upptäcker inte nödvändigtvis dessa fel.
+
+OMNeT++ har en **egen runtimekontroll** för detta. Nu
+genererar `sim/compiler.py` alltid:
+- `unused-entry-check = error`
+- `unused-entry-check-time = end`
+
+Det är **riktiga OMNeT++-konfigurationsalternativ**, inte
+Python-protokollmockning. `end` väljs för att inte falskt
+underkänna parametrar i moduler som skapas dynamiskt efter
+initialisering. Förekomster som inte konsumeras ska alltså
+få motorn att avsluta med ett fel i stället för en varning.
+Inställningen gäller även äldre dokumentformat för att behålla
+det redan testade identiska NED/INI-utdata-kontraktet mellan
+migrerade och ursprungliga dokument; giltiga legacy-scenarier
+måste fortsatt klara samma native-verifiering.
+
+`_validate_runner_owned_result_options` blockerar nu
+källauktoriteter som försöker skriva över
+`unused-entry-check` eller `unused-entry-check-time`.
+Två nya unittest-metoder prövar ett riktigt typed v3-dokument
+och avvisar explicita `off`, `warning` och
+`initialization`-överskrivningar. Motorns own check omfattar
+NED-parametertilldelningar och `typename`, men **inte**
+alla resultat-/recording-options eller om NED-koden använder
+varje parameter internt. Detta skydd är därför ett ytterligare
+motorevidenskrav, inte ett protokollfidelitetsbevis.
+
+Primärkällor:
+- https://doc.omnetpp.org/manual/ch-config-sim
+  (10.3.3 Entries That Have No Effect)
+- https://doc.omnetpp.org/manual/appendix-config-options
+  (`unused-entry-check` och `unused-entry-check-time`)
