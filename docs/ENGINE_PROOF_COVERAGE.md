@@ -141,3 +141,17 @@ DLT_IEEE802_11 parsing, genuine management subtype and MAC header
 bytes. One case has matched SSID; the wrong-SSID control must not
 show authentication or association frames. This does not register
 an executable 802.11 vendor/security fact or assert WPA.
+
+## Wi-Fi eventlog radio path study (raw exploration gate)
+
+Both existing native WLAN PCAP proof cases now additionally request the
+trusted runner's bounded `record-eventlog=true` option, which emits the
+original `results/sim-kernel.elog`. This does **not** make a packet-hop
+or air-delivery claim. The runner and independent verifier must first
+confirm the exact original eventlog SHA-256, 16 MiB ceiling and complete
+SimulationEnd record. Analysis of native `MC/E/BS/ES/SD` records will then
+determine whether a source-bound radio TX -> medium -> destination-radio
+receive chain with unambiguous per-message identity exists. PCAP files at
+two interfaces may contain duplicates of the same captured bytes; matching
+them alone cannot prove a radio reception. This gate keeps the difference
+explicit and does not change compiled OMNeT++/INET binary artifacts.

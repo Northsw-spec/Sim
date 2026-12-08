@@ -65,13 +65,16 @@ def main() -> int:
             label, document, infrastructure_expectations(ssid_mismatch=bad_ssid),
             output=output, engine_root=engine_root,
             inventory_path=inventory_path, timeout=args.timeout,
-            record_wifi_pcap=True,
+            record_wifi_pcap=True, record_eventlog=True,
         )
         manifests = list((output / label).glob("scenario-*/manifest.json"))
         if len(manifests) != 1:
             raise RuntimeError(label + ": missing unique native run manifest")
         manifest_path = manifests[0]
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (manifest.get("kernelEventlogRequested") is not True
+                or "results/sim-kernel.elog" not in result["rawFilesSha256"]):
+            raise RuntimeError(label + ": missing SHA-bound native OMNeT++ eventlog")
         if manifest.get("wifiPcapCaptureRequested") is not True:
             raise RuntimeError(label + ": native WLAN capture was not runner-owned")
         if manifest.get("wifiPcapCaptures") != list(model.wifi_pcap_captures):

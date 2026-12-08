@@ -119,7 +119,10 @@ class InfrastructureWirelessTests(unittest.TestCase):
                 self.assertEqual(validate_document(doc, INV), original)
                 unrecorded = compile_document(doc, INV)
                 self.assertNotIn(".recordPcap = true", unrecorded.ini_source)
-                model = compile_document(doc, INV, record_wifi_pcap=True)
+                model = compile_document(doc, INV, record_wifi_pcap=True,
+                                         record_eventlog=True)
+                self.assertIn("record-eventlog = true", model.ini_source)
+                self.assertIn("eventlog-max-size = 16MiB", model.ini_source)
                 self.assertEqual(model.status, "GENERATED_NOT_RUN")
                 self.assertEqual(len(model.wifi_pcap_captures), 2)
                 self.assertEqual(
