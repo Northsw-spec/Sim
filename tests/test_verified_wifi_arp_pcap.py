@@ -12,6 +12,7 @@ from sim.verified_wifi_arp_pcap import (
 
 STA=bytes.fromhex("0aaa00000001")
 AP=bytes.fromhex("0aaa00000002")
+WIRED=bytes.fromhex("0aaa00000004")
 BCAST=bytes.fromhex("ffffffffffff")
 LLC=bytes.fromhex("aaaa030000000806")
 
@@ -19,7 +20,9 @@ LLC=bytes.fromhex("aaaa030000000806")
 def arp_packet(*, reply: bool=False) -> bytes:
     a,b = (("10.0.0.2","10.0.0.1") if reply
            else ("10.0.0.1","10.0.0.2"))
-    mac_a,mac_b = ((AP,STA) if reply else (STA,b"\x00"*6))
+    # Independent wired host's RFC826 sender is NOT the AP's own MAC.
+    # INET 4.7 downlink still records AP in 802.11 Address3.
+    mac_a,mac_b = ((WIRED,STA) if reply else (STA,b"\x00"*6))
     return (struct.pack("!HHBBH",1,0x0800,6,4,2 if reply else 1)
             + mac_a + ipaddress.IPv4Address(a).packed
             + mac_b + ipaddress.IPv4Address(b).packed)
@@ -77,6 +80,16 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         self.assertEqual(compared["perCaptureArpFrameCounts"],
                          {"host-a":2,"access-point":2})
         self.assertEqual(len(compared["headerCandidates"]),1)
+        real=compared["headerCandidates"][0]
+        self.assertEqual(real["observedAp80211Address3"],
+                         ":".join(f"{p:02x}" for p in AP))
+        self.assertEqual(real["observedOriginalArpSenderMac"],
+                         ":".join(f"{p:02x}" for p in WIRED))
+        self.assertTrue(real["inet47ApAddress3UsesApMac"])
+        self.assertFalse(real["ethernetOriginMacPreservedIn80211Address3"])
+        self.assertTrue(real["arpPayloadOriginMacPreserved"])
+        self.assertFalse(compared["transparent80211SourceMacFidelityVerified"])
+        self.assertTrue(compared["pinnedInet47ApAddress3RewritingObserved"])
         self.assertFalse(compared["arpRequestReplyCausallyPaired"])
         self.assertFalse(compared["wirelessPacketPathVerified"])
 
@@ -101,6 +114,41 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         self.assertIsNone(wds["bssidMac80211"])
         self.assertEqual(wds["sourceMac80211"],mac(STA))
         self.assertEqual(wds["destinationMac80211"],mac(BCAST))
+
+    def test_pinned_inet47_ap_rewrites_address3_but_preserves_original_arp_payload(self):
+        # The real AP source C++ assigns fromDS Address3=mib->address
+        # unconditionally, unlike transparent original source forwarding.
+        raw=pcap(frame_arp(to_ds=True),frame_arp(reply=True,from_ds=True))
+        parsed=inspect_ieee80211_arp_bytes(raw)
+        req,rep=parsed["arpObservations"]
+        self.assertEqual(req["sourceMac80211"],req["arpSourceMac"])
+        self.assertEqual(rep["sourceMac80211"],rep["bssidMac80211"])
+        self.assertNotEqual(rep["sourceMac80211"],rep["arpSourceMac"])
+        self.assertEqual(rep["arpSourceMac"],
+                         ":".join(f"{p:02x}" for p in WIRED))
+        proof=compare_native_wifi_arp_captures(
+            {"host-a":parsed,"access-point":parsed},wrong_ssid=False)
+        self.assertFalse(proof["transparent80211SourceMacFidelityVerified"])
+
+        # A purported AP identity with unconnected Address3 must not pass.
+        fake=bytearray(frame_arp(reply=True,from_ds=True))
+        fake[16:22]=bytes.fromhex("0aaa000000ff")
+        invalid=inspect_ieee80211_arp_bytes(
+            pcap(frame_arp(to_ds=True),bytes(fake)))
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a":invalid,"access-point":invalid},wrong_ssid=False)
+
+        # A hypothetical transparent IEEE 802.11 bridge can preserve
+        # original source; but that is NOT the observed pinned INET 4.7
+        # behavior and must not be used as evidence for this exact model.
+        transparent=bytearray(frame_arp(reply=True,from_ds=True))
+        transparent[16:22]=WIRED
+        not_current=inspect_ieee80211_arp_bytes(
+            pcap(frame_arp(to_ds=True),bytes(transparent)))
+        with self.assertRaises(ValueError):
+            compare_native_wifi_arp_captures(
+                {"host-a":not_current,"access-point":not_current},wrong_ssid=False)
 
     def test_no_arp_data_on_negative_ssid_does_not_fake_protocol_proof(self):
         beacon=bytes.fromhex("80000000")+BCAST+AP+AP+b"\x00\x00"+b"\x00"*10

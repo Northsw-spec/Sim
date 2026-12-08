@@ -134,8 +134,10 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
 
     A pair of independently SHA-checked native capture *interfaces*
     can contain identical packets. We DO NOT claim an independent
-    receiver confirmation, request/reply causal pairing or unique
-    radio-to-PCAP identity from these headers alone.
+    receiver confirmation, request/reply causal pairing, transparent
+    Ethernet source MAC preservation, or unique radio-to-PCAP identity.
+    Pinned INET 4.7 AP 802.11 Address3 rewriting is observed and
+    explicitly disclosed; it is NOT promoted to standards fidelity.
     """
     if set(captures) != {"host-a", "access-point"} or type(wrong_ssid) is not bool:
         raise ValueError("wrong source-bound WLAN ARP capture owners")
@@ -172,7 +174,16 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
                             and req["bssidMac80211"] is not None
                             and req["bssidMac80211"] == rep["bssidMac80211"]
                             and req["sourceMac80211"] == req["arpSourceMac"]
-                            and rep["sourceMac80211"] == rep["arpSourceMac"]
+                            # Pinned INET 4.7 Ieee80211Mac::encapsulate()
+                            # hardcodes AP->STA Address3 to mib->address,
+                            # even if the bridged payload's RFC826 sender
+                            # is the *wired* host's distinct MAC. This is
+                            # a VERIFIED source-address fidelity limitation,
+                            # not a reason to reinterpret Address3 as BSSID
+                            # or to claim transparent 802.11 L2 bridging.
+                            # Full source preservation is NOT proven.
+                            and rep["sourceMac80211"] == rep["bssidMac80211"]
+                            and rep["arpSourceMac"] != rep["sourceMac80211"]
                             and rep["destinationMac80211"] == req["sourceMac80211"]):
                         found.append((req,rep))
             return found
@@ -182,6 +193,11 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         request_reply = [{
             "request": a[0][0], "reply": a[0][1],
             "requestAndReplyHeaderCandidatesOnly": True,
+            "inet47ApAddress3UsesApMac": True,
+            "ethernetOriginMacPreservedIn80211Address3": False,
+            "arpPayloadOriginMacPreserved": True,
+            "observedAp80211Address3": a[0][1]["sourceMac80211"],
+            "observedOriginalArpSenderMac": a[0][1]["arpSourceMac"],
         }]
     return {
         "schemaVersion": 1,
@@ -193,4 +209,6 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         "headerCandidates": request_reply,
         "arpRequestReplyCausallyPaired": False,
         "wirelessPacketPathVerified": False,
+        "transparent80211SourceMacFidelityVerified": False,
+        "pinnedInet47ApAddress3RewritingObserved": not wrong_ssid,
     }

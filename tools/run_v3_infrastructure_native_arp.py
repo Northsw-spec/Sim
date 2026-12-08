@@ -150,6 +150,13 @@ def main() -> int:
             "wrongSsid": bad_ssid,
             "individualArpTransactionCausalityVerified": False,
             "wireless80211ArpHeaderBytesVerified": not bad_ssid,
+            # The pinned INET 4.7 AP intentionally writes its own MAC to
+            # 802.11 FromDS Address3. Real RFC826 ARP sender stays wired
+            # host MAC, so successful protocol traffic is not proof of
+            # transparent original-source address fidelity.
+            "80211TransparentSourceAddressFidelityVerified": False,
+            "pinnedInet47ApAddress3RewritingObserved": candidate[
+                "pinnedInet47ApAddress3RewritingObserved"],
             "globalArpUsed": False,
         }
         results.append(result)

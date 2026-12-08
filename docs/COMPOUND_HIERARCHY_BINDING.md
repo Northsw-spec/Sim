@@ -708,3 +708,64 @@ This is not a reduction in a positive proof threshold: the
 matching-SSID case still requires at least one actual native
 28-byte request, one reply, one completed resolution, genuine
 802.11 frame bytes and delivered UDP traffic.
+
+
+## Pinned INET 4.7.0: verified AP FromDS Address3 source-rewriting limitation
+
+A new adversarial test first required the 802.11 FromDS=1
+**original source** MAC in Address3 to agree with the
+RFC826 ARP sender MAC in the embedded LLC/SNAP payload. This is
+the relevant IEEE 802.11 three-address semantic, so the test
+must not be silently relabeled a successful link-layer fidelity
+proof when the actual native recording contradicts it.
+
+The **real, SHA-authenticated** 802.11 DLT105 PCAP from the ordinary
+\`Arp\` positive bridge case showed:
+
+| Source-bound original octets | STA uplink ARP Request | AP downlink ARP Reply |
+| --- | --- | --- |
+| ToDS / FromDS | 1 / 0 | 0 / 1 |
+| Receiver Address 1 | AP \`0a:aa:00:00:00:01\` | STA \`0a:aa:00:00:00:03\` |
+| Transmitter Address 2 | STA \`0a:aa:00:00:00:03\` | AP \`0a:aa:00:00:00:01\` |
+| Address 3 | broadcast \`ff:ff:ff:ff:ff:ff\` | **AP \`0a:aa:00:00:00:01\`** |
+| Actual RFC826 ARP sender MAC | STA \`0a:aa:00:00:00:03\` | **wired host \`0a:aa:00:00:00:04\`** |
+
+The discrepancy is now independently traced to the **exact
+pinned upstream INET 4.7.0 C++ source**, not guessed from a
+successful UDP count:
+
+\`src/inet/linklayer/ieee80211/mac/Ieee80211Mac.cc\`,
+\`Ieee80211Mac::encapsulate()\`, access-point branch:
+
+\`\`\`cpp
+if (mib->bssStationData.stationType == Ieee80211Mib::ACCESS_POINT) {
+    header->setFromDS(true);
+    header->setAddress3(mib->address);
+    header->setReceiverAddress(destAddress);
+}
+\`\`\`
+
+Here \`mib->address\` is the AP's own MAC. The original
+RFC826 ARP payload retains the *different* wired peer's
+sender MAC. Accordingly the version-specific source-bound
+research proof now **requires and exposes this observed
+rewriting**, rather than declaring transparent 802.11 MAC
+source forwarding to be correct or replacing the real
+native bytes with a synthetic frame.
+
+The evidence reports
+\`transparent80211SourceMacFidelityVerified=false\` and
+\`pinnedInet47ApAddress3RewritingObserved=true\`
+(positive case). A deliberately positive L2 source fidelity
+claim would **fail on this pinned engine**; any separate
+standards-conformant implementation or INET version upgrade
+needs a fresh, independent byte-level test. The confirmed
+native local ARP request/reply, completed resolution,
+SSID-negative isolation, wired kernel cable arrivals
+and 36 UDP deliveries remain legitimate, *narrower* claims.
+
+Pinned upstream source:
+https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/linklayer/ieee80211/mac/Ieee80211Mac.cc
+
+IEEE 802.11 Address3 source semantics:
+https://web.mit.edu/6.263/www/802_11tut.pdf

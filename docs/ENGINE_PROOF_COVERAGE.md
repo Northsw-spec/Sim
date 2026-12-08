@@ -203,3 +203,22 @@ frames; a positive case must show native Arp resolution
 and reversed ARP request/reply header candidates. This is
 not proof of physical RF fidelity, WPA, or per-packet unique
 radio/ARP/PCAP causal identity.
+
+
+## Explicit IEEE80211 Address3 fidelity boundary for pinned native-Arp case
+
+The real engine gate for \`v3-infrastructure-native-arp-evidence\`
+must **not** treat native IPv4/ARP reachability or copied raw
+RFC826 payload as proof of transparently preserved original
+MAC source identity in 802.11 FromDS data headers.
+The current pinned upstream \`Ieee80211Mac::encapsulate()\`
+AP branch writes \`Address3=mib->address\`, observed as AP's
+own MAC in the native ARP Reply while the original RFC826
+ARP sender remains the wired host's distinct MAC.
+The two distinct address observations must be recorded,
+not conflated. Positive/negative requirements for native
+\`Arp\` module, packet counters/vectors, LLC/SNAP ARP octets,
+radio/kernellog events, and UDP receipt all remain mandatory.
+Claims are bounded to *working INET native ARP research
+path* with \`transparent80211SourceMacFidelityVerified=false\`;
+a standards-fidelity assertion remains unproved.
