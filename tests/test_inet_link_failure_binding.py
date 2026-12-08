@@ -12,7 +12,8 @@ from sim.engine_ir import EngineIR, EngineSetting
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from tools.typed_v3_fault_fixture import (timed_link_failure_document, direct_link_document,
-                                          parallel_link_document, parallel_link_expectations)
+                                          parallel_link_document, parallel_link_expectations,
+                                          cross_pod_local_ethernet_fault_document)
 from tools.typed_v3_compound_fixture import cross_pod_physical_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +134,33 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
             with self.subTest(scope=scope), self.assertRaisesRegex(
                     DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
                 self._render(doc)
+
+    def test_native_cross_pod_fault_controls_change_only_link_events(self):
+        # The real native suite should have matched source, seed and
+        # topology controls. Its additional 110s PingApp experiment
+        # exercises a local Ethernet transition with unrelated PPP
+        # boundary links present but never modified.
+        baseline = cross_pod_local_ethernet_fault_document(broken=False)
+        broken = cross_pod_local_ethernet_fault_document(broken=True)
+        recovered = cross_pod_local_ethernet_fault_document(recovered=True)
+        for field in ("id", "elements", "relations", "simulation"):
+            with self.subTest(field=field):
+                self.assertEqual(baseline[field], broken[field])
+                self.assertEqual(broken[field], recovered[field])
+        self.assertEqual(baseline["facts"], broken["facts"][:-1])
+        self.assertEqual(broken["facts"], recovered["facts"][:-1])
+        self.assertEqual(broken["facts"][-1]["ownerId"], "ethernet-cable")
+        self.assertEqual(recovered["facts"][-1]["ownerId"], "ethernet-cable")
+        self.assertIn("cross-pod-ppp-cable",
+                      {link["id"] for link in baseline["relations"]})
+        for case in (baseline, broken, recovered):
+            with self.subTest(case=case["facts"][-1]["id"]):
+                generated = self._render(case)
+                self.assertIn("scenarioManager: ScenarioManager",
+                              generated.ned_source)
+                if len(case["facts"]) > len(baseline["facts"]):
+                    self.assertIn("src-gate", generated.ini_source)
+                    self.assertNotIn("{{module:", generated.ini_source)
 
     def test_unrelated_compound_boundary_must_not_block_local_link_fault(self):
         # The same topology has both cross-pod PPP connections through

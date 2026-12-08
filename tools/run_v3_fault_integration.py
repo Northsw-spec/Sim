@@ -23,6 +23,8 @@ from tools.typed_v3_fault_fixture import (  # noqa: E402
     timed_link_failure_document, timed_link_failure_expectations,
     direct_link_document, direct_link_expectations,
     parallel_link_document, parallel_link_expectations,
+    cross_pod_local_ethernet_fault_document,
+    cross_pod_local_ethernet_fault_expectations,
 )
 
 
@@ -47,9 +49,13 @@ def main() -> int:
     parallel_base = parallel_link_document(broken=False)
     parallel_down = parallel_link_document(broken=True)
     parallel_up = parallel_link_document(recovered=True)
+    mixed_base = cross_pod_local_ethernet_fault_document(broken=False)
+    mixed_down = cross_pod_local_ethernet_fault_document(broken=True)
+    mixed_up = cross_pod_local_ethernet_fault_document(recovered=True)
     for group in ((ospf_base, ospf_down),
                   (direct_base, direct_down, direct_up),
-                  (parallel_base, parallel_down, parallel_up)):
+                  (parallel_base, parallel_down, parallel_up),
+                  (mixed_base, mixed_down, mixed_up)):
         if len({doc["id"] for doc in group}) != 1:
             raise RuntimeError("controlled fault experiments changed document identity")
     for name in ("elements", "relations", "simulation"):
@@ -69,6 +75,13 @@ def main() -> int:
     if (direct_base["facts"] != direct_down["facts"][:-1]
             or direct_down["facts"] != direct_up["facts"][:-1]):
         raise RuntimeError("direct-link controls differ in more than link-state events")
+    for field in ("elements", "relations", "simulation"):
+        if (mixed_base[field] != mixed_down[field]
+                or mixed_base[field] != mixed_up[field]):
+            raise RuntimeError("mixed cross-pod control changed topology, seed or time axis")
+    if (mixed_base["facts"] != mixed_down["facts"][:-1]
+            or mixed_down["facts"] != mixed_up["facts"][:-1]):
+        raise RuntimeError("mixed cross-pod controls differ beyond fault events")
 
     results = []
     cases = (
@@ -80,6 +93,12 @@ def main() -> int:
         ("parallel-intact-baseline", parallel_base, parallel_link_expectations(broken=False), False, False),
         ("parallel-secondary-down-at-39s", parallel_down, parallel_link_expectations(broken=True), True, False),
         ("parallel-secondary-up-at-41s", parallel_up, parallel_link_expectations(recovered=True), True, True),
+        ("cross-pod-local-intact-baseline", mixed_base,
+         cross_pod_local_ethernet_fault_expectations(broken=False), False, False),
+        ("cross-pod-local-down-at-39s", mixed_down,
+         cross_pod_local_ethernet_fault_expectations(broken=True), True, False),
+        ("cross-pod-local-up-at-41s", mixed_up,
+         cross_pod_local_ethernet_fault_expectations(recovered=True), True, True),
     )
     for label, raw, expected, breaking, restoring in cases:
         document = validate_document(raw, inventory)
@@ -120,7 +139,9 @@ def main() -> int:
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": "OSPF controls, direct IPv4 recovery, and independent dual-cable gate-specific faults",
+        "scope": ("OSPF controls, direct IPv4 recovery, independent dual-cable "
+                  "gate-specific faults, and controlled nested-PPP/local-Ethernet "
+                  "break/restoration with native raw replay"),
         "results": results,
     }
     (output / "suite-report.json").write_text(json.dumps(suite, indent=2, sort_keys=True) + "\n",

@@ -278,3 +278,70 @@ def parallel_link_expectations(*, broken: bool = True, recovered: bool = False):
             "scalar": "ping loss rate (%)", "operator": "<", "value": 100,
         })
     return {"schemaVersion": 1, "assertions": assertions}
+
+
+def cross_pod_local_ethernet_fault_document(
+    *, broken: bool = True, recovered: bool = False,
+) -> dict:
+    """One real local Ethernet failure alongside unrelated cross-pod PPP.
+
+    Three controlled native experiments preserve one typed v3 source
+    topology/seed and differ only in authored link-transition facts.
+    Both events target the local host-a/router Ethernet cable; they must
+    not target any scalar boundary gate on the independent PPP cable.
+    """
+    if recovered and not broken:
+        raise ValueError("cross-pod recovery requires a preceding break")
+    from tools.typed_v3_compound_fixture import cross_pod_physical_document
+
+    doc = cross_pod_physical_document(mixed=True)
+    doc["id"] = "typed-v3-cross-pod-local-ethernet-fault"
+    doc["simulation"]["simTimeLimit"] = "110s"
+    probes = [fact for fact in doc["facts"]
+              if fact["kind"] == "network.traffic.icmp"
+              and fact["kindVersion"] == 2
+              and fact["ownerId"] == "host-a"]
+    if len(probes) != 1:
+        raise ValueError("cross-pod control requires exactly one ICMP probe")
+    probes[0]["data"]["startTime"] = "35s"
+    probes[0]["data"]["stopTime"] = "95s"
+    relations = {row["id"]: row for row in doc["relations"]
+                 if row["kind"] == "network.physical-link"}
+    if ("ethernet-cable" not in relations
+            or "cross-pod-ppp-cable" not in relations):
+        raise ValueError("cross-pod fault control lacks expected physical cables")
+    doc["elements"].append({
+        "id": "scenario-manager", "kind": "network.device",
+        "properties": {"binding": {
+            "engine": "inet", "nedType": SCENARIO_TYPE,
+            "nedName": "scenarioManager",
+            "gateSizes": {}, "parameters": {},
+        }},
+    })
+    if broken:
+        doc["facts"].append({
+            "id": "cross-pod-local-eth-break-at-39s",
+            "kind": "network.fault.link-down", "kindVersion": 2,
+            "ownerId": "ethernet-cable",
+            "data": {"at": "39s"}, "references": [],
+        })
+    if recovered:
+        doc["facts"].append({
+            "id": "cross-pod-local-eth-restore-at-41s",
+            "kind": "network.fault.link-up", "kindVersion": 1,
+            "ownerId": "ethernet-cable",
+            "data": {"at": "41s"}, "references": [],
+        })
+    return doc
+
+
+def cross_pod_local_ethernet_fault_expectations(
+    *, broken: bool = True, recovered: bool = False,
+) -> dict:
+    """Native PingApp controls prove delivery *after* physical restoration.
+
+    Before the 39s break, a 35s-start PingApp can receive at most ~4
+    one-second probes. Requiring >=20 receptions in the recovery case,
+    coupled with a positive loss rate, proves real post-41s delivery.
+    """
+    return direct_link_expectations(broken=broken, recovered=recovered)

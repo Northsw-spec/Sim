@@ -657,3 +657,38 @@ pinnad native-motorevidens innan den påstås verifierad.
 
 Officiell INET 4.7.0 ScenarioManager-bindning:
 https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html
+
+## Pinned-native acceptansprov för lokal länkhändelse i nested PPP-topologi (2026-12-08)
+
+För att inte utge source-only-grinden ovan för ett verkligt
+protokollbevis ingår nu också ett **kontrollerat motortest**
+i `tools/run_v3_fault_integration.py`:
+
+- `cross-pod-local-intact-baseline`: direkt Ethernet mellan
+  `host-a` och `router` inne i en faktisk grupp, medan
+  en orelaterad PPP-kabel passerar genom NED-gruppgrindar;
+- `cross-pod-local-down-at-39s`: exakt samma dokument,
+  seed, nätverksgrupper och ICMP-trafik med ett enda
+  `network.fault.link-down@2` på **enbart** lokala Ethernet;
+- `cross-pod-local-up-at-41s`: identiskt med föregående,
+  förutom ett källägt `network.fault.link-up@1` på
+  samma kabel vid 41 sekunders simtid.
+
+ICMP-arbetslasten körs mellan 35 och 95 sekunder på den
+samma 110s-tidsaxeln; `>=20` mottagna ping efter
+återställning kan **inte** enbart förklaras av de cirka
+fyra möjliga paketen före 39s-brottet. Positiva
+loss/rx-rubriker kräver verklig observerad trafik och
+kontrollerad länkstörning, inte enbart att ScenarioManager
+XML innehåller `connect` eller att OMNeT++ avslutar med
+exitkod noll. Alla tre fallen kräver separat
+källbunden råevidens och `verify_evidence.py`-replay.
+Suite-matrisen utökas därför från 8 till 11 verkliga
+scenarier. **PASS får rapporteras först efter att det
+pinnade native-jobbet faktiskt är färdigt på exakt HEAD.**
+
+Native-provet gör inte anspråk på OSPF-link-up-konvergens:
+routertypen är `inet.node.inet.Router`, inte
+`inet.node.ospfv2.OspfRouter`. Den kända OSPF-
+återhämtningsblockeringen i `runtime_interactions.py`
+behålls oförändrad.
