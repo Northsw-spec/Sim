@@ -314,6 +314,11 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     scalar_gate_bindings: set[tuple[str, str, int | None]] = set()
     functional_vector_bindings: set[tuple[str, str, int]] = set()
     functional_gate_directions: dict[tuple[str, str], str] = {}
+    # Multiple indexed resources legitimately share one NED gate name, but
+    # a scalar resource and an indexed resource MUST NOT claim that same
+    # name inside one functional module. EngineIR uses one gate-name key and
+    # otherwise would silently discard the conflicting source gate identity.
+    functional_gate_shapes: dict[tuple[str, str], bool] = {}
     for element in elements.values():
         _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
@@ -396,6 +401,16 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 _error("INVALID_GATE", "NED vector gate index must be a nonnegative integer")
             if group_boundary and has_index:
                 _error("INVALID_BOUNDARY_GATE", "generated group boundaries support explicit scalar gates only")
+            if not group_boundary:
+                shape_key = (parent, binding["gate"])
+                prior_shape = functional_gate_shapes.get(shape_key)
+                if prior_shape is not None and prior_shape != has_index:
+                    _error(
+                        "AMBIGUOUS_GATE_SHAPE",
+                        "one functional NED gate name cannot be both scalar and vector",
+                        "$.elements",
+                    )
+                functional_gate_shapes[shape_key] = has_index
             key = (parent, binding["gate"], index)
             if key in scalar_gate_bindings:
                 _error("DUPLICATE_BINDING", "same functional module gate/index bound twice")

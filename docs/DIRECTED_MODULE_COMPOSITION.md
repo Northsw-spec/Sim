@@ -91,3 +91,10 @@ oberoende verkligt motorprov, inte en allmän gissningsregel.
 **Källor:**
 [OMNeT++ NED gate vectors](https://doc.omnetpp.org/manual/appendix-ned-ref)
 och [INET 4.7 PacketMultiplexer](https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-common-PacketMultiplexer.ned.html).
+
+
+## Enhetligt NED-gatenamn inom en funktionell modul (2026-12-08)
+
+Den källvaliderade v3-grafen kunde tidigare innehålla **både en skalär `network.gate` och en indexerad `network.gate` med samma `(parentId, gate)`**. De korrekta vektorerna `mux.in[0]` och `mux.in[1]` uppfyllde fortfarande heltäckningskontrollen även om ytterligare en okopplad `mux.in` fanns. Vid projektion till `EngineIR` representeras funktionella gate-riktningar per gatenamn, och den extra källresursen skulle då tyst försvinna ur den modellen. Samma konflikt kunde uppstå med ett falskt `mux.out[0]` bredvid riktiga skalära `mux.out`.
+
+`validate_v3` avvisar nu **`AMBIGUOUS_GATE_SHAPE`** för denna form av typblandning redan på källgrafnivå, oberoende av ordningen mellan element och utan att härleda paket- eller protokollbeteende. Flera **indexerade** instanser av samma vektor, och samma gatenamn i *olika moduler*, är fortfarande tillåtna. Två adversariella testmetoder prövar båda attackriktningarna i fram- och bakvänd ordning. Detta skyddar källgraf → `EngineIR` mot att tappa en explicit portidentitet; det är **inte** ett nytt bevis för någon INET-protokollfunktion.

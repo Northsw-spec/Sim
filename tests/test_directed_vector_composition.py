@@ -104,6 +104,42 @@ class DirectedVectorCompositionTests(unittest.TestCase):
             resolve_directed_gate(
                 "inet.queueing.source.ActivePacketSource","out","output",INV,indexed=True)
 
+
+    def test_extra_scalar_alias_of_vector_is_rejected_before_ir_loses_source_port(self):
+        # The complete valid mux.in[0]/in[1] vector must not conceal an
+        # additional, disconnected mux.in scalar source resource. The old
+        # source equality check counted all vector indices but never checked
+        # a *separate* scalar declaration with the same gate name. EngineIR
+        # would flatten both shapes into one scalar_gates["in"] entry.
+        for reverse in (False, True):
+            with self.subTest(reverse_elements=reverse):
+                doc = directed_vector_document()
+                hidden = copy.deepcopy(get(doc, "mux-in-0"))
+                hidden["id"] = "mux-in-unindexed-alias"
+                del hidden["properties"]["binding"]["index"]
+                doc["elements"].append(hidden)
+                if reverse:
+                    doc["elements"].reverse()
+                with self.assertRaisesRegex(DocumentError, "AMBIGUOUS_GATE_SHAPE"):
+                    validate_document(doc, INV)
+
+    def test_extra_vector_alias_of_scalar_is_rejected_before_ir(self):
+        # Symmetric attack: mux.out is an existing scalar; an additional
+        # mux.out[0] source object must be rejected even when unconnected.
+        # The gate-name rule belongs to the source graph, not to the
+        # version-specific INET module registry.
+        for reverse in (False, True):
+            with self.subTest(reverse_elements=reverse):
+                doc = directed_vector_document()
+                hidden = copy.deepcopy(get(doc, "mux-out"))
+                hidden["id"] = "mux-out-indexed-alias"
+                hidden["properties"]["binding"]["index"] = 0
+                doc["elements"].append(hidden)
+                if reverse:
+                    doc["elements"].reverse()
+                with self.assertRaisesRegex(DocumentError, "AMBIGUOUS_GATE_SHAPE"):
+                    validate_document(doc, INV)
+
     def test_vector_cannot_be_bound_as_an_unindexed_scalar(self):
         doc=directed_vector_document()
         get(doc,"mux-in-0")["properties"]["binding"].pop("index")
