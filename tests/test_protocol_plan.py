@@ -17,6 +17,7 @@ from sim.binding_registry import (
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineSetting
 from tools.typed_v3_ospf_fixture import typed_ospf_document
+from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 from tools.typed_v3_udp_fixture import typed_udp_echo_document
 from tools.typed_v3_stp_fixture import typed_stp_document
@@ -289,6 +290,54 @@ class ProtocolPlanTests(unittest.TestCase):
                        if item.id == binding.id else item for item in scheduled)
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
             project_v3_network(doc, EngineIR.from_graph(doc), INV, bindings=silent)
+
+    def test_ospf_source_exact_xml_rejects_mutated_router_area_and_ports(self):
+        import xml.etree.ElementTree as ET
+        for document_factory in (typed_ospf_document, typed_ospf_area_mismatch_document):
+            doc = validate_document(document_factory(), INV)
+            schedule = plan_graph_bindings(doc)
+            ospf = next(item for item in schedule
+                        if "network.routing.ospfv2.area@1" in item.kinds)
+            for mutation in ("wrong-router-path", "wrong-area", "wrong-cost",
+                             "omit-interface", "wrong-priority", "extra-router"):
+                def sabotage(document, ir, inventory):
+                    result = ospf.renderer(document, ir, inventory)
+                    emitted = list(result.settings[len(ir.settings):])
+                    idx = next(i for i, setting in enumerate(emitted)
+                               if setting.path == "ospf.ospfConfig")
+                    setting = emitted[idx]
+                    root = ET.fromstring(setting.value["value"])
+                    routers = root.findall("Router")
+                    ports = [port for router in routers for port in router
+                             if port.tag in {"BroadcastInterface", "PointToPointInterface"}]
+                    if mutation == "wrong-router-path":
+                        routers[0].set("name", "unknown.router")
+                    elif mutation == "wrong-area":
+                        ports[0].set("areaID", "0.0.0.251")
+                    elif mutation == "wrong-cost":
+                        ports[0].set("interfaceOutputCost", "999")
+                    elif mutation == "omit-interface":
+                        parent = next(router for router in routers if ports[0] in list(router))
+                        parent.remove(ports[0])
+                    elif mutation == "wrong-priority":
+                        item = next(port for port in ports if port.tag == "BroadcastInterface")
+                        item.set("routerPriority", "255")
+                    elif mutation == "extra-router":
+                        ET.SubElement(root, "Router", {
+                            "name": "phantom", "RFC1583Compatible": "true",
+                        })
+                    emitted[idx] = replace(
+                        setting, value={"type": "xml", "value": ET.tostring(
+                            root, encoding="unicode", short_empty_elements=True)},
+                    )
+                    return replace(result, settings=ir.settings + tuple(emitted))
+                mutated = tuple(replace(item, renderer=sabotage)
+                                if item.id == ospf.id else item for item in schedule)
+                with self.subTest(fixture=document_factory.__name__, mutation=mutation):
+                    with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+                        project_v3_network(
+                            doc, EngineIR.from_graph(doc), INV, bindings=mutated,
+                        )
 
     def test_scenario_source_exact_xml_contract_rejects_rewritten_events(self):
         import xml.etree.ElementTree as ET

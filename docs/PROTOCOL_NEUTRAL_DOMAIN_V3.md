@@ -275,3 +275,37 @@ Underlag:
 - OMNeT++ INI/XML-parameterregler: https://doc.omnetpp.org/manual/ch-config-sim
 - INET 4.7.0 ScenarioManager NED:
   https://inet.omnetpp.org/docs/4.7/api/types/inet.common.scenario.ScenarioManager.html
+
+## OSPFv2-källkontrakt för exakt XML-konfiguration (2026-12-08)
+
+`network.routing.ospfv2.area@1`, routerinstanser i version @1/@2
+och `network.routing.ospfv2.interface@1` projiceras nu även av ett
+**separat källbundet förväntningskontrakt** `source_ospfv2_ini_contract`.
+Den befintliga generella `setting_source_contract`-grinden fryser
+förväntningen innan den registrerade OSPF-renderern exekveras och
+kontrollerar sedan exakt XML-konfigurationens varje element och
+attribut under `OSPFASConfig`. Källans deklarerade areor, adresser,
+router-NED-sökvägar, gränssnittsnamn/-läge, routingkostnad,
+routerprioritet och `RFC1583Compatible` måste bevaras. En extra
+eller tappad router/port kan inte godkännas enbart därför att
+XML-dokumentet fortfarande är syntaktiskt giltigt.
+
+Adversariella source-only-regressionstester manipulerar routerväg,
+portens area, interfacekostnad, portens förekomst, prioritet
+och en påhittad router på både enkel- och multi-area-fixturer.
+Samtliga förväntas underkännas med `INVALID_SETTING_SEMANTICS`.
+
+Källkontraktet bygger en egen deklarativ XML-projektion från
+ursprungsgrafens typer/fakta men återanvänder källans explicita
+NED-namnresolution (enda auktoriteten för modulpaths). Kontraktets
+strängjämförelse med rendererns XML är strängare än XML-semantik
+(viss ordningskänslighet), vilket är avsiktligt för
+**deterministisk och reproducerbar INI-generering**.
+
+Denna source-only-kontroll garanterar varken faktisk OSPF
+konvergens eller korrekt routeralgoritm; det är INET som kör
+protokollet. Full native-körning och rå paketevidens krävs.
+
+Officiella INET 4.7-källor:
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.routing.ospfv2.Ospfv2.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-routing.html

@@ -27,6 +27,87 @@ def _key(fact: dict[str, Any]) -> str:
     return fact["kind"] + "@" + str(fact["kindVersion"])
 
 
+def source_ospfv2_ini_contract(
+    document: Mapping[str, Any], plan: EngineIR,
+) -> tuple[EngineSetting, ...]:
+    """Independently project every original OSPF area/router/interface fact.
+
+    This frozen contract predates all renderer calls and is checked against
+    the complete emitted INET OSPFASConfig XML, not just its existence.
+    It performs no OSPF state machine, packet routing, or topology inference.
+    """
+    facts = [fact for fact in document["facts"] if _key(fact) in KINDS]
+    if not facts:
+        return ()
+    elements = {entry["id"]: entry for entry in document["elements"]}
+    node_paths = plan.resolved_ned_names()[2]
+    area_facts: dict[str, dict[str, Any]] = {}
+    router_facts: dict[str, dict[str, Any]] = {}
+    interfaces: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for fact in facts:
+        kind = _key(fact)
+        if kind == AREA:
+            area_id = str(ipaddress.IPv4Address(fact["data"]["areaId"]))
+            if area_id in area_facts:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "source OSPF area is duplicated")
+            area_facts[area_id] = fact
+        elif kind in {ROUTER, ROUTER_MULTI_AREA}:
+            owner = fact["ownerId"]
+            if owner in router_facts:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "source OSPF router is duplicated")
+            router_facts[owner] = fact
+        elif kind == PORT:
+            port = elements[fact["ownerId"]]
+            parent = port["parentId"]
+            binding = port["properties"]["binding"]
+            if binding["gate"] != "ethg":
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "source OSPF interface requires ethg")
+            interfaces.setdefault(parent, []).append(
+                ("eth" + str(binding["index"]), fact["data"])
+            )
+    root = ET.Element("OSPFASConfig")
+    for area_id in sorted(area_facts):
+        area = ET.SubElement(root, "Area", {"id": area_id})
+        for raw_range in sorted(area_facts[area_id]["data"]["ranges"]):
+            network = ipaddress.IPv4Network(raw_range, strict=True)
+            ET.SubElement(area, "AddressRange", {
+                "address": str(network.network_address),
+                "mask": str(network.netmask),
+            })
+    for owner in sorted(router_facts):
+        fact = router_facts[owner]
+        attrs = {
+            "name": node_paths[owner],
+            "RFC1583Compatible": "true"
+            if fact["data"]["rfc1583Compatible"] else "false",
+        }
+        router = ET.SubElement(root, "Router", attrs)
+        for if_name, data in sorted(interfaces.get(owner, []), key=lambda x: x[0]):
+            mode = data["networkType"]
+            if mode not in {"broadcast", "point-to-point"}:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "unregistered OSPF interface mode")
+            port_attrs = {
+                "ifName": if_name,
+                "areaID": str(ipaddress.IPv4Address(data["areaId"])),
+                "interfaceOutputCost": str(data["cost"]),
+            }
+            if mode == "broadcast":
+                port_attrs["routerPriority"] = str(data["priority"])
+            ET.SubElement(router, "BroadcastInterface"
+                          if mode == "broadcast" else "PointToPointInterface",
+                          port_attrs)
+    return (EngineSetting(
+        "pattern", "ospf.ospfConfig",
+        {"type": "xml", "value": ET.tostring(
+            root, encoding="unicode", short_empty_elements=True)},
+        pattern="**",
+    ),)
+
+
 def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
                            inventory: Mapping[str, Any]) -> EngineIR:
     relevant = [f for f in document["facts"] if _key(f) in KINDS]

@@ -99,7 +99,8 @@ from .inet_ipv4_binding import project_v3_ipv4_to_ir
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       project_v3_icmp_to_ir, source_icmp_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
-                                KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir)
+                                KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir,
+                                source_ospfv2_ini_contract)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -174,6 +175,7 @@ GRAPH_BINDINGS = (
         kinds=OSPF_KINDS, renderer=project_v3_ospfv2_to_ir,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"ospf.ospfConfig"}),
+        setting_source_contract=source_ospfv2_ini_contract,
         allowed_setting_scopes=frozenset({"pattern"}),
         allowed_setting_patterns=frozenset({"**"}),
     ),
