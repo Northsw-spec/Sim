@@ -44,8 +44,15 @@
     {
       "id": "v3-ospf-evidence",
       "report": "suite-report.json",
-      "format": "primary-negative",
-      "expectedCases": 2
+      "format": "primary-negative-nested",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ospfv2-area-mismatch"
+      ]
     },
     {
       "id": "v3-rstp-evidence",

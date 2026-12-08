@@ -545,3 +545,32 @@ are supported.
 
 INET 4.7 OSPFv2 node-path contract:
 https://inet.omnetpp.org/docs/4.7/api/types/inet.routing.ospfv2.Ospfv2.html
+
+
+
+## Native grouped OSPF coverage-ledger completeness
+
+The first real nested OSPF run did pass independently, but the
+`v3-ospf-evidence` report's additional `nestedPositive` observation
+was initially **not included in the global evidence ledger**:
+`audit_engine_coverage.py` treated every OSPF `primary-negative`
+report as exactly two cases. It therefore still reported 74/74
+although the OSPF suite had executed three distinct simulations.
+This discrepancy is a proof-accounting defect, **not** an OSPF
+packet-forwarding failure.
+
+The OSPF suite now has an explicit, version-checked
+`primary-negative-nested` format with **three mandatory case IDs**:
+flat positive, area-mismatch negative and the nested positive. The
+runner declares `cases=3` in the actual `suite-report.json`.
+The engine auditor **must** parse and verify all three cases,
+including their original separate SHA-bound manifests, actual
+assertions, identical pinned engine binaries, exact source commit
+and independent raw replay. Missing or malformed `nestedPositive`,
+negative control or case count fails closed; the nested run cannot
+be a decorative unaudited sidecar. The source-only test directly
+falsifies these omissions.
+
+The required total after this change is **75 audited cases across
+17 suites**, provided the *same-commit real engine audit* itself
+passes. Source-level counts alone are not sufficient acceptance.

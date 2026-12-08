@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-FORMATS = {"matrix", "primary-negative", "primary", "results"}
+FORMATS = {"matrix", "primary-negative", "primary-negative-nested", "primary", "results"}
 
 
 class CoverageError(RuntimeError):
@@ -190,6 +190,42 @@ def _check_case(case: Mapping[str, Any], commit: str,
         _fail("uncommitted source tree contaminated an engine observation: " + identity)
 
 
+def _extract_suite_cases(report: Mapping[str, Any], fmt: str, name: str) -> list[dict[str, Any]]:
+    """Use only the declared engine evidence format, never an implicit sidecar.
+
+    An additional real scenario must become a mandatory audited case,
+    not simply appear in an unattested suite-report.json member.
+    """
+    if fmt == "matrix":
+        cases = report.get("cases")
+        if not isinstance(cases, list):
+            _fail("invalid typed IPv4 matrix structure")
+        return cases
+    if fmt == "results":
+        cases = report.get("results")
+        if not isinstance(cases, list) or report.get("cases") != len(cases):
+            _fail("report result list count does not match declared cases: " + name)
+        return cases
+    if fmt not in {"primary", "primary-negative", "primary-negative-nested"}:
+        _fail("unknown native suite case format: " + name)
+    primary = dict(report)
+    primary["status"] = primary.get("independentReplay", {}).get("status")
+    cases = [primary]
+    if fmt in {"primary-negative", "primary-negative-nested"}:
+        secondary = report.get("negativeControl")
+        if not isinstance(secondary, dict):
+            _fail("missing negative engine control in " + name)
+        cases.append(secondary)
+    if fmt == "primary-negative-nested":
+        if report.get("cases") != 3:
+            _fail("nested OSPF report must explicitly declare all three actual engine cases")
+        nested = report.get("nestedPositive")
+        if not isinstance(nested, dict):
+            _fail("missing audited nested positive engine control in " + name)
+        cases.append(nested)
+    return cases
+
+
 def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                  commit: str) -> dict[str, Any]:
     suites = validate_contract(manifest)
@@ -215,23 +251,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
         report = _json(folder / entry["report"])
         if report.get("status") != "PASS" or report.get("commitSha") != commit:
             _fail("suite not actually passed on this source SHA: " + name)
-        if fmt == "matrix":
-            cases = report.get("cases")
-            if not isinstance(cases, list):
-                _fail("invalid typed IPv4 matrix structure")
-        elif fmt == "results":
-            cases = report.get("results")
-            if not isinstance(cases, list) or report.get("cases") != len(cases):
-                _fail("report result list count does not match declared cases: " + name)
-        else:
-            primary = dict(report)
-            primary["status"] = primary.get("independentReplay", {}).get("status")
-            cases = [primary]
-            if fmt == "primary-negative":
-                secondary = report.get("negativeControl")
-                if not isinstance(secondary, dict):
-                    _fail("missing negative engine control in " + name)
-                cases.append(secondary)
+        cases = _extract_suite_cases(report, fmt, name)
         if len(cases) != entry["expectedCases"]:
             _fail("required engine case count was reduced or inflated: " + name)
         ids = [case.get("id", case.get("documentId")) for case in cases]

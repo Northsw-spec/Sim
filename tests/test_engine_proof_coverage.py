@@ -12,7 +12,8 @@ from sim.binding_registry import GRAPH_BINDINGS
 from sim.domain import validate_document
 from tools.audit_engine_coverage import (
     CoverageError, _check_case, _check_original_raw,
-    _index_original_raw_manifests, audit_engine, validate_contract,
+    _extract_suite_cases, _index_original_raw_manifests,
+    audit_engine, validate_contract,
 )
 from tools.typed_v3_mixed_fixture import (
     ospf_icmp_document, ospf_v2_instance_icmp_document, vlan_rstp_icmp_document,
@@ -67,6 +68,44 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertEqual(compound["expectedCases"], 12)
         self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
 
+
+    def test_nested_ospf_native_scenario_cannot_be_an_unaudited_sidecar(self):
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-ospf-evidence")
+        self.assertEqual(entry["format"], "primary-negative-nested")
+        self.assertEqual(entry["expectedCases"], 3)
+        self.assertEqual(set(entry["requiredCaseIds"]), {
+            "typed-v3-ospfv2-path", "typed-v3-ospfv2-nested-routers"})
+        self.assertEqual(entry["requiredNegativeIds"],
+                         ["typed-v3-ospfv2-area-mismatch"])
+        report = {
+            "cases": 3, "documentId": "typed-v3-ospfv2-path",
+            "independentReplay": {"status": "CUSTOM_ASSERTIONS_PASSED"},
+            "negativeControl": {"documentId": "typed-v3-ospfv2-area-mismatch"},
+            "nestedPositive": {"documentId": "typed-v3-ospfv2-nested-routers"},
+        }
+        cases = _extract_suite_cases(report, entry["format"], entry["id"])
+        self.assertEqual(len(cases), 3)
+        self.assertEqual(
+            [x["documentId"] for x in cases],
+            ["typed-v3-ospfv2-path", "typed-v3-ospfv2-area-mismatch",
+             "typed-v3-ospfv2-nested-routers"])
+        # Before the change this nested scenario was merely an
+        # unverified report sidecar: the global audit still claimed
+        # 74/74 and ignored the third original native OSPF run.
+        for change in ("omit_nested", "list_nested", "omit_negative", "lie_count"):
+            with self.subTest(change=change):
+                malformed = copy.deepcopy(report)
+                if change == "omit_nested":
+                    del malformed["nestedPositive"]
+                elif change == "list_nested":
+                    malformed["nestedPositive"] = []
+                elif change == "omit_negative":
+                    del malformed["negativeControl"]
+                else:
+                    malformed["cases"] = 2
+                with self.assertRaises(CoverageError):
+                    _extract_suite_cases(malformed, entry["format"], entry["id"])
 
     def test_missing_registered_fact_kind_is_not_ignored(self):
         contract = copy.deepcopy(MANIFEST)

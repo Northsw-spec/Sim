@@ -183,6 +183,7 @@ def main() -> int:
     }
     report={
         "status":"PASS","suite":"v3-ospfv2-typed-inet-real-engine",
+        "cases":3,
         "commitSha":manifest["commitSha"],"seed":manifest["seed"],
         "documentId":document["id"],"assertions":manifest["assertions"],
         "negativeControl":negative_report,
