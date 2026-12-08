@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import struct
+import zlib
 from collections import Counter
 from decimal import Decimal
 
@@ -43,6 +44,7 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
     if major != 2 or minor != 4 or snaplen < 36 or snaplen > 65535 or link_type != 105:
         raise ValueError("native ARP capture is not DLT 105")
     offset, count, seen = 24, 0, []
+    fcs_checked = 0
     operations: Counter = Counter()
     while offset < len(raw):
         count += 1
@@ -56,6 +58,21 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
             raise ValueError("invalid native Wi-Fi PCAP packet record")
         frame = raw[offset:offset+captured]
         offset += captured
+        # INET 4.7.0 pinned DLT105 recorder exports actual 802.11 FCS
+        # octets (little-endian CRC32) for ALL recorded frame types.
+        # The DLT number alone does not guarantee FCS inclusion in other
+        # capture sources. This bounded proof intentionally fails closed
+        # rather than parsing a frame with missing/corrupt FCS as genuine
+        # original 802.11 packet evidence. Check management/ACK frames
+        # too: damaged LLC/SNAP must not be hidden as 'no ARP' in SSID
+        # negatives. CRC32 is NOT a cryptographic authenticity proof.
+        if captured != original or len(frame) < 8:
+            raise ValueError("native 802.11 PCAP has truncated or headerless FCS frame")
+        native_fcs = int.from_bytes(frame[-4:], "little")
+        computed_fcs = zlib.crc32(frame[:-4]) & 0xFFFFFFFF
+        if native_fcs != computed_fcs:
+            raise ValueError("native 802.11 frame FCS CRC32 does not match original bytes")
+        fcs_checked += 1
         ctrl = int.from_bytes(frame[:2], "little")
         version, frame_type, subtype = ctrl & 3, (ctrl >> 2) & 3, (ctrl >> 4) & 15
         if version != 0 or frame_type == 3:
@@ -75,8 +92,15 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         payload = frame[header_bytes:]
         if not payload.startswith(SNAP_ARP):
             continue
-        if len(payload) < len(SNAP_ARP) + 28:
-            raise ValueError("truncated original 802.11 LLC/SNAP ARP")
+        if (subtype not in (0, 8)
+                or (ctrl & (0x0400 | 0x4000))
+                or (int.from_bytes(frame[22:24], "little") & 0x000F)):
+            # An ARP-looking payload in a null-data, protected or
+            # fragmented MAC frame is NOT an original, whole plaintext
+            # LLC/SNAP ARP data-unit observation.
+            raise ValueError("unsupported protected/fragmented/null-data native 802.11 ARP")
+        if len(payload) < len(SNAP_ARP) + 28 + 4:
+            raise ValueError("truncated original 802.11 LLC/SNAP ARP with FCS")
         arp = payload[len(SNAP_ARP):len(SNAP_ARP)+28]
         htype, ptype, hlen, plen, op = struct.unpack_from("!HHBBH", arp)
         if (htype, ptype, hlen, plen) != (1, 0x0800, 6, 4) or op not in (1, 2):
@@ -120,6 +144,8 @@ def inspect_ieee80211_arp_bytes(raw: bytes) -> dict:
         "schemaVersion": 1,
         "claim": "REAL_INET_80211_RFC826_ARP_PAYLOAD_OCTETS_ONLY",
         "original80211PacketRecords": count,
+        "original80211FrameFcsVerified": fcs_checked == count,
+        "nativeFcsValidatedFrameCount": fcs_checked,
         "originalArpDataFrames": sum(operations.values()),
         "arpOpcodeCounts": dict(sorted(operations.items())),
         "arpObservations": seen,
@@ -173,6 +199,10 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
             raise ValueError("invalid IEEE80211 ARP payload proof contract")
         if entry["arpSampleDisplayTruncated"]:
             raise ValueError("ARP source samples truncated before independent comparison")
+        if (entry.get("original80211FrameFcsVerified") is not True
+                or entry.get("nativeFcsValidatedFrameCount")
+                   != entry.get("original80211PacketRecords")):
+            raise ValueError("native WLAN ARP provenance lacks verified original frame FCS")
     if wrong_ssid:
         if left["originalArpDataFrames"] or right["originalArpDataFrames"]:
             raise ValueError("wrong station SSID still produced native 802.11 ARP data frames")
@@ -252,6 +282,7 @@ def compare_native_wifi_arp_captures(captures: dict[str, dict], *,
         "perCaptureArpFrameCounts": {
             key: value["originalArpDataFrames"] for key,value in captures.items()
         },
+        "allSourceBound80211FrameFcsVerified": True,
         "headerCandidates": request_reply,
         "arpRequestReplyCausallyPaired": False,
         "wirelessPacketPathVerified": False,

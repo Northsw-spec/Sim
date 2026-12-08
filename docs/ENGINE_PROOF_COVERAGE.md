@@ -258,3 +258,26 @@ It verifies an observed ordering **only**, not packet-instance identity,
 physical cable delivery, independent Wi-Fi receiver acceptance or
 an unbroken radio-to-Ethernet causal chain. Those claims remain false.
 The wrong-SSID negative control cannot obtain a positive timeline.
+
+
+## Pinned native 802.11 frame FCS integrity gate
+
+The native-ARP research case consumes original DLT105 802.11 PCAP
+recordings from INET 4.7.0. The pinned recorder is configured to
+export a four-octet little-endian 802.11 FCS on every frame; native
+recorded test vectors have matching IEEE 802.11 CRC-32 over all octets
+preceding that FCS. The bounded ARP interpreter must validate this
+CRC-32 for **every** recorded frame, including management/control
+frames, before deciding whether any original LLC/SNAP ARP data frames
+are present. A damaged SNAP header must not silently be counted as
+absence of ARP in a negative SSID control.
+
+PCAP record truncation, omitted/mismatched FCS, fragmented, protected
+or null-data frames posing as plain, whole ARP data units fail closed.
+Both WLAN source-bound owners must report full validated FCS counts
+before a common RFC826 payload candidate can be considered. Native
+FCS presence is an explicit requirement for this **pinned INET
+recorder**, not a universal assertion about every DLT105 PCAP capture
+in other tools or hardware. IEEE 802.11 CRC-32 detects accidental
+byte corruption; it is **not** cryptographic authenticity, proof of
+receiver-side MAC acceptance, RF fidelity, or unique packet identity.

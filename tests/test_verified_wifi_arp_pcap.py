@@ -5,6 +5,7 @@ import ipaddress
 import json
 import struct
 import unittest
+import zlib
 
 from sim.verified_wifi_arp_pcap import (
     inspect_ieee80211_arp_bytes, compare_native_wifi_arp_captures,
@@ -17,6 +18,10 @@ AP=bytes.fromhex("0aaa00000002")
 WIRED=bytes.fromhex("0aaa00000004")
 BCAST=bytes.fromhex("ffffffffffff")
 LLC=bytes.fromhex("aaaa030000000806")
+
+
+def with_fcs(body: bytes) -> bytes:
+    return body + zlib.crc32(body).to_bytes(4, "little")
 
 
 def arp_packet(*, reply: bool=False) -> bytes:
@@ -51,7 +56,7 @@ def frame_arp(*, reply=False, to_ds=False, from_ds=False) -> bytes:
     header += b"\x10\x00"
     if len(addresses)==4:
         header += addresses[3]
-    return header + LLC + arp_packet(reply=reply) + b"\x00"*4
+    return with_fcs(header + LLC + arp_packet(reply=reply))
 
 
 def pcap(*frames: bytes, linktype=105) -> bytes:
@@ -67,6 +72,8 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         parsed=inspect_ieee80211_arp_bytes(raw)
         self.assertEqual(json.loads(json.dumps(parsed)),parsed)
         self.assertEqual(parsed["originalArpDataFrames"],2)
+        self.assertTrue(parsed["original80211FrameFcsVerified"])
+        self.assertEqual(parsed["nativeFcsValidatedFrameCount"],2)
         self.assertEqual(parsed["arpOpcodeCounts"],{"request":1,"reply":1})
         request,reply=parsed["arpObservations"]
         self.assertEqual(request["sourceIpv4"],"10.0.0.1")
@@ -82,6 +89,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         self.assertEqual(compared["perCaptureArpFrameCounts"],
                          {"host-a":2,"access-point":2})
         self.assertEqual(len(compared["headerCandidates"]),1)
+        self.assertTrue(compared["allSourceBound80211FrameFcsVerified"])
         real=compared["headerCandidates"][0]
         self.assertEqual(real["observedAp80211Address3"],
                          ":".join(f"{p:02x}" for p in AP))
@@ -136,7 +144,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         fake=bytearray(frame_arp(reply=True,from_ds=True))
         fake[16:22]=bytes.fromhex("0aaa000000ff")
         invalid=inspect_ieee80211_arp_bytes(
-            pcap(frame_arp(to_ds=True),bytes(fake)))
+            pcap(frame_arp(to_ds=True),with_fcs(bytes(fake[:-4]))))
         with self.assertRaises(ValueError):
             compare_native_wifi_arp_captures(
                 {"host-a":invalid,"access-point":invalid},wrong_ssid=False)
@@ -147,7 +155,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         transparent=bytearray(frame_arp(reply=True,from_ds=True))
         transparent[16:22]=WIRED
         not_current=inspect_ieee80211_arp_bytes(
-            pcap(frame_arp(to_ds=True),bytes(transparent)))
+            pcap(frame_arp(to_ds=True),with_fcs(bytes(transparent[:-4]))))
         with self.assertRaises(ValueError):
             compare_native_wifi_arp_captures(
                 {"host-a":not_current,"access-point":not_current},wrong_ssid=False)
@@ -189,7 +197,7 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
 
     def test_no_arp_data_on_negative_ssid_does_not_fake_protocol_proof(self):
         beacon=bytes.fromhex("80000000")+BCAST+AP+AP+b"\x00\x00"+b"\x00"*10
-        parsed=inspect_ieee80211_arp_bytes(pcap(beacon))
+        parsed=inspect_ieee80211_arp_bytes(pcap(with_fcs(beacon)))
         self.assertEqual(parsed["originalArpDataFrames"],0)
         verified=compare_native_wifi_arp_captures(
             {"host-a":parsed,"access-point":parsed},wrong_ssid=True)
@@ -198,6 +206,78 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
             compare_native_wifi_arp_captures(
                 {"host-a":inspect_ieee80211_arp_bytes(pcap(frame_arp())),
                  "access-point":parsed},wrong_ssid=True)
+
+    def test_real_native_80211_frame_fcs_and_negative_management_control(self):
+        import copy
+        req, rep = frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)
+        for frame in (req, rep):
+            self.assertEqual(int.from_bytes(frame[-4:], "little"),
+                             zlib.crc32(frame[:-4]))
+        valid = inspect_ieee80211_arp_bytes(pcap(req, rep))
+        self.assertEqual(valid["nativeFcsValidatedFrameCount"], 2)
+        self.assertTrue(valid["original80211FrameFcsVerified"])
+        for entry in ("host-a", "access-point"):
+            broken = copy.deepcopy(valid)
+            broken["original80211FrameFcsVerified"] = False
+            captures = {"host-a": valid, "access-point": valid}
+            captures[entry] = broken
+            with self.assertRaisesRegex(ValueError, "verified original frame FCS"):
+                compare_native_wifi_arp_captures(captures, wrong_ssid=False)
+
+        # A negative SSID's management frames also have to pass native
+        # FCS validation. Corrupting a non-ARP header must not become
+        # a spurious 'zero ARP' observation.
+        beacon = bytes.fromhex("80000000") + BCAST + AP + AP + b"\x00\x00" + b"\x00" * 10
+        valid_beacon = with_fcs(beacon)
+        negative = inspect_ieee80211_arp_bytes(pcap(valid_beacon))
+        self.assertEqual(negative["originalArpDataFrames"], 0)
+        self.assertTrue(negative["original80211FrameFcsVerified"])
+        changed = bytearray(valid_beacon)
+        changed[10] ^= 0x01
+        with self.assertRaisesRegex(ValueError, "FCS CRC32"):
+            inspect_ieee80211_arp_bytes(pcap(bytes(changed)))
+
+    def test_mutated_original_80211_octets_or_fcs_cannot_pass_as_arp(self):
+        original = frame_arp(to_ds=True)
+        for label, offset in (
+            ("80211 sender address", 10),
+            ("LLC SNAP protocol byte", 30),
+            ("RFC826 sender MAC", 24 + 8 + 8),
+            ("RFC826 sender IPv4", 24 + 8 + 14),
+            ("trailing original FCS", len(original) - 1),
+        ):
+            with self.subTest(label=label):
+                changed = bytearray(original)
+                changed[offset] ^= 0x01
+                with self.assertRaisesRegex(ValueError, "FCS CRC32"):
+                    inspect_ieee80211_arp_bytes(pcap(bytes(changed)))
+        # A complete correctly CRC-protected packet cannot be
+        # represented by a snaplen-truncated capture.
+        raw = bytearray(pcap(original))
+        struct.pack_into("<I", raw, 24 + 12, len(original) + 1)
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            inspect_ieee80211_arp_bytes(bytes(raw))
+
+    def test_protected_fragmented_and_null_data_headers_do_not_forge_plaintext_arp(self):
+        req = frame_arp(to_ds=True)
+        for label, ctrl_bit, fragment in (
+            ("more fragments", 0x0400, 0),
+            ("protected data", 0x4000, 0),
+            ("non-initial fragment", 0, 1),
+            ("null data subtype", 0x0040, 0),
+        ):
+            with self.subTest(label=label):
+                raw = bytearray(req[:-4])
+                raw[0:2] = (int.from_bytes(raw[:2], "little") | ctrl_bit).to_bytes(2, "little")
+                if fragment:
+                    raw[22] = (raw[22] & 0xF0) | fragment
+                # Deliberately VALID FCS: the rejection must come from
+                # 802.11 semantic guards, not CRC mismatch.
+                self.assertEqual(
+                    int.from_bytes(with_fcs(bytes(raw))[-4:], "little"),
+                    zlib.crc32(bytes(raw)))
+                with self.assertRaisesRegex(ValueError, "protected/fragmented/null-data"):
+                    inspect_ieee80211_arp_bytes(pcap(with_fcs(bytes(raw))))
 
     def test_corrupted_80211_header_snap_arp_and_truncated_record_fail(self):
         req=frame_arp(to_ds=True)
@@ -237,8 +317,8 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         for req,reply in (
             (frame_arp(),good_reply),  # non-DS cannot be station->AP
             (good_req,frame_arp(reply=True,to_ds=True)),  # reply not AP->STA
-            (good_req,bytes(bad_bssid)),
-            (bytes(bad_station),good_reply),
+            (good_req,with_fcs(bytes(bad_bssid[:-4]))),
+            (with_fcs(bytes(bad_station[:-4])),good_reply),
         ):
             with self.subTest(req=req[:24].hex(),reply=reply[:24].hex()):
                 parsed=inspect_ieee80211_arp_bytes(pcap(req,reply))
@@ -253,7 +333,8 @@ class VerifiedWifiArpPcapTests(unittest.TestCase):
         # ARP target hardware MAC offset 24-byte MAC header + 8 LLC +
         # 18 bytes into RFC826 payload.
         reply[24+8+18:24+8+24]=BCAST
-        source=inspect_ieee80211_arp_bytes(pcap(req,bytes(reply)))
+        source=inspect_ieee80211_arp_bytes(
+            pcap(req,with_fcs(bytes(reply[:-4]))))
         with self.assertRaises(ValueError):
             compare_native_wifi_arp_captures(
                 {"host-a":source,"access-point":source},wrong_ssid=False)
@@ -330,8 +411,8 @@ class NativeCrossMediumArpTimelineTests(unittest.TestCase):
             pcap(frame_arp(to_ds=True), frame_arp(reply=True, from_ds=True)))
         rogue_sta = bytes.fromhex("0aaa000000ff")
         other = inspect_ieee80211_arp_bytes(pcap(
-            frame_arp(to_ds=True).replace(STA, rogue_sta),
-            frame_arp(reply=True, from_ds=True).replace(STA, rogue_sta),
+            with_fcs(frame_arp(to_ds=True)[:-4].replace(STA, rogue_sta)),
+            with_fcs(frame_arp(reply=True, from_ds=True)[:-4].replace(STA, rogue_sta)),
         ))
         self.assertEqual(other["originalArpDataFrames"], 2)
         # Both independently contain legitimate req/reply candidates;
