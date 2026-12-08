@@ -1,14 +1,18 @@
 """Declarative OSPFv2 graph facts must be compiled without guessed protocol state."""
 from __future__ import annotations
 
+import copy
 import json
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from tools.typed_v3_ospf_fixture import typed_ospf_document
+from sim.engine_ir import EngineIR
+from sim.inet_ospfv2_binding import project_v3_ospfv2_to_ir
+from tools.typed_v3_ospf_fixture import typed_ospf_document, nested_typed_ospf_document
 from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -25,6 +29,72 @@ class OspfSourceBindingTests(unittest.TestCase):
         self.assertIn("PointToPointInterface",generated.ini_source)
         self.assertIn("192.168.60.0",generated.ini_source)
         self.assertIn("RFC1583Compatible",generated.ini_source)
+
+    def test_nested_ospf_xml_uses_exact_scoped_ned_paths_not_leaf_names(self):
+        doc = nested_typed_ospf_document()
+        original = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), original)
+        plan = EngineIR.from_graph(doc)
+        _, _, paths = plan.resolved_ned_names()
+        expected = {paths[identity] for identity in ("router-a", "router-b")}
+        self.assertEqual(len(expected), 2)
+        self.assertTrue(all(name.count(".") == 2 for name in expected))
+        configured = project_v3_ospfv2_to_ir(doc, plan, INV)
+        xml_settings = [setting for setting in configured.settings
+                        if setting.path == "ospf.ospfConfig"]
+        self.assertEqual(len(xml_settings), 1)
+        root = ET.fromstring(xml_settings[0].value["value"])
+        self.assertEqual(root.tag, "OSPFASConfig")
+        actual = {node.attrib["name"] for node in root.findall("Router")}
+        # INET 4.7 uses Router @name as a node PATH, not merely the
+        # NED leaf name. Old code emitted just R1/R2 and would miss
+        # the scoped modules or match an unintended same-name peer.
+        self.assertEqual(actual, expected)
+        self.assertNotIn("R1", actual)
+        self.assertNotIn("R2", actual)
+        generated = compile_document(doc, INV)
+        for router in ("router-a", "router-b"):
+            self.assertEqual(generated.module_names[router], paths[router])
+            self.assertIn(paths[router], generated.ini_source)
+        self.assertEqual(original, doc)
+
+    def test_nested_ospf_scopes_are_source_order_independent(self):
+        doc = nested_typed_ospf_document()
+        shuffled = copy.deepcopy(doc)
+        shuffled["elements"].reverse()
+        shuffled["relations"].reverse()
+        shuffled["facts"].reverse()
+        first, second = compile_document(doc, INV), compile_document(shuffled, INV)
+        self.assertEqual(
+            (first.network_type, first.ned_source, first.ini_source),
+            (second.network_type, second.ned_source, second.ini_source))
+        self.assertEqual(first.module_names, second.module_names)
+
+    def test_two_scoped_ospf_routers_with_same_leaf_name_have_distinct_xml_paths(self):
+        # This is an adapter-level structural unit test, NOT an
+        # engine-ready full topology: distinct physical pods require
+        # explicit wired boundary gates, which are outside this test.
+        doc = nested_typed_ospf_document()
+        doc["elements"].extend([
+            {"id": "ospf-second-pod", "kind": "network.group",
+             "parentId": "ospf-site", "properties": {}},
+        ])
+        for element in doc["elements"]:
+            if element["id"] == "router-b":
+                element["parentId"] = "ospf-second-pod"
+            if element["id"] in {"router-a", "router-b"}:
+                element["properties"]["binding"]["nedName"] = "sameRouter"
+        plan = EngineIR.from_graph(doc)
+        _, _, paths = plan.resolved_ned_names()
+        self.assertNotEqual(paths["router-a"], paths["router-b"])
+        self.assertTrue(paths["router-a"].endswith(".sameRouter"))
+        self.assertTrue(paths["router-b"].endswith(".sameRouter"))
+        scoped = project_v3_ospfv2_to_ir(doc, plan, INV)
+        config = next(s for s in scoped.settings if s.path == "ospf.ospfConfig")
+        actual = {node.attrib["name"] for node in
+                  ET.fromstring(config.value["value"]).findall("Router")}
+        self.assertEqual(actual, {paths["router-a"], paths["router-b"]})
+        self.assertNotIn("sameRouter", actual)
 
     def test_no_legacy_physical_projection(self):
         doc=typed_ospf_document()

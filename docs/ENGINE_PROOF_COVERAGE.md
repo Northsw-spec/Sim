@@ -504,3 +504,44 @@ External references:
 - https://inet.omnetpp.org/docs/4.7/developers-guide/ch-packets.html
 - https://doc.omnetpp.org/manual/ch-simple-modules
 - https://www.wireshark.org/docs/man-pages/reordercap
+
+
+
+## OSPFv2 XML Router node paths in real NED compound hierarchies
+
+INET 4.7.0 documents `<OSPFASConfig><Router name="...">` as an
+explicit **node path** identifying the router whose OSPF settings
+are configured. The earlier graph adapter built the XML using each
+router's **local** NED name (`R1`, `R2`), even when the real compiled
+router resided in a generated compound path such as
+`g_<site>.g_<pod>.R1`. A local name is ambiguous across multiple
+NED scopes and may not select the intended target.
+
+`project_v3_ospfv2_to_ir` now resolves the *same* identity-to-full
+relative-NED-path map used by `EngineIR.resolved_ned_names()`, the
+NED writer and the IPv4 configurator adapter. Flat router paths are
+unchanged; grouping does not introduce a guessed OSPF area, Router
+ID, route or any new packet semantics.
+
+Three source-only adversarial tests assert actual generated Router
+XML node paths, preserve deterministic output under source-document
+reordering, and distinguish two same-leaf-name routers in distinct
+NED scopes. The last test is strictly an *adapter-level identity*
+test, not a fully connected physical topology.
+
+A separate **real pinned OMNeT++/INET run** in the existing OSPF
+integration workflow uses precisely the same original positive
+OSPF/IPv4/ICMP facts, links, expectation rubric, seed and simulation
+time, with all original physical modules inside two nested generated
+NED compound groups. It demands real ICMP/routing observations and
+independent immutable evidence replay. This extra grouped case
+tests runtime path resolution; merely compiling XML is not counted
+as proof. The flat positive and multi-area mismatch negative
+controls remain mandatory and unchanged.
+
+This is still not evidence that every arbitrary compound topology,
+all OSPF states, virtual links, or vendor-specific OSPF behaviors
+are supported.
+
+INET 4.7 OSPFv2 node-path contract:
+https://inet.omnetpp.org/docs/4.7/api/types/inet.routing.ospfv2.Ospfv2.html

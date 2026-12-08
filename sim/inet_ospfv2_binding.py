@@ -5,8 +5,7 @@ algorithm in Python and does not infer a router ID, an area or a port mode.
 """
 from __future__ import annotations
 
-import hashlib
-import ipaddress
+ import ipaddress
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from typing import Any, Mapping
@@ -28,11 +27,6 @@ def _key(fact: dict[str, Any]) -> str:
     return fact["kind"] + "@" + str(fact["kindVersion"])
 
 
-def _ned_name(identity: str, plan: EngineIR) -> str:
-    node = next(n for n in plan.nodes if n.identity == identity)
-    return node.ned_name or ("m_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12])
-
-
 def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
                            inventory: Mapping[str, Any]) -> EngineIR:
     relevant = [f for f in document["facts"] if _key(f) in KINDS]
@@ -46,6 +40,11 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
                                 "typed OSPF owns the OSPFASConfig XML parameter")
     elements = {e["id"]: e for e in document["elements"]}
     nodes = {n.identity: n for n in plan.nodes}
+    # INET OSPFASConfig <Router name=...> is a *node path*, not a
+    # leaf module name. Reuse precisely the same scoped paths as the NED
+    # compiler and IPv4 adapter. Two routers in distinct generated pods
+    # may legitimately share one local NED name.
+    module_paths = plan.resolved_ned_names()[2]
     areas: dict[str, list[str]] = {}
     routers: dict[str, dict[str, Any]] = {}
     ports: dict[str, list[dict[str, Any]]] = {}
@@ -114,7 +113,7 @@ def project_v3_ospfv2_to_ir(document: dict[str, Any], plan: EngineIR,
         if observed != expected or len(ports.get(identity, [])) != len(expected):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "OSPF router requires exact explicit interface configuration")
-        attrs = {"name": _ned_name(identity, plan),
+        attrs = {"name": module_paths[identity],
                  "RFC1583Compatible": "true" if instance["rfc1583Compatible"] else "false"}
         router_el = ET.SubElement(root, "Router", attrs)
         attached_areas: set[str] = set()

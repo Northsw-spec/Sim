@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
-from tools.typed_v3_ospf_fixture import typed_ospf_document  # noqa: E402
+from tools.typed_v3_ospf_fixture import typed_ospf_document, nested_typed_ospf_document  # noqa: E402
 from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document  # noqa: E402
 
 
@@ -109,6 +109,71 @@ def main() -> int:
             or negative_verification.get("commitSha") != manifest["commitSha"]
             or negative_manifest.get("seed") != manifest["seed"]):
         raise RuntimeError("OSPF negative-control replay, seed or source-commit mismatch")
+    # New real-engine positive: the SAME OSPF/IP/cable facts are placed
+    # inside two genuine generated NED compound scopes. The XML Router
+    # name MUST resolve its complete runtime module path, not a local
+    # R1/R2 leaf name that could target a different pod.
+    nested = validate_document(nested_typed_ospf_document(), inventory)
+    if (nested["facts"] != document["facts"]
+            or nested["relations"] != document["relations"]
+            or nested["simulation"] != document["simulation"]):
+        raise RuntimeError("nested OSPF altered protocol facts, cables or simulation seed")
+    nested_model = compile_document(nested, inventory)
+    for router_id in ("router-a", "router-b"):
+        full_path = nested_model.module_names[router_id]
+        if (full_path.count(".") != 2 or full_path not in nested_model.ini_source):
+            raise RuntimeError("nested OSPF XML lacks exact scoped NED router path")
+    nested_doc_path = output / "typed-ospf-nested.document.json"
+    nested_expect_path = output / "typed-ospf-nested.expectations.json"
+    nested_doc_path.write_text(json.dumps(nested, indent=2, sort_keys=True) + "\n",
+                               encoding="utf-8")
+    nested_expect_path.write_bytes(
+        (ROOT / "tests/fixtures/g3/ospfv2-path.expected.json").read_bytes())
+    nested_run_root = output / "nested-runtime"
+    nested_run_root.mkdir(exist_ok=True)
+    nested_run = subprocess.run([
+        sys.executable, str(ROOT / "tools/run_scenario.py"),
+        str(nested_doc_path), str(nested_expect_path),
+        "--engine-root", str(args.engine_root.resolve()),
+        "--inventory", str(args.inventory.resolve()),
+        "--output", str(nested_run_root), "--timeout", str(args.timeout),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 100)
+    nested_manifests = sorted(nested_run_root.glob("scenario-*/manifest.json"))
+    if len(nested_manifests) != 1:
+        raise RuntimeError("nested OSPF failed to produce exactly one raw manifest: "
+                           + nested_run.stderr[-3000:])
+    nested_path = nested_manifests[0]
+    nested_manifest = json.loads(nested_path.read_text(encoding="utf-8"))
+    if nested_run.returncode or nested_manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+        raise RuntimeError("actual nested OSPF engine scenario failed: "
+                           + str(nested_manifest.get("status")) + "\n"
+                           + nested_run.stderr[-3000:] + "\n" + nested_run.stdout[-3000:])
+    nested_replay = subprocess.run([
+        sys.executable, str(ROOT / "tools/verify_evidence.py"), str(nested_path),
+        "--inventory", str(args.inventory.resolve()),
+        "--engine-root", str(args.engine_root.resolve()),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=args.timeout + 70)
+    if nested_replay.returncode:
+        raise RuntimeError("independent nested OSPF evidence replay failed: "
+                           + nested_replay.stderr[-3000:])
+    nested_verification = json.loads(nested_replay.stdout)
+    if (nested_verification.get("verified") is not True
+            or nested_verification.get("commitSha") != manifest["commitSha"]
+            or nested_manifest.get("seed") != manifest["seed"]):
+        raise RuntimeError("nested OSPF replay, seed or source-commit mismatch")
+    nested_report = {
+        "documentId": nested["id"],
+        "status": nested_manifest["status"],
+        "actualRuntimeRouterPaths": {
+            router_id: nested_model.module_names[router_id]
+            for router_id in ("router-a", "router-b")
+        },
+        "assertions": nested_manifest["assertions"],
+        "independentReplay": nested_verification,
+        "manifestSha256": hashlib.sha256(nested_path.read_bytes()).hexdigest(),
+        "rawFilesSha256": nested_manifest["rawFilesSha256"],
+        "groupedOspfNodePathsVerifiedByRealEngine": True,
+    }
     negative_report = {
         "documentId": negative["id"], "status": negative_manifest["status"],
         "assertions": negative_manifest["assertions"],
@@ -121,13 +186,14 @@ def main() -> int:
         "commitSha":manifest["commitSha"],"seed":manifest["seed"],
         "documentId":document["id"],"assertions":manifest["assertions"],
         "negativeControl":negative_report,
+        "nestedPositive":nested_report,
         "independentReplay":verification,
         "manifestSha256":hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         "rawFilesSha256":manifest["rawFilesSha256"],
     }
     (output/"suite-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",
                                             encoding="utf-8")
-    print(json.dumps({"status":"PASS","cases":2,"commitSha":manifest["commitSha"],
+    print(json.dumps({"status":"PASS","cases":3,"commitSha":manifest["commitSha"],
                       "report":str(output/"suite-report.json")},sort_keys=True))
     return 0
 

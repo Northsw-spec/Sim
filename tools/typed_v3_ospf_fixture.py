@@ -63,3 +63,25 @@ def typed_ospf_document():
                 "ownerId":ports[(router,index)],"data":data,"references":[],
             })
     return doc
+
+
+
+def nested_typed_ospf_document():
+    """Same source OSPF/IP/cables as the proven flat baseline, in true NED pods.
+
+    This is not a visual group: generated site/pod compound ownership
+    changes the runtime module path. Every physical link stays inside
+    the one owned pod; no implicit bridge or boundary gate is invented.
+    """
+    doc = typed_ospf_document()
+    doc["id"] = "typed-v3-ospfv2-nested-routers"
+    groups = [
+        {"id": "ospf-site", "kind": "network.group", "properties": {}},
+        {"id": "ospf-pod", "kind": "network.group",
+         "parentId": "ospf-site", "properties": {}},
+    ]
+    doc["elements"] = groups + doc["elements"]
+    for element in doc["elements"]:
+        if element["kind"] in {"network.device", "network.module"}:
+            element["parentId"] = "ospf-pod"
+    return doc
