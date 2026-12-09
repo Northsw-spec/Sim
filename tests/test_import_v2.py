@@ -131,6 +131,10 @@ class V2ImportTests(unittest.TestCase):
         v1_link = next(item for item in v1_result["document"]["links"] if item["id"] == "link-new")
         self.assertEqual(v1_link["channelType"], "inet.node.ethernet.Eth100M")
         self.assertEqual(v1_link["channelParameters"], {"delay": "1ms"})
+        self.assertFalse(v1_result["engineCompilable"])
+        self.assertEqual(
+            v1_result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+        )
 
         typed = new_document()
         typed["links"] = []
@@ -138,6 +142,10 @@ class V2ImportTests(unittest.TestCase):
         v2_link = next(item for item in v2_result["document"]["links"] if item["id"] == "link-new")
         self.assertEqual(v2_link["binding"]["channelType"], "inet.node.ethernet.Eth100M")
         self.assertEqual(v2_link["binding"]["channelParameters"], {"delay": "1ms"})
+        self.assertFalse(v2_result["engineCompilable"])
+        self.assertEqual(
+            v2_result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+        )
 
     def test_xlsx_and_ods_import_reject_incomplete_and_preserve_complete_channels(self):
         headers = [
@@ -183,6 +191,10 @@ class V2ImportTests(unittest.TestCase):
                     else:
                         self.assertEqual(link["binding"]["channelType"], complete[7])
                         self.assertEqual(link["binding"]["channelParameters"], {"delay": "1ms"})
+                    self.assertFalse(result["engineCompilable"])
+                    self.assertEqual(
+                        result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+                    )
 
     def test_explicit_vlan_rows_are_grouped_without_erasing_previous_semantics(self):
         original = new_document()
