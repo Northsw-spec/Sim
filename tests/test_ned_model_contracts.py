@@ -244,6 +244,45 @@ class EffectiveNedContractTests(unittest.TestCase):
                 prior_settings=(omit,),
             )
 
+    def test_ipapp_static_io_child_supports_typed_configuration(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        kind = "inet.applications.ipapp.IpApp"
+        parent = EngineNode("ip-app", kind, "ipApp", {}, {})
+        io = resolve_effective_submodule(kind, "io", INVENTORY)
+        self.assertTrue(io.present)
+        self.assertEqual(io.source, "static")
+        self.assertEqual(io.selected_type, "inet.applications.ipapp.IpSocketIo")
+        settings = (
+            EngineSetting("module", "io.protocol", "udp", module_id=parent.identity),
+            EngineSetting("module", "io.stopOperationTimeout",
+                          {"type": "duration", "value": "2s"},
+                          module_id=parent.identity),
+        )
+        validate_profiled_module_effects((parent,), settings, (parent,), INVENTORY)
+        for path, value, error in (
+            ("io.typename", "inet.applications.ipapp.IpSocketIo",
+             "NOT_SEMANTICALLY_BOUND"),
+            ("io.protocol", True, "INVALID_NED_PARAMETER"),
+            ("io.stopOperationTimeout", "2s", "INVALID_NED_PARAMETER"),
+            ("io.missing", "not-a-parameter", "NOT_SEMANTICALLY_BOUND"),
+        ):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(DocumentError, error):
+                    validate_profiled_module_effects(
+                        (parent,),
+                        (EngineSetting("module", path, value,
+                                       module_id=parent.identity),),
+                        (parent,), INVENTORY,
+                    )
+
+    def test_fixed_submodule_is_not_overrideable_through_parametric_api(self):
+        from sim.ned_model_contracts import resolve_parametric_submodule
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_parametric_submodule(
+                "inet.applications.ipapp.IpApp", "io",
+                "inet.applications.ipapp.IpSocketIo", INVENTORY,
+            )
+
     def test_source_oracle_rejects_nested_child_fields_when_omitted(self):
         document = typed_ospf_document()
         document["facts"].append({

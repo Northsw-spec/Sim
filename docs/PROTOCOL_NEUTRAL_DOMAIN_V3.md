@@ -926,3 +926,27 @@ https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-sink-PassivePacket
 Detta är källkodssignaturer och komposition av **granskade delmängder**;
 ingen generell NED-utvärderare, ingen automatisk omvandling av
 `@omittedTypename` och ingen ny native-protokollfunktion.
+
+## Källbundna statiska submoduler i befintliga INET-compounds (2026-12-09)
+
+`NedTypeContract.static_submodules` och den gemensamma
+`resolve_effective_submodule` kan nu skilja mellan ett statiskt
+NED-barn och ett parametriskt `like`-barn. För en statisk submodul är
+`io.typename` **inte** ett tillåtet sätt att byta klass. Den är
+oberoende av `typename`-val och kan ändå ha konfigurerbara parametrar.
+
+Det första källgranskade fallet är
+`inet.applications.ipapp.IpApp.io: IpSocketIo`. Modellen
+`IpSocketIo` (ärver `SimpleModule`) är explicit pinnad till upstream
+NED-SHA och tillåter bland annat de deklarerade parametrarna
+`io.protocol` (sträng) och `io.stopOperationTimeout`
+(en tidsenhetsbärande duration, inte ett godtyckligt tal eller sträng).
+Tester täcker positiva fall och avvisar försök att ersätta det statiska
+barnets typ eller skriva fel typ. Granskat i:
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-ipapp-IpApp.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-ipapp-IpSocketIo.ned.html
+
+Befintliga NED-compound-typer kan ha ytterligare ärvda, villkorliga
+och vektoriserade submoduler; de är fortfarande inte fullt kartlagda.
+Denna modell lägger till generella representationer för **kända**
+statiska/parametriska delmängder utan att gissa resterande internstruktur.

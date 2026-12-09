@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import math
 from typing import Any, Mapping, Sequence
 
-from .domain import DocumentError
+from .domain import DocumentError, TIME_RE
 from .engine_ir import EngineNode, EngineSetting
 
 INET_VERSION = "4.7.0"
@@ -50,6 +50,9 @@ class NedTypeContract:
     # Parametric child name -> required NED moduleinterface. These are
     # *submodule typename assignments*, not ordinary node NED parameters.
     parametric_slots: Mapping[str, NedSubmoduleSlot] = field(default_factory=dict)
+    # Fixed children are inherited from the real compound module's NED body.
+    # Unlike a parametric child, they have no configurable .typename.
+    static_submodules: Mapping[str, str] = field(default_factory=dict)
     complete_parameter_inheritance: bool = True
 
 
@@ -127,6 +130,22 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
                 "typename-nonempty",
             ),
         },
+        static_submodules={
+            "io": "inet.applications.ipapp.IpSocketIo",
+        },
+    ),
+    NedTypeContract(
+        "inet.applications.ipapp.IpSocketIo",
+        "4d951f7aff7feba8b59c6002a6ef1ca776f553461e5c5be7d7ab023eea8e2344",
+        parent="inet.common.SimpleModule",
+        own_parameters={
+            "interfaceTableModule": "string",
+            "localAddress": "string",
+            "destAddress": "string",
+            "protocol": "string",
+            "stopOperationExtraTime": "duration",
+            "stopOperationTimeout": "duration",
+        },
     ),
     NedTypeContract(
         "inet.queueing.source.ActivePacketSource",
@@ -184,6 +203,16 @@ def _profiles(
                 raise DocumentError("INVALID_NED_CONTRACT",
                                     "submodule default is absent from pinned INET inventory")
             interfaces.add(slot.required_interface)
+        for slot_name, fixed_type in c.static_submodules.items():
+            if (not isinstance(slot_name, str) or not slot_name
+                    or slot_name in c.parametric_slots
+                    or not isinstance(fixed_type, str)):
+                raise DocumentError("INVALID_NED_CONTRACT",
+                                    "invalid or overlapping fixed NED submodule")
+            instance = declared.get(fixed_type)
+            if instance is None or instance.get("kind") not in {"module", "simple"}:
+                raise DocumentError("INVALID_NED_CONTRACT",
+                                    "fixed NED child is absent from pinned engine inventory")
         for interface in interfaces:
             declaration = declared.get(interface)
             if declaration is None or declaration["kind"] != "moduleinterface":
@@ -260,11 +289,19 @@ def resolve_effective_submodule(
     """
     table = _profiles(inventory, contracts)
     owner = table.get(owner_ned_type)
+    fixed_type = owner.static_submodules.get(slot) if owner else None
+    if fixed_type is not None:
+        if selected_type is not None:
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "a fixed NED submodule cannot have its typename replaced: " + slot,
+            )
+        return ResolvedNedSubmodule(slot, fixed_type, True, "static")
     descriptor = owner.parametric_slots.get(slot) if owner else None
     if descriptor is None:
         raise DocumentError(
             "NOT_SEMANTICALLY_BOUND",
-            "unreviewed parametric NED submodule: " + owner_ned_type + "." + slot,
+            "unreviewed NED submodule: " + owner_ned_type + "." + slot,
         )
     source = "explicit" if selected_type is not None else "default"
     selected = descriptor.default_type if selected_type is None else selected_type
@@ -342,6 +379,11 @@ def _validate_value(kind: str, value: Any, label: str) -> None:
         valid = type(value) in (int, float) and math.isfinite(value)
     elif kind == "string":
         valid = type(value) is str
+    elif kind == "duration":
+        valid = (type(value) is dict and set(value) == {"type", "value"}
+                 and value["type"] == "duration"
+                 and type(value["value"]) is str
+                 and bool(TIME_RE.fullmatch(value["value"])))
     elif kind == "xml":
         valid = (type(value) is dict and set(value) == {"type", "value"}
                  and value["type"] == "xml" and type(value["value"]) is str)
