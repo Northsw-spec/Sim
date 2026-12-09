@@ -1286,3 +1286,45 @@ inte paketleveransbevis.
 Källa: https://doc.omnetpp.org/manual/appendix-ned-ref
 (Inner Types och Type Name Resolution).
 
+## Källgranskade direkta NED-gates (2026-12-09)
+
+Efter kontroll av den verkliga, pinnade OMNeT++ 6.4.0 /
+INET 4.7.0 NEDXML-exporten finns nu 17 **explicit
+handgranskade** fullständiga, direkta gatesignaturer i
+`sim/ned_gate_contracts.py`. För varje deklaration pins
+modellens fullständiga namn, käll-SHA-256, NED-slag och exakt
+direkt portuppsättning. Varje gate binder namn, riktning
+(`input`, `output`, `inout`), skalär/vektor-flagga samt
+deklarerat storleksuttryck inklusive `None` för ospecificerad
+vektorstorlek.
+
+`tools/audit_ned_gates.py` verifierar mot samma verkliga
+NEDXML-index som den befintliga kontraktsauditen och avvisar
+ändrad riktning, fel vektorflagga, annorlunda storleksuttryck,
+saknade/extra/dubbla portar, fel källhash och ogiltig
+inventariematch. Resultaten ingår i
+`reviewed-contract-audit.json` som
+`directGateContractsChecked` och `verifiedDirectGateShapes`.
+Kontrakten täcker bl.a. `PingApp`, `UdpBasicApp`,
+`TcpSessionApp`, `IpApp`, `IpSocketIo`,
+`SinkApp`, `OmittedPacketFlow`,
+`IActivePacketSource`, `IPassivePacketSink`,
+`MessageDispatcher`, `EthernetSwitch`,
+`LinkLayerNodeBase`, `IEthernetNetworkNode`
+och `AccessPoint`.
+
+Det är **direkta NED-deklarationer**, inte det effektiva
+portutbudet efter ärvning eller tilldelning i en submodul.
+Vektorstorlek `None` betyder för en vektorgate
+*ospecificerad vid deklarationstillfället*; det är inte
+storlek 0 eller en skalär gate. Det finns ännu inga
+automatiska nya kopplingar i Sim, inga bekräftade
+instansspecifika portantal, och ingen utökad protokoll-
+eller eventmotorfunktionalitet. Negativa syntetiska tester
+verifierar att manipulerade gate-scheman förkastas; native-CI
+verifierar de 17 **verkliga** källformerna.
+
+Relevant OMNeT++ 6.4-specifikation:
+https://doc.omnetpp.org/manual/appendix-ned-ref (Gates),
+https://doc.omnetpp.org/manual/ch-ned-lang (Gates).
+
