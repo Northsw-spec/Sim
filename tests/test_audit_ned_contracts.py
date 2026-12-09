@@ -41,7 +41,7 @@ def row(name: str, kind: str, *, extends=(), implements=(), params=(),
         children=(), properties=(), imports=()) -> dict:
     return {
         "type": name, "kind": kind, "sourceSha256": SHA,
-        "imports": list(imports),
+        "imports": list(imports), "innerTypes": [],
         "inventoryMatched": True, "status": "DISCOVERED_AST_NOT_EXECUTABLE",
         "extends": list(extends), "implements": list(implements),
         "parameters": list(params), "submodules": list(children),
@@ -80,6 +80,7 @@ def fixture() -> dict:
         "schemaVersion": 1, "kind": "inet-ned-ast-source-shapes",
         "status": "DISCOVERED_AST_NOT_EXECUTABLE", "inetVersion": "4.7.0",
         "topLevelDeclarationsParsed": len(rows),
+        "innerTypeDeclarationsParsed": 0,
         "inventoryMismatches": [], "declarations": rows,
     }
 
@@ -305,6 +306,45 @@ class ReviewedNedAuditTests(unittest.TestCase):
         )
         self.assertFalse(result["passed"])
         self.assertIn("unreviewed ancestor", " ".join(result["findings"]))
+
+    def test_inner_ned_type_cannot_shadow_reviewed_interface(self):
+        idx = fixture()
+        scoped = find(idx, "example.App")
+        scoped["innerTypes"].append({
+            "name": "IApp", "kind": "moduleinterface",
+            "qualifiedOwnerScopedName": "example.App.IApp",
+            "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+        })
+        idx["innerTypeDeclarationsParsed"] += 1
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("inner NED type shadows", " ".join(report["findings"]))
+
+    def test_inherited_inner_ned_type_cannot_shadow_reviewed_interface(self):
+        idx = fixture()
+        ancestor = find(idx, "example.Base")
+        ancestor["innerTypes"].append({
+            "name": "IApp", "kind": "moduleinterface",
+            "qualifiedOwnerScopedName": "example.Base.IApp",
+            "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+        })
+        idx["innerTypeDeclarationsParsed"] += 1
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("inner NED type shadows", " ".join(report["findings"]))
+
+    def test_inconsistent_inner_ned_count_or_status_is_rejected(self):
+        idx = fixture()
+        idx["innerTypeDeclarationsParsed"] = 1
+        with self.assertRaisesRegex(ValueError, "inner-type"):
+            audit(idx)
+        idx = fixture()
+        find(idx, "example.App")["innerTypes"] = [{
+            "name": "IApp", "status": "EXECUTABLE",
+        }]
+        idx["innerTypeDeclarationsParsed"] = 1
+        with self.assertRaisesRegex(ValueError, "inner-type"):
+            audit(idx)
 
     def test_scoped_imports_control_reviewed_parent_and_interface(self):
         idx = fixture()
