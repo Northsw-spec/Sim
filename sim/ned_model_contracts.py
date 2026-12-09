@@ -79,6 +79,9 @@ class NedVectorSlotContract:
     size_parameter: str
     required_interface: str
     required_interface_sha256: str
+    # Intermediate types in the verified INET NED extends chain, ordered
+    # from the concrete owner towards the declaring ancestor.
+    inherited_through: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,20 @@ NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
         "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
         "app", "numApps", "inet.applications.contract.IApp",
         "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+    ),
+    NedVectorSlotContract(
+        "inet.node.inet.AdhocHost",
+        "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814",
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+        inherited_through=(
+            ("inet.node.inet.WirelessHost",
+             "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0"),
+            ("inet.node.inet.StandardHost",
+             "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
+        ),
     ),
 )
 MAX_REVIEWED_VECTOR_SIZE = 256
@@ -161,6 +178,52 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
             "dumpAddresses": "bool",
             "dumpRoutes": "bool",
         },
+    ),
+
+    # The following five application types are used by the existing native
+    # pinned-engine ICMP, UDP, TCP and mixed traffic integration suites.
+    # Their NED extends/like declarations have been independently reviewed.
+    # Parameter completeness is intentionally NOT asserted by these records.
+    NedTypeContract(
+        "inet.applications.pingapp.PingApp",
+        "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.udpapp.UdpBasicApp",
+        "7d3048fad04fa2b287e7fbe1d31b314cd2617aa89a4c4d86c0b18e1e4b06b8ab",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.udpapp.UdpEchoApp",
+        "ec8df650fc173fe8ac1495a2602747aa44a8a3a1217ddb1a6a20c5988daff09b",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.tcpapp.TcpSessionApp",
+        "c7180236aac229bcb9dcb9e1474d5e65f68197986e012578dc2459cd7c7c291b",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.tcpapp.TcpServerHostApp",
+        "7f3a3e01f3c837fcda223ba253fe3703eb0fe178e7f4af2fc4c94cdc1a0e31d4",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.tcpapp.TcpEchoApp",
+        "83a7ee1d9dd49c45f422eebb64b1517c8e3e775c9d0ab73d2b1d2a48170ac3ed",
+        parent="inet.applications.tcpapp.TcpServerHostApp",
+        complete_parameter_inheritance=False,
     ),
     NedTypeContract(
         "inet.applications.common.SinkApp",
@@ -383,6 +446,7 @@ def resolve_reviewed_vector_submodules(
         (contract.declaring_type, contract.declaring_source_sha256, "module"),
         (contract.required_interface, contract.required_interface_sha256,
          "moduleinterface"),
+        *((name, sha, "module") for name, sha in contract.inherited_through),
     ):
         source = declared.get(ned_type)
         if source is None or source["kind"] != expected_kind:

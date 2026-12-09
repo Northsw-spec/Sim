@@ -186,6 +186,76 @@ def verify_host_app_emissions(
             )
 
 
+
+def validate_composed_host_app_vectors(
+    plan: EngineIR,
+    expected_app_facts: Mapping[str, Mapping[str, int]],
+    inventory: Mapping[str, Any],
+) -> None:
+    """Prove the *final* host-app slots against source-reviewed NED IApp.
+
+    This post-composition check covers singleton and multiplexed hosts. It
+    does not reorder, rewrite or infer a single INI field. Source->app
+    oracles have already audited exact parameters, while this independent
+    reviewed NED signature gate checks the final vector ownership and
+    selected module interfaces. Only hosts with versioned executable app
+    facts are in scope: arbitrary source INI overrides are not reinterpreted.
+    """
+    if not expected_app_facts:
+        return
+    from .ned_model_contracts import resolve_reviewed_vector_submodules
+    nodes = {node.identity: node for node in plan.nodes}
+    for host_id in sorted(expected_app_facts):
+        node = nodes.get(host_id)
+        if node is None:
+            raise DocumentError(
+                "INVALID_APPLICATION_BUNDLE",
+                "source app inventory has no executable INET host: " + host_id,
+            )
+        relevant = [
+            setting for setting in plan.settings
+            if setting.scope == "module" and setting.module_id == host_id
+            and (setting.path == "numApps" or setting.path.startswith("app["))
+        ]
+        counts = [setting.value for setting in relevant
+                  if setting.path == "numApps"]
+        expected_count = sum(expected_app_facts[host_id].values())
+        if (len(counts) != 1 or type(counts[0]) is not int
+                or counts[0] != expected_count
+                or not 1 <= counts[0] <= MAX_TYPED_APPS_PER_HOST):
+            raise DocumentError(
+                "INVALID_APPLICATION_BUNDLE",
+                "final host app vector has mismatched size: " + host_id,
+            )
+        selected: dict[int, str] = {}
+        for setting in relevant:
+            if setting.path == "numApps":
+                continue
+            index, suffix = _parse_provisional_app_path(
+                setting.path, counts[0],
+            )
+            if suffix != ".typename":
+                continue
+            if index in selected:
+                raise DocumentError(
+                    "INVALID_APPLICATION_BUNDLE",
+                    "two app type selectors occupy one final slot",
+                )
+            selected[index] = setting.value
+        # The NED resolver rejects holes, booleans as indices/values,
+        # unsupported module types, ambiguous short names and source
+        # declaration mismatches. It resolves AdhocHost via its reviewed
+        # extends chain, not a string-prefix heuristic.
+        resolved = resolve_reviewed_vector_submodules(
+            node.ned_type, "app", counts[0], selected, inventory,
+        )
+        if len(resolved) != expected_count:
+            raise DocumentError(
+                "INVALID_APPLICATION_BUNDLE",
+                "source app facts were not fully represented in final NED app[]",
+            )
+
+
 def compose_host_app_bundles(
     plan: EngineIR,
     multi_hosts: frozenset[str],

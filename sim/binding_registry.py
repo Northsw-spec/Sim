@@ -985,4 +985,6 @@ def project_v3_network(
     plan = compose_host_app_bundles(
         plan, multi_hosts, app_bundles, multi_expected_app_facts,
     )
+    from .host_app_composition import validate_composed_host_app_vectors
+    validate_composed_host_app_vectors(plan, expected_app_facts, inventory)
     return validate_engine_ir(plan, inventory)

@@ -1046,3 +1046,44 @@ Källor:
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-base-ApplicationLayerNodeBase.ned.html
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-inet-StandardHost.ned.html
 https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-nodes.html
+
+## Källbundna NED-appvektorer i slutlig applikationskomposition (2026-12-09)
+
+Efter att alla explicita protokolladaptrar körts och
+`compose_host_app_bundles` har bestämt de slutliga
+`app[0..numApps-1]`-indexen, anropas nu
+`validate_composed_host_app_vectors`. Den **kontrollerar utan att
+ändra IR eller INI** att varje slutligt appindex har en granskad,
+versionerad `IApp`-implementering och att `numApps` motsvarar
+precis de från källfakta härledda applikationsinstanserna.
+
+NED-vektorkontrakt finns nu för både `StandardHost.app[]` och
+`AdhocHost.app[]`. För den senare fastställer pinnade NED-SHA
+förloppet `AdhocHost → WirelessHost → StandardHost →
+ApplicationLayerNodeBase`, där vektorn deklareras.
+
+Följande fem befintliga, native-testade INET-applikationsmodeller har
+tillförts som direkt källgranskade typkontrakt (inte godkänd komplett
+parameterhärkomst): `PingApp`, `UdpBasicApp`, `UdpEchoApp`,
+`TcpSessionApp` och `TcpEchoApp`. Den sista implementerar
+`IApp` via den nu deklarerade föräldern `TcpServerHostApp`.
+Alla är bundna till de **exakta** INET 4.7 NED-deklarationernas
+källhashar. `IpApp`/`SinkApp` från de tidigare arkitekturtesterna
+förblir tillgängliga i den granskade typupplösaren, utan att bli nya
+automatiska produktfakta.
+
+Nya regressionsfall använder etablerade produktdokument med 1, 2 och
+3 applikationsfamiljer samt upprepade ICMP-prober, och avvisar
+saknad `numApps`/`app[i].typename`, otillåten typ, fel versionerat
+app-/host-/interface-NED-inventarium och fiktiva typshortnames.
+Detta skapar ingen ny applikationsrenderare och omfördelar inga index.
+Befintliga native ICMP/UDP/TCP/multiapp-tester utgör motorns
+separata integrationsbevis. En källa med en framtida appfamilj behöver
+fortfarande eget explicit registrerat fact-binding-kontrakt och verkliga
+motorprov.
+
+Referenser:
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-base-ApplicationLayerNodeBase.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-pingapp-PingApp.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-tcpapp-TcpEchoApp.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-udpapp-UdpBasicApp.ned.html

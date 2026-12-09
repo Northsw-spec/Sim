@@ -18,6 +18,7 @@ from sim.engine_ir import EngineIR, EngineSetting
 from sim.host_app_composition import (
     MAX_TYPED_APPS_PER_HOST, _strict_app_values_equal, capture_host_app_bundles,
     compose_host_app_bundles, host_app_expectations, multiplexed_hosts,
+    validate_composed_host_app_vectors,
 )
 from tools.typed_v3_multiapp_fixture import (multiapp_document, three_family_document,
                                              repeated_icmp_document)
@@ -32,6 +33,105 @@ class HostApplicationCompositionTests(unittest.TestCase):
     def _plan(self, doc):
         validated = validate_document(doc, INV)
         return project_v3_network(validated, EngineIR.from_graph(validated), INV)
+
+
+    def test_composed_native_app_vectors_have_reviewed_pinned_IApp_types(self):
+        for factory, counts in (
+            (multiapp_document, {"host-a": 2, "host-b": 1}),
+            (three_family_document, {"host-a": 3, "host-b": 2}),
+            (repeated_icmp_document, {"host-a": 3, "host-b": 1}),
+            (typed_udp_echo_document, {"host-a": 1, "host-b": 1}),
+        ):
+            with self.subTest(factory=factory.__name__):
+                document = validate_document(factory(), INV)
+                schedule = plan_graph_bindings(document)
+                expected = host_app_expectations(document, schedule)
+                plan = project_v3_network(
+                    document, EngineIR.from_graph(document), INV,
+                )
+                validate_composed_host_app_vectors(plan, expected, INV)
+                for host, count in counts.items():
+                    self.assertEqual(
+                        next(s.value for s in plan.settings
+                             if s.scope == "module" and s.module_id == host
+                             and s.path == "numApps"),
+                        count,
+                    )
+
+    def test_final_app_vector_rejects_unreviewed_candidate_without_reindexing(self):
+        document = validate_document(three_family_document(), INV)
+        expected = host_app_expectations(
+            document, plan_graph_bindings(document),
+        )
+        plan = self._plan(three_family_document())
+        original = next(
+            setting for setting in plan.settings
+            if setting.scope == "module" and setting.module_id == "host-a"
+            and setting.path == "app[1].typename"
+        )
+        for candidate in ("inet.node.inet.StandardHost", "UnknownApp", ""):
+            with self.subTest(candidate=candidate):
+                forged = replace(
+                    plan, settings=tuple(
+                        replace(setting, value=candidate)
+                        if setting is original else setting
+                        for setting in plan.settings
+                    ),
+                )
+                with self.assertRaisesRegex(
+                        DocumentError,
+                        "NOT_SEMANTICALLY_BOUND|INVALID_SUBMODULE_VECTOR"):
+                    validate_composed_host_app_vectors(forged, expected, INV)
+
+    def test_final_vector_detects_missing_repeated_slot_and_corrupt_inventory(self):
+        document = validate_document(repeated_icmp_document(), INV)
+        expected = host_app_expectations(
+            document, plan_graph_bindings(document),
+        )
+        plan = project_v3_network(
+            document, EngineIR.from_graph(document), INV,
+        )
+        for missing in ("app[1].typename", "numApps"):
+            broken = replace(plan, settings=tuple(
+                setting for setting in plan.settings
+                if not (setting.module_id == "host-a"
+                        and setting.path == missing)
+            ))
+            with self.subTest(missing=missing):
+                with self.assertRaisesRegex(
+                        DocumentError,
+                        "INVALID_APPLICATION_BUNDLE|INVALID_SUBMODULE_VECTOR"):
+                    validate_composed_host_app_vectors(broken, expected, INV)
+
+        inventory = copy.deepcopy(INV)
+        declaration = next(
+            entry for entry in inventory["declarations"]
+            if entry["type"] == "inet.applications.pingapp.PingApp"
+        )
+        declaration["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            validate_composed_host_app_vectors(plan, expected, inventory)
+
+    def test_final_vector_rejects_unpinned_ancestor_and_owner(self):
+        document = validate_document(typed_udp_echo_document(), INV)
+        expected = host_app_expectations(
+            document, plan_graph_bindings(document),
+        )
+        plan = project_v3_network(
+            document, EngineIR.from_graph(document), INV,
+        )
+        for ned_type in (
+            "inet.node.inet.StandardHost",
+            "inet.node.base.ApplicationLayerNodeBase",
+            "inet.applications.contract.IApp",
+        ):
+            inventory = copy.deepcopy(INV)
+            record = next(entry for entry in inventory["declarations"]
+                          if entry["type"] == ned_type)
+            record["sourceSha256"] = "0" * 64
+            with self.subTest(declaration=ned_type):
+                with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+                    validate_composed_host_app_vectors(plan, expected, inventory)
 
     def test_two_protocols_share_one_physical_host_without_duplicate_ini(self):
         plan = self._plan(multiapp_document())
