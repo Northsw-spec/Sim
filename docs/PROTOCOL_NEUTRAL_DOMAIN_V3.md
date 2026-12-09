@@ -1218,3 +1218,36 @@ Verifieringskällor:
 - https://doc.omnetpp.org/manual/appendix-ned-ref
 - https://docs.omnetpp.org/6.4/nedxml-api/
 
+## Explicit granskad parametrisk NED-typename och `@omittedTypename` (2026-12-09)
+
+NEDXML-kontraktsauditen kontrollerar nu mer än enbart textlikhet för
+handgranskade parametriska typename-defaults. Ny
+`tools/ned_parametric_types.py` gör för varje icke-tom, explicit
+granskad literal följande kontroller:
+
+- Den namngivna upstream-modulen finns exakt i det pinnade
+  NEDXML-indexet, med förväntat **unikt** kortnamn eller exakt FQN.
+- Den valda modulen har positiv inventariematch och rätt käll-SHA
+  mot befintlig `NED_CONTRACTS`.
+- Den kräva NED-moduleinterfacen finns och är inventariematchad.
+- Modulen implementerar gränssnittet direkt eller via en kedja av
+  explicit granskade, källhashpinnade modulföräldrar.
+- För tomma ovillkorliga typename-defaults kontrolleras att det redan
+  handgranskade gränssnittets `@omittedTypename` pekar på en
+  unik hashpinnad fallback som faktiskt uppfyller gränssnittet.
+
+Denna extra kontroll körs med **verklig native NEDXML** efter exporten,
+inte via regex på NED-källtext. Maskinläsbara delresultat skrivs till
+`verifiedReviewedLikeSelections` i auditrapporten. Negativa
+source-only-regressionstester provar falsk interfaceimplementering,
+fel hash, dubbeltydiga kandidatnamn, okänd kandidat, bruten
+modulföräldra-kedja och manipulerad fallback.
+
+**Avgränsning:** Detta certifierar endast de redan granskade
+literalvalen och deras källdeklarationer. OMNeT++ kan göra
+parametrisk typupplösning genom gränssnitt och uppsättning tillgängliga
+moduler; generella dynamiska typename-uttryck, samtliga kompatibla
+uppströmskandidater, instansspecifika overrides och faktisk skapad
+runtime-modul omfattas inte. En kompilations-/source-audit-PASS
+är fortfarande inte nytt native packet/event-bevis eller en
+automatiskt tillåten ny Sim-adapter.
