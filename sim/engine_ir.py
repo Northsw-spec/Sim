@@ -497,6 +497,27 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 if (not isinstance(gate, str) or not GATE_RE.fullmatch(gate)
                         or direction not in {"input", "output"}):
                     raise DocumentError("INVALID_GATE", "invalid functional NED gate/direction", path)
+        # A final post-adapter NED gate contract is required as well:
+        # source-authored nodes were checked by physical_bindings, but an
+        # adapter also creates/changes EngineIR nodes. Guard their port
+        # shape here before emitting a source NED gate size or connection.
+        # Only the explicitly reviewed type subset carries an authoritative
+        # source gate declaration; other models still use their separate
+        # version-pinned native adapter evidence.
+        if (inventory is not None
+                and inventory.get("inet", {}).get("version") == "4.7.0"):
+            from .reviewed_ned_gate_shapes import require_reviewed_ned_gate_shape
+            for gate in node.gate_sizes:
+                require_reviewed_ned_gate_shape(
+                    node.ned_type, gate,
+                    (node.scalar_gates or {}).get(gate, "inout"),
+                    indexed=True,
+                )
+            for gate, direction in (node.scalar_gates or {}).items():
+                if gate not in node.gate_sizes:
+                    require_reviewed_ned_gate_shape(
+                        node.ned_type, gate, direction, indexed=False,
+                    )
         if node.identity in groups:
             raise DocumentError("DUPLICATE_ID", "compound group ID collides with NED module")
         if node.parent_group is not None and node.parent_group not in groups:
