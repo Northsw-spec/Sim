@@ -1130,3 +1130,33 @@ Källor:
 https://docs.omnetpp.org/6.4/nedxml-api/nedxml-api-index
 https://github.com/omnetpp/omnetpp/blob/omnetpp-6.4.0/src/nedxml/opp_nedtool.cc
 https://doc.omnetpp.org/manual/appendix-ned-ref
+
+## Automatiserad kontroll av källgranskade NED-kontrakt (2026-12-09)
+
+Efter native-exporten av INET:s NEDXML kör CI nu
+`tools/audit_ned_contracts.py --index ... --output ...` på **exakt samma**
+versionspinnade index som skapades av OMNeT++ 6.4.0. Kontrollen läser
+direkt de redan granskade `NED_CONTRACTS`,
+`NED_INTERFACE_CONTRACTS` och `NED_VECTOR_CONTRACTS` i
+`sim/ned_model_contracts.py`; ingen parallell, manuellt synkad kopia
+av dessa kontrakt har introducerats.
+
+Källjämförelsen underkänner avvikande eller saknad SHA-kopplad typ,
+direkt deklarerat arv eller `like`-gränssnitt, granskade egna
+parametertyper, de deklarerat kompletta direkta submodullistorna,
+parametriska submodulers `like`-typ, standard-typename och
+`typename != ""`-vakt, fasta submoduler, ärvningskedjor och
+`app[numApps]`-vektor samt `@omittedTypename`-fallback.
+Adversariella source-only-regressioner provar separata manipulerade
+varianter för dessa kontraktsfamiljer. Den maskinläsbara rapporten
+`v3-ned-ast-evidence/reviewed-contract-audit.json` ingår i
+native-CI:s råartefaktarkiv även om senare steg misslyckas.
+
+Detta är **källformsvalidering, inte motorbevis**. Den bevisar inte
+NED-importupplösning generellt (kortnamn i AST jämförs mot
+versions-/källhashpinnade granskade referenser), utvärderar inte
+nedärvda effektiva parametrar eller NED-uttryck och aktiverar inga
+nya adapter-/protokollbindningar. Enheter som bara upptäckts i
+bredindexet förblir `DISCOVERED_AST_NOT_EXECUTABLE`. Avvikelser i
+det bredare, ännu ogranskade inventariet redovisas men gör inte
+ett redan granskats kontrakt automatiskt körbart eller obrukbart.
