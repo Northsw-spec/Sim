@@ -341,6 +341,155 @@ def apply_relocations(engine_root: Path, manifest: dict[str, Any]) -> list[str]:
     return relocated
 
 
+def verify_installed_engine(engine_root: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    """Independently hash *installed* engine files against the pinned archive.
+
+    A local receipt or cached digest would be forgeable together with a
+    modified binary. Reconstruct the original bytes of the explicitly
+    relocated files and compare them with the immutable source tree hashes.
+    This checks all declared entries, not arbitrary new runtime/cache files.
+    """
+    if not engine_root.is_absolute():
+        raise RestoreError("installed engine directory must be absolute")
+    if any(part.is_symlink() for part in (engine_root, *engine_root.parents)):
+        raise RestoreError("installed engine path must not traverse symlinks")
+    try:
+        root_info = engine_root.lstat()
+    except OSError as error:
+        raise RestoreError(f"installed engine directory is missing: {error}") from error
+    if not stat.S_ISDIR(root_info.st_mode):
+        raise RestoreError("installed engine root is not a directory")
+    tree = manifest.get("tree")
+    entries = tree.get("entries") if isinstance(tree, dict) else None
+    if (not isinstance(entries, list) or not entries
+            or len(entries) != tree.get("entryCount")):
+        raise RestoreError("installed engine manifest has an invalid tree inventory")
+    expected: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RestoreError("malformed installed engine inventory entry")
+        name = str(safe_relative(entry.get("path"), "installed engine path"))
+        if name in expected or entry.get("type") not in {"directory", "file", "symlink"}:
+            raise RestoreError(f"duplicate or invalid installed engine entry: {name}")
+        expected[name] = entry
+    relocations: dict[str, dict[str, Any]] = {}
+    generated: list[dict[str, Any]] = []
+    records = manifest.get("relocations", [])
+    if not isinstance(records, list):
+        raise RestoreError("malformed installed engine relocation list")
+    for record in records:
+        if not isinstance(record, dict):
+            raise RestoreError("malformed installed engine relocation")
+        name = str(safe_relative(record.get("path"), "relocation path"))
+        if name in relocations or expected.get(name, {}).get("type") != "file":
+            raise RestoreError(f"invalid or duplicate relocation source: {name}")
+        kind = record.get("kind")
+        if kind not in {"engine-root-token", "prefix-replacement", "render-extension-manifest"}:
+            raise RestoreError(f"unknown installed engine relocation: {kind}")
+        if (not isinstance(record.get("token"), str) or not record["token"]
+                or type(record.get("expectedOccurrences")) is not int
+                or record["expectedOccurrences"] < 1):
+            raise RestoreError("invalid installed engine relocation identity")
+        relocations[name] = record
+        if kind == "render-extension-manifest":
+            output_name = str(safe_relative(record.get("outputPath"), "generated manifest path"))
+            if output_name in expected or any(
+                    x.get("outputPath") == output_name for x in generated):
+                raise RestoreError("duplicate or occupied generated engine manifest")
+            generated.append(record)
+
+    # All declared directories must be real before any file is opened:
+    # opening a leaf before checking its parent risks following a substituted
+    # directory symlink into an attacker-controlled path.
+    for name, entry in expected.items():
+        if entry["type"] != "directory":
+            continue
+        path = engine_root.joinpath(*PurePosixPath(name).parts)
+        try:
+            info = path.lstat()
+        except OSError as error:
+            raise RestoreError(f"installed engine directory missing: {name}") from error
+        if (not stat.S_ISDIR(info.st_mode)
+                or stat.S_IMODE(info.st_mode) != entry.get("mode")):
+            raise RestoreError(f"installed engine directory differs: {name}")
+
+    root_bytes = str(engine_root).encode("utf-8")
+    files_checked = 0
+    for name, entry in expected.items():
+        if entry["type"] == "directory":
+            continue
+        path = engine_root.joinpath(*PurePosixPath(name).parts)
+        try:
+            info = path.lstat()
+        except OSError as error:
+            raise RestoreError(f"installed engine entry missing: {name}") from error
+        if entry["type"] == "symlink":
+            if (not stat.S_ISLNK(info.st_mode)
+                    or os.readlink(path) != entry.get("target")):
+                raise RestoreError(f"installed engine symlink differs: {name}")
+            continue
+        if (not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) != entry.get("mode")):
+            raise RestoreError(f"installed engine file type/mode differs: {name}")
+        record = relocations.get(name)
+        kind = record.get("kind") if record else None
+        if kind in {"engine-root-token", "prefix-replacement"}:
+            original = (record["token"] if kind == "engine-root-token"
+                        else record.get("prefix"))
+            if not isinstance(original, str) or not original:
+                raise RestoreError(f"invalid relocation substitution for {name}")
+            original_bytes = original.encode("utf-8")
+            expected_size = (entry["sizeBytes"]
+                             + record["expectedOccurrences"] * (
+                                 len(root_bytes) - len(original_bytes)))
+            if info.st_size != expected_size:
+                raise RestoreError(f"installed relocated engine file size differs: {name}")
+            content = path.read_bytes()
+            if content.count(root_bytes) != record["expectedOccurrences"]:
+                raise RestoreError(f"installed relocated engine token count differs: {name}")
+            digest = hashlib.sha256(content.replace(root_bytes, original_bytes)).hexdigest()
+        else:
+            if info.st_size != entry.get("sizeBytes"):
+                raise RestoreError(f"installed engine file size differs: {name}")
+            digest = sha256_file(path)
+        if digest != entry.get("sha256"):
+            raise RestoreError(f"installed engine file SHA-256 differs: {name}")
+        files_checked += 1
+
+    for record in generated:
+        source_name = record["path"]
+        output_name = record["outputPath"]
+        source = engine_root.joinpath(*PurePosixPath(source_name).parts)
+        output = engine_root.joinpath(*PurePosixPath(output_name).parts)
+        try:
+            data = source.read_bytes()
+            info = output.lstat()
+        except OSError as error:
+            raise RestoreError("generated engine extension manifest is missing") from error
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o644:
+            raise RestoreError("generated engine extension manifest is not a regular file")
+        token = record["token"].encode("utf-8")
+        if data.count(token) != record["expectedOccurrences"]:
+            raise RestoreError("generated engine extension template token mismatch")
+        try:
+            extension = json.loads(data.replace(token, root_bytes).decode("utf-8"))
+            if (not isinstance(extension, dict)
+                    or not isinstance(extension.get("extensions"), list)):
+                raise ValueError("malformed extension template")
+            extension["engine"] = {
+                "omnetpp": manifest["components"]["omnetpp"]["version"],
+                "inet": manifest["components"]["inet"]["version"],
+                "inetLibrarySha256": manifest["sha256"]["libINET.so"],
+            }
+            rendered = (json.dumps(extension, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        except (UnicodeDecodeError, KeyError, TypeError, ValueError) as error:
+            raise RestoreError("generated engine extension template cannot be verified") from error
+        if info.st_size != len(rendered) or sha256_file(output) != hashlib.sha256(rendered).hexdigest():
+            raise RestoreError("generated engine extension manifest differs from pinned template")
+    return {"filesVerified": files_checked, "entriesVerified": len(expected),
+            "relocationsVerified": len(relocations), "generatedManifestsVerified": len(generated)}
+
+
 def check_dependencies(engine_root: Path) -> list[dict[str, Any]]:
     report: list[dict[str, Any]] = []
     env = os.environ.copy()
@@ -426,13 +575,27 @@ def shlex_quote(value: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--destination", type=Path, required=True, help="new, nonexistent directory for the engine")
+    location = parser.add_mutually_exclusive_group(required=True)
+    location.add_argument("--destination", type=Path, help="new, nonexistent directory for the engine")
+    location.add_argument("--verify-existing", type=Path, help="hash-check every declared entry of an installed engine without source chunks")
     parser.add_argument(
         "--chunks-dir", type=Path,
         help="optional pre-provisioned directory containing the exact six pinned engine.tar.xz.part* files; "
              "never downloads or falls back to repository blobs",
     )
     args = parser.parse_args(argv)
+    if args.verify_existing is not None:
+        if args.chunks_dir is not None:
+            parser.error("--chunks-dir is only valid when restoring a new --destination")
+        try:
+            engine = args.verify_existing.expanduser().absolute()
+            verified = verify_installed_engine(engine, load_manifest())
+            print(json.dumps({"status": "INSTALLED_ENGINE_VERIFIED",
+                              "destination": str(engine), **verified}, sort_keys=True))
+            return 0
+        except (RestoreError, OSError, ValueError, KeyError, TypeError) as error:
+            print(f"restore_engine.py: installed engine verification failed: {error}", file=sys.stderr)
+            return 1
     destination = args.destination.expanduser().absolute()
     if destination.exists() or destination.is_symlink():
         parser.error(f"destination already exists; refusing to overwrite it: {destination}")
