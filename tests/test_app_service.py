@@ -685,16 +685,20 @@ class AppServiceTests(unittest.TestCase):
                 AppState._terminate_process_group(process, grace=0.1)
                 self.assertIsNotNone(process.poll())
                 deadline = time.monotonic() + 2
+                child_state = "live"
                 while time.monotonic() < deadline:
                     try:
                         child_stat = (Path("/proc") / str(child_pid) / "stat").read_text(encoding="ascii")
                         child_state = child_stat[child_stat.rfind(")") + 1:].split()[0]
                         if child_state in {"Z", "X", "x"}:
                             break
-                    except FileNotFoundError:
+                    except (FileNotFoundError, ProcessLookupError):
+                        # A successfully killed child can be reaped between
+                        # opening and reading /proc/<pid>/stat (ESRCH).
+                        child_state = "gone"
                         break
                     time.sleep(0.02)
-                self.assertIn(child_state if "child_state" in locals() else "gone", {"Z", "X", "x", "gone"})
+                self.assertIn(child_state, {"Z", "X", "x", "gone"})
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, 9)
