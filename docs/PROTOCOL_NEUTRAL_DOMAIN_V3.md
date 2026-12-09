@@ -1605,3 +1605,50 @@ produkt-ingångstester med `EngineIR` och
 native-instansmätning, en `gate++`-allokerare eller
 en fullständig OMNeT++-INI-wildcardresolver.
 
+
+## Verifierade fysiska INET-kanalprofiler per mediafamilj (2026-12-10)
+
+En upptäckt NED-`channel` är **inte automatiskt** en
+exekverbar fysisk medieadapter. INET:s inventering innehåller
+bland annat `inet.common.Cable`, `Eth10M`, `Eth100M`
+och `Eth1G`; deras blotta existens styrker inte att
+Sim har testat kombinationen med ett Ethernet- eller
+PPP-gränssnitt.
+
+`sim/physical_bindings.py` kräver nu att en fysisk Ethernet-
+förbindelse använder någon av de **två explicit testade**
+kanalprofilerna:
+
+- `inet.node.ethernet.Eth100M`: körd i den pinnade
+  host/VLAN/IPv4/OSPF-/infrastruktursviten.
+- `inet.node.ethernet.Eth1G`: körd i den pinnade
+  RSTP-/switchtopologisviten.
+
+`network.ppp` behåller sin egen, separat
+verifierade `inet.common.Cable`-profil samt uttryckliga
+`datarate`- och `delay`-parametrar. En PPP-kanal kan
+inte återanvändas för en Ethernet-kabel endast för att
+typen är känd i NED-inventeringen, och en Ethernet-kanal
+kan inte användas för en PPP-förbindelse. Det är en
+**negativt bevisad produktgräns**, inte ett påstående om
+att andra INET-kanaltyper aldrig fungerar i OMNeT++.
+
+`tests/test_vendor_physical_contracts.py` testar
+både de två tillåtna Ethernet-profilerna, ogiltiga byten
+mellan Ethernet och PPP och ett exempel på en
+**upstream-upptäckt men ännu ej produktverifierad**
+kanal (`Eth10M`). Ett dokument med sådan kanal
+kan fortfarande sparas och redigeras, medan
+`validate_physical_execution` och `compile_document`
+avvisar exekvering med `NOT_SEMANTICALLY_BOUND`;
+`engine_binding_readiness` rapporterar blockeringen
+utan att förändra källtopologin.
+
+Gränsen gäller kanalvalet när en typad fysisk länk
+använder en explicit NED-kanal. Den utgör inte en
+universell kontroll av alla möjliga INET-kanalparametrar,
+en IEEE-länkhastighetsautonegotiation eller en
+automatiskt framräknad kabelmodell. Nya profiler
+måste läggas till först efter separat källgranskning
+och native negativ/positiv provning.
+
