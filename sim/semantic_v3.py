@@ -16,7 +16,10 @@ import re
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Sequence
+
+if TYPE_CHECKING:
+    from .binding_registry import GraphBindingContract
 
 from .domain import (
     DocumentError, ID_RE, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
@@ -705,11 +708,15 @@ def migrate_v1_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) 
     return validate_v3(result, inventory)
 
 
-def project_v3_for_engine(document: Any, inventory: Mapping[str, Any]) -> "EngineIR":
+def project_v3_for_engine(
+    document: Any, inventory: Mapping[str, Any],
+    *, bindings: "Sequence[GraphBindingContract] | None" = None,
+) -> "EngineIR":
     doc = validate_v3(document, inventory)
     from .binding_registry import project_v3_network
     from .engine_ir import EngineIR
-    return project_v3_network(doc, EngineIR.from_graph(doc), inventory)
+    return project_v3_network(doc, EngineIR.from_graph(doc), inventory,
+                              bindings=bindings)
 
 
 def project_v3_physical_only(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:

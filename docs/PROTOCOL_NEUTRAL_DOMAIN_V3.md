@@ -950,3 +950,28 @@ Befintliga NED-compound-typer kan ha ytterligare ärvda, villkorliga
 och vektoriserade submoduler; de är fortfarande inte fullt kartlagda.
 Denna modell lägger till generella representationer för **kända**
 statiska/parametriska delmängder utan att gissa resterande internstruktur.
+
+## Kompilatorns registrygräns för nya INET-adaptrar (2026-12-09)
+
+Tidigare gick det att injicera en test-/extensionadapter i
+`project_v3_network(..., bindings=...)`, men inte i
+`compile_document`. Det avbröt kedjan innan den riktiga NED-/INI-
+textkompileringen och gjorde protokolladapterutveckling beroende av
+globala `GRAPH_BINDINGS`-ändringar bara för att prova outputen.
+
+Nu kan **betrodd Python-kod** skicka ett explicit v3-registry genom
+`compile_document(..., bindings=...)` vidare till
+`project_v3_for_engine` och dess existerande projektion. Med
+`bindings=None` används oförändrat det vanliga produktregistret;
+v1/v2-dokument får inte en tyst ignorerad registry-parameter.
+
+Ett nytt source-only integrationstest bygger nu en riktig NED-instans
+av `inet.applications.ipapp.IpApp` och genererar INI-värden
+`io.protocol = "udp"` och `source.typename = ""` från den
+versionsbundna adapterkedjan. Det kontrollerar faktiskt full compiler-
+output och att produkten *utan* testadaptern fortsatt nekar nya
+otillgängliga faktaslag.
+
+Detta är **inte** ett plugin-API för okontrollerad runtime-kod,
+och innebär inte att IpApp-kompositionen är native-verifierad i denna
+topologi. Syftet är en generell testbar väg för kommande INET-familjer.

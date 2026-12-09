@@ -7,7 +7,10 @@ from fnmatch import fnmatchcase
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
+
+if TYPE_CHECKING:
+    from .binding_registry import GraphBindingContract
 
 from .domain import DocumentError, MODULE_REF_RE, validate_document
 from .engine_ir import EngineIR
@@ -129,8 +132,14 @@ def _validate_runner_owned_result_options(plan: EngineIR) -> None:
 def compile_document(document: Any, inventory: Mapping[str, Any],
                      *, record_eventlog: bool = False,
                      record_pcap: bool = False,
-                     record_wifi_pcap: bool = False) -> GeneratedModel:
-    """Compile the validated, typed engine IR to NED/INI; no simulator here."""
+                     record_wifi_pcap: bool = False,
+                     bindings: Sequence["GraphBindingContract"] | None = None) -> GeneratedModel:
+    """Compile typed IR to NED/INI using optional explicit v3 adapter registry.
+
+    Trusted Python integration tests may inject adapters without modifying
+    the global registry. Product execution continues to use the unchanged
+    GRAPH_BINDINGS default; this does not dynamically load third-party code.
+    """
     if type(record_eventlog) is not bool:
         raise ValueError("kernel eventlog recording must be an explicit bool")
     if type(record_pcap) is not bool:
@@ -145,11 +154,21 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                             "source-bound PCAP requires canonical NetworkDocument v3 port IDs")
     if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
         from .semantic_v3 import project_v3_for_engine
-        plan = project_v3_for_engine(document, inventory)
+        plan = project_v3_for_engine(document, inventory, bindings=bindings)
     elif isinstance(document, Mapping) and document.get("schemaVersion") == 2:
+        if bindings is not None:
+            raise DocumentError(
+                "UNSUPPORTED_BINDING_REGISTRY",
+                "protocol adapter injection requires a v3 source document",
+            )
         from .semantic import project_v2_for_engine
         plan = EngineIR.from_legacy(project_v2_for_engine(document, inventory))
     else:
+        if bindings is not None:
+            raise DocumentError(
+                "UNSUPPORTED_BINDING_REGISTRY",
+                "protocol adapter injection requires a v3 source document",
+            )
         plan = EngineIR.from_legacy(validate_document(document, inventory))
     from .inet_wireless_boundary import validate_wireless_source
     validate_wireless_source(plan)

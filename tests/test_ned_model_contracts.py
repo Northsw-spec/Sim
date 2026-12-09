@@ -10,6 +10,7 @@ import unittest
 from sim.binding_registry import GRAPH_BINDINGS, GraphBindingContract, project_v3_network
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineNode, EngineSetting
+from sim.compiler import compile_document
 from sim.ned_model_contracts import (
     NED_CONTRACTS, effective_parameters, implements_interface,
     resolve_parametric_submodule, validate_profiled_module_effects,
@@ -328,6 +329,61 @@ class EffectiveNedContractTests(unittest.TestCase):
             resolve_effective_submodule(
                 owner, "source", INVENTORY,
                 selected_type="inet.node.inet.StandardHost",
+            )
+
+    def test_custom_source_bound_inet_adapter_reaches_real_ned_ini_compiler(self):
+        # The previous extension point stopped at project_v3_network().
+        # Exercise the normal, complete v3 compiler with an explicit adapter
+        # and verify it writes real INET NED/INI constructs.
+        document = typed_ospf_document()
+        document["facts"].append({
+            "id": "future-inet-app",
+            "kind": "network.future.ipapp", "kindVersion": 1,
+            "data": {"protocol": "udp"}, "references": [],
+        })
+        kind = "inet.applications.ipapp.IpApp"
+        module = EngineNode(
+            "custom-ipapp", kind, "customIpApp", {}, {},
+        )
+        protocol = EngineSetting(
+            "module", "io.protocol", "udp", module_id=module.identity,
+        )
+        omit_source = EngineSetting(
+            "module", "source.typename", "", module_id=module.identity,
+        )
+        added = (protocol, omit_source)
+        adapter = GraphBindingContract(
+            id="test-custom-inet-ipapp",
+            inet_version="4.7.0",
+            kinds=frozenset({"network.future.ipapp@1"}),
+            renderer=lambda d, ir, inv: replace(
+                ir, nodes=ir.nodes + (module,),
+                settings=ir.settings + added,
+            ),
+            module_source_contract=lambda d, ir, inv: (module,),
+            setting_source_contract=lambda d, ir, inv: added,
+            setting_claims=frozenset({"io.protocol", "source.typename"}),
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({kind}),
+            module_targets_must_own_facts=True,
+        )
+        model = compile_document(
+            document, INVENTORY, bindings=GRAPH_BINDINGS + (adapter,),
+        )
+        self.assertIn("inet.applications.ipapp.IpApp", model.ned_source)
+        self.assertIn("customIpApp", model.ned_source)
+        self.assertIn("customIpApp.io.protocol = ", model.ini_source)
+        self.assertIn("customIpApp.source.typename = ", model.ini_source)
+        self.assertIn('"udp"', model.ini_source)
+
+        # The product default registry must still reject unimplemented
+        # source facts instead of silently adopting this test-only adapter.
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(document, INVENTORY)
+
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING_REGISTRY"):
+            compile_document(
+                {"schemaVersion": 1}, INVENTORY, bindings=(adapter,),
             )
 
     def test_typed_parameters_of_source_created_modules(self):
