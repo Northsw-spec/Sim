@@ -74,6 +74,32 @@ integritet verifieras separat. Dessa steg ger ingen kommersiell licens.
 CI:s tillfälliga artifacts är inte en permanent motorleverans och det finns
 ännu ingen fristående autentiserad långlivad release för motorn.
 
+AUTENTISERAD BYGGPROVENIENS – VERIFIERA FÖRE UPPACKNING
+--------------------------------------------------------
+GitHub Actions skapar på feature-branchens push-körning en OIDC/Sigstore-
+signerad byggattestering med SHA-256 för VARJE Linux-arkiv (fullt och tunt).
+Attesteringen gäller själva nedladdade .tar.gz-filen, inte det omgivande
+GitHub Actions ZIP-omslaget. Manifest och verifierare ingår i arkivets
+signerade bytes. En mottagare måste kontrollera attesteringen EXTERNT,
+innan kod eller ./Sim körs. Exempel med GitHub CLI (gh), efter nedladdning:
+
+  gh attestation verify ./Sim-Linux-thin-x86_64-<commit>.tar.gz \
+    --repo Northsw-spec/Sim \
+    --signer-workflow Northsw-spec/Sim/.github/workflows/build-linux-app.yml
+
+Gör motsvarande kontroll för det fulla tar.gz-arkivet om det används.
+Kontrollera också att proveniensens källrevision och paketets build-info.json
+motsvarar den specifika commit du avsåg att hämta, inte en godtycklig
+senare branchrevision. En SHA256SUMS-fil utan signerad/förankrad källa
+är inte ett alternativ till denna autentiseringskontroll.
+
+OBS: detta är en attestering av *GitHub CI-bygget på en DRAFT-feature-
+branch*, inte ett signerande av en granskad, skyddad produktrelease och
+inte en OMNeT++-/INET-leverantörssignatur. Den styrker inte ursprunget
+till tidigare incheckade kompilerade motorbytes eller deras licensvillkor.
+./Sim verifierar inte Sigstore automatiskt. Actions-artefakter är
+tillfälliga och utgör ingen långlivad separat motorleverans.
+
 ÅTERANVÄNDNING AV REDAN INSTALLERAD MOTOR
 ------------------------------------------
 Om motorn redan finns installerad nöjer sig ./Sim inte längre med att
@@ -90,7 +116,7 @@ motor. Flytta den skadade engine-katalogen ur vägen och kör
 --prepare-engine med kända, korrekta bytes igen. Ändra inte enskilda
 installationens binärer manuellt.
 
-Kontrollen kontrollerar även exakt uppsättning installationssökvägar:
+Verifieringen kontrollerar även exakt uppsättning installationssökvägar:
 ingen extra fil, katalog eller symlänk under motorns rot tillåts. Undantaget
 är det enda deterministiskt genererade tilläggsmanifestet som själv
 innehållsverifieras. Därmed avvisas även injicerad .so, .py, .pth eller

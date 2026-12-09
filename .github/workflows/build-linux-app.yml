@@ -19,6 +19,10 @@ on:
 
 permissions:
   contents: read
+  # The Sigstore/GitHub OIDC identity authenticates the CI build's origin;
+  # no private signing keys are stored in the repository or release archive.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: sim-linux-build-${{ github.ref }}
@@ -27,7 +31,7 @@ concurrency:
 jobs:
   linux-archive:
     name: Linux x86_64 app + pinned compiled INET (Debian 13)
-    if: github.event_name == 'push' || github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3'
+    if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -378,6 +382,16 @@ jobs:
           echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
+
+      # Bind BOTH actual release archives (including their verifier and
+      # manifest bytes) to this GitHub workflow, repository and source ref.
+      # This is branch-build provenance, NOT an upstream vendor attestation
+      # or approval to publish a permanent release.
+      - name: Attest both release archives with GitHub OIDC and Sigstore
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/protocol-neutral-domain-v3'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/*.tar.gz
 
       - name: Save executable Linux bundle and checksum
         uses: actions/upload-artifact@v4
