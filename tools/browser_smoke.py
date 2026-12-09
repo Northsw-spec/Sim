@@ -259,6 +259,93 @@ def main(argv: list[str] | None = None) -> int:
                                      "refused":True,"moved":True,"removed":True}):
                         raise AssertionError("real legacy packet marker failed source-port direction or motion: "+
                                              str(marker_check))
+                    # This is an isolated UI-contract check with synthetic
+                    # evidence supplied by a test-local stub, NEVER an engine
+                    # proof. It must not bypass the real no-engine checks below.
+                    cable_scope_check=legacy.evaluate("""async (sourceDocument) => {
+                      const {attachSimKernelReplay}=await import(
+                        '/legacy/sim-kernel-replay.js');
+                      const cable=sourceDocument.relations.find(
+                        r=>r.kind==='network.physical-link');
+                      if(!cable)throw Error('missing source physical cable');
+                      const sourceSha='a'.repeat(64),runId='c'.repeat(32);
+                      const evidence={
+                        runId,status:'ENGINE_TESTED',
+                        sourceDocumentId:sourceDocument.id,
+                        sourceRevision:sourceDocument.revision,
+                        sourceDocumentSha256:sourceSha,
+                        manifestSha256:'b'.repeat(64),
+                        claim:'ENGINE_KERNEL_SENDHOP_ON_DECLARED_CABLE_ONLY',
+                        packetDeliveryVerified:false,
+                        icmpSuccessVerified:false,
+                        messageClassIsProtocolProof:false,
+                        simulationEndedInLog:true,
+                        matchedHops:405,truncatedForDisplay:true,
+                        receiverModuleArrivals:20,
+                        receiverModuleArrivalsScope:'displayedObservationsOnly',
+                        observations:Array.from({length:400},(_,i)=>({
+                          relationId:cable.id,
+                          sourcePortId:cable.sourceId,
+                          targetPortId:cable.targetId,
+                          eventNumber:i+1,simTimeSeconds:'0.25',
+                          messageId:i+99,messageClass:'inet::Packet',
+                          messageName:'synthetic-ui-only',
+                          channelDiscarded:false,eventlogLine:i+10,
+                          receiverModuleArrivalObserved:i<20,
+                          ...(i<20?{
+                            receiverEventNumber:i+500,
+                            receiverModuleId:4,receiverGateId:21,
+                            receiverTimeSeconds:'0.26'
+                          }:{})
+                        }))
+                      };
+                      let response=evidence;
+                      const replay=attachSimKernelReplay({
+                        api:async()=>response,
+                        getDocument:()=>sourceDocument,
+                        getEpoch:()=>0,getSourceSha:()=>sourceSha,
+                        getView:()=>({links:[]}),
+                        highlight:()=>{},highlightPath:()=>{},
+                        playMarker:()=>{},stopMarker:()=>{}
+                      });
+                      const panels=[...document.querySelectorAll(
+                        '#verified-kernel-hops')];
+                      const panel=panels.at(-1);
+                      const load=()=>replay.load(runId,'ENGINE_TESTED',
+                        sourceDocument.id,sourceDocument.revision,sourceSha);
+                      const checks={valid:false,badScope:false,
+                        badCount:false,badTruncation:false,
+                        wrongVisibleCount:false};
+                      try{
+                        await load();
+                        const summary=panel.querySelector(
+                          '#verified-kernel-hops-summary')?.textContent||'';
+                        checks.valid=!panel.hidden&&
+                          summary.includes('hela loggen): 405')&&
+                          summary.includes('bland de 400 visade: 20')&&
+                          summary.includes('Skärmvisningen begränsad');
+                        const negatives=[
+                          ['badScope',{receiverModuleArrivalsScope:'wholeLog'}],
+                          ['badCount',{receiverModuleArrivals:21}],
+                          ['badTruncation',{truncatedForDisplay:false}],
+                          ['wrongVisibleCount',{observations:evidence.observations.slice(0,399)}]
+                        ];
+                        for(const [name,mutation] of negatives){
+                          replay.reset();
+                          response={...evidence,...mutation};
+                          try{await load();}catch(_){checks[name]=panel.hidden;}
+                        }
+                      }finally{replay.reset();panel.remove();}
+                      return checks;
+                    }""",large)
+                    if cable_scope_check!={
+                        "valid":True,"badScope":True,"badCount":True,
+                        "badTruncation":True,"wrongVisibleCount":True
+                    }:
+                        raise AssertionError(
+                            "kernel UI misrepresented bounded native cable evidence: "+
+                            str(cable_scope_check))
+
                     legacy.locator(
                         "#topology [data-node-id='host-000']").dispatch_event(
                         "contextmenu", {"button": 2, "clientX": 260, "clientY": 240})
