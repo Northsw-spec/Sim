@@ -150,6 +150,47 @@ class V2ImportTests(unittest.TestCase):
             v2_result["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND",
         )
 
+    def test_clean_v2_import_finds_channel_blocker_without_legacy_xml(self):
+        from sim.semantic import engine_binding_readiness
+
+        typed = new_document()
+        typed["links"] = []
+        # This source-only v2 case deliberately removes the unrelated
+        # legacy configurator XML blocker, so the exact new channel
+        # parameter policy is the first execution failure.
+        typed["inetOverrides"]["settings"] = [
+            setting for setting in typed["inetOverrides"]["settings"]
+            if not (setting["scope"] == "module"
+                    and setting["path"] == "config")
+        ]
+        self.assertTrue(
+            engine_binding_readiness(typed, INVENTORY)["engineCompilable"],
+        )
+        csv_text = (
+            "id,sourceModuleId,sourceGate,sourceIndex,"
+            "destinationModuleId,destinationGate,destinationIndex,"
+            "channelType,channelParameters\\n"
+            'link-new,host-a,ethg,0,host-b,ethg,0,'
+            'inet.node.ethernet.Eth100M,"{""delay"":""1ms""}"\\n'
+        )
+        result = apply_import({
+            "document": typed,
+            "files": [upload("Links.csv", csv_text)],
+            "mappings": [mapping("Links.csv", "links", [
+                "id", "sourceModuleId", "sourceGate", "sourceIndex",
+                "destinationModuleId", "destinationGate", "destinationIndex",
+                "channelType", "channelParameters",
+            ])],
+        }, INVENTORY)
+        self.assertFalse(result["engineCompilable"])
+        self.assertEqual(
+            result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+        )
+        link = next(item for item in result["document"]["links"]
+                    if item["id"] == "link-new")
+        self.assertEqual(link["binding"]["channelParameters"],
+                         {"delay": "1ms"})
+
     def test_xlsx_and_ods_import_reject_incomplete_and_preserve_complete_channels(self):
         headers = [
             "id", "sourceModuleId", "sourceGate", "sourceIndex",
