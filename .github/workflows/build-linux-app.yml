@@ -81,7 +81,7 @@ jobs:
           cp -a third_party/sim_engine_linux_x86_64 "$stage/third_party/"
           cp packaging/linux/Sim "$stage/Sim"
           chmod 0755 "$stage/Sim" "$stage/packaging/linux/Sim"
-          printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim"}\n' \
+          printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim","enginePayloadMode":"EMBEDDED_CHUNKS"}\n' \
             "$VERIFIED_HEAD_SHA" > "$stage/build-info.json"
           python3 -m compileall -q "$stage/sim" "$stage/tools" "$stage/packaging"
           # Validate syntax but NEVER ship executable bytecode outside the
@@ -98,6 +98,30 @@ jobs:
             | tee "$RUNNER_TEMP/dist/SHA256SUMS"
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-x86_64-$version/Sim" >/dev/null
+
+          # A second, genuinely thin distribution contains NO compiled
+          # engine chunks. Its code/engine manifest remains byte-identical
+          # to the full release; only the declared payload mode differs.
+          thin="$RUNNER_TEMP/stage/Sim-Linux-thin-x86_64-$version"
+          cp -a "$stage" "$thin"
+          rm -rf -- "$thin/third_party/sim_engine_linux_x86_64/chunks"
+          python3 - "$thin/build-info.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          assert data["enginePayloadMode"] == "EMBEDDED_CHUNKS"
+          data["enginePayloadMode"] = "EXTERNAL_PINNED_CHUNKS"
+          path.write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
+          PY
+          "$thin/Sim" --verify-package
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            "Sim-Linux-thin-x86_64-$version"
+          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            >> "$RUNNER_TEMP/dist/SHA256SUMS"
+          tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            | grep -F "Sim-Linux-thin-x86_64-$version/Sim" >/dev/null
 
       - name: Launch actual extracted distribution with compiled engine
         shell: bash
@@ -202,6 +226,72 @@ jobs:
           print("PASS: real OMNeT++/INET run + independently replayed raw package evidence", flush=True)
           PY
           done
+
+      - name: Run actual pinned INET from the thin Linux release using only external chunks
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          version="${VERIFIED_HEAD_SHA:0:12}"
+          mkdir -p "$RUNNER_TEMP/thin-extracted"
+          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            -C "$RUNNER_TEMP/thin-extracted"
+          thin="$RUNNER_TEMP/thin-extracted/Sim-Linux-thin-x86_64-$version"
+          full="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-$version"
+          external="$RUNNER_TEMP/provisioned-thin-chunks"
+          mkdir -p "$external"
+          for part in "$full"/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part???; do
+            test -f "$part" && test ! -L "$part"
+            cp -- "$part" "$external/"
+          done
+          test "$(find "$external" -maxdepth 1 -type f | wc -l)" -eq 6
+          test ! -e "$thin/third_party/sim_engine_linux_x86_64/chunks"
+          "$thin/Sim" --verify-package
+          # No installed engine and no explicit external source: fail closed.
+          if env -u SIM_ENGINE_CHUNKS_DIR \
+              SIM_ENGINE_ROOT="$RUNNER_TEMP/thin-engine-without-source" \
+              "$thin/Sim" --prepare-engine > "$RUNNER_TEMP/thin-absent.log" 2>&1; then
+            echo "FAIL: a thin distribution installed an engine without supplied chunks" >&2
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/thin-engine-without-source"
+          grep -q 'SIM_ENGINE_CHUNKS_DIR' "$RUNNER_TEMP/thin-absent.log"
+
+          export SIM_ENGINE_CHUNKS_DIR="$external"
+          export SIM_ENGINE_ROOT="$RUNNER_TEMP/thin-native-engine"
+          "$thin/Sim" --prepare-engine
+          test -x "$SIM_ENGINE_ROOT/opp-env-venv/bin/opp_env"
+          # The ACTUAL extracted thin code and ACTUAL provisioned engine must
+          # run a real PPP PingApp and independently verify its native result.
+          work="$RUNNER_TEMP/linux-package-engine-proof"
+          proof="$work/thin-positive-direct-ppp-evidence"
+          mkdir -p "$proof"
+          export PYTHONPATH="$thin" PYTHONDONTWRITEBYTECODE=1
+          python3 "$thin/tools/run_scenario.py" \
+            "$work/positive-direct-ppp.json" "$work/positive-direct-ppp-expectations.json" \
+            --engine-root "$SIM_ENGINE_ROOT" \
+            --inventory "$thin/capabilities/inet-4.7.0.json" \
+            --output "$proof" --timeout 45 \
+            > "$work/thin-positive-direct-ppp-run-output.json"
+          manifest="$(find "$proof" -maxdepth 2 -name manifest.json -print -quit)"
+          test -n "$manifest"
+          python3 "$thin/tools/verify_evidence.py" "$manifest" \
+            --inventory "$thin/capabilities/inet-4.7.0.json" \
+            --engine-root "$SIM_ENGINE_ROOT" \
+            > "$work/thin-positive-direct-ppp-independent-replay.json"
+          python3 - "$manifest" "$work/thin-positive-direct-ppp-independent-replay.json" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json,sys
+          from pathlib import Path
+          manifest,replay,expected=(json.loads(Path(path).read_text(encoding="utf-8"))
+                                    if i<2 else path
+                                    for i,path in enumerate(sys.argv[1:4]))
+          assert manifest["status"]=="CUSTOM_ASSERTIONS_PASSED",manifest
+          assert manifest["commitSha"]==expected,manifest
+          assert manifest["provenanceMode"]=="VERIFIED_LINUX_BUNDLE",manifest
+          assert manifest["sourceStateVerified"] is True,manifest
+          assert replay["verified"] is True and replay["commitSha"]==expected,replay
+          assert manifest["vectorObservation"]["positivePacketSamples"]>0,manifest
+          print("PASS: genuine thin-release native INET PingApp and independent replay")
+          PY
 
       - name: Preserve extracted-package real engine evidence for audit
         if: always()
