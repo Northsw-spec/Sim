@@ -1,0 +1,164 @@
+"""Pinned, source-reviewed *direct* NED gate signatures for INET 4.7.0.
+
+These contracts are independent evidence for NED gate declarations, not
+executable adapters, evaluated vector sizes, inferred inherited gates, or
+proof of physical link connectivity/packet delivery.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class NedGateShape:
+    name: str
+    direction: str
+    is_vector: bool = False
+    size_expression: str | None = None
+
+
+@dataclass(frozen=True)
+class NedGateContract:
+    ned_type: str
+    source_sha256: str
+    kind: str
+    direct_gates: tuple[NedGateShape, ...]
+
+
+# Every tuple below was checked against the pinned native NEDXML AST.
+# Empty [] means a gate vector with late-bound size, NOT a scalar.
+NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
+    NedGateContract(
+        "inet.applications.common.SinkApp",
+        "6c355e7aa6cc1624dea14eba30210ec41c24309914494669f8a4002e20868073", "module",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.ipapp.IpApp",
+        "235180b8dc5ebed6f9001d77c1136702aadda62d1baa8e67f9c1445f4661d5cf", "module",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.ipapp.IpSocketIo",
+        "4d951f7aff7feba8b59c6002a6ef1ca776f553461e5c5be7d7ab023eea8e2344", "simple",
+        (
+            NedGateShape("trafficIn", "input"),
+            NedGateShape("trafficOut", "output"),
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.pingapp.PingApp",
+        "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a", "simple",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.tcpapp.TcpSessionApp",
+        "c7180236aac229bcb9dcb9e1474d5e65f68197986e012578dc2459cd7c7c291b", "simple",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.udpapp.UdpBasicApp",
+        "7d3048fad04fa2b287e7fbe1d31b314cd2617aa89a4c4d86c0b18e1e4b06b8ab", "simple",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.udpapp.UdpEchoApp",
+        "ec8df650fc173fe8ac1495a2602747aa44a8a3a1217ddb1a6a20c5988daff09b", "simple",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.queueing.common.OmittedPacketFlow",
+        "f89c1312523fc2d9d60bad499878ddd76bd01b6d1f4be65194ccf61292299503", "module",
+        (
+            NedGateShape("in", "input"),
+            NedGateShape("out", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.queueing.contract.IActivePacketSource",
+        "3a6de10ca55da4a8358616370945f8f1a093dfb4255386a441b1f18d815bdc3a", "moduleinterface",
+        (
+            NedGateShape("out", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.queueing.contract.IPassivePacketSink",
+        "eb7cde096e6cebb2b12e2786d0860757c1b3b0b8dc4dc88d760b845c75688fb0", "moduleinterface",
+        (
+            NedGateShape("in", "input"),
+        ),
+    ),
+    NedGateContract(
+        "inet.queueing.sink.PassivePacketSink",
+        "7dde7cf6f16984e761159cba072b761d759c4d68bc9c18c546332c5755099dd9", "simple",
+        (
+            NedGateShape("in", "input"),
+        ),
+    ),
+    NedGateContract(
+        "inet.queueing.source.ActivePacketSource",
+        "3c83533b3da831dff0af46ef6fc430866990d4410ec4334872c66f2aca28b048", "simple",
+        (
+            NedGateShape("out", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.common.MessageDispatcher",
+        "5b5528a4a857b0dfd1f954f691cf9c8b64a702475c34116c460725faf968b1a8", "simple",
+        (
+            NedGateShape("in", "input", True),
+            NedGateShape("out", "output", True),
+        ),
+    ),
+    NedGateContract(
+        "inet.node.base.LinkLayerNodeBase",
+        "840e85974fe76baaac3283c1218ef0abd3617a030c9329fcaa0332ed9da1dc12", "module",
+        (
+            NedGateShape("radioIn", "input", True, "numWlanInterfaces"),
+            NedGateShape("pppg", "inout", True, "numPppInterfaces"),
+            NedGateShape("ethg", "inout", True, "numEthInterfaces"),
+        ),
+    ),
+    NedGateContract(
+        "inet.node.contract.IEthernetNetworkNode",
+        "a45d4804bdf763e11d360a8223fe439ad01c5d9db3b10d74a657dd4a3c62128c", "moduleinterface",
+        (
+            NedGateShape("ethg", "inout", True, "numEthInterfaces"),
+        ),
+    ),
+    NedGateContract(
+        "inet.node.ethernet.EthernetSwitch",
+        "66b3183d7998d691e48761ae0245cc9ac32688710158fccca843eb5e035d3482", "module",
+        (
+            NedGateShape("ethg", "inout", True, "numEthInterfaces"),
+        ),
+    ),
+    NedGateContract(
+        "inet.node.wireless.AccessPoint",
+        "44a3aae938a0e1e5fa866c10ac25af7949f1ffc300be4eaf9233283230681155", "module",
+        (
+            NedGateShape("radioIn", "input", True, "numWlanInterfaces"),
+            NedGateShape("ethg", "inout", True),
+        ),
+    ),
+)
