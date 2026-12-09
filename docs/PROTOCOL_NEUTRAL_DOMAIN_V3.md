@@ -1160,3 +1160,24 @@ nya adapter-/protokollbindningar. Enheter som bara upptäckts i
 bredindexet förblir `DISCOVERED_AST_NOT_EXECUTABLE`. Avvikelser i
 det bredare, ännu ogranskade inventariet redovisas men gör inte
 ett redan granskats kontrakt automatiskt körbart eller obrukbart.
+
+### NED-`network` och komplett inventarieparitet
+
+Den verifierade NEDXML-exporten visade inledningsvis 11 deklarationer med
+källmatchningsavvikelse. Samtliga var verkliga INET-`network`-typer: native
+OMNeT++ representerar dem som `compound-module` med `@isNetwork`-markör,
+medan inventariets NED-källskanning klassificerar nyckelordet `network`
+separat. AST-indexet skiljer nu denna särskilda NED-nätverksdeklaration från
+en vanlig sammansatt modul och behandlar explicit `@isNetwork(false)`
+som icke-nätverk. Dubbel eller okänd markör underkänns.
+
+Den native-bundna exporten kräver nu **dubbelriktad paritet**: ingen
+AST-deklaration får vara käll-/typ-/hash-omatchad och ingen deklaration i
+det pinnade inventariet får saknas i AST. Inverterade saknader,
+dubbelregistrering och manipulerade nätverksmarkörer täcks av source-only
+falsifikationstester. Pariteten är endast **källinventariebevis** och
+aktiverar inga av de inventerade NED-typerna som körbara adaptrar.
+
+Referens: [OMNeT++ NED Reference](https://doc.omnetpp.org/manual/appendix-ned-ref)
+om nätverksdeklarationens `@isNetwork`-semantik.
+
