@@ -705,3 +705,23 @@ På föregående fullt native-verifierade HEAD `0471c34c` krävde `sim/kernel_ca
 De sju historiska original-`sim-kernel.elog` från den pinnade native-matrisen på `ea519c60` granskades tidigare: alla **17 045** `ES` med `am/ag` följdes av kausala `E`-händelser utan en mellanliggande gate-borttagning eller inkarnationsbyte. Detta är positivt kompatibilitetsunderlag, **inte** ett separat motor-PASS för denna nya SHA. Den nya ändringen måste bevisas av Static CI, webbläsartester, Linuxbygge och verklig pinned-OMNeT++/INET-matris på exakt slutlig HEAD. Den gör inte `packetDeliveryVerified=true`, påstår inte IP-/app-leverans, inför ingen ny protokollsimulering och ändrar inte den exekverande INET-kärnan.
 
 **Samma PR #3 Open/Draft, branch `feature/protocol-neutral-domain-v3`, ingen ny PR, ingen merge, `main` oförändrad.**
+
+
+## Tillägg 2026-12-09 – isolerad applikationsleverans får inte tillskrivas ett tvetydigt arkiverat källdokument
+
+Efter den fullständigt grönmarkerade revisionen `76056940` (795/795 Python, browser, Linux-build, **82/82** pinned native-fall) flyttades adversariell granskning från kernelns kabelhopp till **protokoll-/applikationsbevisets källägare**. `sim/verified_isolated_probe.py` är gemensam gräns för verifierad `PingApp`-reply-observatör och ARP-räknare från oberoende SHA-verifierade OMNeT++-`.sca`. Dessa två observatörer gör olika påståenden och skall inte likställas med fysiska kabelhopp.
+
+### Rotorsak och felväg
+
+`prepare_icmp_probe()` kontrollerar att den uppmätta källvärden är en explicit INET `StandardHost` med **exakt en dokumenterad IPv4-adress på exakt valt interface** och att destinations-IP hör till **exakt en annan** dokumenterad enhet. Den genererar en isolerad `network.traffic.icmp@2` med en explicit `destination`-referens till den enheten.
+
+Vid senare självständig tolkning av arkiverade `PingApp`-/ARP-skalärer kontrollerade däremot `validate_isolated_probe_source()` enbart att **valt port-ID** hade en IPv4 och att **strängen** i PingApp-faktats `destinationAddress` stämde mot körbindningen. Det räckte alltså med ett strukturellt giltigt men semantiskt tvetydigt v3-dokument för att tillskriva skalärer fel mål eller en viss källa fast samma värd hade ytterligare IPv4 på annan port. En `destination`-referens kunde peka på en annan, korrekt typad men felaktig enhet utan att kontrollen reagerade.
+
+### Genomfört inom befintliga PR #3
+
+- [`fbfb9c54`](https://github.com/Northsw-spec/Sim/commit/fbfb9c54185f203e80f5953b3e293e681370d6f5): Återvaliderar **samma isoleringskontrakt** vid oberoende evidence-boundary som när `prepare_icmp_probe()` först konstruerar källdokumentet. Källan måste vara INET `StandardHost`; alla dess dokumenterade interface-IP:n räknas och exakt en är tillåten, ägd av det deklarerade källinterfacet. Destinationsreferensen måste vara den enda `destination`-referensen och dess `targetId` måste peka på den enda **annorlunda** enhet som äger källfaktats deklarerade destinations-IP. Flera IPv4-fakta med samma destination räcker inte. Ingen syntetisk ping, ARP-session eller härledd kabelväg introduceras.
+- [`b26e9a05`](https://github.com/Northsw-spec/Sim/commit/b26e9a058f4d0fc53ada103f08eeb38c6a7cddaa): Negativa källtester med strukturellt giltiga v3-grafer: ombindning av destination till källvärden, extra IPv4 på en ytterligare dokumenterad källport och duplicerat destinations-IP-faktum. Både `summarize_verified_ping_app()` och `summarize_verified_arp_counters()` måste vägra tillskriva samma `.sca` felaktig källa eller destination. Positivt korrekt tidigare `PingApp`-fall förblir tillåtet.
+
+**Tydlig bevisnivå:** En riktig `PingApp`-`pingRxSeq:count` från den exakta källapplikationsmodulen kan styrka antalet rapporterade **applikationssvar**, men inte hela nätverksvägen, paketidentitet, per-request-pairing, RTT eller användartillämpad TTL. ARP-endpoint-räknare verifierar inte en ARP-session eller ett cachetillstånd; kernelns `BS→SH→ES→E` verifierar bara källbundet kabelhopp och korrelerad kernel-modulmottagning. Påståenden skall fortsätta vara separerade.
+
+**Krav för ny HEAD:** Nya Static CI push + PR, riktiga browser smoke, Linux-appbygge och fullständiga pinned OMNeT++/INET-matris måste passera på **exakt** sista commit, och den nya originalartefakten måste kontrolleras innan någon ny native-PASS påstås. Tidigare `76056940`-grönt får inte ärvas till ny SHA. PR #3 förblir Open/Draft; `main` orört; ingen ny branch, PR eller merge.
