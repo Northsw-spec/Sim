@@ -7,6 +7,8 @@ import unittest
 from sim.ned_model_contracts import (
     NedInterfaceContract, NedSubmoduleSlot, NedTypeContract, NedVectorSlotContract,
 )
+from sim.ned_gate_contracts import NedGateContract
+from sim.ned_effective_gate_contracts import NedEffectiveGateContract
 from tools.audit_ned_contracts import STATUS, audit_reviewed_contracts
 
 SHA = "a" * 64
@@ -348,6 +350,40 @@ class ReviewedNedAuditTests(unittest.TestCase):
         idx["innerTypeDeclarationsParsed"] = 1
         with self.assertRaisesRegex(ValueError, "inner-type"):
             audit(idx)
+
+    def test_full_gate_ancestry_is_part_of_main_native_contract_audit(self):
+        idx = fixture()
+        find(idx, "example.Base")["gates"] = []
+        find(idx, "example.App")["gates"] = []
+        gates = (
+            NedGateContract("example.Base", SHA, "module", ()),
+            NedGateContract("example.App", SHA, "module", ()),
+        )
+        ancestry = (NedEffectiveGateContract(
+            "example.App", ("example.Base", "example.App"), (),
+        ),)
+
+        def run():
+            return audit_reviewed_contracts(
+                idx, model_contracts=MODELS,
+                interface_contracts=INTERFACES, vector_contracts=VECTORS,
+                gate_contracts=gates, effective_gate_contracts=ancestry,
+            )
+
+        correct = run()
+        self.assertTrue(correct["passed"], correct["findings"])
+        self.assertEqual(correct["directGateContractsChecked"], 2)
+        self.assertEqual(correct["inheritedGateContractsChecked"], 1)
+        self.assertEqual(
+            len(correct["verifiedInheritedGateShapes"]), 1,
+        )
+        # Source-only contracts can no longer certify an ancestral gate
+        # chain after the immediate parent is modified.
+        find(idx, "example.App")["extends"] = []
+        wrong = run()
+        self.assertFalse(wrong["passed"])
+        self.assertEqual(wrong["verifiedInheritedGateShapes"], [])
+        self.assertIn("missing or ambiguous parent", " ".join(wrong["findings"]))
 
     def test_scoped_imports_control_reviewed_parent_and_interface(self):
         idx = fixture()
