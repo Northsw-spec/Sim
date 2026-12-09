@@ -364,6 +364,37 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(result["matchedHops"],0)
         self.assertEqual(result["observations"],[])
 
+    def test_module_deletion_invalidates_gates_before_any_new_connection(self):
+        doc,content=self.fixture_log()
+        connection = "CC sm 3 sg 11 dm 4 dg 21\n"
+        # This was previously accepted: MD removed the module but the
+        # gate/connection cleanup lived AFTER an unconditional raise in the
+        # unrelated MR branch, so the tombstoned destination gate survived.
+        for removed, expected in ((4, "destination"), (3, "source")):
+            with self.subTest(removed=removed, endpoint=expected):
+                tampered = content.replace(
+                    connection, f"MD id {removed}\n" + connection, 1)
+                with self.assertRaisesRegex(
+                        ValueError, "connection created before its gates"):
+                    parse_declared_kernel_hops(self.make_log(tampered),doc,INV)
+
+        # Once a previously connected endpoint is deleted, it cannot
+        # contribute further cable hops, even if a stale CD appears.
+        removed_after_connection = content.replace(
+            "E # 7", "MD id 4\nE # 7", 1)
+        result = parse_declared_kernel_hops(
+            self.make_log(removed_after_connection),doc,INV)
+        self.assertEqual(result["matchedHops"],0)
+        self.assertEqual(result["observations"],[])
+
+        # Deleting an unrelated module must not disturb a surviving cable.
+        unrelated = content.replace(
+            "E # 7",
+            "MC id 5 c inet::NodeBase pid 1 n unrelated\n"
+            "MD id 5\nE # 7", 1)
+        result = parse_declared_kernel_hops(self.make_log(unrelated),doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+
     def test_deleted_destination_module_cannot_claim_receiver_arrival(self):
         doc,content=self.fixture_log()
         content = content.replace(
