@@ -199,5 +199,75 @@ class ProductGateSizeIngressTests(unittest.TestCase):
                         compile_document(input_document, self.inventory)
 
 
+    def test_editable_v2_v3_documents_preserve_gate_conflicts_as_readiness(self):
+        import copy
+        from sim.domain import validate_document
+        from sim.semantic import migrate_v1_to_v2, engine_binding_readiness
+        from sim.semantic_v3 import migrate_v1_to_v3
+
+        clean = copy.deepcopy(self.document)
+        clean["settings"] = [
+            setting for setting in clean["settings"]
+            if not (setting["scope"] == "module" and setting["path"] == "config")
+        ]
+        for schema, migrated in (
+            (2, migrate_v1_to_v2(clean, self.inventory)),
+            (3, migrate_v1_to_v3(clean, self.inventory)),
+        ):
+            with self.subTest(schema=schema):
+                self.assertTrue(
+                    engine_binding_readiness(migrated, self.inventory)[
+                        "engineCompilable"
+                    ]
+                )
+                document = copy.deepcopy(migrated)
+                if schema == 2:
+                    bound = next(
+                        d["binding"] for d in document["devices"]
+                        if d["binding"]["nedType"] == HOST
+                    )
+                else:
+                    bound = next(
+                        e["properties"]["binding"] for e in document["elements"]
+                        if e["kind"] == "network.device"
+                        and e["properties"]["binding"]["nedType"] == HOST
+                    )
+                bound["parameters"]["numEthInterfaces"] = 2
+                snapshot = copy.deepcopy(document)
+                self.assertEqual(validate_document(document, self.inventory), snapshot)
+                readiness = engine_binding_readiness(document, self.inventory)
+                self.assertFalse(readiness["engineCompilable"])
+                self.assertEqual(
+                    readiness["engineBlocker"]["code"],
+                    "CONFLICTING_GATE_SIZE_AUTHORITY",
+                )
+                self.assertEqual(document, snapshot)
+
+    def test_ambiguous_size_wildcard_is_readiness_blocker_not_document_loss(self):
+        import copy
+        from sim.domain import validate_document
+        from sim.semantic import engine_binding_readiness
+        from sim.semantic_v3 import migrate_v1_to_v3
+
+        clean = copy.deepcopy(self.document)
+        clean["settings"] = [
+            setting for setting in clean["settings"]
+            if not (setting["scope"] == "module" and setting["path"] == "config")
+        ]
+        document = migrate_v1_to_v3(clean, self.inventory)
+        document["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**",
+            "path": "numEthInterfaces", "value": 1,
+        })
+        snapshot = copy.deepcopy(document)
+        self.assertEqual(validate_document(document, self.inventory), snapshot)
+        readiness = engine_binding_readiness(document, self.inventory)
+        self.assertFalse(readiness["engineCompilable"])
+        self.assertEqual(
+            readiness["engineBlocker"]["code"], "AMBIGUOUS_GATE_SIZE_AUTHORITY",
+        )
+        self.assertEqual(document, snapshot)
+
+
 if __name__ == "__main__":
     unittest.main()
