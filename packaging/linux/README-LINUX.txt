@@ -74,6 +74,29 @@ integritet verifieras separat. Dessa steg ger ingen kommersiell licens.
 CI:s tillfälliga artifacts är inte en permanent motorleverans och det finns
 ännu ingen fristående autentiserad långlivad release för motorn.
 
+ÅTERANVÄNDNING AV REDAN INSTALLERAD MOTOR
+------------------------------------------
+Om motorn redan finns installerad nöjer sig ./Sim inte längre med att
+activate.sh och opp_env finns. Vid varje normal start eller
+./Sim --prepare-engine verifieras samtliga 35 437 deklarerade filer,
+kataloger och symlänkar mot det versionslåsta ursprungsmanifestet,
+inklusive de exakt definierade sökvägsomskrivningarna och det
+renderade Sim-observatörsmanifestet. Kontrollen hashar cirka 964 MB
+deklarerade originalfiler och kan ge en märkbar startfördröjning.
+
+Om en installationsfil saknas, ändrats eller fått fel rättigheter
+avbryts starten UTAN tyst återinstallation eller fallback till annan
+motor. Flytta den skadade engine-katalogen ur vägen och kör
+--prepare-engine med kända, korrekta bytes igen. Ändra inte enskilda
+installationens binärer manuellt.
+
+Kontrollen verifierar deklarerade ursprungsfiler; den upptäcker
+inte all möjlig tilläggskod i odeklarerade runtime/cache-filer,
+skyddar inte mot TOCTOU efter verifieringen och är inte en
+leverantörssignerad ursprungsattestering. En angripare som kan ändra
+både distributionsmanifest och filer kan skapa ett självkonsekvent
+förfalskat paket; värdet måste förankras i en betrodd release/signatur.
+
 AVSLUTA APPEN
 -------------
 - Ctrl+C eller att stänga startterminalen: Sim tar emot SIGINT/SIGHUP/SIGTERM
