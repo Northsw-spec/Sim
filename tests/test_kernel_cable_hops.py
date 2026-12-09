@@ -316,6 +316,64 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(result["matchedHops"], 0)
         self.assertEqual(result["observations"], [])
 
+    def test_kernel_module_identity_and_ancestry_cannot_be_rebound(self):
+        doc,content=self.fixture_log()
+        root = next(line for line in content.splitlines(keepends=True)
+                    if line.startswith("MC id 1 "))
+        # A purported host can only be created under an already observed
+        # parent. A second root with the same canonical network name is
+        # not a second incarnation of the source network.
+        missing_parent = content.replace(
+            "MC id 3 c inet::NodeBase pid 1",
+            "MC id 3 c inet::NodeBase pid 999")
+        duplicate_root = content.replace(
+            "MC id 3 ", root.replace("MC id 1 ", "MC id 91 ") + "MC id 3 ", 1)
+        # Reusing a deleted numeric parent could make surviving children
+        # appear connected to a different incarnation of their ancestry.
+        reused_parent = content.replace(
+            "E # 7", "MD id 1\\n" + root + "E # 7", 1)
+        undeclared_deletion = content.replace("E # 7", "MD id 999\\nE # 7", 1)
+        # Reparenting is a real topology mutation: leaving the old MC.pid
+        # unchanged would make kernel evidence appear on a stale cable.
+        unhandled_reparent = content.replace(
+            "E # 7", "MR id 4 p 3\\nE # 7", 1)
+        for forged,reason in (
+            (missing_parent, "created before its parent"),
+            (duplicate_root, "duplicate or noncanonical kernel network root"),
+            (reused_parent, "reused eventlog module identity"),
+            (undeclared_deletion, "deleted without live creation"),
+            (unhandled_reparent, "reparenting cannot certify"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError,reason):
+                parse_declared_kernel_hops(self.make_log(forged),doc,INV)
+
+        # The upstream environment does NOT guarantee child-before-parent
+        # module deletion notifications. A deleted root invalidates all
+        # formerly matching canonical ancestry without inventing sends.
+        parent_deleted_first = content.replace(
+            "E # 7", "MD id 1\\nE # 7", 1)
+        result = parse_declared_kernel_hops(
+            self.make_log(parent_deleted_first),doc,INV)
+        self.assertEqual(result["matchedHops"],0)
+        self.assertEqual(result["observations"],[])
+
+    def test_deleted_destination_module_cannot_claim_receiver_arrival(self):
+        doc,content=self.fixture_log()
+        content = content.replace(
+            "E # 7", "MC id 6 c inet::EthernetMac pid 4 n mac\\nE # 7", 1)
+        receipt = (
+            "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\\n"
+            "MD id 4\\n"
+            "E # 8 t 0.25002 m 6 ce 7 msg 99\\n"
+        )
+        content = content.replace(
+            "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\\n",
+            receipt, 1)
+        result = parse_declared_kernel_hops(self.make_log(content),doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+        self.assertEqual(result["receiverModuleArrivals"],0)
+        self.assertFalse(result["observations"][0]["receiverModuleArrivalObserved"])
+
     def test_kernel_gate_lifecycle_and_direction_cannot_be_forged(self):
         doc,content=self.fixture_log()
         duplicated_gate=content.replace(
