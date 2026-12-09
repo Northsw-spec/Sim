@@ -181,7 +181,16 @@ class ProductGateSizeIngressTests(unittest.TestCase):
                     "path": "numEthInterfaces", "value": 2,
                 })
             from sim.semantic import migrate_v1_to_v2
-            migrated = migrate_v1_to_v2(doc, self.inventory)
+            # The legacy fixture contains configurator XML; v2 intentionally
+            # refuses that unrelated legacy network authority without typed
+            # addresses. Remove only that XML setting to isolate this gate
+            # conflict in its supported, source-only v2 projection.
+            v2_source = copy.deepcopy(doc)
+            v2_source["settings"] = [
+                item for item in v2_source["settings"]
+                if not (item["scope"] == "module" and item["path"] == "config")
+            ]
+            migrated = migrate_v1_to_v2(v2_source, self.inventory)
             for schema, input_document in ((1, doc), (2, migrated)):
                 with self.subTest(mutation=mutation, schema=schema):
                     with self.assertRaisesRegex(
