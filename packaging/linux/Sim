@@ -33,9 +33,23 @@ prepare_engine() {
     echo "Engine directory exists but is incomplete; move it before retrying: $ENGINE" >&2
     exit 3
   fi
+  # Supplying a directory never silently falls back to bundled Git
+  # blobs. It must contain exactly the hash-pinned parts specified by the
+  # adjacent engine manifest; restore_engine checks all part/archive bytes.
+  # A thin package needs this explicit, separately provisioned directory
+  # on first install. No automatic network fetching is performed.
+  if [[ -z "${SIM_ENGINE_CHUNKS_DIR:-}" && ! -d "$PAYLOAD/chunks" ]]; then
+    echo "Engine chunks are not bundled. Set SIM_ENGINE_CHUNKS_DIR to an absolute, verified, local chunks directory." >&2
+    exit 3
+  fi
   mkdir -p -- "$(dirname -- "$ENGINE")"
   echo "Restoring the precompiled OMNeT++ 6.4.0 / INET 4.7.0 runtime into $ENGINE..."
-  python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE"
+  if [[ -n "${SIM_ENGINE_CHUNKS_DIR:-}" ]]; then
+    python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE" \
+      --chunks-dir "$SIM_ENGINE_CHUNKS_DIR"
+  else
+    python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE"
+  fi
 }
 
 case "${1:-}" in
