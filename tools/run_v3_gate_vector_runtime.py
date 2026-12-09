@@ -135,7 +135,7 @@ def augment_ned(ned: str, *, host_ethg_count: int) -> str:
         "    connections:\n",
         "        gateProbe: GateVectorSizeProbe {\n"
         "        }\n"
-        "    connections:\n",
+        "    connections allowunconnected:\n",
     )
     return ned
 
