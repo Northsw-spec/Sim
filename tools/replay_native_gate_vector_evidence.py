@@ -14,7 +14,12 @@ import json
 from pathlib import Path
 import re
 import stat
+import sys
 from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from tools.verified_native_gate_counts import (
     MAX_NATIVE_SCALAR_BYTES, parse_native_gate_size_scalars,
