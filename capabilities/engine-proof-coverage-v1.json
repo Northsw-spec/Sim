@@ -185,9 +185,10 @@
       "id": "v3-fault-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 14,
+      "expectedCases": 15,
       "requiredCaseIds": [
         "link-down-at-39s",
+        "direct-link-high-volume-405plus",
         "direct-link-down-at-39s",
         "link-up-direct-at-41s",
         "parallel-secondary-down-at-39s",
@@ -388,6 +389,20 @@
               "at": "41s"
             }
           ]
+        },
+        "direct-link-high-volume-405plus": {
+          "documentId": "typed-v3-high-volume-cable-evidence",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [],
+          "requiredFactCounts": [
+            {
+              "kind": "network.traffic.icmp",
+              "kindVersion": 2,
+              "ownerId": "host-a",
+              "count": 6
+            }
+          ]
         }
       },
       "allCaseIds": [
@@ -402,6 +417,7 @@
         "directed-physical-up-at-41s",
         "link-intact-baseline",
         "direct-link-intact-baseline",
+        "direct-link-high-volume-405plus",
         "parallel-intact-baseline",
         "cross-pod-local-intact-baseline",
         "directed-physical-intact-baseline"
