@@ -70,6 +70,16 @@ def audit_reviewed_contracts(
         raise ValueError("NEDXML index contains duplicate declarations")
     if index.get("topLevelDeclarationsParsed") != len(rows):
         raise ValueError("NEDXML index declaration count is inconsistent")
+    if (any(not isinstance(row.get("innerTypes"), list)
+            or any(not isinstance(inner, dict)
+                   or not isinstance(inner.get("name"), str)
+                   or inner.get("status") != "DISCOVERED_AST_NOT_EXECUTABLE"
+                   for inner in row["innerTypes"])
+            for row in rows)
+            or index.get("innerTypeDeclarationsParsed") != sum(
+                len(row["innerTypes"]) for row in rows
+            )):
+        raise ValueError("NEDXML index lacks consistent native inner-type scopes")
     if any(not isinstance(row.get("imports"), list)
            or any(not isinstance(spec, str) for spec in row["imports"])
            for row in rows):
@@ -357,11 +367,12 @@ def audit_reviewed_contracts(
         "reviewedEffectiveParameterTypes": dict(sorted(reviewed_effective.items())),
         "completeReviewedParameterModels": len(reviewed_effective),
         "discoveryOnlyDeclarations": len(rows),
+        "innerTypeDiscoveryDeclarations": index["innerTypeDeclarationsParsed"],
         "unreviewedInventoryMismatches": index.get("inventoryMismatches", []),
         "findings": sorted(findings),
         "limitations": [
             "Only explicit hand-reviewed declarations are audited.",
-            "Normal NED references are source-scoped and import-checked; unindexed inner types are not resolved.",
+            "Native inner NED types are indexed as discovery-only; top-level reference checks reject local and inherited inner-type shadowing instead of granting inner-type bindings.",
             "Only explicit, source-reviewed parametric typename literals and @omittedTypename fallbacks are checked for unique names and required interfaces.",
             "Dynamic parametric typename expressions, unrestricted upstream interface candidate sets and runtime selections are not certified.",
             "Only type declarations in wholly reviewed inheritance chains are projected; defaults, overrides, units and runtime assignments are not evaluated.",
