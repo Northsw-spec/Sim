@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .compiler import compile_document
-from .domain import validate_document
+from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 
 
@@ -151,5 +151,26 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     receipts.append(receipt)
     candidate["provenance"] = provenance
     candidate = validate_document(candidate, inventory)
-    compile_document(candidate, inventory)
-    return {"document": candidate, "receipt": receipt, "inspection": list(inspected.values()), "added": {"devices": len(imported_modules), "links": len(imported_links)}}
+    try:
+        compile_document(candidate, inventory)
+    except DocumentError as error:
+        if error.code != "UNVERIFIED_CHANNEL_PARAMETER":
+            # Other historical v1 import/compiler failures keep their
+            # original fail-closed transaction semantics.
+            raise
+        # A complete source channel can be valid documentation while its
+        # explicit parameters lack a reviewed native executable profile.
+        # Preserve source rows/provenance and report that precise blocker,
+        # rather than silently erasing data or declaring it runnable.
+        readiness = {
+            "engineCompilable": False,
+            "engineBlocker": {"code": error.code, "message": error.message},
+        }
+    else:
+        readiness = {"engineCompilable": True, "engineBlocker": None}
+    return {
+        "document": candidate, "receipt": receipt,
+        "inspection": list(inspected.values()),
+        "added": {"devices": len(imported_modules), "links": len(imported_links)},
+        **readiness,
+    }
