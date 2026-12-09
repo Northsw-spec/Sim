@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 
 from tools.ned_reference_resolution import resolve_ned_reference
 from tools.ned_parametric_types import verify_reviewed_like_candidate
+from tools.audit_ned_gates import audit_direct_gate_contracts
 from sim.ned_model_contracts import (
     NED_CONTRACTS, NED_INTERFACE_CONTRACTS, NED_VECTOR_CONTRACTS,
     NedInterfaceContract, NedTypeContract, NedVectorSlotContract,
@@ -351,6 +352,9 @@ def audit_reviewed_contracts(
         if contract.complete_parameter_inheritance:
             effective_parameter_types(contract.ned_type, frozenset())
 
+    gates = audit_direct_gate_contracts(by_name)
+    findings.extend(gates["findings"])
+
     return {
         "schemaVersion": 1,
         "kind": "reviewed-ned-source-contract-audit",
@@ -361,6 +365,8 @@ def audit_reviewed_contracts(
         "modelContractsChecked": len(model_contracts),
         "interfaceContractsChecked": len(interface_contracts),
         "vectorContractsChecked": len(vector_contracts),
+        "directGateContractsChecked": gates["contractsChecked"],
+        "verifiedDirectGateShapes": gates["verifiedDirectGateShapes"],
         "verifiedReviewedLikeSelections": sorted(
             verified_like_selections, key=lambda x: (x["owner"], x["slot"])
         ),
@@ -376,6 +382,7 @@ def audit_reviewed_contracts(
             "Only explicit, source-reviewed parametric typename literals and @omittedTypename fallbacks are checked for unique names and required interfaces.",
             "Dynamic parametric typename expressions, unrestricted upstream interface candidate sets and runtime selections are not certified.",
             "Only type declarations in wholly reviewed inheritance chains are projected; defaults, overrides, units and runtime assignments are not evaluated.",
+            "Pinned direct gate names, directions, scalar/vector flags and declared vector sizes are audited independently of inherited effective gates or runtime wiring.",
             "No runtime construction, protocol or vendor behavior is proven.",
         ],
     }
