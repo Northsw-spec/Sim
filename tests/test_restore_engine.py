@@ -160,6 +160,109 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(restore_engine.RestoreError, "escapes engine root"):
             restore_engine.normalize_link(restore_engine.PurePosixPath("root/link"), "../../../outside")
 
+    def test_installed_engine_rechecks_all_original_files_not_a_local_receipt(self):
+        root = self.package / "installed"
+        (root / "bin").mkdir(parents=True)
+        executable = root / "bin/opp_run"
+        original = b"ELF pinned bytes"
+        executable.write_bytes(original)
+        executable.chmod(0o755)
+        (root / "bin/alias").symlink_to("opp_run")
+        manifest = {"tree": {"entryCount": 3, "entries": [
+            {"path": "bin", "type": "directory", "mode": 0o755},
+            {"path": "bin/opp_run", "type": "file", "mode": 0o755,
+             "sizeBytes": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+            {"path": "bin/alias", "type": "symlink", "target": "opp_run"},
+        ]}, "relocations": []}
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, manifest)["filesVerified"], 1)
+        for replacement in (b"tampered engine", b"ELF pinned byte!", b""):
+            with self.subTest(payload=replacement):
+                executable.write_bytes(replacement)
+                with self.assertRaisesRegex(restore_engine.RestoreError, "differs"):
+                    restore_engine.verify_installed_engine(root, manifest)
+        executable.write_bytes(original)
+        executable.chmod(0o644)
+        with self.assertRaisesRegex(restore_engine.RestoreError, "mode differs"):
+            restore_engine.verify_installed_engine(root, manifest)
+        executable.chmod(0o755)
+        (root / "bin/alias").unlink()
+        (root / "bin/alias").symlink_to("/tmp/non-pinned-executable")
+        with self.assertRaisesRegex(restore_engine.RestoreError, "symlink differs"):
+            restore_engine.verify_installed_engine(root, manifest)
+        (root / "bin/alias").unlink()
+        (root / "bin/alias").symlink_to("opp_run")
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, manifest)["entriesVerified"], 3)
+        (root / "bin").rename(root / "old-bin")
+        (root / "bin").symlink_to(root / "old-bin", target_is_directory=True)
+        with self.assertRaisesRegex(restore_engine.RestoreError, "directory differs"):
+            restore_engine.verify_installed_engine(root, manifest)
+
+    def test_installed_engine_reverses_only_declared_relocations_before_hashing(self):
+        root = self.package / "restored"
+        (root / "config").mkdir(parents=True)
+        originals = {
+            "config/python.cfg": b"home=@ENGINE_ROOT@\ninclude=@ENGINE_ROOT@\n",
+            "config/desktop.txt": b"prefix=/workspace/Sim-engine\n",
+        }
+        records = [
+            {"kind": "engine-root-token", "path": "config/python.cfg",
+             "token": "@ENGINE_ROOT@", "expectedOccurrences": 2},
+            {"kind": "prefix-replacement", "path": "config/desktop.txt",
+             "token": "/workspace/Sim-engine", "prefix": "/workspace/Sim-engine",
+             "expectedOccurrences": 1},
+        ]
+        for name, raw in originals.items():
+            token = b"@ENGINE_ROOT@" if name.endswith(".cfg") else b"/workspace/Sim-engine"
+            (root / name).write_bytes(raw.replace(token, str(root).encode("utf-8")))
+        entries = [{"path": "config", "type": "directory", "mode": 0o755}]
+        for name, raw in originals.items():
+            entries.append({"path": name, "type": "file", "mode": 0o644,
+                            "sizeBytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+        manifest = {"tree": {"entryCount": len(entries), "entries": entries},
+                    "relocations": records}
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, manifest)["relocationsVerified"], 2)
+        target = root / "config/python.cfg"
+        target.write_bytes(target.read_bytes().replace(b"home=", b"evil="))
+        with self.assertRaisesRegex(restore_engine.RestoreError, "SHA-256 differs"):
+            restore_engine.verify_installed_engine(root, manifest)
+        target.write_bytes(b"home=@ENGINE_ROOT@\ninclude=@ENGINE_ROOT@\n")
+        with self.assertRaisesRegex(restore_engine.RestoreError, "size differs"):
+            restore_engine.verify_installed_engine(root, manifest)
+
+    def test_generated_extension_manifest_must_match_pinned_template(self):
+        root = self.package / "rendered"
+        (root / "ext").mkdir(parents=True)
+        template = b'{"schemaVersion":1,"extensions":[],"library":"@ENGINE_ROOT@"}\n'
+        (root / "ext/template.json").write_bytes(template)
+        model = {"tree": {"entryCount": 2, "entries": [
+            {"path": "ext", "type": "directory", "mode": 0o755},
+            {"path": "ext/template.json", "type": "file", "mode": 0o644,
+             "sizeBytes": len(template), "sha256": hashlib.sha256(template).hexdigest()},
+        ]}, "relocations": [{
+            "kind": "render-extension-manifest", "path": "ext/template.json",
+            "outputPath": "ext/manifest.json", "token": "@ENGINE_ROOT@",
+            "expectedOccurrences": 1,
+        }], "components": {"omnetpp": {"version": "6.4.0"},
+                           "inet": {"version": "4.7.0"}},
+            "sha256": {"libINET.so": "a" * 64}}
+        rendered = {"schemaVersion": 1, "extensions": [], "library": str(root),
+                    "engine": {"omnetpp": "6.4.0", "inet": "4.7.0",
+                               "inetLibrarySha256": "a" * 64}}
+        import json
+        generated = root / "ext/manifest.json"
+        generated.write_text(json.dumps(rendered, indent=2, sort_keys=True) + "\n")
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, model)["generatedManifestsVerified"], 1)
+        generated.write_text(generated.read_text().replace("6.4.0", "6.4.1"))
+        with self.assertRaisesRegex(restore_engine.RestoreError, "manifest differs"):
+            restore_engine.verify_installed_engine(root, model)
+        generated.unlink()
+        with self.assertRaisesRegex(restore_engine.RestoreError, "missing"):
+            restore_engine.verify_installed_engine(root, model)
+
     def test_dependency_resolution_with_spaces_and_ampersand_in_engine_path(self):
         # Reproduces Parrot/Linux path: /home/daniel/Documents & Files/IT/Dan proj/...
         root = self.package / "Documents & Files" / "IT" / "Dan proj" / "Sim"
