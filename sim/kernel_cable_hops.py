@@ -124,6 +124,10 @@ def parse_declared_kernel_hops(
     # children appear under a newly created parent with the old ID.
     used_module_ids: set[int] = set()
     network_root_id: int | None = None
+    # In pinned OMNeT++ 6.4 the initial E #0 precedes root MC. Permit
+    # only that provisional processing module and bind it to the later
+    # single canonical network root.
+    initialization_event_module_id: int | None = None
 
     def full_module_name(module_id: int) -> str | None:
         segments: list[str] = []
@@ -233,6 +237,9 @@ def parse_declared_kernel_hops(
                 if parent is None:
                     if network_root_id is not None or short_name != network_name:
                         raise ValueError("duplicate or noncanonical kernel network root")
+                    if (initialization_event_module_id is not None
+                            and module != initialization_event_module_id):
+                        raise ValueError("kernel initialization event root identity mismatch")
                     network_root_id = module
                 elif parent not in modules:
                     raise ValueError("kernel child module created before its parent")
@@ -332,6 +339,16 @@ def parse_declared_kernel_hops(
                 if sim_time is not None and Decimal(new_time) < Decimal(sim_time):
                     raise ValueError("kernel simulation time moved backwards")
                 receiver = _positive_id(fields.get("m"))
+                if receiver not in modules:
+                    # An E from an unknown/deleted module cannot represent
+                    # a real dispatched kernel message. Exception: the
+                    # first E #0 starts network initialization before MC.
+                    if (new_number == 0 and event_number is None
+                            and network_root_id is None and not modules):
+                        initialization_event_module_id = receiver
+                    else:
+                        raise ValueError(
+                            "kernel event processed by unknown or deleted module")
                 msg_text, causal_text = fields.get("msg"), fields.get("ce")
                 if (msg_text is not None and msg_text.isascii() and msg_text.isdecimal()
                         and causal_text is not None and causal_text.isascii()
