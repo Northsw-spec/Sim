@@ -1,0 +1,216 @@
+"""Adversarial NEDXML-to-curated-contract comparisons; never runtime proof."""
+from __future__ import annotations
+
+import copy
+import unittest
+
+from sim.ned_model_contracts import (
+    NedInterfaceContract, NedSubmoduleSlot, NedTypeContract, NedVectorSlotContract,
+)
+from tools.audit_ned_contracts import STATUS, audit_reviewed_contracts
+
+SHA = "a" * 64
+ALT = "b" * 64
+
+MODELS = (
+    NedTypeContract("example.Base", SHA, own_parameters={"n": "int"}),
+    NedTypeContract(
+        "example.App", SHA, parent="example.Base",
+        implements=frozenset({"example.IApp"}),
+        parametric_slots={"flow": NedSubmoduleSlot("example.IApp", "", "always")},
+        static_submodules={"io": "example.Fixed"},
+        complete_direct_submodules=True,
+    ),
+)
+INTERFACES = (
+    NedInterfaceContract("example.IApp", SHA, "example.Fallback", SHA),
+)
+VECTORS = (
+    NedVectorSlotContract(
+        "example.Owner", SHA, "example.Base", SHA, "apps", "n",
+        "example.IApp", SHA,
+    ),
+)
+
+
+def row(name: str, kind: str, *, extends=(), implements=(), params=(),
+        children=(), properties=()) -> dict:
+    return {
+        "type": name, "kind": kind, "sourceSha256": SHA,
+        "inventoryMatched": True, "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+        "extends": list(extends), "implements": list(implements),
+        "parameters": list(params), "submodules": list(children),
+        "properties": list(properties),
+    }
+
+
+def fixture() -> dict:
+    rows = [
+        row("example.Base", "module", params=[{
+            "name": "n", "type": "int", "isPattern": False,
+        }], children=[{
+            "name": "apps", "type": None, "likeType": "IApp",
+            "vectorSizeExpression": "n", "likeExpression": None,
+            "typenameHasDefault": False, "condition": None,
+        }]),
+        row("example.Owner", "module", extends=["Base"]),
+        row("example.App", "module", extends=["Base"], implements=["IApp"],
+            children=[{
+                "name": "flow", "type": None, "likeType": "IApp",
+                "vectorSizeExpression": None, "likeExpression": '""',
+                "typenameHasDefault": True, "condition": None,
+            }, {
+                "name": "io", "type": "Fixed", "likeType": None,
+                "vectorSizeExpression": None, "likeExpression": None,
+                "condition": None,
+            }]),
+        row("example.IApp", "moduleinterface", properties=[{
+            "name": "omittedTypename",
+            "keys": [{"name": "", "literals": ["Fallback"]}],
+        }]),
+        row("example.Fallback", "simple"),
+    ]
+    return {
+        "schemaVersion": 1, "kind": "inet-ned-ast-source-shapes",
+        "status": "DISCOVERED_AST_NOT_EXECUTABLE", "inetVersion": "4.7.0",
+        "topLevelDeclarationsParsed": len(rows),
+        "inventoryMismatches": [], "declarations": rows,
+    }
+
+
+def audit(index: dict) -> dict:
+    return audit_reviewed_contracts(
+        index, model_contracts=MODELS,
+        interface_contracts=INTERFACES, vector_contracts=VECTORS,
+    )
+
+
+def find(index: dict, name: str) -> dict:
+    return next(row for row in index["declarations"] if row["type"] == name)
+
+
+class ReviewedNedAuditTests(unittest.TestCase):
+    def test_curated_provenance_and_shape_pass_without_executable_claims(self):
+        report = audit(fixture())
+        self.assertTrue(report["passed"], report["findings"])
+        self.assertEqual(report["status"], STATUS)
+        self.assertEqual(report["sourceContractsChecked"], 5)
+        self.assertEqual(report["modelContractsChecked"], 2)
+        self.assertEqual(report["vectorContractsChecked"], 1)
+        self.assertEqual(report["interfaceContractsChecked"], 1)
+        self.assertNotIn("EXECUTABLE", str(report))
+
+    def test_unknown_discovered_shape_is_not_automatically_granted(self):
+        idx = fixture()
+        idx["declarations"].append(row("example.Unreviewed", "simple"))
+        idx["topLevelDeclarationsParsed"] += 1
+        idx["inventoryMismatches"] = ["example.Unreviewed"]
+        report = audit(idx)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["sourceContractsChecked"], 5)
+        self.assertEqual(report["unreviewedInventoryMismatches"],
+                         ["example.Unreviewed"])
+
+    def test_rejects_hash_drift_and_unmatched_reviewed_sources(self):
+        for field, value in (("sourceSha256", ALT), ("inventoryMatched", False),
+                             ("status", "EXECUTABLE")):
+            with self.subTest(field=field):
+                idx = fixture()
+                find(idx, "example.App")[field] = value
+                self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_parent_and_interface_drift(self):
+        for changed in (
+            lambda row: row["extends"].clear(),
+            lambda row: row["extends"].__setitem__(0, "DifferentBase"),
+            lambda row: row["implements"].clear(),
+        ):
+            idx = fixture()
+            changed(find(idx, "example.App"))
+            self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_direct_parameter_change_and_pattern_substitution(self):
+        for change in (
+            lambda p: p.__setitem__("type", "string"),
+            lambda p: p.__setitem__("name", "other"),
+            lambda p: p.__setitem__("isPattern", True),
+        ):
+            idx = fixture()
+            change(find(idx, "example.Base")["parameters"][0])
+            self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_parametric_default_and_interface_and_guard(self):
+        for field, value in (
+            ("likeExpression", '"NonFallback"'),
+            ("likeExpression", "not-a-literal"),
+            ("likeType", "IAlienApp"),
+            ("typenameHasDefault", False),
+            ("condition", 'typename != ""'),
+            ("type", "ConcreteFlow"),
+            ("vectorSizeExpression", "n"),
+        ):
+            with self.subTest(field=field):
+                idx = fixture()
+                child = find(idx, "example.App")["submodules"][0]
+                child[field] = value
+                self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_static_child_drift_and_missing_or_extra_children(self):
+        for mutation in ("wrong", "missing", "extra"):
+            idx = fixture()
+            children = find(idx, "example.App")["submodules"]
+            if mutation == "wrong":
+                children[1]["type"] = "BadIo"
+            elif mutation == "missing":
+                children.pop()
+            else:
+                children.append({"name": "rogue"})
+            with self.subTest(mutation=mutation):
+                self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_vector_owner_chain_and_signature_drift(self):
+        for mutation in ("chain", "vector", "size", "default", "guard"):
+            idx = fixture()
+            base = find(idx, "example.Base")
+            if mutation == "chain":
+                find(idx, "example.Owner")["extends"] = ["Other"]
+            elif mutation == "vector":
+                base["submodules"][0]["likeType"] = "IWrongApp"
+            elif mutation == "size":
+                base["submodules"][0]["vectorSizeExpression"] = "other"
+            elif mutation == "default":
+                base["submodules"][0]["likeExpression"] = '"Unexpected"'
+            else:
+                base["submodules"][0]["condition"] = 'n > 0'
+            with self.subTest(mutation=mutation):
+                self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_interface_fallback_drift(self):
+        idx = fixture()
+        find(idx, "example.IApp")["properties"][0]["keys"][0]["literals"] = [
+            "WrongFallback"
+        ]
+        self.assertIn("@omittedTypename", " ".join(audit(idx)["findings"]))
+        idx = fixture()
+        find(idx, "example.Fallback")["sourceSha256"] = ALT
+        self.assertFalse(audit(idx)["passed"])
+
+    def test_rejects_malformed_or_replayed_index_provenance(self):
+        for field, bad in (
+            ("inetVersion", "4.8.0"), ("schemaVersion", 2),
+            ("status", "EXECUTABLE"),
+            ("kind", "untrusted"),
+        ):
+            idx = fixture()
+            idx[field] = bad
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "schema"):
+                audit(idx)
+        idx = fixture()
+        idx["declarations"].append(copy.deepcopy(idx["declarations"][0]))
+        idx["topLevelDeclarationsParsed"] += 1
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            audit(idx)
+
+
+if __name__ == "__main__":
+    unittest.main()
