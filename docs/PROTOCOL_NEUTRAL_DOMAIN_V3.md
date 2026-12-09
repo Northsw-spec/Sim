@@ -1587,11 +1587,15 @@ samma NED-gate-vektor:
   `sizeExpression` och andra ogranskade NED-typer
   får **ingen härledd storleksparameter**.
 - Kontroll sker efter alla adapterändringar i
-  `validate_engine_ir()`; den kan därför stoppa
-  käll- och adaptergenererade motsägelser före
-  kompilerad NED/INI. INI-parametrar indexeras en gång
-  per dokument i stället för en full genomgång för
-  varje port, vilket bibehåller dokumentets resursbudget.
+  `validate_engine_ir()` för canonical v3. Den körs
+  **även vid den gemensamma kompilatorgränsen** i
+  `compile_document()` så att version 1 och 2 inte
+  kan gå förbi säkerhetsregeln genom sina avsiktligt
+  äldre projektionsvägar. Det innebär inte att
+  äldre dokument nu tvingas genom hela v3-valideringen.
+  INI-parametrar indexeras en gång per dokument i stället
+  för en full genomgång för varje port, vilket bibehåller
+  dokumentets resursbudget.
 
 `tests/test_authored_gate_size_authorities.py` innehåller
 syntetiska kontraktsfalsifieringar samt riktiga
