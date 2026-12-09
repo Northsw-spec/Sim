@@ -44,6 +44,36 @@ Engångsnyckeln skrivs ut i terminalen.
 En uttryckligen vald port (--port 9000) används däremot exakt; en
 konflikt på den porten rapporteras som fel och föranleder ingen fallback.
 
+TUNN LINUXDISTRIBUTION – MOTOR UTANFÖR APPPAKETET
+--------------------------------------------------
+Utöver den vanliga Sim-Linux-x86_64-*.tar.gz producerar CI nu
+Sim-Linux-thin-x86_64-*.tar.gz. Den tunna distributionen innehåller
+Sim-källkoden, återställningsverktyget, versionslåst motorinventarium,
+SHA256SUMS och licensnotiser, men INTE de sex kompilerade motorarkivdelarna.
+
+För att installera motorn vid första start krävs de EXAKT versionslåsta
+engine.tar.xz.part000–part005 från en separat källa du har granskat och
+har rätt att använda/distribuera. Ladda inte ned en ospecificerad "latest"
+eller andra binärer och anta att de är kompatibla. Exempel:
+
+  export SIM_ENGINE_CHUNKS_DIR=/absolut/sökväg/till/verifierade/chunks
+  ./Sim --verify-package
+  ./Sim --prepare-engine
+  ./Sim
+
+--verify-package kontrollerar i den tunna distributionen appkällans hash,
+motorns manifest/SHA256SUMS och att inga binärdelar har smugits in.
+Det betyder INTE att de separat lagrade binärernas ursprung är verifierat.
+--prepare-engine verifierar varje extern del och det sammansatta arkivet
+med SHA-256, granskar extraktionen och kör den verkliga motorns kontroller.
+Felaktig/saknad extern del avbryter installationen utan att falla tillbaka
+till Git-blobbarna eller automatiskt ladda ned något.
+
+Om en redan installerad motor används i stället måste dess ursprung och
+integritet verifieras separat. Dessa steg ger ingen kommersiell licens.
+CI:s tillfälliga artifacts är inte en permanent motorleverans och det finns
+ännu ingen fristående autentiserad långlivad release för motorn.
+
 AVSLUTA APPEN
 -------------
 - Ctrl+C eller att stänga startterminalen: Sim tar emot SIGINT/SIGHUP/SIGTERM
