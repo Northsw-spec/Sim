@@ -632,3 +632,29 @@ En separat granskning av `E.m` i `sim/kernel_cable_hops.py` fann att parsern acc
 **Regressionerna i `6f71caab`** accepterar legitim `E #0 → MC root`, avvisar `E #0` med annan root-identitet, senare `E.m=999` utan `MC` och `E` från en tidigare borttagen modul. En riktig senare dispatch till levande modul verifierar fortfarande bara **kernel-mottagarhändelse**, inte end-to-end-leverans.
 
 Detta är en **source-/observatörsarkitekturändring**, inte ett nytt protokoll eller en utvidgad motor. Exakt ny commit behöver statiska, browser-, Linux- och faktiska pinned OMNeT++/INET-resultat. PR #3 ska fortsätta Draft; ingen merge eller ny branch.
+
+
+## Tillägg 2026-12-09 – visat mottagarantal och verklig INET-stress över 400 kabelhopp
+
+Två tidigare kvarvarande verifieringsluckor behandlas nu **inom befintlig draft-PR #3** och med enbart den pinnade OMNeT++/INET-motorn.
+
+### 1. Källsäker, tydligt avgränsad visning
+
+`webapp/legacy/sim-kernel-replay.js` kräver nu att ett råverifierat `/cable-hops`-svar uttryckligen anger `receiverModuleArrivalsScope: displayedObservationsOnly`, att `receiverModuleArrivals` exakt motsvarar antalet visade objekt med `receiverModuleArrivalObserved=true`, att `truncatedForDisplay` är förenlig med `matchedHops` och att antal visade objekt är `min(400, matchedHops)`. Ett svar med tvetydig, motsägande eller felaktigt summerad evidens **avvisas**. UI-texten märker samtliga hoppar som hela loggens matchningar, men mottagarhändelser uttryckligen som **"bland de 400 visade"** vid en trunkering. Ingen receptionssiffra ges sken av att täcka osynliga hopp.
+
+Ett nytt riktigt browser-smoke-kontrakt importerar den **faktiska modulens** `attachSimKernelReplay()` och kontrollerar dess fail-closed-beteende med **lokalt syntetiserade UI-svar**, tydligt åtskilt från ett faktiskt motorkörningsbevis. Det accepterar ett internt konsekvent 405/400/20-svar och avvisar felaktigt scope, felaktig mottagarsumma, felaktigt `truncatedForDisplay` och för få synliga objekt. Browser-smoke utan motor måste fortfarande avvisa varje påhittat live-API-bevis.
+
+### 2. Ett obligatoriskt, källbundet, verkligt native-fall
+
+Den tidigare bevisnivån innehöll ett source-only adversariellt test med 405 källbundna kabelhopp. De sex tidigare arkiverade riktiga native-matriskörningarna hade däremot högst **122 matchade kernelhopp** i en enskild testkörning. Detta var **inte** ett native-test av visningsgränsen. Ett nytt fall, `direct-link-high-volume-405plus`, kör nu den befintliga typen av tvåvärds Ethernet-kabel med **sex självständigt deklarerade INET PingApp-instansers verkliga trafik** på samma OMNeT++-tidslinje, utan manuell konstruktion av `.elog`.
+
+Källgränsen kräver samma `elements`, `relations`, `simulation` och `inetOverrides` som det befintliga `direct-link-intact-baseline`. Endast exakt fem nya källfakta för `network.traffic.icmp@2` tillkommer, vilket ger totalt sex applicerade PingApp-instanser. Samtliga sex kontrolleras via individuella INET-scalar-rubriker. Det oberoende motoråterspelningsfallet kräver:
+
+- `matchedHops > 400` i **riktig** INET eventlogg, efter att dess rå-SHA kontrollerats och scenariot verifierats mot pinnad INET-/OMNeT++-binär.
+- Exakt 400 synliga `observations`, `truncatedForDisplay=true` och `receiverModuleArrivalsScope=displayedObservationsOnly`.
+- Minst en kausalt korrelerad kernel-mottagarhändelse bland de synliga hoppen, utan påstående om full IP- eller appleverans enbart genom kabelspåret.
+- Varje synlig fysisk kabelhopp måste tillhöra `access-cable`, utan extrapolerat eller gissat portpar.
+
+Detta integreras som **82:a obligatoriska native-fallet** i den existerande `v3-fault-evidence`-sviten, inte som en oanmäld sidecar. `capabilities/engine-proof-coverage-v1.json` kräver nu 15 faktiska native-faultfall (upp från 14), och det generella revisionskontraktet `requiredFactCounts` verifierar explicit `network.traffic.icmp@2`, `ownerId=host-a`, `count=6` mot den ursprungliga källans kontrollerade fakta. Ett borttaget, flyttat eller ändrat ICMP-faktum gör att oberoende audit **underkänner** körningen; grinden kan inte passera genom att minska mängden verklig trafik i en påhittad rapport. Den totala pinnade motorförpliktelsen är nu **82 faktiska fall i 17 sviter**, med alla fallnamn obligatoriska.
+
+**Statusgräns:** Dessa käll-, UI- och native-ändringar är ännu **inte** påvisade som godkända på sin nya slutliga commit förrän GitHub Actions har avslutat Static CI, real browser smoke, Linux-appbygge, pinned-native-matris och efterföljande rågranskning. Tidigare native PASS på `e6523b5b` gäller exakt den tidigare revisionen. Ingen protokollsimulering utförs i Python eller JavaScript. Full Packet Tracer-paritet, OSPF-utbildningsfidelitet och full paketvägsverifiering återstår som separata produktmål.
