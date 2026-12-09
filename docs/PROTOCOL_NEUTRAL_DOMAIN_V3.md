@@ -1251,3 +1251,38 @@ uppströmskandidater, instansspecifika overrides och faktisk skapad
 runtime-modul omfattas inte. En kompilations-/source-audit-PASS
 är fortfarande inte nytt native packet/event-bevis eller en
 automatiskt tillåten ny Sim-adapter.
+
+## Inre NED-typer och skuggade referenser (2026-12-09)
+
+NEDXML:s `<types>` i en `compound-module` inventeras nu som
+`innerTypes[]` på **ägande top-level-deklaration**, med namn, slag,
+ägarbundet kvalificerat namn och status
+`DISCOVERED_AST_NOT_EXECUTABLE`. Ny sammanräkning
+`innerTypeDeclarationsParsed` hålls separat från de befintliga
+top-level-deklarationernas inventarieparitet. Dubbelnamn, ytterligare
+nestlingsnivåer och oväntade AST-noder underkänns i denna avsiktligt
+snäva NED-källinventering.
+
+Detta stänger en risk i `tools/ned_reference_resolution.py`:
+för **vanliga, enkla** NED-typreferenser har den egna samt
+förfädernas inre typer högre namnupplösningsprioritet än
+`import` och paketets top-level-deklarationer. En tidigare
+auditor kunde därför acceptera en importerad top-level-modul med
+samma enkla namn som en faktisk inre typ. Den verifierade
+källupplösningen granskar nu de lokala och ärvda inre typnamnen före
+importerna; vid kollision underkänns bindningen uttryckligen.
+Top-level FQN-referenser får fortfarande kräva exakt identifierad
+deklaration.
+
+Gränsen är **fail-closed**: en upptäckt inre typ är fortfarande inte
+en körbar eller semantiskt fullständigt granskad Sim-modul. Detta
+ändrar inte faktabindningar, INI- eller NED-rendering, runtime-
+uppbyggnad eller OMNeT++:s paket-/händelselogik. Source-only-tester
+prövar falsk positiv import i både lokalt och ärvt scope, tvetydiga
+inner-deklarationer, otillåten nesting och manipulerade metadata.
+Native-CI:s NEDXML-parser ger sedan verklig källformstäckning,
+inte paketleveransbevis.
+
+Källa: https://doc.omnetpp.org/manual/appendix-ned-ref
+(Inner Types och Type Name Resolution).
+
