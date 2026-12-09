@@ -90,12 +90,21 @@ motor. Flytta den skadade engine-katalogen ur vägen och kör
 --prepare-engine med kända, korrekta bytes igen. Ändra inte enskilda
 installationens binärer manuellt.
 
-Kontrollen verifierar deklarerade ursprungsfiler; den upptäcker
-inte all möjlig tilläggskod i odeklarerade runtime/cache-filer,
-skyddar inte mot TOCTOU efter verifieringen och är inte en
-leverantörssignerad ursprungsattestering. En angripare som kan ändra
-både distributionsmanifest och filer kan skapa ett självkonsekvent
-förfalskat paket; värdet måste förankras i en betrodd release/signatur.
+Kontrollen kontrollerar även exakt uppsättning installationssökvägar:
+ingen extra fil, katalog eller symlänk under motorns rot tillåts. Undantaget
+är det enda deterministiskt genererade tilläggsmanifestet som själv
+innehållsverifieras. Därmed avvisas även injicerad .so, .py, .pth eller
+annan odeklarerad kod när motorn återanvänds. Motorns installation är
+avsiktligt oföränderlig: verktyg som skriver nya cache- eller resultatfiler
+i motorns rot kan blockeras. Placera körresultat i en separat datakatalog
+i stället för att ändra motorinstallationen.
+
+SHA-256-kontrollen hindrar inte tilläggskod utanför motorroten, exempelvis
+genom en komprometterad systemmiljö, skyddar inte mot ändringar efter
+kontrollen (TOCTOU), och är INTE en signerad ursprungsattestering. Den
+verifierare och det manifest som levereras i samma paket måste själva
+förankras i en betrodd, autentiserad leverans. En angripare som kan byta
+ut hela paketet kan annars förfalska båda.
 
 AVSLUTA APPEN
 -------------

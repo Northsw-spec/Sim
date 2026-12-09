@@ -347,7 +347,9 @@ def verify_installed_engine(engine_root: Path, manifest: dict[str, Any]) -> dict
     A local receipt or cached digest would be forgeable together with a
     modified binary. Reconstruct the original bytes of the explicitly
     relocated files and compare them with the immutable source tree hashes.
-    This checks all declared entries, not arbitrary new runtime/cache files.
+    This checks every declared entry AND rejects any undeclared filesystem
+    object, except the one deterministic, separately checked output manifest.
+    Engine runtime state must be stored outside the pinned installation tree.
     """
     if not engine_root.is_absolute():
         raise RestoreError("installed engine directory must be absolute")
@@ -486,7 +488,35 @@ def verify_installed_engine(engine_root: Path, manifest: dict[str, Any]) -> dict
             raise RestoreError("generated engine extension template cannot be verified") from error
         if info.st_size != len(rendered) or sha256_file(output) != hashlib.sha256(rendered).hexdigest():
             raise RestoreError("generated engine extension manifest differs from pinned template")
+    # A passing file-hash inventory alone is insufficient: an added Python
+    # module, .pth import hook, shared library or executable under an existing
+    # directory could be loaded without changing a single declared hash.
+    # Inventory all installed paths without following directory symlinks.
+    # The only non-archive path is the deterministic, hash-checked manifest
+    # rendered above from the pinned Sim observer template.
+    allowed_paths = set(expected)
+    allowed_paths.update(record["outputPath"] for record in generated)
+    pending = [(engine_root, "")]
+    inventoried = 0
+    while pending:
+        directory, prefix = pending.pop()
+        try:
+            with os.scandir(directory) as children:
+                for child in children:
+                    name = f"{prefix}/{child.name}" if prefix else child.name
+                    if name not in allowed_paths:
+                        raise RestoreError(f"undeclared installed engine entry: {name}")
+                    inventoried += 1
+                    if child.is_dir(follow_symlinks=False):
+                        pending.append((Path(child.path), name))
+        except OSError as error:
+            raise RestoreError(
+                f"cannot inventory installed engine directory {prefix or '.'}: {error}"
+            ) from error
+    if inventoried != len(allowed_paths):
+        raise RestoreError("installed engine tree inventory is incomplete")
     return {"filesVerified": files_checked, "entriesVerified": len(expected),
+            "pathsInventoried": inventoried,
             "relocationsVerified": len(relocations), "generatedManifestsVerified": len(generated)}
 
 

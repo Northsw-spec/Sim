@@ -319,9 +319,21 @@ jobs:
           fi
           grep -q 'installed engine file' "$RUNNER_TEMP/corrupted-engine-verification.log"
           restore_file
+          # A new library may be loaded even though every original engine file
+          # still matches its hash. The directory inventory must reject it.
+          extra="$root/inet-4.7.0/src/libUnexpected.so"
+          trap 'restore_file; rm -f -- "$extra"' EXIT
+          printf 'int injected(void) { return 1; }\n' > "$extra"
+          if SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine \
+              > "$RUNNER_TEMP/extra-engine-code-verification.log" 2>&1; then
+            echo "FAIL: an undeclared installed native library was accepted" >&2
+            exit 1
+          fi
+          grep -q 'undeclared installed engine entry' "$RUNNER_TEMP/extra-engine-code-verification.log"
+          rm -- "$extra"
           trap - EXIT
           SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
-          echo "PASS: installed engine verified after actual native use; post-install mutation rejected and recovery verified."
+          echo "PASS: genuine installed engine verified; modified original and injected extra library rejected; recovery verified."
 
       - name: Preserve extracted-package real engine evidence for audit
         if: always()

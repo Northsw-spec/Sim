@@ -199,6 +199,50 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(restore_engine.RestoreError, "directory differs"):
             restore_engine.verify_installed_engine(root, manifest)
 
+    def test_installed_engine_rejects_all_unmanifested_runtime_paths(self):
+        root = self.package / "closed-inventory"
+        (root / "bin").mkdir(parents=True)
+        executable = root / "bin/opp_run"
+        original = b"pinned native binary"
+        executable.write_bytes(original)
+        executable.chmod(0o755)
+        manifest = {"tree": {"entryCount": 2, "entries": [
+            {"path": "bin", "type": "directory", "mode": 0o755},
+            {"path": "bin/opp_run", "type": "file", "mode": 0o755,
+             "sizeBytes": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+        ]}, "relocations": []}
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, manifest)["pathsInventoried"], 2)
+        # Changing declared files is not necessary to exploit an open inventory.
+        # All injected objects must fail closed even when the pinned executable
+        # and its SHA-256 remain byte-for-byte unchanged.
+        for relative in ("bin/loader.py", "bin/loader.pyc",
+                         "bin/libInjected.so", "bin/extra.txt", "extra/start.sh"):
+            with self.subTest(extra=relative):
+                target = root / relative
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(b"malicious but not in manifest")
+                with self.assertRaisesRegex(
+                        restore_engine.RestoreError, "undeclared installed engine entry"):
+                    restore_engine.verify_installed_engine(root, manifest)
+                target.unlink()
+                if target.parent != root / "bin":
+                    target.parent.rmdir()
+        injection = root / "bin/unlisted-dir"
+        injection.mkdir()
+        with self.assertRaisesRegex(
+                restore_engine.RestoreError, "undeclared installed engine entry"):
+            restore_engine.verify_installed_engine(root, manifest)
+        injection.rmdir()
+        alias = root / "bin/unlisted-link"
+        alias.symlink_to("/tmp/rogue-library.so")
+        with self.assertRaisesRegex(
+                restore_engine.RestoreError, "undeclared installed engine entry"):
+            restore_engine.verify_installed_engine(root, manifest)
+        alias.unlink()
+        self.assertEqual(
+            restore_engine.verify_installed_engine(root, manifest)["pathsInventoried"], 2)
+
     def test_installed_engine_reverses_only_declared_relocations_before_hashing(self):
         root = self.package / "restored"
         (root / "config").mkdir(parents=True)
