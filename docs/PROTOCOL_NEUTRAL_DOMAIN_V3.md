@@ -1087,3 +1087,46 @@ https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-base-ApplicationLayerN
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-pingapp-PingApp.ned.html
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-tcpapp-TcpEchoApp.ned.html
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-udpapp-UdpBasicApp.ned.html
+
+## Automatiskt NEDXML-strukturindex för hela installerade INET (2026-12-09)
+
+NED-förklaringar, basklasser, `like`-gränssnitt, parametrar, portar
+och deklarerade direkta submoduler finns redan i OMNeT++:s egen
+NED-parser. Att skriva in alla dessa strukturuppgifter manuellt
+skulle bli mycket dyrt och snabbt felaktigt. Det tidigare
+`tools/inventory_inet.py` lagrar bara 1 274 uppströmsdeklarationer
+och källhashar. Nästa arkitektursteg är därför att exportera ett
+**separat, bredare, maskinläsbart uppströmsindex** ur det faktiska
+OMNeT++ 6.4.0-NEDXML-AST:et:
+
+`tools/inventory_ned_ast.py` kör det **pinnade native**
+`opp_nedtool convert --xml --merge --srcloc` mot den återställda
+INET 4.7.0-källan, utan att modifiera en enda NED-fil.
+XML-formatet och parsern kommer från OMNeT++ självt
+(`doc/etc/ned2.dtd` och `src/nedxml/opp_nedtool.cc`).
+Indexet rapporterar tydligt `DISCOVERED_AST_NOT_EXECUTABLE`,
+exakta deklarationsfiler och SHA, grundmodultyper, direkt
+deklarerade parametrar med NED-typ, gate-form/riktning,
+`like`-gränssnitt, direkta submoduler inklusive eventuella
+storleks- och villkorsuttryck, och egenskaper som
+`@omittedTypename`.
+
+Alla deklarationer jämförs med befintliga signerade INET-inventariet,
+men avvikelser markeras som **inventariemiss** och görs inte
+till påståenden om stöd. Vissa NED-typer kan vara lokala/inre;
+denna första version säger uttryckligen `topLevelDeclarationsParsed`
+och hävdar inte att den täcker eller tolkar alla inre typer, nedärvda
+överlagringar, villkor eller uttryck.
+
+Pinned-native CI gör ett automatiskt prov av ett fåtal
+källgranskade signaturer (bl.a. `ApplicationLayerNodeBase.app[numApps]`,
+`PingApp like IApp`, sex direkta `IpApp`-submoduler och
+`IPacketFlow.@omittedTypename`). Indexfilen hamnar i samma
+artefaktarkiv som övriga native-bevis, men är tydligt separerad från
+raw packet-/eventlogbevis. Dessa signaturkontroller är inte
+protokollexekvering.
+
+Källor: 
+https://docs.omnetpp.org/6.4/nedxml-api/nedxml-api-index
+https://github.com/omnetpp/omnetpp/blob/omnetpp-6.4.0/src/nedxml/opp_nedtool.cc
+https://doc.omnetpp.org/manual/appendix-ned-ref

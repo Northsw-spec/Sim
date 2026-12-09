@@ -168,6 +168,7 @@
     "tools/build_product_extension.py",
     "tools/documentation_source_fixture.py",
     "tools/inventory_inet.py",
+    "tools/inventory_ned_ast.py",
     "tools/legacy_ui_100_fixture.py",
     "tools/package_offline.py",
     "tools/run_engine_matrix.py",

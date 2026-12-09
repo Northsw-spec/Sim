@@ -72,6 +72,12 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Export pinned OMNeT++ NEDXML source AST into discovery-only structure index
+        run: |
+          python3 tools/inventory_ned_ast.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --inventory capabilities/inet-4.7.0.json \
+            --output "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json"
       - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
         run: |
           python3 tools/run_v3_infrastructure_pcap_integration.py \
