@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from types import SimpleNamespace
+import json
+from pathlib import Path
 import unittest
 
 from sim.domain import DocumentError
-from sim.engine_ir import EngineNode, EngineSetting
+from sim.engine_ir import (
+    EngineIR, EngineNode, EngineSetting, validate_engine_ir,
+)
+from sim.compiler import compile_document
 from sim.gate_size_authority import validate_authored_gate_size_authorities
 from sim.ned_gate_vector_size_contracts import NedGateVectorSizeSource
 
@@ -124,6 +128,61 @@ class AuthoredNedGateSizeAuthorityTests(unittest.TestCase):
         audit(settings=settings)
         with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
             audit(settings=settings + (module_override("numEthInterfaces", 2),))
+
+
+class ProductGateSizeIngressTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.inventory = json.loads(
+            (root / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8")
+        )
+        cls.document = json.loads(
+            (root / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8")
+        )
+
+    def test_final_engine_ir_refuses_conflicting_fixed_size_parameter(self):
+        plan = EngineIR.from_legacy(self.document)
+        self.assertIs(validate_engine_ir(plan, self.inventory), plan)
+        changed = replace(plan, nodes=tuple(
+            replace(n, parameters={**n.parameters, "numEthInterfaces": 2})
+            if n.identity == "host-a" else n
+            for n in plan.nodes
+        ))
+        with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+            validate_engine_ir(changed, self.inventory)
+
+    def test_final_engine_ir_refuses_module_ini_and_wildcard_conflicts(self):
+        plan = EngineIR.from_legacy(self.document)
+        for setting, code in (
+            (module_override("numEthInterfaces", 2, owner="host-a"),
+             "CONFLICTING_GATE_SIZE_AUTHORITY"),
+            (EngineSetting("pattern", "numEthInterfaces", 1, pattern="**"),
+             "AMBIGUOUS_GATE_SIZE_AUTHORITY"),
+        ):
+            with self.subTest(setting=setting):
+                changed = replace(plan, settings=plan.settings + (setting,))
+                with self.assertRaisesRegex(DocumentError, code):
+                    validate_engine_ir(changed, self.inventory)
+
+    def test_compiler_rejects_conflicting_authored_gate_size_before_ned_emit(self):
+        import copy
+        baseline = copy.deepcopy(self.document)
+        self.assertEqual(compile_document(baseline, self.inventory).status,
+                         "GENERATED_NOT_RUN")
+        for mutation in ("parameter", "ini"):
+            doc = copy.deepcopy(self.document)
+            if mutation == "parameter":
+                next(m for m in doc["modules"] if m["id"] == "host-a")[
+                    "parameters"]["numEthInterfaces"] = 2
+            else:
+                doc["settings"].append({
+                    "scope": "module", "moduleId": "host-a",
+                    "path": "numEthInterfaces", "value": 2,
+                })
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+                    compile_document(doc, self.inventory)
 
 
 if __name__ == "__main__":
