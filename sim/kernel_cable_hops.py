@@ -164,6 +164,11 @@ def parse_declared_kernel_hops(
         return False
 
     gates: dict[tuple[int, int], tuple[str, int | None, bool]] = {}
+    # Numeric gate IDs may be recycled after GD. Tokens identify the
+    # *specific live gate incarnation* without retaining a history of all
+    # previously deleted gates. An ES-bound receiver must still have this
+    # exact token when the corresponding E is dispatched.
+    gate_incarnations: dict[tuple[int, int], object] = {}
     connections: dict[tuple[int, int], tuple[int, int]] = {}
     # OMNeT++ can report ModuleDeleted BEFORE its ConnectionDeleted and
     # GateDeleted callbacks. Remember exactly which identities were live
@@ -180,7 +185,9 @@ def parse_declared_kernel_hops(
     # first MAX_VISIBLE_CABLE_HOPS retained for UI display. Keep one
     # per-active-send flag instead of storing unbounded observation objects.
     current_send_has_declared_hop = False
-    pending_receivers: dict[tuple[int, int], list[tuple[dict[str, Any], int, int, str]]] = {}
+    pending_receivers: dict[
+        tuple[int, int], list[tuple[dict[str, Any], int, int, str, object]]
+    ] = {}
     receiver_module_arrivals = 0
     observed = 0
     line_count = 0
@@ -263,6 +270,9 @@ def parse_declared_kernel_hops(
                 pending_gate_deletions.update(
                     key for key in gates if key[0] == module)
                 gates = {k: v for k, v in gates.items() if k[0] != module}
+                gate_incarnations = {
+                    k: v for k, v in gate_incarnations.items() if k[0] != module
+                }
                 pending_connection_deletions.update(
                     key for key, dest in connections.items()
                     if key[0] == module or dest[0] == module)
@@ -304,10 +314,12 @@ def parse_declared_kernel_hops(
                     raise ValueError("invalid kernel gate output direction flag")
                 output = direction_flag in {"1", "true"}
                 gates[key] = (name, None if idx == -1 else idx, output)
+                gate_incarnations[key] = object()
             elif kind == "GD":
                 key = (_positive_id(fields.get("m")), _positive_id(fields.get("g")))
                 if key in gates:
                     gates.pop(key)
+                    gate_incarnations.pop(key)
                     # A live GD implicitly retires incident connections.
                     # Later native CD for one of them is allowed once only.
                     pending_connection_deletions.update(
@@ -383,11 +395,18 @@ def parse_declared_kernel_hops(
                 if (msg_text is not None and msg_text.isascii() and msg_text.isdecimal()
                         and causal_text is not None and causal_text.isascii()
                         and causal_text.isdecimal()):
-                    for hop, expected_module, expected_gate, expected_time in pending_receivers.pop(
+                    for (hop, expected_module, expected_gate, expected_time,
+                         expected_incarnation) in pending_receivers.pop(
                             (int(msg_text), int(causal_text)), []):
                         if (not hop["channelDiscarded"]
                                 and receiver == expected_module
                                 and Decimal(new_time) == Decimal(expected_time)
+                                # E does not identify a receiving gate; the
+                                # earlier ES does. A later GD or GD->GC
+                                # invalidates the *specific* ES-bound gate.
+                                and gate_incarnations.get(
+                                    (expected_module, expected_gate)
+                                ) is expected_incarnation
                                 and inside_device(receiver, hop["targetModuleId"])):
                             hop["receiverModuleArrivalObserved"] = True
                             hop["receiverEventNumber"] = new_number
@@ -506,7 +525,8 @@ def parse_declared_kernel_hops(
                     # All entries share the same BS ID and event; a send may
                     # traverse multiple NED gates in the kernel.
                     pending_receivers.setdefault((es_message, send_event), []).extend(
-                        (hop, arrival_module, arrival_gate, arrival_time)
+                        (hop, arrival_module, arrival_gate, arrival_time,
+                         gate_incarnations[(arrival_module, arrival_gate)])
                         for hop in current_send_candidates
                     )
                 message = None
