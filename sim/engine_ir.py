@@ -700,4 +700,13 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
             for ref in MODULE_REF_RE.findall(setting.value["value"]):
                 if ref not in nodes:
                     raise DocumentError("MISSING_REFERENCE", "XML module target is missing", path)
+
+    # Final source-authority cross-check runs AFTER all adapter mutations and
+    # after normal EngineIR field validation. It does not evaluate native
+    # default expressions or claim gate++ has a universal product adapter.
+    from .gate_size_authority import validate_authored_gate_size_authorities
+    validate_authored_gate_size_authorities(
+        plan.nodes, plan.settings,
+        inventory.get("inet", {}).get("version") if inventory is not None else None,
+    )
     return plan
