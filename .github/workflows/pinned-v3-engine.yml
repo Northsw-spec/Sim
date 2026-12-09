@@ -83,6 +83,12 @@ jobs:
           python3 tools/audit_ned_contracts.py \
             --index "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json" \
             --output "$RUNNER_TEMP/v3-ned-ast-evidence/reviewed-contract-audit.json"
+      - name: Observe actual INET gate vector instance sizes in two independent native runs
+        run: |
+          python3 tools/run_v3_gate_vector_runtime.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-gate-vector-runtime-evidence" \
+            --timeout 45
       - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
         run: |
           python3 tools/run_v3_infrastructure_pcap_integration.py \
