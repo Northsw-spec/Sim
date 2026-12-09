@@ -63,7 +63,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
 
     def test_no_zero_or_byte_unit_as_ppp_data_rate(self):
         for invalid in (
-            "0bps", "0Mbps", "0.00Gbps", "0.000001Tbps",
+            "0bps", "0Mbps", "0.00Gbps", "0.000000Tbps",
             "100B", "1kB", "100MB", "1GB", "1.25MB",
             "1ms", "1s", "-1Mbps", "nan", "inf", "1e9bps", "01bps",
         ):
