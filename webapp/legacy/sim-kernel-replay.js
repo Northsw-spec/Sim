@@ -111,11 +111,15 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,get
        result.messageClassIsProtocolProof!==false||
        !/^[a-f0-9]{64}$/.test(result.manifestSha256)||
        !Array.isArray(result.observations)||result.observations.length>400||
-       !Number.isInteger(result.matchedHops)||
-       result.matchedHops<result.observations.length||
+       !Number.isInteger(result.matchedHops)||result.matchedHops<0||
+       result.observations.length!==Math.min(400,result.matchedHops)||
+       result.truncatedForDisplay!==(result.matchedHops>result.observations.length)||
+       result.receiverModuleArrivalsScope!=="displayedObservationsOnly"||
        !Number.isInteger(result.receiverModuleArrivals)||
        result.receiverModuleArrivals<0||
        result.receiverModuleArrivals>result.observations.length||
+       result.observations.filter(h=>h?.receiverModuleArrivalObserved===true).length
+         !==result.receiverModuleArrivals||
        result.observations.some(h=>{
          if(!h||typeof h.relationId!=="string"||
             typeof h.simTimeSeconds!=="string"||
@@ -138,8 +142,9 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,get
       throw Error("SendHop-händelserna matchar inte verifierade source-port-par.");
     observations=result.observations;index=-1;
     section.hidden=false;
-    summary.textContent="Matchande kernel-SendHop: "+result.matchedHops+
-      " · Korrelerade mottagarmodulhändelser: "+result.receiverModuleArrivals+
+    summary.textContent="Matchande kernel-SendHop (hela loggen): "+result.matchedHops+
+      " · Korrelerade mottagarmodulhändelser bland de "+observations.length+
+      " visade: "+result.receiverModuleArrivals+
       " · Visas: "+observations.length+
       (result.truncatedForDisplay?" · Skärmvisningen begränsad":"")+
       (result.simulationEndedInLog?" · Kernel SE finns":" · Kernel SE saknas")+
