@@ -57,6 +57,15 @@ prepare_engine() {
   fi
 }
 
+
+# Verify the extracted application on *every* normal startup, including
+# --editor-only and --prepare-engine, before any app or engine code executes.
+# External OIDC/Sigstore archive attestation is still required initially:
+# a maliciously replaced verifier/launcher cannot authenticate itself.
+if [[ "${1:-}" != "--verify-package" ]]; then
+  python3 "$HERE/packaging/linux/verify_bundle.py" "$HERE"
+fi
+
 case "${1:-}" in
   --verify-package)
     python3 "$HERE/packaging/linux/verify_bundle.py" "$HERE"
