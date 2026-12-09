@@ -204,6 +204,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             )
         require_channel_parameter_profile(
             link.channel_type, physical_gates[left_gate], link.channel_parameters,
+            inet_version=inventory.get("inet", {}).get("version"),
         )
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
