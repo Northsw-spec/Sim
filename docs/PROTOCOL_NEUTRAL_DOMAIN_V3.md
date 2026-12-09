@@ -1652,3 +1652,90 @@ automatiskt framräknad kabelmodell. Nya profiler
 måste läggas till först efter separat källgranskning
 och native negativ/positiv provning.
 
+
+## Native-granskade kanalparametrar och dimensioner (2026-12-10)
+
+En kanaltyp som finns i INET:s NED-inventering ger inte
+automatiskt stöd för dess *parametrar* eller fysiska enheter.
+`sim/channel_parameter_contracts.py` är nu en självständig,
+fail-closed **exekveringsgrind**, utöver befintliga
+kabeltyp-/media-/NED-gate-regler:
+
+| Produktkanal | Tillåtna uttryckliga kanalparametrar | Avvisade exempel |
+| --- | --- | --- |
+| `inet.node.ethernet.Eth100M` | Inga (`{}`) | `datarate`, `delay`, `length`, `ber` |
+| `inet.node.ethernet.Eth1G` | Inga (`{}`) | Samma som ovan |
+| `inet.common.Cable` för PPP | Exakt `datarate` och `delay` | Saknade/extra fält, `datarate=0Mbps`, `datarate=100MB` |
+
+För PPP måste `datarate` vara en *typad*
+`quantity` med **strikt positiv** numerisk storlek
+och en bit/s-enhet (`bps`, `Kbps`, `Mbps`,
+`Gbps` eller `Tbps`). `delay` måste vara en
+*typad* `duration` med icke-negativt värde
+och en tidsenhet (`ns`, `us`, `ms`, `s`,
+`min` eller `h`). Därmed kan en bytekvantitet
+som `100MB` inte behandlas som `100Mbps`.
+`0ms` som fördröjning tillåts. Detta är en
+**strikt verifierad produktdelmängd**, inte ett
+påstående att alla andra syntaxer är ogiltiga i NED.
+
+Ethernet-kanalernas källgranskade `datarate`
+är uttryckligen `100Mbps` respektive `1Gbps`
+utan `default`. Produktexekveringen tillåter
+inte manuella kanalparametrar för dessa profiler,
+eftersom de pinnade native-försöken körs utan
+sådana uttryckliga fält. Även legitima men hittills
+**oprovade** upstream-möjligheter (t.ex.
+`EthernetLink.length`) förblir dokumenterbara men
+**inte exekverbara** tills de fått separat
+native- och negativkontroll.
+
+Kontrollen körs både i `validate_physical_execution()`
+för v3-källdokument och i den gemensamma
+`compile_document()`-vägen för direkt deklarerade
+`ethg`-/`pppg`-kablar i v1/v2/v3.
+Källan kan fortfarande sparas och redigeras;
+`engine_binding_readiness` rapporterar då
+`UNVERIFIED_CHANNEL_PARAMETER` i stället för att
+förändra innehållet.
+
+### Upstream NEDXML-proveniens
+
+`sim/ned_channel_source_contracts.py` och
+`tools/audit_ned_channels.py` kontrollerar nu fyra
+exakta, käll-SHA-pinnade NED-deklarationer i native
+`tools/audit_ned_contracts.py`:
+
+- `inet.common.Cable` ärver NED-`DatarateChannel`,
+  vilket kan ses i dess direkta `extends`/import.
+- `inet.node.ethernet.EthernetLink` ärver
+  `Cable` och definierar `length` samt ett
+  `delay`-uttryck beroende av längden.
+- `inet.node.ethernet.Eth100M` och `Eth1G`
+  ärver `EthernetLink` och ger direkt, icke-default
+  `datarate` på `100Mbps` respektive `1Gbps`.
+
+För varje deklaration måste även källans SHA-256,
+fullt deklarationsnamn, filväg, `channel`-typ,
+direkta parametrars exakta namn, typ,
+standardmarkering och uttryck samt
+frånvaro av tillkomna direkta gates/submoduler
+fortfarande matcha upstream NEDXML.
+`tests/test_audit_ned_channels.py` ändrar
+dessa fält avsiktligt för att säkerställa att
+drift eller förfalskning gör huvudrapportens
+`passed` till `false`.
+`tests/test_channel_parameter_contracts.py`
+kontrollerar produktens negativa exekveringsfall.
+
+**Viktig bevisgräns:** `ned.DatarateChannel` är
+en inbyggd OMNeT++-deklaration och ingår inte i
+detta INET-NEDXML-index. Den direkta
+NED-källgranskningen certifierar därför *inte*
+hela dess ärvda parameterenheter eller varje
+runtime-värde. Produktpolicyn för PPP bygger
+även på separata godkända native-körningar av
+`Cable` med uttryckliga `datarate`/`delay`.
+Detta introducerar inga nya kanaltyper eller
+automatiska enhetskonverteringar i Sim.
+
