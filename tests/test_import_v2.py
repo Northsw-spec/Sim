@@ -143,8 +143,11 @@ class V2ImportTests(unittest.TestCase):
         self.assertEqual(v2_link["binding"]["channelType"], "inet.node.ethernet.Eth100M")
         self.assertEqual(v2_link["binding"]["channelParameters"], {"delay": "1ms"})
         self.assertFalse(v2_result["engineCompilable"])
+        # This migrated v2 fixture already has untyped legacy configurator
+        # XML, which is intentionally an earlier independent engine blocker.
+        # The imported channel value is still preserved without claiming run.
         self.assertEqual(
-            v2_result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+            v2_result["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND",
         )
 
     def test_xlsx_and_ods_import_reject_incomplete_and_preserve_complete_channels(self):
@@ -193,7 +196,9 @@ class V2ImportTests(unittest.TestCase):
                         self.assertEqual(link["binding"]["channelParameters"], {"delay": "1ms"})
                     self.assertFalse(result["engineCompilable"])
                     self.assertEqual(
-                        result["engineBlocker"]["code"], "UNVERIFIED_CHANNEL_PARAMETER",
+                        result["engineBlocker"]["code"],
+                        ("UNVERIFIED_CHANNEL_PARAMETER" if schema_version == 1
+                         else "NOT_SEMANTICALLY_BOUND"),
                     )
 
     def test_explicit_vlan_rows_are_grouped_without_erasing_previous_semantics(self):
