@@ -113,8 +113,10 @@ def augment_ned(ned: str, *, host_ethg_count: int) -> str:
     if host_ethg_count not in (1, 2):
         raise ValueError("unapproved native gateSize test count")
     package = "package sim.generated;"
-    assert ned.count(package) == 1
-    assert ned.count("    connections:\n") == 1
+    if (ned.count(package) != 1
+            or ned.count("    connections:\n") != 1
+            or "gateProbe: GateVectorSizeProbe" in ned):
+        raise ValueError("untrusted infrastructure NED fixture structure")
     start = ned.find("        hostB: StandardHost {")
     if start < 0:
         raise ValueError("required pinned infrastructure hostB is absent")
