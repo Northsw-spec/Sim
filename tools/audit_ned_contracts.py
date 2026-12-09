@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from tools.ned_reference_resolution import resolve_ned_reference
 from tools.ned_parametric_types import verify_reviewed_like_candidate
 from tools.audit_ned_gates import audit_direct_gate_contracts
+from sim.ned_gate_contracts import NED_GATE_CONTRACTS, NedGateContract
 from sim.ned_model_contracts import (
     NED_CONTRACTS, NED_INTERFACE_CONTRACTS, NED_VECTOR_CONTRACTS,
     NedInterfaceContract, NedTypeContract, NedVectorSlotContract,
@@ -53,6 +54,7 @@ def audit_reviewed_contracts(
     model_contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
     interface_contracts: Sequence[NedInterfaceContract] = NED_INTERFACE_CONTRACTS,
     vector_contracts: Sequence[NedVectorSlotContract] = NED_VECTOR_CONTRACTS,
+    gate_contracts: Sequence[NedGateContract] = NED_GATE_CONTRACTS,
 ) -> dict[str, Any]:
     """Report source-shape discrepancies without granting executable status."""
     if (index.get("schemaVersion") != 1
@@ -352,7 +354,7 @@ def audit_reviewed_contracts(
         if contract.complete_parameter_inheritance:
             effective_parameter_types(contract.ned_type, frozenset())
 
-    gates = audit_direct_gate_contracts(by_name)
+    gates = audit_direct_gate_contracts(by_name, gate_contracts)
     findings.extend(gates["findings"])
 
     return {
