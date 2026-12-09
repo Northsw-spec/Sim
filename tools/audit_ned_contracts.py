@@ -240,6 +240,69 @@ def audit_reviewed_contracts(
             if param is None or param.get("type") != "int":
                 fail(contract.declaring_type, "reviewed vector size parameter changed")
 
+    # Only for *complete, explicitly reviewed* inheritance chains, project
+    # declared parameter TYPES. This does not evaluate defaults, @units,
+    # patterns, effective assignment precedence, or runtime parameter values.
+    reviewed_types = {item.ned_type: item for item in model_contracts}
+    if len(reviewed_types) != len(model_contracts):
+        raise ValueError("duplicate reviewed source model contracts")
+    reviewed_effective: dict[str, dict[str, str]] = {}
+
+    def effective_parameter_types(name: str, ancestry: frozenset[str]) -> dict[str, str] | None:
+        contract = reviewed_types.get(name)
+        if contract is None or not contract.complete_parameter_inheritance:
+            fail(name, "cannot claim complete parameter inheritance: unreviewed ancestor")
+            return None
+        row = by_name.get(name)
+        if row is None:
+            fail(name, "cannot compute parameter inheritance without native declaration")
+            return None
+        if name in ancestry:
+            fail(name, "cycle in reviewed NED parameter inheritance")
+            return None
+        actual_parent = row.get("extends", [])
+        if contract.parent is None:
+            if actual_parent:
+                fail(name, "complete parameter contract omits upstream parent")
+                return None
+            inherited: dict[str, str] = {}
+        else:
+            if (len(actual_parent) != 1
+                    or not scoped_reference(row, actual_parent[0],
+                                            contract.parent, "parameter parent")):
+                fail(name, "complete parameter inheritance parent changed")
+                return None
+            parent_result = effective_parameter_types(
+                contract.parent, ancestry | frozenset({name})
+            )
+            if parent_result is None:
+                return None
+            inherited = dict(parent_result)
+        parameters = params_of(row, name)
+        for param_name, param in parameters.items():
+            raw_type = param.get("type")
+            if raw_type is None:
+                if param_name not in inherited:
+                    fail(name, "untyped assignment has no reviewed inherited parameter: "
+                         + str(param_name))
+                continue
+            if (param_name not in contract.own_parameters
+                    or raw_type != ("double" if contract.own_parameters[param_name]
+                                    == "duration" else contract.own_parameters[param_name])):
+                fail(name, "unreviewed typed parameter in supposedly complete contract: "
+                     + str(param_name))
+                continue
+            if param_name in inherited and inherited[param_name] != raw_type:
+                fail(name, "inherited parameter type conflict: " + param_name)
+                continue
+            inherited[param_name] = raw_type
+        reviewed_effective[name] = dict(sorted(inherited.items()))
+        return inherited
+
+    for contract in model_contracts:
+        if contract.complete_parameter_inheritance:
+            effective_parameter_types(contract.ned_type, frozenset())
+
     return {
         "schemaVersion": 1,
         "kind": "reviewed-ned-source-contract-audit",
@@ -250,6 +313,8 @@ def audit_reviewed_contracts(
         "modelContractsChecked": len(model_contracts),
         "interfaceContractsChecked": len(interface_contracts),
         "vectorContractsChecked": len(vector_contracts),
+        "reviewedEffectiveParameterTypes": dict(sorted(reviewed_effective.items())),
+        "completeReviewedParameterModels": len(reviewed_effective),
         "discoveryOnlyDeclarations": len(rows),
         "unreviewedInventoryMismatches": index.get("inventoryMismatches", []),
         "findings": sorted(findings),
@@ -257,7 +322,8 @@ def audit_reviewed_contracts(
             "Only explicit hand-reviewed declarations are audited.",
             "Normal NED references are source-scoped and import-checked; unindexed inner types are not resolved.",
             "Parametric typename literals require independent interface-based resolution and are only spelling-compared here.",
-            "No effective inherited parameters, runtime construction, protocol or vendor behavior is proven.",
+            "Only type declarations in wholly reviewed inheritance chains are projected; defaults, overrides, units and runtime assignments are not evaluated.",
+            "No runtime construction, protocol or vendor behavior is proven.",
         ],
     }
 
