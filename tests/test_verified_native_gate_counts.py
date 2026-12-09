@@ -5,13 +5,14 @@ import unittest
 
 from tools.verified_native_gate_counts import (
     GATE_NAMES, parse_native_gate_size_scalars, verify_native_gate_size_control,
+    verify_native_gate_size_matrix,
 )
 
 NETWORK = "SimNetwork_nativeproof"
 
 
 def sample(count: int = 1) -> bytes:
-    values = (count, 0, 1, 1, 1)
+    values = (count, 0, 1, 1, 1, 1, count - 1)
     return (
         'version 3\nrun General-0\n'
         + "".join(
@@ -22,13 +23,15 @@ def sample(count: int = 1) -> bytes:
 
 
 class NativeGateCountEvidenceTests(unittest.TestCase):
-    def test_exact_five_original_native_scalars_and_two_run_control(self):
+    def test_exact_seven_original_native_scalars_and_two_run_control(self):
         a = parse_native_gate_size_scalars(sample(), network_name=NETWORK)
         b = parse_native_gate_size_scalars(sample(2), network_name=NETWORK)
         proof = verify_native_gate_size_control(a, b)
         self.assertEqual(proof["changedGate"], "probe.hostB.ethg")
         self.assertEqual(proof["baseObserved"]["probe.hostB.ethg"], 1)
         self.assertEqual(proof["enlargedObserved"]["probe.hostB.ethg"], 2)
+        self.assertEqual(proof["baseObserved"]["probe.hostB.ethg.connectedPairs"], 1)
+        self.assertEqual(proof["enlargedObserved"]["probe.hostB.ethg.unconnectedPairs"], 1)
 
     def test_missing_duplicate_wrong_owner_and_fraction_rejected(self):
         original = sample()
@@ -54,9 +57,31 @@ class NativeGateCountEvidenceTests(unittest.TestCase):
             {**enlarged, "probe.hostA.radioIn": 2},
             {**enlarged, "probe.accessPoint.ethg": 2},
             {**enlarged, "probe.hostB.pppg": 1},
+            {**enlarged, "probe.hostB.ethg.connectedPairs": 0},
+            {**enlarged, "probe.hostB.ethg.unconnectedPairs": 0},
         ):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 verify_native_gate_size_control(base, changed)
+
+    def test_four_case_control_rejects_spoofed_parameter_and_gate_increment(self):
+        one = parse_native_gate_size_scalars(sample(), network_name=NETWORK)
+        two = parse_native_gate_size_scalars(sample(2), network_name=NETWORK)
+        report = verify_native_gate_size_matrix(one, two, dict(two), dict(one))
+        self.assertEqual(
+            report["status"],
+            "FOUR_NATIVE_GATE_SIZE_AND_CONNECTION_CASES_VERIFIED",
+        )
+        self.assertEqual(report["parameterTwoObserved"]["probe.hostB.ethg"], 2)
+        self.assertEqual(report["gateIncrementOneObserved"]["probe.hostB.ethg"], 1)
+        for kwargs in (
+            (one, two, one, one),
+            (one, two, two, two),
+            (one, two, {**two, "probe.hostB.ethg.unconnectedPairs": 0}, one),
+            (one, two, two, {**one, "probe.hostB.ethg.connectedPairs": 0}),
+            (one, two, two, {**one, "probe.hostB.ethg": True}),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                verify_native_gate_size_matrix(*kwargs)
 
     def test_no_int_coercion_and_no_reused_network_path(self):
         a = parse_native_gate_size_scalars(sample(), network_name=NETWORK)
