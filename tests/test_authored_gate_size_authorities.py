@@ -199,6 +199,30 @@ class ProductGateSizeIngressTests(unittest.TestCase):
                         compile_document(input_document, self.inventory)
 
 
+    def test_document_only_skips_exactly_authority_not_ir_structure(self):
+        plan = EngineIR.from_legacy(self.document)
+        changed = replace(plan, nodes=tuple(
+            replace(n, parameters={**n.parameters, "numEthInterfaces": 2})
+            if n.identity == "host-a" else n
+            for n in plan.nodes
+        ))
+        self.assertIs(
+            validate_engine_ir(
+                changed, self.inventory, enforce_gate_size_authority=False,
+            ),
+            changed,
+        )
+        with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+            validate_engine_ir(changed, self.inventory)
+        malformed = replace(changed, nodes=tuple(
+            replace(n, gate_sizes={"ethg": -1})
+            if n.identity == "host-a" else n for n in changed.nodes
+        ))
+        with self.assertRaisesRegex(DocumentError, "INVALID_GATE_SIZE"):
+            validate_engine_ir(
+                malformed, self.inventory, enforce_gate_size_authority=False,
+            )
+
     def test_editable_v2_v3_documents_preserve_gate_conflicts_as_readiness(self):
         import copy
         from sim.domain import validate_document
