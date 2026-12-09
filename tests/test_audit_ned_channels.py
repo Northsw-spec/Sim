@@ -6,11 +6,11 @@ test. Real CI also audits the actual pinned upstream parser output.
 """
 from __future__ import annotations
 
-import copy
 import unittest
 
 from sim.ned_channel_source_contracts import NED_CHANNEL_SOURCE_CONTRACTS
 from tools.audit_ned_channels import audit_ned_channel_source_contracts
+from tools.audit_ned_contracts import audit_reviewed_contracts
 
 ETH_SHA = "4dbfeef3bf4d791ab4c61546ae8ed829829fe6ecb6a68ec1891e0118725fd165"
 CABLE_SHA = "c7b6d9d69d51596c7d94251fd6c3ea94092fc3e65d5c292f992b35fd34139b26"
@@ -157,6 +157,40 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
         )
         self.assertEqual(result["verifiedDirectChannelParameters"], [])
         self.assertIn("duplicate", " ".join(result["findings"]))
+
+    def test_channel_shape_drift_fails_full_pinned_ned_ast_audit(self):
+        def index(rows: dict) -> dict:
+            return {
+                "schemaVersion": 1,
+                "kind": "inet-ned-ast-source-shapes",
+                "inetVersion": "4.7.0",
+                "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+                "declarations": [
+                    {**row, "innerTypes": []} for row in rows.values()
+                ],
+                "topLevelDeclarationsParsed": len(rows),
+                "innerTypeDeclarationsParsed": 0,
+            }
+
+        def run(rows: dict) -> dict:
+            return audit_reviewed_contracts(
+                index(rows), model_contracts=(),
+                interface_contracts=(), vector_contracts=(),
+                gate_contracts=(), effective_gate_contracts=(),
+                gate_vector_size_contracts=(),
+                channel_contracts=NED_CHANNEL_SOURCE_CONTRACTS,
+            )
+
+        correct = run(native_channel_rows())
+        self.assertTrue(correct["passed"], correct["findings"])
+        self.assertEqual(correct["channelSourceContractsChecked"], 4)
+        self.assertEqual(len(correct["verifiedDirectChannelParameters"]), 4)
+        rows = native_channel_rows()
+        rows["inet.node.ethernet.Eth1G"]["parameters"][0]["declaredValue"] = "10Gbps"
+        invalid = run(rows)
+        self.assertFalse(invalid["passed"])
+        self.assertEqual(invalid["verifiedDirectChannelParameters"], [])
+        self.assertIn("Eth1G", " ".join(invalid["findings"]))
 
     def test_unknown_upstream_types_remain_discovery_only(self):
         rows = native_channel_rows()
