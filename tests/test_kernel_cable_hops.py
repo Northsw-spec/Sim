@@ -265,6 +265,60 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(len(result["observations"]), 2)
         self.assertFalse(result["packetDeliveryVerified"])
 
+    def test_all_end_sends_are_validated_after_display_cap(self):
+        from sim.kernel_cable_hops import MAX_VISIBLE_CABLE_HOPS
+
+        doc,content=self.fixture_log()
+        prefix=content.split("BS id 99 ",1)[0]
+        suffix="SE e 0 c 0 m completed\n"
+        count=MAX_VISIBLE_CABLE_HOPS+5
+        send_records=[]
+        for message_id in range(99,99+count):
+            send_records.append(
+                f"BS id {message_id} c inet::Packet n echo-request pe 7\n"
+                "SH sm 3 sg 11 pd 0.001 td 0.01 d 0\n"
+                f"ES id {message_id} c inet::Packet n echo-request "
+                "am 4 ag 21 at 0.26 pe 7\n"
+            )
+        raw=prefix+"".join(send_records)+suffix
+        result=parse_declared_kernel_hops(self.make_log(raw),doc,INV)
+        self.assertEqual(result["matchedHops"],count)
+        self.assertEqual(len(result["observations"]),MAX_VISIBLE_CABLE_HOPS)
+        self.assertTrue(result["truncatedForDisplay"])
+        self.assertEqual(result["receiverModuleArrivalsScope"],
+                         "displayedObservationsOnly")
+        self.assertFalse(result["packetDeliveryVerified"])
+
+        # A later dispatch of a send beyond the display cap must not be
+        # misreported as an arrival among the displayed observations.
+        last_id=98+count
+        outside_display=raw.replace(
+            suffix,f"E # 8 t 0.26 m 4 ce 7 msg {last_id}\n"+suffix)
+        result=parse_declared_kernel_hops(
+            self.make_log(outside_display),doc,INV)
+        self.assertEqual(result["matchedHops"],count)
+        self.assertEqual(result["receiverModuleArrivals"],0)
+        self.assertTrue(result["truncatedForDisplay"])
+
+        # Prior to this fix, ES verification ran only when an SH had
+        # created a visible candidate; every case below passed silently
+        # after the 400th cable hop despite contradicting the BS.
+        final_es=(f"ES id {last_id} c inet::Packet n echo-request "
+                  "am 4 ag 21 at 0.26 pe 7\n")
+        cases=(
+            final_es.replace(f"id {last_id}",f"id {last_id+1}",1),
+            final_es.replace("c inet::Packet","c inet::OtherPacket"),
+            final_es.replace("n echo-request","n fabricated"),
+            final_es.replace("pe 7","pe 8"),
+            final_es.replace("at 0.26","at 0.20"),
+            final_es.replace("am 4","am nonsense"),
+        )
+        self.assertEqual(raw.count(final_es),1)
+        for forged in cases:
+            with self.subTest(forged=forged),self.assertRaises(ValueError):
+                parse_declared_kernel_hops(
+                    self.make_log(raw.replace(final_es,forged)),doc,INV)
+
     def test_wrong_gate_or_module_name_has_zero_claims(self):
         doc,text=self.fixture_log()
         for changed in (
