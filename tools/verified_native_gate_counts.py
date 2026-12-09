@@ -15,6 +15,8 @@ GATE_NAMES = (
     "probe.hostA.radioIn",
     "probe.accessPoint.radioIn",
     "probe.accessPoint.ethg",
+    "probe.hostB.ethg.connectedPairs",
+    "probe.hostB.ethg.unconnectedPairs",
 )
 MAX_NATIVE_SCALAR_BYTES = 2 * 1024 * 1024
 
@@ -60,7 +62,7 @@ def parse_native_gate_size_scalars(
 def verify_native_gate_size_control(
     base: Mapping[str, int], enlarged: Mapping[str, int],
 ) -> dict[str, object]:
-    """Two genuinely different runs must differ ONLY at the changed ethg[] gate."""
+    """Two native runs must differ only in the extra unconnected ethg[] gate."""
     if set(base) != set(GATE_NAMES) or set(enlarged) != set(GATE_NAMES):
         raise ValueError("incomplete native gate-size comparison")
     expected = {
@@ -69,6 +71,8 @@ def verify_native_gate_size_control(
         "probe.hostA.radioIn": (1, 1),
         "probe.accessPoint.radioIn": (1, 1),
         "probe.accessPoint.ethg": (1, 1),
+        "probe.hostB.ethg.connectedPairs": (1, 1),
+        "probe.hostB.ethg.unconnectedPairs": (0, 1),
     }
     for key, (first, second) in expected.items():
         if type(base[key]) is not int or type(enlarged[key]) is not int:
@@ -76,12 +80,48 @@ def verify_native_gate_size_control(
         if (base[key], enlarged[key]) != (first, second):
             raise ValueError("native gate-size control mismatch at " + key)
     return {
-        "status": "TWO_NATIVE_RUNTIME_GATE_VECTOR_CASES_VERIFIED",
+        "status": "TWO_NATIVE_RUNTIME_GATE_VECTOR_AND_CONNECTION_CASES_VERIFIED",
         "changedGate": "probe.hostB.ethg",
+        "onlyConnectedEthgPair": 1,
         "baseObserved": dict(sorted(base.items())),
         "enlargedObserved": dict(sorted(enlarged.items())),
         "limits": [
             "Counts are specific to two actual pinned INET network instances, not all compatible NED modules.",
             "No packet-delivery or generic NED/INI gate-size evaluation is inferred.",
+        ],
+    }
+
+
+def verify_native_gate_size_matrix(
+    explicit_one: Mapping[str, int],
+    explicit_two: Mapping[str, int],
+    parameter_two: Mapping[str, int],
+    gate_increment_one: Mapping[str, int],
+) -> dict[str, object]:
+    """Cross-check two independent mechanisms against explicit sizes.
+
+    A parameter assignment must reproduce the explicit two-port instance;
+    NED gate++ must reproduce one connected port without a manual gate-size
+    declaration. This asserts neither universal NED evaluation nor a
+    generalized product cable policy.
+    """
+    base = verify_native_gate_size_control(explicit_one, explicit_two)
+    for label, observed, expected in (
+        ("instance-parameter-size-two", parameter_two, explicit_two),
+        ("gate-plusplus-auto-one", gate_increment_one, explicit_one),
+    ):
+        if set(observed) != set(GATE_NAMES):
+            raise ValueError(label + ": incomplete native scalar proof")
+        if any(type(observed[name]) is not int
+               or observed[name] != expected[name] for name in GATE_NAMES):
+            raise ValueError(label + ": native sizes or physical gate connections differ")
+    return {
+        "status": "FOUR_NATIVE_GATE_SIZE_AND_CONNECTION_CASES_VERIFIED",
+        "explicitControl": base,
+        "parameterTwoObserved": dict(sorted(parameter_two.items())),
+        "gateIncrementOneObserved": dict(sorted(gate_increment_one.items())),
+        "limitations": [
+            "Four concrete pinned engine configurations only, not a generic NED interpreter.",
+            "The native gate++ connection is a physical external gate pair, not additional automatic app support.",
         ],
     }
