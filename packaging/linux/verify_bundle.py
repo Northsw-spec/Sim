@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check all shipped source hashes and the six pinned compiled engine chunks."""
+"""Verify Sim release source and the selected, explicitly declared engine payload mode."""
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +25,47 @@ def checked(root: Path, rel: str) -> Path:
     if not f.is_file() or f.is_symlink() or not f.resolve().is_relative_to(root.resolve()):
         raise ValueError(f"missing/unsafe file: {rel}")
     return f
+
+
+def verify_engine_payload(root: Path, mode: str) -> None:
+    """Check that the package cannot silently mix embedded and external engines.
+
+    EXTERNAL_PINNED_CHUNKS verifies the exact manifest + checksum contract,
+    but does NOT claim to verify external bytes until restore_engine does so.
+    """
+    if mode not in ("EMBEDDED_CHUNKS", "EXTERNAL_PINNED_CHUNKS"):
+        raise ValueError("unsupported or missing engine payload mode")
+    engine = root / "third_party/sim_engine_linux_x86_64"
+    sums = checked(root, "third_party/sim_engine_linux_x86_64/SHA256SUMS")
+    manifest = json.loads(checked(
+        root, "third_party/sim_engine_linux_x86_64/manifest.json"
+    ).read_text(encoding="utf-8"))
+    archive = manifest.get("archive")
+    parts = archive.get("parts") if isinstance(archive, dict) else None
+    if not isinstance(parts, list) or len(parts) != 6:
+        raise ValueError("pinned engine manifest must declare exactly six parts")
+    lines = sums.read_text(encoding="utf-8").splitlines()
+    if len(lines) != 6:
+        raise ValueError("engine SHA256SUMS must declare exactly six parts")
+    for index, (line, entry) in enumerate(zip(lines, parts)):
+        name = f"chunks/engine.tar.xz.part{index:03d}"
+        match = re.fullmatch(
+            r"([0-9a-f]{64})  (chunks/engine\.tar\.xz\.part[0-9]{3})", line
+        )
+        if (match is None or match.group(2) != name
+                or not isinstance(entry, dict)
+                or entry.get("path") != name
+                or entry.get("sha256") != match.group(1)
+                or type(entry.get("sizeBytes")) is not int
+                or not 0 < entry["sizeBytes"] <= 40 * 1024 * 1024):
+            raise ValueError("engine checksum list conflicts with pinned archive manifest")
+        if mode == "EMBEDDED_CHUNKS":
+            part = checked(engine, name)
+            if part.stat().st_size != entry["sizeBytes"] or sha(part) != match.group(1):
+                raise ValueError("embedded engine chunk does not match pinned manifest")
+    chunks = engine / "chunks"
+    if mode == "EXTERNAL_PINNED_CHUNKS" and (chunks.exists() or chunks.is_symlink()):
+        raise ValueError("thin release must not include unverified engine chunks")
 
 
 def main(root: Path) -> None:
@@ -69,25 +110,18 @@ def main(root: Path) -> None:
                     and relative not in files
                     and relative not in wrapper_exceptions):
                 raise ValueError("unmanifested executable code: " + relative)
-    bundle = root / "third_party/sim_engine_linux_x86_64"
-    sums = checked(root, "third_party/sim_engine_linux_x86_64/SHA256SUMS")
-    names = []
-    for line in sums.read_text(encoding="utf-8").splitlines():
-        m = re.fullmatch(r"([0-9a-f]{64})  (chunks/engine\.tar\.xz\.part[0-9]{3})", line)
-        if m is None:
-            raise ValueError("invalid engine SHA256SUMS entry")
-        expected, rel = m.groups()
-        names.append(rel)
-        if sha(checked(bundle, rel)) != expected:
-            raise ValueError(f"engine part hash mismatch: {rel}")
-    if names != [f"chunks/engine.tar.xz.part{i:03d}" for i in range(6)]:
-        raise ValueError("missing, duplicate or unrecognized engine archive part")
+    mode = build.get("enginePayloadMode")
+    verify_engine_payload(root, mode)
     for rel in ("third_party/sim_engine_linux_x86_64/manifest.json",
                 "third_party/sim_engine_linux_x86_64/restore_engine.py",
                 "third_party/sim_engine_linux_x86_64/licenses/LICENSE-NOTICE.md",
                 "packaging/linux/verify_bundle.py", "Sim"):
         checked(root, rel)
-    print(f"PASS: source {commit}, {len(files)} source hashes, all six binary SHA-256 values")
+    if mode == "EMBEDDED_CHUNKS":
+        print(f"PASS: source {commit}, {len(files)} source hashes and six embedded engine SHA-256 values")
+    else:
+        print(f"PASS: source {commit}, {len(files)} source hashes and an external pinned engine contract; "
+              "external engine bytes must be checked separately during restore")
 
 
 if __name__ == "__main__":
