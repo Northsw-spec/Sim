@@ -177,6 +177,52 @@ class KernelCableHopTests(unittest.TestCase):
                 self.make_log(content.replace("SE e 0 c 0 m completed\n","")),
                 doc,INV)
 
+    def test_kernel_end_send_cannot_relabel_begin_send_message_identity(self):
+        doc,content=self.fixture_log()
+        es = (
+            "ES id 99 c inet::Packet n echo-request "
+            "am 4 ag 21 at 0.26 pe 7\n"
+        )
+        self.assertIn(es, content)
+        # Before this regression, any of these syntactically valid,
+        # contradictory ES records still counted the original BS packet
+        # on the physical cable (provided the numerical id and pe matched).
+        for forged in (
+            es.replace("c inet::Packet", "c inet::FakedPacket"),
+            es.replace("n echo-request", "n unrelated-message"),
+            es.replace("n echo-request ", ""),
+            es.replace("am 4", "tid 999 am 4"),
+        ):
+            with self.subTest(forged=forged), self.assertRaisesRegex(
+                    ValueError, "EndSend message identity"):
+                parse_declared_kernel_hops(
+                    self.make_log(content.replace(es, forged)),doc,INV)
+
+        # Real OMNeT++ adds message-tree/encapsulation identities to both
+        # records. Matching the extra source fields is valid; changing or
+        # dropping one on ES is an impossible identity switch.
+        enriched = content.replace(
+            "BS id 99 c inet::Packet",
+            "BS id 99 tid 17 eid 18 etid 19 c inet::Packet",
+        ).replace(
+            "ES id 99 c inet::Packet",
+            "ES id 99 tid 17 eid 18 etid 19 c inet::Packet",
+        )
+        self.assertEqual(
+            parse_declared_kernel_hops(
+                self.make_log(enriched),doc,INV)["matchedHops"],1)
+        for before, after in (
+            ("ES id 99 tid 17", "ES id 99 tid 999"),
+            ("eid 18 etid 19 c inet::Packet", "eid 999 etid 19 c inet::Packet"),
+            ("etid 19 c inet::Packet n echo-request",
+             "etid 999 c inet::Packet n echo-request"),
+            ("ES id 99 tid 17", "ES id 99"),
+        ):
+            with self.subTest(change=(before,after)), self.assertRaisesRegex(
+                    ValueError, "EndSend message identity"):
+                parse_declared_kernel_hops(
+                    self.make_log(enriched.replace(before,after)),doc,INV)
+
     def test_es_provenance_mismatch_cannot_claim_receiver_event(self):
         doc,content=self.fixture_log()
         malformed=content.replace(
