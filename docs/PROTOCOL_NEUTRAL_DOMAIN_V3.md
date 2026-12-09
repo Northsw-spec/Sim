@@ -1181,3 +1181,40 @@ aktiverar inga av de inventerade NED-typerna som körbara adaptrar.
 Referens: [OMNeT++ NED Reference](https://doc.omnetpp.org/manual/appendix-ned-ref)
 om nätverksdeklarationens `@isNetwork`-semantik.
 
+## Källbegränsad NED-importupplösning och granskad parameterärvning (2026-12-09)
+
+NEDXML-indexet behåller nu ordagrant varje källfils `<import import-spec=...>`
+på respektive deklaration. Auditor `tools/audit_ned_contracts.py` använder
+`tools/ned_reference_resolution.py` för att verifiera **vanliga, statiska**
+NED-referenser mot verkliga källimporter: ärvda föräldrar, deklarerade
+`like`-gränssnitt, fasta direkta submodultyper och granskade
+submodulvektorers gränssnitt. Fully-qualified referenser kräver en exakt
+deklaration; enkla namn prövas mot explicita importer, NED-wildcards
+(`*` inom ett paketsegment, `**` även över punkter) och sedan det
+egna paketet. Tvetydiga, ogiltiga och osynliga referenser underkänns i
+stället för att jämföras efter enbart sista namnledet. **Inre NED-typer
+omfattas ännu inte** av top-level-indexet och får inte tyst kvalificeras.
+
+**Viktig skillnad:** `<default("Foo")> like IModule` är ett parametriskt
+typename-uttryck. Enligt OMNeT++ 6.4:s NED-semantik löses den typens
+**strängvärde** genom kandidattypens implementerade gränssnitt,
+oberoende av importerna i den deklarerande NED-filen. Därför
+görs ingen falsk importbaserad upplösning av dessa strängvärden:
+auditen behåller endast den redan handgranskade literaljämförelsen.
+Generell validering av deras entydiga interfacematchning återstår.
+
+För `NedTypeContract.complete_parameter_inheritance=True` följer samma
+auditor nu endast *helt granskade* typföräldrakedjor och projicerar
+de **deklarerade parametertyperna** över kedjan. Otippade nya typade
+parametrar, typkonflikter, ogranskade föräldrar och otypade
+parameteröverlagringar utan ärvd deklaration blir kontraktsfel.
+Projektionen sparas i rapportens `reviewedEffectiveParameterTypes`;
+det är **inte** ett bevis för beräknade NED-standardvärden,
+`@unit`, parametrisk typename-tilldelning, prioritetsordning
+av instansparametrar, skapade moduler eller körda nätverk.
+
+Verifieringskällor:
+- https://doc.omnetpp.org/manual/ch-ned-lang#name-resolution-imports
+- https://doc.omnetpp.org/manual/appendix-ned-ref
+- https://docs.omnetpp.org/6.4/nedxml-api/
+
