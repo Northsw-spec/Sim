@@ -133,5 +133,53 @@ class NedAstInventoryTests(unittest.TestCase):
                           result["inventoryMismatches"])
 
 
+    def test_native_network_keyword_marker_reconciles_inventory_kind(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            path = root / inv["declarations"][0]["source"]
+            path.write_text("network ApplicationLayerNodeBase {}\\n",
+                            encoding="utf-8")
+            inv["declarations"][0]["sourceSha256"] = hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+            inv["declarations"][0]["kind"] = "network"
+            network_xml = xml.replace(
+                b"<parameters>", b'<parameters><property name="isNetwork" />',
+            )
+            result = index_ned_ast(network_xml, inv, root)
+            self.assertEqual(result["declarations"][0]["kind"], "network")
+            self.assertEqual(result["inventoryMatchedDeclarations"], 1)
+            self.assertEqual(result["inventoryMismatches"], [])
+            # Without the native network annotation the kind MUST NOT match.
+            no_marker = index_ned_ast(xml, inv, root)
+            self.assertEqual(no_marker["inventoryMatchedDeclarations"], 0)
+
+    def test_explicit_false_network_marker_stays_compound_module(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            with_false = xml.replace(
+                b"<parameters>",
+                b'<parameters><property name="isNetwork"><property-key>'
+                b'<literal type="bool" value="false"/></property-key></property>',
+            )
+            result = index_ned_ast(with_false, inv, root)
+            self.assertEqual(result["declarations"][0]["kind"], "module")
+            self.assertEqual(result["inventoryMatchedDeclarations"], 1)
+
+    def test_unrecognized_or_duplicate_network_markers_fail_closed(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            for marker in (
+                b'<property name="isNetwork"><property-key>'
+                b'<literal value="maybe"/></property-key></property>',
+                b'<property name="isNetwork"/><property name="isNetwork"/>',
+            ):
+                with self.subTest(marker=marker):
+                    modified = xml.replace(b"<parameters>", b"<parameters>" + marker)
+                    with self.assertRaisesRegex(ValueError, "isNetwork"):
+                        index_ned_ast(modified, inv, root)
+
+
+
 if __name__ == "__main__":
     unittest.main()
