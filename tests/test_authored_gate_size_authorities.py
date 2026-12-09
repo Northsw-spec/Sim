@@ -1,0 +1,130 @@
+"""Reject contradictory authored gate sizes without inventing NED evaluation."""
+from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
+import unittest
+
+from sim.domain import DocumentError
+from sim.engine_ir import EngineNode, EngineSetting
+from sim.gate_size_authority import validate_authored_gate_size_authorities
+from sim.ned_gate_vector_size_contracts import NedGateVectorSizeSource
+
+HOST = "inet.node.inet.StandardHost"
+AP = "inet.node.wireless.AccessPoint"
+UNREVIEWED = "inet.node.inet.Router"
+
+
+def node(*, owner=HOST, gates=None, params=None):
+    return EngineNode(
+        "host", owner, "host",
+        gates if gates is not None else {"ethg": 1},
+        params if params is not None else {},
+    )
+
+
+def module_override(name, value, *, owner="host"):
+    return EngineSetting("module", name, value, module_id=owner)
+
+
+def audit(n=None, settings=(), version="4.7.0", contracts=None):
+    kwargs = {"contracts": contracts} if contracts is not None else {}
+    validate_authored_gate_size_authorities(
+        (n or node(),), settings, version, **kwargs,
+    )
+
+
+class AuthoredNedGateSizeAuthorityTests(unittest.TestCase):
+    def test_explicit_gate_and_matching_integer_parameter_agree(self):
+        for size in (0, 1, 2):
+            with self.subTest(size=size):
+                audit(node(gates={"ethg": size},
+                           params={"numEthInterfaces": size}))
+                audit(node(gates={"ethg": size}),
+                      (module_override("numEthInterfaces", size),))
+                audit(node(gates={"ethg": size},
+                           params={"numEthInterfaces": size}),
+                      (module_override("numEthInterfaces", size),))
+
+    def test_conflicting_fixed_ned_parameter_fails(self):
+        for wrong in (0, 2, True, 1.0, "1", {"type": "list", "value": []}):
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+                    audit(node(params={"numEthInterfaces": wrong}))
+
+    def test_conflicting_module_ini_parameter_fails(self):
+        for wrong in (0, 2, True, 1.0, "1"):
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+                    audit(settings=(module_override("numEthInterfaces", wrong),))
+
+    def test_other_module_and_unrelated_path_do_not_conflict(self):
+        audit(settings=(
+            module_override("numEthInterfaces", 2, owner="other"),
+            module_override("numApps", 3),
+            module_override("wlan[0].numEthInterfaces", 3),
+        ))
+        audit(node(params={"numApps": 2}))
+
+    def test_wildcard_size_override_is_ambiguous_when_explicit_gate_exists(self):
+        for pattern in ("**", "host*", "unrelated"):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(DocumentError, "AMBIGUOUS_GATE_SIZE_AUTHORITY"):
+                    audit(settings=(EngineSetting(
+                        "pattern", "numEthInterfaces", 1, pattern=pattern,
+                    ),))
+        audit(settings=(EngineSetting(
+            "pattern", "numApps", 3, pattern="**",
+        ),))
+
+    def test_parameter_only_does_not_claim_a_gate_length(self):
+        audit(node(gates={}, params={"numEthInterfaces": 2}))
+        audit(node(gates={}, params={"numEthInterfaces": 2}),
+              (module_override("numEthInterfaces", 2),))
+        audit(node(gates={}), (
+            EngineSetting("pattern", "numEthInterfaces", 2, pattern="**"),
+        ))
+
+    def test_no_guesses_for_unsized_or_unreviewed_module_gate(self):
+        audit(node(owner=AP, gates={"ethg": 1},
+                   params={"numEthInterfaces": 2}))
+        audit(node(owner=UNREVIEWED, gates={"ethg": 1},
+                   params={"numEthInterfaces": 2}))
+        audit(node(owner="inet.node.inet.StandardHost", gates={"someFuture": 1},
+                   params={"numEthInterfaces": 2}))
+
+    def test_all_reviewed_vector_symbol_families_are_checked(self):
+        for gate, symbol in (
+            ("radioIn", "numWlanInterfaces"),
+            ("pppg", "numPppInterfaces"),
+            ("ethg", "numEthInterfaces"),
+        ):
+            with self.subTest(gate=gate):
+                audit(node(gates={gate: 1}, params={symbol: 1}))
+                with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+                    audit(node(gates={gate: 1}, params={symbol: 2}))
+
+    def test_version_gate_and_duplicate_reviewed_binding_fail_closed(self):
+        # No source contract may be projected across a different engine pin.
+        audit(node(params={"numEthInterfaces": 2}), version="5.0.0")
+        duplicate = (
+            NedGateVectorSizeSource(HOST, "ethg", "numEthInterfaces"),
+            NedGateVectorSizeSource(HOST, "ethg", "numEthInterfaces"),
+        )
+        with self.assertRaisesRegex(DocumentError, "AMBIGUOUS_GATE_SIZE_AUTHORITY"):
+            audit(contracts=duplicate)
+
+    def test_source_validator_scales_with_bounded_number_of_ini_settings(self):
+        # The source documents permit 50k INI settings. Ensure a large
+        # unrelated list does not change semantics or introduce false hits.
+        settings = tuple(
+            module_override("otherParameter" + str(i), i, owner="other")
+            for i in range(2500)
+        )
+        audit(settings=settings)
+        with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
+            audit(settings=settings + (module_override("numEthInterfaces", 2),))
+
+
+if __name__ == "__main__":
+    unittest.main()
