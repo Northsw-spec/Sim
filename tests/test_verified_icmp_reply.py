@@ -46,6 +46,69 @@ class VerifiedIcmpReplyTests(unittest.TestCase):
         return summarize_verified_arp_counters(
             self.document, INV, self.binding, self.path)
 
+    def test_archived_ping_source_rechecks_unique_target_ipv4_and_single_host_address(self):
+        from sim.domain import validate_document
+        from sim.verified_isolated_probe import validate_isolated_probe_source
+
+        self.scalar()
+        self.assertEqual(self.summary()["pingRepliesObserved"],45)
+        self.assertEqual(
+            validate_isolated_probe_source(self.document,INV,self.binding)
+            ["dest_ipv4"],"192.168.42.2")
+
+        def ping(document):
+            return next(f for f in document["facts"]
+                        if f["kind"]=="network.traffic.icmp"
+                        and f["kindVersion"]==2)
+
+        def ipv4(document,owner):
+            return next(f for f in document["facts"]
+                        if f["kind"]=="network.ipv4.address"
+                        and f["kindVersion"]==1 and f["ownerId"]==owner)
+
+        wrong_target=copy.deepcopy(self.document)
+        ping(wrong_target)["references"][0]["targetId"]="host-a"
+
+        # A new document-only source interface with another IPv4 is legal
+        # as a v3 graph, but no longer satisfies prepare_icmp_probe's
+        # one-source-address contract. The archived observer must reject it.
+        extra_source=copy.deepcopy(self.document)
+        port=copy.deepcopy(next(e for e in extra_source["elements"]
+                        if e["kind"]=="network.interface"
+                        and e["parentId"]=="host-a"))
+        port["id"]="unbound-host-a-aux"
+        port["properties"].pop("binding",None)
+        extra_source["elements"].append(port)
+        source_fact=copy.deepcopy(ipv4(extra_source,"if-host-a-eth0"))
+        source_fact["id"]="extra-unbound-source-ip"
+        source_fact["ownerId"]=port["id"]
+        source_fact["data"]["address"]="192.168.42.33"
+        extra_source["facts"].append(source_fact)
+
+        # A second fact claiming the exact destination IPv4 leaves the
+        # symbolic PingApp destination ambiguous, even if both facts are
+        # attached to the same target port.
+        duplicate_dest=copy.deepcopy(self.document)
+        target_fact=copy.deepcopy(ipv4(duplicate_dest,"if-host-b-eth0"))
+        target_fact["id"]="duplicate-destination-ip"
+        duplicate_dest["facts"].append(target_fact)
+
+        for label,document,reason in (
+            ("rebound-destination-reference",wrong_target,"destination reference"),
+            ("extra-source-host-address",extra_source,"exactly one source IPv4"),
+            ("duplicated-destination-ip",duplicate_dest,"destination reference"),
+        ):
+            with self.subTest(case=label):
+                # These are WELL-FORMED graph mutations, not schema
+                # corruption detected before reaching the evidence boundary.
+                validate_document(document,INV)
+                with self.assertRaisesRegex(ValueError,reason):
+                    validate_isolated_probe_source(document,INV,self.binding)
+                with self.assertRaisesRegex(ValueError,reason):
+                    summarize_verified_ping_app(document,INV,self.binding,self.path)
+                with self.assertRaisesRegex(ValueError,reason):
+                    summarize_verified_arp_counters(document,INV,self.binding,self.path)
+
     def test_exact_verified_bytes_snapshot_cannot_change_after_file_replacement(self):
         self.scalar(sent="60", received="45")
         snapshot=self.path.read_bytes()
