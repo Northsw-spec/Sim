@@ -795,3 +795,26 @@ viktiga komposition. Ett nytt source-only-test täcker båda modulerna
 `ActivePacketSource` och `PassivePacketSink` samt efterföljande
 riktad länk. Detta är inte en fullständig IP-stack eller en körd native
 trafikmodell.
+
+## Källbundna INI-kontrakt över genererade moduler (2026-12-09)
+
+Ett tidigare arkitekturhinder var att alla `setting_source_contract` kördes
+mot *ursprunglig* `EngineIR` innan någon adapter tillåtits tillföra moduler.
+Det hindrade bland annat en protokollfamilj från att i samma vertikala bindning
+(a) skapa en nätverksnivåmodul, (b) konfigurera dess INI-parametrar.
+
+Nu fryses varje INI-source-orakel **direkt före sin egen renderer**, mot en
+oberoende källhärledd och redan validerad `source_context` som innehåller:
+(a) verifierade utdata från tidigare beroende-adaptrar, (b) den aktuella
+adapterns exakta förhandsdeklarerade NED-moduler och anslutningar. Samtliga
+originalfakta och motorns pinnade inventarium är fortsatt isolerade kopior.
+App- och node-orakel som bara behöver originaldokumentet förbereds fortfarande
+globalt före rendering. Protokollrenderern får inte skriva om sin egen
+förväntade konfiguration eftersom oraklet redan är fryst.
+
+Två nya adversariella tester använder den verkliga, pinnade INET 4.7-typen
+`inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator` med parametern
+`dumpRoutes`: både samma adapter och en explicit beroende efterföljande
+adapter måste kunna konfigurera den härledda noden; en felaktig parameter
+underkänns. Detta är **källkodskomposition**, inte en implementerad
+IPv6/ND-bindning eller bevisad verklig IPv6-simulering.

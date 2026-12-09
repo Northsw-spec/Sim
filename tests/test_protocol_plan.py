@@ -676,6 +676,130 @@ class ProtocolPlanTests(unittest.TestCase):
             project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (extension,))
 
 
+
+    def test_derived_ipv6_configurator_can_receive_own_exact_ini_parameters(self):
+        # The source INI oracle must see a node which the same adapter is
+        # obliged to emit. INET 4.7 declares this IPv6 configurator and its
+        # bool dumpRoutes parameter; this test proves compiler composition,
+        # not actual IPv6 packet transfer.
+        document = typed_ospf_document()
+        document["facts"].append({
+            "id": "future-ipv6-config", "kind": "network.future.ipv6-configurator",
+            "kindVersion": 1, "data": {"dumpRoutes": True}, "references": [],
+        })
+        doc = validate_document(document, INV)
+        initial = EngineIR.from_graph(doc)
+        kind = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
+        module = EngineNode("generated-ipv6-config", kind, "ipv6Configurator", {}, {})
+        expected_setting = EngineSetting(
+            "module", "dumpRoutes", True, module_id=module.identity,
+        )
+        seen_sources = []
+
+        def source_settings(source_doc, verified_ir, inventory):
+            node_ids = {item.identity for item in verified_ir.nodes}
+            seen_sources.append(node_ids)
+            if module.identity not in node_ids:
+                raise DocumentError(
+                    "MISSING_DEPENDENCY_EFFECT",
+                    "source INI oracle cannot address its own source-derived module",
+                )
+            return (expected_setting,)
+
+        def producer(doc, ir, inventory):
+            return replace(
+                ir, nodes=ir.nodes + (module,),
+                settings=ir.settings + (expected_setting,),
+            )
+
+        binding = GraphBindingContract(
+            id="test-ipv6-infrastructure",
+            inet_version="4.7.0",
+            kinds=frozenset({"network.future.ipv6-configurator@1"}),
+            renderer=producer,
+            module_source_contract=lambda d, ir, inventory: (module,),
+            setting_source_contract=source_settings,
+            setting_claims=frozenset({"dumpRoutes"}),
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({kind}),
+            module_targets_must_own_facts=True,
+        )
+        result = project_v3_network(
+            doc, initial, INV, bindings=GRAPH_BINDINGS + (binding,),
+        )
+        self.assertIn(module.identity, seen_sources[0])
+        self.assertEqual(result.settings[-1], expected_setting)
+        self.assertEqual(result.nodes[-1].ned_type, kind)
+
+        corrupted = replace(
+            binding,
+            renderer=lambda d, ir, inv: replace(
+                ir, nodes=ir.nodes + (module,),
+                settings=ir.settings + (replace(expected_setting, value=False),),
+            ),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+            project_v3_network(
+                doc, initial, INV, bindings=GRAPH_BINDINGS + (corrupted,),
+            )
+
+    def test_dependent_inet_adapter_can_configure_prior_generated_module(self):
+        # A required dependency may first generate the infrastructure, then
+        # a separate binding can use the verified preceding IR in its INI
+        # source oracle. Dependency ordering, not lexical IDs, is decisive.
+        document = typed_ospf_document()
+        document["facts"].extend((
+            {"id": "future-config-producer",
+             "kind": "network.future.module-provider", "kindVersion": 1,
+             "data": {}, "references": []},
+            {"id": "future-config-consumer",
+             "kind": "network.future.module-consumer", "kindVersion": 1,
+             "data": {}, "references": []},
+        ))
+        doc = validate_document(document, INV)
+        before = EngineIR.from_graph(doc)
+        ned_type = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
+        node = EngineNode("dependent-ipv6-config", ned_type, "dependentConfig", {}, {})
+        setting = EngineSetting(
+            "module", "dumpRoutes", True, module_id=node.identity,
+        )
+        producer = GraphBindingContract(
+            id="test-z-provider", inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-provider@1"}),
+            renderer=lambda d, ir, inv: replace(ir, nodes=ir.nodes + (node,)),
+            module_source_contract=lambda d, ir, inv: (node,),
+        )
+        seen = []
+
+        def source_ini(doc, ir, inventory):
+            seen.append(tuple(n.identity for n in ir.nodes))
+            if node.identity not in seen[-1]:
+                raise DocumentError("MISSING_DEPENDENCY_EFFECT",
+                                    "required provider module is absent")
+            return (setting,)
+
+        consumer = GraphBindingContract(
+            id="test-a-consumer", inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-consumer@1"}),
+            requires=frozenset({producer.id}),
+            renderer=lambda d, ir, inv: replace(
+                ir, settings=ir.settings + (setting,),
+            ),
+            setting_claims=frozenset({"dumpRoutes"}),
+            setting_source_contract=source_ini,
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({ned_type}),
+        )
+        result = project_v3_network(
+            doc, before, INV, bindings=GRAPH_BINDINGS + (consumer, producer,),
+        )
+        self.assertIn(node.identity, seen[0])
+        self.assertIn(setting, result.settings)
+        self.assertLess(
+            [x.id for x in plan_graph_bindings(doc, GRAPH_BINDINGS + (consumer, producer))].index(producer.id),
+            [x.id for x in plan_graph_bindings(doc, GRAPH_BINDINGS + (consumer, producer))].index(consumer.id),
+        )
+
     def test_source_owned_inet_network_module_can_be_composed_without_core_changes(self):
         # INET uses network-level radio media and configurators in addition
         # to applications and protocols attached to existing hosts.
