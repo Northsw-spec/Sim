@@ -16,6 +16,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Source-only checks never execute the bundled runtime. A blobless
+          # partial clone avoids fetching the six ~231 MB engine archive
+          # chunks from Git while retaining source, fixture and restore code.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/third_party/sim_engine_linux_x86_64/chunks/
+          sparse-checkout-cone-mode: false
+      - name: Assert source-only checkout has no compiled engine blob payload
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -f third_party/sim_engine_linux_x86_64/restore_engine.py
+          test -f third_party/sim_engine_linux_x86_64/manifest.json
+          test ! -e third_party/sim_engine_linux_x86_64/chunks
+          printf 'Source-only checkout: no engine archive chunks present.\n'
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -40,6 +58,24 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Source-only checks never execute the bundled runtime. A blobless
+          # partial clone avoids fetching the six ~231 MB engine archive
+          # chunks from Git while retaining source, fixture and restore code.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/third_party/sim_engine_linux_x86_64/chunks/
+          sparse-checkout-cone-mode: false
+      - name: Assert source-only checkout has no compiled engine blob payload
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -f third_party/sim_engine_linux_x86_64/restore_engine.py
+          test -f third_party/sim_engine_linux_x86_64/manifest.json
+          test ! -e third_party/sim_engine_linux_x86_64/chunks
+          printf 'Source-only checkout: no engine archive chunks present.\n'
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
