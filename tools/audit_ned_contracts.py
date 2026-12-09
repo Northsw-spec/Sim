@@ -22,7 +22,11 @@ from tools.ned_parametric_types import verify_reviewed_like_candidate
 from tools.audit_ned_gates import audit_direct_gate_contracts
 from tools.audit_ned_effective_gates import audit_effective_gate_contracts
 from tools.audit_ned_gate_vector_sizes import audit_ned_gate_vector_size_sources
+from tools.audit_ned_channels import audit_ned_channel_source_contracts
 from sim.ned_gate_contracts import NED_GATE_CONTRACTS, NedGateContract
+from sim.ned_channel_source_contracts import (
+    NED_CHANNEL_SOURCE_CONTRACTS, NedChannelSourceContract,
+)
 from sim.ned_effective_gate_contracts import (
     NED_EFFECTIVE_GATE_CONTRACTS, NedEffectiveGateContract,
 )
@@ -65,6 +69,7 @@ def audit_reviewed_contracts(
     gate_contracts: Sequence[NedGateContract] = NED_GATE_CONTRACTS,
     effective_gate_contracts: Sequence[NedEffectiveGateContract] = NED_EFFECTIVE_GATE_CONTRACTS,
     gate_vector_size_contracts: Sequence[NedGateVectorSizeSource] = NED_GATE_VECTOR_SIZE_CONTRACTS,
+    channel_contracts: Sequence[NedChannelSourceContract] = NED_CHANNEL_SOURCE_CONTRACTS,
 ) -> dict[str, Any]:
     """Report source-shape discrepancies without granting executable status."""
     if (index.get("schemaVersion") != 1
@@ -376,6 +381,10 @@ def audit_reviewed_contracts(
         gate_vector_size_contracts,
     )
     findings.extend(gate_vector_sources["findings"])
+    channel_sources = audit_ned_channel_source_contracts(
+        by_name, channel_contracts,
+    )
+    findings.extend(channel_sources["findings"])
 
     return {
         "schemaVersion": 1,
@@ -393,6 +402,8 @@ def audit_reviewed_contracts(
         "verifiedInheritedGateShapes": inherited_gates["verifiedInheritedGateShapes"],
         "gateVectorSizeSourceContractsChecked": gate_vector_sources["contractsChecked"],
         "verifiedVectorSizeSourceExpressions": gate_vector_sources["verifiedVectorSizeSourceExpressions"],
+        "channelSourceContractsChecked": channel_sources["contractsChecked"],
+        "verifiedDirectChannelParameters": channel_sources["verifiedDirectChannelParameters"],
         "verifiedReviewedLikeSelections": sorted(
             verified_like_selections, key=lambda x: (x["owner"], x["slot"])
         ),
@@ -411,6 +422,7 @@ def audit_reviewed_contracts(
             "Pinned direct gate names, directions, scalar/vector flags and declared vector sizes are source-audited.",
             "Only explicitly complete, reviewed ancestor chains support inherited gate projections; runtime gate sizes and wiring are not proven.",
             "Reviewed gate vector size parameter default expressions are source text only; no evaluated numeric gate counts are claimed.",
+            "Pinned direct Ethernet/Cable channel source declarations are checked without treating built-in DatarateChannel inheritance or units as native INET AST proof.",
             "No runtime construction, protocol or vendor behavior is proven.",
         ],
     }
