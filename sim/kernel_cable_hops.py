@@ -119,6 +119,12 @@ def parse_declared_kernel_hops(
     # name alone is not a full path. Reconstruct the exact ancestry from
     # observed MC identities; never guess a matching host from a suffix.
     modules: dict[int, tuple[str, int | None]] = {}
+    # Numeric module identities may never silently change their ancestry.
+    # Record tombstones so deletion/re-creation cannot make surviving
+    # children appear under a newly created parent with the old ID.
+    used_module_ids: set[int] = set()
+    network_root_id: int | None = None
+
     def full_module_name(module_id: int) -> str | None:
         segments: list[str] = []
         seen: set[int] = set()
@@ -139,7 +145,9 @@ def parse_declared_kernel_hops(
         return None
 
     def inside_device(inner_id: int, owner_id: int) -> bool:
-        """A receiver event must occur INSIDE the exact observed dest node."""
+        """A receiver event must occur INSIDE a still-live dest node."""
+        if owner_id not in modules or inner_id not in modules:
+            return False
         seen: set[int] = set()
         current: int | None = inner_id
         for _ in range(10):
@@ -211,17 +219,34 @@ def parse_declared_kernel_hops(
                 saw_end = True
             elif kind == "MC":
                 module = _positive_id(fields.get("id"))
-                if module in modules:
-                    raise ValueError("duplicate eventlog module identity")
+                if module in used_module_ids:
+                    raise ValueError("duplicate or reused eventlog module identity")
                 short_name = fields.get("n", "")
                 parent_text = fields.get("pid")
                 parent = _positive_id(parent_text) if parent_text is not None else None
                 if not short_name or len(short_name) > 160:
                     raise ValueError("invalid eventlog module name")
+                if parent is None:
+                    if network_root_id is not None or short_name != network_name:
+                        raise ValueError("duplicate or noncanonical kernel network root")
+                    network_root_id = module
+                elif parent not in modules:
+                    raise ValueError("kernel child module created before its parent")
+                used_module_ids.add(module)
                 modules[module] = (short_name, parent)
             elif kind == "MD":
                 module = _positive_id(fields.get("id"))
-                modules.pop(module, None)
+                if module not in modules:
+                    raise ValueError("kernel module deleted without live creation")
+                modules.pop(module)
+                # The OMNeT++ cEnvir API does not guarantee deletion order
+                # between parent and descendants: do not incorrectly demand
+                # child-first MD. Their paths are invalid until fully live.
+            elif kind == "MR":
+                # Some eventlog formats include module reparenting. The
+                # canonical source document has no runtime reparenting
+                # mapping; ignoring it would leave stale physical paths.
+                raise ValueError("kernel module reparenting cannot certify canonical cable paths")
                 gates = {k: v for k, v in gates.items() if k[0] != module}
                 connections = {k: v for k, v in connections.items()
                                if k[0] != module and v[0] != module}
