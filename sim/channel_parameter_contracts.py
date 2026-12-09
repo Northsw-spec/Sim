@@ -55,6 +55,7 @@ def require_channel_parameter_profile(
     media_kind: str,
     parameters: Mapping[str, Any],
     *,
+    inet_version: str = INET_VERSION,
     profiles: Sequence[ExecutableChannelProfile] = EXECUTABLE_CHANNEL_PROFILES,
 ) -> ExecutableChannelProfile:
     """Reject unreviewed channel fields and invalid physical dimensions.
@@ -63,6 +64,11 @@ def require_channel_parameter_profile(
     normal NED type/channel shape and adapter checks; it does not replace
     their version, channel-inheritance or packet-delivery proof.
     """
+    if inet_version != INET_VERSION:
+        raise DocumentError(
+            "UNSUPPORTED_BINDING",
+            "channel parameters require pinned INET " + INET_VERSION,
+        )
     identities = [(p.channel_type, p.media_kind) for p in profiles]
     if len(set(identities)) != len(identities) or any(
         not p.channel_type or not p.media_kind or not p.source_sha256
