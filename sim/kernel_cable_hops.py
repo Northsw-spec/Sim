@@ -166,6 +166,10 @@ def parse_declared_kernel_hops(
     # kernel RECEIVER MODULE event only after an ES and a later matching E.
     # This proves neither packet delivery to IP nor a successful ping.
     current_send_candidates: list[dict[str, Any]] = []
+    # Validation must cover EVERY source-bound SendHop, not merely the
+    # first MAX_VISIBLE_CABLE_HOPS retained for UI display. Keep one
+    # per-active-send flag instead of storing unbounded observation objects.
+    current_send_has_declared_hop = False
     pending_receivers: dict[tuple[int, int], list[tuple[dict[str, Any], int, int, str]]] = {}
     receiver_module_arrivals = 0
     observed = 0
@@ -348,6 +352,7 @@ def parse_declared_kernel_hops(
                 sim_time = new_time
                 message = None
                 current_send_candidates = []
+                current_send_has_declared_hop = False
             elif kind == "BS":
                 # A send must finish with ES before a new BS or event. Never
                 # overwrite an unfinished candidate with another message.
@@ -355,6 +360,7 @@ def parse_declared_kernel_hops(
                     raise ValueError("kernel BeginSend without prior EndSend or event")
                 message = fields
                 current_send_candidates = []
+                current_send_has_declared_hop = False
             elif kind == "SH":
                 if message is None:
                     raise ValueError("kernel SendHop without BeginSend")
@@ -398,6 +404,7 @@ def parse_declared_kernel_hops(
                 if not message.get("c") or len(message["c"]) > 160:
                     raise ValueError("untyped kernel message; cannot claim packet identity")
                 observed += 1
+                current_send_has_declared_hop = True
                 if len(candidates) < MAX_VISIBLE_CABLE_HOPS:
                     hop = {
                         "relationId": relation_id,
@@ -416,7 +423,7 @@ def parse_declared_kernel_hops(
             elif kind == "ES":
                 if message is None:
                     raise ValueError("kernel EndSend without BeginSend")
-                if current_send_candidates:
+                if current_send_has_declared_hop:
                     # An ES is only an intended delivery. The subsequent
                     # E event must prove the receiver module was dispatched.
                     es_message = _nonnegative_id(fields.get("id"))
@@ -449,6 +456,7 @@ def parse_declared_kernel_hops(
                     )
                 message = None
                 current_send_candidates = []
+                current_send_has_declared_hop = False
     if not saw_begin or not first_nonempty:
         raise ValueError("eventlog is empty or missing SimulationBegin")
     if not saw_end:
@@ -458,7 +466,11 @@ def parse_declared_kernel_hops(
         "packetDeliveryVerified": False, "icmpSuccessVerified": False,
         "messageClassIsProtocolProof": False,
         "observations": candidates, "matchedHops": observed,
+        # Arrival attribution is intentionally bounded to the displayed
+        # observations; it must not be mistaken for a full-log count after
+        # the display cap. The entire log still receives BS/ES validation.
         "receiverModuleArrivals": receiver_module_arrivals,
+        "receiverModuleArrivalsScope": "displayedObservationsOnly",
         "truncatedForDisplay": observed > len(candidates),
         "simulationEndedInLog": saw_end,
         "recordedEventlogLines": line_count,
