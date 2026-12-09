@@ -113,10 +113,16 @@ class EffectiveNedContractTests(unittest.TestCase):
         )
         self.assertEqual(result.settings[-1], valid)
         self.assertEqual(observed, [True])
-        for bad in (True, "wrong", float("inf")):
+        for bad, expected_error in (
+            (True, "INVALID_NED_PARAMETER"),
+            ("wrong", "INVALID_NED_PARAMETER"),
+            # Non-finite JSON is rejected by the existing independent source
+            # oracle before NED-specific parameter typing ever runs.
+            (float("inf"), "INVALID_BINDING_SOURCE_CONTRACT"),
+        ):
             invoked = []
             with self.subTest(value=bad):
-                with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+                with self.assertRaisesRegex(DocumentError, expected_error):
                     project_v3_network(
                         doc, plan, INVENTORY,
                         bindings=GRAPH_BINDINGS + (

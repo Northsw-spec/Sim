@@ -878,3 +878,8 @@ identifierade/källgranskade NED-typer och ersätter inte OMNeT++:s
 egen NED-parser eller native integrationsprov. Modellvalet och typningen
 är ett fundament för kommande versionerade IPv6-, radio-, DHCP-
 och QoS-adaptrar, inte en implementerad ny protokollfamilj.
+
+**CI-korrigering:** den nya runtime-modulen `sim/ned_model_contracts.py`
+ingår i den deterministiska source-only-/Linux-allowlisten. Negativtestet för
+`+∞` kräver rätt, redan etablerade `INVALID_BINDING_SOURCE_CONTRACT`
+(icke-JSON) i stället för NED-typningsfelet `INVALID_NED_PARAMETER`.
