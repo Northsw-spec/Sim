@@ -29,7 +29,7 @@ from tools.run_scenario import (
 from tools.typed_v3_infrastructure_fixture import infrastructure_document  # noqa: E402
 from tools.verified_native_gate_counts import (  # noqa: E402
     MAX_NATIVE_SCALAR_BYTES, parse_native_gate_size_scalars,
-    verify_native_gate_size_control,
+    verify_native_gate_size_matrix,
 )
 
 
@@ -109,9 +109,22 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     return libraries[0].resolve()
 
 
+GATE_MODES = (
+    "explicit-1", "explicit-2", "instance-parameter-2", "gate-plusplus-1",
+)
+
+
 def augment_ned(ned: str, *, host_ethg_count: int) -> str:
+    """Compatibility entrypoint for isolated explicit-gate fixture tests."""
     if host_ethg_count not in (1, 2):
         raise ValueError("unapproved native gateSize test count")
+    return augment_ned_for_mode(ned, f"explicit-{host_ethg_count}")
+
+
+def augment_ned_for_mode(ned: str, mode: str) -> str:
+    """Apply one reviewed, bounded native sizing mechanism to the same network."""
+    if mode not in GATE_MODES:
+        raise ValueError("unreviewed native gate-size mode")
     package = "package sim.generated;"
     if (ned.count(package) != 1
             or ned.count("    connections:\n") != 1
@@ -127,8 +140,20 @@ def augment_ned(ned: str, *, host_ethg_count: int) -> str:
     section = ned[start:end]
     if section.count("ethg[1];") != 1:
         raise ValueError("infrastructure fixture has no unique hostB ethg[1]")
-    section = section.replace("ethg[1];", f"ethg[{host_ethg_count}];")
+    if mode in {"explicit-1", "explicit-2"}:
+        count = 1 if mode == "explicit-1" else 2
+        section = section.replace("ethg[1];", f"ethg[{count}];")
+    else:
+        gate_declaration = "            gates:\n                ethg[1];\n"
+        if section.count(gate_declaration) != 1:
+            raise ValueError("untrusted hostB explicit vector declaration")
+        section = section.replace(gate_declaration, "")
     ned = ned[:start] + section + ned[end:]
+    if mode == "gate-plusplus-1":
+        endpoint = "hostB.ethg[0]"
+        if ned.count(endpoint) != 1:
+            raise ValueError("untrusted native Ethernet connection endpoint")
+        ned = ned.replace(endpoint, "hostB.ethg++")
     ned = ned.replace(package,
                       package + "\n\nimport sim.observers.GateVectorSizeProbe;")
     ned = ned.replace(
@@ -142,9 +167,16 @@ def augment_ned(ned: str, *, host_ethg_count: int) -> str:
 
 def run_case(
     engine_root: Path, output: Path, library: Path,
-    document: dict, inventory: dict, count: int, timeout: int,
+    document: dict, inventory: dict, mode: str, timeout: int,
 ) -> dict:
-    key = "baseline-ethg-1" if count == 1 else "controlled-ethg-2"
+    if mode not in GATE_MODES:
+        raise ValueError("unknown runtime NED gate-size mechanism")
+    key = {
+        "explicit-1": "baseline-explicit-ethg-1",
+        "explicit-2": "controlled-explicit-ethg-2",
+        "instance-parameter-2": "instance-parameter-ethg-2",
+        "gate-plusplus-1": "autoexpanded-ethg-plusplus-1",
+    }[mode]
     output = output / key
     output.mkdir(parents=True, exist_ok=False)
     generated = compile_document(validate_document(document, inventory), inventory)
@@ -152,10 +184,15 @@ def run_case(
         raise RuntimeError("pinned infrastructure fixture did not compile")
     path = output / generated.ned_path
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(augment_ned(generated.ned_source, host_ethg_count=count),
+    path.write_text(augment_ned_for_mode(generated.ned_source, mode),
                     encoding="utf-8")
     ini = output / "omnetpp.ini"
-    ini.write_text(generated.ini_source, encoding="utf-8")
+    ini_source = generated.ini_source
+    if mode == "instance-parameter-2":
+        if "*.hostB.numEthInterfaces" in ini_source:
+            raise RuntimeError("native source already contains gate-size override")
+        ini_source = ini_source.rstrip() + "\n*.hostB.numEthInterfaces = 2\n"
+    ini.write_text(ini_source, encoding="utf-8")
     result_dir = output / "results"
     result_dir.mkdir()
     probe_root = output.parent / "ned"
@@ -206,7 +243,7 @@ def run_case(
     # The five original, owner-bound .sca records are the native proof;
     # never turn optional console messages into mandatory evidence.
     return {
-        "scenario": key, "networkType": generated.network_type,
+        "scenario": key, "mode": mode, "networkType": generated.network_type,
         "sourceNedSha256": digest(path), "sourceIniSha256": digest(ini),
         "rawNativeScaSha256": digest(sca[0]), "rawNativeLogSha256": digest(log),
         "probeLibrarySha256": digest(library),
@@ -241,11 +278,17 @@ def main() -> int:
     document = infrastructure_document(ssid_mismatch=False)
     results = [
         run_case(engine_root, output, library, document, inventory,
-                 count=count, timeout=args.timeout)
-        for count in (1, 2)
+                 mode=mode, timeout=args.timeout)
+        for mode in GATE_MODES
     ]
-    checked = verify_native_gate_size_control(
-        results[0]["observed"], results[1]["observed"],
+    if (len({item["networkType"] for item in results}) != 1
+            or len({item["sourceNedSha256"] for item in results}) != 4
+            or results[0]["sourceIniSha256"] != results[1]["sourceIniSha256"]
+            or results[0]["sourceIniSha256"] != results[3]["sourceIniSha256"]
+            or results[0]["sourceIniSha256"] == results[2]["sourceIniSha256"]):
+        raise RuntimeError("native gate-size cases differ in uncontrolled NED/INI inputs")
+    checked = verify_native_gate_size_matrix(
+        *(item["observed"] for item in results)
     )
     report = {
         "schemaVersion": 1,
@@ -259,7 +302,7 @@ def main() -> int:
         "verification": checked,
         "cases": results,
         "limitations": [
-            "Five native gateSize observations on two concrete instantiations only.",
+            "Seven native gateSize/connected-pair scalars on four concrete instantiations only.",
             "Does not infer all NED vector sizes from source declarations.",
             "No new product adapter or protocol correctness is claimed.",
         ],
@@ -267,7 +310,7 @@ def main() -> int:
     (output / "suite-report.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8",
     )
-    print(json.dumps({"status": "PASS", "cases": 2,
+    print(json.dumps({"status": "PASS", "cases": len(results),
                       "report": str(output / "suite-report.json")}, sort_keys=True))
     return 0
 
