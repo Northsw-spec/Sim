@@ -426,6 +426,7 @@ class HttpApiTests(unittest.TestCase):
              "E # 7 t 0.25 m 3 ce -1 msg 90\n"+
              "BS id 99 c inet::Packet n ping pe 7\n"+
              "SH sm 3 sg 11 pd 0.001 td 0.01 d 0\n"+
+             "ES id 99 c inet::Packet n ping am 4 ag 21 at 0.26 pe 7\n"+
              "SE e 0 c 0 m completed\n")
         import hashlib
         run_id="a"*32
