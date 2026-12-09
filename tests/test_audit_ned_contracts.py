@@ -100,6 +100,10 @@ class ReviewedNedAuditTests(unittest.TestCase):
         self.assertEqual(report["modelContractsChecked"], 2)
         self.assertEqual(report["vectorContractsChecked"], 1)
         self.assertEqual(report["interfaceContractsChecked"], 1)
+        self.assertEqual(report["reviewedEffectiveParameterTypes"]["example.Base"],
+                         {"n": "int"})
+        self.assertEqual(report["reviewedEffectiveParameterTypes"]["example.App"],
+                         {"n": "int"})
         self.assertNotIn("EXECUTABLE", str(report))
 
     def test_unknown_discovered_shape_is_not_automatically_granted(self):
@@ -196,6 +200,46 @@ class ReviewedNedAuditTests(unittest.TestCase):
         idx = fixture()
         find(idx, "example.Fallback")["sourceSha256"] = ALT
         self.assertFalse(audit(idx)["passed"])
+
+    def test_complete_reviewed_inheritance_rejects_unreviewed_typed_fields(self):
+        idx = fixture()
+        find(idx, "example.App")["parameters"] = [
+            {"name": "newSourceField", "type": "string", "isPattern": False},
+        ]
+        result = audit(idx)
+        self.assertFalse(result["passed"])
+        self.assertIn("unreviewed typed parameter", " ".join(result["findings"]))
+
+    def test_untyped_assignment_must_reference_inherited_field(self):
+        idx = fixture()
+        find(idx, "example.App")["parameters"] = [
+            {"name": "n", "type": None, "isPattern": False},
+        ]
+        self.assertTrue(audit(idx)["passed"])
+        find(idx, "example.App")["parameters"][0]["name"] = "missing"
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("untyped assignment", " ".join(report["findings"]))
+
+    def test_complete_type_inheritance_cannot_hide_upstream_parent(self):
+        idx = fixture()
+        find(idx, "example.Base")["extends"] = ["Undisclosed"]
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("omits upstream parent", " ".join(report["findings"]))
+
+    def test_unreviewed_ancestor_cannot_yield_complete_parameter_claim(self):
+        idx = fixture()
+        partial_base = NedTypeContract(
+            "example.Base", SHA, own_parameters={"n": "int"},
+            complete_parameter_inheritance=False,
+        )
+        result = audit_reviewed_contracts(
+            idx, model_contracts=(partial_base, MODELS[1]),
+            interface_contracts=INTERFACES, vector_contracts=VECTORS,
+        )
+        self.assertFalse(result["passed"])
+        self.assertIn("unreviewed ancestor", " ".join(result["findings"]))
 
     def test_scoped_imports_control_reviewed_parent_and_interface(self):
         idx = fixture()
