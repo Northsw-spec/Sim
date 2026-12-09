@@ -38,6 +38,51 @@ class EngineIRBoundaryTests(unittest.TestCase):
         generated = compile_document(original, INVENTORY)
         self.assertEqual(generated.network_type, "sim.generated.SimNetwork_" + expected)
 
+    def test_final_engine_ir_rejects_source_reviewed_gate_forgery(self):
+        # The final IR is checked after adapters. Neither user input nor an
+        # adapter may treat a source-reviewed StandardHost input gate as an
+        # Ethernet inout cable, or invent an unlisted inherited NED gate.
+        original = EngineIR.from_legacy(self._fixture())
+        self.assertIs(validate_engine_ir(original, INVENTORY), original)
+        host = next(n for n in original.nodes if n.identity == "host-a")
+        self.assertEqual(host.ned_type, "inet.node.inet.StandardHost")
+        for changed, expected in (
+            (replace(host, gate_sizes={**host.gate_sizes, "fakeEthg": 1}),
+             "absent from complete"),
+            (replace(host, gate_sizes={**host.gate_sizes, "radioIn": 1}),
+             "contradicts"),
+            (replace(host, scalar_gates={"ethg": "input"}),
+             "contradicts"),
+        ):
+            with self.subTest(expected=expected,
+                              gates=changed.gate_sizes,
+                              scalar=changed.scalar_gates):
+                corrupted = replace(
+                    original, nodes=tuple(
+                        changed if node.identity == host.identity else node
+                        for node in original.nodes
+                    ),
+                )
+                with self.assertRaisesRegex(DocumentError, expected):
+                    validate_engine_ir(corrupted, INVENTORY)
+
+    def test_final_ir_source_review_cannot_substitute_for_native_adapter(self):
+        # A reviewed gate shape is necessary but never sufficient to grant
+        # a physical cable binding: the precompiled model still has an
+        # independent media-capable adapter whitelist.
+        from sim.physical_bindings import resolve_port
+        from sim.reviewed_ned_gate_shapes import (
+            require_reviewed_ned_gate_shape, REVIEWED,
+        )
+        model = "inet.node.inet.AdhocHost"
+        self.assertEqual(
+            require_reviewed_ned_gate_shape(
+                model, "ethg", "inout", indexed=True,
+            ), REVIEWED,
+        )
+        with self.assertRaisesRegex(DocumentError, "no verified physical"):
+            resolve_port(model, "ethg", "network.ethernet", INVENTORY)
+
     def test_conflicting_fixed_ned_and_explicit_module_ini_is_rejected(self):
         # The pinned 6.4 compiler must reject a contradictory module value,
         # not source-compatible agreeing NED/INI assignments.
