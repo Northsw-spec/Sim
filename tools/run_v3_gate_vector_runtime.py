@@ -202,8 +202,9 @@ def run_case(
     observed = parse_native_gate_size_scalars(
         sca[0].read_bytes(), network_name=network,
     )
-    if result.stdout.count("SIM_GATE_VECTOR_PROBE ") != 5:
-        raise RuntimeError(key + ": C++ probe did not emit exactly five native observations")
+    # EV_INFO output depends on OMNeT++ log settings and is not guaranteed.
+    # The five original, owner-bound .sca records are the native proof;
+    # never turn optional console messages into mandatory evidence.
     return {
         "scenario": key, "networkType": generated.network_type,
         "sourceNedSha256": digest(path), "sourceIniSha256": digest(ini),
