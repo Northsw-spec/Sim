@@ -23,7 +23,9 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
-from tools.run_scenario import build_engine_command  # noqa: E402
+from tools.run_scenario import (
+    build_engine_command, VERSION_LINE, INET_LIBRARY_LINE,
+)  # noqa: E402
 from tools.typed_v3_infrastructure_fixture import infrastructure_document  # noqa: E402
 from tools.verified_native_gate_counts import (  # noqa: E402
     MAX_NATIVE_SCALAR_BYTES, parse_native_gate_size_scalars,
@@ -183,6 +185,14 @@ def run_case(
     if result.returncode:
         raise RuntimeError(key + ": actual native engine failed: "
                            + result.stdout[-3000:])
+    version = VERSION_LINE.search(result.stdout)
+    loaded_inet = INET_LIBRARY_LINE.search(result.stdout)
+    if (version is None or version.group(1) != "6.4.0"
+            or loaded_inet is None
+            or Path(loaded_inet.group(1)).resolve()
+               != (engine_root / "inet-4.7.0/src/libINET.so").resolve()
+            or str(library) not in result.stdout):
+        raise RuntimeError(key + ": pinned OMNeT++/INET and observer load not proven")
     sca = list(result_dir.glob("*.sca"))
     if len(sca) != 1 or sca[0].stat().st_size > MAX_NATIVE_SCALAR_BYTES:
         raise RuntimeError(key + ": missing or oversized native .sca")
@@ -216,6 +226,14 @@ def main() -> int:
     engine_root = args.engine_root.resolve()
     inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
     identity = engine_identity(engine_root, inventory)
+    source_commit = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=5,
+    ).strip()
+    if (not re.fullmatch(r"[a-f0-9]{40}", source_commit)
+            or subprocess.check_output(
+                ["git", "status", "--porcelain"], cwd=ROOT, text=True, timeout=5,
+            ).strip()):
+        raise RuntimeError("native gate probe must use a clean, exact source commit")
     library = build_probe(engine_root, output, args.timeout + 50)
     document = infrastructure_document(ssid_mismatch=False)
     results = [
@@ -231,6 +249,7 @@ def main() -> int:
         "suite": "pinned-native-runtime-gate-vector-size-falsification",
         "status": "PASS",
         "omnetppVersion": "6.4.0", "inetVersion": "4.7.0",
+        "sourceCommit": source_commit,
         "engineIdentitySha256": identity,
         "sourceProbeSha256": digest(ROOT / "sim/observers/cpp/GateVectorSizeProbe.cc"),
         "sourceProbeNedSha256": digest(ROOT / "sim/observers/GateVectorSizeProbe.ned"),
