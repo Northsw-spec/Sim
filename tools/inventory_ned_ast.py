@@ -72,7 +72,9 @@ def _properties(parameters: ET.Element | None) -> list[dict[str, Any]]:
     return result
 
 
-def _read_declaration(node: ET.Element, package: str) -> dict[str, Any]:
+def _read_declaration(
+    node: ET.Element, package: str, imports: list[str],
+) -> dict[str, Any]:
     short = node.get("name")
     if not short or not short.isidentifier():
         raise ValueError("NEDXML declaration has an invalid name")
@@ -102,6 +104,7 @@ def _read_declaration(node: ET.Element, package: str) -> dict[str, Any]:
     return {
         "type": name,
         "kind": kind,
+        "imports": list(imports),
         "extends": [x.get("name", "") for x in node.findall("extends")],
         "implements": [x.get("name", "") for x in node.findall("interface-name")],
         "parameters": [
@@ -171,12 +174,15 @@ def index_ned_ast(
         path, relative = _relative_ned_path(source.get("filename", ""), inet_root)
         package_node = source.find("package")
         package = package_node.get("name", "") if package_node is not None else ""
+        imports = [item.get("import-spec") for item in source.findall("import")]
+        if any(not isinstance(spec, str) or not spec for spec in imports):
+            raise ValueError("native NEDXML contains empty import specification")
         digest = source_sha256(path)
         file_count += 1
         for declaration in source:
             if declaration.tag not in AST_KIND:
                 continue
-            entry = _read_declaration(declaration, package)
+            entry = _read_declaration(declaration, package, imports)
             declared_type = entry["type"]
             if declared_type in already:
                 raise ValueError("duplicate top-level INET NED declaration: " + declared_type)
