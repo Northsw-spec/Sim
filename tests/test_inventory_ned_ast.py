@@ -163,6 +163,50 @@ class NedAstInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate types"):
                 index_ned_ast(xml, inv, root)
 
+    def test_native_inner_types_stay_owner_scoped_and_discovery_only(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            source = xml.replace(
+                b'<submodules><submodule name="app"',
+                b'<types><simple-module name="InnerTimer" />'
+                b'<compound-module name="InnerSwitch"/></types>'
+                b'<submodules><submodule name="app"',
+            )
+            result = index_ned_ast(source, inv, root)
+            self.assertEqual(result["topLevelDeclarationsParsed"], 1)
+            self.assertEqual(result["innerTypeDeclarationsParsed"], 2)
+            self.assertEqual(result["inventoryMatchedDeclarations"], 1)
+            names = result["declarations"][0]["innerTypes"]
+            self.assertEqual([x["name"] for x in names],
+                             ["InnerTimer", "InnerSwitch"])
+            self.assertEqual([x["kind"] for x in names], ["simple", "module"])
+            self.assertEqual(
+                names[0]["qualifiedOwnerScopedName"],
+                "inet.node.base.ApplicationLayerNodeBase.InnerTimer",
+            )
+            self.assertEqual(names[0]["status"],
+                             "DISCOVERED_AST_NOT_EXECUTABLE")
+
+    def test_duplicate_and_recursive_inner_types_fail_closed(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            cases = (
+                b'<types><simple-module name="Inner"/>'
+                b'<compound-module name="Inner"/></types>',
+                b'<types><compound-module name="Inner">'
+                b'<types><simple-module name="Deep"/></types>'
+                b'</compound-module></types>',
+                b'<types><simple-module name=""/></types>',
+            )
+            for payload in cases:
+                with self.subTest(payload=payload):
+                    altered = xml.replace(
+                        b'<submodules><submodule name="app"',
+                        payload + b'<submodules><submodule name="app"',
+                    )
+                    with self.assertRaisesRegex(ValueError, "inner"):
+                        index_ned_ast(altered, inv, root)
+
     def test_import_specifications_are_source_scoped_and_preserved(self):
         scope, root, inv, xml = fake_ned_tree()
         with scope:
