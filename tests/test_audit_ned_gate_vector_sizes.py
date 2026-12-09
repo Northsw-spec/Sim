@@ -158,7 +158,8 @@ class ReviewedNedVectorSourceTests(unittest.TestCase):
         index = rows()
         index[LAYER]["gates"][0]["sizeExpression"] = "numElse"
         report = audit(index)
-        self.assertIn("no reviewed NED gate owner", " ".join(report["findings"]))
+        self.assertIn("unreviewed direct-only NED gate ancestry",
+                      " ".join(report["findings"]))
         # An injected contradictory contract cannot pass the unchanged proof.
         modified = NedGateVectorSizeSource(
             OWNER, "ethg", "different", CLAIMS[0].reviewed_source_expressions,
@@ -170,7 +171,8 @@ class ReviewedNedVectorSourceTests(unittest.TestCase):
         index = rows()
         index[LAYER]["sourceSha256"] = "b" * 64
         report = audit(index)
-        self.assertIn("no reviewed NED gate owner", " ".join(report["findings"]))
+        self.assertIn("unreviewed direct-only NED gate ancestry",
+                      " ".join(report["findings"]))
         self.assertEqual(len(report["verifiedVectorSizeSourceExpressions"]), 1)
 
     def test_unsized_claim_cannot_claim_parametric_gate(self):
