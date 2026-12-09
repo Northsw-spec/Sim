@@ -563,9 +563,14 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if (len(refs) != len(set(refs)) if left == right else bool(set(refs) & set(other))):
                 _error("CONFLICTING_MEMBERSHIP", "declarative reference exclusivity violated")
     # Validate native physical IR without the v1 validator or a legacy document.
-    # Unbound logical resources remain preservable but are rejected at execution.
+    # Unbound logical resources and contradictory *explicit* gate sizing
+    # remain preservable source facts; final execution and compilation still
+    # enforce all gate-size authority conflicts after adapter projection.
     from .engine_ir import EngineIR, validate_engine_ir
-    validate_engine_ir(EngineIR.from_graph(doc), inventory)
+    validate_engine_ir(
+        EngineIR.from_graph(doc), inventory,
+        enforce_gate_size_authority=False,
+    )
     return copy.deepcopy(doc)
 
 
