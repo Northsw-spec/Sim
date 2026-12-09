@@ -293,6 +293,36 @@ jobs:
           print("PASS: genuine thin-release native INET PingApp and independent replay")
           PY
 
+      - name: Independently reverify installed native engine and reject post-install tampering
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          version="${VERIFIED_HEAD_SHA:0:12}"
+          thin="$RUNNER_TEMP/thin-extracted/Sim-Linux-thin-x86_64-$version"
+          root="$RUNNER_TEMP/thin-native-engine"
+          test -x "$root/opp-env-venv/bin/opp_env"
+          # The installed engine has now already run genuine INET traffic.
+          # Reusing it must verify the archive's ORIGINAL canonical hashes
+          # while accounting for exactly the declared path relocations.
+          SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
+          original="$root/sim-extension/source/ForwardingGraph.h"
+          saved="$RUNNER_TEMP/original-ForwardingGraph.h"
+          test -f "$original" && test ! -L "$original"
+          cp -- "$original" "$saved"
+          restore_file() { cp -- "$saved" "$original"; }
+          trap restore_file EXIT
+          printf '\n// deliberate post-install integrity mutation\n' >> "$original"
+          if SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine \
+              > "$RUNNER_TEMP/corrupted-engine-verification.log" 2>&1; then
+            echo "FAIL: altered installed engine was reused" >&2
+            exit 1
+          fi
+          grep -q 'installed engine file' "$RUNNER_TEMP/corrupted-engine-verification.log"
+          restore_file
+          trap - EXIT
+          SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
+          echo "PASS: installed engine verified after actual native use; post-install mutation rejected and recovery verified."
+
       - name: Preserve extracted-package real engine evidence for audit
         if: always()
         uses: actions/upload-artifact@v4
