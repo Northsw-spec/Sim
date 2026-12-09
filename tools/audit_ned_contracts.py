@@ -21,9 +21,13 @@ from tools.ned_reference_resolution import resolve_ned_reference
 from tools.ned_parametric_types import verify_reviewed_like_candidate
 from tools.audit_ned_gates import audit_direct_gate_contracts
 from tools.audit_ned_effective_gates import audit_effective_gate_contracts
+from tools.audit_ned_gate_vector_sizes import audit_ned_gate_vector_size_sources
 from sim.ned_gate_contracts import NED_GATE_CONTRACTS, NedGateContract
 from sim.ned_effective_gate_contracts import (
     NED_EFFECTIVE_GATE_CONTRACTS, NedEffectiveGateContract,
+)
+from sim.ned_gate_vector_size_contracts import (
+    NED_GATE_VECTOR_SIZE_CONTRACTS, NedGateVectorSizeSource,
 )
 from sim.ned_model_contracts import (
     NED_CONTRACTS, NED_INTERFACE_CONTRACTS, NED_VECTOR_CONTRACTS,
@@ -60,6 +64,7 @@ def audit_reviewed_contracts(
     vector_contracts: Sequence[NedVectorSlotContract] = NED_VECTOR_CONTRACTS,
     gate_contracts: Sequence[NedGateContract] = NED_GATE_CONTRACTS,
     effective_gate_contracts: Sequence[NedEffectiveGateContract] = NED_EFFECTIVE_GATE_CONTRACTS,
+    gate_vector_size_contracts: Sequence[NedGateVectorSizeSource] = NED_GATE_VECTOR_SIZE_CONTRACTS,
 ) -> dict[str, Any]:
     """Report source-shape discrepancies without granting executable status."""
     if (index.get("schemaVersion") != 1
@@ -365,6 +370,12 @@ def audit_reviewed_contracts(
         by_name, gates["verifiedDirectGateShapes"], effective_gate_contracts,
     )
     findings.extend(inherited_gates["findings"])
+    gate_vector_sources = audit_ned_gate_vector_size_sources(
+        by_name, gates["verifiedDirectGateShapes"],
+        inherited_gates["verifiedInheritedGateShapes"],
+        gate_vector_size_contracts,
+    )
+    findings.extend(gate_vector_sources["findings"])
 
     return {
         "schemaVersion": 1,
@@ -380,6 +391,8 @@ def audit_reviewed_contracts(
         "verifiedDirectGateShapes": gates["verifiedDirectGateShapes"],
         "inheritedGateContractsChecked": inherited_gates["contractsChecked"],
         "verifiedInheritedGateShapes": inherited_gates["verifiedInheritedGateShapes"],
+        "gateVectorSizeSourceContractsChecked": gate_vector_sources["contractsChecked"],
+        "verifiedVectorSizeSourceExpressions": gate_vector_sources["verifiedVectorSizeSourceExpressions"],
         "verifiedReviewedLikeSelections": sorted(
             verified_like_selections, key=lambda x: (x["owner"], x["slot"])
         ),
@@ -397,6 +410,7 @@ def audit_reviewed_contracts(
             "Only type declarations in wholly reviewed inheritance chains are projected; defaults, overrides, units and runtime assignments are not evaluated.",
             "Pinned direct gate names, directions, scalar/vector flags and declared vector sizes are source-audited.",
             "Only explicitly complete, reviewed ancestor chains support inherited gate projections; runtime gate sizes and wiring are not proven.",
+            "Reviewed gate vector size parameter default expressions are source text only; no evaluated numeric gate counts are claimed.",
             "No runtime construction, protocol or vendor behavior is proven.",
         ],
     }
