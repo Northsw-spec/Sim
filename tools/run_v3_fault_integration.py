@@ -22,6 +22,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_fault_fixture import (  # noqa: E402
     timed_link_failure_document, timed_link_failure_expectations,
     direct_link_document, direct_link_expectations,
+    high_volume_direct_link_document, high_volume_direct_link_expectations,
     parallel_link_document, parallel_link_expectations,
     cross_pod_local_ethernet_fault_document,
     cross_pod_local_ethernet_fault_expectations,
@@ -46,6 +47,7 @@ def main() -> int:
     ospf_base = timed_link_failure_document(broken=False)
     ospf_down = timed_link_failure_document(broken=True)
     direct_base = direct_link_document(broken=False)
+    high_volume = high_volume_direct_link_document()
     direct_down = direct_link_document(broken=True)
     direct_up = direct_link_document(recovered=True)
     parallel_base = parallel_link_document(broken=False)
@@ -64,6 +66,14 @@ def main() -> int:
                   (functional_base, functional_down, functional_up)):
         if len({doc["id"] for doc in group}) != 1:
             raise RuntimeError("controlled fault experiments changed document identity")
+    # The stress run is a controlled increase of explicitly authored
+    # INET traffic facts on the SAME physical graph, not a second engine.
+    for field in ("elements", "relations", "simulation", "inetOverrides"):
+        if high_volume[field] != direct_base[field]:
+            raise RuntimeError("kernel stress changed baseline topology, seed or settings")
+    if (high_volume["facts"][:len(direct_base["facts"])] != direct_base["facts"]
+            or len(high_volume["facts"]) != len(direct_base["facts"]) + 5):
+        raise RuntimeError("kernel stress is not exactly five extra PingApps")
     for name in ("elements", "relations", "simulation"):
         if ospf_base[name] != ospf_down[name]:
             raise RuntimeError("OSPF control changed topology, seed or time axis")
@@ -105,6 +115,7 @@ def main() -> int:
         ("link-intact-baseline", ospf_base, timed_link_failure_expectations(broken=False), False, False),
         ("link-down-at-39s", ospf_down, timed_link_failure_expectations(broken=True), True, False),
         ("direct-link-intact-baseline", direct_base, direct_link_expectations(broken=False), False, False),
+        ("direct-link-high-volume-405plus", high_volume, high_volume_direct_link_expectations(), False, False),
         ("direct-link-down-at-39s", direct_down, direct_link_expectations(broken=True), True, False),
         ("link-up-direct-at-41s", direct_up, direct_link_expectations(recovered=True), True, True),
         ("parallel-intact-baseline", parallel_base, parallel_link_expectations(broken=False), False, False),
@@ -153,9 +164,27 @@ def main() -> int:
             label, document, expected, output=output,
             engine_root=engine_root, inventory_path=inventory_path,
             timeout=args.timeout,
-            record_eventlog=(label=="direct-link-intact-baseline"),
+            record_eventlog=(label in {"direct-link-intact-baseline",
+                                        "direct-link-high-volume-405plus"}),
             record_pcap=(label=="direct-link-intact-baseline"),
         )
+        if label == "direct-link-high-volume-405plus":
+            # Require >400 ACTUAL kernel SendHops sourced from the six
+            # independent, verified PingApps. A 405-hop synthetic fixture
+            # or a source-only PASS can never satisfy this native gate.
+            from sim.kernel_cable_hops import MAX_VISIBLE_CABLE_HOPS
+            proof = report.get("kernelCableHops")
+            if (not isinstance(proof, dict)
+                    or proof.get("matchedHops", 0) <= MAX_VISIBLE_CABLE_HOPS
+                    or proof.get("truncatedForDisplay") is not True
+                    or len(proof.get("observations", [])) != MAX_VISIBLE_CABLE_HOPS
+                    or proof.get("receiverModuleArrivalsScope") != "displayedObservationsOnly"
+                    or proof.get("receiverModuleArrivals", 0) < 1
+                    or any(hop["relationId"] != "access-cable"
+                           for hop in proof["observations"])
+                    or proof.get("packetDeliveryVerified") is not False):
+                raise RuntimeError(
+                    "real INET stress did not produce >400 source-bound kernel cable hops")
         results.append(report)
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
@@ -167,7 +196,8 @@ def main() -> int:
     suite = {
         "schemaVersion": 1, "suite": "v3-native-inet-timed-link-transitions",
         "status": "PASS", "cases": len(results), "commitSha": results[0]["commitSha"],
-        "scope": ("OSPF controls, direct IPv4 recovery, independent dual-cable "
+        "scope": ("OSPF controls, direct IPv4 recovery and six-PingApp "
+                  "real INET >400 kernel-cable-hop display-bound stress, independent dual-cable "
                   "gate-specific faults, controlled nested-PPP/local-Ethernet "
                   "break/restoration and independent functional directed arcs "
                   "in the same OMNeT++ timeline with native raw replay"),
