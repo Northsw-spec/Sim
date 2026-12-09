@@ -93,7 +93,7 @@ def audit(index: dict) -> dict:
         index, model_contracts=MODELS,
         interface_contracts=INTERFACES, vector_contracts=VECTORS,
         gate_contracts=(), effective_gate_contracts=(),
-        gate_vector_size_contracts=(),
+        gate_vector_size_contracts=(), channel_contracts=(),
     )
 
 
@@ -245,7 +245,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
                 idx, model_contracts=with_default,
                 interface_contracts=INTERFACES, vector_contracts=VECTORS,
         gate_contracts=(), effective_gate_contracts=(),
-        gate_vector_size_contracts=(),
+        gate_vector_size_contracts=(), channel_contracts=(),
             )
         report = check()
         self.assertTrue(report["passed"], report["findings"])
@@ -311,7 +311,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
             idx, model_contracts=(partial_base, MODELS[1]),
             interface_contracts=INTERFACES, vector_contracts=VECTORS,
         gate_contracts=(), effective_gate_contracts=(),
-        gate_vector_size_contracts=(),
+        gate_vector_size_contracts=(), channel_contracts=(),
         )
         self.assertFalse(result["passed"])
         self.assertIn("unreviewed ancestor", " ".join(result["findings"]))
@@ -372,7 +372,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
                 idx, model_contracts=MODELS,
                 interface_contracts=INTERFACES, vector_contracts=VECTORS,
                 gate_contracts=gates, effective_gate_contracts=ancestry,
-                gate_vector_size_contracts=(),
+                gate_vector_size_contracts=(), channel_contracts=(),
             )
 
         correct = run()
@@ -424,7 +424,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
                 idx, model_contracts=MODELS,
                 interface_contracts=INTERFACES, vector_contracts=VECTORS,
                 gate_contracts=direct, effective_gate_contracts=ancestry,
-                gate_vector_size_contracts=sources,
+                gate_vector_size_contracts=sources, channel_contracts=(),
             )
 
         correct = run()
