@@ -170,6 +170,14 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
                 "protocol adapter injection requires a v3 source document",
             )
         plan = EngineIR.from_legacy(validate_document(document, inventory))
+    # v3 applies this guard during its final post-adapter EngineIR pass.
+    # Older v1/v2 documents historically bypass that full IR validator;
+    # enforce this narrowly reviewed safety invariant at the shared compiler
+    # boundary too, without changing unrelated legacy compatibility rules.
+    from .gate_size_authority import validate_authored_gate_size_authorities
+    validate_authored_gate_size_authorities(
+        plan.nodes, plan.settings, inventory.get("inet", {}).get("version"),
+    )
     from .inet_wireless_boundary import validate_wireless_source
     validate_wireless_source(plan)
     _validate_runner_owned_result_options(plan)
