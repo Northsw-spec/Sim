@@ -196,8 +196,10 @@ class EffectiveNedContractTests(unittest.TestCase):
                 )
                 self.assertIsNone(missing.selected_type)
                 self.assertFalse(missing.present)
+        # 'tagger' is now a source-reviewed @omittedTypename slot;
+        # use a genuinely undeclared child as the negative control.
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
-            resolve_effective_submodule(owner, "tagger", INVENTORY)
+            resolve_effective_submodule(owner, "unknownChild", INVENTORY)
 
     def test_source_authored_nested_sink_setting_can_use_default_type(self):
         owner = EngineNode(
