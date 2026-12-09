@@ -424,6 +424,71 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(result["matchedHops"], 0)
         self.assertEqual(result["observations"], [])
 
+    def test_native_md_cd_gd_teardown_is_exact_and_fail_closed(self):
+        doc,content=self.fixture_log()
+        # Real OMNeT++ 6.4 native traces can emit MD BEFORE their CD/GD.
+        # The deleted module immediately ceases to authorize a physical
+        # SendHop, but its previously existing connections and gates can
+        # receive exactly one delayed removal notification each.
+        for teardown in (
+            "MD id 4\nCD sm 3 sg 11\nGD m 4 g 21\n",
+            "MD id 4\nGD m 4 g 21\nCD sm 3 sg 11\n",
+            "CD sm 3 sg 11\nGD m 4 g 21\nMD id 4\n",
+        ):
+            with self.subTest(teardown=teardown):
+                evidence=parse_declared_kernel_hops(
+                    self.make_log(content.replace("E # 7",teardown+"E # 7",1)),
+                    doc,INV)
+                self.assertEqual(evidence["matchedHops"],0)
+                self.assertEqual(evidence["observations"],[])
+
+        # Before the change the parser used pop(key, None), which accepted
+        # fabricated and duplicate CD/GD as though they had been emitted
+        # by a real kernel connection/gate destruction callback.
+        for forged,reason in (
+            ("GD m 4 g 999\n", "GateDeleted"),
+            ("CD sm 3 sg 999\n", "ConnectionDeleted"),
+            ("CD sm 3 sg 11\nCD sm 3 sg 11\n", "ConnectionDeleted"),
+            ("GD m 4 g 21\nGD m 4 g 21\n", "GateDeleted"),
+            ("MD id 4\nGD m 4 g 999\n", "GateDeleted"),
+            ("MD id 4\nCD sm 3 sg 999\n", "ConnectionDeleted"),
+            ("MD id 4\nCD sm 3 sg 11\nCD sm 3 sg 11\n", "ConnectionDeleted"),
+            ("MD id 4\nGD m 4 g 21\nGD m 4 g 21\n", "GateDeleted"),
+        ):
+            with self.subTest(forged=forged),self.assertRaisesRegex(
+                    ValueError,reason):
+                parse_declared_kernel_hops(
+                    self.make_log(content.replace("E # 7",forged+"E # 7",1)),
+                    doc,INV)
+
+        # A re-created gate and new CC may be legitimate. But a delayed CD
+        # from a previously deleted connection must NOT silently remove
+        # that new connection: it is causally ambiguous and must be rejected.
+        ambiguous=(
+            "GD m 4 g 21\n"
+            "GC m 4 g 21 n ethg$i i 0 o 0\n"
+            "CC sm 3 sg 11 dm 4 dg 21\n"
+            "CD sm 3 sg 11\n"
+        )
+        with self.assertRaisesRegex(ValueError,"ambiguous late kernel ConnectionDeleted"):
+            parse_declared_kernel_hops(
+                self.make_log(content.replace("E # 7",ambiguous+"E # 7",1)),
+                doc,INV)
+
+        # Both legitimate explicit CD -> GC -> CC and a late CD directly
+        # following GD are valid when there is no competing new CC.
+        reconnected=(
+            "GD m 4 g 21\n"
+            "CD sm 3 sg 11\n"
+            "GC m 4 g 21 n ethg$i i 0 o 0\n"
+            "CC sm 3 sg 11 dm 4 dg 21\n"
+        )
+        result=parse_declared_kernel_hops(
+            self.make_log(content.replace("E # 7",reconnected+"E # 7",1)),
+            doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+        self.assertFalse(result["packetDeliveryVerified"])
+
     def test_kernel_module_identity_and_ancestry_cannot_be_rebound(self):
         doc,content=self.fixture_log()
         root = next(line for line in content.splitlines(keepends=True)
