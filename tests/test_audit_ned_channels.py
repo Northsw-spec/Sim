@@ -129,7 +129,7 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
                 rows[name]["parameters"][0]["declaredValue"] = value
                 result = audit_ned_channel_source_contracts(rows)
                 self.assertEqual(result["verifiedDirectChannelParameters"], [])
-                self.assertIn("parameters", " ".join(result["findings"]))
+                self.assertIn("parameter list/types/values/defaults drifted", " ".join(result["findings"]))
         for name in ("inet.node.ethernet.Eth100M",
                      "inet.node.ethernet.Eth1G"):
             with self.subTest(name=name):
