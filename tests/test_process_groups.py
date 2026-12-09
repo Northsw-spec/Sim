@@ -44,7 +44,9 @@ class ProcessGroupTests(unittest.TestCase):
                     try:
                         stat_text = (Path("/proc") / str(child_pid) / "stat").read_text(encoding="ascii")
                         state = stat_text[stat_text.rfind(")") + 1:].split()[0]
-                    except FileNotFoundError:
+                    except (FileNotFoundError, ProcessLookupError):
+                        # /proc can raise ESRCH if the child disappears
+                        # between stat open and read after group termination.
                         state = "gone"
                     if state in {"Z", "X", "x", "gone"}:
                         break
