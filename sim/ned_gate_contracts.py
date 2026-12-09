@@ -161,4 +161,68 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
             NedGateShape("ethg", "inout", True),
         ),
     ),
+
+    NedGateContract(
+        "inet.common.ModuleMixin",
+        "db95cd448dbe407beeb3ff364e0da96d35e2b745dca1574eea9edb74d54396d8", "simple",
+        (),
+    ),
+    NedGateContract(
+        "inet.common.Module",
+        "4a2a7ac0b530514b349de469fe61e1e11c8113c86a09a58f176d67d477369e04", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.common.SimpleModule",
+        "99479f659bf8ef494a29dce603348c779e53ba0b6f89a444adb2c76f2878b4f6", "simple",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.base.NodeBase",
+        "644a302bb25a6e0822d72e12e499abec356f0896bbc7d99213d978ca79f2c79b", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.base.NetworkLayerNodeBase",
+        "05486a5596b6fb558e10877ca4e126c65d80d3d5b9f58927b67a4019c5105fd3", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.base.TransportLayerNodeBase",
+        "45856da1465f6e5b6a1757bf83a285d0402dffb16f4a0fe2e87e0b8f33856244", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.inet.StandardHost",
+        "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.inet.WirelessHost",
+        "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.node.inet.AdhocHost",
+        "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814", "module",
+        (),
+    ),
+    NedGateContract(
+        "inet.applications.tcpapp.TcpServerHostApp",
+        "7f3a3e01f3c837fcda223ba253fe3703eb0fe178e7f4af2fc4c94cdc1a0e31d4", "simple",
+        (
+            NedGateShape("socketIn", "input"),
+            NedGateShape("socketOut", "output"),
+        ),
+    ),
+    NedGateContract(
+        "inet.applications.tcpapp.TcpEchoApp",
+        "83a7ee1d9dd49c45f422eebb64b1517c8e3e775c9d0ab73d2b1d2a48170ac3ed", "simple",
+        (),
+    ),
 )
