@@ -188,6 +188,11 @@ def parse_declared_kernel_hops(
                     raise ValueError("multiple eventlog simulation starts")
                 saw_begin = True
             elif kind == "SE":
+                # A normally terminated run does not make an incomplete
+                # send sequence into a real kernel SendHop. The OMNeT++
+                # send lifecycle is BS -> (SD/SH)* -> ES within one event.
+                if message is not None:
+                    raise ValueError("kernel BeginSend missing EndSend before SimulationEnd")
                 # The upstream OMNeT++ eventlog specification distinguishes
                 # e=isError from c=resultCode. IMPORTANT: a successful
                 # simulation-time-limit termination produces e=0 c=38 in
@@ -282,6 +287,8 @@ def parse_declared_kernel_hops(
                               _positive_id(fields.get("sg")))
                 connections.pop(source_key, None)
             elif kind == "E":
+                if message is not None:
+                    raise ValueError("kernel BeginSend missing EndSend before next event")
                 new_number = _nonnegative_id(fields.get("#"))
                 new_time = _time(fields.get("t"))
                 # The OMNeT++ eventlog specification requires increasing
@@ -314,12 +321,17 @@ def parse_declared_kernel_hops(
                 message = None
                 current_send_candidates = []
             elif kind == "BS":
-                # Pair only a fully described BeginSend within a current event.
-                message = fields if event_number is not None else None
+                # A send must finish with ES before a new BS or event. Never
+                # overwrite an unfinished candidate with another message.
+                if event_number is None or message is not None:
+                    raise ValueError("kernel BeginSend without prior EndSend or event")
+                message = fields
                 current_send_candidates = []
             elif kind == "SH":
-                if not saw_begin or event_number is None or sim_time is None or not message:
-                    continue
+                if message is None:
+                    raise ValueError("kernel SendHop without BeginSend")
+                if not saw_begin or event_number is None or sim_time is None:
+                    raise ValueError("kernel SendHop outside an event")
                 try:
                     src = (_positive_id(fields.get("sm")),
                            _positive_id(fields.get("sg")))
@@ -374,7 +386,9 @@ def parse_declared_kernel_hops(
                     candidates.append(hop)
                     current_send_candidates.append(hop)
             elif kind == "ES":
-                if message is not None and current_send_candidates:
+                if message is None:
+                    raise ValueError("kernel EndSend without BeginSend")
+                if current_send_candidates:
                     # An ES is only an intended delivery. The subsequent
                     # E event must prove the receiver module was dispatched.
                     es_message = _nonnegative_id(fields.get("id"))
