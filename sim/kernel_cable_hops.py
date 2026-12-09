@@ -424,6 +424,18 @@ def parse_declared_kernel_hops(
                     send_event = _nonnegative_id(fields.get("pe"))
                     if es_message != begin_message or send_event != event_number:
                         raise ValueError("kernel EndSend does not match the physical SendHop")
+                    # ES closes the SAME kernel message, not merely a
+                    # coincidentally identical numerical id. Without this,
+                    # a forged ES could rename/reclassify the BS packet while
+                    # leaving a seemingly valid source-cable observation.
+                    # c/n/tree/encapsulation identities are invariant across
+                    # all BS->ES pairs in the pinned native raw replay.
+                    # Do NOT equate BS.pe and ES.pe: OMNeT++ may update pe
+                    # to the current send event, as actually observed.
+                    for identity_key in ("c", "n", "tid", "eid", "etid"):
+                        if message.get(identity_key) != fields.get(identity_key):
+                            raise ValueError(
+                                "kernel EndSend message identity differs from BeginSend")
                     arrival_module = _positive_id(fields.get("am"))
                     arrival_gate = _positive_id(fields.get("ag"))
                     arrival_time = _time(fields.get("at"))
