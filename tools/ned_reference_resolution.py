@@ -34,18 +34,12 @@ def _glob(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(pieces))
 
 
-def resolve_ned_reference(
+def _resolve_top_level(
     owner: Mapping[str, Any],
     name: str,
     declarations: Mapping[str, Mapping[str, Any]],
 ) -> str:
-    """Resolve visible *top-level* normal NED type names, fail on uncertainty.
-
-    For top-level normal NED types, imports take precedence over same-package
-    lookup. NED inner types are not present in the current AST index and MUST
-    NOT silently resolve by a coincidental global simple name. The owner
-    originates from source-hash-verified native NEDXML, never user input.
-    """
+    """Resolve an ordinary NED name among indexed top-level types only."""
     if not isinstance(name, str) or not _QUALIFIED.fullmatch(name):
         raise ValueError("invalid ordinary NED type reference " + repr(name))
     declared = owner.get("type")
@@ -91,3 +85,80 @@ def resolve_ned_reference(
         "unresolved scoped NED type " + name + " from " + declared
         + " (unindexed inner types are not guessed)"
     )
+
+
+def _inner_type_shadows(
+    owner: Mapping[str, Any],
+    simple_name: str,
+    declarations: Mapping[str, Mapping[str, Any]],
+    visited: frozenset[str],
+) -> bool:
+    """Check local and inherited inner-type scopes before ordinary imports.
+
+    Inner NED types take precedence over imports and same-package names. We
+    retain their identity and provenance, but do not attempt to instantiate
+    or resolve inner declarations as reviewed executable model contracts.
+    """
+    owner_name = owner.get("type")
+    if not isinstance(owner_name, str) or owner_name in visited:
+        raise ValueError("invalid or cyclic NED owner ancestry")
+    scoped = visited | frozenset({owner_name})
+    inner = owner.get("innerTypes", [])
+    if not isinstance(inner, list) or any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("name"), str)
+        or item.get("status") != "DISCOVERED_AST_NOT_EXECUTABLE"
+        for item in inner
+    ):
+        raise ValueError("malformed native inner NED scope for " + owner_name)
+    if any(item["name"] == simple_name for item in inner):
+        return True
+    parents = owner.get("extends", [])
+    if not isinstance(parents, list) or any(
+        not isinstance(item, str) for item in parents
+    ):
+        raise ValueError("invalid NED owner ancestry for " + owner_name)
+    for reference in parents:
+        # Even a parent reference may itself name a local inner type. Do
+        # not silently traverse a coincidentally named global module.
+        if "." not in reference and any(
+            item["name"] == reference for item in inner
+        ):
+            raise ValueError("NED inner parent is not a top-level reviewed type")
+        try:
+            parent_name = _resolve_top_level(owner, reference, declarations)
+        except ValueError as error:
+            raise ValueError(
+                "cannot exclude inherited inner type without resolved parent for "
+                + owner_name
+            ) from error
+        parent = declarations.get(parent_name)
+        if parent is None:
+            raise ValueError("missing NED ancestor " + parent_name)
+        if _inner_type_shadows(parent, simple_name, declarations, scoped):
+            return True
+    return False
+
+
+def resolve_ned_reference(
+    owner: Mapping[str, Any],
+    name: str,
+    declarations: Mapping[str, Mapping[str, Any]],
+) -> str:
+    """Resolve normal top-level NED references without inner-type shadowing.
+
+    OMNeT++ resolves a simple name from the owner/ancestor inner types before
+    imports and same-package declarations. A visible inner type is explicitly
+    rejected here, because inner types are discovery-only and have no reviewed
+    runtime adapter. Qualified top-level names still require an exact match.
+    """
+    if not isinstance(name, str) or not _QUALIFIED.fullmatch(name):
+        raise ValueError("invalid ordinary NED type reference " + repr(name))
+    if "." not in name and _inner_type_shadows(
+        owner, name, declarations, frozenset()
+    ):
+        raise ValueError(
+            "visible inner NED type shadows top-level reference: "
+            + owner["type"] + "." + name
+        )
+    return _resolve_top_level(owner, name, declarations)
