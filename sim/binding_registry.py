@@ -858,6 +858,11 @@ def project_v3_network(
         source_context = before
         if (item.module_source_contract is not None
                 or item.connection_source_contract is not None):
+            if item.module_source_contract is not None:
+                from .physical_bindings import validate_source_created_gate_signatures
+                validate_source_created_gate_signatures(
+                    expected_module_fields[item.id], inventory_baseline,
+                )
             source_context = EngineIR(
                 before.identity, before.revision, before.seed, before.time_limit,
                 before.nodes + expected_module_fields.get(item.id, ()),

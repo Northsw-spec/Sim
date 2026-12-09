@@ -800,6 +800,91 @@ class ProtocolPlanTests(unittest.TestCase):
             [x.id for x in plan_graph_bindings(doc, GRAPH_BINDINGS + (consumer, producer))].index(consumer.id),
         )
 
+
+    def test_source_created_nodes_require_real_versioned_ned_gate_signatures(self):
+        # The 1,274-entry type inventory does not include effective inherited
+        # gate declarations. A fabricated gate could previously produce valid
+        # source-only IR while generating invalid native NED.
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-interface-test", "kind": "network.future.module-provider",
+            "kindVersion": 1, "data": {}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        kind = "inet.queueing.source.ActivePacketSource"
+        source = EngineNode(
+            "verified-source", kind, "verifiedSource", {}, {},
+            scalar_gates={"out": "output"},
+        )
+        adapter = GraphBindingContract(
+            id="test-signature-gate",
+            inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-provider@1"}),
+            renderer=lambda d, ir, inventory: replace(
+                ir, nodes=ir.nodes + (source,),
+            ),
+            module_source_contract=lambda d, ir, inventory: (source,),
+        )
+        self.assertEqual(
+            project_v3_network(
+                doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,),
+            ).nodes[-1].ned_type,
+            kind,
+        )
+        for label, wrong in (
+            ("invented", replace(source, scalar_gates={"fakeGate": "output"})),
+            ("reversed", replace(source, scalar_gates={"out": "input"})),
+            ("vector-shape", replace(
+                source, gate_sizes={"out": 1}, scalar_gates={"out": "output"},
+            )),
+            ("inexistent-physical", replace(
+                source, gate_sizes={"ethg": 1}, scalar_gates={},
+            )),
+        ):
+            with self.subTest(case=label):
+                invoked = []
+                bogus = replace(
+                    adapter,
+                    module_source_contract=lambda d, ir, inventory, node=wrong: (node,),
+                    renderer=lambda d, ir, inventory: (invoked.append(True) or ir),
+                )
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    project_v3_network(
+                        doc, plan, INV, bindings=GRAPH_BINDINGS + (bogus,),
+                    )
+                self.assertEqual(invoked, [])
+
+    def test_source_created_physical_and_functional_vector_ports_are_distinct(self):
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-gate-types", "kind": "network.future.module-provider",
+            "kindVersion": 1, "data": {}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        nodes = (
+            EngineNode(
+                "new-ethernet-host", "inet.node.inet.StandardHost",
+                "newEthernetHost", {"ethg": 1}, {},
+            ),
+            EngineNode(
+                "new-packet-mux", "inet.queueing.common.PacketMultiplexer",
+                "newPacketMux", {"in": 2}, {},
+                scalar_gates={"in": "input", "out": "output"},
+            ),
+        )
+        binding = GraphBindingContract(
+            id="test-gate-categories", inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-provider@1"}),
+            renderer=lambda d, ir, inv: replace(ir, nodes=ir.nodes + nodes),
+            module_source_contract=lambda d, ir, inv: nodes,
+        )
+        result = project_v3_network(
+            doc, plan, INV, bindings=GRAPH_BINDINGS + (binding,),
+        )
+        self.assertEqual(result.nodes[-2:], nodes)
+
     def test_source_owned_inet_network_module_can_be_composed_without_core_changes(self):
         # INET uses network-level radio media and configurators in addition
         # to applications and protocols attached to existing hosts.

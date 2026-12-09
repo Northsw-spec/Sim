@@ -818,3 +818,25 @@ Två nya adversariella tester använder den verkliga, pinnade INET 4.7-typen
 adapter måste kunna konfigurera den härledda noden; en felaktig parameter
 underkänns. Detta är **källkodskomposition**, inte en implementerad
 IPv6/ND-bindning eller bevisad verklig IPv6-simulering.
+
+## Gate-signaturer för nya INET-moduler (2026-12-09)
+
+NED-deklarationsinventariet innehåller 1 274 typer men **inte** ett
+fullständigt ärvt gate- och parameterträd. Att en modul är upptäckt ger
+därför inte rätt att hitta på `out`-, `in`- eller `ethg`-portar.
+
+Nya, faktagenererade `EngineNode` går nu genom
+`validate_source_created_gate_signatures` innan deras renderer får köras:
+funktionella input/output-gates måste ha en entydig versionsbunden signatur
+med rätt riktning samt scalar-/vector-form i `DIRECTED_GATES`.
+Fysiska vector-gates kräver motsvarande mediefamilj i `PHYSICAL_PORTS`.
+Moduler helt utan portar, såsom en global IPv6-konfigurator, kan fortfarande
+instansieras utan påhittade gates. Den generiska kompilatorn behöver inga
+protokollvillkor.
+
+Motprov: `ActivePacketSource.out` som falsk input, vector eller odeklarerad
+`fakeGate` måste underkännas redan före adapter-rendering. Giltiga
+`StandardHost.ethg[]` och `PacketMultiplexer.in[]/out` förblir tillåtna.
+Detta gör inte automatisk universell NED-reflektion; fler familjer kräver
+fler granskade upstream-signaturer och riktiga motorprov. Modulspecifika
+parameterkontrakt och ärvda submoduler är ännu inte automatiskt indexerade.

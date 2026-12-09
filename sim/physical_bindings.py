@@ -150,6 +150,49 @@ def resolve_port(
     return contract
 
 
+def validate_source_created_gate_signatures(
+    nodes: Sequence[Any],
+    inventory: Mapping[str, Any],
+    *,
+    directed_contracts: Sequence[DirectedGateContract] = DIRECTED_GATES,
+    physical_contracts: Sequence[PhysicalPortContract] = PHYSICAL_PORTS,
+) -> None:
+    """Check declared ports of derived NED nodes against pinned gate adapters.
+
+    The upstream declaration inventory lists NED types, not inherited gate
+    schemas. Do not equate 'type exists' with 'this gate/direction exists'.
+    This is deliberately limited to explicit, source-reviewed signatures;
+    extending INET support adds contracts here, not protocol branches in IR.
+    """
+    for node in nodes:
+        # A functional input/output gate may be scalar or vector. One exact
+        # versioned signature must match BOTH direction and vector shape.
+        scalar_gates = node.scalar_gates or {}
+        for gate, direction in scalar_gates.items():
+            resolve_directed_gate(
+                node.ned_type, gate, direction, inventory,
+                indexed=gate in node.gate_sizes, contracts=directed_contracts,
+            )
+        # Device inout gate vectors are validated by a separate physical
+        # media contract. Source modules may legitimately have no gates,
+        # e.g. global network configurators or radio media modules.
+        for gate in node.gate_sizes:
+            if gate in scalar_gates:
+                continue
+            candidates = [
+                contract for contract in physical_contracts
+                if node.ned_type in contract.module_types
+                and contract.gate == gate
+                and contract.inet_version == inventory.get("inet", {}).get("version")
+            ]
+            if len(candidates) != 1:
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    "source-created INET module has no pinned NED gate "
+                    "signature: " + node.ned_type + " " + gate,
+                )
+
+
 def validate_physical_execution(
     document: Mapping[str, Any], inventory: Mapping[str, Any],
     *, contracts: Sequence[PhysicalPortContract] = PHYSICAL_PORTS,
