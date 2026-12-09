@@ -163,6 +163,32 @@ class NedAstInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate types"):
                 index_ned_ast(xml, inv, root)
 
+    def test_import_specifications_are_source_scoped_and_preserved(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            source = xml.replace(
+                b'<package name="inet.node.base" />',
+                b'<package name="inet.node.base" />'
+                b'<import import-spec="inet.applications.contract.IApp" />'
+                b'<import import-spec="inet.**.Packet*" />',
+            )
+            result = index_ned_ast(source, inv, root)
+            self.assertEqual(result["declarations"][0]["imports"], [
+                "inet.applications.contract.IApp",
+                "inet.**.Packet*",
+            ])
+
+    def test_rejects_empty_native_import_specification(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            source = xml.replace(
+                b'<package name="inet.node.base" />',
+                b'<package name="inet.node.base" />'
+                b'<import import-spec="" />',
+            )
+            with self.assertRaisesRegex(ValueError, "import specification"):
+                index_ned_ast(source, inv, root)
+
     def test_native_network_keyword_marker_reconciles_inventory_kind(self):
         scope, root, inv, xml = fake_ned_tree()
         with scope:
