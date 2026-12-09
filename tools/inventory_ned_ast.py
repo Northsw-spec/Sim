@@ -80,9 +80,28 @@ def _read_declaration(node: ET.Element, package: str) -> dict[str, Any]:
     params = node.find("parameters")
     gates = node.find("gates")
     submodules = node.find("submodules")
+    properties = _properties(params)
+    network_markers = [prop for prop in properties if prop["name"] == "isNetwork"]
+    if len(network_markers) > 1:
+        raise ValueError("duplicate native @isNetwork annotations on " + name)
+    network = False
+    if network_markers:
+        marker = network_markers[0]
+        literals = [
+            literal
+            for key in marker["keys"] for literal in key["literals"]
+        ]
+        if not marker["keys"] or literals == ["true"]:
+            network = True
+        elif literals != ["false"]:
+            raise ValueError("unrecognized native @isNetwork annotation on " + name)
+    # NED 'network Foo' is exported as a compound-module annotated with
+    # @isNetwork. Preserve the source inventory's distinct network kind.
+    kind = ("network" if network and node.tag == "compound-module"
+            else AST_KIND[node.tag])
     return {
         "type": name,
-        "kind": AST_KIND[node.tag],
+        "kind": kind,
         "extends": [x.get("name", "") for x in node.findall("extends")],
         "implements": [x.get("name", "") for x in node.findall("interface-name")],
         "parameters": [
@@ -95,7 +114,7 @@ def _read_declaration(node: ET.Element, package: str) -> dict[str, Any]:
             }
             for param in (params.findall("param") if params is not None else [])
         ],
-        "properties": _properties(params),
+        "properties": properties,
         "gates": [
             {
                 "name": gate.get("name"),
