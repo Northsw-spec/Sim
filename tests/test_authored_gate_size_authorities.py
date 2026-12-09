@@ -180,9 +180,14 @@ class ProductGateSizeIngressTests(unittest.TestCase):
                     "scope": "module", "moduleId": "host-a",
                     "path": "numEthInterfaces", "value": 2,
                 })
-            with self.subTest(mutation=mutation):
-                with self.assertRaisesRegex(DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"):
-                    compile_document(doc, self.inventory)
+            from sim.semantic import migrate_v1_to_v2
+            migrated = migrate_v1_to_v2(doc, self.inventory)
+            for schema, input_document in ((1, doc), (2, migrated)):
+                with self.subTest(mutation=mutation, schema=schema):
+                    with self.assertRaisesRegex(
+                        DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"
+                    ):
+                        compile_document(input_document, self.inventory)
 
 
 if __name__ == "__main__":
