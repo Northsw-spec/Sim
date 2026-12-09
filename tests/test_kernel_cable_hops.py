@@ -213,9 +213,10 @@ class KernelCableHopTests(unittest.TestCase):
                 self.make_log(enriched),doc,INV)["matchedHops"],1)
         for before, after in (
             ("ES id 99 tid 17", "ES id 99 tid 999"),
-            ("eid 18 etid 19 c inet::Packet", "eid 999 etid 19 c inet::Packet"),
-            ("etid 19 c inet::Packet n echo-request",
-             "etid 999 c inet::Packet n echo-request"),
+            ("ES id 99 tid 17 eid 18 etid 19",
+             "ES id 99 tid 17 eid 999 etid 19"),
+            ("ES id 99 tid 17 eid 18 etid 19",
+             "ES id 99 tid 17 eid 18 etid 999"),
             ("ES id 99 tid 17", "ES id 99"),
         ):
             with self.subTest(change=(before,after)), self.assertRaisesRegex(
