@@ -370,6 +370,12 @@ def validate_physical_execution(
                         "NOT_SEMANTICALLY_BOUND",
                         contract.id + " requires explicit " + typed_kind + " channel parameter " + field,
                     )
+        # The channel's NED type and two typed field names are not enough:
+        # no invented Ethernet datarate/length and no zero/byte-valued PPP
+        # rate may be emitted. Only the exact native-tested source profiles
+        # are executable; save/edit remains governed by validate_v3().
+        from .channel_parameter_contracts import require_channel_parameter_profile
+        require_channel_parameter_profile(props.get("channelType"), source, values)
 
     # A generated compound gate is a transparent inout pair. Collapse these
     # source-identified passage ports to reconstruct each end-to-end physical
