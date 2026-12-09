@@ -767,3 +767,21 @@ pinnade NED-inventariet *före renderer-körning*. De får också vara explicita
 mål för sin egen adapters källverifierade INI-inställningar, exempelvis ett
 infrastrukturobjekts parametrar. Existerande moduler utan matchande fakta
 får däremot inte ändras via den genvägen.
+
+## Komposition av härledda INET-delgrafer (2026-12-09)
+
+NED-moduler kan även behöva faktastyrda gate-kopplingar. En andra
+oberoende källa `connection_source_contract(document, base_ir, inventory)`
+kan deklarera en ordnad serie `EngineConnection` i samma adapter som
+`module_source_contract`. Kompilatorn tillåter enbart **append** av
+nya, exakt källverifierade anslutningar. Ursprungliga kablar, riktning,
+gruppscope och gates får aldrig ändras av en protokolladapter.
+
+Moduler + anslutningar valideras tillsammans i `validate_engine_ir` före
+rendering. Därmed kan framtida adaptrar bygga en egen explicit NED-delgraf
+för exempelvis ett INET-kösystem utan ytterligare protokollvillkor i
+runner/controller. Tester använder riktiga INET 4.7 NED-deklarationer
+`ActivePacketSource` och `PassivePacketSink` samt en riktad gate-koppling.
+En felaktigt riktad, borttappad eller extra anslutning avvisas innan NED
+skrivs. Detta är **source-only arkitekturprov**, inte en ny verifierad
+pakettrafikfunktion.

@@ -15,7 +15,9 @@ from sim.binding_registry import (
     plan_graph_bindings, project_v3_network,
 )
 from sim.domain import DocumentError, validate_document
-from sim.engine_ir import EngineIR, EngineNode, EngineSetting
+from sim.engine_ir import (
+    EngineIR, EngineNode, EngineSetting, EngineConnection, EngineEndpoint,
+)
 from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
@@ -742,6 +744,122 @@ class ProtocolPlanTests(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(DocumentError, "INVALID_MODULE_SEMANTICS"):
                     project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,))
+
+
+    def test_source_owned_directed_subgraph_has_real_pinned_inet_ned_types(self):
+        # A future queueing/traffic adapter can generate a NED subgraph:
+        # two explicit modules, source-owned ports, and a directed connection.
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-queue-intent", "kind": "network.future.directed-pipeline",
+            "kindVersion": 1, "data": {"mode": "basic"}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        modules = (
+            EngineNode(
+                "derived-queue-source",
+                "inet.queueing.source.ActivePacketSource",
+                "derivedSource", {}, {}, scalar_gates={"out": "output"},
+            ),
+            EngineNode(
+                "derived-queue-sink",
+                "inet.queueing.sink.PassivePacketSink",
+                "derivedSink", {}, {}, scalar_gates={"in": "input"},
+            ),
+        )
+        connections = (
+            EngineConnection(
+                "derived-queue-wire",
+                EngineEndpoint("derived-queue-source", "out", None),
+                EngineEndpoint("derived-queue-sink", "in", None),
+                None, {}, direction="directed",
+            ),
+        )
+        adapter = GraphBindingContract(
+            id="test-owned-subgraph", inet_version="4.7.0",
+            kinds=frozenset({"network.future.directed-pipeline@1"}),
+            renderer=lambda d, ir, inv: replace(
+                ir, nodes=ir.nodes + modules,
+                connections=ir.connections + connections,
+            ),
+            module_source_contract=lambda d, ir, inv: modules,
+            connection_source_contract=lambda d, ir, inv: connections,
+        )
+        compiled = project_v3_network(
+            doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,),
+        )
+        self.assertEqual(len(compiled.nodes), len(plan.nodes) + 2)
+        self.assertEqual(len(compiled.connections), len(plan.connections) + 1)
+        self.assertEqual(compiled.connections[-1].direction, "directed")
+
+        for case, outputs in (
+            ("omit", ()),
+            ("rewire", (replace(
+                connections[0], target=EngineEndpoint(
+                    "derived-queue-source", "out", None),
+            ),)),
+            ("duplicate", connections + connections),
+        ):
+            with self.subTest(case=case):
+                broken = replace(
+                    adapter, renderer=lambda d, ir, inv, result=outputs: replace(
+                        ir, nodes=ir.nodes + modules,
+                        connections=ir.connections + result,
+                    ),
+                )
+                with self.assertRaisesRegex(DocumentError, "INVALID_CONNECTION_SEMANTICS"):
+                    project_v3_network(
+                        doc, plan, INV, bindings=GRAPH_BINDINGS + (broken,),
+                    )
+
+    def test_unowned_topology_mutation_and_invalid_derived_gate_fail(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        adapter = GraphBindingContract(
+            "test-no-connection-rights", "4.7.0",
+            frozenset({"network.future.directed-pipeline@1"}),
+            lambda d, ir, inv: ir,
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(
+                adapter, plan, replace(
+                    plan, connections=plan.connections + (plan.connections[0],),
+                ),
+            )
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(
+                adapter, plan, replace(
+                    plan, connections=(replace(
+                        plan.connections[0], identity="other-link",
+                    ),) + plan.connections[1:],
+                ),
+            )
+        bad = EngineConnection(
+            "invalid-directed-edge",
+            EngineEndpoint("nonexistent-node", "out", None),
+            EngineEndpoint("nonexistent-node2", "in", None),
+            None, {}, direction="directed",
+        )
+        future = typed_ospf_document()
+        future["facts"].append({
+            "id": "future-queue-intent", "kind": "network.future.directed-pipeline",
+            "kindVersion": 1, "data": {}, "references": [],
+        })
+        future = validate_document(future, INV)
+        invoked = []
+        bad_adapter = GraphBindingContract(
+            "test-bad-edge-oracle", "4.7.0",
+            frozenset({"network.future.directed-pipeline@1"}),
+            lambda d, ir, inv: (invoked.append(True) or ir),
+            connection_source_contract=lambda d, ir, inv: (bad,),
+        )
+        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+            project_v3_network(
+                future, EngineIR.from_graph(future), INV,
+                bindings=GRAPH_BINDINGS + (bad_adapter,),
+            )
+        self.assertEqual(invoked, [])
 
     def test_created_inet_modules_are_valid_module_setting_targets(self):
         doc = validate_document(typed_ospf_document(), INV)

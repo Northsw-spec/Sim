@@ -12,7 +12,9 @@ import json
 from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError, validate_document
-from .engine_ir import EngineIR, EngineNode, EngineSetting, validate_engine_ir
+from .engine_ir import (
+    EngineIR, EngineConnection, EngineNode, EngineSetting, validate_engine_ir,
+)
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
@@ -146,6 +148,11 @@ class GraphBindingContract:
     # This independent projection is computed before any renderer runs.
     module_source_contract: Callable[
         [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineNode],
+    ] | None = None
+    # Derived subgraphs also require cables or directed NED gate connections.
+    # These are explicit, independently source-accounted IR contributions.
+    connection_source_contract: Callable[
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineConnection],
     ] | None = None
     emits_host_apps: bool = False
     app_source_contract: Callable[
@@ -292,6 +299,12 @@ def plan_graph_bindings(
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " has an invalid source-created module contract",
+            )
+        if (item.connection_source_contract is not None
+                and not callable(item.connection_source_contract)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has an invalid source-created connection contract",
             )
         if (item.setting_source_contract is not None and not owned_ini
                 or item.node_source_contract is not None
@@ -510,6 +523,15 @@ def _freeze_source_expectation(
                 raise TypeError("module source contract must return EngineNode objects")
             result = tuple(result)
             json_value = [node.legacy_fingerprint() for node in result]
+        elif kind == "connections":
+            if not isinstance(result, (tuple, list)) or any(
+                    not isinstance(connection, EngineConnection)
+                    or type(connection.identity) is not str
+                    or not isinstance(connection.channel_parameters, Mapping)
+                    for connection in result):
+                raise TypeError("connection source contract must return EngineConnection objects")
+            result = tuple(result)
+            json_value = [connection.legacy_fingerprint() for connection in result]
         elif kind == "apps":
             if not isinstance(result, Mapping) or any(
                     type(owner) is not str
@@ -585,7 +607,10 @@ def _assert_adapter_effects(
     # before accessing .path, .parameters or tuple slices, so the public
     # compiler fails closed with a stable DocumentError rather than an
     # uncontrolled AttributeError/TypeError.
-    if (type(after.settings) is not tuple
+    if (type(after.connections) is not tuple
+            or any(not isinstance(link, EngineConnection)
+                   for link in after.connections)
+            or type(after.settings) is not tuple
             or any(not isinstance(row, EngineSetting)
                    or not isinstance(row.path, str)
                    for row in after.settings)
@@ -609,10 +634,19 @@ def _assert_adapter_effects(
     if binding.module_source_contract is not None:
         owned_ids.update(node.identity for node in after.nodes[len(before.nodes):])
     stable_fields = ("identity", "revision", "seed", "time_limit",
-                     "connections", "provenance", "naming_policy")
+                     "provenance", "naming_policy")
     if any(not _strict_ir_equal(getattr(before, field), getattr(after, field))
            for field in stable_fields):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " altered network identity or topology")
+    if (len(after.connections) < len(before.connections)
+            or not _strict_ir_equal(
+                after.connections[:len(before.connections)], before.connections)
+            or (len(after.connections) > len(before.connections)
+                and binding.connection_source_contract is None)):
+        raise DocumentError(
+            "UNSAFE_BINDING_EFFECT",
+            binding.id + " rewrote source topology or added connections without a source contract",
+        )
     if not _strict_ir_equal(after.settings[:len(before.settings)], before.settings):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " rewrote existing INI settings")
     for setting in after.settings[len(before.settings):]:
@@ -750,6 +784,7 @@ def project_v3_network(
     expected_node_fields = {}
     expected_ini_fields = {}
     expected_module_fields = {}
+    expected_connection_fields = {}
     for item in schedule:
         if item.setting_source_contract is not None:
             expected_ini_fields[item.id] = _freeze_source_expectation(
@@ -765,14 +800,23 @@ def project_v3_network(
                     deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
                 ),
             )
-            # Validate the source-authored additions as real INET NED
-            # declarations before rendering; e.g., no boolean gate lengths,
-            # missing upstream types, duplicate NED names or invalid groups.
+        if item.connection_source_contract is not None:
+            expected_connection_fields[item.id] = _freeze_source_expectation(
+                item, "connections",
+                lambda: item.connection_source_contract(
+                    deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
+                ),
+            )
+        if (item.module_source_contract is not None
+                or item.connection_source_contract is not None):
+            # Validate derived modules and their gate-level wiring as ONE
+            # source-authored subgraph, before any adapters render.
             validate_engine_ir(
                 EngineIR(
                     plan.identity, plan.revision, plan.seed, plan.time_limit,
-                    plan.nodes + expected_module_fields[item.id],
-                    plan.connections, plan.settings, plan.provenance,
+                    plan.nodes + expected_module_fields.get(item.id, ()),
+                    plan.connections + expected_connection_fields.get(item.id, ()),
+                    plan.settings, plan.provenance,
                     plan.naming_policy, plan.groups,
                 ),
                 inventory,
@@ -862,6 +906,13 @@ def project_v3_network(
             raise DocumentError(
                 "INVALID_MODULE_SEMANTICS",
                 item.id + " omitted, added or altered source-authored INET modules",
+            )
+        if item.connection_source_contract is not None and not _strict_ir_equal(
+                next_plan.connections[len(before.connections):],
+                expected_connection_fields[item.id]):
+            raise DocumentError(
+                "INVALID_CONNECTION_SEMANTICS",
+                item.id + " omitted, added or rewired source-authored INET connections",
             )
         if item.setting_source_contract is not None:
             emitted_settings = next_plan.settings[len(before.settings):]
