@@ -161,6 +161,8 @@ def index_ned_ast(
     source_inventory = {
         item["type"]: item for item in inventory["declarations"]
     }
+    if len(source_inventory) != len(inventory["declarations"]):
+        raise ValueError("duplicate types in pinned source inventory")
     output: list[dict[str, Any]] = []
     already: set[str] = set()
     unmatched: list[str] = []
@@ -196,6 +198,7 @@ def index_ned_ast(
             })
             output.append(entry)
     output.sort(key=lambda item: (item["type"], item["source"]))
+    inventory_only = sorted(source_inventory.keys() - already)
     return {
         "schemaVersion": 1,
         "kind": "inet-ned-ast-source-shapes",
@@ -210,6 +213,7 @@ def index_ned_ast(
         "topLevelDeclarationsParsed": len(output),
         "inventoryMatchedDeclarations": len(output) - len(unmatched),
         "inventoryMismatches": sorted(unmatched),
+        "inventoryOnlyDeclarations": inventory_only,
         "declarations": output,
     }
 
@@ -247,6 +251,18 @@ def assert_reviewed_examples(index: Mapping[str, Any]) -> None:
     exact("inet.queueing.common.OmittedPacketFlow")
 
 
+def assert_full_inventory_parity(index: Mapping[str, Any]) -> None:
+    """Fail if either side of the pinned upstream declaration map is missing."""
+    native_only = index["inventoryMismatches"]
+    source_only = index["inventoryOnlyDeclarations"]
+    if native_only or source_only:
+        raise ValueError(
+            "pinned native NEDXML/source inventory parity failed: "
+            + str(len(native_only)) + " unmatched AST declarations, "
+            + str(len(source_only)) + " inventory-only declarations"
+        )
+
+
 def export_from_pinned_engine(
     engine_root: Path, inventory: Mapping[str, Any],
     *, timeout: int = 100,
@@ -276,6 +292,7 @@ def export_from_pinned_engine(
             raise ValueError("native NEDXML export is missing or too large")
         index = index_ned_ast(output.read_bytes(), inventory, inet)
     assert_reviewed_examples(index)
+    assert_full_inventory_parity(index)
     return index
 
 
@@ -298,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             "declarations": result["topLevelDeclarationsParsed"],
             "matched": result["inventoryMatchedDeclarations"],
             "mismatches": len(result["inventoryMismatches"]),
+            "inventoryOnly": len(result["inventoryOnlyDeclarations"]),
         }, sort_keys=True))
     except (ValueError, OSError, subprocess.TimeoutExpired, ET.ParseError) as error:
         print("pinned NEDXML inventory failed: " + str(error), file=sys.stderr)
