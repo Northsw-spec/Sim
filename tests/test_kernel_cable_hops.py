@@ -224,12 +224,19 @@ class KernelCableHopTests(unittest.TestCase):
             text.replace("SH sm 3 sg 11","SH sm 3 sg 999"),
             text.replace("MC id 4 c inet::NodeBase pid 1 n ","MC id 4 c inet::NodeBase pid 1 n UNTRUSTED."),
             text.replace("GC m 4 g 21 n ethg$i","GC m 4 g 21 n nonsense"),
-            text.replace("MC id 4 c inet::NodeBase pid 1","MC id 4 c inet::NodeBase pid 999"),
         ):
             with self.subTest(changed=changed[-160:]):
                 result=parse_declared_kernel_hops(self.make_log(changed),doc,INV)
                 self.assertEqual(result["observations"],[])
                 self.assertEqual(result["matchedHops"],0)
+
+        # A module whose parent was never created is an impossible
+        # kernel genealogy, not a well-formed trace with zero cable hops.
+        forged_parent=text.replace(
+            "MC id 4 c inet::NodeBase pid 1",
+            "MC id 4 c inet::NodeBase pid 999")
+        with self.assertRaisesRegex(ValueError, "created before its parent"):
+            parse_declared_kernel_hops(self.make_log(forged_parent),doc,INV)
 
         # A CC to an uncreated destination gate is not merely an unmatched
         # but otherwise well-formed cable: it contradicts OMNeT++ gate
