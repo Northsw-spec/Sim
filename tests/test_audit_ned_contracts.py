@@ -21,6 +21,10 @@ MODELS = (
         static_submodules={"io": "example.Fixed"},
         complete_direct_submodules=True,
     ),
+    NedTypeContract(
+        "example.Fallback", SHA, implements=frozenset({"example.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
 )
 INTERFACES = (
     NedInterfaceContract("example.IApp", SHA, "example.Fallback", SHA),
@@ -69,7 +73,7 @@ def fixture() -> dict:
             "name": "omittedTypename",
             "keys": [{"name": "", "literals": ["Fallback"]}],
         }]),
-        row("example.Fallback", "simple"),
+        row("example.Fallback", "simple", implements=["IApp"]),
         row("example.Fixed", "simple"),
     ]
     return {
@@ -97,7 +101,12 @@ class ReviewedNedAuditTests(unittest.TestCase):
         self.assertTrue(report["passed"], report["findings"])
         self.assertEqual(report["status"], STATUS)
         self.assertEqual(report["sourceContractsChecked"], 5)
-        self.assertEqual(report["modelContractsChecked"], 2)
+        self.assertEqual(report["modelContractsChecked"], 3)
+        self.assertEqual(len(report["verifiedReviewedLikeSelections"]), 1)
+        self.assertEqual(
+            report["verifiedReviewedLikeSelections"][0]["selectedType"],
+            "example.Fallback",
+        )
         self.assertEqual(report["vectorContractsChecked"], 1)
         self.assertEqual(report["interfaceContractsChecked"], 1)
         self.assertEqual(report["reviewedEffectiveParameterTypes"]["example.Base"],
@@ -200,6 +209,62 @@ class ReviewedNedAuditTests(unittest.TestCase):
         idx = fixture()
         find(idx, "example.Fallback")["sourceSha256"] = ALT
         self.assertFalse(audit(idx)["passed"])
+
+    def test_reviewed_nonempty_parametric_default_needs_interface_and_sha(self):
+        idx = fixture()
+        app = find(idx, "example.App")
+        app["submodules"][0]["likeExpression"] = '"Selected"'
+        selected = NedTypeContract(
+            "example.Selected", SHA, implements=frozenset({"example.IApp"}),
+            complete_parameter_inheritance=False,
+        )
+        with_default = (
+            MODELS[0],
+            NedTypeContract(
+                "example.App", SHA, parent="example.Base",
+                implements=frozenset({"example.IApp"}),
+                parametric_slots={
+                    "flow": NedSubmoduleSlot("example.IApp", "example.Selected", "always"),
+                },
+                static_submodules={"io": "example.Fixed"},
+                complete_direct_submodules=True,
+            ),
+            MODELS[2], selected,
+        )
+        idx["declarations"].append(row("example.Selected", "simple",
+                                        implements=["IApp"]))
+        idx["topLevelDeclarationsParsed"] += 1
+        def check():
+            return audit_reviewed_contracts(
+                idx, model_contracts=with_default,
+                interface_contracts=INTERFACES, vector_contracts=VECTORS,
+            )
+        report = check()
+        self.assertTrue(report["passed"], report["findings"])
+        self.assertEqual(report["verifiedReviewedLikeSelections"][0]["selectedType"],
+                         "example.Selected")
+        # A syntactically valid typename with a wrong interface must be
+        # rejected even if the spelling and SHA-reviewed name are unchanged.
+        find(idx, "example.Selected")["implements"] = []
+        self.assertFalse(check()["passed"])
+        find(idx, "example.Selected")["implements"] = ["IApp"]
+        find(idx, "example.Selected")["sourceSha256"] = ALT
+        self.assertFalse(check()["passed"])
+
+    def test_empty_omitted_typename_fallback_must_really_implement_interface(self):
+        idx = fixture()
+        find(idx, "example.Fallback")["implements"] = []
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("omitted typename fallback", " ".join(report["findings"]))
+
+    def test_ambiguous_simple_fallback_typename_is_rejected(self):
+        idx = fixture()
+        idx["declarations"].append(row("other.Fallback", "simple"))
+        idx["topLevelDeclarationsParsed"] += 1
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("ambiguous", " ".join(report["findings"]))
 
     def test_complete_reviewed_inheritance_rejects_unreviewed_typed_fields(self):
         idx = fixture()
