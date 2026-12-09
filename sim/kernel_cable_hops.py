@@ -165,6 +165,12 @@ def parse_declared_kernel_hops(
 
     gates: dict[tuple[int, int], tuple[str, int | None, bool]] = {}
     connections: dict[tuple[int, int], tuple[int, int]] = {}
+    # OMNeT++ can report ModuleDeleted BEFORE its ConnectionDeleted and
+    # GateDeleted callbacks. Remember exactly which identities were live
+    # when retired; a fabricated orphan or duplicate CD/GD cannot be
+    # mistaken for a legitimate delayed teardown notification.
+    pending_gate_deletions: set[tuple[int, int]] = set()
+    pending_connection_deletions: set[tuple[int, int]] = set()
     candidates: list[dict[str, Any]] = []
     # Each candidate is captured at the exact SH, and may be upgraded to a
     # kernel RECEIVER MODULE event only after an ES and a later matching E.
@@ -250,10 +256,16 @@ def parse_declared_kernel_hops(
                 if module not in modules:
                     raise ValueError("kernel module deleted without live creation")
                 modules.pop(module)
-                # Remove this module's gates AND all connections incident
-                # to them. Otherwise a later CC can resurrect a deleted
-                # endpoint even though the module identity is a tombstone.
+                # In real OMNeT++ 6.4 the MD notification precedes some
+                # CD/GD notifications. Retire only ACTUALLY live IDs, then
+                # accept each later deletion exactly once. Never leave a
+                # retired gate connected to a surviving live source.
+                pending_gate_deletions.update(
+                    key for key in gates if key[0] == module)
                 gates = {k: v for k, v in gates.items() if k[0] != module}
+                pending_connection_deletions.update(
+                    key for key, dest in connections.items()
+                    if key[0] == module or dest[0] == module)
                 connections = {k: v for k, v in connections.items()
                                if k[0] != module and v[0] != module}
                 # The OMNeT++ cEnvir API does not guarantee deletion order
@@ -273,10 +285,10 @@ def parse_declared_kernel_hops(
                 key = (owner, gate_id)
                 if owner not in modules:
                     raise ValueError("kernel gate created before its parent module")
-                if key in gates:
-                    # An existing numerical gate is not re-created without
-                    # GateDeleted. Overwriting its direction or index could
-                    # turn a different port into apparent physical evidence.
+                if key in gates or key in pending_gate_deletions:
+                    # A numerical gate can only be reused after a real GD.
+                    # In particular, a late GD after MD must first consume
+                    # the corresponding retired identity.
                     raise ValueError("duplicate kernel gate creation without deletion")
                 index_text = fields.get("i", "-1")
                 if not index_text.lstrip("-").isdigit():
@@ -294,13 +306,20 @@ def parse_declared_kernel_hops(
                 gates[key] = (name, None if idx == -1 else idx, output)
             elif kind == "GD":
                 key = (_positive_id(fields.get("m")), _positive_id(fields.get("g")))
-                gates.pop(key, None)
-                # A connection dies when EITHER gate endpoint is deleted.
-                # Previously only deletion of the sender removed it. A later
-                # recreated destination gate with the same numerical ID could
-                # falsely inherit the old physical cable without a new CC.
-                connections = {source: dest for source, dest in connections.items()
-                               if source != key and dest != key}
+                if key in gates:
+                    gates.pop(key)
+                    # A live GD implicitly retires incident connections.
+                    # Later native CD for one of them is allowed once only.
+                    pending_connection_deletions.update(
+                        source for source, dest in connections.items()
+                        if source == key or dest == key)
+                    connections = {source: dest for source, dest in connections.items()
+                                   if source != key and dest != key}
+                elif key in pending_gate_deletions:
+                    # Legitimate MD -> GD teardown in pinned OMNeT++.
+                    pending_gate_deletions.remove(key)
+                else:
+                    raise ValueError("kernel GateDeleted without live or retired gate")
             elif kind == "CC":
                 source_key = (_positive_id(fields.get("sm")),
                               _positive_id(fields.get("sg")))
@@ -324,7 +343,18 @@ def parse_declared_kernel_hops(
             elif kind == "CD":
                 source_key = (_positive_id(fields.get("sm")),
                               _positive_id(fields.get("sg")))
-                connections.pop(source_key, None)
+                if source_key in connections:
+                    if source_key in pending_connection_deletions:
+                        # Old delayed CD versus new live CC is ambiguous:
+                        # never destroy or certify the new connection.
+                        raise ValueError("ambiguous late kernel ConnectionDeleted after reconnection")
+                    connections.pop(source_key)
+                elif source_key in pending_connection_deletions:
+                    # Legitimate MD/GD -> CD teardown for a known retired
+                    # connection. A second CD must fail below.
+                    pending_connection_deletions.remove(source_key)
+                else:
+                    raise ValueError("kernel ConnectionDeleted without live or retired connection")
             elif kind == "E":
                 if message is not None:
                     raise ValueError("kernel BeginSend missing EndSend before next event")
