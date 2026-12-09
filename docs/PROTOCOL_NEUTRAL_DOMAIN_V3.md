@@ -1430,58 +1430,76 @@ får därför använda dessa källstandarder som slutgiltiga
 runtime-kontakter utan ett senare separat, verkligt
 native OMNeT++-instansbevis.
 
-## Native OMNeT++ gateSize() – faktiskt instansierade vektorportar (2026-12-09)
+## Native OMNeT++ gateSize(), gate++ och anslutna portpar (2026-12-09)
 
-Ett nytt, **separat körbart C++-observatörsprov**
-`sim/observers/cpp/GateVectorSizeProbe.cc` och NED-typ
-`sim.observers.GateVectorSizeProbe` är tillagt. Det byggs
-isolerat mot den **pinnade** OMNeT++ 6.4.0/INET 4.7.0-motorn
-genom `tools/run_v3_gate_vector_runtime.py`. Provet är
-**inte** en ny produktnod eller ett nytt protokoll.
+`sim/observers/cpp/GateVectorSizeProbe.cc` är en Sim-ägd
+**C++-observatör**, byggd separat mot den SHA-pinnade OMNeT++ 6.4.0 /
+INET 4.7.0-motorn. Den kör ett äkta händelsebaserat prov efter
+nätverksinitiering. Den läser `cModule::gateSize(...)` samt
+`cGate::isConnectedOutside()` för de två halvorna i varje
+`hostB.ethg[]`-portpar. Värdena skrivs till native `.sca`;
+inga NED-defaultsträngar konverteras till påstådda instansstorlekar.
 
-Provet använder den redan native-verifierade infrastrukturnät-
-fixturen som utgångspunkt och kör **två faktiska nätverk**
-med samma topologi, applikationer, radiomiljö, konfiguration
-och kabel `accessPoint.ethg[0] <--> hostB.ethg[0]`.
-Endast antalet deklarerade *instans-gates* för
-`hostB.ethg[]` ändras: `ethg[1]` respektive `ethg[2]`.
-NED-fixturen får `connections allowunconnected` i **båda**
-körningar så att en extra, oansluten port inte tvingar fram
-en påhittad fysisk kabel.
+Den befintliga, källgranskade infrastrukturnät-fixturen används i
+**fyra separata native-instansieringar**. Alla har samma
+`accessPoint.ethg[0] <--> Eth100M <--> hostB.ethg[0]`-kabel,
+samma övriga noder, radiomiljö, applikationer och simuleringskonfiguration.
+Varje variant har en uttryckligt granskad enda skillnad:
 
-C++-observatören kör ett schemalagt event efter native
-initialisering och frågar de riktiga OMNeT++-objekten med
-`cModule::gateSize(...)`. Den skriver fem scalars till
-ursprunglig native `.sca`. Den oberoende granskaren
-`tools/verified_native_gate_counts.py` måste verifiera
-exact modulägare, fem entydiga icke-negativa heltalsvärden
-och ett matchat **negativt test med exakt en förändring**:
+1. **Explicit 1:** submodulens NED anger `hostB.ethg[1]`.
+2. **Explicit 2:** samma deklaration ändras till `hostB.ethg[2]`;
+   den extra porten saknar avsiktligt kabel.
+3. **Instansparameter 2:** ingen explicit storlek i
+   `hostB`-submodulens NED; endast
+   `*.hostB.numEthInterfaces = 2` tillkommer i `omnetpp.ini`.
+4. **`gate++`:** ingen explicit storlek i submodulens NED;
+   den enda kabelförbindelsen använder `hostB.ethg++`.
+   Motorn väljer/expanderar gate-vektorn vid nätbyggnad.
 
-| Gate | Första körningen | Ändrad körning |
-| --- | ---: | ---: |
-| `hostB.ethg` | 1 | 2 |
-| `hostB.pppg` | 0 | 0 |
-| `hostA.radioIn` | 1 | 1 |
-| `accessPoint.radioIn` | 1 | 1 |
-| `accessPoint.ethg` | 1 | 1 |
+Alla fyra använder `connections allowunconnected` för att inte
+skapa en falsk kabel till en ledig gate. Native-C++-beviset
+måste ge följande sju skalärer för respektive nätinstans:
 
-Körningen vägrar godkännas vid annan motor/binär-SHA,
-annan inläst INET-library, fel C++-observatör,
-förändrad NED-fixtur, avsaknad av .sca, oäkta scalar,
-fel ägare, ingen skillnad eller oavsiktlig ändring
-av de fyra kontrollvektorerna. Originalfiler, SHA-256,
-käll-commit, kompilationslogg och rapport lagras i
-`v3-gate-vector-runtime-evidence` som ett extra steg
-i `Pinned v3 engine proof`.
+| Native observation | Explicit 1 | Explicit 2 | Parameter 2 | `gate++` |
+| --- | ---: | ---: | ---: | ---: |
+| `hostB.ethg` (portar) | 1 | 2 | 2 | 1 |
+| `hostB.ethg.connectedPairs` | 1 | 1 | 1 | 1 |
+| `hostB.ethg.unconnectedPairs` | 0 | 1 | 1 | 0 |
+| `hostB.pppg` | 0 | 0 | 0 | 0 |
+| `hostA.radioIn` | 1 | 1 | 1 | 1 |
+| `accessPoint.radioIn` | 1 | 1 | 1 | 1 |
+| `accessPoint.ethg` | 1 | 1 | 1 | 1 |
 
-**Bevisgräns:** Dessa observationer styrker endast
-*två specifika* uppbyggda INET-nät och deras fem
-gate-vektor-storlekar i denna körning. De gör inte
-`numEthInterfaces` till en allmän numerisk garant,
-verifierar inte alla `gate++`-fall, och ger inte
-automatiskt en universell NED-parameterutvärderare
-eller ytterligare färdiga Sim-adaptrar.
-Det tidigare källkontraktets
-`evaluatedInstanceGateCount: null` förblir korrekt
-och oberoende av detta avgränsade runtime-bevis.
+`tools/verified_native_gate_counts.py` verifierar strikt namn,
+rätt ägarmodul, sju unika heltalsvärden och att endast den
+väntade portstorleken/lediga porten skiljer fallen åt.
+`tools/run_v3_gate_vector_runtime.py` binder varje körning till
+ren Git-commit, pinnad motor och faktiska library-loads,
+källor och SHA-256 för C++-bibliotek, genererad NED/INI,
+original-`.sca` och loggar.
+
+**Separat offline-återspelning**:
+`tools/replay_native_gate_vector_evidence.py` läser de fyra
+originalfallen direkt ur CI-artefakten. Den avvisar bland annat
+saknade/symlinkade/överskridna filer, ändrade SHA-256,
+annan nätidentitet, avvikande NED/INI-muteringar,
+utbytt observer-bibliotek, saknade/förfalskade scalars och
+en offentliggjord rapport som inte kan rekonstrueras från
+råfilerna. Återspelningen kräver **inte** omkörning av motorn;
+den är därför verifiering av rådata, inte ett andra
+oberoende motorutförande. Både motorkörning och replay måste
+passera innan resten av `Pinned v3 engine proof` körs.
+
+**Bevisgräns:** De fyra observationerna gäller endast
+dessa specifika instansnät. Att NED kan hantera
+`gate++` generellt enligt OMNeT++-specifikationen innebär
+inte att Sim redan kan utvärdera godtyckliga
+NED-/INI-storleksuttryck, bygga andra topologier
+eller garantera länkpolicyer i produktens UI.
+De tidigare granskade symboliska källkontrakten har
+fortfarande `evaluatedInstanceGateCount: null`.
+Ingen ny produktnod eller nytt protokoll införs av observatören.
+
+Referens: https://doc.omnetpp.org/manual/appendix-ned-ref
+(Connections, gate++ och inout-gate-par).
 
