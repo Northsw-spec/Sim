@@ -813,6 +813,71 @@ class ProtocolPlanTests(unittest.TestCase):
                         doc, plan, INV, bindings=GRAPH_BINDINGS + (broken,),
                     )
 
+
+    def test_dependency_can_wire_module_created_by_earlier_adapter(self):
+        # The producer's node must exist in the *verified prior IR* when the
+        # dependent adapter freezes its independent connection projection.
+        doc = typed_ospf_document()
+        doc["facts"].extend((
+            {"id": "future-provider", "kind": "network.future.module-provider",
+             "kindVersion": 1, "data": {}, "references": []},
+            {"id": "future-consumer", "kind": "network.future.module-wiring",
+             "kindVersion": 1, "data": {}, "references": []},
+        ))
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        source_node = EngineNode(
+            "provider-source", "inet.queueing.source.ActivePacketSource",
+            "providerSource", {}, {}, scalar_gates={"out": "output"},
+        )
+        sink_node = EngineNode(
+            "provider-sink", "inet.queueing.sink.PassivePacketSink",
+            "providerSink", {}, {}, scalar_gates={"in": "input"},
+        )
+        edge = EngineConnection(
+            "provider-link",
+            EngineEndpoint("provider-source", "out", None),
+            EngineEndpoint("provider-sink", "in", None),
+            None, {}, direction="directed",
+        )
+        observed = []
+
+        def consumer_source(document, current_ir, inventory):
+            node_ids = {item.identity for item in current_ir.nodes}
+            observed.append(node_ids)
+            if not {"provider-source", "provider-sink"}.issubset(node_ids):
+                raise DocumentError(
+                    "MISSING_DEPENDENCY_EFFECT",
+                    "dependent adapter cannot see provider's verified node effects",
+                )
+            return (edge,)
+
+        provider = GraphBindingContract(
+            id="test-a-provider", inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-provider@1"}),
+            renderer=lambda d, ir, inv: replace(
+                ir, nodes=ir.nodes + (source_node, sink_node),
+            ),
+            module_source_contract=lambda d, ir, inv: (source_node, sink_node),
+        )
+        consumer = GraphBindingContract(
+            id="test-b-consumer", inet_version="4.7.0",
+            kinds=frozenset({"network.future.module-wiring@1"}),
+            requires=frozenset({"test-a-provider"}),
+            renderer=lambda d, ir, inv: replace(
+                ir, connections=ir.connections + (edge,),
+            ),
+            connection_source_contract=consumer_source,
+        )
+        compiled = project_v3_network(
+            doc, plan, INV, bindings=GRAPH_BINDINGS + (consumer, provider),
+        )
+        self.assertEqual(compiled.connections[-1].identity, "provider-link")
+        self.assertTrue(observed)
+        self.assertIn("provider-source", observed[0])
+        self.assertEqual([x.id for x in plan_graph_bindings(doc, (consumer, provider))],
+                         ["test-a-provider", "test-b-consumer"])
+
     def test_unowned_topology_mutation_and_invalid_derived_gate_fail(self):
         doc = validate_document(typed_ospf_document(), INV)
         plan = EngineIR.from_graph(doc)

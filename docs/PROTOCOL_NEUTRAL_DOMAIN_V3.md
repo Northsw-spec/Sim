@@ -785,3 +785,13 @@ runner/controller. Tester använder riktiga INET 4.7 NED-deklarationer
 En felaktigt riktad, borttappad eller extra anslutning avvisas innan NED
 skrivs. Detta är **source-only arkitekturprov**, inte en ny verifierad
 pakettrafikfunktion.
+
+**Beroendeordning för härledda INET-moduler:** adapter A kan lägga till
+moduler, och adapter B (med ett explicit `requires`-beroende) kan skapa
+gate-kopplingar till dessa. Moduler och anslutningar beräknas mot föregående
+**redan verifierade** IR, och källkontraktet fryses innan B:s egen renderer
+körs. Ett tidigare globalt fryst tomt bastillstånd hade hindrat denna
+viktiga komposition. Ett nytt source-only-test täcker båda modulerna
+`ActivePacketSource` och `PassivePacketSink` samt efterföljande
+riktad länk. Detta är inte en fullständig IP-stack eller en körd native
+trafikmodell.

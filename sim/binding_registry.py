@@ -793,34 +793,6 @@ def project_v3_network(
                     deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
                 ),
             )
-        if item.module_source_contract is not None:
-            expected_module_fields[item.id] = _freeze_source_expectation(
-                item, "modules",
-                lambda: item.module_source_contract(
-                    deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
-                ),
-            )
-        if item.connection_source_contract is not None:
-            expected_connection_fields[item.id] = _freeze_source_expectation(
-                item, "connections",
-                lambda: item.connection_source_contract(
-                    deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
-                ),
-            )
-        if (item.module_source_contract is not None
-                or item.connection_source_contract is not None):
-            # Validate derived modules and their gate-level wiring as ONE
-            # source-authored subgraph, before any adapters render.
-            validate_engine_ir(
-                EngineIR(
-                    plan.identity, plan.revision, plan.seed, plan.time_limit,
-                    plan.nodes + expected_module_fields.get(item.id, ()),
-                    plan.connections + expected_connection_fields.get(item.id, ()),
-                    plan.settings, plan.provenance,
-                    plan.naming_policy, plan.groups,
-                ),
-                inventory,
-            )
         if item.node_parameter_claims:
             if item.node_source_contract is None:
                 raise DocumentError(
@@ -859,6 +831,39 @@ def project_v3_network(
         before = deepcopy(plan)
         inventory_baseline = deepcopy(dict(inventory))
         adapter_inventory = deepcopy(inventory_baseline)
+        # Derive topology contributions from the already *verified* output of
+        # prior dependency adapters, not the original empty network. Their
+        # independent oracle is still frozen BEFORE this adapter's renderer.
+        # This allows a dependent binding to wire an earlier adapter's
+        # generated INET module without a controller/compiler special case.
+        if item.module_source_contract is not None:
+            expected_module_fields[item.id] = _freeze_source_expectation(
+                item, "modules",
+                lambda: item.module_source_contract(
+                    deepcopy(document), deepcopy(before),
+                    deepcopy(inventory_baseline),
+                ),
+            )
+        if item.connection_source_contract is not None:
+            expected_connection_fields[item.id] = _freeze_source_expectation(
+                item, "connections",
+                lambda: item.connection_source_contract(
+                    deepcopy(document), deepcopy(before),
+                    deepcopy(inventory_baseline),
+                ),
+            )
+        if (item.module_source_contract is not None
+                or item.connection_source_contract is not None):
+            validate_engine_ir(
+                EngineIR(
+                    before.identity, before.revision, before.seed, before.time_limit,
+                    before.nodes + expected_module_fields.get(item.id, ()),
+                    before.connections + expected_connection_fields.get(item.id, ()),
+                    before.settings, before.provenance,
+                    before.naming_policy, before.groups,
+                ),
+                inventory_baseline,
+            )
         # Catch unexpected implementation failures at the trusted adapter
         # boundary. Deliberate domain diagnostics must remain unchanged;
         # programming defects must not leak as uncaught API exceptions.
