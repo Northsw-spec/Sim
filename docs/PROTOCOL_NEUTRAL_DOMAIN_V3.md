@@ -1328,3 +1328,57 @@ Relevant OMNeT++ 6.4-specifikation:
 https://doc.omnetpp.org/manual/appendix-ned-ref (Gates),
 https://doc.omnetpp.org/manual/ch-ned-lang (Gates).
 
+## Fullständigt källgranskade NED-gates genom arv (2026-12-09)
+
+Det native NEDXML-baserade granskningssteget har utökats från
+*endast direkta* portar till en separat, försiktigt avgränsad
+projektion av **ärvda, deklarerade gates**. Nya
+`sim/ned_effective_gate_contracts.py` beskriver fyra uttryckligen
+granskade root-to-owner-kedjor för:
+`inet.applications.tcpapp.TcpEchoApp`,
+`inet.node.inet.StandardHost`,
+`inet.node.inet.AdhocHost` och
+`inet.queueing.common.OmittedPacketFlow`.
+
+`sim/ned_gate_contracts.py` omfattar nu **29 kompletta direkta
+NED-gate-kontrakt**, även de tolv granskade mellanliggande
+föräldratyperna med tom portlista. Att ha tomma, hashpinnade
+deklarationer är viktigt: att bara gå direkt till
+`LinkLayerNodeBase` eller `TcpServerHostApp` utan att kontrollera
+mellanliggande klasser skulle kunna missa nya portar eller en
+ändrad föräldrakoppling.
+
+`tools/audit_ned_effective_gates.py` kräver i varje led:
+- lyckat befintligt granskningstest av *alla direkta* portar
+  och SHA-/inventariematch mot native NEDXML,
+- källupplöst `extends` exakt till den granskade föregångaren,
+- en rot utan vidare NED-förälder och utan saknade mellanled,
+- inga cykler, dubbla eller tyst överlagrade portnamn,
+- samma fullständiga slutliga ärvda **källsignaturer** som de
+  separat granskade förväntade signaturerna.
+
+Resultaten finns under
+`inheritedGateContractsChecked` och
+`verifiedInheritedGateShapes` i den befintliga
+`reviewed-contract-audit.json`. Källbeviset särskiljer
+vilken NED-klass som deklarerat respektive gate med
+`declaredBy`. Nya negativa tester underkänner falsk
+källhash, saknade föräldrar, förändrad typupplösning,
+försvunnen/extra port, tvetydig arvskedja, namnkonflikt
+och portöverladdning som inte har separat granskad semantik.
+
+**Gräns:** detta är endast slutet, källgranskat
+*deklarerat* portutbud i dessa fyra arvskedjor, inte
+OMNeT++-runtime-antalet gate-instansvektorer.
+`numEthInterfaces`, `numWlanInterfaces`,
+`numPppInterfaces` och ospecificerade vektorantal är
+fortfarande symboliska. NED-`gate++`, parametrar,
+submodulanslutningar, portarnas faktiska länkstatus,
+INET-paketleverans och fler körbara Sim-adaptrar omfattas
+inte. En eventuell portomdeklaration som i NED har en
+särskild semantik underkänns i denna revision tills den
+fått ett explicit separat granskat kontrakt.
+
+Källspecifikation: https://doc.omnetpp.org/manual/ch-ned-lang
+(Gate Declarations och Inheritance).
+
