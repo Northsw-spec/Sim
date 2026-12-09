@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.ned_reference_resolution import resolve_ned_reference
 from sim.ned_model_contracts import (
     NED_CONTRACTS, NED_INTERFACE_CONTRACTS, NED_VECTOR_CONTRACTS,
     NedInterfaceContract, NedTypeContract, NedVectorSlotContract,
@@ -25,10 +26,10 @@ from sim.ned_model_contracts import (
 STATUS = "REVIEWED_NED_SOURCE_CONTRACTS_ONLY"
 
 
-def _same_reference(actual: Any, qualified: str) -> bool:
-    # Native NEDXML preserves source spelling, often a short imported name.
-    # A full spelling must match exactly; a short spelling is source-hash
-    # pinned here, but this is NOT a general NED import resolver.
+def _matches_parametric_literal(actual: Any, qualified: str) -> bool:
+    # The *string value* of a parametric "like" typename resolves by
+    # interface compatibility, NOT using the containing source's imports.
+    # This function compares only the explicitly reviewed literal spelling.
     return isinstance(actual, str) and (
         actual == qualified or actual == qualified.rsplit(".", 1)[-1]
     )
@@ -68,6 +69,10 @@ def audit_reviewed_contracts(
         raise ValueError("NEDXML index contains duplicate declarations")
     if index.get("topLevelDeclarationsParsed") != len(rows):
         raise ValueError("NEDXML index declaration count is inconsistent")
+    if any(not isinstance(row.get("imports"), list)
+           or any(not isinstance(spec, str) for spec in row["imports"])
+           for row in rows):
+        raise ValueError("NEDXML index has missing or malformed source imports")
 
     findings: list[str] = []
     checked: set[str] = set()
@@ -91,9 +96,21 @@ def audit_reviewed_contracts(
             fail(name, "reviewed declaration kind differs")
         return row
 
+    def scoped_reference(
+        row: Mapping[str, Any], actual: Any, expected: str, context: str,
+    ) -> bool:
+        try:
+            resolved = resolve_ned_reference(row, actual, by_name)
+        except ValueError as error:
+            fail(row["type"], context + " cannot be resolved: " + str(error))
+            return False
+        return resolved == expected
+
     def parent_of(name: str, row: Mapping[str, Any], expected: str) -> None:
         parents = row.get("extends", [])
-        if len(parents) != 1 or not _same_reference(parents[0], expected):
+        if len(parents) != 1 or not scoped_reference(
+            row, parents[0], expected, "extends"
+        ):
             fail(name, "extends changed; expected " + expected)
 
     def direct_children(row: Mapping[str, Any], owner: str) -> dict[str, dict]:
@@ -125,7 +142,8 @@ def audit_reviewed_contracts(
             parent_of(contract.ned_type, row, contract.parent)
         actual_implements = row.get("implements", [])
         for interface in sorted(contract.implements):
-            if not any(_same_reference(x, interface) for x in actual_implements):
+            if not any(scoped_reference(row, x, interface, "like interface")
+                       for x in actual_implements):
                 fail(contract.ned_type, "missing direct like interface " + interface)
         parameters = params_of(row, contract.ned_type)
         for name, expected in contract.own_parameters.items():
@@ -145,19 +163,21 @@ def audit_reviewed_contracts(
                 fail(contract.ned_type, "missing parametric slot " + slot)
                 continue
             if (child.get("type") is not None
-                    or not _same_reference(child.get("likeType"), selected.required_interface)
+                    or not scoped_reference(row, child.get("likeType"),
+                                            selected.required_interface, "parametric like interface")
                     or child.get("vectorSizeExpression") is not None
                     or child.get("typenameHasDefault") is not True):
                 fail(contract.ned_type, "parametric slot signature changed: " + slot)
             default = _string_literal(child.get("likeExpression"))
-            if default is None or not _same_reference(default, selected.default_type):
+            if default is None or not _matches_parametric_literal(default, selected.default_type):
                 fail(contract.ned_type, "parametric default changed: " + slot)
             expected_guard = 'typename != ""' if selected.presence == "typename-nonempty" else None
             if child.get("condition") != expected_guard:
                 fail(contract.ned_type, "parametric presence guard changed: " + slot)
         for slot, fixed in contract.static_submodules.items():
             child = children.get(slot)
-            if child is None or not _same_reference(child.get("type"), fixed):
+            if child is None or not scoped_reference(row, child.get("type"),
+                                                     fixed, "fixed submodule"):
                 fail(contract.ned_type, "fixed submodule changed: " + slot)
             elif (child.get("likeType") is not None
                     or child.get("vectorSizeExpression") is not None
@@ -207,7 +227,8 @@ def audit_reviewed_contracts(
             child = children.get(contract.slot)
             if (child is None
                     or child.get("type") is not None
-                    or not _same_reference(child.get("likeType"), contract.required_interface)
+                    or not scoped_reference(declaring, child.get("likeType"),
+                                            contract.required_interface, "vector like interface")
                     or child.get("vectorSizeExpression") != contract.size_parameter
                     or child.get("likeExpression") is not None
                     or child.get("typenameHasDefault") is not False
@@ -234,7 +255,8 @@ def audit_reviewed_contracts(
         "findings": sorted(findings),
         "limitations": [
             "Only explicit hand-reviewed declarations are audited.",
-            "Short NED references are source-hash pinned, not independently import-resolved.",
+            "Normal NED references are source-scoped and import-checked; unindexed inner types are not resolved.",
+            "Parametric typename literals require independent interface-based resolution and are only spelling-compared here.",
             "No effective inherited parameters, runtime construction, protocol or vendor behavior is proven.",
         ],
     }
