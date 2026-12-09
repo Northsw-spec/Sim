@@ -181,6 +181,30 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     from .inet_wireless_boundary import validate_wireless_source
     validate_wireless_source(plan)
     _validate_runner_owned_result_options(plan)
+    # Legacy v1/v2 compilers do not pass through the v3 physical adapter.
+    # An authored direct ethg/pppg link must nevertheless obey the same
+    # native-reviewed channel/media/parameter profile at the COMMON
+    # compiler boundary. Generated compound boundary arcs and functional
+    # NED connections are handled by their separate source contracts.
+    from .channel_parameter_contracts import require_channel_parameter_profile
+    module_ids = {node.identity for node in plan.nodes}
+    for link in plan.connections:
+        if (link.direction != "bidirectional"
+                or link.source.node_id not in module_ids
+                or link.target.node_id not in module_ids):
+            continue
+        physical_gates = {"ethg": "network.ethernet", "pppg": "network.ppp"}
+        left_gate, right_gate = link.source.gate, link.target.gate
+        if left_gate not in physical_gates and right_gate not in physical_gates:
+            continue
+        if left_gate != right_gate or left_gate not in physical_gates:
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "direct NED cable may not cross incompatible physical gate families",
+            )
+        require_channel_parameter_profile(
+            link.channel_type, physical_gates[left_gate], link.channel_parameters,
+        )
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
     modules = sorted(plan.nodes, key=lambda item: item.identity)
