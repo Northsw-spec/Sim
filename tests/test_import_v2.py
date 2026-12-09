@@ -169,9 +169,9 @@ class V2ImportTests(unittest.TestCase):
         csv_text = (
             "id,sourceModuleId,sourceGate,sourceIndex,"
             "destinationModuleId,destinationGate,destinationIndex,"
-            "channelType,channelParameters\\n"
+            "channelType,channelParameters\n"
             'link-new,host-a,ethg,0,host-b,ethg,0,'
-            'inet.node.ethernet.Eth100M,"{""delay"":""1ms""}"\\n'
+            'inet.node.ethernet.Eth100M,"{""delay"":""1ms""}"\n'
         )
         result = apply_import({
             "document": typed,
