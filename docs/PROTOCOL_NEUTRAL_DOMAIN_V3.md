@@ -1503,3 +1503,54 @@ Ingen ny produktnod eller nytt protokoll införs av observatören.
 Referens: https://doc.omnetpp.org/manual/appendix-ned-ref
 (Connections, gate++ och inout-gate-par).
 
+## Exekveringsgrind för källgranskade NED-portformer (2026-12-09)
+
+Produktens exekveringsvalidering för fysiska och riktade
+NED-portar har kopplats till tidigare SHA-/native-granskade
+deklarationer, utan att förväxla katalogtäckning med universellt
+stöd. `sim/reviewed_ned_gate_shapes.py` tillämpar följande:
+
+- För `StandardHost`, `AdhocHost`, `TcpEchoApp` och
+  `OmittedPacketFlow` med **fullständigt källgranskad
+  arvskedja** verifieras att portnamnet finns och att
+  riktning och skalär/vektor-form är exakt de granskade.
+  Den fullständiga granskningen styrker även frånvaron av
+  andra deklarerade gates på just dessa typkedjor.
+- För källgranskade **direkta** portdeklarationer på bl.a.
+  `EthernetSwitch`, `AccessPoint`,
+  `ActivePacketSource` och `PassivePacketSink` verifieras
+  endast de namn som faktiskt är direkt granskade; ett
+  olistat namn får **inte** tolkas som bevis för att
+  eventuella ärvda portar saknas.
+- Övriga NED-typer förblir täckta endast av sina redan
+  versionpinnade, native-testade adapterregistreringar.
+  Returstatus `NO_COMPLETE_NED_SOURCE_GATE_CLAIM`
+  betyder *inte* att porten existerar och ger aldrig
+  en ny exekveringsrättighet.
+
+`sim/physical_bindings.py` kräver fortfarande exakt
+`PHYSICAL_PORTS`- eller `DIRECTED_GATES`-adapter,
+med NED-version, mediatyp, riktning och vektorform;
+den nya källgranskningen är en **extra oberoende
+begränsning efter adaptermatchning**, inte en ersättning
+eller ett nytt modellbevis. En uppfunnen `StandardHost`-
+Ethernet-port eller en adapter som försöker behandla
+`radioIn[]` som ett `inout`-Ethernet-kabeluttag avvisas.
+Även en scalar `out` på `ActivePacketSource` kan inte
+bytas ut mot en vektorgate genom att redigera
+adapterregistreringen.
+
+`tests/test_reviewed_ned_gate_shapes.py` innehåller
+positiva kontroller, manipulerade adapterkontrakt,
+fel riktning/vektorform, saknad gate på fullständig
+arvskedja, stöd för partiellt granskade typer,
+förhindrad versionsförväxling och avvisande av
+dubbla källkontrakt.
+
+**Begränsning:** Den nya validatorn utvärderar inte
+NED-parameteruttryck, löser inte nya (ogranskade)
+arvskedjor, lägger inte till stöd för nya adaptrar och
+garanterar inte vid drift hur många portar som instansieras.
+Det tidigare beviset med fyra verkliga
+`gateSize()`/ `gate++`-nät är separat.
+
