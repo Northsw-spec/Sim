@@ -858,11 +858,6 @@ def project_v3_network(
         source_context = before
         if (item.module_source_contract is not None
                 or item.connection_source_contract is not None):
-            if item.module_source_contract is not None:
-                from .physical_bindings import validate_source_created_gate_signatures
-                validate_source_created_gate_signatures(
-                    expected_module_fields[item.id], inventory_baseline,
-                )
             source_context = EngineIR(
                 before.identity, before.revision, before.seed, before.time_limit,
                 before.nodes + expected_module_fields.get(item.id, ()),
@@ -870,7 +865,15 @@ def project_v3_network(
                 before.settings, before.provenance,
                 before.naming_policy, before.groups,
             )
+            # Syntax/types and NED module existence are checked before
+            # reviewing the narrower version-pinned gate signatures, so
+            # malformed vector lengths retain their precise diagnostics.
             validate_engine_ir(source_context, inventory_baseline)
+            if item.module_source_contract is not None:
+                from .physical_bindings import validate_source_created_gate_signatures
+                validate_source_created_gate_signatures(
+                    expected_module_fields[item.id], inventory_baseline,
+                )
         if item.setting_source_contract is not None:
             expected_ini_fields[item.id] = _freeze_source_expectation(
                 item, "settings",
