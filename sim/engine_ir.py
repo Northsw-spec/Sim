@@ -350,7 +350,12 @@ class EngineIR:
         return result
 
 
-def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = None) -> EngineIR:
+def validate_engine_ir(
+    plan: EngineIR,
+    inventory: Mapping[str, Any] | None = None,
+    *,
+    enforce_gate_size_authority: bool = True,
+) -> EngineIR:
     """Validate physical NED/INI contracts without projecting through schema v1.
 
     Both the v3 graph ingress and the final post-adapter IR pass this gate.
@@ -701,12 +706,15 @@ def validate_engine_ir(plan: EngineIR, inventory: Mapping[str, Any] | None = Non
                 if ref not in nodes:
                     raise DocumentError("MISSING_REFERENCE", "XML module target is missing", path)
 
-    # Final source-authority cross-check runs AFTER all adapter mutations and
-    # after normal EngineIR field validation. It does not evaluate native
-    # default expressions or claim gate++ has a universal product adapter.
-    from .gate_size_authority import validate_authored_gate_size_authorities
-    validate_authored_gate_size_authorities(
-        plan.nodes, plan.settings,
-        inventory.get("inet", {}).get("version") if inventory is not None else None,
-    )
+    # v3 document SAVE validates the physical source structure but must
+    # preserve user-authored contradictory execution authority as document
+    # facts. The final IR after all adapters (and legacy compiler ingress)
+    # MUST enforce it. This switch cannot grant new protocol/model support;
+    # all other structural validations above are unconditional.
+    if enforce_gate_size_authority:
+        from .gate_size_authority import validate_authored_gate_size_authorities
+        validate_authored_gate_size_authorities(
+            plan.nodes, plan.settings,
+            inventory.get("inet", {}).get("version") if inventory is not None else None,
+        )
     return plan
