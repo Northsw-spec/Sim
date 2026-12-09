@@ -128,6 +128,68 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(result["receiverModuleArrivals"],0)
 
 
+    def test_end_send_receiver_requires_original_gate_incarnation_at_event(self):
+        doc,content=self.fixture_log()
+        # Real INET receive paths may end at a nested MAC input gate. A
+        # synthetically consistent but forged E is not proof of receipt
+        # after that SAME gate was deleted or recreated under the old ID.
+        content=content.replace(
+            "E # 7",
+            "MC id 6 c inet::EthernetMac pid 4 n mac\n"
+            "GC m 6 g 4 n lowerLayerIn i -1 o 0\n"
+            "GC m 6 g 5 n unrelatedIn i -1 o 0\n"
+            "E # 7",1)
+        original_es="ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\n"
+        nested_es="ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
+        receipt="E # 8 t 0.25002 m 6 ce 7 msg 99\n"
+        content=content.replace(original_es,nested_es+receipt,1)
+        self.assertIn(nested_es+receipt,content)
+        self.assertEqual(
+            parse_declared_kernel_hops(
+                self.make_log(content),doc,INV)["receiverModuleArrivals"],1)
+
+        # The numerical (m,g) pair remains the same after GD->GC, and
+        # the gate's name/direction are identical. Its *incarnation* is not.
+        for intermediate in (
+            "GD m 6 g 4\n",
+            "GD m 6 g 4\nGC m 6 g 4 n lowerLayerIn i -1 o 0\n",
+        ):
+            with self.subTest(intermediate=intermediate):
+                altered=content.replace(
+                    nested_es+receipt,nested_es+intermediate+receipt,1)
+                result=parse_declared_kernel_hops(
+                    self.make_log(altered),doc,INV)
+                self.assertEqual(result["matchedHops"],1)
+                self.assertEqual(result["receiverModuleArrivals"],0)
+                self.assertFalse(
+                    result["observations"][0]["receiverModuleArrivalObserved"])
+                self.assertFalse(result["packetDeliveryVerified"])
+
+        # Unrelated gate/cable changes cannot invalidate an arrival
+        # already scheduled to an unchanged, still-live nested MAC gate.
+        for intermediate in (
+            "GD m 6 g 5\n",
+            "GD m 4 g 21\n",
+            "CD sm 3 sg 11\n",
+        ):
+            with self.subTest(unrelated=intermediate):
+                altered=content.replace(
+                    nested_es+receipt,nested_es+intermediate+receipt,1)
+                result=parse_declared_kernel_hops(
+                    self.make_log(altered),doc,INV)
+                self.assertEqual(result["matchedHops"],1)
+                self.assertEqual(result["receiverModuleArrivals"],1)
+                self.assertTrue(
+                    result["observations"][0]["receiverModuleArrivalObserved"])
+
+        # Once the receiver E actually occurred, a later gate teardown
+        # must not retroactively revoke that historically proven dispatch.
+        post_event=content.replace(
+            receipt,receipt+"GD m 6 g 4\n",1)
+        result=parse_declared_kernel_hops(
+            self.make_log(post_event),doc,INV)
+        self.assertEqual(result["receiverModuleArrivals"],1)
+
     def test_simulation_end_must_report_success_not_only_exist(self):
         doc,content=self.fixture_log()
         # The actual 2026-12-08 pinned 6.4.0 native artifact ended with
