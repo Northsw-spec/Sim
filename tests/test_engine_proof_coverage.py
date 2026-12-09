@@ -190,7 +190,6 @@ class EngineProofCoverageContracts(unittest.TestCase):
         compiled = compile_document(doc, INV, record_eventlog=True)
         self.assertIn("app[5].typename", compiled.ini_source)
         self.assertIn("PingApp", compiled.ini_source)
-        self.assertIn("record-eventlog", "record-eventlog")  # no mock engine here
         _assert_source_case_contract(
             {"id": "direct-link-high-volume-405plus", "documentId": doc["id"]},
             doc, rule,
