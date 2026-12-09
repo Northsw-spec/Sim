@@ -586,3 +586,12 @@ Nya negativa källtester: orphan `MC`, dubbla root, återanvänt borttaget ID, o
 **Rågrundning:** sex tidigare arkiverade pinned OMNeT++/INET-loggar på `1f2d969b` granskades; samtliga hade en root-`MC`, inga `MR`, inga återanvända modul-ID:n, inga `MC` med saknade parent-ID och inga `MD` som hänvisade till okända moduler. Detta är historisk kompatibilitetskontroll, **inte** native PASS för denna nya commit. Den nya HEAD behöver sin egen source/browser/Linux/native CI och oberoende replay före godkänd bevisnivå.
 
 **Ingen ny motor eller ny protokollmodell har skapats**. Bevisläsaren är striktare; packetDeliveryVerified, ICMP-, OSPF-, RF- och vendor-fidelitetsbegränsningarna kvarstår. PR #3 ska fortsätta Draft.
+
+
+## Tillägg 2026-12-09 – nåbar ModuleDeleted-rensning i kabelbeviset
+
+En efterföljande kodgranskning av `sim/kernel_cable_hops.py` på `741cd8c5` identifierade ett **verkligt indenteringsfel i den föregående granskningens egen korrigering**: `MD` tog bort modul-ID:t från `modules`, men rensningen av `gates` och `connections` låg under `elif kind == "MR"`, **efter en ovillkorlig `raise ValueError`**. Rensningen var därför oåtkomlig. Som följd kunde en `CC` till en redan `MD`-borttagen gate fångas som en aktiv kernelanslutning i det interna tillståndet, trots att full modulhierarki senare hindrade själva kabelmatchningen. En sådan föräldralös `CC` är inte en giltig kernel-livscykel.
+
+Korrigeringen i `a4b2c37b` flyttar **gate- och anslutningsrensningen direkt till `MD`-grenen**, före den fristående `MR`-grenen. Den tar bort både utgående och inkommande samband för modulen men kräver inte en särskild destructionsordning för dess undermoduler, enligt [OMNeT++ cEnvir::moduleDeleted()](https://docs.omnetpp.org/6.4/api/classomnetpp_1_1cEnvir). Testcommit `7a48c67e` injicerar `MD` före `CC` för både käll- och mottagarmodul (ska ge `ValueError`), `MD` efter en aktiv `CC` före `SH` (ska ge noll kabelbevis), samt borttagning av en orelaterad modul (överlevande giltig kabel ska fortfarande räknas).
+
+**Bevisgräns:** Detta återställer bevisläsarens interna livscykelinvariant, men utökar inte INET- eller protokollstödet. Föregående HEAD `741cd8c5` var grön i source/browser/Linux/native CI, men detta fel var inte täckt av de testerna. Ny HEAD kräver separat verifiering av samtliga grindar och oberoende motorbevis på exakt commit. PR #3 ska fortsatt vara Draft, utan merge.
