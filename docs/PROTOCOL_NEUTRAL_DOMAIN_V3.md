@@ -840,3 +840,41 @@ Motprov: `ActivePacketSource.out` som falsk input, vector eller odeklarerad
 Detta gör inte automatisk universell NED-reflektion; fler familjer kräver
 fler granskade upstream-signaturer och riktiga motorprov. Modulspecifika
 parameterkontrakt och ärvda submoduler är ännu inte automatiskt indexerade.
+
+## Källbundna NED-typer, arv och parametriska submoduler (2026-12-09)
+
+Uppströms NED-inventarium listar deklarationer men innehåller inte tillräcklig
+information för att själv bevisa ärvda parametrar eller att en parametrisk
+submodultyp implementerar ett krävt `moduleinterface`. OMNeT++ tillämpar
+såväl ärvda parameterdeklarationer som granskad `like`-typupplösning.
+Referenser:
+- https://doc.omnetpp.org/manual/appendix-ned-ref
+- https://inet.omnetpp.org/docs/4.7/api/files/src-inet-networklayer-configurator-ipv6-Ipv6NetworkConfigurator.ned.html
+- https://inet.omnetpp.org/docs/4.7/api/files/src-inet-networklayer-configurator-base-L3NetworkConfiguratorBase.ned.html
+- https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-common-SinkApp.ned.html
+
+Ny `sim/ned_model_contracts.py` ger separata, källhash-pinnade,
+**handgranskade delkontrakt** för utvalda INET 4.7-modeller:
+`ModuleMixin → SimpleModule → L3NetworkConfiguratorBase →
+Ipv6NetworkConfigurator`. Därmed kan ett nytt faktastyrt
+`Ipv6NetworkConfigurator` få NED-parametrar kontrollerade även mot
+basklassens `minLinkWeight` (double) och
+`configureIsolatedNetworksSeparatly` (bool), inklusive typkontroll
+för egna bool/XML-parametrar. Testerna avvisar bland annat bool som double,
+int som bool, okända parameternamn, fel INET-version och ändrad
+source-SHA. `ModuleMixin.displayStringTextFormat` kommer från basen.
+
+Även parametrisk `SinkApp.sink: <> like IPassivePacketSink` har en källbunden
+plats-/interface-matchning mot `PassivePacketSink`. En INET-typ
+som bara råkar existera i det stora inventariet får INTE användas om
+det inte finns explicit bevis för interfaceimplementeringen. Modellen
+`PassivePacketSink` har i detta steg ett **ofullständigt
+parameterärvningskontrakt**; funktionen vägrar därmed hävda att alla
+dess effektiva parametrar är kartlagda.
+
+Valideringen körs på källoraklens förväntade nod- och INI-effekter
+**innan** den aktuella adapterns renderer anropas. Den omfattar enbart
+identifierade/källgranskade NED-typer och ersätter inte OMNeT++:s
+egen NED-parser eller native integrationsprov. Modellvalet och typningen
+är ett fundament för kommande versionerade IPv6-, radio-, DHCP-
+och QoS-adaptrar, inte en implementerad ny protokollfamilj.

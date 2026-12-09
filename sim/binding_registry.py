@@ -882,6 +882,14 @@ def project_v3_network(
                     deepcopy(inventory_baseline),
                 ),
             )
+        # Check type/interface decisions against reviewed NED declarations
+        # while their source-oracle effects are still independent of renderers.
+        from .ned_model_contracts import validate_profiled_module_effects
+        validate_profiled_module_effects(
+            expected_module_fields.get(item.id, ()),
+            expected_ini_fields.get(item.id, ()),
+            source_context.nodes, inventory_baseline,
+        )
         # Catch unexpected implementation failures at the trusted adapter
         # boundary. Deliberate domain diagnostics must remain unchanged;
         # programming defects must not leak as uncaught API exceptions.
