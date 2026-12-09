@@ -66,6 +66,93 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         with tempfile.TemporaryFile() as joined, self.assertRaisesRegex(restore_engine.RestoreError, "missing archive part"):
             restore_engine.verify_and_join(manifest, joined)
 
+    def test_explicit_external_chunks_verify_without_embedded_git_blob(self):
+        payload=b"external preprovisioned engine bytes"
+        external=self.package / "external"
+        external.mkdir()
+        (external/"part000").write_bytes(payload)
+        manifest={
+            "archive":{
+                "partCount":1,"sizeBytes":len(payload),
+                "sha256":hashlib.sha256(payload).hexdigest(),
+                "parts":[{
+                    "path":"chunks/part000","sizeBytes":len(payload),
+                    "sha256":hashlib.sha256(payload).hexdigest(),
+                }],
+            },
+        }
+        # The default Git chunk path is absent, by design. The exact
+        # pre-provisioned external bytes still restore successfully.
+        self.assertFalse((self.package/"chunks/part000").exists())
+        with tempfile.TemporaryFile() as joined:
+            restore_engine.verify_and_join(manifest,joined,chunks_dir=external)
+            self.assertEqual(joined.read(),payload)
+        with tempfile.TemporaryFile() as joined,self.assertRaisesRegex(
+                restore_engine.RestoreError,"missing archive part"):
+            restore_engine.verify_and_join(manifest,joined)
+
+        # The repository may contain a good fallback, but explicit external
+        # provisioning must NEVER silently use it when the external bytes
+        # are tampered with, missing, or truncated.
+        (self.package/"chunks/part000").write_bytes(payload)
+        for replacement in (b"tampered external engine payload",
+                            payload[:-1],None):
+            with self.subTest(replacement=replacement):
+                if replacement is None:
+                    (external/"part000").unlink(missing_ok=True)
+                else:
+                    (external/"part000").write_bytes(replacement)
+                with tempfile.TemporaryFile() as joined,self.assertRaises(
+                        restore_engine.RestoreError):
+                    restore_engine.verify_and_join(manifest,joined,chunks_dir=external)
+
+    def test_external_engine_provisioning_refuses_symlink_root_or_part(self):
+        payload=b"original engine data"
+        external=self.package/"external"
+        external.mkdir()
+        manifest={"archive":{
+            "partCount":1,"sizeBytes":len(payload),
+            "sha256":hashlib.sha256(payload).hexdigest(),
+            "parts":[{
+                "path":"chunks/part000","sizeBytes":len(payload),
+                "sha256":hashlib.sha256(payload).hexdigest(),
+            }],
+        }}
+        (external/"part000").write_bytes(payload)
+        alias=self.package/"linked-external"
+        alias.symlink_to(external, target_is_directory=True)
+        for invalid in (alias,external/"part000",self.package/"not-present",
+                        Path("relative-chunks")):
+            with self.subTest(invalid=str(invalid)):
+                with tempfile.TemporaryFile() as joined,self.assertRaises(
+                        restore_engine.RestoreError):
+                    restore_engine.verify_and_join(manifest,joined,chunks_dir=invalid)
+        (external/"part000").unlink()
+        (external/"part000").symlink_to(self.package/"chunks"/"part000")
+        with tempfile.TemporaryFile() as joined,self.assertRaisesRegex(
+                restore_engine.RestoreError,"not a regular file"):
+            restore_engine.verify_and_join(manifest,joined,chunks_dir=external)
+
+    def test_external_chunk_path_must_follow_pinned_manifest_structure(self):
+        external=self.package/"external"
+        external.mkdir()
+        payload=b"known data"
+        (external/"part000").write_bytes(payload)
+        for path in ("../part000","chunks/../../part000","other/part000",
+                     "/tmp/part000","chunks/a/b/part000"):
+            with self.subTest(path=path):
+                manifest={"archive":{
+                    "partCount":1,"sizeBytes":len(payload),
+                    "sha256":hashlib.sha256(payload).hexdigest(),
+                    "parts":[{
+                        "path":path,"sizeBytes":len(payload),
+                        "sha256":hashlib.sha256(payload).hexdigest(),
+                    }],
+                }}
+                with tempfile.TemporaryFile() as joined,self.assertRaises(
+                        restore_engine.RestoreError):
+                    restore_engine.verify_and_join(manifest,joined,chunks_dir=external)
+
     def test_archive_path_traversal_and_escaping_symlink_are_rejected(self):
         for value in ("../escape", "/absolute", "a//b", "a/./b", "a\\b"):
             with self.subTest(value=value), self.assertRaises(restore_engine.RestoreError):
