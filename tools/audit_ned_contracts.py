@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.ned_reference_resolution import resolve_ned_reference
+from tools.ned_parametric_types import verify_reviewed_like_candidate
 from sim.ned_model_contracts import (
     NED_CONTRACTS, NED_INTERFACE_CONTRACTS, NED_VECTOR_CONTRACTS,
     NedInterfaceContract, NedTypeContract, NedVectorSlotContract,
@@ -76,6 +77,7 @@ def audit_reviewed_contracts(
 
     findings: list[str] = []
     checked: set[str] = set()
+    verified_like_selections: list[dict[str, str]] = []
 
     def fail(name: str, message: str) -> None:
         findings.append(name + ": " + message)
@@ -171,6 +173,42 @@ def audit_reviewed_contracts(
             default = _string_literal(child.get("likeExpression"))
             if default is None or not _matches_parametric_literal(default, selected.default_type):
                 fail(contract.ned_type, "parametric default changed: " + slot)
+            elif default:
+                try:
+                    proof = verify_reviewed_like_candidate(
+                        default, selected.default_type, selected.required_interface,
+                        by_name, model_contracts,
+                    )
+                except ValueError as error:
+                    fail(contract.ned_type, "parametric source candidate "
+                         + slot + ": " + str(error))
+                else:
+                    verified_like_selections.append({
+                        "owner": contract.ned_type, "slot": slot, **proof,
+                    })
+            elif selected.presence == "always":
+                # Empty typename requires a reviewed interface fallback.
+                reviewed_interface = next(
+                    (item for item in interface_contracts
+                     if item.ned_type == selected.required_interface), None,
+                )
+                if reviewed_interface is None or not reviewed_interface.omitted_type:
+                    fail(contract.ned_type, "empty unconditional parametric slot "
+                         + slot + " has no reviewed @omittedTypename")
+                else:
+                    try:
+                        proof = verify_reviewed_like_candidate(
+                            reviewed_interface.omitted_type.rsplit(".", 1)[-1],
+                            reviewed_interface.omitted_type,
+                            reviewed_interface.ned_type, by_name, model_contracts,
+                        )
+                    except ValueError as error:
+                        fail(contract.ned_type, "omitted typename fallback "
+                             + slot + ": " + str(error))
+                    else:
+                        verified_like_selections.append({
+                            "owner": contract.ned_type, "slot": slot, **proof,
+                        })
             expected_guard = 'typename != ""' if selected.presence == "typename-nonempty" else None
             if child.get("condition") != expected_guard:
                 fail(contract.ned_type, "parametric presence guard changed: " + slot)
@@ -313,6 +351,9 @@ def audit_reviewed_contracts(
         "modelContractsChecked": len(model_contracts),
         "interfaceContractsChecked": len(interface_contracts),
         "vectorContractsChecked": len(vector_contracts),
+        "verifiedReviewedLikeSelections": sorted(
+            verified_like_selections, key=lambda x: (x["owner"], x["slot"])
+        ),
         "reviewedEffectiveParameterTypes": dict(sorted(reviewed_effective.items())),
         "completeReviewedParameterModels": len(reviewed_effective),
         "discoveryOnlyDeclarations": len(rows),
@@ -321,7 +362,8 @@ def audit_reviewed_contracts(
         "limitations": [
             "Only explicit hand-reviewed declarations are audited.",
             "Normal NED references are source-scoped and import-checked; unindexed inner types are not resolved.",
-            "Parametric typename literals require independent interface-based resolution and are only spelling-compared here.",
+            "Only explicit, source-reviewed parametric typename literals and @omittedTypename fallbacks are checked for unique names and required interfaces.",
+            "Dynamic parametric typename expressions, unrestricted upstream interface candidate sets and runtime selections are not certified.",
             "Only type declarations in wholly reviewed inheritance chains are projected; defaults, overrides, units and runtime assignments are not evaluated.",
             "No runtime construction, protocol or vendor behavior is proven.",
         ],
