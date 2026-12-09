@@ -51,7 +51,17 @@ def validate_authored_gate_size_authorities(
             )
         by_key[key] = entry
 
-    nodes_by_id = {node.identity: node for node in nodes}
+    # Index once: the document budget allows thousands of gates and tens
+    # of thousands of INI settings. A nested full settings scan per gate
+    # would make adversarial but valid-size documents needlessly expensive.
+    exact_ini: dict[tuple[str, str], Any] = {}
+    wildcard_names: set[str] = set()
+    for setting in settings:
+        if setting.scope == "module":
+            exact_ini[(setting.module_id, setting.path)] = setting.value
+        elif setting.scope == "pattern":
+            wildcard_names.add(setting.path)
+
     for node in nodes:
         if not isinstance(node.gate_sizes, Mapping) or not isinstance(node.parameters, Mapping):
             # The normal EngineIR validator produces the shape diagnostic.
@@ -73,24 +83,20 @@ def validate_authored_gate_size_authorities(
                         + "authored source parameter " + symbol,
                     )
 
-            for setting in settings:
-                if setting.scope == "module":
-                    if (setting.module_id != node.identity
-                            or setting.path != symbol):
-                        continue
-                    if type(setting.value) is not int or setting.value != explicitly_sized:
-                        raise DocumentError(
-                            "CONFLICTING_GATE_SIZE_AUTHORITY",
-                            "module INI " + node.identity + "." + symbol
-                            + " contradicts explicit NED gate " + gate,
-                        )
-                elif setting.scope == "pattern" and setting.path == symbol:
-                    # Even a pattern that currently looks selective can
-                    # overlap after renaming/generating source modules.
-                    # Refuse the ambiguous dual authority instead of
-                    # pretending to resolve native OMNeT++ wildcard rules.
+            ini_key = (node.identity, symbol)
+            if ini_key in exact_ini:
+                ini_value = exact_ini[ini_key]
+                if type(ini_value) is not int or ini_value != explicitly_sized:
                     raise DocumentError(
-                        "AMBIGUOUS_GATE_SIZE_AUTHORITY",
-                        "pattern INI may override explicitly sized "
-                        + node.identity + "." + gate,
+                        "CONFLICTING_GATE_SIZE_AUTHORITY",
+                        "module INI " + node.identity + "." + symbol
+                        + " contradicts explicit NED gate " + gate,
                     )
+            if symbol in wildcard_names:
+                # A pattern can match this module after renaming or adapter
+                # projection. Do not invent a native wildcard resolver.
+                raise DocumentError(
+                    "AMBIGUOUS_GATE_SIZE_AUTHORITY",
+                    "pattern INI may override explicitly sized "
+                    + node.identity + "." + gate,
+                )
