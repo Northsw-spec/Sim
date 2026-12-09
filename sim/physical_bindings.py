@@ -375,7 +375,10 @@ def validate_physical_execution(
         # rate may be emitted. Only the exact native-tested source profiles
         # are executable; save/edit remains governed by validate_v3().
         from .channel_parameter_contracts import require_channel_parameter_profile
-        require_channel_parameter_profile(props.get("channelType"), source, values)
+        require_channel_parameter_profile(
+            props.get("channelType"), source, values,
+            inet_version=inventory.get("inet", {}).get("version"),
+        )
 
     # A generated compound gate is a transparent inout pair. Collapse these
     # source-identified passage ports to reconstruct each end-to-end physical
