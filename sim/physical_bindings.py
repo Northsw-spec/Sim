@@ -85,8 +85,9 @@ class PhysicalPortContract:
     gate: str
     media_kind: str
     inet_interface_prefix: str
-    # None preserves the existing unrestricted Ethernet channel contract.
-    # A specific media adapter may only use independently verified channels.
+    # None is reserved for an adapter whose channel mapping is independently
+    # proven unrestricted. Ethernet and PPP use explicit pinned profiles;
+    # upstream NED channel existence alone is not a media compatibility proof.
     channel_types: frozenset[str] | None = None
     required_channel_parameters: tuple[tuple[str, str], ...] = ()
 
@@ -106,6 +107,13 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
         }),
         gate="ethg", media_kind="network.ethernet",
         inet_interface_prefix="eth",
+        # Eth100M and Eth1G are exercised by the pinned IPv4/VLAN/OSPF
+        # and RSTP native scenario matrix. An INET channel type that merely
+        # exists in the source inventory has no automatic Ethernet approval.
+        channel_types=frozenset({
+            "inet.node.ethernet.Eth100M",
+            "inet.node.ethernet.Eth1G",
+        }),
     ),
     PhysicalPortContract(
         id="inet-4.7.0-ppp-pppg-v1", inet_version=INET_VERSION,
