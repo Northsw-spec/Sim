@@ -39,6 +39,7 @@ class KernelCableHopTests(unittest.TestCase):
             "BS id 99 c inet::Packet n echo-request pe 7\n"
             f"SH sm 3 sg {src_gate} pd 0.001 td 0.01 d 0\n"
             +extra+
+            f"ES id 99 c inet::Packet n echo-request am 4 ag {dest_gate} at 0.26 pe 7\n"
             "SE e 0 c 0 m completed\n"
         )
         return document,contents
@@ -87,7 +88,9 @@ class KernelCableHopTests(unittest.TestCase):
             "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
             "E # 8 t 0.25002 m 6 ce 7 msg 99\n"
         )
-        content=content.replace("SE e 0",receipt+"SE e 0")
+        content=content.replace(
+            "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\n",
+            receipt)
         result=parse_declared_kernel_hops(self.make_log(content),doc,INV)
         self.assertEqual(result["matchedHops"],1)
         self.assertEqual(result["receiverModuleArrivals"],1)
@@ -176,10 +179,44 @@ class KernelCableHopTests(unittest.TestCase):
 
     def test_es_provenance_mismatch_cannot_claim_receiver_event(self):
         doc,content=self.fixture_log()
-        malformed=content.replace("SE e 0",
-            "ES id 102 c inet::Packet am 4 ag 21 at 0.25002 pe 7\nSE e 0")
+        malformed=content.replace(
+            "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\n",
+            "ES id 102 c inet::Packet am 4 ag 21 at 0.25002 pe 7\n")
         with self.assertRaisesRegex(ValueError,"EndSend"):
             parse_declared_kernel_hops(self.make_log(malformed),doc,INV)
+
+    def test_kernel_send_bracket_requires_end_send_not_just_successful_se(self):
+        doc,content=self.fixture_log()
+        es = "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\n"
+        bs = "BS id 99 c inet::Packet n echo-request pe 7\n"
+        sh = "SH sm 3 sg 11 pd 0.001 td 0.01 d 0\n"
+        # A log with a valid SimulationEnd is still incomplete when a
+        # physical SendHop has no matching ES, or the send was overwritten
+        # by a second BS or a new event.
+        cases = (
+            content.replace(es, ""),
+            content.replace(es, "E # 8 t 0.26 m 4 ce 7 msg 99\n" + es),
+            content.replace(bs, bs + bs),
+            content.replace(es, es + sh),
+            content.replace(es, es + es),
+        )
+        for malformed in cases:
+            with self.subTest(tail=malformed[-280:]), self.assertRaisesRegex(
+                    ValueError, "BeginSend|EndSend|SendHop"):
+                parse_declared_kernel_hops(self.make_log(malformed),doc,INV)
+
+        # Multiple *complete* sends within one event remain independently
+        # attributed, without inventing any receiving-IP or protocol proof.
+        second = (
+            "BS id 100 c inet::Packet n second-request pe 7\n"
+            + sh +
+            "ES id 100 c inet::Packet n second-request am 4 ag 21 at 0.27 pe 7\n"
+        )
+        result = parse_declared_kernel_hops(
+            self.make_log(content.replace(es, es + second)),doc,INV)
+        self.assertEqual(result["matchedHops"], 2)
+        self.assertEqual(len(result["observations"]), 2)
+        self.assertFalse(result["packetDeliveryVerified"])
 
     def test_wrong_gate_or_module_name_has_zero_claims(self):
         doc,text=self.fixture_log()
