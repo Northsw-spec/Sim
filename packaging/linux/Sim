@@ -27,6 +27,11 @@ prepare_engine() {
     exit 2
   fi
   if [[ -f "$ENGINE/activate.sh" && -x "$ENGINE/opp-env-venv/bin/opp_env" ]]; then
+    # Presence of entrypoints is NOT integrity or an engine-version proof.
+    # Re-check all declared installed files against the shipped pinned
+    # manifest, including the deterministic relocation transformations.
+    # Any mutation fails closed; never silently reinstall or reuse it.
+    python3 "$PAYLOAD/restore_engine.py" --verify-existing "$ENGINE"
     return 0
   fi
   if [[ -e "$ENGINE" || -L "$ENGINE" ]]; then
