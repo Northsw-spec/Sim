@@ -16,6 +16,7 @@ from sim.vendor_binding import (
 )
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 from tools.typed_v3_ospf_fixture import typed_ospf_document
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -31,6 +32,71 @@ class PhysicalAndVendorContractTests(unittest.TestCase):
                 doc = validate_document(factory(), INV)
                 validate_physical_execution(doc, INV)
                 compile_document(doc, INV)
+
+    def test_ethernet_channel_requires_native_proven_channel_profile(self):
+        # The upstream discovery inventory contains Eth10M and Cable, but
+        # only Eth100M and Eth1G have actually passed the pinned Ethernet
+        # packet/native topology matrix for the product's physical media
+        # adapters. Existence is not sufficient to authorize execution.
+        from sim.semantic import engine_binding_readiness
+        base = self._vlan()
+        ethernet = next(
+            item for item in base["relations"]
+            if item["kind"] == "network.physical-link"
+        )
+        self.assertEqual(ethernet["properties"]["channelType"],
+                         "inet.node.ethernet.Eth100M")
+        for allowed in ("inet.node.ethernet.Eth100M",
+                        "inet.node.ethernet.Eth1G"):
+            with self.subTest(allowed=allowed):
+                doc = copy.deepcopy(base)
+                link = next(item for item in doc["relations"]
+                            if item["id"] == ethernet["id"])
+                link["properties"]["channelType"] = allowed
+                validate_document(doc, INV)
+                validate_physical_execution(doc, INV)
+                self.assertEqual(compile_document(doc, INV).status,
+                                 "GENERATED_NOT_RUN")
+
+        for unreviewed in ("inet.common.Cable", "inet.node.ethernet.Eth10M"):
+            with self.subTest(unreviewed=unreviewed):
+                doc = copy.deepcopy(base)
+                link = next(item for item in doc["relations"]
+                            if item["id"] == ethernet["id"])
+                link["properties"]["channelType"] = unreviewed
+                snapshot = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), snapshot)
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    validate_physical_execution(doc, INV)
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    compile_document(doc, INV)
+                readiness = engine_binding_readiness(doc, INV)
+                self.assertFalse(readiness["engineCompilable"])
+                self.assertEqual(readiness["engineBlocker"]["code"],
+                                 "NOT_SEMANTICALLY_BOUND")
+                self.assertEqual(doc, snapshot)
+
+    def test_ppp_and_ethernet_channels_are_not_interchangeable(self):
+        document = ethernet_ppp_document()
+        self.assertEqual(validate_document(document, INV), document)
+        validate_physical_execution(document, INV)
+        self.assertEqual(compile_document(document, INV).status,
+                         "GENERATED_NOT_RUN")
+        for link_id, other_profile in (
+            ("ethernet-cable", "inet.common.Cable"),
+            ("ppp-cable", "inet.node.ethernet.Eth100M"),
+            ("ppp-cable", "inet.node.ethernet.Eth1G"),
+        ):
+            with self.subTest(link=link_id, profile=other_profile):
+                document = ethernet_ppp_document()
+                link = next(r for r in document["relations"]
+                            if r["id"] == link_id)
+                link["properties"]["channelType"] = other_profile
+                validate_document(document, INV)
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    validate_physical_execution(document, INV)
+                with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+                    compile_document(document, INV)
 
     def test_incompatible_gate_media_is_never_guessed(self):
         doc = self._vlan()
