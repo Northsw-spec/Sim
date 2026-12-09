@@ -83,6 +83,31 @@ def _read_declaration(
     gates = node.find("gates")
     submodules = node.find("submodules")
     properties = _properties(params)
+    nested = node.find("types")
+    inner_types: list[dict[str, str]] = []
+    inner_names: set[str] = set()
+    if nested is not None:
+        if node.tag != "compound-module":
+            raise ValueError("unexpected nested NED types outside compound module: " + name)
+        for child in nested:
+            if child.tag == "comment":
+                continue
+            if child.tag not in AST_KIND:
+                raise ValueError("unexpected native inner NED node: " + child.tag)
+            inner_name = child.get("name")
+            if not isinstance(inner_name, str) or not inner_name.isidentifier():
+                raise ValueError("invalid native inner NED type name in " + name)
+            if inner_name in inner_names:
+                raise ValueError("duplicate native inner NED type in " + name)
+            if child.find("types") is not None:
+                raise ValueError("nested inner NED types exceed the supported depth")
+            inner_names.add(inner_name)
+            inner_types.append({
+                "name": inner_name,
+                "kind": AST_KIND[child.tag],
+                "qualifiedOwnerScopedName": name + "." + inner_name,
+                "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+            })
     network_markers = [prop for prop in properties if prop["name"] == "isNetwork"]
     if len(network_markers) > 1:
         raise ValueError("duplicate native @isNetwork annotations on " + name)
@@ -105,6 +130,7 @@ def _read_declaration(
         "type": name,
         "kind": kind,
         "imports": list(imports),
+        "innerTypes": inner_types,
         "extends": [x.get("name", "") for x in node.findall("extends")],
         "implements": [x.get("name", "") for x in node.findall("interface-name")],
         "parameters": [
@@ -205,6 +231,7 @@ def index_ned_ast(
             output.append(entry)
     output.sort(key=lambda item: (item["type"], item["source"]))
     inventory_only = sorted(source_inventory.keys() - already)
+    inner_count = sum(len(item["innerTypes"]) for item in output)
     return {
         "schemaVersion": 1,
         "kind": "inet-ned-ast-source-shapes",
@@ -217,6 +244,7 @@ def index_ned_ast(
         ],
         "sourceFilesParsed": file_count,
         "topLevelDeclarationsParsed": len(output),
+        "innerTypeDeclarationsParsed": inner_count,
         "inventoryMatchedDeclarations": len(output) - len(unmatched),
         "inventoryMismatches": sorted(unmatched),
         "inventoryOnlyDeclarations": inventory_only,
@@ -319,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": "DISCOVERED_AST_NOT_EXECUTABLE",
             "files": result["sourceFilesParsed"],
             "declarations": result["topLevelDeclarationsParsed"],
+            "innerTypes": result["innerTypeDeclarationsParsed"],
             "matched": result["inventoryMatchedDeclarations"],
             "mismatches": len(result["inventoryMismatches"]),
             "inventoryOnly": len(result["inventoryOnlyDeclarations"]),
