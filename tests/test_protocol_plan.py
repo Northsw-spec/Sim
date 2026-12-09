@@ -875,8 +875,12 @@ class ProtocolPlanTests(unittest.TestCase):
         self.assertEqual(compiled.connections[-1].identity, "provider-link")
         self.assertTrue(observed)
         self.assertIn("provider-source", observed[0])
-        self.assertEqual([x.id for x in plan_graph_bindings(doc, (consumer, provider))],
-                         ["test-a-provider", "test-b-consumer"])
+        self.assertEqual(
+            [x.id for x in plan_graph_bindings(
+                doc, GRAPH_BINDINGS + (consumer, provider),
+            ) if x.id.startswith("test-")],
+            ["test-a-provider", "test-b-consumer"],
+        )
 
     def test_unowned_topology_mutation_and_invalid_derived_gate_fail(self):
         doc = validate_document(typed_ospf_document(), INV)
