@@ -154,7 +154,7 @@ def run_case(
     ini.write_text(generated.ini_source, encoding="utf-8")
     result_dir = output / "results"
     result_dir.mkdir()
-    probe_root = library.parents[2] / "ned"
+    probe_root = output.parent / "ned"
     ned_paths = [
         engine_root / "inet-4.7.0/examples",
         output, engine_root / "inet-4.7.0/src", probe_root,
