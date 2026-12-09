@@ -688,3 +688,20 @@ Efter den native-gröna `912e4ed2` på [pinned OMNeT++6.4.0/INET4.7.0-run `48314
 **Regressionerna i `09e796d4`:** negativt för okänd `ES.ag`, okänd `ES.am`, korrekt numeriskt gate-ID i fel mottagarmodul, `GD/MD` före `ES`, samt samma validering i det 405:e (icke visade) hoppet. Positivt för en levande mottagargate i en nästlad `EthernetMac` under destinationen – en legitim `ES` behöver inte avslutas på enhetens yttre `ethg`-gate. De äldre positiva mottagartesterna har uppdaterats med motsvarande verkliga `GC` för en intern gate.
 
 **Bevisgräns:** `matchedHops` indikerar fortfarande bara source-bunden kernel-SendHop på kanonisk deklarerad fysisk kabel. Det innebär inte `packetDeliveryVerified=true`, inte ICMP-svar, och inte app- eller IP-leverans. Nya ändringar kräver Static CI, browser, Linux-build, faktisk pinned OMNeT++/INET-matris och hash-bunden offline-raw-replay på exakt slutlig HEAD. PR #3 ska fortsätta Draft; ingen ny branch, PR eller merge.
+
+
+## Tillägg 2026-12-09 – ett EndSend-gate-ID är inte en tillräcklig mottagaridentitet efter GD → GC
+
+På föregående fullt native-verifierade HEAD `0471c34c` krävde `sim/kernel_cable_hops.py` att mottagargaten `ES(am, ag)` var registrerad och levande **vid EndSend**. Den senare kausalt matchade `E`-händelsen kunde däremot fortfarande godkännas baserat på `E.m`, meddelande-ID, kausalt event, exakt planerad simuleringstid och fortfarande levande mottagarmodul **utan att samma gate-instans var kvar**. Därför kunde syntetiskt manipulerad `ES → GD → E` eller `ES → GD → GC(samma m/g och samma namn/riktning) → E` påstå en korrelerad kernel-mottagarhändelse som den ursprungliga `ES`-gaten inte längre kan styrka.
+
+### Korrigering i samma PR #3
+
+- I `GC` tilldelas varje **faktiskt aktiv gate-inkarnation** en ny intern identitets-token (`object()`), separat från dess numeriska `(moduleId, gateId)`. `GD` och `MD` pensionerar token samtidigt som den aktiva gaten tas bort. Ett `GD → GC` med återanvänt gate-ID får därmed **annan inkarnation**, även om gate-namn/index/riktning är identiska. Den aktiva token-kartan är begränsad till aktuellt levande gates och behöver inte behålla all historik.
+- Vid en source-bunden `BS → SH → ES` sparas mottagargatens **faktiska token vid ES** tillsammans med mottagarmodul, gate-ID, planerad tid och visad kabelobservation i den redan begränsade `pending_receivers`. Vid senare `E` krävs **objektidentitet** mellan ES-token och fortfarande levande gate-token, utöver tidigare kontroller. En kollision i numeriskt gate-ID kan då inte godkännas.
+- Ett nytt regressionsprov bygger ett giltigt nästlat `EthernetMac`-mottagarfall och jämför: oförändrad gate ger **1 korrelerad kernel-mottagare**, `ES → GD → E` ger **0**, `ES → GD → GC(samma gate-ID) → E` ger **0**, medan en orelaterad gate-/kabelborttagning mellan ES och E inte får förstöra legitim historisk mottagning (**1**). En `GD` efter faktisk `E` får heller inte retroaktivt ta bort den redan verifierade kernel-dispatchen.
+
+### Verifieringsgräns
+
+De sju historiska original-`sim-kernel.elog` från den pinnade native-matrisen på `ea519c60` granskades tidigare: alla **17 045** `ES` med `am/ag` följdes av kausala `E`-händelser utan en mellanliggande gate-borttagning eller inkarnationsbyte. Detta är positivt kompatibilitetsunderlag, **inte** ett separat motor-PASS för denna nya SHA. Den nya ändringen måste bevisas av Static CI, webbläsartester, Linuxbygge och verklig pinned-OMNeT++/INET-matris på exakt slutlig HEAD. Den gör inte `packetDeliveryVerified=true`, påstår inte IP-/app-leverans, inför ingen ny protokollsimulering och ändrar inte den exekverande INET-kärnan.
+
+**Samma PR #3 Open/Draft, branch `feature/protocol-neutral-domain-v3`, ingen ny PR, ingen merge, `main` oförändrad.**
