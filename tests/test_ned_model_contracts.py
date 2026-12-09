@@ -386,6 +386,108 @@ class EffectiveNedContractTests(unittest.TestCase):
                 {"schemaVersion": 1}, INVENTORY, bindings=(adapter,),
             )
 
+    def test_ipapp_reviewed_direct_hierarchy_distinguishes_omitted_module(self):
+        from sim.ned_model_contracts import resolve_reviewed_submodules
+        owner = "inet.applications.ipapp.IpApp"
+        snapshot = resolve_reviewed_submodules(owner, INVENTORY)
+        self.assertTrue(snapshot.complete)
+        self.assertEqual(len(snapshot.children), 6)
+        indexed = {child.slot: child for child in snapshot.children}
+        self.assertEqual(indexed["io"].source, "static")
+        self.assertEqual(indexed["source"].source, "default")
+        for slot in ("tagger", "measurementStarter", "measurementRecorder"):
+            with self.subTest(slot=slot):
+                child = indexed[slot]
+                self.assertTrue(child.present)
+                self.assertEqual(child.source, "omitted-fallback")
+                self.assertEqual(child.selected_type,
+                                 "inet.queueing.common.OmittedPacketFlow")
+
+        modified = resolve_reviewed_submodules(
+            owner, INVENTORY,
+            selections={"source": "", "sink": "", "tagger": ""},
+        )
+        children = {child.slot: child for child in modified.children}
+        self.assertFalse(children["source"].present)
+        self.assertFalse(children["sink"].present)
+        self.assertTrue(children["tagger"].present)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_reviewed_submodules(
+                owner, INVENTORY, selections={"unknownChild": ""},
+            )
+
+    def test_omitted_fallback_depends_on_hash_bound_interface_and_module(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        owner = "inet.applications.ipapp.IpApp"
+        interface = "inet.queueing.contract.IPacketFlow"
+        fallback = "inet.queueing.common.OmittedPacketFlow"
+        for tampered in (interface, fallback):
+            with self.subTest(tampered=tampered):
+                inventory = copy.deepcopy(INVENTORY)
+                declaration = next(
+                    x for x in inventory["declarations"] if x["type"] == tampered
+                )
+                declaration["sourceSha256"] = "0" * 64
+                with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+                    resolve_effective_submodule(
+                        owner, "tagger", inventory, selected_type="",
+                    )
+
+    def test_omitted_typename_does_not_apply_to_conditional_ipapp_source(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        owner = "inet.applications.ipapp.IpApp"
+        self.assertFalse(resolve_effective_submodule(
+            owner, "source", INVENTORY, selected_type="",
+        ).present)
+        self.assertTrue(resolve_effective_submodule(
+            owner, "tagger", INVENTORY, selected_type="",
+        ).present)
+        parent = EngineNode("ipapp-omitted-flow", owner, "ipappOmittedFlow", {}, {})
+        omit = EngineSetting("module", "tagger.typename", "", module_id=parent.identity)
+        validate_profiled_module_effects(
+            (parent,), (omit,), (parent,), INVENTORY,
+        )
+        # The fallback does not magically grant unreviewed NED parameters.
+        nested = EngineSetting(
+            "module", "tagger.unknownParameter", True, module_id=parent.identity,
+        )
+        with self.assertRaisesRegex(DocumentError, "INCOMPLETE_NED_CONTRACT"):
+            validate_profiled_module_effects(
+                (parent,), (omit, nested), (parent,), INVENTORY,
+            )
+
+    def test_omitted_flow_is_available_through_source_owned_compiler(self):
+        document = typed_ospf_document()
+        document["facts"].append({
+            "id": "future-omitted-flow", "kind": "network.future.omitted-flow",
+            "kindVersion": 1, "data": {}, "references": [],
+        })
+        node = EngineNode(
+            "optional-flow-app", "inet.applications.ipapp.IpApp",
+            "optionalFlowApp", {}, {},
+        )
+        setting = EngineSetting(
+            "module", "tagger.typename", "", module_id=node.identity,
+        )
+        binding = GraphBindingContract(
+            id="test-omitted-flow", inet_version="4.7.0",
+            kinds=frozenset({"network.future.omitted-flow@1"}),
+            renderer=lambda d, ir, inv: replace(
+                ir, nodes=ir.nodes + (node,), settings=ir.settings + (setting,),
+            ),
+            module_source_contract=lambda d, ir, inv: (node,),
+            setting_source_contract=lambda d, ir, inv: (setting,),
+            setting_claims=frozenset({"tagger.typename"}),
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({node.ned_type}),
+            module_targets_must_own_facts=True,
+        )
+        model = compile_document(
+            document, INVENTORY, bindings=GRAPH_BINDINGS + (binding,),
+        )
+        self.assertIn("optionalFlowApp.tagger.typename", model.ini_source)
+        self.assertIn('= ""', model.ini_source)
+
     def test_typed_parameters_of_source_created_modules(self):
         kind = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
         valid = EngineNode("typed-ipv6", kind, "typedIpv6", {},

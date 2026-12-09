@@ -975,3 +975,43 @@ otillgängliga faktaslag.
 Detta är **inte** ett plugin-API för okontrollerad runtime-kod,
 och innebär inte att IpApp-kompositionen är native-verifierad i denna
 topologi. Syftet är en generell testbar väg för kommande INET-familjer.
+
+## Källbundet NED-`@omittedTypename` och effektiva direkta barn (2026-12-09)
+
+Ett nytt källgranskat `NedInterfaceContract` kopplar
+`inet.queueing.contract.IPacketFlow` (upstream NED-SHA
+`048694cf...`) till dess `@omittedTypename(OmittedPacketFlow)` med
+kontrollerad NED-källhash `f89c1312...`. Den senare typen deklareras
+explicit som implementerande `IPacketFlow` men **inte** som en komplett
+parameterhierarki, eftersom dess `Module`-bas inte är kartlagd.
+
+Därmed upplöses `IpApp.tagger`,
+`IpApp.measurementStarter` och `IpApp.measurementRecorder` med NED
+`<default("")> like IPacketFlow` korrekt till en
+`OmittedPacketFlow` i **NED-konstruktionsfasen**. Den kan ta bort sig
+själv under motorinitialiseringen och förbli genomkopplad, vilket inte
+är samma sak som `IpApp.source`/`sink` med villkoret
+`if typename != ""`: de barnen instansieras över huvud taget inte
+vid en tom explicit typename.
+
+Den rena, deterministiska funktionen `resolve_reviewed_submodules`
+returnerar ett entydigt första hierarkisteg (inklusive explicit
+`complete`-flagga). För `IpApp` har alla **sex direkta** NED-barn
+granskats (`source`, `sink`, `tagger`,
+`measurementStarter`, `measurementRecorder`, `io`). Den
+här flaggan garanterar varken rekursivt fullständiga descendants eller
+något stöd för INI-wildcards, dynamiska komponenter, eller alla NED-typer.
+
+Integrations- och motprov testar att `OmittedPacketFlow` väljs vid
+tom `tagger.typename`, att `source.typename=""` verkligen ger
+frånvaro, att ändrad interface-/fallback-SHA underkänns och att en
+källbunden adapter kan generera den korrekta typen av NED/INI-konfiguration
+genom den befintliga kompilatorn. Runtime-omkopplingen för
+`OmittedPacketFlow` behöver fortfarande separat native-engine-prov.
+
+Granskade officiella INET 4.7-källor:
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-contract-IPacketFlow.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-common-OmittedPacketFlow.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-ipapp-IpApp.ned.html
+OMNeT++ NED-semantik:
+https://doc.omnetpp.org/manual/appendix-ned-ref

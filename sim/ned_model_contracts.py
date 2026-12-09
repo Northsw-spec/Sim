@@ -33,6 +33,30 @@ class NedSubmoduleSlot:
 
 
 @dataclass(frozen=True)
+class NedInterfaceContract:
+    """Reviewed NED interface-level @omittedTypename contract.
+
+    A fallback module is instantiated at network-building time and can later
+    remove itself. It is not equivalent to a conditional module that is never
+    constructed, and it is not guessed from the submodule declaration.
+    """
+    ned_type: str
+    source_sha256: str
+    omitted_type: str | None = None
+    omitted_type_sha256: str | None = None
+
+
+NED_INTERFACE_CONTRACTS: tuple[NedInterfaceContract, ...] = (
+    NedInterfaceContract(
+        "inet.queueing.contract.IPacketFlow",
+        "048694cfd8e1c24072965df18621d244921f6e9517e40728fb5c4eaf65df89b5",
+        "inet.queueing.common.OmittedPacketFlow",
+        "f89c1312523fc2d9d60bad499878ddd76bd01b6d1f4be65194ccf61292299503",
+    ),
+)
+
+
+@dataclass(frozen=True)
 class ResolvedNedSubmodule:
     slot: str
     selected_type: str | None
@@ -54,6 +78,9 @@ class NedTypeContract:
     # Unlike a parametric child, they have no configurable .typename.
     static_submodules: Mapping[str, str] = field(default_factory=dict)
     complete_parameter_inheritance: bool = True
+    # True proves the direct child list is complete, not nested descendants
+    # or inherited, dynamically created children.
+    complete_direct_submodules: bool = False
 
 
 NED_CONTRACTS: tuple[NedTypeContract, ...] = (
@@ -108,10 +135,10 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
                 presence="always",
             ),
         },
+        complete_direct_submodules=True,
     ),
-    # IpApp has additional parametric flow slots and a concrete io module.
-    # This is intentionally a PARTIAL submodule catalogue: only the
-    # source/sink conditional slots have been independently reviewed.
+    # IpApp declares six direct children. Nested descendants are intentionally
+    # NOT assumed to be a complete transitive compound-module hierarchy.
     NedTypeContract(
         "inet.applications.ipapp.IpApp",
         "235180b8dc5ebed6f9001d77c1136702aadda62d1baa8e67f9c1445f4661d5cf",
@@ -129,10 +156,20 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
                 "inet.queueing.sink.PassivePacketSink",
                 "typename-nonempty",
             ),
+            "tagger": NedSubmoduleSlot(
+                "inet.queueing.contract.IPacketFlow", "", "always",
+            ),
+            "measurementStarter": NedSubmoduleSlot(
+                "inet.queueing.contract.IPacketFlow", "", "always",
+            ),
+            "measurementRecorder": NedSubmoduleSlot(
+                "inet.queueing.contract.IPacketFlow", "", "always",
+            ),
         },
         static_submodules={
             "io": "inet.applications.ipapp.IpSocketIo",
         },
+        complete_direct_submodules=True,
     ),
     NedTypeContract(
         "inet.applications.ipapp.IpSocketIo",
@@ -146,6 +183,13 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
             "stopOperationExtraTime": "duration",
             "stopOperationTimeout": "duration",
         },
+    ),
+    NedTypeContract(
+        "inet.queueing.common.OmittedPacketFlow",
+        "f89c1312523fc2d9d60bad499878ddd76bd01b6d1f4be65194ccf61292299503",
+        parent="inet.common.Module",
+        implements=frozenset({"inet.queueing.contract.IPacketFlow"}),
+        complete_parameter_inheritance=False,
     ),
     NedTypeContract(
         "inet.queueing.source.ActivePacketSource",
@@ -170,6 +214,38 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 )
 
 
+def _interface_profiles(
+    inventory: Mapping[str, Any],
+    contracts: Sequence[NedInterfaceContract] = NED_INTERFACE_CONTRACTS,
+) -> dict[str, NedInterfaceContract]:
+    declared = {item["type"]: item for item in inventory["declarations"]}
+    reviewed: dict[str, NedInterfaceContract] = {}
+    for contract in contracts:
+        if contract.ned_type in reviewed:
+            raise DocumentError("INVALID_NED_CONTRACT",
+                                "duplicate reviewed NED interface")
+        declaration = declared.get(contract.ned_type)
+        if declaration is None or declaration["kind"] != "moduleinterface":
+            raise DocumentError("INVALID_NED_CONTRACT",
+                                "missing reviewed NED moduleinterface")
+        if declaration.get("sourceSha256") != contract.source_sha256:
+            raise DocumentError("UNSUPPORTED_BINDING",
+                                "reviewed NED interface hash changed: " + contract.ned_type)
+        if bool(contract.omitted_type) != bool(contract.omitted_type_sha256):
+            raise DocumentError("INVALID_NED_CONTRACT",
+                                "incomplete @omittedTypename fallback metadata")
+        if contract.omitted_type is not None:
+            fallback = declared.get(contract.omitted_type)
+            if fallback is None or fallback.get("kind") not in {"module", "simple"}:
+                raise DocumentError("INVALID_NED_CONTRACT",
+                                    "reviewed omitted NED type is not a module")
+            if fallback.get("sourceSha256") != contract.omitted_type_sha256:
+                raise DocumentError("UNSUPPORTED_BINDING",
+                                    "omitted NED fallback source hash changed")
+        reviewed[contract.ned_type] = contract
+    return reviewed
+
+
 def _profiles(
     inventory: Mapping[str, Any],
     contracts: Sequence[NedTypeContract],
@@ -180,6 +256,7 @@ def _profiles(
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", "NED contract requires pinned INET 4.7.0")
     declared = {x["type"]: x for x in inventory["declarations"]}
+    interfaces_reviewed = _interface_profiles(inventory)
     resolved: dict[str, NedTypeContract] = {}
     for c in contracts:
         item = declared.get(c.ned_type)
@@ -198,10 +275,18 @@ def _profiles(
                     or not isinstance(slot.required_interface, str)):
                 raise DocumentError("INVALID_NED_CONTRACT",
                                     "unreviewed or malformed NED submodule descriptor")
-            candidate = declared.get(slot.default_type)
-            if not candidate or candidate.get("kind") not in {"module", "simple"}:
-                raise DocumentError("INVALID_NED_CONTRACT",
-                                    "submodule default is absent from pinned INET inventory")
+            if slot.default_type:
+                candidate = declared.get(slot.default_type)
+                if not candidate or candidate.get("kind") not in {"module", "simple"}:
+                    raise DocumentError("INVALID_NED_CONTRACT",
+                                        "submodule default is absent from pinned INET inventory")
+            elif slot.presence == "always":
+                contract = interfaces_reviewed.get(slot.required_interface)
+                if contract is None or contract.omitted_type is None:
+                    raise DocumentError(
+                        "INVALID_NED_CONTRACT",
+                        "unconditional empty NED default has no reviewed @omittedTypename",
+                    )
             interfaces.add(slot.required_interface)
         for slot_name, fixed_type in c.static_submodules.items():
             if (not isinstance(slot_name, str) or not slot_name
@@ -311,10 +396,19 @@ def resolve_effective_submodule(
     if selected == "":
         if descriptor.presence == "typename-nonempty":
             return ResolvedNedSubmodule(slot, None, False, source)
-        raise DocumentError(
-            "NOT_SEMANTICALLY_BOUND",
-            "non-conditional submodule cannot be omitted: " + slot,
-        )
+        # OMNeT++ constructs the interface's @omittedTypename module
+        # (which may remove itself during initialization). It is incorrect
+        # to conflate this with a child omitted by an 'if' condition.
+        reviewed = _interface_profiles(inventory).get(descriptor.required_interface)
+        fallback = reviewed.omitted_type if reviewed else None
+        if fallback is None or not implements_interface(
+                fallback, descriptor.required_interface, inventory,
+                contracts=contracts):
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "non-conditional empty typename has no verified NED fallback: " + slot,
+            )
+        return ResolvedNedSubmodule(slot, fallback, True, "omitted-fallback")
     if not implements_interface(
             selected, descriptor.required_interface, inventory, contracts=contracts):
         raise DocumentError(
@@ -322,6 +416,48 @@ def resolve_effective_submodule(
             "selected NED type does not implement " + descriptor.required_interface,
         )
     return ResolvedNedSubmodule(slot, selected, True, source)
+
+
+@dataclass(frozen=True)
+class ReviewedNedSubmodules:
+    """One direct level only; nested INET children are not implicitly explored."""
+    owner_type: str
+    children: tuple[ResolvedNedSubmodule, ...]
+    complete: bool
+
+
+def resolve_reviewed_submodules(
+    owner_ned_type: str, inventory: Mapping[str, Any],
+    *, selections: Mapping[str, str] | None = None,
+    contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+) -> ReviewedNedSubmodules:
+    """Deterministic one-level snapshot of source-reviewed compound children.
+
+    This never fabricates children for unknown NED types, expands unreviewed
+    inherited submodules, or evaluates wildcard INI selectors.
+    """
+    profiles = _profiles(inventory, contracts)
+    profile = profiles.get(owner_ned_type)
+    if profile is None:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "unreviewed NED compound: " + owner_ned_type)
+    selections = {} if selections is None else dict(selections)
+    children = set(profile.parametric_slots) | set(profile.static_submodules)
+    unknown = set(selections) - children
+    if unknown:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "unreviewed NED submodule selectors: "
+                            + ", ".join(sorted(unknown)))
+    resolved = tuple(
+        resolve_effective_submodule(
+            owner_ned_type, slot, inventory,
+            selected_type=selections.get(slot), contracts=contracts,
+        )
+        for slot in sorted(children)
+    )
+    return ReviewedNedSubmodules(
+        owner_ned_type, resolved, profile.complete_direct_submodules,
+    )
 
 
 def resolve_parametric_submodule(
@@ -442,9 +578,10 @@ def validate_profiled_module_effects(
                 node.ned_type, pieces[0], inventory,
                 selected_type=setting.value, contracts=contracts,
             )
-            selectors[(node.identity, pieces[0])] = (
-                resolved.selected_type if resolved.present else ""
-            )
+            # Preserve the raw explicit selector. In particular,
+            # @omittedTypename fallback is a *construction outcome*, not
+            # an ordinary user-selected typename.
+            selectors[(node.identity, pieces[0])] = setting.value
 
     for setting in added_settings:
         if setting.scope != "module":
