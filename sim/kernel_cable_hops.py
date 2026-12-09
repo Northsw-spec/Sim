@@ -492,6 +492,14 @@ def parse_declared_kernel_hops(
                                 "kernel EndSend message identity differs from BeginSend")
                     arrival_module = _positive_id(fields.get("am"))
                     arrival_gate = _positive_id(fields.get("ag"))
+                    # A syntactically valid ES.am/ag is not kernel proof of
+                    # an actual receiver gate. Both IDs must name a gate
+                    # which is live at this ES, including gates in nested
+                    # destination modules. This is a gate-existence check,
+                    # NOT an assertion that the packet reached a protocol.
+                    if (arrival_module, arrival_gate) not in gates:
+                        raise ValueError(
+                            "kernel EndSend arrives at unknown or deleted receiver gate")
                     arrival_time = _time(fields.get("at"))
                     if sim_time is None or Decimal(arrival_time) < Decimal(sim_time):
                         raise ValueError("kernel EndSend arrives before the physical SendHop")
