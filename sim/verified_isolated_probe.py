@@ -40,13 +40,27 @@ def validate_isolated_probe_source(
             or not port or port["kind"] != "network.interface"
             or port.get("parentId") != source_id):
         raise ValueError("probe source port is not bound to the PingApp host")
+    source_node = elements.get(source_id)
+    if (not source_node or source_node["kind"] != "network.device"
+            or source_node.get("properties", {}).get("binding", {}).get("nedType")
+            != "inet.node.inet.StandardHost"):
+        raise ValueError("isolated PingApp source is not a bound INET StandardHost")
+    # prepare_icmp_probe requires exactly one IPv4 on the *whole host*.
+    # Re-check the same invariant from the archived candidate. Checking
+    # only the selected source port would accept another live source IP
+    # and wrongly attribute the PingApp's egress to this particular port.
+    source_ports = {
+        e["id"] for e in document["elements"]
+        if e["kind"] == "network.interface" and e.get("parentId") == source_id
+    }
     addresses = [
         f for f in document["facts"] if
         f["kind"] == "network.ipv4.address" and f["kindVersion"] == 1
-        and f["ownerId"] == port_id
+        and f["ownerId"] in source_ports
     ]
-    if len(addresses) != 1 or addresses[0]["data"]["address"] != source_ipv4:
-        raise ValueError("probe source IP does not match the typed source interface")
+    if (len(addresses) != 1 or addresses[0]["ownerId"] != port_id
+            or addresses[0]["data"]["address"] != source_ipv4):
+        raise ValueError("isolated PingApp host needs exactly one source IPv4 on the bound port")
     ping_facts = [f for f in document["facts"] if
                   f["kind"] == "network.traffic.icmp" and f["kindVersion"] == 2]
     all_traffic = [f for f in document["facts"] if f["kind"].startswith("network.traffic.")]
@@ -54,6 +68,30 @@ def validate_isolated_probe_source(
             or ping_facts[0]["ownerId"] != source_id
             or ping_facts[0]["data"]["destinationAddress"] != dest_ipv4):
         raise ValueError("isolated PingApp candidate has extra or mismatched traffic")
+    # The destination reference must point to the ONE different device
+    # that actually owns the declared IPv4 address. A syntactically valid
+    # PingApp fact with a misleading destination reference (or ambiguous
+    # duplicate IPv4) must not be certified by an unrelated .sca counter.
+    destination_references = ping_facts[0]["references"]
+    if (len(destination_references) != 1
+            or destination_references[0]["role"] != "destination"):
+        raise ValueError("isolated PingApp has no unique destination reference")
+    target_id = destination_references[0]["targetId"]
+    destinations = []
+    for fact in document["facts"]:
+        if (fact["kind"] != "network.ipv4.address"
+                or fact["kindVersion"] != 1
+                or fact["data"]["address"] != dest_ipv4):
+            continue
+        target_port = elements.get(fact["ownerId"])
+        if not target_port or target_port["kind"] != "network.interface":
+            continue
+        target = elements.get(target_port.get("parentId"))
+        if target and target["kind"] == "network.device":
+            destinations.append(target["id"])
+    if (len(destinations) != 1 or destinations[0] != target_id
+            or target_id == source_id):
+        raise ValueError("isolated PingApp destination reference is not the unique IPv4 owner")
     return {
         "document": document,
         "source_id": source_id,
