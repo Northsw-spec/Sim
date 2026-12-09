@@ -49,9 +49,29 @@ jobs:
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
-      - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0
+      - name: Provision exact pinned engine chunks independently from source path
+        shell: bash
         run: |
-          python3 third_party/sim_engine_linux_x86_64/restore_engine.py --destination "$RUNNER_TEMP/sim-engine"
+          set -Eeuo pipefail
+          # Bootstrap from today's checked-in payload without assuming that
+          # restoration must read the chunks out of the Git worktree. A
+          # future immutable, authenticated artifact may populate THIS
+          # directory without changing the engine reader or evidence code.
+          source="third_party/sim_engine_linux_x86_64"
+          target="$RUNNER_TEMP/preprovisioned-engine-chunks"
+          mkdir -p "$target"
+          for part in "$source"/chunks/engine.tar.xz.part???; do
+            test -f "$part" && test ! -L "$part"
+            cp -- "$part" "$target/"
+          done
+          test "$(find "$target" -maxdepth 1 -type f -name 'engine.tar.xz.part???' | wc -l)" -eq 6
+          ( cd "$source" && sha256sum --check SHA256SUMS )
+          printf 'PASS: six pinned engine chunks provisioned outside Git checkout.\n'
+      - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0 from supplied chunks
+        run: |
+          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
+            --destination "$RUNNER_TEMP/sim-engine" \
+            --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
       - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
         run: |
           python3 tools/run_v3_infrastructure_pcap_integration.py \
