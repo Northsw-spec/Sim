@@ -1382,3 +1382,51 @@ fått ett explicit separat granskat kontrakt.
 Källspecifikation: https://doc.omnetpp.org/manual/ch-ned-lang
 (Gate Declarations och Inheritance).
 
+## Källbundna storleksuttryck för NED-gate-vektorer (2026-12-09)
+
+Nästa steg efter de kompletta, granskade NED-gate-arvskedjorna
+är **storleksparametrarnas deklarerade källproveniens**, INTE
+ett antaget antal faktiska gate-instansportar.
+
+`sim/ned_gate_vector_size_contracts.py` binder nio särskilt
+granskade vektorgates från `StandardHost`, `AdhocHost`,
+`EthernetSwitch` och `AccessPoint` till NEDXML:s
+ursprungliga, typade `int`-parameternamn och respektive
+ordagranna källtext för `default(...)`-uttryck längs
+den granskade typföräldrakartan. Två viktiga fall:
+
+- `LinkLayerNodeBase` deklarerar
+  `numWlanInterfaces = 0` som ett `int`-standarduttryck.
+  `WirelessHost` deklarerar ett nytt, otypat standarduttryck
+  `numWlanInterfaces = 1`, vilket finns i `AdhocHost`-
+  arvskedjan men inte i `StandardHost`-arvskedjan.
+- `AccessPoint.ethg[]` saknar explicit
+  gate-`vector-size`-uttryck. Det kan inte behandlas
+  som en skalär gate eller som en nollstor vektor.
+
+`tools/audit_ned_gate_vector_sizes.py` kräver i varje
+verifierat fall komplett root-to-owner-proveniens från
+`tools/audit_ned_effective_gates.py` eller en självständig
+root-typ med direkt källgranskade gates. Den kontrollerar
+NEDXML:s exakta symbol, första typade `int`-deklaration,
+senare otypade assignments, originaltext och
+`isDefault` i varje led. Oväntade omdeklarationer,
+dubblerade storleksparametrar, fel gate-form, förändrade
+standardtexter och bortfall av granskad arvskedja
+underkänns i befintliga native-CI. Resultatet lagras
+under `gateVectorSizeSourceContractsChecked` och
+`verifiedVectorSizeSourceExpressions`.
+
+**Skilj källans standarduttryck från runtime:**
+En granskad `expressionText="0"` eller `"1"` är
+källtext, **inte** ett uträknat antal portar på någon
+instans. Resultatet har alltid
+`evaluatedInstanceGateCount: null`.
+Konfigurationsspecifika `omnetpp.ini`-overrides,
+instansens submodulparametrar, `gate++`, dynamiska
+gateresizningar och kopplingar kan påverka verkliga
+portantal och omfattas ännu inte. Ingen produktadapter
+får därför använda dessa källstandarder som slutgiltiga
+runtime-kontakter utan ett senare separat, verkligt
+native OMNeT++-instansbevis.
+
