@@ -239,6 +239,12 @@ def parse_declared_kernel_hops(
                 if module not in modules:
                     raise ValueError("kernel module deleted without live creation")
                 modules.pop(module)
+                # Remove this module's gates AND all connections incident
+                # to them. Otherwise a later CC can resurrect a deleted
+                # endpoint even though the module identity is a tombstone.
+                gates = {k: v for k, v in gates.items() if k[0] != module}
+                connections = {k: v for k, v in connections.items()
+                               if k[0] != module and v[0] != module}
                 # The OMNeT++ cEnvir API does not guarantee deletion order
                 # between parent and descendants: do not incorrectly demand
                 # child-first MD. Their paths are invalid until fully live.
@@ -247,9 +253,6 @@ def parse_declared_kernel_hops(
                 # canonical source document has no runtime reparenting
                 # mapping; ignoring it would leave stale physical paths.
                 raise ValueError("kernel module reparenting cannot certify canonical cable paths")
-                gates = {k: v for k, v in gates.items() if k[0] != module}
-                connections = {k: v for k, v in connections.items()
-                               if k[0] != module and v[0] != module}
             elif kind == "GC":
                 owner = _positive_id(fields.get("m"))
                 gate_id = _positive_id(fields.get("g"))
