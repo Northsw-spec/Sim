@@ -14,9 +14,10 @@ from sim.channel_parameter_contracts import (
     EXECUTABLE_CHANNEL_PROFILES, ExecutableChannelProfile,
     require_channel_parameter_profile,
 )
+from sim.ned_channel_source_contracts import NED_CHANNEL_SOURCE_CONTRACTS
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.physical_bindings import validate_physical_execution
+from sim.physical_bindings import PHYSICAL_PORTS, validate_physical_execution
 from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
 from tools.typed_v3_ppp_fixture import ppp_direct_document, ethernet_ppp_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
@@ -145,6 +146,51 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
             require_channel_parameter_profile(
                 ETH100, "network.ethernet", {"invented": 1},
                 profiles=(fake,),
+            )
+
+    def test_executable_profile_shas_and_media_match_both_source_and_port_adapters(self):
+        declared = {item.channel_type: item for item in NED_CHANNEL_SOURCE_CONTRACTS}
+        admitted = {
+            item.media_kind: set()
+            for item in EXECUTABLE_CHANNEL_PROFILES
+        }
+        self.assertEqual(
+            {item.channel_type for item in EXECUTABLE_CHANNEL_PROFILES},
+            {ETH100, ETH1G, CABLE},
+        )
+        for profile in EXECUTABLE_CHANNEL_PROFILES:
+            self.assertEqual(
+                profile.source_sha256,
+                declared[profile.channel_type].source_sha256,
+            )
+            admitted[profile.media_kind].add(profile.channel_type)
+        self.assertEqual(
+            admitted,
+            {
+                "network.ethernet": {ETH100, ETH1G},
+                "network.ppp": {CABLE},
+            },
+        )
+        for port_adapter in PHYSICAL_PORTS:
+            self.assertEqual(
+                port_adapter.channel_types,
+                frozenset(admitted[port_adapter.media_kind]),
+            )
+            expected = (
+                (("datarate", "quantity"), ("delay", "duration"))
+                if port_adapter.media_kind == "network.ppp" else ()
+            )
+            self.assertEqual(port_adapter.required_channel_parameters,
+                             expected)
+
+    def test_channel_profile_rejects_runtime_version_drift(self):
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            require_channel_parameter_profile(
+                ETH100, "network.ethernet", {}, inet_version="5.0.0",
+            )
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            require_channel_parameter_profile(
+                CABLE, "network.ppp", typed_ppp(), inet_version=None,
             )
 
     def test_v3_ethernet_and_ppp_native_topology_unchanged(self):
