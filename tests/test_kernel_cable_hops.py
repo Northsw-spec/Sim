@@ -331,12 +331,12 @@ class KernelCableHopTests(unittest.TestCase):
         # Reusing a deleted numeric parent could make surviving children
         # appear connected to a different incarnation of their ancestry.
         reused_parent = content.replace(
-            "E # 7", "MD id 1\\n" + root + "E # 7", 1)
-        undeclared_deletion = content.replace("E # 7", "MD id 999\\nE # 7", 1)
+            "E # 7", "MD id 1\n" + root + "E # 7", 1)
+        undeclared_deletion = content.replace("E # 7", "MD id 999\nE # 7", 1)
         # Reparenting is a real topology mutation: leaving the old MC.pid
         # unchanged would make kernel evidence appear on a stale cable.
         unhandled_reparent = content.replace(
-            "E # 7", "MR id 4 p 3\\nE # 7", 1)
+            "E # 7", "MR id 4 p 3\nE # 7", 1)
         for forged,reason in (
             (missing_parent, "created before its parent"),
             (duplicate_root, "duplicate or noncanonical kernel network root"),
@@ -351,7 +351,7 @@ class KernelCableHopTests(unittest.TestCase):
         # module deletion notifications. A deleted root invalidates all
         # formerly matching canonical ancestry without inventing sends.
         parent_deleted_first = content.replace(
-            "E # 7", "MD id 1\\nE # 7", 1)
+            "E # 7", "MD id 1\nE # 7", 1)
         result = parse_declared_kernel_hops(
             self.make_log(parent_deleted_first),doc,INV)
         self.assertEqual(result["matchedHops"],0)
@@ -360,14 +360,14 @@ class KernelCableHopTests(unittest.TestCase):
     def test_deleted_destination_module_cannot_claim_receiver_arrival(self):
         doc,content=self.fixture_log()
         content = content.replace(
-            "E # 7", "MC id 6 c inet::EthernetMac pid 4 n mac\\nE # 7", 1)
+            "E # 7", "MC id 6 c inet::EthernetMac pid 4 n mac\nE # 7", 1)
         receipt = (
-            "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\\n"
-            "MD id 4\\n"
-            "E # 8 t 0.25002 m 6 ce 7 msg 99\\n"
+            "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
+            "MD id 4\n"
+            "E # 8 t 0.25002 m 6 ce 7 msg 99\n"
         )
         content = content.replace(
-            "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\\n",
+            "ES id 99 c inet::Packet n echo-request am 4 ag 21 at 0.26 pe 7\n",
             receipt, 1)
         result = parse_declared_kernel_hops(self.make_log(content),doc,INV)
         self.assertEqual(result["matchedHops"],1)
