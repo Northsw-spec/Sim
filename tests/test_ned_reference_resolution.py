@@ -87,6 +87,59 @@ class NedReferenceResolutionTests(unittest.TestCase):
             with self.subTest(ref=ref), self.assertRaises(ValueError):
                 resolve_ned_reference(owner(), ref, names)
 
+    def test_own_inner_type_shadows_explicit_import_and_package(self):
+        names = declarations("other.Timer", "sample.group.Timer")
+        own = owner("other.Timer")
+        own["innerTypes"] = [{
+            "name": "Timer", "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+        }]
+        with self.assertRaisesRegex(ValueError, "inner NED type shadows"):
+            resolve_ned_reference(own, "Timer", names)
+        self.assertEqual(
+            resolve_ned_reference(own, "other.Timer", names),
+            "other.Timer",
+        )
+
+    def test_inherited_inner_type_shadows_explicit_import(self):
+        names = declarations("sample.group.Base", "other.Timer")
+        names["sample.group.Base"] = {
+            "type": "sample.group.Base", "imports": [], "extends": [],
+            "innerTypes": [{
+                "name": "Timer", "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+            }],
+        }
+        inherited = owner("other.Timer")
+        inherited["extends"] = ["Base"]
+        with self.assertRaisesRegex(ValueError, "inner NED type shadows"):
+            resolve_ned_reference(inherited, "Timer", names)
+
+    def test_nonconflicting_inner_type_does_not_prevent_import_resolution(self):
+        names = declarations("sample.group.Base", "other.Timer")
+        names["sample.group.Base"] = {
+            "type": "sample.group.Base", "imports": [],
+            "innerTypes": [{
+                "name": "NotTimer", "status": "DISCOVERED_AST_NOT_EXECUTABLE",
+            }],
+        }
+        derived = owner("other.Timer")
+        derived["extends"] = ["Base"]
+        self.assertEqual(
+            resolve_ned_reference(derived, "Timer", names),
+            "other.Timer",
+        )
+
+    def test_malformed_or_cyclic_owner_ancestry_fails_closed(self):
+        names = declarations("sample.group.Derived")
+        derived = owner()
+        derived["extends"] = ["Derived"]
+        names["sample.group.Derived"] = derived
+        with self.assertRaisesRegex(ValueError, "cyclic"):
+            resolve_ned_reference(derived, "Unrelated", names)
+        derived["extends"] = []
+        derived["innerTypes"] = [{"name": "Bad", "status": "EXECUTABLE"}]
+        with self.assertRaisesRegex(ValueError, "malformed native inner"):
+            resolve_ned_reference(derived, "Bad", names)
+
     def test_unindexed_inner_type_never_basename_falls_back(self):
         names = declarations("other.InnerType")
         with self.assertRaisesRegex(ValueError, "unindexed inner"):
