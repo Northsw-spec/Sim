@@ -1015,3 +1015,34 @@ https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-common-OmittedPack
 https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-ipapp-IpApp.ned.html
 OMNeT++ NED-semantik:
 https://doc.omnetpp.org/manual/appendix-ned-ref
+
+## Ärvda NED-submodulvektorer (2026-12-09)
+
+`NedVectorSlotContract` och
+`resolve_reviewed_vector_submodules` kan nu upplösa en explicit
+submodulvektor med källhash-bunden klasskedja i den pinnade motorn.
+Första granskade exemplet är `StandardHost.app[numApps]`, vars NED
+faktiskt deklareras på förfadern `ApplicationLayerNodeBase`
+(`app[numApps]: <> like IApp`). Både ägare, förfader och
+`IApp`-gränssnitt måste ha exakt känd upstream-NED-SHA.
+
+Upplösaren kontrollerar att `numApps` är ett ändligt,
+icke-negativt *heltal* inom sin begränsning, att exakt varje index
+`0..numApps-1` har en explicit modulvariant, och att varje vald
+typ har en tidigare **källgranskad** `IApp`-implementering. För
+denna första version stöds exempelvis `IpApp` och `SinkApp`
+(den senare är explicit granskad som `like IApp`). Kort NED-typnamn
+godtas bara om det är unikt i **hela** inventariet; vid namnkonflikt
+avvisas det hellre än att gissa. Nollängdsvektorer stöds.
+
+Denna funktion beräknar ett rent, deterministiskt strukturbeslut
+och ändrar inte den native-verifierade standardkompositorn för
+`StandardHost.app[*]`. Den är ännu inte en generell INI-selector,
+hanterar inte mönster-/default-prioritet och hävdar inte full
+transitiv NED-arvsupplösning. Integration med den etablerade
+host-app-kompositorn kräver särskilda regressions- och native-prov.
+
+Källor: 
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-base-ApplicationLayerNodeBase.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-node-inet-StandardHost.ned.html
+https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-nodes.html

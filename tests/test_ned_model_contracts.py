@@ -490,6 +490,71 @@ class EffectiveNedContractTests(unittest.TestCase):
         self.assertIn("optionalFlowApp.tagger.typename", model.ini_source)
         self.assertIn('= ""', model.ini_source)
 
+
+    def test_inherited_standardhost_app_vector_is_pinned_and_heterogeneous(self):
+        from sim.ned_model_contracts import resolve_reviewed_vector_submodules
+        resolved = resolve_reviewed_vector_submodules(
+            "inet.node.inet.StandardHost", "app", 2,
+            {0: "IpApp", 1: "inet.applications.common.SinkApp"}, INVENTORY,
+        )
+        self.assertEqual(
+            [child.selected_type for child in resolved],
+            ["inet.applications.ipapp.IpApp", "inet.applications.common.SinkApp"],
+        )
+        self.assertEqual(
+            [(child.slot, child.index) for child in resolved],
+            [("app", 0), ("app", 1)],
+        )
+        self.assertEqual(
+            resolve_reviewed_vector_submodules(
+                "inet.node.inet.StandardHost", "app", 0, {}, INVENTORY,
+            ),
+            (),
+        )
+
+    def test_inherited_vector_refuses_holes_bad_type_and_unknown_owner(self):
+        from sim.ned_model_contracts import resolve_reviewed_vector_submodules
+        cases = (
+            (2, {0: "IpApp"}, "INVALID_SUBMODULE_VECTOR"),
+            (1, {1: "IpApp"}, "INVALID_SUBMODULE_VECTOR"),
+            (1, {True: "IpApp"}, "INVALID_SUBMODULE_VECTOR"),
+            (1, {0: ""}, "INVALID_SUBMODULE_VECTOR"),
+            (1, {0: "inet.node.inet.StandardHost"}, "NOT_SEMANTICALLY_BOUND"),
+            (-1, {}, "INVALID_SUBMODULE_VECTOR"),
+            (True, {}, "INVALID_SUBMODULE_VECTOR"),
+            (257, {}, "INVALID_SUBMODULE_VECTOR"),
+        )
+        for size, names, error in cases:
+            with self.subTest(size=size, names=names):
+                with self.assertRaisesRegex(DocumentError, error):
+                    resolve_reviewed_vector_submodules(
+                        "inet.node.inet.StandardHost", "app",
+                        size, names, INVENTORY,
+                    )
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_reviewed_vector_submodules(
+                "inet.applications.ipapp.IpApp", "app", 0, {}, INVENTORY,
+            )
+
+    def test_inherited_vector_source_chain_and_interface_hashes_must_match(self):
+        from sim.ned_model_contracts import resolve_reviewed_vector_submodules
+        for tampered in (
+            "inet.node.inet.StandardHost",
+            "inet.node.base.ApplicationLayerNodeBase",
+            "inet.applications.contract.IApp",
+        ):
+            with self.subTest(tampered=tampered):
+                changed = copy.deepcopy(INVENTORY)
+                item = next(
+                    x for x in changed["declarations"] if x["type"] == tampered
+                )
+                item["sourceSha256"] = "0" * 64
+                with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+                    resolve_reviewed_vector_submodules(
+                        "inet.node.inet.StandardHost", "app",
+                        1, {0: "IpApp"}, changed,
+                    )
+
     def test_typed_parameters_of_source_created_modules(self):
         kind = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
         valid = EngineNode("typed-ipv6", kind, "typedIpv6", {},

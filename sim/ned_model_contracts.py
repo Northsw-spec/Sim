@@ -65,6 +65,43 @@ class ResolvedNedSubmodule:
 
 
 @dataclass(frozen=True)
+class NedVectorSlotContract:
+    """A pinned source-reviewed NED submodule vector inherited by an owner.
+
+    Declaring class and owner class must both be pinned. Inherited submodule
+    vectors cannot be assumed from a type-name suffix or application labels.
+    """
+    owner_type: str
+    owner_source_sha256: str
+    declaring_type: str
+    declaring_source_sha256: str
+    slot: str
+    size_parameter: str
+    required_interface: str
+    required_interface_sha256: str
+
+
+@dataclass(frozen=True)
+class ResolvedNedVectorChild:
+    slot: str
+    index: int
+    selected_type: str
+
+
+NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
+    NedVectorSlotContract(
+        "inet.node.inet.StandardHost",
+        "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112",
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+    ),
+)
+MAX_REVIEWED_VECTOR_SIZE = 256
+
+
+@dataclass(frozen=True)
 class NedTypeContract:
     ned_type: str
     source_sha256: str
@@ -128,6 +165,7 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
         "inet.applications.common.SinkApp",
         "6c355e7aa6cc1624dea14eba30210ec41c24309914494669f8a4002e20868073",
+        implements=frozenset({"inet.applications.contract.IApp"}),
         parametric_slots={
             "sink": NedSubmoduleSlot(
                 required_interface="inet.queueing.contract.IPassivePacketSink",
@@ -305,6 +343,106 @@ def _profiles(
                                     "NED model claims an absent moduleinterface: " + interface)
         resolved[c.ned_type] = c
     return resolved
+
+
+
+def resolve_reviewed_vector_submodules(
+    owner_ned_type: str,
+    slot: str,
+    size: int,
+    selections: Mapping[int, str],
+    inventory: Mapping[str, Any],
+    *,
+    contracts: Sequence[NedVectorSlotContract] = NED_VECTOR_CONTRACTS,
+    module_contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+) -> tuple[ResolvedNedVectorChild, ...]:
+    """Resolve source-reviewed INET submodule vectors without expanding NED.
+
+    The ApplicationLayerNodeBase app[numApps] vector has no default typename:
+    every occupied index must be given one. This is a deterministic contract
+    for explicit selections, NOT an INI wildcard matcher or general interpreter.
+    """
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", "vector source requires pinned INET")
+    keys = [(x.owner_type, x.slot) for x in contracts]
+    if len(keys) != len(set(keys)):
+        raise DocumentError("INVALID_NED_CONTRACT", "duplicate submodule vector contracts")
+    matches = [
+        item for item in contracts
+        if item.owner_type == owner_ned_type and item.slot == slot
+    ]
+    if len(matches) != 1:
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "unreviewed NED inherited submodule vector: " + owner_ned_type + "." + slot,
+        )
+    contract = matches[0]
+    declared = {x["type"]: x for x in inventory["declarations"]}
+    for ned_type, sha, expected_kind in (
+        (contract.owner_type, contract.owner_source_sha256, "module"),
+        (contract.declaring_type, contract.declaring_source_sha256, "module"),
+        (contract.required_interface, contract.required_interface_sha256,
+         "moduleinterface"),
+    ):
+        source = declared.get(ned_type)
+        if source is None or source["kind"] != expected_kind:
+            raise DocumentError("INVALID_NED_CONTRACT",
+                                "reviewed NED vector owner/ancestor/interface missing")
+        if source.get("sourceSha256") != sha:
+            raise DocumentError("UNSUPPORTED_BINDING",
+                                "NED vector upstream declaration hash changed: " + ned_type)
+    # This particular pinned declaration uses an int numApps. No inferred
+    # vector size is valid unless the caller provides a bounded exact count.
+    if type(size) is not int or not 0 <= size <= MAX_REVIEWED_VECTOR_SIZE:
+        raise DocumentError("INVALID_SUBMODULE_VECTOR",
+                            "reviewed NED vector has invalid bounded size")
+    if not isinstance(selections, Mapping):
+        raise DocumentError("INVALID_SUBMODULE_VECTOR",
+                            "NED vector selections must be a mapping")
+    if any(type(i) is not int for i in selections):
+        raise DocumentError("INVALID_SUBMODULE_VECTOR",
+                            "NED vector index must be a canonical integer")
+    expected = set(range(size))
+    actual = set(selections)
+    if actual != expected:
+        raise DocumentError(
+            "INVALID_SUBMODULE_VECTOR",
+            "NED vector selections must cover exactly indices 0..size-1",
+        )
+    resolved: list[ResolvedNedVectorChild] = []
+    for index in range(size):
+        selected = selections[index]
+        if type(selected) is not str or not selected:
+            raise DocumentError("INVALID_SUBMODULE_VECTOR",
+                                "NED vector slot requires a nonempty module typename")
+        # A short NED typename is accepted only when the *entire* pinned
+        # declaration inventory has exactly one such module name. This is
+        # intentionally more conservative than OMNeT++ interface-filtered
+        # name resolution: unreviewed competing implementers are never
+        # guessed away.
+        full_name = selected
+        if "." not in selected:
+            candidates = [
+                record["type"] for record in inventory["declarations"]
+                if record["type"].rsplit(".", 1)[-1] == selected
+                and record["kind"] in {"module", "simple"}
+            ]
+            if len(candidates) != 1:
+                raise DocumentError(
+                    "NOT_SEMANTICALLY_BOUND",
+                    "ambiguous or unknown NED vector short typename: " + selected,
+                )
+            full_name = candidates[0]
+        if not implements_interface(
+            full_name, contract.required_interface, inventory,
+            contracts=module_contracts,
+        ):
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                "NED vector candidate does not have a reviewed IApp implementation",
+            )
+        resolved.append(ResolvedNedVectorChild(slot, index, full_name))
+    return tuple(resolved)
 
 
 def effective_parameters(
