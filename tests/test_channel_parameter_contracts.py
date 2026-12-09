@@ -262,7 +262,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         )
         for params in (
             {"length": "10m"},
-            {"datarate": {"type": "quantity", "value": "100Mbps"}},
+            {"datarate": "100Mbps"},
         ):
             with self.subTest(params=params):
                 v1 = copy.deepcopy(original)
