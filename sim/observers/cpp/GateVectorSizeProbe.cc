@@ -39,6 +39,26 @@ class GateVectorSizeProbe final : public cSimpleModule {
             EV_INFO << "SIM_GATE_VECTOR_PROBE " << item.scalar
                     << "=" << count << "\n";
         }
+        // A vector may exist without a physical link. Count connected
+        // bidirectional gate pairs directly on the native module.
+        cModule *hostB = network->getSubmodule("hostB");
+        if (hostB == nullptr)
+            throw cRuntimeError("hostB missing for native connection observation");
+        int connectedPairs = 0;
+        int unconnectedPairs = 0;
+        const int gateCount = hostB->gateSize("ethg");
+        for (int i = 0; i < gateCount; ++i) {
+            const bool connectedIn =
+                hostB->gateHalf("ethg", cGate::INPUT, i)->isConnectedOutside();
+            const bool connectedOut =
+                hostB->gateHalf("ethg", cGate::OUTPUT, i)->isConnectedOutside();
+            if (connectedIn != connectedOut)
+                throw cRuntimeError("hostB ethg[%d] has asymmetric external cabling", i);
+            connectedPairs += connectedIn ? 1 : 0;
+            unconnectedPairs += connectedIn ? 0 : 1;
+        }
+        recordScalar("probe.hostB.ethg.connectedPairs", connectedPairs);
+        recordScalar("probe.hostB.ethg.unconnectedPairs", unconnectedPairs);
         endSimulation();
     }
 };
