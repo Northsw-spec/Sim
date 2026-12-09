@@ -727,3 +727,37 @@ och felaktiga listlängder. **Fullt native PASS gäller
 fortfarande bara när hela nykompilerade matrisen passerat
 på exakt den nya source-committen**, inte efter att enbart
 source-only-testet är grönt.
+
+
+## Förberedelse för INET:s nätverksnivåmoduler (2026-12-09)
+
+INET 4.7 omfattar mer än appar och parametrar i befintliga hosts:
+radio medium, fysisk miljö, IPv6-/L2-konfiguratorer, scenario-coordinators,
+mobilitet, visualisering med mera kan behöva egna NED-submoduler på
+nätverksnivå. Se den versionsbundna officiella dokumentationen:
+https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html
+
+Tidigare kunde `GraphBindingContract` enbart tillföra INI-settings och
+NED-parametrar på redan existerande moduler; att utöka ett protokoll eller
+en miljö med en ny **faktastyrd nätverksmodul** krävde hårdkodad topologi i
+en annan kodnivå eller en manuell rå NED-modul.
+
+Nu finns `module_source_contract(document, base_ir, inventory)`. En adapter
+kan deklarera en ordnad serie fullständiga `EngineNode`-kontrakt, härledda
+från de typade originalfakta, *innan* någon adapter-renderer körs. Den
+ordinarie renderern får sedan enbart **append** till befintligt node-prefix;
+varje tillagd modul måste motsvara källprojektionen exakt (inklusive
+NED-typ, NED-namn, parametrar, gateform, grupp och placering), annars
+underkänns byggningen. Den existerande IR/NED-inventariegrinden tillämpas
+på samtliga resultat. Inställningar och sammansättning fortsätter ha separata
+ägarkontrakt. De gamla befintliga IPv4/OSPF/VLAN/STP/TCP/UDP/ICMP-
+adapterbindningarna behöver ingen migrering.
+
+Adversariella source-only tester provar både riktig INET 4.7-deklaration
+för `Ieee80211ScalarRadioMedium` och felaktigt eller uteblivet emitterat
+NED-objekt. **Detta är en arkitekturbyggsten, inte en färdig radio-medium-
+produktadapter eller ett bevis på trådlös paketöverföring.** Nästa steg är
+typerade modellfakta + source-orakel + native positiv/negativ INET-evidens
+för varje ny familj. Nya protokoll blir aldrig automatiskt exekverbara
+bara för att en NED-typ finns i inventariet.
+

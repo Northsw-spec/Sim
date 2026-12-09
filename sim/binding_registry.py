@@ -140,6 +140,13 @@ class GraphBindingContract:
     node_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Mapping[str, Any]],
     ] | None = None
+    # INET also has network-level configurators, radio media, environments
+    # and coordinators. A source-owned adapter may append *complete* NED
+    # modules, not just configure nodes already present in the graph.
+    # This independent projection is computed before any renderer runs.
+    module_source_contract: Callable[
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineNode],
+    ] | None = None
     emits_host_apps: bool = False
     app_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
@@ -279,6 +286,12 @@ def plan_graph_bindings(
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " owns NED node fields without a source contract",
+            )
+        if (item.module_source_contract is not None
+                and not callable(item.module_source_contract)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has an invalid source-created module contract",
             )
         if (item.setting_source_contract is not None and not owned_ini
                 or item.node_source_contract is not None
@@ -486,6 +499,17 @@ def _freeze_source_expectation(
                     for owner, parameters in result.items()):
                 raise TypeError("node source contract must map owner IDs to parameter maps")
             json_value = result
+        elif kind == "modules":
+            if not isinstance(result, (tuple, list)) or any(
+                    not isinstance(node, EngineNode)
+                    or type(node.identity) is not str
+                    or type(node.ned_type) is not str
+                    or not isinstance(node.parameters, Mapping)
+                    or not isinstance(node.gate_sizes, Mapping)
+                    for node in result):
+                raise TypeError("module source contract must return EngineNode objects")
+            result = tuple(result)
+            json_value = [node.legacy_fingerprint() for node in result]
         elif kind == "apps":
             if not isinstance(result, Mapping) or any(
                     type(owner) is not str
@@ -526,9 +550,9 @@ def _verify_node_source_effects(
     parameters. This audit remains protocol-neutral and matches the
     *exact newly added fields* per owner, rather than total node state.
     """
-    if len(before.nodes) != len(after.nodes):
+    if len(before.nodes) > len(after.nodes):
         raise DocumentError("UNSAFE_BINDING_EFFECT",
-                            binding.id + " changed node inventory")
+                            binding.id + " removed existing nodes")
     observed: dict[str, dict[str, Any]] = {}
     for previous, current in zip(before.nodes, after.nodes):
         delta = {
@@ -613,10 +637,16 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an INI setting on an unowned NED type")
-    if (len(before.nodes) != len(after.nodes)
+    if (len(after.nodes) < len(before.nodes)
+            or (len(after.nodes) > len(before.nodes)
+                and binding.module_source_contract is None)
             or not _strict_ir_equal(before.groups, after.groups)):
-        raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " changed engine modules or compound hierarchy")
-    for original, updated in zip(before.nodes, after.nodes):
+        raise DocumentError("UNSAFE_BINDING_EFFECT",
+                            binding.id + " changed engine modules without a source module contract")
+    # Existing nodes form an immutable ordered prefix. Newly source-authored
+    # modules are checked independently against the frozen module oracle;
+    # neither replacing nor reordering existing nodes is a module append.
+    for original, updated in zip(before.nodes, after.nodes[:len(before.nodes)]):
         if (
             original.identity != updated.identity
             or original.ned_type != updated.ned_type
@@ -714,11 +744,19 @@ def project_v3_network(
     expected_app_fields = {}
     expected_node_fields = {}
     expected_ini_fields = {}
+    expected_module_fields = {}
     for item in schedule:
         if item.setting_source_contract is not None:
             expected_ini_fields[item.id] = _freeze_source_expectation(
                 item, "settings",
                 lambda: item.setting_source_contract(
+                    deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
+                ),
+            )
+        if item.module_source_contract is not None:
+            expected_module_fields[item.id] = _freeze_source_expectation(
+                item, "modules",
+                lambda: item.module_source_contract(
                     deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
                 ),
             )
@@ -802,6 +840,12 @@ def project_v3_network(
                 item.id + " mutated the pinned engine NED inventory",
             )
         _assert_adapter_effects(item, before, next_plan, document)
+        if item.module_source_contract is not None and not _strict_ir_equal(
+                next_plan.nodes[len(before.nodes):], expected_module_fields[item.id]):
+            raise DocumentError(
+                "INVALID_MODULE_SEMANTICS",
+                item.id + " omitted, added or altered source-authored INET modules",
+            )
         if item.setting_source_contract is not None:
             emitted_settings = next_plan.settings[len(before.settings):]
             if not _strict_ir_equal(

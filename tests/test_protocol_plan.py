@@ -15,7 +15,7 @@ from sim.binding_registry import (
     plan_graph_bindings, project_v3_network,
 )
 from sim.domain import DocumentError, validate_document
-from sim.engine_ir import EngineIR, EngineSetting
+from sim.engine_ir import EngineIR, EngineNode, EngineSetting
 from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_ospf_negative_fixture import typed_ospf_area_mismatch_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
@@ -672,6 +672,124 @@ class ProtocolPlanTests(unittest.TestCase):
         # not silently accept the future DNS fact as executable traffic.
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING_EFFECT"):
             project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (extension,))
+
+
+    def test_source_owned_inet_network_module_can_be_composed_without_core_changes(self):
+        # INET uses network-level radio media and configurators in addition
+        # to applications and protocols attached to existing hosts.
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-radio-intent",
+            "kind": "network.environment.radio-medium",
+            "kindVersion": 1,
+            "data": {"type": "ieee80211-scalar"},
+            "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+
+        def source_modules(document, plan, inventory):
+            self.assertEqual(inventory["inet"]["version"], "4.7.0")
+            return (EngineNode(
+                "derived-radio-medium",
+                "inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium",
+                "radioMedium", {}, {},
+            ),)
+
+        added = source_modules(doc, plan, INV)
+        binding = GraphBindingContract(
+            id="test-source-radio-medium",
+            inet_version="4.7.0",
+            kinds=frozenset({"network.environment.radio-medium@1"}),
+            renderer=lambda d, ir, inv: replace(ir, nodes=ir.nodes + source_modules(d, ir, inv)),
+            module_source_contract=source_modules,
+        )
+        compiled = project_v3_network(
+            doc, plan, INV, bindings=GRAPH_BINDINGS + (binding,),
+        )
+        self.assertEqual(compiled.nodes[-1].ned_type, added[0].ned_type)
+        self.assertEqual(compiled.nodes[-1].ned_name, "radioMedium")
+        # No new protocol-specific branch was added to the compiler or runner.
+        self.assertEqual(len(compiled.nodes), len(plan.nodes) + 1)
+
+    def test_source_owned_module_contract_rejects_drop_fabricate_and_corrupt(self):
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-radio-intent", "kind": "network.environment.radio-medium",
+            "kindVersion": 1, "data": {"type": "ieee80211-scalar"}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        expected = EngineNode(
+            "derived-radio-medium",
+            "inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium",
+            "radioMedium", {}, {},
+        )
+        for name, additions in (
+            ("missing", ()),
+            ("wrong-NED", (replace(expected, ned_type="inet.common.scenario.ScenarioManager"),)),
+            ("wrong-name", (replace(expected, ned_name="otherMedium"),)),
+            ("extra", (expected, replace(expected, identity="extra-medium", ned_name="otherMedium"))),
+        ):
+            with self.subTest(case=name):
+                adapter = GraphBindingContract(
+                    "test-module-contract", "4.7.0",
+                    frozenset({"network.environment.radio-medium@1"}),
+                    lambda d, ir, inv, suffix=additions: replace(
+                        ir, nodes=ir.nodes + suffix,
+                    ),
+                    module_source_contract=lambda d, ir, inv: (expected,),
+                )
+                with self.assertRaisesRegex(DocumentError, "INVALID_MODULE_SEMANTICS"):
+                    project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,))
+
+    def test_source_owned_module_may_not_replace_existing_network_nodes(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        source = lambda d, ir, inv: (EngineNode(
+            "derived-scenario", "inet.common.scenario.ScenarioManager",
+            "derivedScenario", {}, {},
+        ),)
+        adapter = GraphBindingContract(
+            "test-module-append-only", "4.7.0",
+            frozenset({"network.future.source-module@1"}),
+            lambda d, ir, inv: ir, module_source_contract=source,
+        )
+        forged = replace(plan, nodes=(replace(plan.nodes[0], ned_name="hijacked"),) +
+                         plan.nodes[1:] + source(doc, plan, INV))
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(adapter, plan, forged)
+
+        # An adapter without a source module contract cannot add any nodes.
+        unowned = replace(adapter, module_source_contract=None)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(unowned, plan, replace(plan, nodes=plan.nodes + source(doc, plan, INV)))
+
+    def test_malformed_source_module_contract_fails_before_renderer(self):
+        doc = typed_ospf_document()
+        doc["facts"].append({
+            "id": "future-module-fact",
+            "kind": "network.environment.radio-medium",
+            "kindVersion": 1, "data": {}, "references": [],
+        })
+        doc = validate_document(doc, INV)
+        plan = EngineIR.from_graph(doc)
+        for malformed in (None, {}, [None], [EngineNode(
+                "bad", "inet.common.scenario.ScenarioManager", "bad",
+                {"vector": True}, {},
+        )]):
+            invoked = []
+            adapter = GraphBindingContract(
+                id="test-bad-module-source", inet_version="4.7.0",
+                kinds=frozenset({"network.environment.radio-medium@1"}),
+                renderer=lambda d, ir, inv: (invoked.append(True) or ir),
+                module_source_contract=lambda d, ir, inv, value=malformed: value,
+            )
+            with self.subTest(value=repr(malformed)):
+                with self.assertRaisesRegex(DocumentError,
+                                            "INVALID_BINDING_SOURCE_CONTRACT|INVALID_GATE_SIZE"):
+                    project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,))
+                self.assertEqual(invoked, [])
 
     def test_in_place_mutation_cannot_hide_owned_engine_changes(self):
         import copy
