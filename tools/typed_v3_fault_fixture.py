@@ -145,6 +145,42 @@ def direct_link_document(*, broken: bool = True, recovered: bool = False):
     return doc
 
 
+def high_volume_direct_link_document():
+    """Six explicit native PingApps to cross the 400-visible-SendHop UI cap.
+
+    All packets come from pinned INET, not a synthetic eventlog. This is
+    an independent stress case, not an alteration to the direct-link fault
+    baseline or to the canonical graph schema.
+    """
+    from copy import deepcopy
+
+    doc = direct_link_document(broken=False)
+    doc["id"] = "typed-v3-high-volume-cable-evidence"
+    pings = [fact for fact in doc["facts"]
+             if fact["kind"] == "network.traffic.icmp"
+             and fact["kindVersion"] == 2 and fact["ownerId"] == "host-a"]
+    if len(pings) != 1 or pings[0]["id"] != "direct-link-ping":
+        raise ValueError("kernel stress fixture has no unique canonical PingApp")
+    for slot in range(1, 6):
+        fact = deepcopy(pings[0])
+        fact["id"] = f"direct-link-ping-{slot:02d}"
+        doc["facts"].append(fact)
+    return doc
+
+
+def high_volume_direct_link_expectations():
+    """Independently verify ALL six real INET applications emitted traffic."""
+    assertions = []
+    for slot in range(6):
+        assertions.extend((
+            {"moduleId": "host-a", "moduleSuffix": f"app[{slot}]",
+             "scalar": "Pings sent", "operator": ">=", "value": 50},
+            {"moduleId": "host-a", "moduleSuffix": f"app[{slot}]",
+             "scalar": "pingRxSeq:count", "operator": ">=", "value": 20},
+        ))
+    return {"schemaVersion": 1, "assertions": assertions}
+
+
 def direct_link_expectations(*, broken: bool = True, recovered: bool = False):
     """Require application-layer delivery AFTER a real physical reconnection."""
     if recovered and not broken:
