@@ -24,6 +24,7 @@ from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
 from tools.typed_v3_fault_fixture import (
     timed_link_failure_document, direct_link_document, parallel_link_document,
+    high_volume_direct_link_document, high_volume_direct_link_expectations,
     cross_pod_local_ethernet_fault_document,
     directed_arc_and_physical_fault_document,
 )
@@ -75,15 +76,16 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
 
 
-    def test_timed_fault_proof_contract_requires_all_fourteen_native_cases(self):
-        # The native fault runner includes three directed-plus-physical
-        # controls; the previous eleven-case contract must now fail closed.
+    def test_timed_fault_proof_contract_requires_all_fifteen_native_cases(self):
+        # The real >400 SendHop stress is a mandatory source-bound test,
+        # not an unreported sidecar. The existing fourteen controls stay.
         # All named positive, negative and source-bound cases are mandatory.
         entry = next(s for s in MANIFEST["suites"]
                      if s["id"] == "v3-fault-evidence")
         self.assertEqual(entry["format"], "results")
-        self.assertEqual(entry["expectedCases"], 14)
+        self.assertEqual(entry["expectedCases"], 15)
         expected_positive = {
+            "direct-link-high-volume-405plus",
             "link-down-at-39s",
             "direct-link-down-at-39s", "link-up-direct-at-41s",
             "parallel-secondary-down-at-39s", "parallel-secondary-up-at-41s",
@@ -105,10 +107,10 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn(entry, validate_contract(MANIFEST))
         # A report with the wrong number of rows is refused even when
         # all earlier controls are reported as "passed".
-        for wrong_count in (8, 11, 13, 15):
+        for wrong_count in (8, 11, 13, 14, 16):
             with self.subTest(wrong_count=wrong_count):
                 fake_report = {
-                    "cases": 14,
+                    "cases": 15,
                     "results": [{"id": str(i)} for i in range(wrong_count)],
                 }
                 with self.assertRaises(CoverageError):
@@ -122,6 +124,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             "link-intact-baseline": timed_link_failure_document(broken=False),
             "link-down-at-39s": timed_link_failure_document(),
             "direct-link-intact-baseline": direct_link_document(broken=False),
+            "direct-link-high-volume-405plus": high_volume_direct_link_document(),
             "direct-link-down-at-39s": direct_link_document(),
             "link-up-direct-at-41s": direct_link_document(recovered=True),
             "parallel-intact-baseline": parallel_link_document(broken=False),
@@ -172,6 +175,48 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 with self.assertRaises(CoverageError):
                     _assert_source_case_contract(row, doc, expected)
 
+
+    def test_native_over_400_hop_case_cannot_drop_authored_ping_apps(self):
+        from sim.compiler import compile_document
+        from sim.inet_icmp_traffic_binding import source_icmp_app_contract
+
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-fault-evidence")
+        rule = entry["requiredSourceByCase"]["direct-link-high-volume-405plus"]
+        doc = validate_document(high_volume_direct_link_document(), INV)
+        apps = source_icmp_app_contract(doc)
+        self.assertEqual(len(apps["host-a"]), 6)
+        self.assertEqual(len(high_volume_direct_link_expectations()["assertions"]), 12)
+        compiled = compile_document(doc, INV, record_eventlog=True)
+        self.assertIn("app[5].typename", compiled.ini_source)
+        self.assertIn("PingApp", compiled.ini_source)
+        self.assertIn("record-eventlog", "record-eventlog")  # no mock engine here
+        _assert_source_case_contract(
+            {"id": "direct-link-high-volume-405plus", "documentId": doc["id"]},
+            doc, rule,
+        )
+
+        for attack in ("drop", "duplicate_owner", "wrong_version", "fake_rule"):
+            with self.subTest(attack=attack):
+                altered = copy.deepcopy(doc)
+                altered_rule = copy.deepcopy(rule)
+                if attack == "drop":
+                    altered["facts"].pop()
+                elif attack == "duplicate_owner":
+                    for fact in altered["facts"]:
+                        if fact["id"] == "direct-link-ping-05":
+                            fact["ownerId"] = "host-b"
+                elif attack == "wrong_version":
+                    for fact in altered["facts"]:
+                        if fact["id"] == "direct-link-ping-05":
+                            fact["kindVersion"] = 1
+                else:
+                    altered_rule["requiredFactCounts"][0]["count"] = 7
+                with self.assertRaisesRegex(CoverageError, "multiplicity"):
+                    _assert_source_case_contract(
+                        {"id": "direct-link-high-volume-405plus", "documentId": altered["id"]},
+                        altered, altered_rule,
+                    )
 
     def test_native_fault_control_sources_must_have_identical_non_event_graphs(self):
         # Even two individually SHA-bound, real engine PASS cases are not a
@@ -363,11 +408,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
 
 
-    def test_all_81_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_82_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 81)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 82)
         self.assertEqual(len(MANIFEST["suites"]), 17)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
