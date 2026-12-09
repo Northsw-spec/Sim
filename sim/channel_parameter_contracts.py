@@ -113,8 +113,9 @@ def require_channel_parameter_profile(
                 )
             parsed = _RATE_RE.fullmatch(value)
             if parsed is None or not any(
-                digit in "123456789" for digit in (parsed.group(1), parsed.group(2) or "")
-                for digit in digit
+                ch in "123456789"
+                for part in (parsed.group(1), parsed.group(2) or "")
+                for ch in part
             ):
                 raise DocumentError(
                     "UNVERIFIED_CHANNEL_PARAMETER",
