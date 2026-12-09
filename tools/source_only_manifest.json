@@ -160,6 +160,7 @@
     "tests/test_pcap_arp.py",
     "tests/test_pcap_icmp.py",
     "tests/test_protocol_plan.py",
+    "tests/test_run_v3_gate_vector_runtime.py",
     "tests/test_source_provenance.py",
     "tests/test_ui_lifecycle.py",
     "tests/test_v3_naming_policy.py",
