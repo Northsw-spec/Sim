@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
+from .reviewed_ned_gate_shapes import require_reviewed_ned_gate_shape
 
 INET_VERSION = "4.7.0"
 
@@ -68,6 +69,11 @@ def resolve_directed_gate(
     if matches[0].vector != indexed:
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "declared scalar/vector port shape contradicts versioned INET NED gate")
+    # Positive, hash-reviewed NED source gate shapes are an independent
+    # constraint on the versioned adapter, never a substitute for it.
+    require_reviewed_ned_gate_shape(
+        module_type, gate, direction, indexed=indexed,
+    )
     return matches[0]
 
 
@@ -147,6 +153,9 @@ def resolve_port(
     contract = matches[0]
     if inventory.get("inet", {}).get("version") != contract.inet_version:
         raise DocumentError("UNSUPPORTED_BINDING", "physical port binding requires pinned INET")
+    require_reviewed_ned_gate_shape(
+        owner_type, gate, "inout", indexed=True,
+    )
     return contract
 
 
@@ -191,6 +200,12 @@ def validate_source_created_gate_signatures(
                     "source-created INET module has no pinned NED gate "
                     "signature: " + node.ned_type + " " + gate,
                 )
+            # Derived nodes must satisfy the exact reviewed NED gate shape
+            # as well as an existing versioned adapter; a merely indexed
+            # user field cannot claim a scalar or directional NED gate.
+            require_reviewed_ned_gate_shape(
+                node.ned_type, gate, "inout", indexed=True,
+            )
 
 
 def validate_physical_execution(
