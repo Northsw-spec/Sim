@@ -9,7 +9,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from tools.inventory_ned_ast import (
-    assert_reviewed_examples, index_ned_ast,
+    assert_full_inventory_parity, assert_reviewed_examples, index_ned_ast,
 )
 
 
@@ -132,6 +132,36 @@ class NedAstInventoryTests(unittest.TestCase):
             self.assertIn("inet.node.base.NewlyDiscovered",
                           result["inventoryMismatches"])
 
+
+    def test_full_upstream_inventory_parity_is_bidirectional(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            result = index_ned_ast(xml, inv, root)
+            self.assertEqual(result["inventoryOnlyDeclarations"], [])
+            assert_full_inventory_parity(result)
+            extra = copy.deepcopy(inv)
+            extra["declarations"].append({
+                "type": "inet.node.base.GhostModel",
+                "kind": "simple",
+                "source": inv["declarations"][0]["source"],
+                "sourceSha256": inv["declarations"][0]["sourceSha256"],
+            })
+            result = index_ned_ast(xml, extra, root)
+            self.assertEqual(result["inventoryOnlyDeclarations"],
+                             ["inet.node.base.GhostModel"])
+            with self.assertRaisesRegex(ValueError, "parity"):
+                assert_full_inventory_parity(result)
+            bad = copy.deepcopy(inv)
+            bad["declarations"][0]["sourceSha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "parity"):
+                assert_full_inventory_parity(index_ned_ast(xml, bad, root))
+
+    def test_pinned_inventory_rejects_duplicate_declared_types(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            inv["declarations"].append(copy.deepcopy(inv["declarations"][0]))
+            with self.assertRaisesRegex(ValueError, "duplicate types"):
+                index_ned_ast(xml, inv, root)
 
     def test_native_network_keyword_marker_reconciles_inventory_kind(self):
         scope, root, inv, xml = fake_ned_tree()
