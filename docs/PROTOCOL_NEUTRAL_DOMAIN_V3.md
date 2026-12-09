@@ -1554,3 +1554,50 @@ garanterar inte vid drift hur många portar som instansieras.
 Det tidigare beviset med fyra verkliga
 `gateSize()`/ `gate++`-nät är separat.
 
+## Konflikter mellan explicita gate-längder och instansparametrar (2026-12-09)
+
+Sims finala `EngineIR` använder nu
+`sim/gate_size_authority.py` för en **snäv, källgranskad
+konfliktkontroll** mellan två uttryckliga ursprung för
+samma NED-gate-vektor:
+
+- Exempel: `StandardHost.ethg[1]` med ett separat
+  **författat** `numEthInterfaces = 2` i modulens NED-
+  parametermapp eller dess exakt modulriktade
+  `omnetpp.ini`-inställning avvisas som
+  `CONFLICTING_GATE_SIZE_AUTHORITY`.
+- En direkt författad parameter som är lika med
+  den uttryckligt angivna gate-längden accepteras
+  endast om det är ett faktiskt Python-`int` (inte
+  `bool`, flyttal, numerisk text eller NED-stränguttryck).
+- Om källmodellen **inte** anger en explicit gate-längd
+  antas inget instansportantal från parametertext,
+  standardvärde eller INI. Detta är förenligt med det
+  tidigare native-verifierade scenariot där `hostB`
+  saknar en explicit `ethg[]`-storlek och
+  `*.hostB.numEthInterfaces = 2` styr instansen.
+- Wildcard-INI med samma *direkta* storleksparameter
+  och samtidigt explicit gate-längd avvisas som
+  `AMBIGUOUS_GATE_SIZE_AUTHORITY`: Sim kan ännu
+  inte bevisa vad alla OMNeT++-wildcards faktiskt
+  matchar efter modulnamnsprojicering.
+- Endast de `NED_GATE_VECTOR_SIZE_CONTRACTS` som
+  redan verifierats mot pinnad INET 4.7.0-källa
+  omfattas. `AccessPoint.ethg[]` utan
+  `sizeExpression` och andra ogranskade NED-typer
+  får **ingen härledd storleksparameter**.
+- Kontroll sker efter alla adapterändringar i
+  `validate_engine_ir()`; den kan därför stoppa
+  käll- och adaptergenererade motsägelser före
+  kompilerad NED/INI. INI-parametrar indexeras en gång
+  per dokument i stället för en full genomgång för
+  varje port, vilket bibehåller dokumentets resursbudget.
+
+`tests/test_authored_gate_size_authorities.py` innehåller
+syntetiska kontraktsfalsifieringar samt riktiga
+produkt-ingångstester med `EngineIR` och
+`compile_document`. Validatorn är avsiktligt
+**inte** en generell NED-uttrycksevaluator, en ny
+native-instansmätning, en `gate++`-allokerare eller
+en fullständig OMNeT++-INI-wildcardresolver.
+
