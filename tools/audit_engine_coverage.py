@@ -173,7 +173,10 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                 _fail("required native source cases are incomplete: " + name)
             for identity, rule in source_cases.items():
                 if (not isinstance(rule, dict)
-                        or set(rule) != {"documentId", "seed", "simTimeLimit", "events"}
+                        or not {"documentId", "seed", "simTimeLimit", "events"}.issubset(rule)
+                        or not set(rule).issubset({
+                            "documentId", "seed", "simTimeLimit", "events",
+                            "requiredFactCounts"})
                         or not isinstance(rule["documentId"], str)
                         or not NAME.fullmatch(rule["documentId"])
                         or type(rule["seed"]) is not int or rule["seed"] < 0
@@ -198,6 +201,27 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     event_ids.append(item["id"])
                 if len(event_ids) != len(set(event_ids)):
                     _fail("duplicate native source event: " + identity)
+                # Source-authored traffic multiplicity is an optional,
+                # protocol-neutral rule. A new performance scenario must
+                # not silently replace six native applications with one.
+                fact_counts = rule.get("requiredFactCounts", [])
+                if not isinstance(fact_counts, list) or len(fact_counts) > 32:
+                    _fail("invalid native source fact multiplicity contract: " + identity)
+                seen_fact_counts: set[tuple[str, int, str]] = set()
+                for fact in fact_counts:
+                    if (not isinstance(fact, dict)
+                            or set(fact) != {"kind", "kindVersion", "ownerId", "count"}
+                            or not isinstance(fact["kind"], str)
+                            or not re.fullmatch(r"[a-z][a-z0-9._-]*", fact["kind"])
+                            or type(fact["kindVersion"]) is not int or fact["kindVersion"] < 1
+                            or not isinstance(fact["ownerId"], str)
+                            or not NAME.fullmatch(fact["ownerId"])
+                            or type(fact["count"]) is not int or not (1 <= fact["count"] <= 16)):
+                        _fail("invalid native source fact multiplicity entry: " + identity)
+                    key = (fact["kind"], fact["kindVersion"], fact["ownerId"])
+                    if key in seen_fact_counts:
+                        _fail("duplicate native source fact multiplicity entry: " + identity)
+                    seen_fact_counts.add(key)
         indexed[name] = entry
     sources = manifest.get("proofSourceSuiteIds")
     if (not isinstance(sources, list) or not sources
@@ -318,6 +342,15 @@ def _assert_source_case_contract(
     if sorted(actual, key=lambda x: str(x["id"])) != sorted(
             rule["events"], key=lambda x: x["id"]):
         _fail("native original link events contradict named intervention: " + identity)
+    for expected in rule.get("requiredFactCounts", []):
+        count = sum(
+            fact.get("kind") == expected["kind"]
+            and fact.get("kindVersion") == expected["kindVersion"]
+            and fact.get("ownerId") == expected["ownerId"]
+            for fact in facts
+        )
+        if count != expected["count"]:
+            _fail("native original source fact multiplicity contradicts case: " + identity)
 
 
 
