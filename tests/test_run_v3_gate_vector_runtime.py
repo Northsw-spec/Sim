@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from tools.run_v3_gate_vector_runtime import augment_ned
+from tools.run_v3_gate_vector_runtime import augment_ned, augment_ned_for_mode
 
 
 NED = '''package sim.generated;
@@ -39,6 +39,35 @@ class GateVectorRuntimeFixtureTests(unittest.TestCase):
                       "                ethg[2];", changed)
         self.assertEqual(changed.replace("ethg[2];", "ethg[1];"), baseline)
         self.assertEqual(changed.count("gateProbe:"), 1)
+
+    def test_parameter_override_and_gate_plusplus_are_distinct_modes(self):
+        base = augment_ned_for_mode(NED, "explicit-1")
+        param = augment_ned_for_mode(NED, "instance-parameter-2")
+        expanded = augment_ned_for_mode(NED, "gate-plusplus-1")
+        self.assertIn("hostB.ethg[0]", base)
+        self.assertIn("hostB.ethg[0]", param)
+        self.assertIn("hostB.ethg++", expanded)
+        self.assertNotIn("hostB.ethg++", param)
+        self.assertIn("                ethg[1];", base)
+        self.assertIn("accessPoint: AccessPoint {\\n            gates:\\n                ethg[1];",
+                      expanded)
+        for text in (param, expanded):
+            body = text.split("        hostB: StandardHost {", 1)[1]
+            body = body.split("\\n        }", 1)[0]
+            self.assertNotIn("ethg[1];", body)
+            self.assertNotIn("ethg[2];", body)
+            self.assertIn("connections allowunconnected:", text)
+            self.assertEqual(text.count("gateProbe: GateVectorSizeProbe"), 1)
+        self.assertEqual(base.split("    connections allowunconnected:")[0]
+                         .count("gateProbe: GateVectorSizeProbe"), 1)
+        self.assertNotEqual(base, param)
+        self.assertNotEqual(base, expanded)
+        self.assertNotEqual(param, expanded)
+
+    def test_unknown_sizing_mode_fails_closed(self):
+        for mode in ("", "gate-plusplus-2", "instance-parameter-3", "manual"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                augment_ned_for_mode(NED, mode)
 
     def test_untrusted_or_missing_native_fixture_is_rejected(self):
         for invalid in (
