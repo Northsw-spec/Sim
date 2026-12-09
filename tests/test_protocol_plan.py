@@ -743,6 +743,37 @@ class ProtocolPlanTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "INVALID_MODULE_SEMANTICS"):
                     project_v3_network(doc, plan, INV, bindings=GRAPH_BINDINGS + (adapter,))
 
+    def test_created_inet_modules_are_valid_module_setting_targets(self):
+        doc = validate_document(typed_ospf_document(), INV)
+        plan = EngineIR.from_graph(doc)
+        created = EngineNode(
+            "derived-scenario", "inet.common.scenario.ScenarioManager",
+            "derivedScenario", {}, {},
+        )
+        binding = GraphBindingContract(
+            id="test-owned-module-configuration",
+            inet_version="4.7.0", kinds=frozenset({"future.scenario@1"}),
+            renderer=lambda d, ir, inv: ir,
+            module_source_contract=lambda d, ir, inv: (created,),
+            setting_claims=frozenset({"script"}),
+            setting_source_contract=lambda d, ir, inv: (),
+            module_targets_must_own_facts=True,
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({"inet.common.scenario.ScenarioManager"}),
+        )
+        emitted = replace(
+            plan, nodes=plan.nodes + (created,),
+            settings=plan.settings + (
+                EngineSetting("module", "script", "source-owned", module_id=created.identity),
+            ),
+        )
+        _assert_adapter_effects(binding, plan, emitted, doc)
+        wrong = replace(emitted, settings=plan.settings + (
+            EngineSetting("module", "script", "source-owned", module_id=plan.nodes[0].identity),
+        ))
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            _assert_adapter_effects(binding, plan, wrong, doc)
+
     def test_source_owned_module_may_not_replace_existing_network_nodes(self):
         doc = validate_document(typed_ospf_document(), INV)
         plan = EngineIR.from_graph(doc)

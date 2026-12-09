@@ -761,3 +761,9 @@ typerade modellfakta + source-orakel + native positiv/negativ INET-evidens
 för varje ny familj. Nya protokoll blir aldrig automatiskt exekverbara
 bara för att en NED-typ finns i inventariet.
 
+
+**Tillägg till kontraktet:** källgenererade moduler valideras mot det
+pinnade NED-inventariet *före renderer-körning*. De får också vara explicita
+mål för sin egen adapters källverifierade INI-inställningar, exempelvis ett
+infrastrukturobjekts parametrar. Existerande moduler utan matchande fakta
+får däremot inte ändras via den genvägen.

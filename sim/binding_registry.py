@@ -603,6 +603,11 @@ def _assert_adapter_effects(
         if fact["kind"] + "@" + str(fact["kindVersion"]) in binding.kinds
     }
     owned_ids.discard(None)
+    # A fact may author an INET infrastructure module that does not exist in
+    # the source graph. The same adapter may configure that newly created
+    # module by INI, provided both emissions pass independent source oracles.
+    if binding.module_source_contract is not None:
+        owned_ids.update(node.identity for node in after.nodes[len(before.nodes):])
     stable_fields = ("identity", "revision", "seed", "time_limit",
                      "connections", "provenance", "naming_policy")
     if any(not _strict_ir_equal(getattr(before, field), getattr(after, field))
@@ -632,7 +637,7 @@ def _assert_adapter_effects(
             setting.scope != "module" or not any(
                 n.identity == setting.module_id
                 and n.ned_type in binding.allowed_setting_node_types
-                for n in before.nodes
+                for n in after.nodes
             )
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
@@ -759,6 +764,18 @@ def project_v3_network(
                 lambda: item.module_source_contract(
                     deepcopy(document), deepcopy(plan), deepcopy(dict(inventory)),
                 ),
+            )
+            # Validate the source-authored additions as real INET NED
+            # declarations before rendering; e.g., no boolean gate lengths,
+            # missing upstream types, duplicate NED names or invalid groups.
+            validate_engine_ir(
+                EngineIR(
+                    plan.identity, plan.revision, plan.seed, plan.time_limit,
+                    plan.nodes + expected_module_fields[item.id],
+                    plan.connections, plan.settings, plan.provenance,
+                    plan.naming_policy, plan.groups,
+                ),
+                inventory,
             )
         if item.node_parameter_claims:
             if item.node_source_contract is None:
