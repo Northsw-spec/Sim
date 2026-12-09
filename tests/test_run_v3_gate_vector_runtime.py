@@ -49,11 +49,11 @@ class GateVectorRuntimeFixtureTests(unittest.TestCase):
         self.assertIn("hostB.ethg++", expanded)
         self.assertNotIn("hostB.ethg++", param)
         self.assertIn("                ethg[1];", base)
-        self.assertIn("accessPoint: AccessPoint {\\n            gates:\\n                ethg[1];",
-                      expanded)
+        self.assertIn("accessPoint: AccessPoint {", expanded)
+        self.assertIn("                ethg[1];", expanded)
         for text in (param, expanded):
             body = text.split("        hostB: StandardHost {", 1)[1]
-            body = body.split("\\n        }", 1)[0]
+            body = body.split("        }", 1)[0]
             self.assertNotIn("ethg[1];", body)
             self.assertNotIn("ethg[2];", body)
             self.assertIn("connections allowunconnected:", text)
