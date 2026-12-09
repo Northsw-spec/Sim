@@ -89,6 +89,7 @@ def audit(index: dict) -> dict:
     return audit_reviewed_contracts(
         index, model_contracts=MODELS,
         interface_contracts=INTERFACES, vector_contracts=VECTORS,
+        gate_contracts=(),
     )
 
 
@@ -239,6 +240,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
             return audit_reviewed_contracts(
                 idx, model_contracts=with_default,
                 interface_contracts=INTERFACES, vector_contracts=VECTORS,
+        gate_contracts=(),
             )
         report = check()
         self.assertTrue(report["passed"], report["findings"])
@@ -303,6 +305,7 @@ class ReviewedNedAuditTests(unittest.TestCase):
         result = audit_reviewed_contracts(
             idx, model_contracts=(partial_base, MODELS[1]),
             interface_contracts=INTERFACES, vector_contracts=VECTORS,
+        gate_contracts=(),
         )
         self.assertFalse(result["passed"])
         self.assertIn("unreviewed ancestor", " ".join(result["findings"]))
