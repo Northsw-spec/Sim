@@ -7,8 +7,9 @@ import unittest
 from sim.ned_model_contracts import (
     NedInterfaceContract, NedSubmoduleSlot, NedTypeContract, NedVectorSlotContract,
 )
-from sim.ned_gate_contracts import NedGateContract
+from sim.ned_gate_contracts import NedGateContract, NedGateShape
 from sim.ned_effective_gate_contracts import NedEffectiveGateContract
+from sim.ned_gate_vector_size_contracts import NedGateVectorSizeSource
 from tools.audit_ned_contracts import STATUS, audit_reviewed_contracts
 
 SHA = "a" * 64
@@ -388,6 +389,58 @@ class ReviewedNedAuditTests(unittest.TestCase):
         self.assertFalse(wrong["passed"])
         self.assertEqual(wrong["verifiedInheritedGateShapes"], [])
         self.assertIn("missing or ambiguous parent", " ".join(wrong["findings"]))
+
+    def test_vector_size_provenance_failure_fails_main_native_audit(self):
+        idx = fixture()
+        base = find(idx, "example.Base")
+        app = find(idx, "example.App")
+        base["parameters"][0].update({
+            "declaredValue": "0", "isDefault": True,
+        })
+        app["parameters"] = [{
+            "name": "n", "type": None, "isPattern": False,
+            "isDefault": True, "declaredValue": "1",
+        }]
+        base["gates"] = [{
+            "name": "ethg", "direction": "inout", "isVector": True,
+            "sizeExpression": "n",
+        }]
+        app["gates"] = []
+        vector = NedGateShape("ethg", "inout", True, "n")
+        direct = (
+            NedGateContract("example.Base", SHA, "module", (vector,)),
+            NedGateContract("example.App", SHA, "module", ()),
+        )
+        ancestry = (NedEffectiveGateContract(
+            "example.App", ("example.Base", "example.App"), (vector,),
+        ),)
+        sources = (NedGateVectorSizeSource(
+            "example.App", "ethg", "n",
+            (("example.Base", "0", True), ("example.App", "1", True)),
+        ),)
+
+        def run():
+            return audit_reviewed_contracts(
+                idx, model_contracts=MODELS,
+                interface_contracts=INTERFACES, vector_contracts=VECTORS,
+                gate_contracts=direct, effective_gate_contracts=ancestry,
+                gate_vector_size_contracts=sources,
+            )
+
+        correct = run()
+        self.assertTrue(correct["passed"], correct["findings"])
+        self.assertEqual(correct["gateVectorSizeSourceContractsChecked"], 1)
+        self.assertEqual(len(correct["verifiedVectorSizeSourceExpressions"]), 1)
+        self.assertIsNone(
+            correct["verifiedVectorSizeSourceExpressions"][0][
+                "evaluatedInstanceGateCount"
+            ]
+        )
+        app["parameters"][0]["declaredValue"] = "2"
+        bad = run()
+        self.assertFalse(bad["passed"])
+        self.assertIn("defaults/overrides drifted", " ".join(bad["findings"]))
+        self.assertEqual(bad["verifiedVectorSizeSourceExpressions"], [])
 
     def test_scoped_imports_control_reviewed_parent_and_interface(self):
         idx = fixture()
