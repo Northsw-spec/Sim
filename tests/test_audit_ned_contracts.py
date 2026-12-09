@@ -34,9 +34,10 @@ VECTORS = (
 
 
 def row(name: str, kind: str, *, extends=(), implements=(), params=(),
-        children=(), properties=()) -> dict:
+        children=(), properties=(), imports=()) -> dict:
     return {
         "type": name, "kind": kind, "sourceSha256": SHA,
+        "imports": list(imports),
         "inventoryMatched": True, "status": "DISCOVERED_AST_NOT_EXECUTABLE",
         "extends": list(extends), "implements": list(implements),
         "parameters": list(params), "submodules": list(children),
@@ -69,6 +70,7 @@ def fixture() -> dict:
             "keys": [{"name": "", "literals": ["Fallback"]}],
         }]),
         row("example.Fallback", "simple"),
+        row("example.Fixed", "simple"),
     ]
     return {
         "schemaVersion": 1, "kind": "inet-ned-ast-source-shapes",
@@ -194,6 +196,39 @@ class ReviewedNedAuditTests(unittest.TestCase):
         idx = fixture()
         find(idx, "example.Fallback")["sourceSha256"] = ALT
         self.assertFalse(audit(idx)["passed"])
+
+    def test_scoped_imports_control_reviewed_parent_and_interface(self):
+        idx = fixture()
+        owner = find(idx, "example.App")
+        idx["declarations"].append(row("another.Base", "simple"))
+        idx["declarations"].append(row("another.IApp", "moduleinterface"))
+        idx["topLevelDeclarationsParsed"] = len(idx["declarations"])
+        # Imports take precedence over a same-package name, so shadowing
+        # must be detected rather than comparing just the short spelling.
+        owner["imports"] = ["another.Base", "another.IApp"]
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("extends changed" in x for x in report["findings"]))
+        self.assertTrue(any("missing direct like interface" in x
+                            for x in report["findings"]))
+        owner["imports"] = ["example.Base", "example.IApp"]
+        self.assertTrue(audit(idx)["passed"])
+
+    def test_scoped_imports_detect_ambiguous_wildcards(self):
+        idx = fixture()
+        owner = find(idx, "example.App")
+        idx["declarations"].append(row("another.IApp", "moduleinterface"))
+        idx["topLevelDeclarationsParsed"] += 1
+        owner["imports"] = ["example.*", "another.*"]
+        report = audit(idx)
+        self.assertFalse(report["passed"])
+        self.assertIn("ambiguous wildcard", " ".join(report["findings"]))
+
+    def test_unavailable_source_import_metadata_is_not_trusted(self):
+        idx = fixture()
+        find(idx, "example.App").pop("imports")
+        with self.assertRaisesRegex(ValueError, "source imports"):
+            audit(idx)
 
     def test_rejects_malformed_or_replayed_index_provenance(self):
         for field, bad in (
