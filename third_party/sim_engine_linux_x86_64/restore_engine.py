@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify and restore the repository's pinned OMNeT++/INET runtime bundle."""
+"""Verify and restore the pinned OMNeT++/INET runtime from local or supplied chunks."""
 
 from __future__ import annotations
 
@@ -56,7 +56,27 @@ def load_manifest() -> dict[str, Any]:
     return manifest
 
 
-def verify_and_join(manifest: dict[str, Any], archive_file) -> dict[str, Any]:
+def verify_and_join(
+    manifest: dict[str, Any], archive_file, *, chunks_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Assemble only SHA-pinned parts from one explicitly chosen directory.
+
+    No remote fetch or fallback to repository blobs is permitted when an
+    external directory is selected. This separates engine provisioning from
+    the immutable manifest, extraction and runtime verification contracts.
+    """
+    source = PACKAGE_ROOT / "chunks" if chunks_dir is None else Path(chunks_dir)
+    if not source.is_absolute():
+        raise RestoreError("engine chunks directory must be absolute")
+    # Refuse symlink-based path substitution, including symlinked ancestors.
+    if any(component.is_symlink() for component in (source, *source.parents)):
+        raise RestoreError("engine chunks directory must not traverse symlinks")
+    try:
+        info = source.lstat()
+    except OSError as error:
+        raise RestoreError(f"engine chunks directory is missing: {error}") from error
+    if not stat.S_ISDIR(info.st_mode):
+        raise RestoreError("engine chunks directory is not a real directory")
     archive = manifest.get("archive")
     if not isinstance(archive, dict):
         raise RestoreError("manifest archive record is missing")
@@ -74,7 +94,7 @@ def verify_and_join(manifest: dict[str, Any], archive_file) -> dict[str, Any]:
         relative = safe_relative(expected.get("path"), "archive part path")
         if len(relative.parts) != 2 or relative.parts[0] != "chunks":
             raise RestoreError(f"archive part must be stored under chunks/: {relative}")
-        part = PACKAGE_ROOT.joinpath(*relative.parts)
+        part = source / relative.name
         try:
             info = part.lstat()
         except OSError as error:
@@ -407,6 +427,11 @@ def shlex_quote(value: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--destination", type=Path, required=True, help="new, nonexistent directory for the engine")
+    parser.add_argument(
+        "--chunks-dir", type=Path,
+        help="optional pre-provisioned directory containing the exact six pinned engine.tar.xz.part* files; "
+             "never downloads or falls back to repository blobs",
+    )
     args = parser.parse_args(argv)
     destination = args.destination.expanduser().absolute()
     if destination.exists() or destination.is_symlink():
@@ -418,7 +443,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest = load_manifest()
         with tempfile.TemporaryFile(dir=destination.parent) as archive_file:
-            archive = verify_and_join(manifest, archive_file)
+            archive = verify_and_join(
+                manifest, archive_file,
+                chunks_dir=(args.chunks_dir.expanduser().absolute()
+                            if args.chunks_dir is not None else None),
+            )
             members = inspect_archive(archive_file, manifest)
             extract_verified(archive_file, members, destination, manifest)
             created_destination = True
