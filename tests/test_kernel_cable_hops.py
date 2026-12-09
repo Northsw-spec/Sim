@@ -83,7 +83,7 @@ class KernelCableHopTests(unittest.TestCase):
         # Real INET pattern: top-level SH through ethg, ES scheduling into
         # destination NIC MAC, then a later E dispatch with EXACT msg/ce/t/m.
         content=content.replace("E # 7",
-            "MC id 6 c inet::EthernetMac pid 4 n mac\nE # 7")
+            "MC id 6 c inet::EthernetMac pid 4 n mac\nGC m 6 g 4 n lowerLayerIn i -1 o 0\nE # 7")
         receipt=(
             "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
             "E # 8 t 0.25002 m 6 ce 7 msg 99\n"
@@ -224,6 +224,40 @@ class KernelCableHopTests(unittest.TestCase):
                 parse_declared_kernel_hops(
                     self.make_log(enriched.replace(before,after)),doc,INV)
 
+    def test_end_send_receiver_gate_must_exist_at_actual_send_completion(self):
+        doc,content=self.fixture_log()
+        es = (
+            "ES id 99 c inet::Packet n echo-request "
+            "am 4 ag 21 at 0.26 pe 7\n"
+        )
+        self.assertIn(es, content)
+        # A made-up arrival gate was previously accepted, even when BS,
+        # SH, and ES IDs matched a genuine physical cable.
+        for forged,reason in (
+            (es.replace("ag 21", "ag 999"), "unknown or deleted receiver gate"),
+            (es.replace("am 4", "am 999"), "unknown or deleted receiver gate"),
+            (es.replace("am 4", "am 3"), "unknown or deleted receiver gate"),
+            ("GD m 4 g 21\n"+es, "unknown or deleted receiver gate"),
+            ("MD id 4\n"+es, "unknown or deleted receiver gate"),
+        ):
+            with self.subTest(forged=forged),self.assertRaisesRegex(ValueError,reason):
+                parse_declared_kernel_hops(
+                    self.make_log(content.replace(es,forged,1)),doc,INV)
+
+        # A gate created in a nested destination module is a legitimate
+        # INET arrival. It is not necessarily the exterior physical ethg
+        # gate that was traversed by an SH.
+        nested=content.replace(
+            "E # 7",
+            "MC id 6 c inet::EthernetMac pid 4 n mac\n"
+            "GC m 6 g 4 n lowerLayerIn i -1 o 0\n"
+            "E # 7",1
+        ).replace(es,es.replace("am 4 ag 21", "am 6 ag 4"),1)
+        result=parse_declared_kernel_hops(self.make_log(nested),doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+        self.assertEqual(result["receiverModuleArrivals"],0)
+        self.assertFalse(result["packetDeliveryVerified"])
+
     def test_es_provenance_mismatch_cannot_claim_receiver_event(self):
         doc,content=self.fixture_log()
         malformed=content.replace(
@@ -312,6 +346,7 @@ class KernelCableHopTests(unittest.TestCase):
             final_es.replace("pe 7","pe 8"),
             final_es.replace("at 0.26","at 0.20"),
             final_es.replace("am 4","am nonsense"),
+            final_es.replace("ag 21","ag 999"),
         )
         self.assertEqual(raw.count(final_es),1)
         for forged in cases:
@@ -612,7 +647,7 @@ class KernelCableHopTests(unittest.TestCase):
     def test_deleted_destination_module_cannot_claim_receiver_arrival(self):
         doc,content=self.fixture_log()
         content = content.replace(
-            "E # 7", "MC id 6 c inet::EthernetMac pid 4 n mac\nE # 7", 1)
+            "E # 7", "MC id 6 c inet::EthernetMac pid 4 n mac\nGC m 6 g 4 n lowerLayerIn i -1 o 0\nE # 7", 1)
         receipt = (
             "ES id 99 c inet::Packet n echo-request am 6 ag 4 at 0.25002 pe 7\n"
             "MD id 4\n"
