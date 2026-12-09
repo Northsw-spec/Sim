@@ -19,6 +19,28 @@ INET_VERSION = "4.7.0"
 
 
 @dataclass(frozen=True)
+class NedSubmoduleSlot:
+    """Reviewed *parametric* NED submodule contract.
+
+    Empty typename only means absence when the upstream declaration has an
+    explicit `if typename != ""` guard. This differs from an unconditional
+    slot or one with an @omittedTypename fallback, neither of which should
+    silently be treated as an absent submodule.
+    """
+    required_interface: str
+    default_type: str
+    presence: str = "always"
+
+
+@dataclass(frozen=True)
+class ResolvedNedSubmodule:
+    slot: str
+    selected_type: str | None
+    present: bool
+    source: str
+
+
+@dataclass(frozen=True)
 class NedTypeContract:
     ned_type: str
     source_sha256: str
@@ -27,7 +49,7 @@ class NedTypeContract:
     implements: frozenset[str] = frozenset()
     # Parametric child name -> required NED moduleinterface. These are
     # *submodule typename assignments*, not ordinary node NED parameters.
-    parametric_slots: Mapping[str, str] = field(default_factory=dict)
+    parametric_slots: Mapping[str, NedSubmoduleSlot] = field(default_factory=dict)
     complete_parameter_inheritance: bool = True
 
 
@@ -77,13 +99,50 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         "inet.applications.common.SinkApp",
         "6c355e7aa6cc1624dea14eba30210ec41c24309914494669f8a4002e20868073",
         parametric_slots={
-            "sink": "inet.queueing.contract.IPassivePacketSink",
+            "sink": NedSubmoduleSlot(
+                required_interface="inet.queueing.contract.IPassivePacketSink",
+                default_type="inet.queueing.sink.PassivePacketSink",
+                presence="always",
+            ),
         },
+    ),
+    # IpApp has additional parametric flow slots and a concrete io module.
+    # This is intentionally a PARTIAL submodule catalogue: only the
+    # source/sink conditional slots have been independently reviewed.
+    NedTypeContract(
+        "inet.applications.ipapp.IpApp",
+        "235180b8dc5ebed6f9001d77c1136702aadda62d1baa8e67f9c1445f4661d5cf",
+        own_parameters={"interfaceTableModule": "string"},
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+        parametric_slots={
+            "source": NedSubmoduleSlot(
+                "inet.queueing.contract.IActivePacketSource",
+                "inet.queueing.source.ActivePacketSource",
+                "typename-nonempty",
+            ),
+            "sink": NedSubmoduleSlot(
+                "inet.queueing.contract.IPassivePacketSink",
+                "inet.queueing.sink.PassivePacketSink",
+                "typename-nonempty",
+            ),
+        },
+    ),
+    NedTypeContract(
+        "inet.queueing.source.ActivePacketSource",
+        "3c83533b3da831dff0af46ef6fc430866990d4410ec4334872c66f2aca28b048",
+        parent="inet.queueing.base.ActivePacketSourceBase",
+        own_parameters={"clockModule": "string",
+                        "scheduleForAbsoluteTime": "bool"},
+        implements=frozenset({"inet.queueing.contract.IActivePacketSource"}),
+        complete_parameter_inheritance=False,
     ),
     NedTypeContract(
         "inet.queueing.sink.PassivePacketSink",
         "7dde7cf6f16984e761159cba072b761d759c4d68bc9c18c546332c5755099dd9",
         parent="inet.queueing.base.PassivePacketSinkBase",
+        own_parameters={"clockModule": "string",
+                        "scheduleForAbsoluteTime": "bool"},
         implements=frozenset({
             "inet.queueing.contract.IPassivePacketSink",
         }),
@@ -111,7 +170,21 @@ def _profiles(
         if item.get("sourceSha256") != c.source_sha256:
             raise DocumentError("UNSUPPORTED_BINDING",
                                 "reviewed NED source hash changed: " + c.ned_type)
-        for interface in c.implements | frozenset(c.parametric_slots.values()):
+        interfaces = set(c.implements)
+        for slot_name, slot in c.parametric_slots.items():
+            if (not isinstance(slot_name, str) or not slot_name
+                    or not isinstance(slot, NedSubmoduleSlot)
+                    or slot.presence not in {"always", "typename-nonempty"}
+                    or not isinstance(slot.default_type, str)
+                    or not isinstance(slot.required_interface, str)):
+                raise DocumentError("INVALID_NED_CONTRACT",
+                                    "unreviewed or malformed NED submodule descriptor")
+            candidate = declared.get(slot.default_type)
+            if not candidate or candidate.get("kind") not in {"module", "simple"}:
+                raise DocumentError("INVALID_NED_CONTRACT",
+                                    "submodule default is absent from pinned INET inventory")
+            interfaces.add(slot.required_interface)
+        for interface in interfaces:
             declaration = declared.get(interface)
             if declaration is None or declaration["kind"] != "moduleinterface":
                 raise DocumentError("INVALID_NED_CONTRACT",
@@ -173,20 +246,91 @@ def implements_interface(
     return False
 
 
+def resolve_effective_submodule(
+    owner_ned_type: str, slot: str, inventory: Mapping[str, Any],
+    *,
+    selected_type: str | None = None,
+    contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+) -> ResolvedNedSubmodule:
+    """Resolve reviewed NED default, explicit override, and conditional absence.
+
+    None means there is no explicit user override. An explicit empty string is
+    different: only a source-verified conditional slot can omit its instance.
+    Never claim that every submodule of an INET compound has been discovered.
+    """
+    table = _profiles(inventory, contracts)
+    owner = table.get(owner_ned_type)
+    descriptor = owner.parametric_slots.get(slot) if owner else None
+    if descriptor is None:
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "unreviewed parametric NED submodule: " + owner_ned_type + "." + slot,
+        )
+    source = "explicit" if selected_type is not None else "default"
+    selected = descriptor.default_type if selected_type is None else selected_type
+    if type(selected) is not str:
+        raise DocumentError("INVALID_NED_PARAMETER",
+                            "NED submodule typename must be a string")
+    if selected == "":
+        if descriptor.presence == "typename-nonempty":
+            return ResolvedNedSubmodule(slot, None, False, source)
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "non-conditional submodule cannot be omitted: " + slot,
+        )
+    if not implements_interface(
+            selected, descriptor.required_interface, inventory, contracts=contracts):
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "selected NED type does not implement " + descriptor.required_interface,
+        )
+    return ResolvedNedSubmodule(slot, selected, True, source)
+
+
 def resolve_parametric_submodule(
     owner_ned_type: str, slot: str, candidate_ned_type: str,
     inventory: Mapping[str, Any],
     *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
 ) -> None:
-    table = _profiles(inventory, contracts)
-    owner = table.get(owner_ned_type)
-    required = owner.parametric_slots.get(slot) if owner is not None else None
-    if not required:
+    """Compatibility wrapper for an explicitly selected, present child."""
+    selected = resolve_effective_submodule(
+        owner_ned_type, slot, inventory,
+        selected_type=candidate_ned_type, contracts=contracts,
+    )
+    if not selected.present:
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "unreviewed parametric NED submodule: " + owner_ned_type + "." + slot)
-    if not implements_interface(candidate_ned_type, required, inventory, contracts=contracts):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "selected NED type does not implement " + required)
+                            "selected NED module is conditionally absent: " + slot)
+
+
+def reviewed_parameter(
+    ned_type: str, name: str, inventory: Mapping[str, Any],
+    *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+) -> str:
+    """Prove a single parameter even when *other* inherited fields are unknown.
+
+    We may verify a directly declared leaf field while declining to claim its
+    complete parameter set. Unknown ancestors must never be treated as proof
+    that a parameter is absent from upstream NED.
+    """
+    profiles = _profiles(inventory, contracts)
+    current = ned_type
+    visited: set[str] = set()
+    while current is not None:
+        if current in visited:
+            raise DocumentError("INVALID_NED_CONTRACT", "cyclic NED inheritance")
+        visited.add(current)
+        profile = profiles.get(current)
+        if profile is None:
+            raise DocumentError("INCOMPLETE_NED_CONTRACT",
+                                "unreviewed inherited NED parameter: " + name)
+        if name in profile.own_parameters:
+            return profile.own_parameters[name]
+        if not profile.complete_parameter_inheritance:
+            raise DocumentError("INCOMPLETE_NED_CONTRACT",
+                                "unreviewed inherited NED parameter: " + name)
+        current = profile.parent
+    raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                        "unknown NED parameter: " + name)
 
 
 def _validate_value(kind: str, value: Any, label: str) -> None:
@@ -212,48 +356,88 @@ def validate_profiled_module_effects(
     new_modules: Sequence[EngineNode], added_settings: Sequence[EngineSetting],
     all_nodes: Sequence[EngineNode], inventory: Mapping[str, Any],
     *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    prior_settings: Sequence[EngineSetting] = (),
 ) -> None:
-    """Check only reviewed NED types, never infer unsupported descendants.
+    """Validate reviewed NED defaults, conditional children and nested fields.
 
-    Prior native adapters and unknown modules are handled by their existing
-    independent source oracles. This optional, curated layer is NOT a
-    replacement for the real OMNeT++ NED type checker.
+    Earlier verified settings can select a child type for a later adapter's
+    nested assignment. This does not try to evaluate unconstrained INI
+    wildcard matching or claim all upstream submodule declarations.
     """
     profiles = _profiles(inventory, contracts)
     nodes = {node.identity: node for node in all_nodes}
     for node in new_modules:
         if node.ned_type not in profiles or not node.parameters:
             continue
-        permitted = effective_parameters(node.ned_type, inventory, contracts=contracts)
         for param, value in node.parameters.items():
-            kind = permitted.get(param)
-            if kind is None:
-                raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "unknown source-created NED parameter: " + param)
+            kind = reviewed_parameter(
+                node.ned_type, param, inventory, contracts=contracts,
+            )
             _validate_value(kind, value, node.ned_type + "." + param)
+
+    # Resolve explicit selectors from *both* previous verified adapters and
+    # this adapter's independent source oracle, not the renderer result.
+    # A previous selector must be authoritative for nested settings.
+    selectors: dict[tuple[str, str], str] = {}
+    seen: set[tuple[str, str]] = set()
+    for setting in (*prior_settings, *added_settings):
+        if setting.scope != "module" or setting.module_id not in nodes:
+            continue
+        node = nodes[setting.module_id]
+        if node.ned_type not in profiles:
+            continue
+        pieces = setting.path.split(".")
+        if len(pieces) == 2 and pieces[1] == "typename":
+            unique = (setting.module_id, setting.path)
+            if unique in seen:
+                raise DocumentError("DUPLICATE_SETTING",
+                                    "two adapters own a single NED type selector")
+            seen.add(unique)
+            if type(setting.value) is not str:
+                raise DocumentError("INVALID_NED_PARAMETER",
+                                    "parametric typename must be a NED type name")
+            resolved = resolve_effective_submodule(
+                node.ned_type, pieces[0], inventory,
+                selected_type=setting.value, contracts=contracts,
+            )
+            selectors[(node.identity, pieces[0])] = (
+                resolved.selected_type if resolved.present else ""
+            )
+
     for setting in added_settings:
         if setting.scope != "module":
             continue
         node = nodes.get(setting.module_id)
         if node is None or node.ned_type not in profiles:
             continue
-        if setting.path.endswith(".typename"):
-            slot = setting.path[:-len(".typename")]
-            if type(setting.value) is not str:
-                raise DocumentError("INVALID_NED_PARAMETER",
-                                    "parametric typename must be a NED type name")
-            resolve_parametric_submodule(
-                node.ned_type, slot, setting.value, inventory, contracts=contracts,
+        parts = setting.path.split(".")
+        if len(parts) == 2 and parts[1] == "typename":
+            continue  # Validated in the source-owned selector inventory above.
+        if len(parts) == 2:
+            slot, child_parameter = parts
+            resolved = resolve_effective_submodule(
+                node.ned_type, slot, inventory,
+                selected_type=selectors.get((node.identity, slot)),
+                contracts=contracts,
             )
-        elif "." in setting.path:
-            # Nested ordinary fields require a separately reviewed submodule
-            # parameter contract, not simply the parent module's parameters.
+            if not resolved.present:
+                raise DocumentError(
+                    "ABSENT_NED_SUBMODULE",
+                    "a setting references a conditionally absent NED child: " + slot,
+                )
+            kind = reviewed_parameter(
+                resolved.selected_type, child_parameter,
+                inventory, contracts=contracts,
+            )
+            _validate_value(
+                kind, setting.value,
+                node.ned_type + "." + slot + "." + child_parameter,
+            )
+        elif len(parts) == 1:
+            kind = reviewed_parameter(
+                node.ned_type, parts[0], inventory, contracts=contracts,
+            )
+            _validate_value(kind, setting.value, node.ned_type + "." + parts[0])
+        else:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "unreviewed nested NED parameter: " + setting.path)
-        else:
-            permitted = effective_parameters(node.ned_type, inventory, contracts=contracts)
-            kind = permitted.get(setting.path)
-            if kind is None:
-                raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                    "unknown source-created NED parameter: " + setting.path)
-            _validate_value(kind, setting.value, node.ned_type + "." + setting.path)

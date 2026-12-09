@@ -883,3 +883,46 @@ och QoS-adaptrar, inte en implementerad ny protokollfamilj.
 ingår i den deterministiska source-only-/Linux-allowlisten. Negativtestet för
 `+∞` kräver rätt, redan etablerade `INVALID_BINDING_SOURCE_CONTRACT`
 (icke-JSON) i stället för NED-typningsfelet `INVALID_NED_PARAMETER`.
+
+## Effektiva parametriska INET-submoduler: standardval och villkor (2026-12-09)
+
+NED skiljer på (1) submodulens standardtyp, (2) uttryckligen satt
+`slot.typename`, och (3) villkorlig frånvaro då exempelvis
+`if typename != ""` är falskt. Ett tomt typval är **inte** generellt
+liktydigt med en borttagen submodul; NED kan även ha
+`@omittedTypename`-fallback. Det följer av OMNeT++ NED Reference:
+https://doc.omnetpp.org/manual/appendix-ned-ref
+
+`NedSubmoduleSlot` kodar nu den granskade slotens obligatoriska
+`moduleinterface`, den faktiska default-typen (fullständigt
+kvalificerad) samt dess explicit källgranskade presence-kontrakt.
+`resolve_effective_submodule` ger ett fruset, versionsbundet resultat
+med `present`, `selected_type` och ursprung (default/explicit).
+
+- `inet.applications.common.SinkApp.sink` har standard
+  `inet.queueing.sink.PassivePacketSink` utan
+  `if typename != ""`. Ett tomt `sink.typename` är därmed inte
+  ett godkänt sätt att välja bort den.
+- `inet.applications.ipapp.IpApp.source` och `.sink` har
+  `if typename != ""`. De får uttryckligen utelämnas vid ett
+  tomt typval. Andra `IpApp`-submoduler (`tagger`, `io`,
+  `measurementRecorder` med flera) är ännu **inte** fullständigt
+  modellerade och görs inte automatiskt bindbara.
+- Ett fält som `sink.scheduleForAbsoluteTime` kan nu valideras
+  mot den valda submodultypens **direkt källgranskade** bool-parameter,
+  även om dess övriga, ärvda parametrar saknar fullständig
+  kartläggning. En okänd ärvd parameter ger
+  `INCOMPLETE_NED_CONTRACT`, inte ett falskt antagande om dess typ.
+- Ett fält som `source.clockModule` under en medvetet utebliven
+  `IpApp.source` ger `ABSENT_NED_SUBMODULE` **före renderer**.
+  Typval från tidigare verifierade adapterinställningar är synliga
+  för senare beroendeadapters källkontrakt.
+
+Officiella INET 4.7 NED-deklarationer:
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-common-SinkApp.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-applications-ipapp-IpApp.ned.html
+https://inet.omnetpp.org/docs/4.7/api/files/src-inet-queueing-sink-PassivePacketSink.ned.html
+
+Detta är källkodssignaturer och komposition av **granskade delmängder**;
+ingen generell NED-utvärderare, ingen automatisk omvandling av
+`@omittedTypename` och ingen ny native-protokollfunktion.

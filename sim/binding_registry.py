@@ -889,6 +889,7 @@ def project_v3_network(
             expected_module_fields.get(item.id, ()),
             expected_ini_fields.get(item.id, ()),
             source_context.nodes, inventory_baseline,
+            prior_settings=source_context.settings,
         )
         # Catch unexpected implementation failures at the trusted adapter
         # boundary. Deliberate domain diagnostics must remain unchanged;

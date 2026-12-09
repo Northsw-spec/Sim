@@ -160,6 +160,137 @@ class EffectiveNedContractTests(unittest.TestCase):
                 (node,), INVENTORY,
             )
 
+
+    def test_sinkapp_default_and_explicit_submodule_type_resolution(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        owner = "inet.applications.common.SinkApp"
+        default = resolve_effective_submodule(owner, "sink", INVENTORY)
+        self.assertTrue(default.present)
+        self.assertEqual(default.selected_type,
+                         "inet.queueing.sink.PassivePacketSink")
+        self.assertEqual(default.source, "default")
+        explicitly_selected = resolve_effective_submodule(
+            owner, "sink", INVENTORY,
+            selected_type="inet.queueing.sink.PassivePacketSink",
+        )
+        self.assertEqual(explicitly_selected.source, "explicit")
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_effective_submodule(
+                owner, "sink", INVENTORY, selected_type="",
+            )
+
+    def test_ipapp_conditional_source_and_sink_may_be_absent(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        owner = "inet.applications.ipapp.IpApp"
+        for slot, expected_type in (
+            ("source", "inet.queueing.source.ActivePacketSource"),
+            ("sink", "inet.queueing.sink.PassivePacketSink"),
+        ):
+            with self.subTest(slot=slot):
+                default = resolve_effective_submodule(owner, slot, INVENTORY)
+                self.assertEqual(default.selected_type, expected_type)
+                self.assertTrue(default.present)
+                missing = resolve_effective_submodule(
+                    owner, slot, INVENTORY, selected_type="",
+                )
+                self.assertIsNone(missing.selected_type)
+                self.assertFalse(missing.present)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_effective_submodule(owner, "tagger", INVENTORY)
+
+    def test_source_authored_nested_sink_setting_can_use_default_type(self):
+        owner = EngineNode(
+            "parent-sink-app", "inet.applications.common.SinkApp",
+            "parentSinkApp", {}, {},
+        )
+        setting = EngineSetting(
+            "module", "sink.scheduleForAbsoluteTime", False,
+            module_id=owner.identity,
+        )
+        validate_profiled_module_effects(
+            (owner,), (setting,), (owner,), INVENTORY,
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+            validate_profiled_module_effects(
+                (owner,), (replace(setting, value=1),), (owner,), INVENTORY,
+            )
+        with self.assertRaisesRegex(DocumentError, "INCOMPLETE_NED_CONTRACT"):
+            validate_profiled_module_effects(
+                (owner,), (replace(setting, path="sink.unsurveyedParameter"),),
+                (owner,), INVENTORY,
+            )
+
+    def test_conditional_absence_blocks_nested_child_settings_before_renderer(self):
+        owner = EngineNode(
+            "parent-ip-app", "inet.applications.ipapp.IpApp",
+            "parentIpApp", {}, {},
+        )
+        omit = EngineSetting(
+            "module", "source.typename", "", module_id=owner.identity,
+        )
+        child = EngineSetting(
+            "module", "source.clockModule", "someClock", module_id=owner.identity,
+        )
+        validate_profiled_module_effects(
+            (owner,), (omit,), (owner,), INVENTORY,
+        )
+        with self.assertRaisesRegex(DocumentError, "ABSENT_NED_SUBMODULE"):
+            validate_profiled_module_effects(
+                (owner,), (omit, child), (owner,), INVENTORY,
+            )
+        with self.assertRaisesRegex(DocumentError, "ABSENT_NED_SUBMODULE"):
+            validate_profiled_module_effects(
+                (), (child,), (owner,), INVENTORY,
+                prior_settings=(omit,),
+            )
+
+    def test_source_oracle_rejects_nested_child_fields_when_omitted(self):
+        document = typed_ospf_document()
+        document["facts"].append({
+            "id": "future-optional-child",
+            "kind": "network.future.optional-child", "kindVersion": 1,
+            "data": {}, "references": [],
+        })
+        doc = validate_document(document, INVENTORY)
+        plan = EngineIR.from_graph(doc)
+        kind = "inet.applications.ipapp.IpApp"
+        owner = EngineNode("generated-ip-app", kind, "generatedIpApp", {}, {})
+        omit = EngineSetting("module", "source.typename", "", module_id=owner.identity)
+        nested = EngineSetting(
+            "module", "source.clockModule", "clock", module_id=owner.identity,
+        )
+        called = []
+        adapter = GraphBindingContract(
+            id="test-optional-parametric-child", inet_version="4.7.0",
+            kinds=frozenset({"network.future.optional-child@1"}),
+            renderer=lambda d, ir, inv: (
+                called.append(True) or replace(
+                    ir, nodes=ir.nodes + (owner,),
+                    settings=ir.settings + (omit, nested),
+                )
+            ),
+            module_source_contract=lambda d, ir, inv: (owner,),
+            setting_source_contract=lambda d, ir, inv: (omit, nested),
+            setting_claims=frozenset({"source.typename", "source.clockModule"}),
+            allowed_setting_scopes=frozenset({"module"}),
+            allowed_setting_node_types=frozenset({kind}),
+            module_targets_must_own_facts=True,
+        )
+        with self.assertRaisesRegex(DocumentError, "ABSENT_NED_SUBMODULE"):
+            project_v3_network(
+                doc, plan, INVENTORY, bindings=GRAPH_BINDINGS + (adapter,),
+            )
+        self.assertEqual(called, [])
+
+    def test_selection_of_wrong_candidate_is_not_implicit_permission(self):
+        from sim.ned_model_contracts import resolve_effective_submodule
+        owner = "inet.applications.ipapp.IpApp"
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            resolve_effective_submodule(
+                owner, "source", INVENTORY,
+                selected_type="inet.node.inet.StandardHost",
+            )
+
     def test_typed_parameters_of_source_created_modules(self):
         kind = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
         valid = EngineNode("typed-ipv6", kind, "typedIpv6", {},
