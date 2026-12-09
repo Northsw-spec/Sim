@@ -465,6 +465,54 @@ class KernelCableHopTests(unittest.TestCase):
         self.assertEqual(result["matchedHops"],0)
         self.assertEqual(result["observations"],[])
 
+    def test_real_e0_initialization_and_live_processing_module_required(self):
+        doc,content=self.fixture_log()
+        # Real pinned OMNeT++ 6.4 eventlogs begin with E #0 for network
+        # initialization before the MC of the root module. A strict event
+        # reader must accept that once, then bind it to the real root ID.
+        init_event="E # 0 t 0 m 1 ce -1 msg -1\n"
+        with_init=content.replace("MC id 1 ",init_event+"MC id 1 ",1)
+        result=parse_declared_kernel_hops(self.make_log(with_init),doc,INV)
+        self.assertEqual(result["matchedHops"],1)
+        self.assertTrue(result["simulationEndedInLog"])
+
+        # A forged initial E from a different module must not be retroactively
+        # certified by the later root MC.
+        fake_init=content.replace(
+            "MC id 1 ","E # 0 t 0 m 999 ce -1 msg -1\nMC id 1 ",1)
+        with self.assertRaisesRegex(ValueError, "initialization event root identity"):
+            parse_declared_kernel_hops(self.make_log(fake_init),doc,INV)
+
+        # After initialization, every E.m must be the ID of an existing,
+        # currently live module even if the invalid event has no SH itself.
+        bad_event=(
+            "E # 8 t 0.30 m 999 ce 7 msg 99\n"
+            "SE e 0 c 0 m completed\n"
+        )
+        fake_dispatch=content.replace("SE e 0 c 0 m completed\n",bad_event,1)
+        with self.assertRaisesRegex(ValueError,"unknown or deleted module"):
+            parse_declared_kernel_hops(self.make_log(fake_dispatch),doc,INV)
+
+        # An actually created module becomes invalid after MD even if its
+        # previous gate and connection identities once existed.
+        dead_dispatch=content.replace(
+            "SE e 0 c 0 m completed\n",
+            "MD id 4\n"
+            "E # 8 t 0.30 m 4 ce 7 msg 99\n"
+            "SE e 0 c 0 m completed\n",1)
+        with self.assertRaisesRegex(ValueError,"unknown or deleted module"):
+            parse_declared_kernel_hops(self.make_log(dead_dispatch),doc,INV)
+
+        # A real later receiver is still valid, and its E/ES correlation
+        # proves only a kernel module arrival, not an IP packet delivery.
+        valid_dispatch=content.replace(
+            "SE e 0 c 0 m completed\n",
+            "E # 8 t 0.26 m 4 ce 7 msg 99\n"
+            "SE e 0 c 0 m completed\n",1)
+        result=parse_declared_kernel_hops(self.make_log(valid_dispatch),doc,INV)
+        self.assertEqual(result["receiverModuleArrivals"],1)
+        self.assertFalse(result["packetDeliveryVerified"])
+
     def test_module_deletion_invalidates_gates_before_any_new_connection(self):
         doc,content=self.fixture_log()
         connection = "CC sm 3 sg 11 dm 4 dg 21\n"
