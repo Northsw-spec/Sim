@@ -87,13 +87,17 @@ class OccupiedLeaseNativeOracleTests(unittest.TestCase):
     def test_second_requested_ipv4_must_be_occupied_one(self):
         bad = originals()
         bad["observations"][4]["requestedIPv4"] = "192.0.2.101"
-        with self.assertRaisesRegex(ValueError, "did not duplicate offer"):
+        # The cross-run decoded-field equality check runs before the
+        # scenario-specific assertion, and must fail closed.
+        with self.assertRaisesRegex(ValueError, "changed baseline"):
             self.verify(original=bad)
 
     def test_initial_ack_must_really_confirm_first_lease(self):
         bad = originals()
         bad["observations"][3]["yiaddr"] = "192.0.2.101"
-        with self.assertRaisesRegex(ValueError, "initial client lease"):
+        # Mutated original ACK with its old SHA must first fail the cross-run
+        # identity check, before checking lease-specific semantics.
+        with self.assertRaisesRegex(ValueError, "changed baseline"):
             self.verify(original=bad)
 
     def test_native_attack_must_be_identical_across_original_and_guard(self):
