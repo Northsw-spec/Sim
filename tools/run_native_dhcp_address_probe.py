@@ -37,6 +37,9 @@ from sim.verified_native_dhcp_occupied import (  # noqa: E402
 from sim.verified_native_dhcp_ownership import (  # noqa: E402
     verify_native_dhcp_cross_mac_reboot_guard,
 )
+from sim.verified_native_dhcp_ciaddr import (  # noqa: E402
+    verify_native_dhcp_cross_mac_ciaddr_guard,
+)
 from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
@@ -59,6 +62,8 @@ COLLISION_CLIENT_CPP = ROOT / "sim/observers/cpp/LeaseCollisionDhcpClient.cc"
 COLLISION_CLIENT_NED = ROOT / "sim/observers/LeaseCollisionDhcpClient.ned"
 REBOOT_CLIENT_CPP = ROOT / "sim/observers/cpp/CrossMacRebootDhcpClient.cc"
 REBOOT_CLIENT_NED = ROOT / "sim/observers/CrossMacRebootDhcpClient.ned"
+CIADDR_CLIENT_CPP = ROOT / "sim/observers/cpp/CrossMacCiaddrDhcpClient.cc"
+CIADDR_CLIENT_NED = ROOT / "sim/observers/CrossMacCiaddrDhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -91,16 +96,17 @@ def native_dhcp_research_capture_ini(
     source_ini: str, *, corrected_client: bool = False,
     out_of_pool_client: bool = False, guarded_server: bool = False,
     collision_client: bool = False,
-    reboot_client: bool = False,
+    reboot_client: bool = False, ciaddr_client: bool = False,
 ) -> str:
     """Trusted native PCAP + explicit research variants, never v3 facts."""
     if (type(corrected_client) is not bool or type(out_of_pool_client) is not bool
             or type(guarded_server) is not bool
             or type(collision_client) is not bool
-            or type(reboot_client) is not bool):
+            or type(reboot_client) is not bool
+            or type(ciaddr_client) is not bool):
         raise ValueError("native DHCP variants require explicit bool")
     if sum((corrected_client, out_of_pool_client,
-            collision_client, reboot_client)) > 1:
+            collision_client, reboot_client, ciaddr_client)) > 1:
         raise ValueError("research DHCP client variants are mutually exclusive")
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
@@ -145,6 +151,10 @@ def native_dhcp_research_capture_ini(
         replacements.append((
             '*.client.app[0].typename = "DhcpClient"',
             '*.client.app[0].typename = "sim.observers.CrossMacRebootDhcpClient"'))
+    if ciaddr_client:
+        replacements.append((
+            '*.client.app[0].typename = "DhcpClient"',
+            '*.client.app[0].typename = "sim.observers.CrossMacCiaddrDhcpClient"'))
     if guarded_server:
         replacements.append((
             '*.server.app[0].typename = "DhcpServer"',
@@ -163,10 +173,10 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
     for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP,
-                COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP):
+                COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP, CIADDR_CLIENT_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
     for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
-                COLLISION_CLIENT_NED, REBOOT_CLIENT_NED):
+                COLLISION_CLIENT_NED, REBOOT_CLIENT_NED, CIADDR_CLIENT_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
@@ -202,18 +212,21 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
              corrected_client: bool = False, out_of_pool_client: bool = False,
              guarded_server: bool = False,
              collision_client: bool = False,
-             reboot_client: bool = False) -> dict:
+             reboot_client: bool = False,
+             ciaddr_client: bool = False) -> dict:
     if any(type(x) is not bool for x in
            (corrected_client, out_of_pool_client, guarded_server,
-            collision_client, reboot_client)):
+            collision_client, reboot_client, ciaddr_client)):
         raise ValueError("unapproved native DHCP client/server variants")
     if sum((corrected_client, out_of_pool_client,
-            collision_client, reboot_client)) > 1:
+            collision_client, reboot_client, ciaddr_client)) > 1:
         raise ValueError("mutually exclusive native DHCP client variants")
     if (out_of_pool_client or guarded_server or
-            collision_client or reboot_client) and no_server:
+            collision_client or reboot_client or ciaddr_client) and no_server:
         raise ValueError("pool attack variants cannot use delayed server control")
-    key = (("cross-mac-reboot-guarded" if guarded_server else "cross-mac-reboot-upstream")
+    key = (("cross-mac-ciaddr-guarded" if guarded_server else "cross-mac-ciaddr-upstream")
+           if ciaddr_client else
+           ("cross-mac-reboot-guarded" if guarded_server else "cross-mac-reboot-upstream")
            if reboot_client else
            ("lease-collision-guarded" if guarded_server else "lease-collision-upstream")
            if collision_client else
@@ -245,7 +258,8 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
             out_of_pool_client=out_of_pool_client,
             guarded_server=guarded_server,
             collision_client=collision_client,
-            reboot_client=reboot_client),
+            reboot_client=reboot_client,
+            ciaddr_client=ciaddr_client),
         encoding="utf-8")
     results = case / "results"
     results.mkdir()
@@ -315,14 +329,16 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
-        "clientVariant": ("CROSS_MAC_INIT_REBOOT_RESEARCH"
+        "clientVariant": ("CROSS_MAC_CIADDR_REBIND_SHAPED_RESEARCH"
+                          if ciaddr_client else
+                          ("CROSS_MAC_INIT_REBOOT_RESEARCH"
                           if reboot_client else
                           ("LEASE_COLLISION_SECOND_BOOTP_IDENTITY_RESEARCH"
                           if collision_client else
                           ("OUT_OF_POOL_OPTION_50_RESEARCH"
                           if out_of_pool_client else
                           ("RESEARCH_RFC2131_SELECTING_PATCH" if corrected_client
-                           else "UPSTREAM_INET_4_7")))),
+                           else "UPSTREAM_INET_4_7"))))),
         "serverVariant": ("RESEARCH_POOL_GUARDED" if guarded_server
                           else "UPSTREAM_INET_4_7"),
         "network": generated.network_type,
@@ -554,6 +570,43 @@ def main() -> int:
                 (x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in b]:
             raise RuntimeError("cross-MAC INIT-REBOOT recorder mismatch")
 
+    # The nonzero ciaddr branch is distinct from INIT-REBOOT and in the
+    # pinned upstream accepts any request for an occupied ciaddr, without
+    # comparing BOOTP chaddr to the recorded owner. Exercise it with the
+    # same source graph, original two Ethernet PCAP capture locations and
+    # compiled native observer. This is REBIND-shaped, not T1/T2 proof.
+    ciaddr_upstream = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, ciaddr_client=True)
+    ciaddr_guarded = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, ciaddr_client=True, guarded_server=True)
+    if (ciaddr_upstream["sourceDocumentSha256"] !=
+            ciaddr_guarded["sourceDocumentSha256"]
+            or ciaddr_upstream["nativeNedSha256"] !=
+               ciaddr_guarded["nativeNedSha256"]
+            or ciaddr_upstream["structuralNedSha256"] !=
+               ciaddr_guarded["structuralNedSha256"]
+            or ciaddr_upstream["nativeObserverLibrarySha256"] !=
+               ciaddr_guarded["nativeObserverLibrarySha256"]
+            or ciaddr_upstream["nativeIniSha256"] ==
+               ciaddr_guarded["nativeIniSha256"]):
+        raise RuntimeError("native cross-MAC ciaddr research changed source/topology")
+    ciaddr_proofs = {}
+    for owner in ("client", "server"):
+        ciaddr_proofs[owner] = verify_native_dhcp_cross_mac_ciaddr_guard(
+            ciaddr_upstream["nativeDhcpPcap"][owner]["observations"],
+            ciaddr_guarded["nativeDhcpPcap"][owner]["observations"],
+            ciaddr_upstream["observed"], ciaddr_guarded["observed"])
+    if ciaddr_proofs["client"] != ciaddr_proofs["server"]:
+        raise RuntimeError("native cross-MAC ciaddr capture owners disagree")
+    for case in (ciaddr_upstream, ciaddr_guarded):
+        a = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+        b = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+        if [(x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in a] != [
+                (x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in b]:
+            raise RuntimeError("native cross-MAC ciaddr recorder mismatch")
+
     report = {
         "schemaVersion": 3,
         "suite": "pinned-native-dhcp-rfc2131-selecting-research",
@@ -572,6 +625,8 @@ def main() -> int:
         "researchCollisionClientNedSha256": digest(COLLISION_CLIENT_NED),
         "researchCrossMacRebootCppSha256": digest(REBOOT_CLIENT_CPP),
         "researchCrossMacRebootNedSha256": digest(REBOOT_CLIENT_NED),
+        "researchCrossMacCiaddrCppSha256": digest(CIADDR_CLIENT_CPP),
+        "researchCrossMacCiaddrNedSha256": digest(CIADDR_CLIENT_NED),
         "experiments": experiments,
         "outOfPoolServerAttackResearch": {
             "verification": pool_proofs,
@@ -590,6 +645,11 @@ def main() -> int:
             "upstreamServer": reboot_upstream,
             "guardedServer": reboot_guarded,
         },
+        "crossMacCiaddrOwnershipResearch": {
+            "verification": ciaddr_proofs,
+            "upstreamServer": ciaddr_upstream,
+            "guardedServer": ciaddr_guarded,
+        },
         "researchClientInitialXidContinuityVerified": True,
         "rfc2131FullDhcpComplianceProven": False,
         "productUpstreamClientStillDiverges": True,
@@ -605,6 +665,7 @@ def main() -> int:
                       "outOfPoolNativeServerGuardVerified": True,
                       "occupiedLeaseOfferGuardNativeVerified": True,
                       "crossMacInitRebootGuardNativeVerified": True,
+                      "crossMacCiaddrGuardNativeVerified": True,
                       "rfc2131FullDhcpComplianceProven": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
