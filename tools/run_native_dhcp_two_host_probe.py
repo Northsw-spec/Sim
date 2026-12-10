@@ -110,12 +110,23 @@ def _case(engine_root: Path, output: Path, inventory: dict,
             or doc["simTimeLimit"] != "3s"):
         raise RuntimeError("two-host research must be a fixed legacy source topology")
     model = compile_document(doc, inventory)
-    if (model.status != "GENERATED_NOT_RUN"
+    original_configs = [
+        item["value"]["value"] for item in doc["settings"]
+        if item.get("moduleId") == "configurator" and item["path"] == "config"
+    ]
+    if len(original_configs) != 1:
+        raise RuntimeError("two-host native source lost its sole configurator")
+    original_xml = original_configs[0]
+    # The generated INI quotes XML with JSON escaping, so validate the
+    # actual source XML, then independently check the compiled INI.
+    if (original_xml.count('hosts="challenger" names="eth0" />') != 1
+            or original_xml.count('hosts="client" names="eth0" />') != 1
+            or original_xml.count('hosts="server" names="eth0"') != 1
+            or "192.0.2.100" in original_xml
+            or model.status != "GENERATED_NOT_RUN"
             or "192.0.2.100/24" in model.ini_source
-            or 'address="192.0.2.100"' in model.ini_source
-            or model.ini_source.count('hosts="challenger"') != 1
-            or model.ini_source.count('hosts="client"') != 1
-            or model.ini_source.count('hosts="server"') != 1):
+            or "challenger" not in model.ini_source
+            or "server" not in model.ini_source):
         raise RuntimeError("two-host source configured a fake or missing static address")
     ned = augment_two_host_native_ned(model.ned_source)
     ned_path = case / model.ned_path

@@ -217,7 +217,9 @@ class TwoPhysicalHostOracleTests(unittest.TestCase):
                 self.assertIn("sim.observers.InPoolClaimDhcpClient", ini)
                 self.assertEqual(ini.count("*.server.app[0].typename"), 1)
                 self.assertEqual(ini.count("recordPcap = true"), 3)
-                with self.assertRaisesRegex(ValueError, "unapproved source"):
+                # A second substitution must be refused before the
+                # generated INI could run twice with competing typename.
+                with self.assertRaisesRegex(ValueError, "exactly one original"):
                     native_two_host_capture_ini(ini, guarded=guarded)
 
     def test_cannot_inject_nonboolean_guard(self):
