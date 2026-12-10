@@ -163,6 +163,43 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
                                '*.client.app[0].typename = "WrongClient"'),
                 out_of_pool_client=True)
 
+    def test_occupied_and_cross_mac_reboot_probe_replaces_exact_one_typename(self):
+        source = compile_document(
+            validate_document(native_dhcp_document(), INV), INV).ini_source
+        for variant, name in (
+            ("collision_client", "LeaseCollisionDhcpClient"),
+            ("reboot_client", "CrossMacRebootDhcpClient"),
+        ):
+            with self.subTest(variant=variant):
+                ini = native_dhcp_research_capture_ini(source, **{variant: True})
+                self.assertEqual(ini.count("*.client.app[0].typename"), 1)
+                self.assertIn(
+                    '*.client.app[0].typename = "sim.observers.' + name + '"',
+                    ini)
+                self.assertNotIn('*.client.app[0].typename = "DhcpClient"', ini)
+                self.assertEqual(ini.count("*.server.app[0].typename"), 1)
+                self.assertNotIn(name, source)
+                with self.assertRaisesRegex(ValueError, "unapproved source"):
+                    native_dhcp_research_capture_ini(ini)
+                with self.assertRaisesRegex(ValueError, "exactly one original typename"):
+                    native_dhcp_research_capture_ini(
+                        source.replace(
+                            '*.client.app[0].typename = "DhcpClient"',
+                            '*.client.app[0].typename = "WrongClient"'),
+                        **{variant: True})
+        for rejected in (
+            {"collision_client": True, "reboot_client": True},
+            {"collision_client": True, "out_of_pool_client": True},
+            {"reboot_client": True, "corrected_client": True},
+        ):
+            with self.subTest(rejected=rejected), self.assertRaisesRegex(
+                    ValueError, "mutually exclusive"):
+                native_dhcp_research_capture_ini(source, **rejected)
+        for rejected in ({"collision_client": 1}, {"reboot_client": "yes"}):
+            with self.subTest(rejected=rejected), self.assertRaisesRegex(
+                    ValueError, "explicit bool"):
+                native_dhcp_research_capture_ini(source, **rejected)
+
     def test_untrusted_pcap_override_not_accepted_as_capture_source(self):
         model = compile_document(
             validate_document(native_dhcp_document(), INV), INV)
