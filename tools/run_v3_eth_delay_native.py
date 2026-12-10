@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from copy import deepcopy
 import re
 import shlex
 import subprocess
@@ -26,7 +27,10 @@ from tools.run_scenario import (  # noqa: E402
     build_engine_command, VERSION_LINE, INET_LIBRARY_LINE,
 )
 from tools.run_v3_gate_vector_runtime import engine_identity  # noqa: E402
-from tools.typed_v3_infrastructure_fixture import infrastructure_document  # noqa: E402
+from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
+    infrastructure_document, infrastructure_expectations,
+)
+from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.verified_native_eth_delay import (  # noqa: E402
     MAX_SCA_BYTES, NEEDLE, CONTROL, MODES,
     parse_native_eth_delay_scalars, replay_native_eth_delay_evidence,
@@ -225,6 +229,32 @@ def main() -> int:
     verified = verify_native_eth_delay_pair(
         *(item["observed"] for item in cases),
     )
+    # A native NED edit alone is insufficient to grant a product adapter.
+    # Prove independently that the *authored*, source-validated v3 document
+    # now emits the same channel assignment AND reaches a real INET UDP sink.
+    product = deepcopy(document)
+    if (len(product["relations"]) != 1
+            or product["relations"][0]["id"] != "ap-to-wired"
+            or product["relations"][0]["properties"].get("channelParameters") != {}):
+        raise RuntimeError("untrusted native Ethernet research source topology")
+    product["relations"][0]["properties"]["channelParameters"] = {
+        "delay": {"type": "duration", "value": "5ms"},
+    }
+    product_generated = compile_document(validate_document(product, inventory), inventory)
+    if (product_generated.ned_source.count(CONTROL) != 1
+            or product_generated.ned_source.count(NEEDLE) != 0
+            or product_generated.status != "GENERATED_NOT_RUN"):
+        raise RuntimeError("product v3 typed Eth100M delay did not emit native-verified NED")
+    product_proof = _verified_case(
+        "product-authored-eth100m-delay-5ms",
+        product, infrastructure_expectations(),
+        output=output, engine_root=engine_root,
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+    )
+    if (product_proof.get("status") != "CUSTOM_ASSERTIONS_PASSED"
+            or product_proof.get("commitSha") != commit
+            or not product_proof.get("workingTreeClean")):
+        raise RuntimeError("authored v3 Eth100M delay has no same-commit real INET delivery proof")
     report = {
         "schemaVersion": 1,
         "suite": "native-ethernet-channel-delay-control",
@@ -241,10 +271,11 @@ def main() -> int:
         ),
         "verification": verified,
         "cases": cases,
+        "productAuthoredNativeIntegration": product_proof,
         "limitations": [
-            "Research-only NED intervention; only two concrete INET channel instances observed.",
-            "Data-plane proof is bounded to native UDP reception in the same topology.",
-            "No new user-authored Ethernet parameter is granted executable status by this runner.",
+            "The two compiled C++ channel measurements use a research-only NED edit; product-authored v3 is a distinct, same-commit native UDP execution.",
+            "The product adapter admits only a typed Eth100M delay, not arbitrary Ethernet channel fields or other channel types.",
+            "The observed 5ms channel setting and positive UDP reception do not establish measured per-packet latency or jitter.",
         ],
     }
     (output / "suite-report.json").write_text(
