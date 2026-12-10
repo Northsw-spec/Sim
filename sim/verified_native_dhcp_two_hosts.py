@@ -199,3 +199,123 @@ def verify_native_dhcp_two_physical_hosts(
         "completeRfc2131ComplianceProven": False,
         "productDhcpBindingAuthorized": False,
     }
+
+def verify_native_dhcp_second_free_lease(
+    upstream_server: Mapping[str, Any],
+    guarded_server: Mapping[str, Any],
+    upstream_owner: Mapping[str, Any],
+    guarded_owner: Mapping[str, Any],
+    upstream_challenger: Mapping[str, Any],
+    guarded_challenger: Mapping[str, Any],
+    upstream_scalars: Mapping[str, int],
+    guarded_scalars: Mapping[str, int],
+) -> dict[str, Any]:
+    """Two *physical* hosts must receive .100 and .101 from BOTH servers.
+
+    The challenger runs the untouched native INET DhcpClient and sends
+    initial DHCPDISCOVER without Option 50. A research server that merely
+    drops all second-client traffic fails this independent positive control.
+    """
+    captures = {
+        "upstream": {
+            "server": _observations(upstream_server, label="legit upstream server"),
+            "client": _observations(upstream_owner, label="legit upstream owner"),
+            "challenger": _observations(upstream_challenger, label="legit upstream challenger"),
+            "scalars": upstream_scalars,
+        },
+        "guarded": {
+            "server": _observations(guarded_server, label="legit guarded server"),
+            "client": _observations(guarded_owner, label="legit guarded owner"),
+            "challenger": _observations(guarded_challenger, label="legit guarded challenger"),
+            "scalars": guarded_scalars,
+        },
+    }
+    sequence = ["discover", "offer", "request", "ack"] * 2
+    first = captures["upstream"]["server"]
+    guarded = captures["guarded"]["server"]
+    if ([packet.get("messageType") for packet in first] != sequence
+            or [packet.get("messageType") for packet in guarded] != sequence):
+        raise ValueError("legitimate second-host native DHCP DORA sequence missing")
+    owner_mac, challenger_mac = first[0].get("clientMac"), first[4].get("clientMac")
+    if (not isinstance(owner_mac, str) or not isinstance(challenger_mac, str)
+            or owner_mac == challenger_mac):
+        raise ValueError("legitimate native second host is not a distinct identity")
+    # Guard should preserve upstream's *entire* unmodified client/server
+    # exchange; comparing only SHA ignores cached decoded-field tampering.
+    comparison_fields = (
+        "dhcpPayloadSha256", "clientMac", "xid", "messageType",
+        "requestedIPv4", "ciaddr", "yiaddr", "serverIdentifier",
+        "sourceIPv4", "destinationIPv4", "sourceUdpPort",
+        "destinationUdpPort", "ethernetSourceMac", "ethernetDestinationMac",
+        "ipv4ChecksumValid", "udpChecksumStatus", "leaseSeconds", "subnetMask",
+    )
+    for before, after in zip(first, guarded):
+        if any(before.get(field) != after.get(field)
+               for field in comparison_fields):
+            raise ValueError("legitimate original and guarded DHCP bytes/fields differ")
+    for label, case in captures.items():
+        packets = case["server"]
+        times = [Decimal(str(packet["timeSeconds"])) for packet in packets]
+        if (times != sorted(times) or times[4] <= times[3]
+                or times[4] < Decimal("2")
+                or times[-1] > Decimal("3")):
+            raise ValueError(label + ": legitimate DHCP native timing invalid")
+        if any(packet.get("ipv4ChecksumValid") is not True
+               or packet.get("udpChecksumStatus") != "VALID" for packet in packets):
+            raise ValueError(label + ": legitimate DHCP checksums invalid")
+        for host, mac, ipv4, begin in (
+            ("client", owner_mac, ADDRESS, 0),
+            ("challenger", challenger_mac, "192.0.2.101", 4),
+        ):
+            exchange = packets[begin:begin + 4]
+            discover, offer, request, ack = exchange
+            if (any(packet.get("clientMac") != mac for packet in exchange)
+                    or discover.get("requestedIPv4") is not None
+                    or discover.get("ciaddr") != "0.0.0.0"
+                    or discover.get("sourceIPv4") != "0.0.0.0"
+                    or discover.get("ethernetSourceMac") != mac
+                    or discover.get("sourceUdpPort") != 68
+                    or discover.get("destinationUdpPort") != 67
+                    or offer.get("yiaddr") != ipv4
+                    or request.get("requestedIPv4") != ipv4
+                    or request.get("ethernetSourceMac") != mac
+                    or ack.get("yiaddr") != ipv4
+                    or ack.get("leaseSeconds") != 30
+                    or ack.get("subnetMask") != MASK
+                    or any(packet.get("serverIdentifier") != SERVER_IP
+                           for packet in exchange[1:])
+                    or discover.get("xid") != offer.get("xid")
+                    or request.get("xid") != ack.get("xid")):
+                raise ValueError(label + ": legitimate DHCP lease/state contradiction")
+            physical = [packet for packet in case[host]
+                        if packet.get("clientMac") == mac]
+            if [packet.get("dhcpPayloadSha256") for packet in physical] != [
+                    packet.get("dhcpPayloadSha256") for packet in exchange]:
+                raise ValueError(label + ": legitimate DHCP physical PCAP mismatch")
+        native = case["scalars"]
+        if (set(native) != KEYS
+                or any(type(value) is not int or
+                       not 0 <= value <= 0xFFFFFFFF
+                       for value in native.values())):
+            raise ValueError(label + ": invalid native two-host IPv4 scalar record")
+        for phase in ("before",):
+            _state(native, phase, "client", None)
+            _state(native, phase, "challenger", None)
+        _state(native, "ownerBound", "client", ADDRESS)
+        _state(native, "ownerBound", "challenger", None)
+        _state(native, "after", "client", ADDRESS)
+        _state(native, "after", "challenger", "192.0.2.101")
+    return {
+        "status": "TWO_REAL_INET_HOSTS_DISTINCT_FREE_LEASES_NATIVE_VERIFIED",
+        "upstreamFirstIpv4": ADDRESS,
+        "upstreamSecondIpv4": "192.0.2.101",
+        "guardedFirstIpv4": ADDRESS,
+        "guardedSecondIpv4": "192.0.2.101",
+        "firstClientNativeMac": owner_mac,
+        "secondClientNativeMac": challenger_mac,
+        "physicalPcapRecordersCompared": 6,
+        "bothRealHostInterfaceTablesVerified": True,
+        "nonConflictingSecondClientBlocked": False,
+        "fullRfc2131ComplianceProven": False,
+        "productBindingAuthorized": False,
+    }

@@ -28,6 +28,7 @@ from sim.pcap_dhcp import MAX_BYTES, inspect_ethernet_dhcp_pcap  # noqa: E402
 from sim.verified_native_dhcp_two_hosts import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_two_host_native_scalars,
     verify_native_dhcp_two_physical_hosts,
+    verify_native_dhcp_second_free_lease,
 )
 from tools.run_native_dhcp_two_host_probe import (  # noqa: E402
     LOG_LIMIT, augment_two_host_native_ned, native_two_host_capture_ini,
@@ -35,7 +36,8 @@ from tools.run_native_dhcp_two_host_probe import (  # noqa: E402
 from tools.run_v3_gate_vector_runtime import engine_identity  # noqa: E402
 from tools.typed_v3_dhcp_two_host_fixture import native_two_host_dhcp_document  # noqa: E402
 
-CASE_NAMES = ("upstream-server", "guarded-server")
+CASE_NAMES = ("upstream-server", "guarded-server",
+              "upstream-legitimate", "guarded-legitimate")
 PCAP_NAMES = ("server", "client", "challenger")
 _MAX_REPORT = 2 * 1024 * 1024
 _COMMIT = re.compile(r"[a-f0-9]{40}\Z")
@@ -111,12 +113,17 @@ def replay_two_host_raw_evidence(
     if len(libraries) != 1:
         raise ValueError("missing or ambiguous archived native DHCP C++ library")
     originals = {}
-    for key, guarded, label in (
-        ("upstream", False, CASE_NAMES[0]),
-        ("guarded", True, CASE_NAMES[1]),
+    for key, guarded, requested_collision, label in (
+        ("upstream", False, True, CASE_NAMES[0]),
+        ("guarded", True, True, CASE_NAMES[1]),
+        ("upstreamLegitimate", False, False, CASE_NAMES[2]),
+        ("guardedLegitimate", True, False, CASE_NAMES[3]),
     ):
         case = report.get(key)
         if (not isinstance(case, dict) or case.get("scenario") != label
+                or case.get("challengerIntent") != (
+                    "CLAIM_OCCUPIED_OPTION_50" if requested_collision
+                    else "REQUEST_NEXT_FREE_ADDRESS")
                 or case.get("sourceDocumentSha256") != source_sha
                 or case.get("network") != model.network_type
                 or case.get("firstHostModule") != "client"
@@ -133,7 +140,8 @@ def replay_two_host_raw_evidence(
         ini_bytes = _owned_bytes(
             location / "omnetpp.ini", case.get("nativeIniSha256"), MAX_BYTES)
         if ini_bytes != native_two_host_capture_ini(
-                model.ini_source, guarded=guarded).encode("utf-8"):
+                model.ini_source, guarded=guarded,
+                requested_collision=requested_collision).encode("utf-8"):
             raise ValueError("native two-host INI differs from source-owned research settings")
         _owned_bytes(
             location / "run.log", case.get("originalRunLogSha256"), LOG_LIMIT)
@@ -176,16 +184,30 @@ def replay_two_host_raw_evidence(
             or recomputed.get("upstreamSecondHostIpv4") != "192.0.2.100"
             or recomputed.get("guardedSecondHostUnassigned") is not True):
         raise ValueError("independent two-host raw replay contradicted asserted proof")
+    legitimate_upstream, legitimate_guard = (
+        originals["upstreamLegitimate"], originals["guardedLegitimate"])
+    legit_recomputed = verify_native_dhcp_second_free_lease(
+        legitimate_upstream[0]["server"], legitimate_guard[0]["server"],
+        legitimate_upstream[0]["client"], legitimate_guard[0]["client"],
+        legitimate_upstream[0]["challenger"], legitimate_guard[0]["challenger"],
+        legitimate_upstream[1], legitimate_guard[1],
+    )
+    if (legit_recomputed != report.get("legitimateVerified")
+            or legit_recomputed.get("guardedSecondIpv4") != "192.0.2.101"
+            or legit_recomputed.get("nonConflictingSecondClientBlocked") is not False):
+        raise ValueError("independent native free-lease replay contradicted original PCAP/SCA")
     return {
         "status": "RAW_TWO_NATIVE_DHCP_HOSTS_REPLAY_VERIFIED",
         "sourceCommit": expected_commit,
         "engineIdentitySha256": expected_engine_identity,
-        "originalPhysicalHostPcapFilesReparsed": 6,
-        "originalNativeInterfaceScalarFilesReparsed": 2,
-        "rawNativeNedAndIniFilesRechecked": 4,
+        "originalPhysicalHostPcapFilesReparsed": 12,
+        "originalNativeInterfaceScalarFilesReparsed": 4,
+        "rawNativeNedAndIniFilesRechecked": 8,
         "compiledNativeLibraryShaRechecked": True,
         "upstreamTwoIndependentHostsShareIpv4": "192.0.2.100",
         "guardedChallengerUnassigned": True,
+        "guardedNormalSecondHostIpv4": "192.0.2.101",
+        "guardedNonConflictingClientAccepted": True,
         "productBindingAuthorized": False,
     }
 

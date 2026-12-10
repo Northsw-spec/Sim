@@ -28,6 +28,7 @@ from sim.pcap_dhcp import MAX_BYTES, inspect_ethernet_dhcp_pcap  # noqa: E402
 from sim.verified_native_dhcp_two_hosts import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_two_host_native_scalars,
     verify_native_dhcp_two_physical_hosts,
+    verify_native_dhcp_second_free_lease,
 )
 from tools.run_native_dhcp_address_probe import (  # noqa: E402
     build_probe, digest, native_dhcp_research_capture_ini,
@@ -67,16 +68,20 @@ def augment_two_host_native_ned(ned: str) -> str:
     )
 
 
-def native_two_host_capture_ini(source_ini: str, *, guarded: bool) -> str:
+def native_two_host_capture_ini(source_ini: str, *, guarded: bool,
+                                requested_collision: bool = True) -> str:
     """Research-only exactly-one INI typename replacement per app."""
-    if type(guarded) is not bool:
+    if type(guarded) is not bool or type(requested_collision) is not bool:
         raise ValueError("two-host research guard must be an explicit bool")
     original = '*.challenger.app[0].typename = "DhcpClient"'
     if source_ini.count(original) != 1:
         raise ValueError("two-host challenger lacks exactly one original DHCP typename")
     ini = native_dhcp_research_capture_ini(source_ini, guarded_server=guarded)
-    ini = ini.replace(
-        original, '*.challenger.app[0].typename = "sim.observers.InPoolClaimDhcpClient"')
+    if requested_collision:
+        ini = ini.replace(
+            original, '*.challenger.app[0].typename = "sim.observers.InPoolClaimDhcpClient"')
+    # Valid control retains the actual pinned upstream DhcpClient,
+    # with NO option 50 in its initial DHCPDISCOVER.
     if ini.count("*.challenger.app[0].typename") != 1:
         raise ValueError("unapproved two-host DHCP app override")
     fields = [
@@ -96,8 +101,13 @@ def native_two_host_capture_ini(source_ini: str, *, guarded: bool) -> str:
 
 
 def _case(engine_root: Path, output: Path, inventory: dict,
-          library: Path, *, guarded: bool, timeout: int) -> dict:
-    key = "guarded-server" if guarded else "upstream-server"
+          library: Path, *, guarded: bool, timeout: int,
+          requested_collision: bool = True) -> dict:
+    if type(requested_collision) is not bool:
+        raise ValueError("two-host client variant must be an exact boolean")
+    key = (("guarded-server" if guarded else "upstream-server")
+           if requested_collision else
+           ("guarded-legitimate" if guarded else "upstream-legitimate"))
     case = output / key
     case.mkdir(parents=True, exist_ok=False)
     doc = validate_document(native_two_host_dhcp_document(), inventory)
@@ -134,7 +144,8 @@ def _case(engine_root: Path, output: Path, inventory: dict,
     ned_path.write_text(ned, encoding="utf-8")
     ini_path = case / "omnetpp.ini"
     ini_path.write_text(native_two_host_capture_ini(
-        model.ini_source, guarded=guarded), encoding="utf-8")
+        model.ini_source, guarded=guarded,
+        requested_collision=requested_collision), encoding="utf-8")
     output_dir = case / "results"
     output_dir.mkdir()
     ned_paths = [
@@ -199,6 +210,8 @@ def _case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
+        "challengerIntent": ("CLAIM_OCCUPIED_OPTION_50" if requested_collision
+                             else "REQUEST_NEXT_FREE_ADDRESS"),
         "sourceDocumentSha256": hashlib.sha256(
             json.dumps(doc, sort_keys=True).encode()).hexdigest(),
         "nativeNedSha256": digest(ned_path),
@@ -257,6 +270,32 @@ def main() -> int:
         capture(upstream, "challenger"), capture(guarded, "challenger"),
         upstream["nativeHostScalars"], guarded["nativeHostScalars"],
     )
+    # Positive *non-conflicting* second host control: both upstream and
+    # research-guarded server must assign .101 after leasing .100 to owner.
+    # This prevents a false fix that merely refuses every second client.
+    legit_upstream = _case(
+        engine_root, output, inventory, library, guarded=False,
+        timeout=args.timeout, requested_collision=False)
+    legit_guarded = _case(
+        engine_root, output, inventory, library, guarded=True,
+        timeout=args.timeout, requested_collision=False)
+    for legal in (legit_upstream, legit_guarded):
+        if (legal["sourceDocumentSha256"] != upstream["sourceDocumentSha256"]
+                or legal["nativeNedSha256"] != upstream["nativeNedSha256"]
+                or legal["network"] != upstream["network"]
+                or legal["nativeObserverLibrarySha256"] !=
+                   upstream["nativeObserverLibrarySha256"]
+                or legal["nativeIniSha256"] in
+                   {upstream["nativeIniSha256"], guarded["nativeIniSha256"]}):
+            raise RuntimeError("legitimate second host changed source, topology or observer")
+    if legit_upstream["nativeIniSha256"] == legit_guarded["nativeIniSha256"]:
+        raise RuntimeError("legitimate source failed to distinguish server variants")
+    positive = verify_native_dhcp_second_free_lease(
+        capture(legit_upstream, "server"), capture(legit_guarded, "server"),
+        capture(legit_upstream, "client"), capture(legit_guarded, "client"),
+        capture(legit_upstream, "challenger"), capture(legit_guarded, "challenger"),
+        legit_upstream["nativeHostScalars"], legit_guarded["nativeHostScalars"],
+    )
     result = {
         "schemaVersion": 1,
         "suite": "research-only-two-physical-inet-hosts-dhcp-collision",
@@ -269,7 +308,10 @@ def main() -> int:
         "researchClientNedSha256": digest(CLAIM_NED),
         "upstream": upstream,
         "guarded": guarded,
+        "upstreamLegitimate": legit_upstream,
+        "guardedLegitimate": legit_guarded,
         "verified": verified,
+        "legitimateVerified": positive,
         "typedV3DhcpProductBinding": "NOT_SEMANTICALLY_BOUND",
     }
     (output / "suite-report.json").write_text(
@@ -278,6 +320,7 @@ def main() -> int:
         "status": "PASS", "sourceCommit": head,
         "twoIndependentInetHostsSameIpv4NativeProven": True,
         "researchGuardBlocksSecondHost": True,
+        "upstreamAndGuardBothAssignSecondFreeIpv4": True,
         "productBindingAuthorized": False,
     }, sort_keys=True), flush=True)
     return 0
