@@ -226,10 +226,12 @@ def inspect_dhcp_native_compatibility(
         if pool.dns_servers:
             # DhcpServer.ned exposes no parameter for choosing DNS options.
             issues.append("DHCP_DNS_OPTIONS_NOT_MAPPED_TO_PINNED_NED")
-        # DhcpServer.cc: getAvailableLease(requestedAddress) creates
-        # requested-IP entries without a pool-range check at the branch.
-        # This is independently source-observed, NOT a proven packet exploit.
-        issues.append("UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE")
+        # Confirmed on the exact pinned INET binary using original PCAP
+        # bytes on both interfaces and the native client's IPv4 state:
+        # upstream offers/ACKs 192.0.2.220 despite pool .100-.199.
+        # The isolated research-only PoolGuardDhcpServer fixes this
+        # narrow case; production remains blocked, NOT bound.
+        issues.append("PINNED_INET_DHCP_SERVER_OUT_OF_POOL_OFFER_NATIVE_PROVEN")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),

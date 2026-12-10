@@ -370,7 +370,7 @@ Pinned INET 4.7.0 `DhcpServer::getAvailableLease` uses the requested
 IPv4 option 50 without checking whether the address is within its
 configured `ipAddressStart`/`maxNumOfClients` range. The existing
 product preflight already carried the blocker
-`UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE`.
+`PINNED_INET_DHCP_SERVER_OUT_OF_POOL_OFFER_NATIVE_PROVEN` (previously a pending native-negative proof).
 
 The native observer workflow now builds two additional research-only
 C++ subclasses against pinned INET: `OutOfPoolDhcpClient`, which sends
