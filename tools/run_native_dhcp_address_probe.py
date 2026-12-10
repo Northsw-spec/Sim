@@ -28,6 +28,9 @@ from sim.pcap_dhcp import (  # noqa: E402
     MAX_BYTES as MAX_DHCP_PCAP_BYTES, inspect_ethernet_dhcp_pcap,
     verify_dhcp_pcap_control,
 )
+from sim.verified_native_dhcp_pool import (  # noqa: E402
+    verify_native_dhcp_requested_ip_pool_guard,
+)
 from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
@@ -42,6 +45,10 @@ CPP = ROOT / "sim/observers/cpp/DhcpInterfaceAddressProbe.cc"
 NED = ROOT / "sim/observers/DhcpInterfaceAddressProbe.ned"
 PATCH_CPP = ROOT / "sim/observers/cpp/Rfc2131DhcpClient.cc"
 PATCH_NED = ROOT / "sim/observers/Rfc2131DhcpClient.ned"
+POOL_SERVER_CPP = ROOT / "sim/observers/cpp/PoolGuardDhcpServer.cc"
+POOL_SERVER_NED = ROOT / "sim/observers/PoolGuardDhcpServer.ned"
+POOL_CLIENT_CPP = ROOT / "sim/observers/cpp/OutOfPoolDhcpClient.cc"
+POOL_CLIENT_NED = ROOT / "sim/observers/OutOfPoolDhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -72,10 +79,14 @@ def augment_native_dhcp_ned(ned: str) -> str:
 
 def native_dhcp_research_capture_ini(
     source_ini: str, *, corrected_client: bool = False,
+    out_of_pool_client: bool = False, guarded_server: bool = False,
 ) -> str:
-    """Trusted runner-only native PCAP and client variant, not a v3 fact."""
-    if type(corrected_client) is not bool:
-        raise ValueError("native DHCP client variant requires explicit bool")
+    """Trusted native PCAP + explicit research variants, never v3 facts."""
+    if (type(corrected_client) is not bool or type(out_of_pool_client) is not bool
+            or type(guarded_server) is not bool):
+        raise ValueError("native DHCP variants require explicit bool")
+    if corrected_client and out_of_pool_client:
+        raise ValueError("research DHCP client variants are mutually exclusive")
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
             or source_ini.count("network = sim.generated.") != 1
@@ -100,16 +111,24 @@ def native_dhcp_research_capture_ini(
             f"{base}.pcapRecorder[0].verbose = false",
             f"{base}.pcapRecorder[0].timePrecision = 9",
         ])
+    # OMNeT++ 6.4 picks the FIRST wildcard INI assignment. Never append
+    # a duplicate typename, or the real upstream class silently remains.
+    replacements = []
     if corrected_client:
-        # Pinned OMNeT++ 6.4 uses FIRST MATCH for wildcard INI settings.
-        # Appending a duplicate *.client.app[0].typename would silently
-        # leave the original buggy client active. After _check_fixture has
-        # authenticated the source, replace exactly one original setting
-        # and fail closed on missing/ambiguous source.
-        original = '*.client.app[0].typename = "DhcpClient"'
-        replacement = '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
+        replacements.append((
+            '*.client.app[0].typename = "DhcpClient"',
+            '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'))
+    if out_of_pool_client:
+        replacements.append((
+            '*.client.app[0].typename = "DhcpClient"',
+            '*.client.app[0].typename = "sim.observers.OutOfPoolDhcpClient"'))
+    if guarded_server:
+        replacements.append((
+            '*.server.app[0].typename = "DhcpServer"',
+            '*.server.app[0].typename = "sim.observers.PoolGuardDhcpServer"'))
+    for original, replacement in replacements:
         if source_ini.count(original) != 1:
-            raise ValueError("pinned research client requires exactly one original typename")
+            raise ValueError("pinned research client/server requires exactly one original typename")
         source_ini = source_ini.replace(original, replacement)
     return source_ini.rstrip() + "\n" + "\n".join(fields) + "\n"
 
@@ -120,9 +139,9 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     source.mkdir(parents=True, exist_ok=False)
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
-    for cpp in (CPP, PATCH_CPP):
+    for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
-    for ned in (NED, PATCH_NED):
+    for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
@@ -155,12 +174,20 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
 
 def run_case(engine_root: Path, output: Path, inventory: dict,
              library: Path, *, no_server: bool, timeout: int,
-             corrected_client: bool = False) -> dict:
-    if type(corrected_client) is not bool:
-        raise ValueError("unapproved native DHCP client variant")
-    key = ("research-fixed-" if corrected_client else "upstream-") + (
-        "negative-no-server" if no_server else "positive-dora"
-    )
+             corrected_client: bool = False, out_of_pool_client: bool = False,
+             guarded_server: bool = False) -> dict:
+    if any(type(x) is not bool for x in
+           (corrected_client, out_of_pool_client, guarded_server)):
+        raise ValueError("unapproved native DHCP client/server variants")
+    if corrected_client and out_of_pool_client:
+        raise ValueError("mutually exclusive native DHCP client variants")
+    if (out_of_pool_client or guarded_server) and no_server:
+        raise ValueError("pool attack variants cannot use delayed server control")
+    key = (("out-of-pool-guarded" if guarded_server else "out-of-pool-upstream")
+           if out_of_pool_client else
+           ("guarded-valid-pool" if guarded_server else
+            ("research-fixed-" if corrected_client else "upstream-") +
+            ("negative-no-server" if no_server else "positive-dora")))
     case = output / key
     case.mkdir(parents=True, exist_ok=False)
     source = native_dhcp_document(unavailable_server=no_server)
@@ -180,7 +207,9 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
     ini_path = case / "omnetpp.ini"
     ini_path.write_text(
         native_dhcp_research_capture_ini(
-            generated.ini_source, corrected_client=corrected_client),
+            generated.ini_source, corrected_client=corrected_client,
+            out_of_pool_client=out_of_pool_client,
+            guarded_server=guarded_server),
         encoding="utf-8")
     results = case / "results"
     results.mkdir()
@@ -250,8 +279,12 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
-        "clientVariant": ("RESEARCH_RFC2131_SELECTING_PATCH"
-                          if corrected_client else "UPSTREAM_INET_4_7"),
+        "clientVariant": ("OUT_OF_POOL_OPTION_50_RESEARCH"
+                          if out_of_pool_client else
+                          ("RESEARCH_RFC2131_SELECTING_PATCH" if corrected_client
+                           else "UPSTREAM_INET_4_7")),
+        "serverVariant": ("RESEARCH_POOL_GUARDED" if guarded_server
+                          else "UPSTREAM_INET_4_7"),
         "network": generated.network_type,
         "sourceDocumentSha256": hashlib.sha256(
             json.dumps(doc, sort_keys=True).encode()).hexdigest(),
@@ -358,8 +391,61 @@ def main() -> int:
             or before_byte["leaseAddress"] != after_byte["leaseAddress"]
             or before_byte["leaseSeconds"] != after_byte["leaseSeconds"]):
         raise RuntimeError("native research client did not repair the initial DHCP xid sequence")
+    # Provenance-stable attack: same original graph and request-50 client,
+    # only the native research DHCP server class is changed. The unpatched
+    # pinned server must allocate forbidden .220; patched server must refuse
+    # the offer and leave the client's real native IPv4 table unassigned.
+    out_of_pool = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, out_of_pool_client=True, guarded_server=False)
+    guarded_pool = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, out_of_pool_client=True, guarded_server=True)
+    guarded_valid = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, guarded_server=True)
+    if (out_of_pool["sourceDocumentSha256"] != guarded_pool["sourceDocumentSha256"]
+            or out_of_pool["nativeNedSha256"] != guarded_pool["nativeNedSha256"]
+            or out_of_pool["structuralNedSha256"] != guarded_pool["structuralNedSha256"]
+            or out_of_pool["nativeObserverLibrarySha256"]
+               != guarded_pool["nativeObserverLibrarySha256"]
+            or out_of_pool["nativeIniSha256"] == guarded_pool["nativeIniSha256"]
+            or out_of_pool["observed"]["dhcpProbe.before.address"] != 0
+            or guarded_pool["observed"]["dhcpProbe.before.address"] != 0):
+        raise RuntimeError("native requested-address attack controls altered source/topology")
+    pool_proofs = {}
+    for owner in ("client", "server"):
+        pool_proofs[owner] = verify_native_dhcp_requested_ip_pool_guard(
+            out_of_pool["nativeDhcpPcap"][owner]["observations"],
+            guarded_pool["nativeDhcpPcap"][owner]["observations"],
+            out_of_pool["observed"], guarded_pool["observed"])
+    if pool_proofs["client"] != pool_proofs["server"]:
+        raise RuntimeError("original DHCP requested-address guard captures disagree")
+    for case in (out_of_pool, guarded_pool, guarded_valid):
+        client_packets = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+        server_packets = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+        if (len(client_packets) != len(server_packets)
+                or [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                    for x in client_packets] !=
+                   [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                    for x in server_packets]):
+            raise RuntimeError("native pool request capture points disagree: " + case["scenario"])
+    # The guarded server must not disturb a client that did not request
+    # a forbidden address: exact native positive normal DHCP remains .100.
+    if (guarded_valid["sourceDocumentSha256"]
+            != upstream["cases"][0]["sourceDocumentSha256"]
+            or guarded_valid["nativeNedSha256"]
+               != upstream["cases"][0]["nativeNedSha256"]
+            or guarded_valid["observed"] != upstream["cases"][0]["observed"]):
+        raise RuntimeError("guarded server changed normal baseline source/address outcome")
+    guard_normal_byte = verify_dhcp_pcap_control(
+        guarded_valid["nativeDhcpPcap"]["client"]["observations"],
+        upstream["cases"][1]["nativeDhcpPcap"]["client"]["observations"])
+    if guard_normal_byte["leaseAddress"] != "192.0.2.100":
+        raise RuntimeError("guarded server did not allocate within configured pool")
+
     report = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "suite": "pinned-native-dhcp-rfc2131-selecting-research",
         "status": "PASS",
         "sourceCommit": head,
@@ -368,7 +454,18 @@ def main() -> int:
         "observerNedSha256": digest(NED),
         "researchClientCppSha256": digest(PATCH_CPP),
         "researchClientNedSha256": digest(PATCH_NED),
+        "researchPoolServerCppSha256": digest(POOL_SERVER_CPP),
+        "researchPoolServerNedSha256": digest(POOL_SERVER_NED),
+        "researchOutOfPoolClientCppSha256": digest(POOL_CLIENT_CPP),
+        "researchOutOfPoolClientNedSha256": digest(POOL_CLIENT_NED),
         "experiments": experiments,
+        "outOfPoolServerAttackResearch": {
+            "verification": pool_proofs,
+            "upstreamServer": out_of_pool,
+            "guardedServer": guarded_pool,
+            "guardedServerValidPool": guarded_valid,
+            "guardedValidPoolByteEvidence": guard_normal_byte,
+        },
         "researchClientInitialXidContinuityVerified": True,
         "rfc2131FullDhcpComplianceProven": False,
         "productUpstreamClientStillDiverges": True,
@@ -381,6 +478,7 @@ def main() -> int:
                       "negativeClientIpv4": "UNASSIGNED",
                       "nativeDhcpPcapBytesVerified": True,
                       "researchClientInitialXidContinuityVerified": True,
+                      "outOfPoolNativeServerGuardVerified": True,
                       "rfc2131FullDhcpComplianceProven": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0

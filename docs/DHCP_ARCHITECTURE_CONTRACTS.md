@@ -363,3 +363,41 @@ no-server controls. Unknown states fail closed, and full RFC 2131
 DHCP conformance remains unproven even if the corrected initial
 exchange passes. The global product blocker for the *unpatched*
 pinned client remains in place.
+
+## Isolated native requested-IP outside-pool adversarial server experiment
+
+Pinned INET 4.7.0 `DhcpServer::getAvailableLease` uses the requested
+IPv4 option 50 without checking whether the address is within its
+configured `ipAddressStart`/`maxNumOfClients` range. The existing
+product preflight already carried the blocker
+`UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE`.
+
+The native observer workflow now builds two additional research-only
+C++ subclasses against pinned INET: `OutOfPoolDhcpClient`, which sends
+DHCPDISCOVER requesting 192.0.2.220, and `PoolGuardDhcpServer`, which
+refuses requested addresses outside its native allocation range before
+delegating valid requests to the original server. The known source
+fixture configures pool 192.0.2.100 through 192.0.2.199, and
+192.0.2.220 is deliberately inside the /24 subnet but **outside the
+configured pool**. RFC 2131 section 4.3.1 requires the server to treat
+requested addresses as valid only when eligible for allocation; it may
+instead assign a different available address or decline to respond.
+
+The trusted research runner uses three additional real-engine cases:
+original server with malicious option-50 DISCOVER, guarded server with
+identical attacker/source graph, and guarded server with an ordinary
+unrequested-address DISCOVER. Every new C++ class is selected by
+replacing *exactly one* original INI typename after source validation;
+no user v3 source fact can select a probe. Fail-closed verification
+requires: original server offers and ACKs the forbidden .220, client
+really owns .220 in native IPv4InterfaceData; guarded server produces
+only DISCOVER with no OFFER/ACK, client stays unassigned; guarded server
+still offers and assigns a normal .100 lease when not attacked.
+Both original Ethernet capture points, packet payload SHAs and native
+.sca scalar provenance must agree. Independent synthetic adversarial
+unit tests never count as real native observations.
+
+The server correction is **research-only** and limited to this pool
+boundary. DHCP lease uniqueness, collision handling, renewals, relays,
+multiple client interfaces, and full RFC 2131 compliance are not
+proved. No product GraphBindingContract is enabled.

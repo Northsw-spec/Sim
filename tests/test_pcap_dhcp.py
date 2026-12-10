@@ -18,7 +18,8 @@ def checksum(data: bytes) -> int:
 
 
 def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
-           offered="0.0.0.0", bad_ipv4=False, bad_udp=False,
+           offered="0.0.0.0", requested="192.0.2.100",
+           bad_ipv4=False, bad_udp=False,
            no_end=False, wrong_magic=False, extra=b"") -> bytes:
     op = 1 if stage in (1, 3) else 2
     mac = b"\x02\xaa\xbb\xcc\xdd\xee"
@@ -31,7 +32,7 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
     if stage in (2, 3, 5):
         opts += b"\x36\x04" + ipaddress.IPv4Address("192.0.2.1").packed
     if stage == 3:
-        opts += b"\x32\x04" + ipaddress.IPv4Address("192.0.2.100").packed
+        opts += b"\x32\x04" + ipaddress.IPv4Address(requested).packed
     if stage in (2, 5):
         opts += b"\x01\x04" + ipaddress.IPv4Address("255.255.255.0").packed
         opts += b"\x33\x04" + (30).to_bytes(4, "big")

@@ -113,6 +113,56 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
                 corrected_client=True)
 
 
+    def test_out_of_pool_client_and_guarded_server_are_research_only(self):
+        source = compile_document(
+            validate_document(native_dhcp_document(), INV), INV).ini_source
+        attacking = native_dhcp_research_capture_ini(
+            source, out_of_pool_client=True)
+        guarded = native_dhcp_research_capture_ini(
+            source, out_of_pool_client=True, guarded_server=True)
+        in_range = native_dhcp_research_capture_ini(
+            source, guarded_server=True)
+        client_selector = '*.client.app[0].typename = "sim.observers.OutOfPoolDhcpClient"'
+        server_selector = '*.server.app[0].typename = "sim.observers.PoolGuardDhcpServer"'
+        self.assertIn(client_selector, attacking)
+        self.assertNotIn(server_selector, attacking)
+        self.assertIn(client_selector, guarded)
+        self.assertIn(server_selector, guarded)
+        self.assertIn(server_selector, in_range)
+        self.assertNotIn(client_selector, in_range)
+        for setting in (attacking, guarded, in_range):
+            self.assertEqual(setting.count("*.client.app[0].typename"), 1)
+            self.assertEqual(setting.count("*.server.app[0].typename"), 1)
+            self.assertNotIn('*.client.app[0].typename = "DhcpClient"'
+                             if client_selector in setting else
+                             '*.server.app[0].typename = "DhcpServer"',
+                             setting if client_selector in setting else
+                             guarded)
+            with self.assertRaisesRegex(ValueError, "unapproved source"):
+                native_dhcp_research_capture_ini(setting)
+        self.assertNotIn("OutOfPoolDhcpClient", source)
+        self.assertNotIn("PoolGuardDhcpServer", source)
+        self.assertNotIn("OutOfPoolDhcpClient", str(native_dhcp_document()))
+
+    def test_native_pool_variant_rejects_bad_selector_and_bool(self):
+        source = compile_document(
+            validate_document(native_dhcp_document(), INV), INV).ini_source
+        with self.assertRaisesRegex(ValueError, "mutually exclusive"):
+            native_dhcp_research_capture_ini(
+                source, corrected_client=True, out_of_pool_client=True)
+        with self.assertRaisesRegex(ValueError, "explicit bool"):
+            native_dhcp_research_capture_ini(source, guarded_server=1)
+        with self.assertRaisesRegex(ValueError, "exactly one original typename"):
+            native_dhcp_research_capture_ini(
+                source.replace('*.server.app[0].typename = "DhcpServer"',
+                               '*.server.app[0].typename = "WrongServer"'),
+                guarded_server=True)
+        with self.assertRaisesRegex(ValueError, "exactly one original typename"):
+            native_dhcp_research_capture_ini(
+                source.replace('*.client.app[0].typename = "DhcpClient"',
+                               '*.client.app[0].typename = "WrongClient"'),
+                out_of_pool_client=True)
+
     def test_untrusted_pcap_override_not_accepted_as_capture_source(self):
         model = compile_document(
             validate_document(native_dhcp_document(), INV), INV)
