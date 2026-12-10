@@ -24,6 +24,10 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.pcap_dhcp import (  # noqa: E402
+    MAX_BYTES as MAX_DHCP_PCAP_BYTES, inspect_ethernet_dhcp_pcap,
+    verify_dhcp_pcap_control,
+)
 from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
@@ -62,6 +66,29 @@ def augment_native_dhcp_ned(ned: str) -> str:
     )
     return ned
 
+
+
+def native_dhcp_research_capture_ini(source_ini: str) -> str:
+    """Trusted runner-only native Ethernet PCAP capture, not a v3 fact."""
+    if (not isinstance(source_ini, str)
+            or source_ini.count("[General]") != 1
+            or source_ini.count("network = sim.generated.") != 1
+            or "pcap" in source_ini.lower() or "fcsMode" in source_ini):
+        raise ValueError("unapproved source INI for native DHCP PCAP research")
+    fields = []
+    for owner in ("client", "server"):
+        base = f"*.{owner}.eth[0]"
+        fields.extend([
+            f'*.{owner}.fcsMode = "computed"',
+            f"{base}.recordPcap = true",
+            f'{base}.pcapRecorder[0].fileFormat = "pcap"',
+            f'{base}.pcapRecorder[0].dumpProtocols = "ethernetmac"',
+            f'{base}.pcapRecorder[0].pcapFile = "' + '$' + f'{{resultdir}}/dhcp-{owner}.pcap"',
+            f"{base}.pcapRecorder[0].alwaysFlush = true",
+            f"{base}.pcapRecorder[0].verbose = false",
+            f"{base}.pcapRecorder[0].timePrecision = 9",
+        ])
+    return source_ini.rstrip() + "\n" + "\n".join(fields) + "\n"
 
 def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     source = output / "compiled-source"
@@ -121,7 +148,9 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         "SimNetwork_normalized", rendered_ned,
     )
     ini_path = case / "omnetpp.ini"
-    ini_path.write_text(generated.ini_source, encoding="utf-8")
+    ini_path.write_text(
+        native_dhcp_research_capture_ini(generated.ini_source),
+        encoding="utf-8")
     results = case / "results"
     results.mkdir()
     ned_paths = [
@@ -163,6 +192,22 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
     raw = read_bounded_regular_bytes(sca[0], MAX_SCALAR_BYTES)
     network = generated.network_type.rsplit(".", 1)[-1]
     observed = parse_dhcp_ipv4_native_scalars(raw, network=network)
+    native_pcaps = {}
+    actual_pcaps = {x.name for x in results.iterdir()
+                    if x.suffix in (".pcap", ".pcapng")}
+    if actual_pcaps != {"dhcp-client.pcap", "dhcp-server.pcap"}:
+        raise RuntimeError(key + ": missing or unexpected native DHCP PCAPs")
+    for owner in ("client", "server"):
+        name = f"dhcp-{owner}.pcap"
+        recorded = read_bounded_regular_bytes(results / name, MAX_DHCP_PCAP_BYTES)
+        parsed = inspect_ethernet_dhcp_pcap(recorded)
+        if not parsed["captureComplete"] or parsed["dhcpFrames"] < 1:
+            raise RuntimeError(key + ": empty, truncated or non-DHCP native capture")
+        native_pcaps[owner] = {
+            "relativePath": "results/" + name,
+            "originalPcapSha256": hashlib.sha256(recorded).hexdigest(),
+            "observations": parsed,
+        }
     return {
         "scenario": key,
         "network": generated.network_type,
@@ -176,6 +221,7 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         "originalScaSha256": hashlib.sha256(raw).hexdigest(),
         "originalRunLogSha256": digest(log),
         "observed": observed,
+        "nativeDhcpPcap": native_pcaps,
     }
 
 
@@ -217,6 +263,22 @@ def main() -> int:
         raise RuntimeError("native DHCP address controls differ unexpectedly")
     verified = verify_dhcp_ipv4_native_control(
         positive["observed"], negative["observed"])
+    byte_proofs = {}
+    for owner in ("client", "server"):
+        byte_proofs[owner] = verify_dhcp_pcap_control(
+            positive["nativeDhcpPcap"][owner]["observations"],
+            negative["nativeDhcpPcap"][owner]["observations"],
+        )
+    for phase in ("positive", "negative"):
+        case = positive if phase == "positive" else negative
+        client_packets = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+        server_packets = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+        if (len(client_packets) != len(server_packets)
+                or [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                    for x in client_packets] !=
+                   [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                    for x in server_packets]):
+            raise RuntimeError("native DHCP interface capture points disagree: " + phase)
     report = {
         "schemaVersion": 1,
         "suite": "pinned-native-dhcp-ipv4-interface-table-research",
@@ -226,6 +288,7 @@ def main() -> int:
         "observerCppSha256": digest(CPP),
         "observerNedSha256": digest(NED),
         "verification": verified,
+        "originalDhcpByteEvidence": byte_proofs,
         "cases": [positive, negative],
         "productDhcpRuntimeStatus": "NOT_SEMANTICALLY_BOUND",
     }
@@ -234,6 +297,7 @@ def main() -> int:
         encoding="utf-8")
     print(json.dumps({"status": "PASS", "positiveClientIpv4": "192.0.2.100",
                       "negativeClientIpv4": "UNASSIGNED",
+                      "nativeDhcpPcapBytesVerified": True,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
 

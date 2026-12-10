@@ -251,3 +251,37 @@ SHA-256-replayed DORA packet/kernel control. Direct scalar readings
 are only two instants for a single pinned Ethernet client; lease
 renewal/expiry, relay, decoded Ethernet/UDP/DHCP packet bytes and
 typed v3 GraphBindingContract are still not proved by this experiment.
+
+
+## Native Ethernet DHCP payload byte verification (research boundary)
+
+The pinned INET DhcpMessageSerializer.cc writes BOOTP fields, RFC 2131
+magic cookie and DHCP option TLVs. Native PCAP can provide independent
+packet-byte evidence stronger than DHCP-related EV_INFO text or kernel
+event names. This phase adds a source-owned bounded decoder
+sim/pcap_dhcp.py for original classic DLT 1 captures, rejecting invalid
+IPv4/UDP checksums, corrupt DHCP magic/BOOTP fields, missing option end,
+duplicate semantic options, truncated datagrams and unsupported link
+types. It checks matching xid, client hardware address, DHCP message
+order, offered/requested address, server identifier and lease duration.
+
+tools/run_native_dhcp_address_probe.py now also uses **trusted,
+runner-owned** INET PcapRecorder settings on exactly client.eth[0] and
+server.eth[0] in each isolated *legacy v1 native research* run; neither
+the compiler nor user-authored v3 DHCP facts can specify these capture
+settings. All four original native .pcap files must exist, contain
+complete DHCP records and be SHA-256 identified. The positive case
+requires one DORA exchange at both independent recording points;
+the delayed-server control requires Discover-only. The runner demands
+identical serialized DHCP payload hashes across the two recording
+points; it does not infer a causal delivery exclusively from PCAP.
+The existing independent native kernel dispatch proof and direct
+IPv4-interface-state observer remain separate constraints.
+
+The decoder's synthetic adversarial test bytes demonstrate parser
+behavior only and **cannot count as native packet evidence**. The
+new runtime capture gate must pass on the pinned real engine before
+the actual byte-level DHCP claim is established. Unsupported/corrupted
+native output fails closed rather than fabricating a valid capture.
+DHCP relay, expiry, renewal, pool exhaustion, DNS options and a runnable
+v3 GraphBindingContract remain separate unproven requirements.

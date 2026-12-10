@@ -11,7 +11,7 @@ from sim.domain import validate_document
 from sim.verified_native_dhcp_interface_scalars import (
     KEYS, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
-from tools.run_native_dhcp_address_probe import augment_native_dhcp_ned
+from tools.run_native_dhcp_address_probe import augment_native_dhcp_ned, native_dhcp_research_capture_ini
 from tools.typed_v3_dhcp_native_fixture import native_dhcp_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +63,38 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
         self.assertNotIn("facts", doc)
         with self.assertRaisesRegex(ValueError, "unapproved"):
             augment_native_dhcp_ned(changed)
+
+
+    def test_pcap_capture_options_are_owned_only_by_native_research_runner(self):
+        doc = native_dhcp_document()
+        model = compile_document(validate_document(doc, INV), INV)
+        ini = native_dhcp_research_capture_ini(model.ini_source)
+        for owner in ("client", "server"):
+            self.assertIn(f"*.{owner}.eth[0].recordPcap = true", ini)
+            self.assertIn(
+                f"*.{owner}.eth[0].pcapRecorder[0].fileFormat = \"pcap\"", ini)
+            self.assertIn(
+                f'*.{owner}.eth[0].pcapRecorder[0].pcapFile = "'
+                + '$' + f'{{resultdir}}/dhcp-{owner}.pcap"', ini)
+            self.assertIn(f'*.{owner}.fcsMode = "computed"', ini)
+        self.assertEqual(ini.count("recordPcap = true"), 2)
+        self.assertNotIn("recordPcap", model.ini_source)
+        self.assertNotIn("recordPcap", str(doc))
+        with self.assertRaisesRegex(ValueError, "unapproved source"):
+            native_dhcp_research_capture_ini(ini)
+
+    def test_untrusted_pcap_override_not_accepted_as_capture_source(self):
+        model = compile_document(
+            validate_document(native_dhcp_document(), INV), INV)
+        for suffix in (
+            '*.client.eth[0].pcapRecorder[0].fileFormat = "pcap"',
+            "*.client.eth[0].recordPcap = true",
+            '*.server.fcsMode = "computed"',
+        ):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(
+                    ValueError, "unapproved source"):
+                native_dhcp_research_capture_ini(model.ini_source + "\n" + suffix + "\n")
+
 
     def test_native_source_insertion_blocks_incomplete_topology(self):
         original = compile_document(
