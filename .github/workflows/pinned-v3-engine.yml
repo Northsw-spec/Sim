@@ -94,6 +94,17 @@ jobs:
           python3 tools/replay_native_gate_vector_evidence.py \
             --evidence-root "$RUNNER_TEMP/v3-gate-vector-runtime-evidence" \
             > "$RUNNER_TEMP/v3-gate-vector-runtime-evidence/independent-replay.json"
+      - name: Observe actual Eth100M delay in two native UDP bridge runs
+        run: |
+          python3 tools/run_v3_eth_delay_native.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-eth-delay-evidence" \
+            --timeout 55
+      - name: Independently replay original Eth100M delay/rate and UDP receiver scalars
+        run: |
+          python3 tools/replay_v3_eth_delay.py \
+            --evidence-root "$RUNNER_TEMP/v3-eth-delay-evidence" \
+            > "$RUNNER_TEMP/v3-eth-delay-evidence/independent-replay.json"
       - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
         run: |
           python3 tools/run_v3_infrastructure_pcap_integration.py \
