@@ -42,7 +42,7 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
                 _check_fixture(document, result, unavailable_server=delayed)
                 xml = next(setting["value"]["value"]
                            for setting in document["settings"]
-                           if setting["moduleId"] == "configurator"
+                           if setting.get("moduleId") == "configurator"
                            and setting["path"] == "config")
                 self.assertIn('hosts="server" names="eth0" address="192.0.2.1"', xml)
                 self.assertIn('<interface hosts="client" names="eth0" />', xml)
