@@ -1,0 +1,206 @@
+"""Research-only, pinned INET DHCPv4 source/NED compatibility preflight.
+
+The target engine code determines allocation by:
+  ipAddressStart = (serverInterfaceAddress & subnetMask) + numReservedAddresses;
+  for i in range(maxNumClients): candidate = ipAddressStart + i
+
+A source document with an arbitrary DHCP pool can be stored, but only
+this exact continuous range admits a *candidate* translation. The upstream
+DhcpServer's explicitly requested-IP path has no pool-bound check; the
+result MUST NOT authorize native execution. Real DHCP DORA, dynamic
+configurator ownership, host apps and negative tests remain mandatory.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+import ipaddress
+import re
+from typing import Any, Mapping
+
+from .dhcp_source_contracts import SERVER, CLIENT, STATIC, plan_dhcp_source
+from .domain import DocumentError, validate_document
+
+PINNED_INET_COMMIT = "dfe270b21f38856874e3ba50ef964bd557e4bb99"
+PINNED_INET_VERSION = "4.7.0"
+REVIEWED_NED_SOURCES = {
+    "inet.applications.dhcp.DhcpClient": (
+        "src/inet/applications/dhcp/DhcpClient.ned",
+        "f7fd491f72a594dabf32f0c02bf515a9743373565277ccc2b957f2fbaa8b06e7",
+    ),
+    "inet.applications.dhcp.DhcpServer": (
+        "src/inet/applications/dhcp/DhcpServer.ned",
+        "5e82c701ddf92a5bc46d252966a7db271309263dfb2695cf53e6c062ccd02d0d",
+    ),
+}
+LEASE = re.compile(r"(0|[1-9][0-9]*)(?:\.([0-9]+))?(ns|us|ms|s|min|h)\Z")
+UNITS = {
+    "ns": Decimal("0.000000001"), "us": Decimal("0.000001"),
+    "ms": Decimal("0.001"), "s": Decimal(1),
+    "min": Decimal(60), "h": Decimal(3600),
+}
+INT_MAX = 2**31 - 1
+SUITABLE_RESEARCH_HOST = "inet.node.inet.StandardHost"
+
+
+@dataclass(frozen=True)
+class DhcpServerCandidate:
+    fact_id: str
+    device_id: str
+    interface_id: str
+    source_pool: str
+    native_parameter_candidate: tuple[tuple[str, Any], ...]
+    blockers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DhcpClientCandidate:
+    fact_id: str
+    device_id: str
+    interface_id: str
+    blockers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DhcpNativePreflight:
+    """Never promotes discovered upstream NED types into product bindings."""
+    source_commit: str
+    server_candidates: tuple[DhcpServerCandidate, ...]
+    client_candidates: tuple[DhcpClientCandidate, ...]
+    global_blockers: tuple[str, ...]
+    runtime_status: str = "NOT_SEMANTICALLY_BOUND"
+    engine_execution_enabled: bool = False
+
+
+def _seconds(value: str) -> int | None:
+    match = LEASE.fullmatch(value)
+    if match is None:
+        return None
+    numeric = value[:-len(match.group(3))]
+    seconds = Decimal(numeric) * UNITS[match.group(3)]
+    if not seconds.is_finite() or seconds != int(seconds):
+        return None
+    if not 1 <= int(seconds) <= INT_MAX:
+        return None
+    return int(seconds)
+
+
+def _pinned_source_blockers(inventory: Mapping[str, Any]) -> tuple[str, ...]:
+    inet = inventory.get("inet")
+    if (not isinstance(inet, Mapping)
+            or inet.get("version") != PINNED_INET_VERSION
+            or inet.get("sourceCommit") != PINNED_INET_COMMIT):
+        return ("UNREVIEWED_INET_SOURCE_REVISION",)
+    declarations = inventory.get("declarations")
+    if not isinstance(declarations, list):
+        return ("MISSING_PINNED_DHCP_NED_DECLARATIONS",)
+    for name, (path, digest) in REVIEWED_NED_SOURCES.items():
+        matches = [item for item in declarations
+                   if isinstance(item, Mapping) and item.get("type") == name]
+        if (len(matches) != 1
+                or matches[0].get("kind") != "simple"
+                or matches[0].get("source") != path
+                or matches[0].get("sourceSha256") != digest
+                or matches[0].get("productBinding") is not None):
+            return ("MISSING_OR_UNREVIEWED_DHCP_NED",)
+    return ()
+
+
+def inspect_dhcp_native_compatibility(
+    document: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> DhcpNativePreflight:
+    """Read-only feasibility diagnostics, NEVER an engine binding contract.
+
+    Document is validated first. Pool translation is only an algebraic
+    candidate and is deliberately never emitted as EngineIR/INI/NED. This
+    remains so even if no per-server warning were reported.
+    """
+    doc = validate_document(dict(document), inventory)
+    plan = plan_dhcp_source(doc)
+    elements = {item["id"]: item for item in doc["elements"]}
+    static = {
+        intent.interface_id: intent
+        for intent in plan.addresses if intent.mode == "static"
+    }
+    pool_by_id = {pool.server_id: pool for pool in plan.pools}
+    servers: list[DhcpServerCandidate] = []
+    clients: list[DhcpClientCandidate] = []
+    for fact in sorted(doc["facts"], key=lambda item: item["id"]):
+        kind = fact["kind"] + "@" + str(fact["kindVersion"])
+        if kind not in {SERVER, CLIENT}:
+            continue
+        owner = fact["ownerId"]
+        node = elements.get(owner)
+        node_type = (node.get("properties", {}).get("binding", {}).get("nedType")
+                     if node is not None else None)
+        port = next(ref["targetId"] for ref in fact["references"]
+                    if ref["role"] == "interface")
+        issues: list[str] = []
+        if node_type != SUITABLE_RESEARCH_HOST:
+            issues.append("NODE_DHCP_UDP_APPLICATION_INTERFACE_NOT_REVIEWED")
+        interface = elements[port]
+        media = interface["properties"]["mediaKind"]
+        if media not in {"network.ethernet", "network.ppp"}:
+            issues.append("DHCP_INTERFACE_MEDIA_NOT_REVIEWED")
+        issues.append("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN")
+        if kind == CLIENT:
+            # Even StandardHost must be proven to start unaddressed and to
+            # install a real lease and routes only after DHCP ACK.
+            issues.append("DYNAMIC_CLIENT_IPV4_AUTHORITY_NOT_NATIVE_VERIFIED")
+            clients.append(DhcpClientCandidate(
+                fact["id"], owner, port, tuple(issues),
+            ))
+            continue
+        pool = pool_by_id[fact["id"]]
+        subnet = ipaddress.IPv4Network(pool.subnet)
+        start = int(ipaddress.IPv4Address(pool.start))
+        end = int(ipaddress.IPv4Address(pool.end))
+        offset = start - int(subnet.network_address)
+        capacity = end - start + 1
+        static_ip = static.get(port)
+        if static_ip is None:
+            issues.append("DHCP_SERVER_INTERFACE_HAS_NO_STATIC_ADDRESS")
+        else:
+            addr = ipaddress.IPv4Address(static_ip.configured_address)
+            if addr not in subnet:
+                issues.append("DHCP_SERVER_INTERFACE_OUTSIDE_POOL_SUBNET")
+            elif start <= int(addr) <= end:
+                issues.append("DHCP_SERVER_INTERFACE_ADDRESS_IN_LEASE_POOL")
+        lease_seconds = _seconds(pool.lease_time)
+        if lease_seconds is None:
+            issues.append("LEASE_TIME_NOT_EXACT_NATIVE_INTEGER_SECONDS")
+        if not (1 <= offset <= INT_MAX and 1 <= capacity <= INT_MAX):
+            issues.append("DHCP_POOL_NOT_REPRESENTABLE_BY_INET_COUNTERS")
+        if pool.dns_servers:
+            # DhcpServer.ned exposes no parameter for choosing DNS options.
+            issues.append("DHCP_DNS_OPTIONS_NOT_MAPPED_TO_PINNED_NED")
+        # DhcpServer.cc: getAvailableLease(requestedAddress) creates
+        # requested-IP entries without a pool-range check at the branch.
+        # This is independently source-observed, NOT a proven packet exploit.
+        issues.append("UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE")
+        issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
+        candidate = (
+            ("numReservedAddresses", offset),
+            ("maxNumClients", capacity),
+            ("leaseTime", lease_seconds),
+            ("gateway", pool.router),
+        )
+        servers.append(DhcpServerCandidate(
+            fact["id"], owner, port,
+            pool.subnet + ":" + pool.start + "-" + pool.end,
+            candidate, tuple(issues),
+        ))
+
+    global_blockers = list(_pinned_source_blockers(inventory))
+    global_blockers.extend((
+        "DHCP_GRAPH_ENGINE_ADAPTER_NOT_REGISTERED",
+        "IPV4_CONFIGURATOR_DYNAMIC_EXCLUSION_NOT_NATIVE_PROVEN",
+        "DHCP_PACKET_AND_STATE_EVIDENCE_NOT_REPLAYED",
+    ))
+    if not servers and not clients:
+        global_blockers.append("NO_TYPED_DHCP_V2_SOURCE_FACTS")
+    return DhcpNativePreflight(
+        PINNED_INET_COMMIT,
+        tuple(servers), tuple(clients),
+        tuple(global_blockers),
+    )
