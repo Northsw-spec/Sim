@@ -146,6 +146,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dhcp-research-evidence" \
             --timeout 55
+      - name: Direct native IPv4 interface table proof before/after DHCP and no-server control
+        run: |
+          python3 tools/run_native_dhcp_address_probe.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-ipv4-state-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

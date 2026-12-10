@@ -217,3 +217,37 @@ ACK, and a response in the no-offer control.
 This is native kernel event dispatch evidence, **not decoded DHCP packet
 payload bytes**, proof of unconfigured client address at a sampled native
 time, or authorization of executable DHCP @2 GraphBindingContract facts.
+
+
+## Native client IPv4 interface table snapshots (research)
+
+The existing DORA log+kernel proof establishes packet dispatch and
+client PingApp reachability, but it does not *read* the client's
+Ipv4InterfaceData. A separate passive INET C++ simple module
+(sim/observers/cpp/DhcpInterfaceAddressProbe.cc) now samples the actual
+client.eth0 native interface table at INITSTAGE_LAST, before event t=0,
+and again at t=1s. The module cannot assign, mutate or lease an IP.
+It records exactly six scalars: before/after unassigned, IPv4 address
+and netmask. No applications or v3 source facts are registered.
+
+tools/run_native_dhcp_address_probe.py builds the observer against
+the pinned OMNeT++/INET binary, loads it only into generated
+**legacy v1 native research** NED/INI, and executes the original
+DORA and delayed-server control. Each raw native .sca is SHA-256
+identified, parsed with bounded independent source-owned
+sim/verified_native_dhcp_interface_scalars.py, and checked to require:
+
+- Both clients have IPv4 address zero/unassigned before any t=0 event.
+- Only the real DHCP client with an active server acquires exactly
+  192.0.2.100 and netmask 255.255.255.0 at t=1s.
+- Without an available server the client remains unassigned at t=1s.
+- The two cases have identical normalized NED topology, but distinct
+  server-start INI inputs, one exact pinned engine and observer library.
+- The report includes source commit, binary identities and original
+  NED/INI/native .sca/native log SHA-256 fingerprints.
+
+This witness complements but does not replace the independently
+SHA-256-replayed DORA packet/kernel control. Direct scalar readings
+are only two instants for a single pinned Ethernet client; lease
+renewal/expiry, relay, decoded Ethernet/UDP/DHCP packet bytes and
+typed v3 GraphBindingContract are still not proved by this experiment.

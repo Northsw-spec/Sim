@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Independent real INET IPv4 interface table proof before/after DHCP.
+
+Research-only v1 NED/INI fixtures. Do not register a v3 DHCP adapter, and
+never substitute application EV_INFO text for native IPv4InterfaceData.
+Build one pinned C++ observer; run server and no-server control with the
+same source fixture and exact engine binaries; verify native .sca records.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.compiler import compile_document  # noqa: E402
+from sim.domain import validate_document  # noqa: E402
+from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
+    MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
+)
+from tools.run_v3_gate_vector_runtime import engine_identity  # noqa: E402
+from tools.run_v3_dhcp_native import _check_fixture  # noqa: E402
+from tools.run_scenario import (  # noqa: E402
+    build_engine_command, VERSION_LINE, INET_LIBRARY_LINE,
+)
+from tools.typed_v3_dhcp_native_fixture import native_dhcp_document  # noqa: E402
+
+CPP = ROOT / "sim/observers/cpp/DhcpInterfaceAddressProbe.cc"
+NED = ROOT / "sim/observers/DhcpInterfaceAddressProbe.ned"
+MAX_NATIVE_LOG = 4 * 1024 * 1024
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def augment_native_dhcp_ned(ned: str) -> str:
+    """Only add a passive research witness to the exact generated NED form."""
+    pkg = "package sim.generated;\n"
+    section = "    connections:\n"
+    if (ned.count(pkg) != 1 or ned.count(section) != 1
+            or ned.count("client: StandardHost") != 1
+            or ned.count("server: StandardHost") != 1
+            or ned.count("server.ethg[0] <--> Eth100M <--> client.ethg[0];") != 1
+            or "DhcpInterfaceAddressProbe" in ned):
+        raise ValueError("unapproved native DHCP network structure for probe")
+    ned = ned.replace(pkg, pkg + "\nimport sim.observers.DhcpInterfaceAddressProbe;\n")
+    ned = ned.replace(
+        section,
+        "        dhcpAddressProbe: DhcpInterfaceAddressProbe {\n"
+        "        }\n"
+        + section,
+    )
+    return ned
+
+
+def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
+    source = output / "compiled-source"
+    library_root = output / "compiled-library"
+    ned_root = output / "ned/sim/observers"
+    source.mkdir(parents=True, exist_ok=False)
+    library_root.mkdir(parents=True, exist_ok=False)
+    ned_root.mkdir(parents=True, exist_ok=False)
+    (source / CPP.name).write_bytes(CPP.read_bytes())
+    (ned_root / NED.name).write_bytes(NED.read_bytes())
+    command = (
+        "cd " + shlex.quote(str(source)) + " && "
+        + "opp_makemake -f -s -o SimDhcpIpv4Probe "
+        + '-I "$INET_ROOT/src" -L "$INET_ROOT/out/gcc-release/src" -lINET '
+        + "-P " + shlex.quote(str(source)) + " -O " + shlex.quote(str(library_root))
+        + " && make MODE=release"
+    )
+    argv = [
+        str(engine_root / "opp-env-venv/bin/opp_env"), "run", "-w",
+        str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
+        "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", command,
+    ]
+    result = subprocess.run(
+        ["bash", "-lc",
+         "source " + shlex.quote(str(engine_root / "activate.sh"))
+         + " && " + shlex.join(argv)],
+        cwd=engine_root, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, timeout=timeout,
+    )
+    (output / "native-compile.log").write_text(
+        result.stdout[-200000:], encoding="utf-8",
+    )
+    libraries = list(library_root.rglob("libSimDhcpIpv4Probe.so"))
+    if result.returncode or len(libraries) != 1:
+        raise RuntimeError("native DHCP address observer build failed: "
+                           + result.stdout[-3000:])
+    return libraries[0].resolve()
+
+
+def run_case(engine_root: Path, output: Path, inventory: dict,
+             library: Path, *, no_server: bool, timeout: int) -> dict:
+    key = "negative-no-server" if no_server else "positive-dora"
+    case = output / key
+    case.mkdir(parents=True, exist_ok=False)
+    source = native_dhcp_document(unavailable_server=no_server)
+    doc = validate_document(source, inventory)
+    generated = compile_document(doc, inventory)
+    _check_fixture(doc, generated, unavailable_server=no_server)
+    ned_path = case / generated.ned_path
+    ned_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered_ned = augment_native_dhcp_ned(generated.ned_source)
+    ned_path.write_text(rendered_ned, encoding="utf-8")
+    # Each source document generates a distinct network type name. Compare
+    # their NED structures only after normalizing that generated identifier.
+    structural_ned = re.sub(
+        r"\bSimNetwork_[A-Za-z0-9_]+\b",
+        "SimNetwork_normalized", rendered_ned,
+    )
+    ini_path = case / "omnetpp.ini"
+    ini_path.write_text(generated.ini_source, encoding="utf-8")
+    results = case / "results"
+    results.mkdir()
+    ned_paths = [
+        engine_root / "inet-4.7.0/examples",
+        case, engine_root / "inet-4.7.0/src", output / "ned",
+    ]
+    cmd = build_engine_command(
+        engine_root, case, results,
+        [engine_root / "inet-4.7.0/src/libINET.so", library], ned_paths,
+    )
+    argv = [
+        str(engine_root / "opp-env-venv/bin/opp_env"), "run", "-w",
+        str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
+        "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", cmd,
+    ]
+    proc = subprocess.run(
+        ["bash", "-lc",
+         "source " + shlex.quote(str(engine_root / "activate.sh"))
+         + " && " + shlex.join(argv)],
+        cwd=engine_root, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, timeout=timeout,
+    )
+    log = case / "run.log"
+    log.write_text(proc.stdout[-MAX_NATIVE_LOG:], encoding="utf-8")
+    if proc.returncode:
+        raise RuntimeError(key + ": actual native engine run failed: "
+                           + proc.stdout[-4000:])
+    version = VERSION_LINE.search(proc.stdout)
+    loaded = INET_LIBRARY_LINE.search(proc.stdout)
+    if (version is None or version.group(1) != "6.4.0"
+            or loaded is None
+            or Path(loaded.group(1)).resolve()
+               != (engine_root / "inet-4.7.0/src/libINET.so").resolve()
+            or str(library) not in proc.stdout):
+        raise RuntimeError(key + ": pinned engine or observer library not proven")
+    sca = list(results.glob("*.sca"))
+    if len(sca) != 1:
+        raise RuntimeError(key + ": no single original .sca file")
+    raw = read_bounded_regular_bytes(sca[0], MAX_SCALAR_BYTES)
+    network = generated.network_type.rsplit(".", 1)[-1]
+    observed = parse_dhcp_ipv4_native_scalars(raw, network=network)
+    return {
+        "scenario": key,
+        "network": generated.network_type,
+        "sourceDocumentSha256": hashlib.sha256(
+            json.dumps(doc, sort_keys=True).encode()).hexdigest(),
+        "nativeNedSha256": digest(ned_path),
+        "structuralNedSha256": hashlib.sha256(
+            structural_ned.encode("utf-8")).hexdigest(),
+        "nativeIniSha256": digest(ini_path),
+        "nativeObserverLibrarySha256": digest(library),
+        "originalScaSha256": hashlib.sha256(raw).hexdigest(),
+        "originalRunLogSha256": digest(log),
+        "observed": observed,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path,
+                        default=ROOT / "capabilities/inet-4.7.0.json")
+    parser.add_argument("--timeout", type=int, default=55)
+    args = parser.parse_args()
+    if not 10 <= args.timeout <= 90:
+        parser.error("--timeout must be between 10 and 90")
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    engine_root = args.engine_root.resolve()
+    inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
+    identity = engine_identity(engine_root, inventory)
+    head = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=5,
+    ).strip()
+    if (not re.fullmatch(r"[a-f0-9]{40}", head)
+            or subprocess.check_output(
+                ["git", "status", "--porcelain"], cwd=ROOT,
+                text=True, timeout=5,
+            ).strip()):
+        raise RuntimeError("native DHCP address probe requires clean exact HEAD")
+    library = build_probe(engine_root, output, args.timeout + 50)
+    positive = run_case(engine_root, output, inventory, library,
+                        no_server=False, timeout=args.timeout)
+    negative = run_case(engine_root, output, inventory, library,
+                        no_server=True, timeout=args.timeout)
+    if (positive["network"] == negative["network"]
+            or positive["structuralNedSha256"]
+               != negative["structuralNedSha256"]
+            or positive["nativeObserverLibrarySha256"]
+                != negative["nativeObserverLibrarySha256"]
+            or positive["nativeIniSha256"] == negative["nativeIniSha256"]):
+        raise RuntimeError("native DHCP address controls differ unexpectedly")
+    verified = verify_dhcp_ipv4_native_control(
+        positive["observed"], negative["observed"])
+    report = {
+        "schemaVersion": 1,
+        "suite": "pinned-native-dhcp-ipv4-interface-table-research",
+        "status": "PASS",
+        "sourceCommit": head,
+        "engineIdentitySha256": identity,
+        "observerCppSha256": digest(CPP),
+        "observerNedSha256": digest(NED),
+        "verification": verified,
+        "cases": [positive, negative],
+        "productDhcpRuntimeStatus": "NOT_SEMANTICALLY_BOUND",
+    }
+    (output / "suite-report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8")
+    print(json.dumps({"status": "PASS", "positiveClientIpv4": "192.0.2.100",
+                      "negativeClientIpv4": "UNASSIGNED",
+                      "sourceCommit": head}, sort_keys=True), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

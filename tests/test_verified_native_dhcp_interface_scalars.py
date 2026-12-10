@@ -1,0 +1,159 @@
+"""Adversarial source-only checks for real INET DHCP interface-table witness."""
+from __future__ import annotations
+
+import ipaddress
+import json
+from pathlib import Path
+import unittest
+
+from sim.compiler import compile_document
+from sim.domain import validate_document
+from sim.verified_native_dhcp_interface_scalars import (
+    KEYS, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
+)
+from tools.run_native_dhcp_address_probe import augment_native_dhcp_ned
+from tools.typed_v3_dhcp_native_fixture import native_dhcp_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
+NETWORK = "SimNetwork_nativeproof"
+
+
+def sample(**replacement: int) -> dict[str, int]:
+    data = {
+        "dhcpProbe.before.unassigned": 1,
+        "dhcpProbe.before.address": 0,
+        "dhcpProbe.before.netmask": 0xFFFFFFFF,
+        "dhcpProbe.after.unassigned": 0,
+        "dhcpProbe.after.address": int(ipaddress.IPv4Address("192.0.2.100")),
+        "dhcpProbe.after.netmask": int(ipaddress.IPv4Address("255.255.255.0")),
+    }
+    data.update(replacement)
+    return data
+
+
+def record(data: dict[str, int], *, owner: str = NETWORK + ".dhcpAddressProbe") -> bytes:
+    return "".join(f'scalar {owner} {k} {v}\n' for k, v in data.items()).encode()
+
+
+class NativeDhcpIpv4ProbeTests(unittest.TestCase):
+    def test_exact_native_sca_scalars_and_no_server_control(self):
+        positive = sample()
+        negative = sample(**{
+            "dhcpProbe.after.unassigned": 1,
+            "dhcpProbe.after.address": 0,
+            "dhcpProbe.after.netmask": 0xFFFFFFFF,
+        })
+        self.assertEqual(parse_dhcp_ipv4_native_scalars(
+            record(positive), network=NETWORK), positive)
+        self.assertEqual(parse_dhcp_ipv4_native_scalars(
+            record(negative), network=NETWORK), negative)
+        report = verify_dhcp_ipv4_native_control(positive, negative)
+        self.assertEqual(report["positiveAddress"], "192.0.2.100")
+        self.assertEqual(report["status"], "TWO_NATIVE_INTERFACE_TABLE_STATES_VERIFIED")
+
+    def test_native_source_insertion_is_deterministic_and_research_only(self):
+        doc = native_dhcp_document()
+        model = compile_document(validate_document(doc, INV), INV)
+        changed = augment_native_dhcp_ned(model.ned_source)
+        self.assertEqual(changed.count("dhcpAddressProbe: DhcpInterfaceAddressProbe"), 1)
+        self.assertEqual(changed.count("import sim.observers.DhcpInterfaceAddressProbe;"), 1)
+        self.assertIn("server.ethg[0] <--> Eth100M <--> client.ethg[0];", changed)
+        self.assertEqual(doc["schemaVersion"], 1)
+        self.assertNotIn("facts", doc)
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            augment_native_dhcp_ned(changed)
+
+    def test_native_source_insertion_blocks_incomplete_topology(self):
+        original = compile_document(
+            validate_document(native_dhcp_document(), INV), INV).ned_source
+        for bad in (
+            original.replace("client: StandardHost", "client: Router"),
+            original.replace("server.ethg[0]", "server.ethg[1]"),
+            original.replace("    connections:\n", "    connections allowunconnected:\n"),
+        ):
+            with self.subTest(bad=bad[:100]):
+                with self.assertRaisesRegex(ValueError, "unapproved"):
+                    augment_native_dhcp_ned(bad)
+
+    def test_wrong_owner_and_duplicate_native_scalar_are_rejected(self):
+        data = sample()
+        with self.assertRaisesRegex(ValueError, "module owner"):
+            parse_dhcp_ipv4_native_scalars(
+                record(data, owner=NETWORK + ".client.app[0]"), network=NETWORK)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            parse_dhcp_ipv4_native_scalars(
+                record(data) + record(data), network=NETWORK)
+
+    def test_nonintegral_missing_oversized_and_untrusted_native_sca(self):
+        data = sample()
+        for bad in (
+            record({k: v for k, v in data.items() if k != "dhcpProbe.before.address"}),
+            record(data).replace(
+                b"dhcpProbe.after.address 3221226084",
+                b"dhcpProbe.after.address 3221226084.2",
+            ),
+            record(data).replace(
+                b"dhcpProbe.after.address 3221226084",
+                b"dhcpProbe.after.address 9999999999",
+            ),
+            b"\xff" + record(data),
+            b"X" * (2 * 1024 * 1024 + 1),
+        ):
+            with self.subTest(size=len(bad)):
+                with self.assertRaises(ValueError):
+                    parse_dhcp_ipv4_native_scalars(bad, network=NETWORK)
+
+    def test_invalid_module_network_name_rejected(self):
+        for name in ("../../elsewhere", "sim.generated.Network", "Forged", ""):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    parse_dhcp_ipv4_native_scalars(record(sample()), network=name)
+
+    def test_negative_case_stays_unassigned_after_dhcp(self):
+        pos = sample()
+        bad = sample()
+        with self.assertRaisesRegex(ValueError, "no-server"):
+            verify_dhcp_ipv4_native_control(pos, bad)
+
+    def test_before_dhcp_address_is_not_allowed_even_if_after_is_correct(self):
+        preassigned = sample(**{
+            "dhcpProbe.before.unassigned": 0,
+            "dhcpProbe.before.address": int(ipaddress.IPv4Address("192.0.2.100")),
+        })
+        negative = sample(**{
+            "dhcpProbe.after.unassigned": 1,
+            "dhcpProbe.after.address": 0,
+        })
+        with self.assertRaisesRegex(ValueError, "before DHCP"):
+            verify_dhcp_ipv4_native_control(preassigned, negative)
+
+    def test_wrong_native_subnet_and_ip_are_rejected(self):
+        negative = sample(**{
+            "dhcpProbe.after.unassigned": 1,
+            "dhcpProbe.after.address": 0,
+        })
+        for bad in (
+            sample(**{"dhcpProbe.after.netmask": 0xFFFF0000}),
+            sample(**{"dhcpProbe.after.address": int(ipaddress.IPv4Address("192.0.2.101"))}),
+            sample(**{"dhcpProbe.after.unassigned": 1}),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "lease IPv4"):
+                    verify_dhcp_ipv4_native_control(bad, negative)
+
+    def test_bool_values_are_never_valid_native_integer_scalar_proofs(self):
+        positive = sample(**{"dhcpProbe.before.unassigned": True})
+        negative = sample(**{
+            "dhcpProbe.after.unassigned": 1,
+            "dhcpProbe.after.address": 0,
+        })
+        with self.assertRaisesRegex(ValueError, "unsigned native integers"):
+            verify_dhcp_ipv4_native_control(positive, negative)
+
+    def test_known_scalar_set_is_exact(self):
+        self.assertEqual(len(KEYS), 6)
+
+
+if __name__ == "__main__":
+    unittest.main()
