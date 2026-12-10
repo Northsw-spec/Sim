@@ -67,9 +67,11 @@ class PoolGuardDhcpServer final : public DhcpServer {
                 return nullptr;
             }
         }
-        // Keep upstream behavior for a free in-range address or an unspecified
-        // request. Renewal, INIT-REBOOT and ownership checks are NOT proven.
-        // This is NOT a general fix for duplicate leases, renewal or relay.
+        // Keep upstream behavior for free in-range or unspecified requests.
+        // Narrow cross-MAC INIT-REBOOT and ciaddr request negatives are
+        // native-observed; actual T1/T2 renewals, lease expiry, relay,
+        // two physical clients and MAC authentication remain UNPROVEN.
+        // This is NOT a general DHCP or RFC 2131 correctness patch.
         return DhcpServer::getAvailableLease(requestedAddress, clientMAC);
     }
 };

@@ -242,10 +242,12 @@ def inspect_dhcp_native_compatibility(
         # protection, owner authentication, or full RFC 2131 correctness.
         issues.append("PINNED_INET_DHCP_SERVER_OCCUPIED_ADDRESS_OFFER_NATIVE_PROVEN")
         issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_INIT_REBOOT_ACK_NATIVE_PROVEN")
-        # A separate branch handles DHCPREQUEST with nonzero ciaddr.
-        # The source-identified cross-MAC bug requires its own live
-        # pinned-native ACK/no-ACK proof; INIT-REBOOT does not cover it.
-        issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NEEDS_NATIVE_NEGATIVE")
+        # Real pinned-native run 48672476533, source 448afbe2: the
+        # separate nonzero-ciaddr renew/rebind-shaped branch ACKs a
+        # request from a different declared BOOTP identity, while the
+        # isolated research guard suppresses it. Actual T1/T2 progress,
+        # distinct physical hosts and identity authentication unproven.
+        issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NATIVE_PROVEN")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
