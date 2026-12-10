@@ -33,9 +33,14 @@ def verify_native_dhcp_occupied_address_guard(
     # exchange. No collision probe may fire before a genuine DHCP ACK.
     for index in range(5):
         old, new = original[index], guarded[index]
-        if (old.get("dhcpPayloadSha256") != new.get("dhcpPayloadSha256")
-                or old.get("clientMac") != new.get("clientMac")
-                or old.get("xid") != new.get("xid")):
+        # Compare decoded semantics as well as payload SHA. Source-only
+        # adversarial tests may mutate a decoded field while keeping an old SHA.
+        fields = (
+            "dhcpPayloadSha256", "clientMac", "xid", "messageType",
+            "requestedIPv4", "ciaddr", "yiaddr", "serverIdentifier",
+            "ipv4ChecksumValid", "udpChecksumStatus",
+        )
+        if any(old.get(field) != new.get(field) for field in fields):
             raise ValueError("native occupied-address experiment changed baseline")
     first = original[:4]
     first_mac = first[0].get("clientMac")
