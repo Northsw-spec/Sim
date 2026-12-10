@@ -91,7 +91,7 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
         doc = native_dhcp_document()
         doc["settings"] = [
             ({**s, "value": {"type": "duration", "value": "1s"}}
-             if s["moduleId"] == "server" and s["path"] == "app[0].startTime"
+             if s.get("moduleId") == "server" and s["path"] == "app[0].startTime"
              else s)
             for s in doc["settings"]
         ]

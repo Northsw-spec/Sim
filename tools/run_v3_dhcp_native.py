@@ -69,7 +69,7 @@ def _check_fixture(
             or logging_options[0]["value"] != "info"):
         raise RuntimeError("DHCP native DORA research requires raw native EV_INFO output")
     expected_start = "100s" if unavailable_server else "0s"
-    matching = [s for s in source if s["moduleId"] == "server"
+    matching = [s for s in source if s.get("moduleId") == "server"
                 and s["path"] == "app[0].startTime"]
     if len(matching) != 1 or matching[0]["value"] != {"type": "duration", "value": expected_start}:
         raise RuntimeError("DHCP research control did not isolate server start time")
