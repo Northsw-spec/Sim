@@ -36,8 +36,9 @@ def _check_fixture(
     document: dict, model: object, *, unavailable_server: bool,
 ) -> None:
     """Fail closed before simulation on exact source and generated effects."""
-    if document["facts"] or len(document["relations"]) != 1:
-        raise RuntimeError("DHCP proof must not use executable v3 product facts")
+    if (document.get("schemaVersion") != 1 or "facts" in document
+            or len(document["links"]) != 1):
+        raise RuntimeError("DHCP research must remain isolated legacy NED/INI")
     if (model.status != "GENERATED_NOT_RUN"
             or "DhcpClient" not in model.ini_source
             or "DhcpServer" not in model.ini_source
@@ -56,7 +57,7 @@ def _check_fixture(
         raise RuntimeError("DHCP client was preassigned a fake lease")
     # Prove exactly the negative intervention (server starts after horizon)
     # while the client timer is unchanged in both controls.
-    source = document["inetOverrides"]["settings"]
+    source = document["settings"]
     expected_start = "100s" if unavailable_server else "0s"
     matching = [s for s in source if s["moduleId"] == "server"
                 and s["path"] == "app[0].startTime"]

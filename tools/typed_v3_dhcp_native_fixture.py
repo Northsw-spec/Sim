@@ -1,7 +1,7 @@
 """Research-only pinned INET DHCP experiment, WITHOUT executable v3 DHCP facts.
 
-The v3 source is a *native NED/INI research fixture*: there are deliberately
-no typed DHCP facts here. The product-level @2 DHCP source facts remain
+The fixture uses the existing legacy v1 raw NED/INI research path.
+The canonical v3 compiler must continue rejecting unbound raw config XML. The product-level @2 DHCP source facts remain
 NOT_SEMANTICALLY_BOUND. INET's original DhcpClient and DhcpServer are used
 only as inputs to a real pinned engine experiment.
 """
@@ -42,42 +42,39 @@ def _setting(module: str, path: str, value: object) -> dict:
 
 
 def native_dhcp_document(*, unavailable_server: bool = False) -> dict:
+    """Legacy v1 NED/INI research ONLY; v3 must continue rejecting raw XML."""
     duration = lambda value: {"type": "duration", "value": value}
-    # Crucial: the client rule has NO address/netmask fields. The pinned
-    # configurator code treats it as an unconfigured interface at start.
-    # This and a genuine DHCP lease are proven only by native observations.
     xml = (
         '<config><interface hosts="server" names="eth0" '
         'address="192.0.2.1" netmask="255.255.255.0" />'
         '<interface hosts="client" names="eth0" /></config>'
     )
+    modules = [
+        {"id": identity, "nedType": SERVER_TYPE, "nedName": name,
+         "gateSizes": {"ethg": 1}, "parameters": {"numApps": count}}
+        for identity, name, count in (("server", "server", 1),
+                                       ("client", "client", 2))
+    ]
+    modules.append({
+        "id": "configurator", "nedType": CONFIG, "nedName": "configurator",
+        "gateSizes": {}, "parameters": {
+            "assignAddresses": True, "addStaticRoutes": False,
+            "addManualRoutes": True,
+        },
+    })
     return {
-        "schemaVersion": 3,
-        "id": "v3-native-dhcp-" + ("no-offer" if unavailable_server else "dora-positive"),
+        "schemaVersion": 1,
+        "id": "legacy-inet-dhcp-" + ("no-offer" if unavailable_server else "dora-positive"),
         "revision": 0,
-        "elements": [
-            _device("server", "server", app_count=1),
-            _device("client", "client", app_count=2),
-            {"id": "configurator", "kind": "network.module",
-             "properties": {"binding": {
-                 "engine": "inet", "nedType": CONFIG, "nedName": "configurator",
-                 "gateSizes": {}, "parameters": {
-                     "assignAddresses": True, "addStaticRoutes": False,
-                     "addManualRoutes": True,
-                 },
-             }}},
-            _interface("server-if", "server"),
-            _interface("client-if", "client"),
-        ],
-        "relations": [{
-            "id": "direct-link", "kind": "network.physical-link",
-            "sourceId": "server-if", "targetId": "client-if",
-            "properties": {"channelType": ETH, "channelParameters": {}},
+        "modules": modules,
+        "links": [{
+            "id": "direct-link",
+            "source": {"moduleId": "server", "gate": "ethg", "index": 0},
+            "destination": {"moduleId": "client", "gate": "ethg", "index": 0},
+            "channelType": ETH, "channelParameters": {},
         }],
-        # Explicitly NOT versioned executable DHCP facts.
-        "facts": [],
-        "simulation": {"simTimeLimit": "14s", "seed": 43},
-        "inetOverrides": {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+        "simTimeLimit": "14s", "seed": 43,
+        "settings": [
             _setting("configurator", "config", {"type": "xml", "value": xml}),
             _setting("server", "app[0].typename", "DhcpServer"),
             _setting("server", "app[0].interface", ETH_INTERFACE),
@@ -95,7 +92,7 @@ def native_dhcp_document(*, unavailable_server: bool = False) -> dict:
             _setting("client", "app[1].startTime", duration("5s")),
             _setting("client", "app[1].stopTime", duration("12s")),
             _setting("client", "app[1].sendInterval", duration("1s")),
-        ]},
+        ],
     }
 
 

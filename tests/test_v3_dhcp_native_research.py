@@ -28,13 +28,11 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
                 document = native_dhcp_document(unavailable_server=delayed)
                 original = copy.deepcopy(document)
                 self.assertEqual(validate_document(document, INV), original)
-                self.assertEqual(document["facts"], [])
-                self.assertEqual(len(document["relations"]), 1)
-                self.assertEqual(
-                    {item["id"] for item in document["elements"]
-                     if item["kind"] == "network.interface"},
-                    {"server-if", "client-if"},
-                )
+                self.assertEqual(document["schemaVersion"], 1)
+                self.assertNotIn("facts", document)
+                self.assertEqual(len(document["links"]), 1)
+                self.assertEqual({item["id"] for item in document["modules"]},
+                                 {"server", "client", "configurator"})
 
     def test_compiler_generates_only_research_overrides_no_fake_client_lease(self):
         for delayed in (False, True):
@@ -43,7 +41,7 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
                 result = compile_document(document, INV)
                 _check_fixture(document, result, unavailable_server=delayed)
                 xml = next(setting["value"]["value"]
-                           for setting in document["inetOverrides"]["settings"]
+                           for setting in document["settings"]
                            if setting["moduleId"] == "configurator"
                            and setting["path"] == "config")
                 self.assertIn('hosts="server" names="eth0" address="192.0.2.1"', xml)
@@ -54,15 +52,13 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
     def test_native_control_has_exact_one_changed_engine_start_setting(self):
         positive = native_dhcp_document(unavailable_server=False)
         negative = native_dhcp_document(unavailable_server=True)
-        self.assertEqual(positive["simulation"], negative["simulation"])
-        self.assertEqual(positive["elements"], negative["elements"])
-        self.assertEqual(positive["relations"], negative["relations"])
-        self.assertEqual(positive["facts"], negative["facts"])
-        self.assertEqual(len(positive["inetOverrides"]["settings"]),
-                         len(negative["inetOverrides"]["settings"]))
+        self.assertEqual(positive["simTimeLimit"], negative["simTimeLimit"])
+        self.assertEqual(positive["seed"], negative["seed"])
+        self.assertEqual(positive["modules"], negative["modules"])
+        self.assertEqual(positive["links"], negative["links"])
+        self.assertEqual(len(positive["settings"]), len(negative["settings"]))
         changed = [(x["moduleId"], x["path"], x["value"], y["value"])
-                   for x, y in zip(positive["inetOverrides"]["settings"],
-                                   negative["inetOverrides"]["settings"])
+                   for x, y in zip(positive["settings"], negative["settings"])
                    if x != y]
         self.assertEqual(changed, [
             ("server", "app[0].startTime",
@@ -84,22 +80,18 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
 
     def test_preflight_rejects_source_with_embedded_executable_fact(self):
         doc = native_dhcp_document()
-        doc["facts"].append({
-            "id": "future", "kind": "network.future.made-up",
-            "kindVersion": 1, "ownerId": "client",
-            "data": {}, "references": [],
-        })
+        doc["facts"] = [{"id": "future"}]
         result = compile_document(native_dhcp_document(), INV)
         with self.assertRaisesRegex(RuntimeError, "must not use executable"):
             _check_fixture(doc, result, unavailable_server=False)
 
     def test_preflight_rejects_unexpected_server_start(self):
         doc = native_dhcp_document()
-        doc["inetOverrides"]["settings"] = [
+        doc["settings"] = [
             ({**s, "value": {"type": "duration", "value": "1s"}}
              if s["moduleId"] == "server" and s["path"] == "app[0].startTime"
              else s)
-            for s in doc["inetOverrides"]["settings"]
+            for s in doc["settings"]
         ]
         result = compile_document(doc, INV)
         with self.assertRaisesRegex(RuntimeError, "control did not isolate"):

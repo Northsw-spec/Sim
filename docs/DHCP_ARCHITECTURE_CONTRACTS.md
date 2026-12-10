@@ -122,7 +122,9 @@ works or is supported by the product.
 ## Native DHCP client/server research suite (separate from source adapter)
 
 The research-only fixture in tools/typed_v3_dhcp_native_fixture.py
-uses two INET StandardHost nodes and one Eth100M link, one real
+is explicitly **legacy v1 NED/INI research** (filename retained for this
+PR), NOT a v3 DHCP model. v3 correctly rejects unbound raw configurator XML.
+The fixture uses two INET StandardHost nodes and an Eth100M link, one real
 Ipv4NetworkConfigurator and explicit *raw* INET DHCP app parameters.
 There are **no executable v3 DHCP facts**. The configurator XML grants
 a static address only to the server (192.0.2.1/24), and has an explicit
