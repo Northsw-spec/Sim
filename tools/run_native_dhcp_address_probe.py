@@ -284,6 +284,11 @@ def main() -> int:
             positive["nativeDhcpPcap"][owner]["observations"],
             negative["nativeDhcpPcap"][owner]["observations"],
         )
+    if (any(proof["rfc2131DoraConformant"] is not False
+            or proof["rfc2131DiscoverToRequestXidContinuous"] is not False
+            for proof in byte_proofs.values())
+            or byte_proofs["client"] != byte_proofs["server"]):
+        raise RuntimeError("pinned DHCP RFC2131 xid divergence was concealed or capture points disagree")
     for phase in ("positive", "negative"):
         case = positive if phase == "positive" else negative
         client_packets = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
@@ -304,6 +309,8 @@ def main() -> int:
         "observerNedSha256": digest(NED),
         "verification": verified,
         "originalDhcpByteEvidence": byte_proofs,
+        "rfc2131DhcpDoraConformant": False,
+        "rfc2131Blocker": "PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS",
         "cases": [positive, negative],
         "productDhcpRuntimeStatus": "NOT_SEMANTICALLY_BOUND",
     }
@@ -313,6 +320,7 @@ def main() -> int:
     print(json.dumps({"status": "PASS", "positiveClientIpv4": "192.0.2.100",
                       "negativeClientIpv4": "UNASSIGNED",
                       "nativeDhcpPcapBytesVerified": True,
+                      "rfc2131DhcpDoraConformant": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
 

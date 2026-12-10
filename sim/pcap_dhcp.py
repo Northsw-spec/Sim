@@ -231,10 +231,24 @@ def verify_dhcp_pcap_control(
     if ([stage["messageType"] for stage in stages]
             != ["discover", "offer", "request", "ack"]):
         raise ValueError("positive native PCAP lacks one exact DORA exchange")
-    xid = {stage["xid"] for stage in stages}
+    # The *pinned* INET 4.7.0 DhcpClient.cc sendRequest() generates a
+    # NEW xid (intuniform) after sendDiscover() already generated one.
+    # This is observed in original native PCAP bytes, not RFC 2131 compliant:
+    # in SELECTING the DHCPREQUEST must retain the DHCPOFFER xid.
+    # Preserve the exact pinned behavior as diagnostic evidence but NEVER
+    # admit it as an executable standards-correct product DHCP binding.
+    discover_xid = stages[0]["xid"]
+    request_xid = stages[2]["xid"]
     mac = {stage["clientMac"] for stage in stages}
-    if len(xid) != 1 or len(mac) != 1 or next(iter(mac)) == "00:00:00:00:00:00":
-        raise ValueError("native DHCP transaction ID/client MAC mismatch")
+    if (type(discover_xid) is not int or type(request_xid) is not int
+            or not 0 <= discover_xid <= 0xFFFFFFFF
+            or not 0 <= request_xid <= 0xFFFFFFFF
+            or stages[1]["xid"] != discover_xid
+            or stages[3]["xid"] != request_xid
+            or discover_xid == request_xid
+            or len(mac) != 1
+            or next(iter(mac)) == "00:00:00:00:00:00"):
+        raise ValueError("pinned INET DHCP xid exchange pairing/client MAC mismatch")
     times = [Decimal(stage["timeSeconds"]) for stage in stages]
     if times != sorted(times):
         raise ValueError("native DHCP packet timestamps are contradictory")
@@ -252,8 +266,12 @@ def verify_dhcp_pcap_control(
             or any(stage["messageType"] != "discover" for stage in negative_stages)):
         raise ValueError("native DHCP no-server control includes response/no Discover")
     return {
-        "status": "ORIGINAL_NATIVE_DHCP_DORA_OPTIONS_BYTE_VERIFIED",
-        "transactionId": next(iter(xid)),
+        "status": "NATIVE_DHCP_BYTE_DECODED_WITH_RFC2131_XID_DIVERGENCE",
+        "discoverOfferXid": discover_xid,
+        "requestAckXid": request_xid,
+        "rfc2131DiscoverToRequestXidContinuous": False,
+        "rfc2131DoraConformant": False,
+        "rfc2131Deviation": "PINNED_INET_4_7_DHCP_CLIENT_REGENERATES_XID_IN_REQUESTING",
         "clientMac": next(iter(mac)),
         "positiveDhcpFrames": len(stages),
         "negativeDiscoverFrames": len(negative_stages),

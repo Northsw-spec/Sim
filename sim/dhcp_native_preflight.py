@@ -247,6 +247,10 @@ def inspect_dhcp_native_compatibility(
     global_blockers = list(_pinned_source_blockers(inventory))
     global_blockers.extend((
         "DHCP_GRAPH_ENGINE_ADAPTER_NOT_REGISTERED",
+        # Original pinned native PCAPs and DhcpClient.cc agree that
+        # sendRequest() regenerates xid, violating RFC 2131 SELECTING.
+        # This is a standards-compatibility blocker, not just missing tests.
+        "PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS",
         "IPV4_CONFIGURATOR_DYNAMIC_EXCLUSION_NOT_NATIVE_PROVEN",
         "DHCP_PACKET_AND_STATE_EVIDENCE_NOT_REPLAYED",
     ))

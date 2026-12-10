@@ -298,3 +298,38 @@ mode; the trusted research runner now sets `*.client/server.ipv4.ip`
 and `*.client/server.udp` checksumMode to `computed` only for these
 byte-recording runs. An unreviewed user source setting is rejected.
 No executable v3 DHCP or new checksum simulation is introduced.
+
+
+### Native DHCP packet-byte observation and RFC 2131 XID incompatibility
+
+The first byte-capture run 48609403724 generated four real classic
+Ethernet PCAP files and successfully parsed each DHCP packet's native
+IPv4/UDP checksums, BOOTP client MAC, magic cookie, server option,
+offered IP and lease time. It failed the initial byte-proof assertion
+because that assertion incorrectly assumed one transaction ID across
+all four packets. Original SHA-bound native observations show:
+
+- DHCPDISCOVER xid=494155588; DHCPOFFER xid=494155588.
+- DHCPREQUEST xid=2134003008; DHCPACK xid=2134003008.
+- Both pairs have client MAC 0a:aa:00:00:00:01, and the ACK assigns
+  192.0.2.100/24 with lease time 30 seconds.
+
+This is not a packet-decoder error. In pinned INET 4.7.0 source
+DhcpClient.cc sendDiscover() chooses a random xid and sendRequest()
+chooses a NEW random xid even in SELECTING/REQUESTING:
+https://github.com/inet-framework/inet/blob/dfe270b21f38856874e3ba50ef964bd557e4bb99/src/inet/applications/dhcp/DhcpClient.cc
+(lines 512-525 and 587-600). RFC 2131 states the DHCPREQUEST must
+contain the same xid as the DHCPOFFER in that exchange:
+https://datatracker.ietf.org/doc/html/rfc2131.
+
+The native research oracle now requires exact DISCOVER/OFFER and
+REQUEST/ACK pair continuity, explicitly proves this pinned upstream
+xid discontinuity and always reports rfc2131DoraConformant=false
+even when authentic native byte evidence passes. The product-level
+DHCP preflight adds the unconditional blocker
+PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS.
+An RFC 2131-compliant executable product binding would require an
+independently pinned/proven corrected client implementation.
+Merely relaxing the verifier or accepting the current engine as
+standards-correct is prohibited. The v3 DHCP GraphBindingContract
+remains NOT_SEMANTICALLY_BOUND.

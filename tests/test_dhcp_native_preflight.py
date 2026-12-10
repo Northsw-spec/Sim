@@ -82,6 +82,8 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
                       candidate.blockers)
         self.assertIn("DHCP_GRAPH_ENGINE_ADAPTER_NOT_REGISTERED",
                       result.global_blockers)
+        self.assertIn("PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS",
+                      result.global_blockers)
         self.assertFalse(engine_binding_readiness(doc, INV)["engineCompilable"])
 
     def test_valid_source_does_not_conflate_bridge_and_ip_application_host(self):
