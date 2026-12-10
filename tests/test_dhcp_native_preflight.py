@@ -80,6 +80,14 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
                          candidate.blockers)
         self.assertIn("PINNED_INET_DHCP_SERVER_OUT_OF_POOL_OFFER_NATIVE_PROVEN",
                       candidate.blockers)
+        self.assertIn("PINNED_INET_DHCP_SERVER_OCCUPIED_ADDRESS_OFFER_NATIVE_PROVEN",
+                      candidate.blockers)
+        self.assertIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_INIT_REBOOT_ACK_NATIVE_PROVEN",
+                      candidate.blockers)
+        self.assertNotIn("PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE",
+                         candidate.blockers)
+        self.assertNotIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE",
+                         candidate.blockers)
         self.assertIn("DHCP_GRAPH_ENGINE_ADAPTER_NOT_REGISTERED",
                       result.global_blockers)
         self.assertIn("PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS",
