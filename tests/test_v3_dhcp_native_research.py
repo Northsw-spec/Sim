@@ -57,6 +57,8 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
         self.assertEqual(positive["modules"], negative["modules"])
         self.assertEqual(positive["links"], negative["links"])
         self.assertEqual(len(positive["settings"]), len(negative["settings"]))
+        self.assertIn({"scope": "global", "path": "cmdenv-express-mode", "value": False}, positive["settings"])
+        self.assertIn({"scope": "pattern", "pattern": "**", "path": "cmdenv-log-level", "value": "info"}, positive["settings"])
         changed = [(x["moduleId"], x["path"], x["value"], y["value"])
                    for x, y in zip(positive["settings"], negative["settings"])
                    if x != y]
@@ -82,7 +84,7 @@ class DhcpNativeResearchSourceTests(unittest.TestCase):
         doc = native_dhcp_document()
         doc["facts"] = [{"id": "future"}]
         result = compile_document(native_dhcp_document(), INV)
-        with self.assertRaisesRegex(RuntimeError, "must not use executable"):
+        with self.assertRaisesRegex(RuntimeError, "must remain isolated legacy NED/INI"):
             _check_fixture(doc, result, unavailable_server=False)
 
     def test_preflight_rejects_unexpected_server_start(self):

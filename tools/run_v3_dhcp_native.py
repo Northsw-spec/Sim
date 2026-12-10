@@ -58,6 +58,16 @@ def _check_fixture(
     # Prove exactly the negative intervention (server starts after horizon)
     # while the client timer is unchanged in both controls.
     source = document["settings"]
+    global_options = [s for s in source if s["scope"] == "global"
+                      and s["path"] == "cmdenv-express-mode"]
+    logging_options = [s for s in source if s["scope"] == "pattern"
+                       and s["pattern"] == "**"
+                       and s["path"] == "cmdenv-log-level"]
+    if (len(global_options) != 1
+            or global_options[0]["value"] is not False
+            or len(logging_options) != 1
+            or logging_options[0]["value"] != "info"):
+        raise RuntimeError("DHCP native DORA research requires raw native EV_INFO output")
     expected_start = "100s" if unavailable_server else "0s"
     matching = [s for s in source if s["moduleId"] == "server"
                 and s["path"] == "app[0].startTime"]

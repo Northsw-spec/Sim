@@ -75,6 +75,12 @@ def native_dhcp_document(*, unavailable_server: bool = False) -> dict:
         }],
         "simTimeLimit": "14s", "seed": 43,
         "settings": [
+            # Cmdenv defaults to express mode and hides EV_INFO details.
+            # Native DHCP DORA research requires visible event logs, never
+            # inferred success from ICMP alone.
+            {"scope": "global", "path": "cmdenv-express-mode", "value": False},
+            {"scope": "pattern", "pattern": "**",
+             "path": "cmdenv-log-level", "value": "info"},
             _setting("configurator", "config", {"type": "xml", "value": xml}),
             _setting("server", "app[0].typename", "DhcpServer"),
             _setting("server", "app[0].interface", ETH_INTERFACE),

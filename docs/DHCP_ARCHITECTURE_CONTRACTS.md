@@ -153,3 +153,18 @@ requested-address out-of-pool negative, VLANs and relay all require
 separate trials. The native research experiment MUST NOT change
 the product DHCP @2 kinds from NOT_SEMANTICALLY_BOUND or be counted
 as a working typed source adapter.
+
+### First native result and falsification follow-up
+
+First archived native attempt on f0213a0f (workflow 48448608305):
+the positive scenario ran successfully and produced original PingApp
+scalars Pings sent=7 and pingRxSeq:count=7. It still correctly FAILED
+the DORA rubric: its original Cmdenv run.log used express mode
+and included none of the seven requested EV_INFO messages.
+This result does NOT establish DHCP packet sequence or pre-lease state.
+
+The next source-pinned run explicitly disables Cmdenv express mode
+and requests info logs for the native research modules. The
+assertion contract remains strict: both independent scalar checks
+and DORA messages must pass, in original source-ordered raw logs.
+Negative control still forbids a lease and ACK.
