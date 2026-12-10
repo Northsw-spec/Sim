@@ -232,13 +232,16 @@ def inspect_dhcp_native_compatibility(
         # The isolated research-only PoolGuardDhcpServer fixes this
         # narrow case; production remains blocked, NOT bound.
         issues.append("PINNED_INET_DHCP_SERVER_OUT_OF_POOL_OFFER_NATIVE_PROVEN")
-        # Upstream also overwrites already-leased requested addresses.
-        # The distinct-BOOTP-identity native collision probe is pending.
-        issues.append("PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE")
-        # Upstream INIT-REBOOT and renewal branches do not validate the
-        # requesting BOOTP MAC against the current lease owner. A distinct
-        # native negative is required before this risk can be promoted.
-        issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE")
+        # Real pinned native run 48627798530 on d05c519f (original PCAP
+        # on client/server Ethernet recorders + original client IPv4 state)
+        # proved an erroneous second OFFER for an already-leased address,
+        # and a forbidden INIT-REBOOT ACK for a different BOOTP chaddr.
+        # The isolated research-only server suppresses both responses.
+        # The adversary is a second DHCP identity on one physical host;
+        # this does NOT prove two hosts bound the same address, renewal
+        # protection, owner authentication, or full RFC 2131 correctness.
+        issues.append("PINNED_INET_DHCP_SERVER_OCCUPIED_ADDRESS_OFFER_NATIVE_PROVEN")
+        issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_INIT_REBOOT_ACK_NATIVE_PROVEN")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
