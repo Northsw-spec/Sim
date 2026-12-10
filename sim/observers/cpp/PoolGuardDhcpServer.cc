@@ -12,6 +12,33 @@ using namespace omnetpp;
 
 class PoolGuardDhcpServer final : public DhcpServer {
   protected:
+    // The pinned upstream INIT-REBOOT and renewal branches find a lease by
+    // requested/ciaddr and ACK it without verifying its BOOTP chaddr owner.
+    // Reject a request for an already allocated address if its declared
+    // client MAC differs. This is a narrow RESEARCH filter, not
+    // authentication (an attacker could spoof the owner's MAC).
+    void processDhcpMessage(Packet *packet) override {
+        const auto& msg = packet->peekAtFront<DhcpMessage>();
+        if (msg->getOp() == BOOTREQUEST
+                && msg->getOptions().getMessageType() == DHCPREQUEST) {
+            Ipv4Address wanted = msg->getCiaddr().isUnspecified()
+                    ? msg->getOptions().getRequestedIp()
+                    : msg->getCiaddr();
+            if (!wanted.isUnspecified()) {
+                auto existing = leased.find(wanted);
+                if (existing != leased.end() && existing->second.leased
+                        && existing->second.mac != msg->getChaddr()) {
+                    EV_WARN << "POOL_GUARD_REJECTED_OTHER_MAC_LEASE_REQUEST wanted="
+                            << wanted << " owner=" << existing->second.mac
+                            << " claimant=" << msg->getChaddr() << endl;
+                    delete packet;
+                    numReceived++;
+                    return;
+                }
+            }
+        }
+        DhcpServer::processDhcpMessage(packet);
+    }
     DhcpLease *getAvailableLease(Ipv4Address requestedAddress,
                                  const MacAddress& clientMAC) override {
         if (!requestedAddress.isUnspecified()) {
