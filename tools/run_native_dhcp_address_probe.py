@@ -31,6 +31,9 @@ from sim.pcap_dhcp import (  # noqa: E402
 from sim.verified_native_dhcp_pool import (  # noqa: E402
     verify_native_dhcp_requested_ip_pool_guard,
 )
+from sim.verified_native_dhcp_occupied import (  # noqa: E402
+    verify_native_dhcp_occupied_address_guard,
+)
 from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
@@ -49,6 +52,8 @@ POOL_SERVER_CPP = ROOT / "sim/observers/cpp/PoolGuardDhcpServer.cc"
 POOL_SERVER_NED = ROOT / "sim/observers/PoolGuardDhcpServer.ned"
 POOL_CLIENT_CPP = ROOT / "sim/observers/cpp/OutOfPoolDhcpClient.cc"
 POOL_CLIENT_NED = ROOT / "sim/observers/OutOfPoolDhcpClient.ned"
+COLLISION_CLIENT_CPP = ROOT / "sim/observers/cpp/LeaseCollisionDhcpClient.cc"
+COLLISION_CLIENT_NED = ROOT / "sim/observers/LeaseCollisionDhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -80,12 +85,14 @@ def augment_native_dhcp_ned(ned: str) -> str:
 def native_dhcp_research_capture_ini(
     source_ini: str, *, corrected_client: bool = False,
     out_of_pool_client: bool = False, guarded_server: bool = False,
+    collision_client: bool = False,
 ) -> str:
     """Trusted native PCAP + explicit research variants, never v3 facts."""
     if (type(corrected_client) is not bool or type(out_of_pool_client) is not bool
-            or type(guarded_server) is not bool):
+            or type(guarded_server) is not bool
+            or type(collision_client) is not bool):
         raise ValueError("native DHCP variants require explicit bool")
-    if corrected_client and out_of_pool_client:
+    if sum((corrected_client, out_of_pool_client, collision_client)) > 1:
         raise ValueError("research DHCP client variants are mutually exclusive")
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
@@ -122,6 +129,10 @@ def native_dhcp_research_capture_ini(
         replacements.append((
             '*.client.app[0].typename = "DhcpClient"',
             '*.client.app[0].typename = "sim.observers.OutOfPoolDhcpClient"'))
+    if collision_client:
+        replacements.append((
+            '*.client.app[0].typename = "DhcpClient"',
+            '*.client.app[0].typename = "sim.observers.LeaseCollisionDhcpClient"'))
     if guarded_server:
         replacements.append((
             '*.server.app[0].typename = "DhcpServer"',
@@ -139,9 +150,11 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     source.mkdir(parents=True, exist_ok=False)
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
-    for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP):
+    for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP,
+                COLLISION_CLIENT_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
-    for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED):
+    for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
+                COLLISION_CLIENT_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
@@ -175,15 +188,19 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
 def run_case(engine_root: Path, output: Path, inventory: dict,
              library: Path, *, no_server: bool, timeout: int,
              corrected_client: bool = False, out_of_pool_client: bool = False,
-             guarded_server: bool = False) -> dict:
+             guarded_server: bool = False,
+             collision_client: bool = False) -> dict:
     if any(type(x) is not bool for x in
-           (corrected_client, out_of_pool_client, guarded_server)):
+           (corrected_client, out_of_pool_client, guarded_server,
+            collision_client)):
         raise ValueError("unapproved native DHCP client/server variants")
-    if corrected_client and out_of_pool_client:
+    if sum((corrected_client, out_of_pool_client, collision_client)) > 1:
         raise ValueError("mutually exclusive native DHCP client variants")
-    if (out_of_pool_client or guarded_server) and no_server:
+    if (out_of_pool_client or guarded_server or collision_client) and no_server:
         raise ValueError("pool attack variants cannot use delayed server control")
-    key = (("out-of-pool-guarded" if guarded_server else "out-of-pool-upstream")
+    key = (("lease-collision-guarded" if guarded_server else "lease-collision-upstream")
+           if collision_client else
+           ("out-of-pool-guarded" if guarded_server else "out-of-pool-upstream")
            if out_of_pool_client else
            ("guarded-valid-pool" if guarded_server else
             ("research-fixed-" if corrected_client else "upstream-") +
@@ -209,7 +226,8 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         native_dhcp_research_capture_ini(
             generated.ini_source, corrected_client=corrected_client,
             out_of_pool_client=out_of_pool_client,
-            guarded_server=guarded_server),
+            guarded_server=guarded_server,
+            collision_client=collision_client),
         encoding="utf-8")
     results = case / "results"
     results.mkdir()
@@ -279,10 +297,12 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
-        "clientVariant": ("OUT_OF_POOL_OPTION_50_RESEARCH"
+        "clientVariant": ("LEASE_COLLISION_SECOND_BOOTP_IDENTITY_RESEARCH"
+                          if collision_client else
+                          ("OUT_OF_POOL_OPTION_50_RESEARCH"
                           if out_of_pool_client else
                           ("RESEARCH_RFC2131_SELECTING_PATCH" if corrected_client
-                           else "UPSTREAM_INET_4_7")),
+                           else "UPSTREAM_INET_4_7"))),
         "serverVariant": ("RESEARCH_POOL_GUARDED" if guarded_server
                           else "UPSTREAM_INET_4_7"),
         "network": generated.network_type,
@@ -444,6 +464,41 @@ def main() -> int:
     if guard_normal_byte["leaseAddress"] != "192.0.2.100":
         raise RuntimeError("guarded server did not allocate within configured pool")
 
+    # The first client owns .100 after ACK, *then* an independent BOOTP
+    # chaddr requests .100. Upstream must reproduce a conflicting OFFER;
+    # guarded server must suppress that offer, preserving the original lease.
+    collision_upstream = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, collision_client=True)
+    collision_guarded = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, collision_client=True, guarded_server=True)
+    if (collision_upstream["sourceDocumentSha256"] !=
+            collision_guarded["sourceDocumentSha256"]
+            or collision_upstream["nativeNedSha256"] !=
+               collision_guarded["nativeNedSha256"]
+            or collision_upstream["structuralNedSha256"] !=
+               collision_guarded["structuralNedSha256"]
+            or collision_upstream["nativeObserverLibrarySha256"] !=
+               collision_guarded["nativeObserverLibrarySha256"]
+            or collision_upstream["nativeIniSha256"] ==
+               collision_guarded["nativeIniSha256"]):
+        raise RuntimeError("native lease collision attack altered source/topology")
+    collision_proofs = {}
+    for owner in ("client", "server"):
+        collision_proofs[owner] = verify_native_dhcp_occupied_address_guard(
+            collision_upstream["nativeDhcpPcap"][owner]["observations"],
+            collision_guarded["nativeDhcpPcap"][owner]["observations"],
+            collision_upstream["observed"], collision_guarded["observed"])
+    if collision_proofs["client"] != collision_proofs["server"]:
+        raise RuntimeError("native occupied lease capture owners disagree")
+    for case in (collision_upstream, collision_guarded):
+        a = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+        b = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+        if [(x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in a] != [
+                (x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in b]:
+            raise RuntimeError("native occupied lease recorder mismatch")
+
     report = {
         "schemaVersion": 3,
         "suite": "pinned-native-dhcp-rfc2131-selecting-research",
@@ -458,6 +513,8 @@ def main() -> int:
         "researchPoolServerNedSha256": digest(POOL_SERVER_NED),
         "researchOutOfPoolClientCppSha256": digest(POOL_CLIENT_CPP),
         "researchOutOfPoolClientNedSha256": digest(POOL_CLIENT_NED),
+        "researchCollisionClientCppSha256": digest(COLLISION_CLIENT_CPP),
+        "researchCollisionClientNedSha256": digest(COLLISION_CLIENT_NED),
         "experiments": experiments,
         "outOfPoolServerAttackResearch": {
             "verification": pool_proofs,
@@ -465,6 +522,11 @@ def main() -> int:
             "guardedServer": guarded_pool,
             "guardedServerValidPool": guarded_valid,
             "guardedValidPoolByteEvidence": guard_normal_byte,
+        },
+        "occupiedLeaseCollisionResearch": {
+            "verification": collision_proofs,
+            "upstreamServer": collision_upstream,
+            "guardedServer": collision_guarded,
         },
         "researchClientInitialXidContinuityVerified": True,
         "rfc2131FullDhcpComplianceProven": False,
@@ -479,6 +541,7 @@ def main() -> int:
                       "nativeDhcpPcapBytesVerified": True,
                       "researchClientInitialXidContinuityVerified": True,
                       "outOfPoolNativeServerGuardVerified": True,
+                      "occupiedLeaseOfferGuardNativeVerified": True,
                       "rfc2131FullDhcpComplianceProven": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
