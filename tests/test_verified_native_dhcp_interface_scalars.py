@@ -169,6 +169,7 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
         for variant, name in (
             ("collision_client", "LeaseCollisionDhcpClient"),
             ("reboot_client", "CrossMacRebootDhcpClient"),
+            ("ciaddr_client", "CrossMacCiaddrDhcpClient"),
         ):
             with self.subTest(variant=variant):
                 ini = native_dhcp_research_capture_ini(source, **{variant: True})
@@ -191,11 +192,14 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
             {"collision_client": True, "reboot_client": True},
             {"collision_client": True, "out_of_pool_client": True},
             {"reboot_client": True, "corrected_client": True},
+            {"ciaddr_client": True, "reboot_client": True},
+            {"ciaddr_client": True, "collision_client": True},
         ):
             with self.subTest(rejected=rejected), self.assertRaisesRegex(
                     ValueError, "mutually exclusive"):
                 native_dhcp_research_capture_ini(source, **rejected)
-        for rejected in ({"collision_client": 1}, {"reboot_client": "yes"}):
+        for rejected in ({"collision_client": 1}, {"reboot_client": "yes"},
+                         {"ciaddr_client": 1}):
             with self.subTest(rejected=rejected), self.assertRaisesRegex(
                     ValueError, "explicit bool"):
                 native_dhcp_research_capture_ini(source, **rejected)
