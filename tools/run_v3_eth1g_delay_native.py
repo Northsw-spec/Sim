@@ -9,7 +9,7 @@ required. This suite is never a substitute for authored-product execution.
 from __future__ import annotations
 
 import argparse
-import hashlib
+from copy import deepcopy
 import json
 from pathlib import Path
 import re
@@ -26,7 +26,10 @@ from tools.run_v3_gate_vector_runtime import engine_identity  # noqa: E402
 from tools.run_v3_eth_delay_native import (  # noqa: E402
     build_native_probe, digest, run_eth_delay_case,
 )
-from tools.typed_v3_infrastructure_fixture import infrastructure_document  # noqa: E402
+from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
+    infrastructure_document, infrastructure_expectations,
+)
+from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.verified_native_eth_delay import (  # noqa: E402
     ETH1G_NEEDLE, ETH1G_CONTROL, MODES, replay_native_eth_delay_evidence,
     verify_native_eth_delay_pair,
@@ -90,6 +93,37 @@ def main() -> int:
         *(item["observed"] for item in cases), channel_type="Eth1G",
     )
 
+    # The research-only NED intervention does not grant product support by
+    # itself. A separate editable, typed v3 source must pass the *actual*
+    # application compiler, run real INET UDP and independently replay its
+    # raw scenario manifest, all on the exact same clean source commit.
+    product = deepcopy(source)
+    product["relations"][0]["properties"]["channelParameters"] = {
+        "delay": {"type": "duration", "value": "5ms"},
+    }
+    product_generated = compile_document(
+        validate_document(product, inventory), inventory,
+    )
+    if (product_generated.status != "GENERATED_NOT_RUN"
+            or product_generated.ned_source.count(ETH1G_CONTROL) != 1
+            or product_generated.ned_source.count(ETH1G_NEEDLE) != 0
+            or product_generated.network_type == baseline.network_type):
+        raise RuntimeError("authored v3 Eth1G.delay did not compile the exact 5ms channel")
+    product_proof = _verified_case(
+        "product-authored-eth1g-delay-5ms",
+        product, infrastructure_expectations(),
+        output=output, engine_root=engine_root,
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+    )
+    replay = product_proof.get("independentReplay")
+    if (product_proof.get("status") != "CUSTOM_ASSERTIONS_PASSED"
+            or product_proof.get("commitSha") != commit
+            or product_proof.get("workingTreeClean") is not True
+            or not isinstance(replay, dict)
+            or replay.get("verified") is not True
+            or replay.get("commitSha") != commit):
+        raise RuntimeError("product-authored Eth1G.delay lacks same-commit real UDP/replay proof")
+
     report = {
         "schemaVersion": 1,
         "suite": "native-ethernet-channel-delay-control",
@@ -107,8 +141,10 @@ def main() -> int:
         ),
         "verification": verified,
         "cases": cases,
+        "productAuthoredNativeIntegration": product_proof,
         "limitations": [
-            "The 5ms intervention is research-only NED and not authored-product Eth1G override.",
+            "Two channel instance measurements are research-only NED controls; the authored 5ms product document is a distinct, same-commit native UDP execution.",
+            "Only typed Eth1G.delay is admitted by the adapter; other Eth1G fields remain blocked.",
             "Channel instance parameters plus UDP reception do not prove packet-specific latency.",
             "Offline SHA-bound replay is not a second independent OMNeT++ execution.",
         ],
@@ -127,6 +163,7 @@ def main() -> int:
         "channelType": "Eth1G",
         "cases": len(cases),
         "verification": verified,
+        "productAuthored": "CUSTOM_ASSERTIONS_PASSED",
     }, sort_keys=True), flush=True)
     return 0
 

@@ -2,8 +2,8 @@
 
 An upstream NED channel declaration alone is NOT an executable channel
 parameter adapter. The product currently verifies these three combinations:
-Ethernet Eth100M with an optional typed delay (native instance tested),
-Eth1G without overrides, and PPP Cable with explicit rate and delay.
+Ethernet Eth100M and Eth1G with optional typed delay (both independently
+native tested and product-authored), and PPP Cable with explicit rate/delay.
 Unknown NED channel parameters remain editable source facts but are not
 granted executable meaning by this module.
 """
@@ -35,8 +35,8 @@ class ExecutableChannelProfile:
     # concrete channel NED type, while PPP is explicitly authored.
     required_parameters: tuple[str, ...] = ()
     # Only independently observed channel-parameter overrides may be
-    # optional. Eth100M delay was measured on actual cDatarateChannel
-    # instances with 5ms and the original source default.
+    # optional. Both Ethernet channel profiles have separate actual
+    # cDatarateChannel 5ms/50ns observations and product-authored UDP proofs.
     optional_parameters: tuple[str, ...] = ()
 
 
@@ -47,6 +47,7 @@ EXECUTABLE_CHANNEL_PROFILES: tuple[ExecutableChannelProfile, ...] = (
     ),
     ExecutableChannelProfile(
         "inet.node.ethernet.Eth1G", "network.ethernet", _ETH_SOURCE_SHA,
+        optional_parameters=("delay",),
     ),
     ExecutableChannelProfile(
         "inet.common.Cable", "network.ppp", _CABLE_SOURCE_SHA,

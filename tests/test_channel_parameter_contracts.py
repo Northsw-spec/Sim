@@ -193,7 +193,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         self.assertEqual(
             next(p for p in EXECUTABLE_CHANNEL_PROFILES
                  if p.channel_type == ETH1G).optional_parameters,
-            (),
+            ("delay",),
         )
 
     def test_channel_profile_rejects_runtime_version_drift(self):
@@ -304,16 +304,71 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
             ).optional_parameters, ("delay",),
         )
 
-    def test_eth1g_still_rejects_all_explicit_channel_overrides(self):
-        for rate in ("0ms", "5ms", "1s"):
-            with self.subTest(rate=rate), self.assertRaisesRegex(
-                DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"
-            ):
-                require_channel_parameter_profile(
-                    ETH1G, "network.ethernet", {
-                        "delay": {"type": "duration", "value": rate},
-                    },
+    def test_product_authored_eth1g_delay_matches_native_research_channel(self):
+        # The 1Gbps, two-direction native instance experiment is a separate
+        # required CI proof; this verifies the actual authored compiler path.
+        source = infrastructure_document()
+        original = copy.deepcopy(source)
+        link = physical_link(source)
+        self.assertEqual(link["properties"]["channelType"], ETH100)
+        link["properties"]["channelType"] = ETH1G
+        baseline = compile_document(validate_document(source, INV), INV)
+        control = copy.deepcopy(source)
+        physical_link(control)["properties"]["channelParameters"] = {
+            "delay": {"type": "duration", "value": "5ms"},
+        }
+        snapshot = copy.deepcopy(control)
+        self.assertEqual(validate_document(control, INV), snapshot)
+        compiled = compile_document(control, INV)
+        self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
+        self.assertIn("Eth1G <--> hostB.ethg[0]", baseline.ned_source)
+        self.assertEqual(
+            compiled.ned_source.count(
+                "accessPoint.ethg[0] <--> Eth1G { delay = 5ms; } <--> hostB.ethg[0];"
+            ), 1,
+        )
+        self.assertNotEqual(baseline.network_type, compiled.network_type)
+        self.assertTrue(engine_binding_readiness(control, INV)["engineCompilable"])
+        self.assertEqual(control, snapshot)
+        self.assertEqual(
+            next(p for p in EXECUTABLE_CHANNEL_PROFILES
+                 if p.channel_type == ETH1G).optional_parameters,
+            ("delay",),
+        )
+        self.assertEqual(original["relations"][0]["properties"]["channelType"], ETH100)
+
+    def test_eth1g_only_typed_duration_is_executable(self):
+        for value in ("0ns", "50ns", "5ms", "1s"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    require_channel_parameter_profile(
+                        ETH1G, "network.ethernet", {
+                            "delay": {"type": "duration", "value": value},
+                        },
+                    ).optional_parameters,
+                    ("delay",),
                 )
+        for params in (
+            {"delay": {"type": "quantity", "value": "5ms"}},
+            {"delay": "5ms"},
+            {"delay": {"type": "duration", "value": "1Mbps"}},
+            {"delay": {"type": "duration", "value": "-1ms"}},
+            {"datarate": {"type": "quantity", "value": "1Gbps"}},
+            {"ber": {"type": "double", "value": "0"}},
+            {"delay": {"type": "duration", "value": "5ms"},
+             "length": {"type": "quantity", "value": "10m"}},
+        ):
+            with self.subTest(params=params):
+                doc = infrastructure_document()
+                props = physical_link(doc)["properties"]
+                props["channelType"] = ETH1G
+                props["channelParameters"] = params
+                snapshot = copy.deepcopy(doc)
+                self.assertEqual(validate_document(doc, INV), snapshot)
+                self.assertFalse(engine_binding_readiness(doc, INV)["engineCompilable"])
+                with self.assertRaisesRegex(DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"):
+                    compile_document(doc, INV)
+                self.assertEqual(doc, snapshot)
 
     def test_v1_and_v2_compiler_cannot_bypass_channel_profile_proof(self):
         original = json.loads(

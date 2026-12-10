@@ -1861,3 +1861,35 @@ behovet av separat produktförfattad, självständigt återspelad
 `Eth1G.delay`-körning innan en sådan adapter får öppnas.
 Detta mäter instansierad kanalfördröjning, **inte** verklig
 paketlatens eller jitter.
+
+## Eth1G.delay: författad produktkörning krävs (2026-12-10)
+
+Efter att två körda `Eth1G`-kanalinstanser och deras SHA-bundna
+återspelning passerat på föregående HEAD `50bac534` omfattar
+produktens exekveringsgrind **endast** en extra valfri, strikt typad
+parameter: `Eth1G.channelParameters.delay` med NED-duration.
+
+Den utökade `tools/run_v3_eth1g_delay_native.py` kräver i samma
+CI-flöde dels de redan separata tvåvägsmätningarna (exakt
+1 000 000 000 bit/s, default 50 ns kontra testexklusiva 5 ms,
+faktisk INET UDP-mottagning), dels en **tredje, skild**
+verklig INET-körning från produktens **författade v3-dokument**.
+Den tredje körningen får inte manipulera NED efter kompilering;
+den måste generera `Eth1G { delay = 5ms; }` genom den ordinarie
+`validate_document()`–`compile_document()`-vägen. Det
+existerande `_verified_case`-kontraktet kräver positiva UDP-scalars,
+rent samma-commit-källträd, SHA-ägda originalfiler och separat
+`verify_evidence.py`-replay innan PASS. Produktens typed source
+och dess testbevis finns i det ursprungliga native-bevisarkivet.
+
+Negativa `tests/test_channel_parameter_contracts.py` håller
+`datarate`, `length`, `ber`, fel typ och olämpliga enheter
+spärrade på både `Eth100M` och `Eth1G`; v2/v3-källan kan
+fortfarande lagras utan att en otillåten kabel får köras.
+
+**Bevisgräns:** Den nya produktgrinden och native-replay är
+inte bevis på uppmätt **per-paketfördröjning**, jitter eller varje
+möjligt kanalparametervärde. Inga andra Ethernet-fält,
+kanaltyper eller vendor-profiler släpps fram automatiskt.
+Implementationen får inte beskrivas som CI-verifierad förrän
+alla tre flöden på **exakt denna nya commit** har PASS.
