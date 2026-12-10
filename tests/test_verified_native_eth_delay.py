@@ -174,8 +174,8 @@ def synthetic_authored_product_case(root: Path) -> dict:
         "delay": {"type": "duration", "value": "5ms"},
     }
     rubric = infrastructure_expectations()
-    doc_bytes = (json.dumps(document, sort_keys=True) + "\\n").encode()
-    exp_bytes = (json.dumps(rubric, sort_keys=True) + "\\n").encode()
+    doc_bytes = (json.dumps(document, sort_keys=True) + "\n").encode()
+    exp_bytes = (json.dumps(rubric, sort_keys=True) + "\n").encode()
     write(root, label + "/document.json", doc_bytes)
     write(root, label + "/expectations.json", exp_bytes)
     folder = label + "/scenario-v3-infra-ssid-matched-fixture"
@@ -192,7 +192,7 @@ def synthetic_authored_product_case(root: Path) -> dict:
         "sourceDocumentSha256": sha(doc_bytes),
         "sourceExpectationsSha256": sha(exp_bytes),
     }
-    manifest_raw = (json.dumps(manifest, sort_keys=True) + "\\n").encode()
+    manifest_raw = (json.dumps(manifest, sort_keys=True) + "\n").encode()
     write(root, folder + "/manifest.json", manifest_raw)
     verified = {
         "verified": True,
@@ -214,7 +214,7 @@ def synthetic_authored_product_case(root: Path) -> dict:
         "rawFilesSha256": manifest["rawFilesSha256"],
         "independentReplay": verified,
     }
-    report_path.write_text(json.dumps(report, sort_keys=True) + "\\n")
+    report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
     return verified
 
 
