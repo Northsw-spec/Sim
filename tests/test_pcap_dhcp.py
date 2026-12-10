@@ -21,7 +21,8 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
            offered="0.0.0.0", requested="192.0.2.100",
            bad_ipv4=False, bad_udp=False,
            no_end=False, wrong_magic=False, extra=b"",
-           mac=b"\x02\xaa\xbb\xcc\xdd\xee") -> bytes:
+           mac=b"\x02\xaa\xbb\xcc\xdd\xee",
+           with_server_id=True) -> bytes:
     op = 1 if stage in (1, 3) else 2
     if type(mac) is not bytes or len(mac) != 6:
         raise ValueError("DHCP test frame requires six-byte client MAC")
@@ -31,7 +32,7 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
     bootp[16:20] = ipaddress.IPv4Address(offered).packed
     bootp[28:34] = mac
     opts = b"\x35\x01" + bytes([stage])
-    if stage in (2, 3, 5):
+    if stage in (2, 3, 5) and with_server_id:
         opts += b"\x36\x04" + ipaddress.IPv4Address("192.0.2.1").packed
     if stage == 3:
         opts += b"\x32\x04" + ipaddress.IPv4Address(requested).packed
