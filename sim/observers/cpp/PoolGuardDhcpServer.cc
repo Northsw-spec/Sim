@@ -27,8 +27,21 @@ class PoolGuardDhcpServer final : public DhcpServer {
                         << " count=" << maxNumOfClients << endl;
                 return nullptr;
             }
+            // The upstream method overwrites leased[requestedAddress] even if
+            // that slot is actively owned by another DHCP client. Reject any
+            // currently allocated address before delegating, rather than
+            // erasing the original owner's lease and creating a duplicate.
+            const auto occupied = leased.find(requestedAddress);
+            if (occupied != leased.end() && occupied->second.leased) {
+                EV_WARN << "POOL_GUARD_REJECTED_OCCUPIED_IPV4 requested="
+                        << requestedAddress << " currentMac="
+                        << occupied->second.mac << " claimantMac="
+                        << clientMAC << endl;
+                return nullptr;
+            }
         }
-        // Retain original behavior for in-range requests and unspecified IP.
+        // Keep upstream behavior for a free in-range address or an unspecified
+        // request. Renewal, INIT-REBOOT and ownership checks are NOT proven.
         // This is NOT a general fix for duplicate leases, renewal or relay.
         return DhcpServer::getAvailableLease(requestedAddress, clientMAC);
     }
