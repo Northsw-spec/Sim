@@ -508,7 +508,7 @@ renewal correctness, MAC authentication, lease expiration or full
 DHCP product binding. Typed v3 DHCP remains
 `NOT_SEMANTICALLY_BOUND`.
 
-## Two independent native INET hosts competing for one address (new research gate)
+## Two independent native INET hosts competing for one address (native verified)
 
 The earlier occupied-address experiment used two BOOTP client identities on
 **one physical StandardHost**. The new `native_two_host_dhcp_document()`
@@ -535,9 +535,34 @@ The decisive additional requirement is that on the original INET server
 both independent physical hosts' native IPv4 interface tables really
 contain `192.0.2.100` concurrently, while the guarded control retains
 the original owner's `.100` and leaves the challenger unaddressed.
-This is a research-only native negative and the source-only fixtures do
-**not** establish it by themselves. Do not mark the scenario as verified
-until an exact-source-commit native engine run passes the new dedicated
-workflow step. The test uses a research client variant and server guard;
-it does not authorize an executable product DHCP binding or imply the
-original INET server is safe to deploy.
+This is a research-only native negative; source-only fixtures alone do
+not establish it. On pinned native run 48674919611 at source commit
+`c4ed5ec742f70aa0824a9f883edd0a3dd34917cf`, the dedicated
+two-host DHCP CI step **passed**, independently observing the first
+and second host as concurrently bound to `192.0.2.100` on the original
+server, and the second host unassigned on the corrected research server.
+The complete native matrix from that commit was superseded by later
+changes, so the two-host step PASS is not a claim about a newer HEAD.
+
+The source preflight now records the confirmed upstream defect as
+`PINNED_INET_DHCP_SERVER_TWO_PHYSICAL_HOST_DUPLICATE_IPV4_NATIVE_PROVEN`
+without registering executable product DHCP.
+
+A second fail-closed stage, `tools/replay_native_dhcp_two_host_evidence.py`,
+reopens archived raw bytes **outside the original simulation process**:
+it checks the pinned engine identity and exact source commit, recompiles
+the source-only fixture to compare original NED/INI bytes, rechecks the
+compiled C++ observer's recorded SHA, reads two original `.sca` files
+and all six original Ethernet PCAP files, validates each recorded SHA,
+redecodes the wire packets and host IPv4 scalars, and independently
+reruns the cross-server contradiction oracle. A forged cached PASS
+summary, copied decoded packet, altered NED/INI or host IPv4 result
+must fail. The source-only adversarial tests of this replayer are
+**not** native evidence; current-HEAD success requires the dedicated
+offline replay CI stage itself to pass.
+
+Even the strong two-physical-host evidence proves one intentionally
+colliding source fixture, not lease expiration or reallocation, relay,
+normal renewal or rebinding T1/T2 progress, client conflict detection,
+full RFC 2131 correctness, or deployable DHCP. Product DHCP remains
+`NOT_SEMANTICALLY_BOUND` and PR #3 remains Draft.

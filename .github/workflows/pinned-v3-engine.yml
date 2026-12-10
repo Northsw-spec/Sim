@@ -158,6 +158,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dhcp-two-host-evidence" \
             --timeout 55
+      - name: Independently reparse archived two-host DHCP PCAP, SCA, NED and INI
+        run: |
+          python3 tools/replay_native_dhcp_two_host_evidence.py \
+            --evidence-root "$RUNNER_TEMP/v3-dhcp-two-host-evidence" \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --expected-commit "$(git rev-parse HEAD)"
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

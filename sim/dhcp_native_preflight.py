@@ -248,6 +248,13 @@ def inspect_dhcp_native_compatibility(
         # isolated research guard suppresses it. Actual T1/T2 progress,
         # distinct physical hosts and identity authentication unproven.
         issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NATIVE_PROVEN")
+        # A stronger real three-link EthernetSwitch experiment proved the
+        # first and second physically distinct INET StandardHost interfaces
+        # simultaneously hold .100 with the pinned upstream server;
+        # the research guard leaves the second host unaddressed. Native
+        # two-host DHCP step PASS on 48674919611 / c4ed5ec7.
+        # This is an upstream defect blocker, not product authorization.
+        issues.append("PINNED_INET_DHCP_SERVER_TWO_PHYSICAL_HOST_DUPLICATE_IPV4_NATIVE_PROVEN")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
