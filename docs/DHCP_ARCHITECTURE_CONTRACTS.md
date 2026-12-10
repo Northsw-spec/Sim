@@ -471,3 +471,37 @@ This only proves the particular BOOTP identity mismatch, not all renewal
 or rebinding semantics. No cryptographic MAC authentication, second
 independent physical client or deployable RFC 2131 server is proven.
 Typed v3 DHCP remains `NOT_SEMANTICALLY_BOUND`; no product adapter was registered.
+
+## Cross-MAC nonzero-ciaddr rebind-shaped negative (native proof pending)
+
+The pinned INET 4.7.0 server has a third distinct DHCPREQUEST
+control-flow path. When `ciaddr` is nonzero and the DHCP server
+identifier does not equal the server's own address, the
+renew/rebind path looks up `leased[ciaddr]` and sends a DHCPACK
+without checking the incoming BOOTP `chaddr` against the stored
+lease owner's MAC. The earlier confirmed INIT-REBOOT path has
+`ciaddr=0` and uses Option 50; **it does not test this branch**.
+
+A research-only `CrossMacCiaddrDhcpClient` runs normal DHCP DORA,
+then sends one broadcast DHCPREQUEST from a *second declared BOOTP
+identity* (`02:11:22:33:44:55`, xid `0x61C0111F`) with
+`ciaddr=192.0.2.100` and **no** requested IPv4 Option 50 nor
+server identifier Option 54. The original server is expected to
+unicast an ACK to `192.0.2.100`, keeping the original lease-owner
+MAC in the ACK; the research guard is expected to refuse this
+mismatched owner. The new native runner compares original and
+guarded runs using both physical Ethernet PCAP capture points,
+the decoded `ciaddr`/Option 50/server-ID/UDP destination, packet
+SHA and checksum status, the first client's native IPv4InterfaceData
+state and identical source/topology/library provenance.
+
+The source-only tests are adversarial, **not native evidence**.
+A real original-vs-guard pinned run is still required; until that
+passes, the product preflight carries
+`PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NEEDS_NATIVE_NEGATIVE`.
+Even if it does pass, the forged packet comes from one host with
+two BOOTP identities, not two independent physical clients. It is
+*rebind-shaped*, not proof of actual elapsed T1/T2 timers, RFC 2131
+renewal correctness, MAC authentication, lease expiration or full
+DHCP product binding. Typed v3 DHCP remains
+`NOT_SEMANTICALLY_BOUND`.
