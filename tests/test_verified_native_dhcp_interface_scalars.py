@@ -77,6 +77,8 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
                 f'*.{owner}.eth[0].pcapRecorder[0].pcapFile = "'
                 + '$' + f'{{resultdir}}/dhcp-{owner}.pcap"', ini)
             self.assertIn(f'*.{owner}.fcsMode = "computed"', ini)
+            self.assertIn(f'*.{owner}.ipv4.ip.checksumMode = "computed"', ini)
+            self.assertIn(f'*.{owner}.udp.checksumMode = "computed"', ini)
         self.assertEqual(ini.count("recordPcap = true"), 2)
         self.assertNotIn("recordPcap", model.ini_source)
         self.assertNotIn("recordPcap", str(doc))
@@ -90,6 +92,7 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
             '*.client.eth[0].pcapRecorder[0].fileFormat = "pcap"',
             "*.client.eth[0].recordPcap = true",
             '*.server.fcsMode = "computed"',
+            '*.client.udp.checksumMode = "disabled"',
         ):
             with self.subTest(suffix=suffix), self.assertRaisesRegex(
                     ValueError, "unapproved source"):

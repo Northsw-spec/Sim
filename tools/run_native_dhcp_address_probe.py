@@ -73,13 +73,19 @@ def native_dhcp_research_capture_ini(source_ini: str) -> str:
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
             or source_ini.count("network = sim.generated.") != 1
-            or "pcap" in source_ini.lower() or "fcsMode" in source_ini):
+            or "pcap" in source_ini.lower() or "fcsMode" in source_ini
+            or "checksumMode" in source_ini):
         raise ValueError("unapproved source INI for native DHCP PCAP research")
     fields = []
     for owner in ("client", "server"):
         base = f"*.{owner}.eth[0]"
         fields.extend([
+            # Pinned INET 4.7.0 defaults to declared-only IPv4/UDP
+            # checksums, which its byte serializer explicitly rejects.
+            # Only the trusted native recorder researcher may override.
             f'*.{owner}.fcsMode = "computed"',
+            f'*.{owner}.ipv4.ip.checksumMode = "computed"',
+            f'*.{owner}.udp.checksumMode = "computed"',
             f"{base}.recordPcap = true",
             f'{base}.pcapRecorder[0].fileFormat = "pcap"',
             f'{base}.pcapRecorder[0].dumpProtocols = "ethernetmac"',
@@ -176,8 +182,17 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
     log = case / "run.log"
     log.write_text(proc.stdout[-MAX_NATIVE_LOG:], encoding="utf-8")
     if proc.returncode:
-        raise RuntimeError(key + ": actual native engine run failed: "
-                           + proc.stdout[-4000:])
+        # LD_DEBUG=libs appends large dynamic-loader shutdown traces.
+        # Extract the real OMNeT++ failure instead of hiding it behind
+        # irrelevant loader 'calling fini' records.
+        errors = [line.strip() for line in proc.stdout.splitlines()
+                  if "<!> Error:" in line or "Error:" in line
+                  or "Assertion failed" in line]
+        raise RuntimeError(
+            key + ": real native engine failed (exit "
+            + str(proc.returncode) + "): "
+            + ("\n".join(errors[-10:]) if errors else proc.stdout[-1800:])
+        )
     version = VERSION_LINE.search(proc.stdout)
     loaded = INET_LIBRARY_LINE.search(proc.stdout)
     if (version is None or version.group(1) != "6.4.0"

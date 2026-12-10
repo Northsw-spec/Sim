@@ -285,3 +285,16 @@ the actual byte-level DHCP claim is established. Unsupported/corrupted
 native output fails closed rather than fabricating a valid capture.
 DHCP relay, expiry, renewal, pool exhaustion, DNS options and a runnable
 v3 GraphBindingContract remain separate unproven requirements.
+
+### Native serialization requirement discovered in actual engine CI
+
+Initial native PCAP run on commit c4325751 stopped at t=0 when the
+pinned INET Ipv4HeaderSerializer rejected a DHCPDISCOVER whose IPv4
+header retained default `CHECKSUM_DECLARED_CORRECT` rather than an
+actual computed checksum. The original failed evidence archive contains
+zero-length recorder files, so it is **not** a byte-level DHCP proof.
+The real pinned `Ipv4.ned` and `Udp.ned` specify an explicit `computed`
+mode; the trusted research runner now sets `*.client/server.ipv4.ip`
+and `*.client/server.udp` checksumMode to `computed` only for these
+byte-recording runs. An unreviewed user source setting is rejected.
+No executable v3 DHCP or new checksum simulation is introduced.
