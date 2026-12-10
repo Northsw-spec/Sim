@@ -2,8 +2,8 @@
 
 An upstream NED channel declaration alone is NOT an executable channel
 parameter adapter. The product currently verifies these three combinations:
-Ethernet Eth100M/Eth1G with no user-authored parameters (fixed data rates
-from pinned upstream NED), and PPP Cable with explicit rate and delay.
+Ethernet Eth100M with an optional typed delay (native instance tested),
+Eth1G without overrides, and PPP Cable with explicit rate and delay.
 Unknown NED channel parameters remain editable source facts but are not
 granted executable meaning by this module.
 """
@@ -34,11 +34,16 @@ class ExecutableChannelProfile:
     # In the current pinned native suite an Ethernet rate is fixed by the
     # concrete channel NED type, while PPP is explicitly authored.
     required_parameters: tuple[str, ...] = ()
+    # Only independently observed channel-parameter overrides may be
+    # optional. Eth100M delay was measured on actual cDatarateChannel
+    # instances with 5ms and the original source default.
+    optional_parameters: tuple[str, ...] = ()
 
 
 EXECUTABLE_CHANNEL_PROFILES: tuple[ExecutableChannelProfile, ...] = (
     ExecutableChannelProfile(
         "inet.node.ethernet.Eth100M", "network.ethernet", _ETH_SOURCE_SHA,
+        optional_parameters=("delay",),
     ),
     ExecutableChannelProfile(
         "inet.node.ethernet.Eth1G", "network.ethernet", _ETH_SOURCE_SHA,
@@ -73,6 +78,8 @@ def require_channel_parameter_profile(
     if len(set(identities)) != len(identities) or any(
         not p.channel_type or not p.media_kind or not p.source_sha256
         or len(p.required_parameters) != len(set(p.required_parameters))
+        or len(p.optional_parameters) != len(set(p.optional_parameters))
+        or set(p.required_parameters) & set(p.optional_parameters)
         for p in profiles
     ):
         raise DocumentError(
@@ -93,15 +100,18 @@ def require_channel_parameter_profile(
     if not isinstance(parameters, Mapping):
         raise DocumentError("INVALID_PARAMETER", "channel parameters must be an object")
     required = set(profile.required_parameters)
-    if set(parameters) != required:
+    optional = set(profile.optional_parameters)
+    authored = set(parameters)
+    if not required <= authored or not authored <= required | optional:
         raise DocumentError(
             "UNVERIFIED_CHANNEL_PARAMETER",
-            profile.channel_type + " permits exactly "
-            + (", ".join(sorted(required)) if required else "zero")
-            + " explicitly reviewed channel parameters",
+            profile.channel_type + " requires "
+            + (", ".join(sorted(required)) if required else "zero mandatory fields")
+            + " and permits only " + ", ".join(sorted(optional or required))
+            + " additionally reviewed channel parameters",
         )
 
-    for field in profile.required_parameters:
+    for field in sorted(authored):
         item = parameters[field]
         if (not isinstance(item, Mapping)
                 or set(item) != {"type", "value"}
@@ -115,7 +125,7 @@ def require_channel_parameter_profile(
             if item.get("type") != "quantity":
                 raise DocumentError(
                     "UNVERIFIED_CHANNEL_PARAMETER",
-                    "PPP datarate requires an explicitly typed bit/s quantity",
+                    "datarate requires an explicitly typed bit/s quantity",
                 )
             parsed = _RATE_RE.fullmatch(value)
             if parsed is None or not any(
@@ -125,13 +135,13 @@ def require_channel_parameter_profile(
             ):
                 raise DocumentError(
                     "UNVERIFIED_CHANNEL_PARAMETER",
-                    "PPP datarate must be strictly positive and use bit/s units",
+                    "datarate must be strictly positive and use bit/s units",
                 )
         elif field == "delay":
             if item.get("type") != "duration" or not _DELAY_RE.fullmatch(value):
                 raise DocumentError(
                     "UNVERIFIED_CHANNEL_PARAMETER",
-                    "PPP delay requires a nonnegative duration in supported time units",
+                    "delay requires a nonnegative duration in supported time units",
                 )
         else:
             # Defensive protection against accidentally extending the
