@@ -401,3 +401,39 @@ The server correction is **research-only** and limited to this pool
 boundary. DHCP lease uniqueness, collision handling, renewals, relays,
 multiple client interfaces, and full RFC 2131 compliance are not
 proved. No product GraphBindingContract is enabled.
+
+## Research-only occupied-lease collision negative (pending pinned native proof)
+
+Review of the exact INET 4.7.0 `DhcpServer::getAvailableLease()` source
+shows a second, independent risk. When `requestedAddress` is specified,
+the upstream code checks for an *unallocated* existing record and
+otherwise assigns `leased[requestedAddress] = DhcpLease()` without
+rejecting an address whose record is already `leased=true`. That
+discards the prior server-side lease owner and enables a conflicting
+DHCPOFFER. The already-proven out-of-pool guard does not prevent this.
+
+The isolated research-only `PoolGuardDhcpServer` now additionally
+rejects an already occupied requested IP before delegating. The
+`LeaseCollisionDhcpClient` experiment performs one genuine initial
+DORA on `.100`, then, only after receiving the real initial ACK,
+sends a second DISCOVER requesting the occupied `.100` with a
+different BOOTP `chaddr` and client identifier.
+The original pinned server is expected to emit a conflicting OFFER;
+the corrected research server must send no second OFFER.
+The trusted native runner captures both Ethernet recording points,
+requires the complete initial DHCP exchange and validates the real
+first client's `Ipv4InterfaceData` address, while failing closed on
+extra packets, altered requests, or mismatched provenance.
+
+**Important evidence boundary:** this tests *two distinct DHCP identities
+on one physical host*, not two independently connected physical hosts.
+Even a successful original native comparison proves the duplicated
+**offer** and original client's installed lease, not that a second
+physical client received a second ACK or installed the same address.
+No claim of server lease-map ownership after the conflicting offer,
+general uniqueness, renewal/INIT-REBOOT safety, or complete DHCP
+compliance is authorized. The current preflight blocker
+`PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE` remains
+until the exact-HEAD pinned native engine produces the original PCAP
+and interface-scalar evidence. Typed v3 DHCP remains
+`NOT_SEMANTICALLY_BOUND` regardless of this outcome.
