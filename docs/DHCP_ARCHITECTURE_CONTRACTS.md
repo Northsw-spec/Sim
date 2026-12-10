@@ -507,3 +507,37 @@ not two independent physical clients. It is
 renewal correctness, MAC authentication, lease expiration or full
 DHCP product binding. Typed v3 DHCP remains
 `NOT_SEMANTICALLY_BOUND`.
+
+## Two independent native INET hosts competing for one address (new research gate)
+
+The earlier occupied-address experiment used two BOOTP client identities on
+**one physical StandardHost**. The new `native_two_host_dhcp_document()`
+source fixture and `tools/run_native_dhcp_two_host_probe.py` instead
+construct three INET StandardHost nodes (server, original client, second
+challenger) and one real `EthernetSwitch`, connected by three physical
+`Eth100M` channels. Both client interfaces are explicitly unaddressed
+by the IPv4 configurator. The original client starts at t=0; a separate
+native `InPoolClaimDhcpClient` on the challenger host starts at t=2s,
+explicitly asking for the owner's `192.0.2.100` via DHCP Option 50.
+
+The new passive C++ `DhcpTwoHostAddressProbe` reads each host's distinct
+`interfaceTable.eth0.Ipv4InterfaceData` during INITSTAGE_LAST, at t=1s
+(owner leased; challenger not yet started), and at t=2.5s. It records
+18 native original `.sca` scalars covering both interface addresses,
+unassigned flags and netmasks. The Python verifier requires complete
+original DHCP byte captures at **three physical Ethernet endpoints**,
+initial first-client DORA, a delayed second-client Discover/Offer/Request/
+ACK on the upstream server and Discover-only on the research guard,
+source-identical BOOTP requests, actual IPv4/UDP checksums, and independent
+matching client-versus-server payload hashes.
+
+The decisive additional requirement is that on the original INET server
+both independent physical hosts' native IPv4 interface tables really
+contain `192.0.2.100` concurrently, while the guarded control retains
+the original owner's `.100` and leaves the challenger unaddressed.
+This is a research-only native negative and the source-only fixtures do
+**not** establish it by themselves. Do not mark the scenario as verified
+until an exact-source-commit native engine run passes the new dedicated
+workflow step. The test uses a research client variant and server guard;
+it does not authorize an executable product DHCP binding or imply the
+original INET server is safe to deploy.

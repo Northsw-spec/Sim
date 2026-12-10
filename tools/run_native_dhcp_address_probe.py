@@ -64,6 +64,10 @@ REBOOT_CLIENT_CPP = ROOT / "sim/observers/cpp/CrossMacRebootDhcpClient.cc"
 REBOOT_CLIENT_NED = ROOT / "sim/observers/CrossMacRebootDhcpClient.ned"
 CIADDR_CLIENT_CPP = ROOT / "sim/observers/cpp/CrossMacCiaddrDhcpClient.cc"
 CIADDR_CLIENT_NED = ROOT / "sim/observers/CrossMacCiaddrDhcpClient.ned"
+TWO_HOST_PROBE_CPP = ROOT / "sim/observers/cpp/DhcpTwoHostAddressProbe.cc"
+TWO_HOST_PROBE_NED = ROOT / "sim/observers/DhcpTwoHostAddressProbe.ned"
+TWO_HOST_CLIENT_CPP = ROOT / "sim/observers/cpp/InPoolClaimDhcpClient.cc"
+TWO_HOST_CLIENT_NED = ROOT / "sim/observers/InPoolClaimDhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -173,10 +177,12 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
     for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP,
-                COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP, CIADDR_CLIENT_CPP):
+                COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP, CIADDR_CLIENT_CPP,
+                TWO_HOST_PROBE_CPP, TWO_HOST_CLIENT_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
     for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
-                COLLISION_CLIENT_NED, REBOOT_CLIENT_NED, CIADDR_CLIENT_NED):
+                COLLISION_CLIENT_NED, REBOOT_CLIENT_NED, CIADDR_CLIENT_NED,
+                TWO_HOST_PROBE_NED, TWO_HOST_CLIENT_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "

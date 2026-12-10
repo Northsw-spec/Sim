@@ -152,6 +152,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dhcp-ipv4-state-evidence" \
             --timeout 55
+      - name: Research-only two independent INET DHCP hosts with raw collision and guard proof
+        run: |
+          python3 tools/run_native_dhcp_two_host_probe.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-two-host-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
