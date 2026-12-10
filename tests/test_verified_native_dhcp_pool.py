@@ -98,7 +98,7 @@ class NativeDhcpPoolAdversarialTests(unittest.TestCase):
     def test_before_dhcp_does_not_allow_preaddress(self):
         corrupt = scalar(OUTSIDE_REQUEST)
         corrupt["dhcpProbe.before.unassigned"] = 0
-        with self.assertRaisesRegex(ValueError, "preadressed"):
+        with self.assertRaisesRegex(ValueError, "preaddressed"):
             self.verify(ip_pos=corrupt)
 
     def test_mutated_or_different_native_request_not_accepted(self):
