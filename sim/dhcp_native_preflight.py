@@ -235,6 +235,10 @@ def inspect_dhcp_native_compatibility(
         # Upstream also overwrites already-leased requested addresses.
         # The distinct-BOOTP-identity native collision probe is pending.
         issues.append("PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE")
+        # Upstream INIT-REBOOT and renewal branches do not validate the
+        # requesting BOOTP MAC against the current lease owner. A distinct
+        # native negative is required before this risk can be promoted.
+        issues.append("PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
