@@ -348,17 +348,16 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                     ).optional_parameters,
                     ("delay",),
                 )
+        # A structurally valid authored fact may remain editable, but its
+        # channel adapter must never silently turn it into executable NED.
         for params in (
-            {"delay": {"type": "quantity", "value": "5ms"}},
+            {"delay": {"type": "quantity", "value": "100Mbps"}},
             {"delay": "5ms"},
-            {"delay": {"type": "duration", "value": "1Mbps"}},
-            {"delay": {"type": "duration", "value": "-1ms"}},
             {"datarate": {"type": "quantity", "value": "1Gbps"}},
-            {"ber": {"type": "double", "value": "0"}},
-            {"delay": {"type": "duration", "value": "5ms"},
-             "length": {"type": "quantity", "value": "10m"}},
+            {"ber": 0.0001},
+            {"delay": {"type": "duration", "value": "5ms"}, "length": "10m"},
         ):
-            with self.subTest(params=params):
+            with self.subTest(valid_source_but_unbound=params):
                 doc = infrastructure_document()
                 props = physical_link(doc)["properties"]
                 props["channelType"] = ETH1G
@@ -367,6 +366,29 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                 self.assertEqual(validate_document(doc, INV), snapshot)
                 self.assertFalse(engine_binding_readiness(doc, INV)["engineCompilable"])
                 with self.assertRaisesRegex(DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"):
+                    compile_document(doc, INV)
+                self.assertEqual(doc, snapshot)
+
+        # Invalid generic typed literals fail earlier at source validation.
+        # This is not a regression in the channel parameter admission policy
+        # and must not be hidden by weakening the document validator.
+        for params in (
+            {"delay": {"type": "quantity", "value": "5ms"}},
+            {"delay": {"type": "duration", "value": "1Mbps"}},
+            {"delay": {"type": "duration", "value": "-1ms"}},
+            {"ber": {"type": "double", "value": "0"}},
+            {"delay": {"type": "duration", "value": "5ms"},
+             "length": {"type": "quantity", "value": "10m"}},
+        ):
+            with self.subTest(invalid_source_literal=params):
+                doc = infrastructure_document()
+                props = physical_link(doc)["properties"]
+                props["channelType"] = ETH1G
+                props["channelParameters"] = params
+                snapshot = copy.deepcopy(doc)
+                with self.assertRaises(DocumentError):
+                    validate_document(doc, INV)
+                with self.assertRaises(DocumentError):
                     compile_document(doc, INV)
                 self.assertEqual(doc, snapshot)
 

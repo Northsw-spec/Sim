@@ -1884,8 +1884,9 @@ och dess testbevis finns i det ursprungliga native-bevisarkivet.
 
 Negativa `tests/test_channel_parameter_contracts.py` håller
 `datarate`, `length`, `ber`, fel typ och olämpliga enheter
-spärrade på både `Eth100M` och `Eth1G`; v2/v3-källan kan
-fortfarande lagras utan att en otillåten kabel får köras.
+spärrade på både `Eth100M` och `Eth1G`; strukturellt giltiga v2/v3-källfakta kan fortsatt lagras utan
+att otillåtna kablar får köras. Ogiltiga generiska typed-literals
+avvisas däremot redan av dokumentvalideringen.
 
 **Bevisgräns:** Den nya produktgrinden och native-replay är
 inte bevis på uppmätt **per-paketfördröjning**, jitter eller varje
