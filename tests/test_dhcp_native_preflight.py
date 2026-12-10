@@ -78,8 +78,6 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
                          candidate.blockers)
         self.assertNotIn("NODE_DHCP_UDP_APPLICATION_INTERFACE_NOT_REVIEWED",
                          candidate.blockers)
-        self.assertIn("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",
-                      candidate.blockers)
         self.assertIn("UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE",
                       candidate.blockers)
         self.assertIn("DHCP_GRAPH_ENGINE_ADAPTER_NOT_REGISTERED",

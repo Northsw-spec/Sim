@@ -189,3 +189,31 @@ prefix length* against the DHCP pool CIDR prefix. Pinned DhcpServer.cc
 derives the allocation subnet from the server interface's address and
 netmask; an apparently compatible IP such as 192.0.2.1/16 does NOT
 implement a 192.0.2.0/24 source pool and must remain blocked.
+
+## Independent native kernel delivery chronology
+
+The original, SHA-256 verified positive and negative Cmdenv run.log files
+from successful pinned native run 48449524999 were independently parsed
+for real OMNeT++ Event number, simulation time, packet identity, message
+class and exact destination module. Evidence shows the positive DORA
+sequence reaching both UDP/application and Ethernet MAC modules on each
+hop: Discover arrives at server DHCP app at 0.00002509 s, Offer reaches
+client DHCP app at 0.00005234 s, Request arrives at server DHCP app at
+0.00007839 s, and ACK reaches client DHCP app at 0.00010564 s. The first
+client PingApp reply arrives at 5.00002932 s, after the ACK. The
+negative control sends Discover across the Ethernet link, but no server
+DHCP application event, Offer, ACK, or ping reply occurs.
+
+The new source-owned verifier sim/verified_native_dhcp_kernel_events.py
+requires 13 correctly ordered native events in the positive case and two
+in the unavailable-server control, including strictly positive link
+transit times, exact module and packet types, and bounded time/event
+ordering. The engine CI now runs this verifier on each original SHA-bound
+run.log; it is not a trace derived from synthetic fixtures. A separate
+16-test adversarial suite rejects spoofed log snippets, missing or
+reordered events, wrong module/packet type, zero link transit, duplicate
+ACK, and a response in the no-offer control.
+
+This is native kernel event dispatch evidence, **not decoded DHCP packet
+payload bytes**, proof of unconfigured client address at a sampled native
+time, or authorization of executable DHCP @2 GraphBindingContract facts.

@@ -22,6 +22,9 @@ if str(ROOT) not in sys.path:
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.verified_native_dhcp_kernel_events import (  # noqa: E402
+    verify_native_dhcp_kernel_events,
+)
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_native_fixture import (  # noqa: E402
     native_dhcp_document, native_dhcp_expectations,
@@ -142,6 +145,24 @@ def main() -> int:
             inventory_path=inventory_path, timeout=args.timeout,
         )
         log = _verified_native_log(output, label, native, negative=negative)
+        # Re-read the same original SHA-bound log. Kernel-dispatched Ethernet
+        # and UDP events must independently prove DORA transit and chronology;
+        # mere EV_INFO strings or PingApp scalar values cannot substitute.
+        manifests = list((output / label).glob("scenario-*/manifest.json"))
+        if len(manifests) != 1 or doc["simTimeLimit"] != "14s":
+            raise RuntimeError(label + ": ambiguous original native run/horizon")
+        original_log = read_bounded_regular_bytes(manifests[0].parent / "run.log", MAX_LOG)
+        if hashlib.sha256(original_log).hexdigest() != log["originalRunLogSha256"]:
+            raise RuntimeError(label + ": independent kernel event log SHA mismatch")
+        try:
+            log["nativeKernelEventProof"] = verify_native_dhcp_kernel_events(
+                original_log, network=model.network_type.rsplit(".", 1)[-1],
+                server=model.module_names["server"], client=model.module_names["client"],
+                no_offer=negative, maximum_time="14",
+            )
+        except ValueError as error:
+            raise RuntimeError(label + ": original native DHCP kernel events invalid: "
+                               + str(error)) from error
         results.append({"id": label, "result": native, "rawLogProof": log})
         print(json.dumps({"id": label, "status": native["status"],
                           "commitSha": native["commitSha"]}, sort_keys=True), flush=True)
