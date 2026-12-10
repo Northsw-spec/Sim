@@ -85,6 +85,25 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unapproved source"):
             native_dhcp_research_capture_ini(ini)
 
+    def test_rfc2131_research_client_variant_is_not_a_source_setting(self):
+        model = compile_document(
+            validate_document(native_dhcp_document(), INV), INV)
+        original = native_dhcp_research_capture_ini(model.ini_source)
+        patched = native_dhcp_research_capture_ini(
+            model.ini_source, corrected_client=True)
+        selector = '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
+        self.assertNotIn(selector, original)
+        self.assertEqual(patched.count(selector), 1)
+        self.assertNotIn("Rfc2131DhcpClient", model.ini_source)
+        self.assertNotIn("Rfc2131DhcpClient", str(native_dhcp_document()))
+        with self.assertRaisesRegex(ValueError, "unapproved source"):
+            native_dhcp_research_capture_ini(patched)
+        with self.assertRaisesRegex(ValueError, "unapproved source"):
+            native_dhcp_research_capture_ini(original)
+        with self.assertRaisesRegex(ValueError, "explicit bool"):
+            native_dhcp_research_capture_ini(
+                model.ini_source, corrected_client=1)
+
     def test_untrusted_pcap_override_not_accepted_as_capture_source(self):
         model = compile_document(
             validate_document(native_dhcp_document(), INV), INV)

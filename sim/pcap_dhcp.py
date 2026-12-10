@@ -218,8 +218,11 @@ def inspect_ethernet_dhcp_pcap(raw: bytes) -> dict[str, Any]:
 
 def verify_dhcp_pcap_control(
     positive: Mapping[str, Any], unavailable: Mapping[str, Any],
+    *, corrected_research_client: bool = False,
 ) -> dict[str, Any]:
-    """Fail closed on exact four-byte-level DORA vs Discover-only control."""
+    """One exact native DORA vs control, with explicit pinned variant."""
+    if type(corrected_research_client) is not bool:
+        raise ValueError("DHCP client variant must be an explicit bool")
     for label, obs in (("positive", positive), ("negative", unavailable)):
         if (obs.get("claim") != "CAPTURED_ETHERNET_IPV4_UDP_DHCP_BYTES_ONLY"
                 or obs.get("captureComplete") is not True
@@ -231,12 +234,10 @@ def verify_dhcp_pcap_control(
     if ([stage["messageType"] for stage in stages]
             != ["discover", "offer", "request", "ack"]):
         raise ValueError("positive native PCAP lacks one exact DORA exchange")
-    # The *pinned* INET 4.7.0 DhcpClient.cc sendRequest() generates a
-    # NEW xid (intuniform) after sendDiscover() already generated one.
-    # This is observed in original native PCAP bytes, not RFC 2131 compliant:
-    # in SELECTING the DHCPREQUEST must retain the DHCPOFFER xid.
-    # Preserve the exact pinned behavior as diagnostic evidence but NEVER
-    # admit it as an executable standards-correct product DHCP binding.
+    # The original pinned INET client regenerates xid when it sends a
+    # DHCPREQUEST. The separately compiled research-only client overrides
+    # sendRequest to preserve the original DISCOVER/OFFER xid. Both cases
+    # are explicit independent native claims, not product authorization.
     discover_xid = stages[0]["xid"]
     request_xid = stages[2]["xid"]
     mac = {stage["clientMac"] for stage in stages}
@@ -245,7 +246,7 @@ def verify_dhcp_pcap_control(
             or not 0 <= request_xid <= 0xFFFFFFFF
             or stages[1]["xid"] != discover_xid
             or stages[3]["xid"] != request_xid
-            or discover_xid == request_xid
+            or ((discover_xid == request_xid) != corrected_research_client)
             or len(mac) != 1
             or next(iter(mac)) == "00:00:00:00:00:00"):
         raise ValueError("pinned INET DHCP xid exchange pairing/client MAC mismatch")
@@ -266,12 +267,20 @@ def verify_dhcp_pcap_control(
             or any(stage["messageType"] != "discover" for stage in negative_stages)):
         raise ValueError("native DHCP no-server control includes response/no Discover")
     return {
-        "status": "NATIVE_DHCP_BYTE_DECODED_WITH_RFC2131_XID_DIVERGENCE",
+        "status": ("NATIVE_DHCP_INITIAL_DORA_XID_CONTINUITY_VERIFIED"
+                   if corrected_research_client
+                   else "NATIVE_DHCP_BYTE_DECODED_WITH_RFC2131_XID_DIVERGENCE"),
+        "clientVariant": ("RESEARCH_RFC2131_SELECTING_PATCH"
+                          if corrected_research_client else "UPSTREAM_INET_4_7"),
         "discoverOfferXid": discover_xid,
         "requestAckXid": request_xid,
-        "rfc2131DiscoverToRequestXidContinuous": False,
+        "rfc2131DiscoverToRequestXidContinuous": corrected_research_client,
+        "rfc2131InitialExchangeXidConformant": corrected_research_client,
+        "rfc2131FullComplianceProven": False,
         "rfc2131DoraConformant": False,
-        "rfc2131Deviation": "PINNED_INET_4_7_DHCP_CLIENT_REGENERATES_XID_IN_REQUESTING",
+        "rfc2131Deviation": (
+            None if corrected_research_client else
+            "PINNED_INET_4_7_DHCP_CLIENT_REGENERATES_XID_IN_REQUESTING"),
         "clientMac": next(iter(mac)),
         "positiveDhcpFrames": len(stages),
         "negativeDiscoverFrames": len(negative_stages),

@@ -40,6 +40,8 @@ from tools.typed_v3_dhcp_native_fixture import native_dhcp_document  # noqa: E40
 
 CPP = ROOT / "sim/observers/cpp/DhcpInterfaceAddressProbe.cc"
 NED = ROOT / "sim/observers/DhcpInterfaceAddressProbe.ned"
+PATCH_CPP = ROOT / "sim/observers/cpp/Rfc2131DhcpClient.cc"
+PATCH_NED = ROOT / "sim/observers/Rfc2131DhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -68,8 +70,12 @@ def augment_native_dhcp_ned(ned: str) -> str:
 
 
 
-def native_dhcp_research_capture_ini(source_ini: str) -> str:
-    """Trusted runner-only native Ethernet PCAP capture, not a v3 fact."""
+def native_dhcp_research_capture_ini(
+    source_ini: str, *, corrected_client: bool = False,
+) -> str:
+    """Trusted runner-only native PCAP and client variant, not a v3 fact."""
+    if type(corrected_client) is not bool:
+        raise ValueError("native DHCP client variant requires explicit bool")
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
             or source_ini.count("network = sim.generated.") != 1
@@ -94,6 +100,12 @@ def native_dhcp_research_capture_ini(source_ini: str) -> str:
             f"{base}.pcapRecorder[0].verbose = false",
             f"{base}.pcapRecorder[0].timePrecision = 9",
         ])
+    if corrected_client:
+        # This is deliberately applied after the original v1 fixture has
+        # passed _check_fixture: user input never selects the native patch.
+        fields.append(
+            '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
+        )
     return source_ini.rstrip() + "\n" + "\n".join(fields) + "\n"
 
 def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
@@ -103,8 +115,10 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     source.mkdir(parents=True, exist_ok=False)
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
-    (source / CPP.name).write_bytes(CPP.read_bytes())
-    (ned_root / NED.name).write_bytes(NED.read_bytes())
+    for cpp in (CPP, PATCH_CPP):
+        (source / cpp.name).write_bytes(cpp.read_bytes())
+    for ned in (NED, PATCH_NED):
+        (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
         + "opp_makemake -f -s -o SimDhcpIpv4Probe "
@@ -135,8 +149,13 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
 
 
 def run_case(engine_root: Path, output: Path, inventory: dict,
-             library: Path, *, no_server: bool, timeout: int) -> dict:
-    key = "negative-no-server" if no_server else "positive-dora"
+             library: Path, *, no_server: bool, timeout: int,
+             corrected_client: bool = False) -> dict:
+    if type(corrected_client) is not bool:
+        raise ValueError("unapproved native DHCP client variant")
+    key = ("research-fixed-" if corrected_client else "upstream-") + (
+        "negative-no-server" if no_server else "positive-dora"
+    )
     case = output / key
     case.mkdir(parents=True, exist_ok=False)
     source = native_dhcp_document(unavailable_server=no_server)
@@ -155,7 +174,8 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
     )
     ini_path = case / "omnetpp.ini"
     ini_path.write_text(
-        native_dhcp_research_capture_ini(generated.ini_source),
+        native_dhcp_research_capture_ini(
+            generated.ini_source, corrected_client=corrected_client),
         encoding="utf-8")
     results = case / "results"
     results.mkdir()
@@ -225,6 +245,8 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
+        "clientVariant": ("RESEARCH_RFC2131_SELECTING_PATCH"
+                          if corrected_client else "UPSTREAM_INET_4_7"),
         "network": generated.network_type,
         "sourceDocumentSha256": hashlib.sha256(
             json.dumps(doc, sort_keys=True).encode()).hexdigest(),
@@ -265,53 +287,86 @@ def main() -> int:
             ).strip()):
         raise RuntimeError("native DHCP address probe requires clean exact HEAD")
     library = build_probe(engine_root, output, args.timeout + 50)
-    positive = run_case(engine_root, output, inventory, library,
-                        no_server=False, timeout=args.timeout)
-    negative = run_case(engine_root, output, inventory, library,
-                        no_server=True, timeout=args.timeout)
-    if (positive["network"] == negative["network"]
-            or positive["structuralNedSha256"]
-               != negative["structuralNedSha256"]
-            or positive["nativeObserverLibrarySha256"]
-                != negative["nativeObserverLibrarySha256"]
-            or positive["nativeIniSha256"] == negative["nativeIniSha256"]):
-        raise RuntimeError("native DHCP address controls differ unexpectedly")
-    verified = verify_dhcp_ipv4_native_control(
-        positive["observed"], negative["observed"])
-    byte_proofs = {}
-    for owner in ("client", "server"):
-        byte_proofs[owner] = verify_dhcp_pcap_control(
-            positive["nativeDhcpPcap"][owner]["observations"],
-            negative["nativeDhcpPcap"][owner]["observations"],
-        )
-    if (any(proof["rfc2131DoraConformant"] is not False
-            or proof["rfc2131DiscoverToRequestXidContinuous"] is not False
-            for proof in byte_proofs.values())
-            or byte_proofs["client"] != byte_proofs["server"]):
-        raise RuntimeError("pinned DHCP RFC2131 xid divergence was concealed or capture points disagree")
-    for phase in ("positive", "negative"):
-        case = positive if phase == "positive" else negative
-        client_packets = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
-        server_packets = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
-        if (len(client_packets) != len(server_packets)
-                or [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
-                    for x in client_packets] !=
-                   [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
-                    for x in server_packets]):
-            raise RuntimeError("native DHCP interface capture points disagree: " + phase)
+    experiments = {}
+    for variant, corrected in (
+        ("upstream", False),
+        ("researchFixed", True),
+    ):
+        positive = run_case(
+            engine_root, output, inventory, library,
+            no_server=False, timeout=args.timeout, corrected_client=corrected)
+        negative = run_case(
+            engine_root, output, inventory, library,
+            no_server=True, timeout=args.timeout, corrected_client=corrected)
+        if (positive["network"] == negative["network"]
+                or positive["structuralNedSha256"]
+                   != negative["structuralNedSha256"]
+                or positive["nativeObserverLibrarySha256"]
+                   != negative["nativeObserverLibrarySha256"]
+                or positive["nativeIniSha256"] == negative["nativeIniSha256"]):
+            raise RuntimeError(variant + ": native DHCP controls differ unexpectedly")
+        verified = verify_dhcp_ipv4_native_control(
+            positive["observed"], negative["observed"])
+        byte_proofs = {}
+        for owner in ("client", "server"):
+            byte_proofs[owner] = verify_dhcp_pcap_control(
+                positive["nativeDhcpPcap"][owner]["observations"],
+                negative["nativeDhcpPcap"][owner]["observations"],
+                corrected_research_client=corrected,
+            )
+        if (any(proof["rfc2131DoraConformant"] is not False
+                or proof["rfc2131DiscoverToRequestXidContinuous"] is not corrected
+                or proof["rfc2131FullComplianceProven"] is not False
+                for proof in byte_proofs.values())
+                or byte_proofs["client"] != byte_proofs["server"]):
+            raise RuntimeError(variant + ": RFC2131 xid state concealed or captures disagree")
+        for phase in ("positive", "negative"):
+            case = positive if phase == "positive" else negative
+            client_packets = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+            server_packets = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+            if (len(client_packets) != len(server_packets)
+                    or [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                        for x in client_packets] !=
+                       [(x["messageType"], x["xid"], x["dhcpPayloadSha256"])
+                        for x in server_packets]):
+                raise RuntimeError(variant + ": native capture points disagree: " + phase)
+        experiments[variant] = {
+            "nativeInterfaceStateProof": verified,
+            "originalDhcpByteEvidence": byte_proofs,
+            "cases": [positive, negative],
+        }
+    upstream, corrected = experiments["upstream"], experiments["researchFixed"]
+    for index in (0, 1):
+        before, after = upstream["cases"][index], corrected["cases"][index]
+        if (before["sourceDocumentSha256"] != after["sourceDocumentSha256"]
+                or before["nativeNedSha256"] != after["nativeNedSha256"]
+                or before["structuralNedSha256"] != after["structuralNedSha256"]
+                or before["nativeObserverLibrarySha256"]
+                   != after["nativeObserverLibrarySha256"]
+                or before["nativeIniSha256"] == after["nativeIniSha256"]
+                or before["observed"] != after["observed"]):
+            raise RuntimeError("native DHCP research patch changed graph/source/address-state controls")
+    before_byte = upstream["originalDhcpByteEvidence"]["client"]
+    after_byte = corrected["originalDhcpByteEvidence"]["client"]
+    if (before_byte["discoverOfferXid"] == before_byte["requestAckXid"]
+            or after_byte["discoverOfferXid"] != after_byte["requestAckXid"]
+            or before_byte["leaseAddress"] != after_byte["leaseAddress"]
+            or before_byte["leaseSeconds"] != after_byte["leaseSeconds"]):
+        raise RuntimeError("native research client did not repair the initial DHCP xid sequence")
     report = {
-        "schemaVersion": 1,
-        "suite": "pinned-native-dhcp-ipv4-interface-table-research",
+        "schemaVersion": 2,
+        "suite": "pinned-native-dhcp-rfc2131-selecting-research",
         "status": "PASS",
         "sourceCommit": head,
         "engineIdentitySha256": identity,
         "observerCppSha256": digest(CPP),
         "observerNedSha256": digest(NED),
-        "verification": verified,
-        "originalDhcpByteEvidence": byte_proofs,
-        "rfc2131DhcpDoraConformant": False,
-        "rfc2131Blocker": "PINNED_INET_DHCP_CLIENT_XID_NOT_RFC2131_CONTINUOUS",
-        "cases": [positive, negative],
+        "researchClientCppSha256": digest(PATCH_CPP),
+        "researchClientNedSha256": digest(PATCH_NED),
+        "experiments": experiments,
+        "researchClientInitialXidContinuityVerified": True,
+        "rfc2131FullDhcpComplianceProven": False,
+        "productUpstreamClientStillDiverges": True,
         "productDhcpRuntimeStatus": "NOT_SEMANTICALLY_BOUND",
     }
     (output / "suite-report.json").write_text(
@@ -320,7 +375,8 @@ def main() -> int:
     print(json.dumps({"status": "PASS", "positiveClientIpv4": "192.0.2.100",
                       "negativeClientIpv4": "UNASSIGNED",
                       "nativeDhcpPcapBytesVerified": True,
-                      "rfc2131DhcpDoraConformant": False,
+                      "researchClientInitialXidContinuityVerified": True,
+                      "rfc2131FullDhcpComplianceProven": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
 

@@ -128,6 +128,42 @@ class NativeDhcpPcapByteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
             verify_dhcp_pcap_control(standards_correct, negative())
 
+    def test_research_corrected_initial_exchange_requires_one_xid(self):
+        original = positive()
+        fixed = {**original, "observations": [
+            dict(item) for item in original["observations"]]}
+        for index in (2, 3):
+            fixed["observations"][index]["xid"] = 0xA1B2C3D4
+        native = verify_dhcp_pcap_control(
+            fixed, negative(), corrected_research_client=True)
+        self.assertEqual(native["status"], "NATIVE_DHCP_INITIAL_DORA_XID_CONTINUITY_VERIFIED")
+        self.assertTrue(native["rfc2131InitialExchangeXidConformant"])
+        self.assertTrue(native["rfc2131DiscoverToRequestXidContinuous"])
+        self.assertFalse(native["rfc2131FullComplianceProven"])
+        self.assertFalse(native["rfc2131DoraConformant"])
+        self.assertFalse(native["v3DhcpEngineBindingAuthorized"])
+        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
+            verify_dhcp_pcap_control(fixed, negative())
+        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
+            verify_dhcp_pcap_control(
+                positive(), negative(), corrected_research_client=True)
+
+    def test_research_variant_must_be_boolean(self):
+        with self.assertRaisesRegex(ValueError, "explicit bool"):
+            verify_dhcp_pcap_control(
+                positive(), negative(), corrected_research_client="yes")
+
+    def test_research_variant_request_and_ack_still_same_xid(self):
+        original = positive()
+        fixed = {**original, "observations": [
+            dict(item) for item in original["observations"]]}
+        fixed["observations"][2]["xid"] = 0xA1B2C3D4
+        fixed["observations"][3]["xid"] = 0xA1B2C3D4
+        fixed["observations"][3]["xid"] ^= 0x10
+        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
+            verify_dhcp_pcap_control(
+                fixed, negative(), corrected_research_client=True)
+
     def test_pinned_xid_must_pair_discover_offer_and_request_ack(self):
         for index in (1, 2, 3):
             mismatched = {**positive(), "observations": [
