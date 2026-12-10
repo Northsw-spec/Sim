@@ -101,11 +101,16 @@ def native_dhcp_research_capture_ini(
             f"{base}.pcapRecorder[0].timePrecision = 9",
         ])
     if corrected_client:
-        # This is deliberately applied after the original v1 fixture has
-        # passed _check_fixture: user input never selects the native patch.
-        fields.append(
-            '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
-        )
+        # Pinned OMNeT++ 6.4 uses FIRST MATCH for wildcard INI settings.
+        # Appending a duplicate *.client.app[0].typename would silently
+        # leave the original buggy client active. After _check_fixture has
+        # authenticated the source, replace exactly one original setting
+        # and fail closed on missing/ambiguous source.
+        original = '*.client.app[0].typename = "DhcpClient"'
+        replacement = '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
+        if source_ini.count(original) != 1:
+            raise ValueError("pinned research client requires exactly one original typename")
+        source_ini = source_ini.replace(original, replacement)
     return source_ini.rstrip() + "\n" + "\n".join(fields) + "\n"
 
 def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:

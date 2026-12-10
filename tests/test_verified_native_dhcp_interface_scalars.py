@@ -94,6 +94,8 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
         selector = '*.client.app[0].typename = "sim.observers.Rfc2131DhcpClient"'
         self.assertNotIn(selector, original)
         self.assertEqual(patched.count(selector), 1)
+        self.assertNotIn('*.client.app[0].typename = "DhcpClient"', patched)
+        self.assertEqual(patched.count("*.client.app[0].typename"), 1)
         self.assertNotIn("Rfc2131DhcpClient", model.ini_source)
         self.assertNotIn("Rfc2131DhcpClient", str(native_dhcp_document()))
         with self.assertRaisesRegex(ValueError, "unapproved source"):
@@ -103,6 +105,13 @@ class NativeDhcpIpv4ProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "explicit bool"):
             native_dhcp_research_capture_ini(
                 model.ini_source, corrected_client=1)
+        with self.assertRaisesRegex(ValueError, "exactly one original typename"):
+            native_dhcp_research_capture_ini(
+                model.ini_source.replace(
+                    '*.client.app[0].typename = "DhcpClient"',
+                    '*.client.app[0].typename = "WrongClient"'),
+                corrected_client=True)
+
 
     def test_untrusted_pcap_override_not_accepted_as_capture_source(self):
         model = compile_document(
