@@ -29,9 +29,14 @@ def verify_native_dhcp_cross_mac_reboot_guard(
         raise ValueError("cross-MAC INIT-REBOOT native packet sequence mismatch")
     for idx in range(5):
         a, b = original[idx], guarded[idx]
-        if (a.get("dhcpPayloadSha256") != b.get("dhcpPayloadSha256")
-                or a.get("clientMac") != b.get("clientMac")
-                or a.get("xid") != b.get("xid")):
+        # Compare *decoded* fields in addition to raw packet digest.
+        # A caller must not mutate structured data while reusing its old SHA.
+        fields = (
+            "dhcpPayloadSha256", "clientMac", "xid", "messageType",
+            "requestedIPv4", "ciaddr", "yiaddr", "serverIdentifier",
+            "ipv4ChecksumValid", "udpChecksumStatus",
+        )
+        if any(a.get(field) != b.get(field) for field in fields):
             raise ValueError("cross-MAC INIT-REBOOT source request changed across controls")
     legit = original[:4]
     owner = legit[0].get("clientMac")
