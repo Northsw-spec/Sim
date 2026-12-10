@@ -402,7 +402,7 @@ boundary. DHCP lease uniqueness, collision handling, renewals, relays,
 multiple client interfaces, and full RFC 2131 compliance are not
 proved. No product GraphBindingContract is enabled.
 
-## Research-only occupied-lease collision negative (pending pinned native proof)
+## Research-only occupied-lease collision negative (pinned native OFFER proven)
 
 Review of the exact INET 4.7.0 `DhcpServer::getAvailableLease()` source
 shows a second, independent risk. When `requestedAddress` is specified,
@@ -418,8 +418,7 @@ rejects an already occupied requested IP before delegating. The
 DORA on `.100`, then, only after receiving the real initial ACK,
 sends a second DISCOVER requesting the occupied `.100` with a
 different BOOTP `chaddr` and client identifier.
-The original pinned server is expected to emit a conflicting OFFER;
-the corrected research server must send no second OFFER.
+Original pinned native run 48627798530 at source revision `d05c519f980d099c7a3008e106ccf5d66474572e` **did** emit the conflicting OFFER; the corrected research server emitted no second OFFER. The dedicated native observer step reported `occupiedLeaseOfferGuardNativeVerified=true`.
 The trusted native runner captures both Ethernet recording points,
 requires the complete initial DHCP exchange and validates the real
 first client's `Ipv4InterfaceData` address, while failing closed on
@@ -431,14 +430,13 @@ Even a successful original native comparison proves the duplicated
 **offer** and original client's installed lease, not that a second
 physical client received a second ACK or installed the same address.
 No claim of server lease-map ownership after the conflicting offer,
-general uniqueness, renewal/INIT-REBOOT safety, or complete DHCP
-compliance is authorized. The current preflight blocker
-`PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE` remains
-until the exact-HEAD pinned native engine produces the original PCAP
-and interface-scalar evidence. Typed v3 DHCP remains
-`NOT_SEMANTICALLY_BOUND` regardless of this outcome.
+general uniqueness, renewal safety, or complete DHCP compliance is authorized.
+The product preflight keeps the **confirmed upstream bug** blocker
+`PINNED_INET_DHCP_SERVER_OCCUPIED_ADDRESS_OFFER_NATIVE_PROVEN`.
+The isolated native experiment is not an executable typed-v3 DHCP adapter;
+`NOT_SEMANTICALLY_BOUND` remains, regardless of research success.
 
-## Research-only DHCP INIT-REBOOT ownership negative (pending native proof)
+## Research-only DHCP INIT-REBOOT ownership negative (pinned native ACK proven)
 
 The exact pinned INET 4.7.0 `DhcpServer::processDhcpMessage()`
 branches for INIT-REBOOT and RENEWING/REBINDING look up
@@ -453,9 +451,7 @@ A research-only `CrossMacRebootDhcpClient` sends a request for the
 already leased `192.0.2.100` with a different BOOTP/client-ID MAC
 (`02:11:22:33:44:55`) **after** the first client's native ACK,
 without a `serverIdentifier` and with `ciaddr=0`. This selects the
-pinned server's INIT-REBOOT handling. The original server is expected
-to ACK the forged request (with stored owner MAC and forged xid),
-while the corrected `PoolGuardDhcpServer` now rejects requests
+pinned server's INIT-REBOOT handling. On pinned native run 48627798530 at `d05c519f980d099c7a3008e106ccf5d66474572e`, the original server **ACKed** the forged request (with stored owner MAC and forged xid), while the corrected `PoolGuardDhcpServer` rejected requests
 for active leases whose BOOTP `chaddr` differs from the stored owner.
 Normal same-owner REQUEST/ACK remains allowed. The protection compares
 claimed MAC addresses only; spoofing the owner's own MAC is still
@@ -465,9 +461,13 @@ The trusted native runner now requires two original Ethernet PCAP
 recorders, source/topology/shared-library identity, the initial
 real DORA and first client's genuine `Ipv4InterfaceData` address, and
 an upstream inappropriate ACK versus protected absence of that ACK.
-The new independent fail-closed verifier and 12 source-only adversarial
-tests do not establish native evidence until exact-HEAD pinned engine
-results pass. The product preflight conservatively carries
-`PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE`.
-It remains `NOT_SEMANTICALLY_BOUND`; no product DHCP adapter was
-registered.
+The independent fail-closed verifier and 12 source-only adversarial
+tests were supplemented by actual source-pinned native byte/IPv4-state
+observations. The dedicated native run reported
+`crossMacInitRebootGuardNativeVerified=true` and `status=PASS`.
+The product preflight retains the **upstream defect** blocker
+`PINNED_INET_DHCP_SERVER_CROSS_MAC_INIT_REBOOT_ACK_NATIVE_PROVEN`.
+This only proves the particular BOOTP identity mismatch, not all renewal
+or rebinding semantics. No cryptographic MAC authentication, second
+independent physical client or deployable RFC 2131 server is proven.
+Typed v3 DHCP remains `NOT_SEMANTICALLY_BOUND`; no product adapter was registered.
