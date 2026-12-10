@@ -20,9 +20,11 @@ def checksum(data: bytes) -> int:
 def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
            offered="0.0.0.0", requested="192.0.2.100",
            bad_ipv4=False, bad_udp=False,
-           no_end=False, wrong_magic=False, extra=b"") -> bytes:
+           no_end=False, wrong_magic=False, extra=b"",
+           mac=b"\x02\xaa\xbb\xcc\xdd\xee") -> bytes:
     op = 1 if stage in (1, 3) else 2
-    mac = b"\x02\xaa\xbb\xcc\xdd\xee"
+    if type(mac) is not bytes or len(mac) != 6:
+        raise ValueError("DHCP test frame requires six-byte client MAC")
     bootp = bytearray(236)
     bootp[:4] = bytes([op, 1, 6, 0])
     bootp[4:8] = xid.to_bytes(4, "big")
