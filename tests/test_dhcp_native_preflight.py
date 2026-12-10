@@ -84,6 +84,8 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
                       candidate.blockers)
         self.assertIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_INIT_REBOOT_ACK_NATIVE_PROVEN",
                       candidate.blockers)
+        self.assertIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NEEDS_NATIVE_NEGATIVE",
+                      candidate.blockers)
         self.assertNotIn("PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE",
                          candidate.blockers)
         self.assertNotIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE",
