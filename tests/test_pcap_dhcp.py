@@ -22,19 +22,21 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
            bad_ipv4=False, bad_udp=False,
            no_end=False, wrong_magic=False, extra=b"",
            mac=b"\x02\xaa\xbb\xcc\xdd\xee",
-           with_server_id=True) -> bytes:
+           with_server_id=True, ciaddr="0.0.0.0",
+           dst_ip="255.255.255.255") -> bytes:
     op = 1 if stage in (1, 3) else 2
     if type(mac) is not bytes or len(mac) != 6:
         raise ValueError("DHCP test frame requires six-byte client MAC")
     bootp = bytearray(236)
     bootp[:4] = bytes([op, 1, 6, 0])
     bootp[4:8] = xid.to_bytes(4, "big")
+    bootp[12:16] = ipaddress.IPv4Address(ciaddr).packed
     bootp[16:20] = ipaddress.IPv4Address(offered).packed
     bootp[28:34] = mac
     opts = b"\x35\x01" + bytes([stage])
     if stage in (2, 3, 5) and with_server_id:
         opts += b"\x36\x04" + ipaddress.IPv4Address("192.0.2.1").packed
-    if stage == 3:
+    if stage == 3 and requested is not None:
         opts += b"\x32\x04" + ipaddress.IPv4Address(requested).packed
     if stage in (2, 5):
         opts += b"\x01\x04" + ipaddress.IPv4Address("255.255.255.0").packed
@@ -45,7 +47,7 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
     magic = b"\x10\x82\x53\x63" if wrong_magic else b"\x63\x82\x53\x63"
     payload = bytes(bootp) + magic + opts
     src = ipaddress.IPv4Address("0.0.0.0" if op == 1 else "192.0.2.1").packed
-    dst = ipaddress.IPv4Address("255.255.255.255").packed
+    dst = ipaddress.IPv4Address(dst_ip).packed
     length = 8 + len(payload)
     sport, dport = (68, 67) if op == 1 else (67, 68)
     udp = struct.pack("!HHHH", sport, dport, length, 0) + payload
