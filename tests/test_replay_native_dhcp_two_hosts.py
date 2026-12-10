@@ -28,7 +28,12 @@ from test_verified_native_dhcp_two_hosts import fixtures, scalars
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
 COMMIT = "b" * 40
-ENGINE = "a" * 64
+ENGINE = {
+    "inetLibrary": "a" * 64,
+    "oppRun": "b" * 64,
+    "oppEnv": "c" * 64,
+    "activateScript": "d" * 64,
+}
 
 
 def sha(raw: bytes) -> str:
@@ -207,7 +212,7 @@ class RawTwoHostReplaySourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source/engine"):
             replay_two_host_raw_evidence(
                 self.root, INV, expected_commit=COMMIT,
-                expected_engine_identity="f" * 64)
+                expected_engine_identity={**ENGINE, "oppRun": "f" * 64})
 
     def test_original_sha_reader_rejects_replaced_bytes(self):
         path = self.root / "binary.txt"

@@ -81,10 +81,18 @@ def _owned_bytes(path: Path, expected_sha: str, maximum: int) -> bytes:
 
 def replay_two_host_raw_evidence(
     evidence_root: Path, inventory: dict, *,
-    expected_commit: str, expected_engine_identity: str,
+    expected_commit: str, expected_engine_identity: dict[str, str],
 ) -> dict[str, Any]:
-    if (_COMMIT.fullmatch(expected_commit) is None
-            or _SHA.fullmatch(expected_engine_identity) is None):
+    # engine_identity() returns FOUR pinned binary SHA values, not one
+    # concatenated digest. Verify every component before comparing the
+    # stored native report; never weaken this to a string representation.
+    engine_parts = {"inetLibrary", "oppRun", "oppEnv", "activateScript"}
+    if (type(expected_commit) is not str
+            or _COMMIT.fullmatch(expected_commit) is None
+            or type(expected_engine_identity) is not dict
+            or set(expected_engine_identity) != engine_parts
+            or any(type(value) is not str or _SHA.fullmatch(value) is None
+                   for value in expected_engine_identity.values())):
         raise ValueError("native replay requires explicit exact source/engine pins")
     root = evidence_root.resolve()
     report = _load_report(root)
