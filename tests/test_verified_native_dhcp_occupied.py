@@ -102,6 +102,14 @@ class OccupiedLeaseNativeOracleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(guarded=bad)
 
+    def test_mutated_guarded_decoded_ip_with_old_sha_is_rejected(self):
+        bad = protected()
+        bad["observations"][4]["requestedIPv4"] = "192.0.2.101"
+        # Keeping an old packet digest does not authorize mismatched
+        # decoded DHCP fields in a replayed native observation.
+        with self.assertRaisesRegex(ValueError, "changed baseline"):
+            self.verify(guarded=bad)
+
     def test_bad_original_checksum_is_rejected_by_real_decoder(self):
         first, second, duplicate = frames()
         with self.assertRaisesRegex(ValueError, "checksum"):
