@@ -562,6 +562,9 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             other = role_targets.get((kind, right), [])
             if (len(refs) != len(set(refs)) if left == right else bool(set(refs) & set(other))):
                 _error("CONFLICTING_MEMBERSHIP", "declarative reference exclusivity violated")
+    # Cross-fact source contracts are non-executable and protocol-owned.
+    from .source_semantic_contracts import validate_source_semantic_contracts
+    validate_source_semantic_contracts(doc)
     # Validate native physical IR without the v1 validator or a legacy document.
     # Unbound logical resources and contradictory *explicit* gate sizing
     # remain preservable source facts; final execution and compilation still

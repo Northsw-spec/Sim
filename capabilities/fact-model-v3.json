@@ -125,12 +125,75 @@
       "arbitraryData": true,
       "roles": {}
     },
+    "network.service.dhcp-server@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "subnet",
+        "poolStart",
+        "poolEnd",
+        "leaseTime"
+      ],
+      "fields": {
+        "subnet": {
+          "type": "cidr4"
+        },
+        "poolStart": {
+          "type": "ipv4"
+        },
+        "poolEnd": {
+          "type": "ipv4"
+        },
+        "leaseTime": {
+          "type": "duration"
+        },
+        "router": {
+          "type": "ipv4"
+        },
+        "dnsServers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "ipv4"
+          }
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
     "network.service.dhcp-client@1": {
       "ownerKinds": [
         "network.device"
       ],
       "arbitraryData": true,
       "roles": {}
+    },
+    "network.service.dhcp-client@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [],
+      "fields": {},
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
     },
     "network.service.dns-server@1": {
       "ownerKinds": [
