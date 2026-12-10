@@ -32,6 +32,17 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 MODES = ("baseline", "explicit-delay-5ms")
 NEEDLE = "accessPoint.ethg[0] <--> Eth100M <--> hostB.ethg[0];"
 CONTROL = "accessPoint.ethg[0] <--> Eth100M { delay = 5ms; } <--> hostB.ethg[0];"
+ETH1G_NEEDLE = NEEDLE.replace("Eth100M", "Eth1G")
+ETH1G_CONTROL = CONTROL.replace("Eth100M", "Eth1G")
+
+
+def _channel_profile(channel_type: str) -> tuple[str, str, int]:
+    """Explicit, independent research-only control profiles; never product admission."""
+    if channel_type == "Eth100M":
+        return NEEDLE, CONTROL, 100_000_000
+    if channel_type == "Eth1G":
+        return ETH1G_NEEDLE, ETH1G_CONTROL, 1_000_000_000
+    raise ValueError("unapproved native Ethernet channel profile")
 
 
 def _scalar_number(raw: str) -> float:
@@ -74,7 +85,9 @@ def parse_native_eth_delay_scalars(raw: bytes, *, network: str) -> dict[str, flo
 def verify_native_eth_delay_pair(
     baseline: dict[str, float | int],
     controlled: dict[str, float | int],
+    *, channel_type: str = "Eth100M",
 ) -> dict[str, Any]:
+    _, _, expected_rate = _channel_profile(channel_type)
     expected = set(PROBE_NAMES) | {"nativePacketsReceived"}
     if set(baseline) != expected or set(controlled) != expected:
         raise ValueError("native channel delay matrix has missing or extra observations")
@@ -84,8 +97,8 @@ def verify_native_eth_delay_pair(
             raise ValueError(mode + ": original INET receiver did not get at least four packets")
         for rate in ("probe.ap.ethg0.datarateBps", "probe.hostB.ethg0.datarateBps"):
             if (not math.isfinite(observed[rate])
-                    or abs(observed[rate] - 100_000_000) > 0.01):
-                raise ValueError(mode + ": actual native Eth100M data rate was not 100Mbps")
+                    or abs(observed[rate] - expected_rate) > 0.01):
+                raise ValueError(mode + ": actual native " + channel_type + " data rate differs from the profile")
         expect = 0.00000005 if mode == "baseline" else 0.005
         for direction in ("probe.ap.ethg0.delaySeconds", "probe.hostB.ethg0.delaySeconds"):
             if (not math.isfinite(observed[direction])
@@ -98,7 +111,7 @@ def verify_native_eth_delay_pair(
     if abs(delta_a - delta_b) > 1e-12 or not 0.004999 < delta_a < 0.005001:
         raise ValueError("native per-direction Ethernet delay control did not match")
     return {
-        "realEthernetDatarateBps": 100000000,
+        "realEthernetDatarateBps": expected_rate,
         "baselineDelaySeconds": baseline["probe.ap.ethg0.delaySeconds"],
         "controlledDelaySeconds": controlled["probe.ap.ethg0.delaySeconds"],
         "perDirectionDelayIncreaseSeconds": delta_a,
@@ -148,6 +161,8 @@ def replay_native_eth_delay_evidence(root: Path) -> dict[str, Any]:
             or report.get("inetVersion") != "4.7.0"
             or not re.fullmatch(r"[a-f0-9]{40}", str(report.get("sourceCommit", "")))):
         raise ValueError("untrusted native Ethernet report provenance")
+    channel_type = report.get("channelType", "Eth100M")
+    needle, control, _ = _channel_profile(channel_type)
     source = _regular(root, "compiled-source/EthernetChannelDelayProbe.cc", MAX_SOURCE_BYTES)
     observer_ned = _regular(
         root, "ned/sim/observers/EthernetChannelDelayProbe.ned", MAX_SOURCE_BYTES,
@@ -191,7 +206,7 @@ def replay_native_eth_delay_evidence(root: Path) -> dict[str, Any]:
             raise ValueError("invalid native Ethernet NED UTF-8") from error
         if (ned_text.count("delayProbe: EthernetChannelDelayProbe") != 1
                 or ned_text.count("import sim.observers.EthernetChannelDelayProbe;") != 1
-                or ned_text.count(CONTROL if label != "baseline" else NEEDLE) != 1):
+                or ned_text.count(control if label != "baseline" else needle) != 1):
             raise ValueError("native Ethernet observer or channel source differs")
         neds.append(raw_ned)
         inis.append(raw_ini)
@@ -202,11 +217,11 @@ def replay_native_eth_delay_evidence(root: Path) -> dict[str, Any]:
             raise ValueError("native Ethernet claimed scalars differ from original .sca")
         observed_cases.append(replayed)
     original = neds[0].decode("utf-8")
-    if (original.count(NEEDLE) != 1
-            or neds[1].decode("utf-8") != original.replace(NEEDLE, CONTROL)
+    if (original.count(needle) != 1
+            or neds[1].decode("utf-8") != original.replace(needle, control)
             or inis[0] != inis[1]):
         raise ValueError("native Ethernet cases differ beyond one explicit delay assignment")
-    verified = verify_native_eth_delay_pair(*observed_cases)
+    verified = verify_native_eth_delay_pair(*observed_cases, channel_type=channel_type)
     if verified != report.get("verification"):
         raise ValueError("native Ethernet claimed matrix differs from independently replayed values")
     return {
@@ -215,8 +230,8 @@ def replay_native_eth_delay_evidence(root: Path) -> dict[str, Any]:
         "originalReportSha256": hashlib.sha256(report_bytes).hexdigest(),
         "verification": verified,
         "limitations": [
-            "The raw evidence proves two instantiated Eth100M channels and positive UDP reception for one concrete topology.",
+            "The raw evidence proves two instantiated " + channel_type + " channels and positive UDP reception for one concrete topology.",
             "Offline SHA-bound replay is not a second independent OMNeT++ execution.",
-            "Research-only NED mutation does not enable user-authored Ethernet delay parameters in the Sim product.",
+            "Research-only NED mutation alone is neither a product-execution proof nor an adapter admission grant.",
         ],
     }

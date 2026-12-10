@@ -1834,3 +1834,30 @@ vara spärrade. Den slutliga sammanlagda CI-körningen
 på den aktuella PR-HEAD måste vara grön innan
 implementationen räknas som verifierad.
 
+
+## Forskningsgrind för Eth1G (2026-12-10)
+
+Det separata `tools/run_v3_eth1g_delay_native.py` återanvänder
+samma kompilerade `cDatarateChannel`-observatör men arbetar med
+en **produktkompilerad grundtopologi med `Eth1G`**. Två skilda
+native-nät prövas: orörd `Eth1G` samt en exklusiv
+forskningsintervention `Eth1G { delay = 5ms; }`.
+Den rådatabundna tvåfallsgrinden kräver **1 000 000 000 bit/s**,
+50 ns grundfördröjning respektive 5 ms, båda fysiska
+riktningarna och minst fyra verkligt mottagna UDP-paket per körning.
+
+`tools/replay_v3_eth_delay.py` kräver fortfarande exakt
+samma INI och endast **en** NED-förändring mellan körningarna.
+Den verifierar åter source-SHA, observerbibliotekets SHA, native
+scalar-ägarskap och hastigheten för **rätt** kanalprofil.
+De syntetiska 1G-adversarialtesterna i
+`tests/test_verified_native_eth_delay.py` är endast regressionsprov,
+inte native-evidens.
+
+**Behörighetsgräns:** `Eth1G.delay` får ännu inte
+anges som körbar produktparameter; endast forskningsprovet
+utökar täckningen. Även vid fullständigt grön CI kvarstår
+behovet av separat produktförfattad, självständigt återspelad
+`Eth1G.delay`-körning innan en sådan adapter får öppnas.
+Detta mäter instansierad kanalfördröjning, **inte** verklig
+paketlatens eller jitter.

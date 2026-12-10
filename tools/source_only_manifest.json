@@ -212,6 +212,7 @@
     "tools/run_typed_v2_integration.py",
     "tools/run_v3_compound_integration.py",
     "tools/run_v3_directed_integration.py",
+    "tools/run_v3_eth1g_delay_native.py",
     "tools/run_v3_eth_delay_native.py",
     "tools/run_v3_fault_integration.py",
     "tools/run_v3_gate_vector_runtime.py",

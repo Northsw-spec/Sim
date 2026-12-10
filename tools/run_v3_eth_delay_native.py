@@ -32,7 +32,7 @@ from tools.typed_v3_infrastructure_fixture import (  # noqa: E402
 )
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.verified_native_eth_delay import (  # noqa: E402
-    MAX_SCA_BYTES, NEEDLE, CONTROL, MODES,
+    MAX_SCA_BYTES, NEEDLE, CONTROL, ETH1G_NEEDLE, ETH1G_CONTROL, MODES,
     parse_native_eth_delay_scalars, replay_native_eth_delay_evidence,
     verify_native_eth_delay_pair,
 )
@@ -42,12 +42,18 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def augment_eth_delay_probe_ned(ned: str, mode: str) -> str:
+def augment_eth_delay_probe_ned(
+    ned: str, mode: str, *, channel_type: str = "Eth100M",
+) -> str:
     if mode not in MODES:
         raise ValueError("unapproved native Ethernet delay control")
+    if channel_type not in {"Eth100M", "Eth1G"}:
+        raise ValueError("unapproved native Ethernet channel type")
+    needle, control = ((NEEDLE, CONTROL) if channel_type == "Eth100M"
+                       else (ETH1G_NEEDLE, ETH1G_CONTROL))
     if (ned.count("package sim.generated;") != 1
             or ned.count("    connections:\n") != 1
-            or ned.count(NEEDLE) != 1
+            or ned.count(needle) != 1
             or "EthernetChannelDelayProbe" in ned):
         raise ValueError("untrusted compiled infrastructure NED layout")
     result = ned.replace(
@@ -60,7 +66,7 @@ def augment_eth_delay_probe_ned(ned: str, mode: str) -> str:
         "    connections:\n",
     )
     if mode == "explicit-delay-5ms":
-        result = result.replace(NEEDLE, CONTROL)
+        result = result.replace(needle, control)
     return result
 
 
@@ -112,6 +118,7 @@ def build_native_probe(engine_root: Path, output: Path, timeout: int) -> Path:
 def run_eth_delay_case(
     engine_root: Path, output: Path, library: Path,
     source_document: dict, inventory: dict, mode: str, timeout: int,
+    *, channel_type: str = "Eth100M",
 ) -> dict:
     if mode not in MODES:
         raise ValueError("unsupported native Ethernet delay case")
@@ -125,7 +132,9 @@ def run_eth_delay_case(
     path = target / generated.ned_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        augment_eth_delay_probe_ned(generated.ned_source, mode),
+        augment_eth_delay_probe_ned(
+            generated.ned_source, mode, channel_type=channel_type,
+        ),
         encoding="utf-8",
     )
     ini = target / "omnetpp.ini"

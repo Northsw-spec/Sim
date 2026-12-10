@@ -9,7 +9,7 @@ import unittest
 
 from tools.run_v3_eth_delay_native import augment_eth_delay_probe_ned
 from tools.verified_native_eth_delay import (
-    NEEDLE, CONTROL, MODES, PROBE_NAMES, parse_native_eth_delay_scalars,
+    NEEDLE, CONTROL, ETH1G_NEEDLE, ETH1G_CONTROL, MODES, PROBE_NAMES, parse_native_eth_delay_scalars,
     replay_native_eth_delay_evidence, verify_native_eth_delay_pair,
 )
 
@@ -124,6 +124,37 @@ def update_report(root: Path, mode: str, field: str, new_sha: str) -> None:
         if item["scenario"] == mode:
             item[field] = new_sha
     path.write_text(json.dumps(value, sort_keys=True) + "\n")
+
+
+
+def fixture_1g(root: Path) -> None:
+    """Synthetic 1Gbps records only: never reported as a native run."""
+    fixture(root)
+    report_path = root / "suite-report.json"
+    report = json.loads(report_path.read_text())
+    report["channelType"] = "Eth1G"
+    for item in report["cases"]:
+        mode = item["scenario"]
+        ned = root / mode / "sim/generated" / (NETWORK + ".ned")
+        original = ned.read_text(encoding="utf-8")
+        if original.count("Eth100M") != 1:
+            raise AssertionError("synthetic 1G fixture has ambiguous NED")
+        ned.write_text(original.replace("Eth100M", "Eth1G"), encoding="utf-8")
+        item["sourceNedSha256"] = sha(ned.read_bytes())
+
+        sca = root / mode / "results/General-#0.sca"
+        raw = sca.read_bytes()
+        if raw.count(b"100000000.0") != 2:
+            raise AssertionError("synthetic 1G fixture has ambiguous rate data")
+        sca.write_bytes(raw.replace(b"100000000.0", b"1000000000.0"))
+        item["rawNativeScaSha256"] = sha(sca.read_bytes())
+        for scalar in ("probe.ap.ethg0.datarateBps",
+                       "probe.hostB.ethg0.datarateBps"):
+            item["observed"][scalar] = 1_000_000_000.0
+    report["verification"] = verify_native_eth_delay_pair(
+        *(case["observed"] for case in report["cases"]), channel_type="Eth1G",
+    )
+    report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
 
 
 class NativeEthDelaySourceTests(unittest.TestCase):
@@ -246,6 +277,62 @@ class NativeEthDelaySourceTests(unittest.TestCase):
             target.write_bytes(target.read_bytes() + b"*.hostB.numApps = 2\n")
             update_report(root, "explicit-delay-5ms", "sourceIniSha256", sha(target.read_bytes()))
             with self.assertRaisesRegex(ValueError, "cases differ beyond one"):
+                replay_native_eth_delay_evidence(root)
+
+
+    def test_eth1g_research_only_controlled_ned_delta(self):
+        bare = BASE_NED.replace("Eth100M", "Eth1G").replace(
+            "import sim.observers.EthernetChannelDelayProbe;\n", ""
+        ).replace(
+            "        delayProbe: EthernetChannelDelayProbe {\n        }\n", ""
+        )
+        original = augment_eth_delay_probe_ned(
+            bare, "baseline", channel_type="Eth1G",
+        )
+        controlled = augment_eth_delay_probe_ned(
+            bare, "explicit-delay-5ms", channel_type="Eth1G",
+        )
+        self.assertIn(ETH1G_NEEDLE, original)
+        self.assertEqual(controlled, original.replace(ETH1G_NEEDLE, ETH1G_CONTROL))
+        with self.assertRaisesRegex(ValueError, "unapproved native Ethernet channel type"):
+            augment_eth_delay_probe_ned(bare, "baseline", channel_type="Eth10M")
+
+    def test_eth1g_synthetic_source_bound_replay_and_rate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            result = replay_native_eth_delay_evidence(root)
+            self.assertEqual(result["status"], "INDEPENDENT_NATIVE_ETH_DELAY_REPLAY_PASS")
+            self.assertEqual(result["verification"]["realEthernetDatarateBps"], 1_000_000_000)
+            self.assertAlmostEqual(
+                result["verification"]["perDirectionDelayIncreaseSeconds"],
+                CONTROL_DELAY - BASE_DELAY,
+            )
+
+    def test_eth1g_wrong_rate_rejected_despite_rehashing_original_raw_sca(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            sca = root / "baseline/results/General-#0.sca"
+            original = sca.read_bytes()
+            sca.write_bytes(original.replace(b"1000000000.0", b"100000000.0", 1))
+            report_path = root / "suite-report.json"
+            report = json.loads(report_path.read_text())
+            report["cases"][0]["rawNativeScaSha256"] = sha(sca.read_bytes())
+            report["cases"][0]["observed"]["probe.ap.ethg0.datarateBps"] = 100_000_000.0
+            report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
+            with self.assertRaisesRegex(ValueError, "native Eth1G data rate differs"):
+                replay_native_eth_delay_evidence(root)
+
+    def test_unknown_channel_claim_refused_even_when_raw_cases_are_valid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            report_path = root / "suite-report.json"
+            report = json.loads(report_path.read_text())
+            report["channelType"] = "Eth10M"
+            report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
+            with self.assertRaisesRegex(ValueError, "unapproved native Ethernet channel profile"):
                 replay_native_eth_delay_evidence(root)
 
 
