@@ -106,7 +106,12 @@ jobs:
             --evidence-root "$RUNNER_TEMP/v3-eth-delay-evidence" \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             > "$RUNNER_TEMP/v3-eth-delay-evidence/independent-replay.json"
-      - name: Research-only Eth1G native delay and 1Gbps control (no product override)
+      - name: Match original Eth100M UDP packet sequences and measured end-to-end delay
+        run: |
+          python3 tools/replay_v3_eth_packet_delay.py \
+            --evidence-root "$RUNNER_TEMP/v3-eth-delay-evidence" \
+            > "$RUNNER_TEMP/v3-eth-delay-evidence/packet-latency-replay.json"
+      - name: Research-only Eth1G native delay and 1Gbps control
         run: |
           python3 tools/run_v3_eth1g_delay_native.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
@@ -118,6 +123,11 @@ jobs:
             --evidence-root "$RUNNER_TEMP/v3-eth1g-delay-evidence" \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             > "$RUNNER_TEMP/v3-eth1g-delay-evidence/independent-replay.json"
+      - name: Match original Eth1G UDP packet sequences and measured end-to-end delay
+        run: |
+          python3 tools/replay_v3_eth_packet_delay.py \
+            --evidence-root "$RUNNER_TEMP/v3-eth1g-delay-evidence" \
+            > "$RUNNER_TEMP/v3-eth1g-delay-evidence/packet-latency-replay.json"
       - name: Capture actual INET 802.11 management PCAP bytes at STA and AP and verify SHA
         run: |
           python3 tools/run_v3_infrastructure_pcap_integration.py \

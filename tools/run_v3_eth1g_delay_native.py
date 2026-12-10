@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent pinned native Eth1G delay control; no product override admission.
+"""Pinned native Eth1G delay control and separate product-authored proof.
 
 The unchanged v3 product compiles Eth1G without overrides. A *research-only*
 NED intervention sets 5ms on one physical Ethernet link in the second run.

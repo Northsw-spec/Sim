@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real OMNeT++/INET Eth100M delay override falsification, without enabling it.
+"""Real OMNeT++/INET Eth100M delay and authored-product native proof.
 
 Compiles a native cDatarateChannel observer against the pinned engine and
 runs an identical UDP Wi-Fi bridge twice. Only one generated *research* NED
@@ -182,6 +182,13 @@ def run_eth_delay_case(
         raise RuntimeError(mode + ": unique bounded real .sca not available")
     if scalar_files[0].name != "General-#0.sca":
         raise RuntimeError(mode + ": unexpected native scalar result name")
+    vector_file = result_dir / "General-#0.vec"
+    index_file = result_dir / "General-#0.vci"
+    if (not vector_file.is_file() or vector_file.is_symlink()
+            or not index_file.is_file() or index_file.is_symlink()
+            or vector_file.stat().st_size > 8 * 1024 * 1024
+            or index_file.stat().st_size > 8 * 1024 * 1024):
+        raise RuntimeError(mode + ": bounded native UDP packet vector/index unavailable")
     network = generated.network_type.rsplit(".", 1)[-1]
     observed = parse_native_eth_delay_scalars(
         scalar_files[0].read_bytes(), network=network,
@@ -192,6 +199,8 @@ def run_eth_delay_case(
         "sourceNedSha256": digest(path),
         "sourceIniSha256": digest(ini),
         "rawNativeScaSha256": digest(scalar_files[0]),
+        "rawNativeVecSha256": digest(vector_file),
+        "rawNativeVciSha256": digest(index_file),
         "rawNativeLogSha256": digest(log),
         "probeLibrarySha256": digest(library),
         "observed": observed,

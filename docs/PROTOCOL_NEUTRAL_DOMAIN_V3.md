@@ -1923,3 +1923,48 @@ Syntetiska adversariella tester täcker borttaget/förfalskat produktbevis,
 ändrade källdokument, avvikande replay och symlänkad manifestfil.
 Detta är en **andra verifiering av samma råa körning**, inte en andra
 native-motorexekvering, och fortfarande inte uppmätt paketlatens.
+
+
+## Verkliga paketvisa UDP-fördröjningsvektorer (2026-12-10)
+
+I SHA-bevarat råbevis från den tidigare godkända pinnade motormatrisen
+finns källans \`hostA.app[0].packetSent:vector(packetBytes)\` och
+mottagarens \`hostB.app[0]\`-signaler \`packetReceived:vector(packetBytes)\`,
+\`endToEndDelay:vector\` och \`rcvdPkSeqNo:vector\`. De fyra
+ursprungliga ETV-vektorerna innehåller 36 UDP-paket vardera, sekvens
+0–35. Den tidigare godkända native-körningen visade:
+
+- \`Eth100M\`: 0.000094503426 s → 0.005094453426 s.
+- \`Eth1G\`: 0.000083415426 s → 0.005083365426 s.
+
+För varje matchad sekvens i respektive tvåfallsmatris är ökningen
+**0.004999950 s**, skillnaden mellan 5ms och 50ns standardkanal.
+Detta är en faktisk mätning av applikationens UDP-end-to-end-delay
+över Wi-Fi-brygga **och** Ethernet. Det är inte en mätning av
+enbart fysisk kabeltransittid eller allmän protokollkausalitet.
+
+\`tools/replay_v3_eth_packet_delay.py\` är ett ytterligare, separat
+obligatoriskt CI-steg för **vardera** Ethernet-kanalen. Det kräver
+att hela föregående originalbevis passerar
+\`replay_native_eth_delay_evidence\`, att \`.vec\` och \`.vci\`
+finns på exakt tillåtna platser och att deras SHA-256 överensstämmer
+med nativerunnerns **samtidigt incheckade** resultatrapport.
+\`sim.sca.inspect_vector_results\` granskar dessutom verkliga
+vector-index-block och samtliga råsamples.
+
+Den snäva paketgrinden läser själv ursprungliga ETV-tider och
+sekvensnummer, kräver exakt 36 källsändningar och 36 mottagningar,
+unika sekvenser 0–35, exakt 100 bytes per paket, tre mottagarsignaler
+i samma OMNeT++-event, att mottagningstid minus sändningstid
+överensstämmer med observerad end-to-end-livstid och att källans
+sändningstider är lika mellan baseline och interventionsnätet.
+**Varje** sekvens måste visa 0.004999950 s ökning inom en
+10^-10 s kontrollerad numerisk tolerans. Negativa syntetiska tester
+avvisar saknade/förfalskade sekvenser, falska mottagartider,
+förändrat sändschema, felaktiga bytes och ägarskap.
+
+Denna observation är ett **differentiellt paketmått på en enda
+pinnad topologi och trafikfixtur**; andra Ethernet-parametrar,
+jitter, kö- och förlustbeteenden samt generella dataplanvägar
+är fortfarande inte påvisade. Grinden räknas inte som verifierad
+för ny HEAD förrän just den commitens fullständiga CI är grön.
