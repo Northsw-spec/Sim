@@ -73,13 +73,17 @@ class CrossMacRebootNegativeTests(unittest.TestCase):
     def test_init_reboot_request_must_have_no_server_identifier(self):
         wrong = original()
         wrong["observations"][4]["serverIdentifier"] = "192.0.2.1"
-        with self.assertRaisesRegex(ValueError, "unauthorized"):
+        # Cross-run identity comparison rejects changed decoded fields
+        # before the scenario-level unauthorized-ACK assertion.
+        with self.assertRaisesRegex(ValueError, "changed across controls"):
             self.verify(pos=wrong)
 
     def test_initial_owner_must_have_genuine_ack(self):
         wrong = original()
         wrong["observations"][3]["yiaddr"] = "192.0.2.101"
-        with self.assertRaisesRegex(ValueError, "initial lease"):
+        # The original ACK must first agree byte-for-byte with the guard
+        # control; the mutated decoded field breaks that invariant.
+        with self.assertRaisesRegex(ValueError, "changed across controls"):
             self.verify(pos=wrong)
 
     def test_upstream_ack_must_correspond_to_forged_xid(self):
