@@ -44,7 +44,9 @@ class DhcpInterfaceAddressProbe final : public cSimpleModule {
     }
 
   protected:
-    int numInitStages() const override { return NUM_INIT_STAGES; }
+    int numInitStages() const override {
+        return inet::InitStageRegistry::getInstance().getNumInitStages();
+    }
 
     void initialize(int stage) override {
         // This is the last INET initialization stage, *before* any t=0
