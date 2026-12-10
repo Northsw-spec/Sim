@@ -20,6 +20,7 @@ from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import PHYSICAL_PORTS, validate_physical_execution
 from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
 from tools.typed_v3_ppp_fixture import ppp_direct_document, ethernet_ppp_document
+from tools.typed_v3_infrastructure_fixture import infrastructure_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,10 +89,12 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         for kind in (ETH100, ETH1G):
             for extra in (
                 {"datarate": {"type": "quantity", "value": "100Mbps"}},
-                {"delay": {"type": "duration", "value": "1ms"}},
+                {"delay": {"type": "quantity", "value": "1Mbps"}},
                 {"length": "10m"},
                 {"disabled": False},
                 {"ber": 0.0001},
+                {"delay": {"type": "duration", "value": "5ms"},
+                 "length": "10m"},
             ):
                 with self.subTest(kind=kind, extra=extra), self.assertRaisesRegex(
                     DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"
@@ -182,6 +185,16 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
             )
             self.assertEqual(port_adapter.required_channel_parameters,
                              expected)
+        self.assertEqual(
+            next(p for p in EXECUTABLE_CHANNEL_PROFILES
+                 if p.channel_type == ETH100).optional_parameters,
+            ("delay",),
+        )
+        self.assertEqual(
+            next(p for p in EXECUTABLE_CHANNEL_PROFILES
+                 if p.channel_type == ETH1G).optional_parameters,
+            (),
+        )
 
     def test_channel_profile_rejects_runtime_version_drift(self):
         with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
@@ -208,7 +221,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         source = typed_vlan_document()
         for malformed in (
             {"datarate": {"type": "quantity", "value": "100Mbps"}},
-            {"delay": {"type": "duration", "value": "0ms"}},
+            {"delay": {"type": "quantity", "value": "100Mbps"}},
             {"length": "10m"},
             {"disabled": False},
         ):
@@ -252,6 +265,55 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                     engine_binding_readiness(document, INV)["engineCompilable"]
                 )
                 self.assertEqual(document, snapshot)
+
+    def test_product_authored_eth100m_delay_generates_native_verified_channel(self):
+        # The same real infrastructure link measured by the separate native
+        # two-direction cDatarateChannel probe, now through product authoring.
+        source = infrastructure_document()
+        relation = physical_link(source)
+        self.assertEqual(relation["properties"]["channelType"], ETH100)
+        control = copy.deepcopy(source)
+        physical_link(control)["properties"]["channelParameters"] = {
+            "delay": {"type": "duration", "value": "5ms"},
+        }
+        original = compile_document(validate_document(source, INV), INV)
+        generated = compile_document(validate_document(control, INV), INV)
+        needle = "accessPoint.ethg[0] <--> Eth100M <--> hostB.ethg[0];"
+        assigned = (
+            "accessPoint.ethg[0] <--> Eth100M "
+            "{ delay = 5ms; } <--> hostB.ethg[0];"
+        )
+        self.assertEqual(original.ned_source.count(needle), 1)
+        self.assertEqual(generated.ned_source.count(assigned), 1)
+        self.assertNotEqual(original.network_type, generated.network_type)
+        self.assertEqual(control["facts"], source["facts"])
+        self.assertEqual(control["inetOverrides"], source["inetOverrides"])
+        self.assertTrue(engine_binding_readiness(control, INV)["engineCompilable"])
+        self.assertEqual(
+            require_channel_parameter_profile(
+                ETH100, "network.ethernet",
+                {"delay": {"type": "duration", "value": "5ms"}},
+            ).optional_parameters,
+            ("delay",),
+        )
+        self.assertEqual(
+            require_channel_parameter_profile(
+                ETH100, "network.ethernet", {
+                    "delay": {"type": "duration", "value": "0ms"},
+                },
+            ).optional_parameters, ("delay",),
+        )
+
+    def test_eth1g_still_rejects_all_explicit_channel_overrides(self):
+        for rate in ("0ms", "5ms", "1s"):
+            with self.subTest(rate=rate), self.assertRaisesRegex(
+                DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"
+            ):
+                require_channel_parameter_profile(
+                    ETH1G, "network.ethernet", {
+                        "delay": {"type": "duration", "value": rate},
+                    },
+                )
 
     def test_v1_and_v2_compiler_cannot_bypass_channel_profile_proof(self):
         original = json.loads(
