@@ -1739,3 +1739,71 @@ runtime-värde. Produktpolicyn för PPP bygger
 Detta introducerar inga nya kanaltyper eller
 automatiska enhetskonverteringar i Sim.
 
+
+## Oberoende native-instansprov av Eth100M delay (2026-12-10)
+
+Produktens exekveringspolicy tillåter ännu **inte** egna
+kanalparametrar på `Eth100M`/`Eth1G`. Att ett
+`EthernetLink`-NED innehåller en `delay`-parameter
+visar inte att en godtycklig författad override ger
+förväntat värde på en faktisk instans.
+
+Ett separat **forskningsprov** finns därför i
+`tools/run_v3_eth_delay_native.py`. Det bygger den
+kompilerade `EthernetChannelDelayProbe` mot den exakt
+pinnade OMNeT++ 6.4.0/INET 4.7.0-motorn och kör två
+oberoende instansnät från samma positiva
+AP→Ethernet-host/Wi-Fi UDP-fixtur:
+
+1. **Baseline:** ursprunglig produktgenererad
+   `Eth100M` utan författade kanalparametrar.
+   Källans `EthernetLink.length=10m` förväntas
+   ge `delay=0.00000005s` (50 nanosekunder).
+2. **Kontrollerad native-intervention:** exakt
+   en NED-textändring,
+   `Eth100M { delay = 5ms; }`, på samma
+   `accessPoint.ethg[0]`–`hostB.ethg[0]`-kabel.
+   Detta är en *testexklusiv* modifiering av
+   genererad NED, inte ett godkännande av ett
+   användardokument i Sim.
+
+Observatören läser i båda riktningarna den
+verkliga `cDatarateChannel`-instansens
+`getDelay()` och `getDatarate()` och
+skriver exakt fyra `.sca`-scalars med
+`recordScalar`. Den **avslutar inte** simuleringen:
+originalets `hostB.app[0]` måste också
+rapportera minst fyra verkligt mottagna
+UDP-paket i båda testfallen.
+
+`tools/verified_native_eth_delay.py` verifierar
+en tvåfallsmatris: båda kanalerna måste
+rapportera `100000000 bps`, baseline ska visa
+50 ns, interventionen 5 ms, lika värden i
+båda riktningarna samt fortsatt UDP-mottagning.
+Den vägrar duplicerade, saknade, felägda,
+negativa och icke-finita scalars.
+
+Därefter läser
+`tools/replay_v3_eth_delay.py` original-`.sca`,
+NED, INI, native-loggar, observer-källan och
+det kompilerade `.so`-biblioteket, avvisar
+ändrade SHA-256 och kontrollerar att **hela**
+NED-filen endast skiljer i en enda
+explicit `delay`-assignment. INI måste vara
+byteidentisk mellan nätverken.
+`tests/test_verified_native_eth_delay.py` innehåller
+syntetiska, falsifierande tester men gör inga
+påståenden om native packet delivery på egen hand.
+
+**Bevisgräns:** Native-observationen verifierar
+instansierat kanalvärde och positiv UDP-mottagning
+på just två nät. Det är inte ett bevis för exakt
+per-packet latency, jitter, köbeteende eller
+varje möjlig Ethernet-kanalparameter.
+Käll-SHA- och rådataverifiering återspelar
+originalbevis, inte en andra motorkörning.
+Fram till godkända native-körningar och en
+separat produktändring är en författad
+Ethernet-`delay` fortsatt **inte exekverbar**.
+
