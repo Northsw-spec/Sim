@@ -1663,7 +1663,7 @@ kabeltyp-/media-/NED-gate-regler:
 
 | Produktkanal | Tillåtna uttryckliga kanalparametrar | Avvisade exempel |
 | --- | --- | --- |
-| `inet.node.ethernet.Eth100M` | Inga (`{}`) | `datarate`, `delay`, `length`, `ber` |
+| `inet.node.ethernet.Eth100M` | `{}` eller en ensam typad `delay`-duration | `datarate`, `length`, `ber`, fel enhet på `delay` |
 | `inet.node.ethernet.Eth1G` | Inga (`{}`) | Samma som ovan |
 | `inet.common.Cable` för PPP | Exakt `datarate` och `delay` | Saknade/extra fält, `datarate=0Mbps`, `datarate=100MB` |
 
@@ -1681,10 +1681,18 @@ påstående att alla andra syntaxer är ogiltiga i NED.
 
 Ethernet-kanalernas källgranskade `datarate`
 är uttryckligen `100Mbps` respektive `1Gbps`
-utan `default`. Produktexekveringen tillåter
-inte manuella kanalparametrar för dessa profiler,
-eftersom de pinnade native-försöken körs utan
-sådana uttryckliga fält. Även legitima men hittills
+utan `default`. **Endast `Eth100M`** får
+därutöver nu en valfri, explicit och typad
+`delay` som `{"type":"duration","value":"5ms"}`.
+Den verkliga INET-instansen har observerats med
+både standardvärdet och exakt `5ms`;
+produktens separata v3-körning måste dessutom
+bevisa end-to-end UDP-mottagning från ett författat
+dokument. Andra giltigt typade tidsvärden accepteras
+som begränsat produktgränssnitt, men inga sådana
+andra värden har individuellt verifierats i native-
+körningen. **`Eth1G`** tillåter fortfarande inga
+författade kanalparametrar. Även legitima men hittills
 **oprovade** upstream-möjligheter (t.ex.
 `EthernetLink.length`) förblir dokumenterbara men
 **inte exekverbara** tills de fått separat
@@ -1742,11 +1750,13 @@ automatiska enhetskonverteringar i Sim.
 
 ## Oberoende native-instansprov av Eth100M delay (2026-12-10)
 
-Produktens exekveringspolicy tillåter ännu **inte** egna
-kanalparametrar på `Eth100M`/`Eth1G`. Att ett
+Produktens policy tillåter nu **en** författad,
+typad kanalparameter på **`Eth100M`**: valfri
+`delay` med icke-negativ tidskvantitet. `Eth1G`
+är oförändrat spärrad. Att
 `EthernetLink`-NED innehåller en `delay`-parameter
-visar inte att en godtycklig författad override ger
-förväntat värde på en faktisk instans.
+räckte inte ensamt: en faktisk instans och en
+separat produktgenererad körning krävdes.
 
 Ett separat **forskningsprov** finns därför i
 `tools/run_v3_eth_delay_native.py`. Det bygger den
@@ -1763,9 +1773,8 @@ AP→Ethernet-host/Wi-Fi UDP-fixtur:
    en NED-textändring,
    `Eth100M { delay = 5ms; }`, på samma
    `accessPoint.ethg[0]`–`hostB.ethg[0]`-kabel.
-   Detta är en *testexklusiv* modifiering av
-   genererad NED, inte ett godkännande av ett
-   användardokument i Sim.
+   Detta är först en *testexklusiv* modifiering av
+   genererad NED, skild från produktkällan.
 
 Observatören läser i båda riktningarna den
 verkliga `cDatarateChannel`-instansens
@@ -1783,6 +1792,20 @@ rapportera `100000000 bps`, baseline ska visa
 båda riktningarna samt fortsatt UDP-mottagning.
 Den vägrar duplicerade, saknade, felägda,
 negativa och icke-finita scalars.
+
+Därefter tar samma CI-steg ett **separat författat
+v3-dokument** med `channelParameters.delay` satt till
+`{"type":"duration","value":"5ms"}`. Produktens vanliga
+`validate_document()`, `compile_document()` och
+`run_scenario.py` måste då generera exakt den
+samma NED-`Eth100M { delay = 5ms; }`-assignmenten
+och genomföra en riktig pinned INET UDP-körning
+med positiva, SHA-återspelade mottagarscalars.
+`tools/run_v3_mixed_integration._verified_case`
+kontrollerar manifest, ren källa, motoridentitet
+och separat originalbevis. Enbart källtext eller
+enbart det fristående observerexperimentet duger
+alltså inte för produktpåståendet.
 
 Därefter läser
 `tools/replay_v3_eth_delay.py` original-`.sca`,
@@ -1803,7 +1826,11 @@ per-packet latency, jitter, köbeteende eller
 varje möjlig Ethernet-kanalparameter.
 Käll-SHA- och rådataverifiering återspelar
 originalbevis, inte en andra motorkörning.
-Fram till godkända native-körningar och en
-separat produktändring är en författad
-Ethernet-`delay` fortsatt **inte exekverbar**.
+Den uppmätta `5ms`-modellen ligger nu till grund
+för ett **snävt exekverbart produktundantag** för
+typad `Eth100M.delay`. Alla andra författade
+Ethernet-kanalfält och `Eth1G`-overrides fortsätter
+vara spärrade. Den slutliga sammanlagda CI-körningen
+på den aktuella PR-HEAD måste vara grön innan
+implementationen räknas som verifierad.
 
