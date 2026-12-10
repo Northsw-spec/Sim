@@ -235,3 +235,110 @@ def replay_native_eth_delay_evidence(root: Path) -> dict[str, Any]:
             "Research-only NED mutation alone is neither a product-execution proof nor an adapter admission grant.",
         ],
     }
+
+def replay_product_authored_eth_delay_evidence(
+    root: Path, *, channel_type: str, engine_root: Path, inventory_path: Path,
+) -> dict[str, Any]:
+    """Independently replay the *third* authored INET UDP case.
+
+    The native channel probe pair is a different proof. This function binds
+    the archived typed v3 source, rubric, original scenario manifest and
+    its raw results to the same pinned runtime and exact source commit.
+    No extra OMNeT++ execution is implied.
+    """
+    _, control, _ = _channel_profile(channel_type)
+    report = json.loads(_regular(root, "suite-report.json", MAX_REPORT_BYTES))
+    if report.get("channelType", "Eth100M") != channel_type:
+        raise ValueError("product replay channel type contradicts native suite")
+    label = "product-authored-" + channel_type.lower() + "-delay-5ms"
+    product = report.get("productAuthoredNativeIntegration")
+    if not isinstance(product, dict):
+        raise ValueError("missing independently verified authored Ethernet product case")
+    product_root = root / label
+    if product_root.is_symlink() or not product_root.is_dir():
+        raise ValueError("missing or symlinked authored product evidence directory")
+    manifests = sorted(product_root.glob("scenario-*/manifest.json"))
+    if len(manifests) != 1:
+        raise ValueError("authored product evidence requires exactly one original manifest")
+    manifest_path = manifests[0]
+    manifest_relative = manifest_path.relative_to(root).as_posix()
+    raw_manifest = _regular(root, manifest_relative, 4 * 1024 * 1024)
+    manifest = json.loads(raw_manifest)
+    if not isinstance(manifest, dict):
+        raise ValueError("invalid original authored product manifest")
+
+    from tools.typed_v3_infrastructure_fixture import (
+        infrastructure_document, infrastructure_expectations,
+    )
+    from sim.compiler import compile_document
+    from sim.domain import validate_document
+    from tools.verify_evidence import verify_evidence
+
+    document = infrastructure_document(ssid_mismatch=False)
+    if (len(document["relations"]) != 1
+            or document["relations"][0]["id"] != "ap-to-wired"
+            or document["relations"][0]["properties"].get("channelParameters") != {}):
+        raise ValueError("unexpected source-authored infrastructure fixture")
+    document["relations"][0]["properties"]["channelType"] = (
+        "inet.node.ethernet." + channel_type
+    )
+    document["relations"][0]["properties"]["channelParameters"] = {
+        "delay": {"type": "duration", "value": "5ms"},
+    }
+    rubric = infrastructure_expectations()
+    source_document = _regular(root, label + "/document.json", MAX_SOURCE_BYTES)
+    source_expectations = _regular(root, label + "/expectations.json", MAX_SOURCE_BYTES)
+    scenario_prefix = manifest_relative.rsplit("/", 1)[0]
+    if (_regular(root, scenario_prefix + "/source-document.json", MAX_SOURCE_BYTES)
+            != source_document
+            or _regular(root, scenario_prefix + "/source-expectations.json", MAX_SOURCE_BYTES)
+            != source_expectations):
+        raise ValueError("authored product source and scenario archive differ")
+    if (json.loads(source_document) != document
+            or json.loads(source_expectations) != rubric):
+        raise ValueError("authored Ethernet v3 document or rubric differs from pinned source")
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    compiled = compile_document(validate_document(document, inventory), inventory)
+    if (compiled.status != "GENERATED_NOT_RUN"
+            or compiled.ned_source.count(control) != 1):
+        raise ValueError("authored product does not compile the exact 5ms Ethernet channel")
+    source_commit = report.get("sourceCommit")
+    if (manifest.get("commitSha") != source_commit
+            or manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED"
+            or manifest.get("workingTreeClean") is not True
+            or manifest.get("sourceDocumentSha256")
+               != hashlib.sha256(source_document).hexdigest()
+            or manifest.get("sourceExpectationsSha256")
+               != hashlib.sha256(source_expectations).hexdigest()
+            or product.get("manifestSha256")
+               != hashlib.sha256(raw_manifest).hexdigest()
+            or product.get("id") != label
+            or product.get("documentId") != document["id"]
+            or product.get("status") != manifest["status"]
+            or product.get("commitSha") != source_commit
+            or product.get("seed") != manifest.get("seed")
+            or product.get("workingTreeClean") is not True
+            or product.get("assertions") != manifest.get("assertions")
+            or product.get("rawFilesSha256") != manifest.get("rawFilesSha256")):
+        raise ValueError("authored product source, commit or original manifest claim differs")
+    independently_verified = verify_evidence(
+        manifest_path, inventory_path, engine_root,
+    )
+    if (independently_verified.get("verified") is not True
+            or independently_verified.get("status") != "CUSTOM_ASSERTIONS_PASSED"
+            or independently_verified.get("commitSha") != source_commit
+            or independently_verified.get("manifestSha256")
+               != product["manifestSha256"]
+            or independently_verified != product.get("independentReplay")):
+        raise ValueError("authored product claim differs from independent raw scenario replay")
+    return {
+        "status": "INDEPENDENT_PRODUCT_AUTHORED_ETH_DELAY_REPLAY_PASS",
+        "channelType": channel_type,
+        "sourceCommit": source_commit,
+        "originalManifestSha256": product["manifestSha256"],
+        "independentScenarioReplay": independently_verified,
+        "limitations": [
+            "The original source and native UDP observations are replayed, not re-executed.",
+            "Channel parameter measurements and positive UDP reception do not establish per-packet latency.",
+        ],
+    }

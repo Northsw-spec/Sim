@@ -6,11 +6,13 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.run_v3_eth_delay_native import augment_eth_delay_probe_ned
 from tools.verified_native_eth_delay import (
     NEEDLE, CONTROL, ETH1G_NEEDLE, ETH1G_CONTROL, MODES, PROBE_NAMES, parse_native_eth_delay_scalars,
-    replay_native_eth_delay_evidence, verify_native_eth_delay_pair,
+    replay_native_eth_delay_evidence, replay_product_authored_eth_delay_evidence,
+    verify_native_eth_delay_pair,
 )
 
 NETWORK = "SimNetwork_proof"
@@ -155,6 +157,65 @@ def fixture_1g(root: Path) -> None:
         *(case["observed"] for case in report["cases"]), channel_type="Eth1G",
     )
     report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
+
+
+
+def synthetic_authored_product_case(root: Path) -> dict:
+    """Bounded synthetic fixture: its mocked verifier is NOT native evidence."""
+    from tools.typed_v3_infrastructure_fixture import (
+        infrastructure_document, infrastructure_expectations,
+    )
+    label = "product-authored-eth1g-delay-5ms"
+    document = infrastructure_document(ssid_mismatch=False)
+    document["relations"][0]["properties"]["channelType"] = (
+        "inet.node.ethernet.Eth1G"
+    )
+    document["relations"][0]["properties"]["channelParameters"] = {
+        "delay": {"type": "duration", "value": "5ms"},
+    }
+    rubric = infrastructure_expectations()
+    doc_bytes = (json.dumps(document, sort_keys=True) + "\\n").encode()
+    exp_bytes = (json.dumps(rubric, sort_keys=True) + "\\n").encode()
+    write(root, label + "/document.json", doc_bytes)
+    write(root, label + "/expectations.json", exp_bytes)
+    folder = label + "/scenario-v3-infra-ssid-matched-fixture"
+    write(root, folder + "/source-document.json", doc_bytes)
+    write(root, folder + "/source-expectations.json", exp_bytes)
+    manifest = {
+        "status": "CUSTOM_ASSERTIONS_PASSED",
+        "commitSha": "a" * 40,
+        "workingTreeClean": True,
+        "scenarioId": document["id"],
+        "seed": 17,
+        "rawFilesSha256": {"run.log": "b" * 64},
+        "assertions": [{"synthetic": True}],
+        "sourceDocumentSha256": sha(doc_bytes),
+        "sourceExpectationsSha256": sha(exp_bytes),
+    }
+    manifest_raw = (json.dumps(manifest, sort_keys=True) + "\\n").encode()
+    write(root, folder + "/manifest.json", manifest_raw)
+    verified = {
+        "verified": True,
+        "status": "CUSTOM_ASSERTIONS_PASSED",
+        "commitSha": "a" * 40,
+        "manifestSha256": sha(manifest_raw),
+    }
+    report_path = root / "suite-report.json"
+    report = json.loads(report_path.read_text())
+    report["productAuthoredNativeIntegration"] = {
+        "id": label,
+        "documentId": document["id"],
+        "status": manifest["status"],
+        "commitSha": manifest["commitSha"],
+        "seed": manifest["seed"],
+        "assertions": manifest["assertions"],
+        "workingTreeClean": True,
+        "manifestSha256": sha(manifest_raw),
+        "rawFilesSha256": manifest["rawFilesSha256"],
+        "independentReplay": verified,
+    }
+    report_path.write_text(json.dumps(report, sort_keys=True) + "\\n")
+    return verified
 
 
 class NativeEthDelaySourceTests(unittest.TestCase):
@@ -334,6 +395,91 @@ class NativeEthDelaySourceTests(unittest.TestCase):
             report_path.write_text(json.dumps(report, sort_keys=True) + "\n")
             with self.assertRaisesRegex(ValueError, "unapproved native Ethernet channel profile"):
                 replay_native_eth_delay_evidence(root)
+
+
+    def test_authored_eth1g_case_is_independently_replayed_not_just_claimed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            verified = synthetic_authored_product_case(root)
+            with patch("tools.verify_evidence.verify_evidence", return_value=verified) as replay:
+                output = replay_product_authored_eth_delay_evidence(
+                    root, channel_type="Eth1G", engine_root=root,
+                    inventory_path=Path("capabilities/inet-4.7.0.json"),
+                )
+            self.assertEqual(
+                output["status"], "INDEPENDENT_PRODUCT_AUTHORED_ETH_DELAY_REPLAY_PASS",
+            )
+            replay.assert_called_once()
+
+    def test_authored_eth1g_replay_rejects_missing_and_forged_product_claim(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            with self.assertRaisesRegex(ValueError, "missing independently verified"):
+                replay_product_authored_eth_delay_evidence(
+                    root, channel_type="Eth1G", engine_root=root,
+                    inventory_path=Path("capabilities/inet-4.7.0.json"),
+                )
+            synthetic_authored_product_case(root)
+            path = root / "suite-report.json"
+            report = json.loads(path.read_text())
+            report["productAuthoredNativeIntegration"]["manifestSha256"] = "0" * 64
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "original manifest claim differs"):
+                replay_product_authored_eth_delay_evidence(
+                    root, channel_type="Eth1G", engine_root=root,
+                    inventory_path=Path("capabilities/inet-4.7.0.json"),
+                )
+
+    def test_authored_eth1g_replay_rejects_changed_source_even_if_rehashed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            synthetic_authored_product_case(root)
+            path = root / "product-authored-eth1g-delay-5ms/document.json"
+            source = json.loads(path.read_text())
+            source["relations"][0]["properties"]["channelParameters"]["delay"]["value"] = "10ms"
+            path.write_text(json.dumps(source))
+            # The replay compares the original source against the pinned
+            # authored document regardless of the self-reported SHA.
+            with self.assertRaisesRegex(ValueError, "source and scenario archive differ"):
+                replay_product_authored_eth_delay_evidence(
+                    root, channel_type="Eth1G", engine_root=root,
+                    inventory_path=Path("capabilities/inet-4.7.0.json"),
+                )
+
+    def test_authored_eth1g_replay_rejects_replayed_manifest_mismatch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            verified = synthetic_authored_product_case(root)
+            altered = dict(verified)
+            altered["manifestSha256"] = "f" * 64
+            with patch("tools.verify_evidence.verify_evidence", return_value=altered):
+                with self.assertRaisesRegex(ValueError, "differs from independent raw"):
+                    replay_product_authored_eth_delay_evidence(
+                        root, channel_type="Eth1G", engine_root=root,
+                        inventory_path=Path("capabilities/inet-4.7.0.json"),
+                    )
+
+    def test_authored_eth1g_replay_rejects_symlinked_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture_1g(root)
+            synthetic_authored_product_case(root)
+            path = (root / "product-authored-eth1g-delay-5ms"
+                    / "scenario-v3-infra-ssid-matched-fixture/manifest.json")
+            raw = path.read_bytes()
+            redirect = write(root, "attacker.json", raw)
+            self.assertEqual(redirect, raw)
+            path.unlink()
+            path.symlink_to(root / "attacker.json")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                replay_product_authored_eth_delay_evidence(
+                    root, channel_type="Eth1G", engine_root=root,
+                    inventory_path=Path("capabilities/inet-4.7.0.json"),
+                )
 
 
 if __name__ == "__main__":

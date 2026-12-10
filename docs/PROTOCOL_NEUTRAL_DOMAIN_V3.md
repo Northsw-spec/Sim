@@ -1894,3 +1894,32 @@ möjligt kanalparametervärde. Inga andra Ethernet-fält,
 kanaltyper eller vendor-profiler släpps fram automatiskt.
 Implementationen får inte beskrivas som CI-verifierad förrän
 alla tre flöden på **exakt denna nya commit** har PASS.
+
+## Separat oberoende produkt-originalreplay (2026-12-10)
+
+Tidigare verifierade det fristående `replay_v3_eth_delay.py` endast
+de två forskningskörningarnas råa kanalinstans-scalarvärden och källfiler.
+Den tredje, produktförfattade v3-körningen kontrollerades självständigt
+inne i native-runnern via `_verified_case`, men inte i det efterföljande
+**separata** replay-steget. Ett påstående om hela produktbevisets
+oberoende återspelning från just den separata CLI-kontrollen var därför
+för starkt.
+
+Nu kräver den separata kontrollen även `--engine-root` och återläser
+originalets `product-authored-.../document.json`,
+`expectations.json`, `source-document.json`, `source-expectations.json`
+och det enda originala `scenario-*/manifest.json`. Källinnehållet måste
+överensstämma **exakt** med den granskade positiva v3-infrastrukturfixturen
+och en enda typad `Eth100M.delay` respektive `Eth1G.delay=5ms`;
+ordinarie kompilator måste generera motsvarande NED-kanal.
+Den angivna originalmanifest-SHA:n, samma commit, positiva
+`CUSTOM_ASSERTIONS_PASSED`, rena arbetsträdet, råfilhasharna och
+förväntade assertions måste alla återfås. Till sist körs
+`verify_evidence()` självständigt mot den SHA-pinnade motorn och
+alla arkiverade original; dess returvärde måste vara identiskt med
+rapportens tidigare `independentReplay`.
+
+Syntetiska adversariella tester täcker borttaget/förfalskat produktbevis,
+ändrade källdokument, avvikande replay och symlänkad manifestfil.
+Detta är en **andra verifiering av samma råa körning**, inte en andra
+native-motorexekvering, och fortfarande inte uppmätt paketlatens.
