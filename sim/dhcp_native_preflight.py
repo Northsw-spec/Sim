@@ -232,6 +232,9 @@ def inspect_dhcp_native_compatibility(
         # The isolated research-only PoolGuardDhcpServer fixes this
         # narrow case; production remains blocked, NOT bound.
         issues.append("PINNED_INET_DHCP_SERVER_OUT_OF_POOL_OFFER_NATIVE_PROVEN")
+        # Upstream also overwrites already-leased requested addresses.
+        # The distinct-BOOTP-identity native collision probe is pending.
+        issues.append("PINNED_INET_DHCP_SERVER_OCCUPIED_LEASE_NEEDS_NATIVE_NEGATIVE")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
