@@ -8,7 +8,7 @@ import unittest
 
 from sim.dhcp_native_preflight import (
     PINNED_INET_COMMIT, PINNED_INET_VERSION, REVIEWED_NED_SOURCES,
-    inspect_dhcp_native_compatibility,
+    inspect_dhcp_native_compatibility, _source_interface_candidate,
 )
 from sim.domain import validate_document
 from sim.semantic import engine_binding_readiness
@@ -72,7 +72,10 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
         self.assertEqual(params["maxNumClients"], 100)
         self.assertEqual(params["leaseTime"], 3600)
         self.assertEqual(params["gateway"], "192.0.2.1")
-        self.assertNotIn("interface", params)
+        self.assertEqual(params["interface"], "eth0")
+        self.assertEqual(candidate.inet_interface_candidate, "eth0")
+        self.assertNotIn("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",
+                         candidate.blockers)
         self.assertNotIn("NODE_DHCP_UDP_APPLICATION_INTERFACE_NOT_REVIEWED",
                          candidate.blockers)
         self.assertIn("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",
@@ -90,6 +93,65 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
         self.assertIn("DHCP_DNS_OPTIONS_NOT_MAPPED_TO_PINNED_NED",
                       result.server_candidates[0].blockers)
         self.assertEqual(result.client_candidates[0].device_id, "host-b")
+        self.assertEqual(result.client_candidates[0].inet_interface_candidate, "eth0")
+        self.assertIsNone(result.server_candidates[0].inet_interface_candidate)
+
+    def test_exact_native_interface_requires_reviewed_gate_and_media(self):
+        node = {"properties": {"binding": {
+            "nedType": "inet.node.inet.StandardHost",
+            "gateSizes": {"ethg": 2},
+        }}}
+        port = {"properties": {
+            "mediaKind": "network.ethernet",
+            "binding": {"gate": "ethg", "index": 1},
+        }}
+        name, blockers = _source_interface_candidate(node, port, INV)
+        self.assertEqual((name, blockers), ("eth1", ()))
+        for mutation in (
+            lambda n, p: p["properties"]["binding"].update(index=2),
+            lambda n, p: p["properties"]["binding"].update(index=-1),
+            lambda n, p: p["properties"]["binding"].update(index=True),
+            lambda n, p: p["properties"]["binding"].update(gate="pppg"),
+            lambda n, p: n["properties"]["binding"].update(gateSizes={}),
+            lambda n, p: p["properties"].update(mediaKind="network.ppp"),
+            lambda n, p: n["properties"]["binding"].update(
+                nedType="inet.node.wireless.AccessPoint"),
+        ):
+            n, p = copy.deepcopy(node), copy.deepcopy(port)
+            mutation(n, p)
+            with self.subTest(n=n, p=p):
+                resolved, warnings = _source_interface_candidate(n, p, INV)
+                self.assertIsNone(resolved)
+                self.assertIn("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN", warnings)
+
+    def test_unreviewed_dhcp_ned_sha_blocks_physical_name_candidate(self):
+        doc = server_case(dns=False)
+        forged = copy.deepcopy(INV)
+        for decl in forged["declarations"]:
+            if decl["type"] == "inet.applications.dhcp.DhcpClient":
+                decl["sourceSha256"] = "0" * 64
+                break
+        result = inspect_dhcp_native_compatibility(doc, forged)
+        self.assertIsNone(result.server_candidates[0].inet_interface_candidate)
+        self.assertIn("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",
+                      result.server_candidates[0].blockers)
+        self.assertIn("MISSING_OR_UNREVIEWED_DHCP_NED",
+                      result.global_blockers)
+        self.assertFalse(result.engine_execution_enabled)
+
+    def test_pinned_inventory_cannot_be_replaced_for_interface_candidate(self):
+        original = server_case(dns=False)
+        valid = inspect_dhcp_native_compatibility(original, INV)
+        self.assertEqual(valid.server_candidates[0].inet_interface_candidate, "eth0")
+        poisoned = copy.deepcopy(INV)
+        poisoned["inet"]["version"] = "4.8.0"
+        result = inspect_dhcp_native_compatibility(original, poisoned)
+        self.assertIsNone(result.server_candidates[0].inet_interface_candidate)
+        self.assertIn(
+            "DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",
+            result.server_candidates[0].blockers,
+        )
+        self.assertFalse(result.engine_execution_enabled)
 
     def test_zero_and_fractional_second_leases_cannot_be_native_int(self):
         for lease, expected in (
@@ -124,6 +186,20 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
             candidate = inspect_dhcp_native_compatibility(doc, INV).server_candidates[0]
             with self.subTest(addr=addr):
                 self.assertIn(blocker, candidate.blockers)
+
+    def test_static_server_prefix_must_equal_dhcp_pool_subnet_prefix(self):
+        for prefix, should_block in ((24, False), (16, True), (25, True)):
+            doc = server_case(dns=False)
+            doc["facts"][-1]["data"]["prefixLength"] = prefix
+            candidate = inspect_dhcp_native_compatibility(doc, INV).server_candidates[0]
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    "DHCP_SERVER_INTERFACE_NETMASK_DIFFERS_FROM_POOL"
+                    in candidate.blockers, should_block,
+                )
+                self.assertFalse(
+                    inspect_dhcp_native_compatibility(doc, INV).engine_execution_enabled
+                )
 
     def test_foreign_pinned_source_and_forgeries_do_not_admit_runtime(self):
         for change in (

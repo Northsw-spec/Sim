@@ -168,3 +168,24 @@ and requests info logs for the native research modules. The
 assertion contract remains strict: both independent scalar checks
 and DORA messages must pass, in original source-ordered raw logs.
 Negative control still forbids a lease and ACK.
+
+## Exact DHCP source interface candidates
+
+The source-only preflight now uses the existing versioned physical
+port registry to derive a candidate INET interface name. A typed
+StandardHost Ethernet ethg[0] may be mapped to eth0 only after checking
+the declared gate vector size and the pinned INET inventory. Source
+interface IDs and their suffixes are never accepted as INET names.
+Unknown gates, indexes outside the declared gate vector, non-Ethernet
+interfaces, other NED node types and changed engine versions retain
+DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN and yield no name candidate.
+Even a valid candidate is not an executable DHCP app: client address
+ownership, actual packet evidence and an engine binding contract remain
+blocking requirements. Preflight still returns NOT_SEMANTICALLY_BOUND
+and engine_execution_enabled=False.
+
+A further pool safety rule checks the server's *actual static IPv4
+prefix length* against the DHCP pool CIDR prefix. Pinned DhcpServer.cc
+derives the allocation subnet from the server interface's address and
+netmask; an apparently compatible IP such as 192.0.2.1/16 does NOT
+implement a 192.0.2.0/24 source pool and must remain blocked.

@@ -20,6 +20,7 @@ from typing import Any, Mapping
 
 from .dhcp_source_contracts import SERVER, CLIENT, STATIC, plan_dhcp_source
 from .domain import DocumentError, validate_document
+from .physical_bindings import resolve_port
 
 PINNED_INET_COMMIT = "dfe270b21f38856874e3ba50ef964bd557e4bb99"
 PINNED_INET_VERSION = "4.7.0"
@@ -50,6 +51,7 @@ class DhcpServerCandidate:
     interface_id: str
     source_pool: str
     native_parameter_candidate: tuple[tuple[str, Any], ...]
+    inet_interface_candidate: str | None
     blockers: tuple[str, ...]
 
 
@@ -58,6 +60,7 @@ class DhcpClientCandidate:
     fact_id: str
     device_id: str
     interface_id: str
+    inet_interface_candidate: str | None
     blockers: tuple[str, ...]
 
 
@@ -106,6 +109,49 @@ def _pinned_source_blockers(inventory: Mapping[str, Any]) -> tuple[str, ...]:
     return ()
 
 
+
+def _source_interface_candidate(
+    node: Mapping[str, Any],
+    interface: Mapping[str, Any],
+    inventory: Mapping[str, Any],
+) -> tuple[str | None, tuple[str, ...]]:
+    """Read-only source-to-INET port name: exact pinned StandardHost ethg[index].
+
+    Graph port IDs such as host-b-eth0 are NOT INET network interface names.
+    Use the same reviewed physical port contract as the IPv4 source adapter,
+    and separately check that the node actually declared this gate index.
+    DHCP application binding/lease ownership is not implied by this mapping.
+    """
+    if _pinned_source_blockers(inventory):
+        return None, ("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",)
+    binding = node.get("properties", {}).get("binding")
+    props = interface.get("properties", {})
+    port = props.get("binding")
+    if (not isinstance(binding, Mapping)
+            or binding.get("nedType") != SUITABLE_RESEARCH_HOST):
+        return None, ("NODE_DHCP_UDP_APPLICATION_INTERFACE_NOT_REVIEWED",
+                      "DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN")
+    if props.get("mediaKind") != "network.ethernet":
+        return None, ("DHCP_INTERFACE_MEDIA_NOT_NATIVE_PROVEN",
+                      "DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN")
+    if not isinstance(port, Mapping):
+        return None, ("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",)
+    gate, index = port.get("gate"), port.get("index")
+    sizes = binding.get("gateSizes")
+    if (gate != "ethg" or type(index) is not int or index < 0
+            or not isinstance(sizes, Mapping)
+            or type(sizes.get(gate)) is not int
+            or index >= sizes[gate]):
+        return None, ("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",)
+    try:
+        contract = resolve_port(
+            SUITABLE_RESEARCH_HOST, gate, props["mediaKind"], inventory,
+        )
+    except DocumentError:
+        return None, ("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN",)
+    return contract.inet_interface_prefix + str(index), ()
+
+
 def inspect_dhcp_native_compatibility(
     document: Mapping[str, Any], inventory: Mapping[str, Any],
 ) -> DhcpNativePreflight:
@@ -122,6 +168,13 @@ def inspect_dhcp_native_compatibility(
         intent.interface_id: intent
         for intent in plan.addresses if intent.mode == "static"
     }
+    # DhcpServer.cc derives its actual pool *network* from the static
+    # interface netmask, not from a source-authored pool CIDR string.
+    static_prefix = {
+        fact["ownerId"]: fact["data"]["prefixLength"]
+        for fact in doc["facts"]
+        if fact["kind"] + "@" + str(fact["kindVersion"]) == STATIC
+    }
     pool_by_id = {pool.server_id: pool for pool in plan.pools}
     servers: list[DhcpServerCandidate] = []
     clients: list[DhcpClientCandidate] = []
@@ -135,20 +188,17 @@ def inspect_dhcp_native_compatibility(
                      if node is not None else None)
         port = next(ref["targetId"] for ref in fact["references"]
                     if ref["role"] == "interface")
-        issues: list[str] = []
-        if node_type != SUITABLE_RESEARCH_HOST:
-            issues.append("NODE_DHCP_UDP_APPLICATION_INTERFACE_NOT_REVIEWED")
         interface = elements[port]
-        media = interface["properties"]["mediaKind"]
-        if media not in {"network.ethernet", "network.ppp"}:
-            issues.append("DHCP_INTERFACE_MEDIA_NOT_REVIEWED")
-        issues.append("DHCP_INTERFACE_ID_TO_INET_NAME_NOT_PROVEN")
+        native_interface, port_blockers = _source_interface_candidate(
+            node, interface, inventory,
+        )
+        issues = list(port_blockers)
         if kind == CLIENT:
             # Even StandardHost must be proven to start unaddressed and to
             # install a real lease and routes only after DHCP ACK.
             issues.append("DYNAMIC_CLIENT_IPV4_AUTHORITY_NOT_NATIVE_VERIFIED")
             clients.append(DhcpClientCandidate(
-                fact["id"], owner, port, tuple(issues),
+                fact["id"], owner, port, native_interface, tuple(issues),
             ))
             continue
         pool = pool_by_id[fact["id"]]
@@ -164,7 +214,9 @@ def inspect_dhcp_native_compatibility(
             addr = ipaddress.IPv4Address(static_ip.configured_address)
             if addr not in subnet:
                 issues.append("DHCP_SERVER_INTERFACE_OUTSIDE_POOL_SUBNET")
-            elif start <= int(addr) <= end:
+            if static_prefix.get(port) != subnet.prefixlen:
+                issues.append("DHCP_SERVER_INTERFACE_NETMASK_DIFFERS_FROM_POOL")
+            if start <= int(addr) <= end:
                 issues.append("DHCP_SERVER_INTERFACE_ADDRESS_IN_LEASE_POOL")
         lease_seconds = _seconds(pool.lease_time)
         if lease_seconds is None:
@@ -180,6 +232,7 @@ def inspect_dhcp_native_compatibility(
         issues.append("UPSTREAM_REQUESTED_ADDRESS_POOL_BYPASS_NEEDS_NATIVE_NEGATIVE")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
+            *((("interface", native_interface),) if native_interface is not None else ()),
             ("numReservedAddresses", offset),
             ("maxNumClients", capacity),
             ("leaseTime", lease_seconds),
@@ -188,7 +241,7 @@ def inspect_dhcp_native_compatibility(
         servers.append(DhcpServerCandidate(
             fact["id"], owner, port,
             pool.subnet + ":" + pool.start + "-" + pool.end,
-            candidate, tuple(issues),
+            candidate, native_interface, tuple(issues),
         ))
 
     global_blockers = list(_pinned_source_blockers(inventory))
