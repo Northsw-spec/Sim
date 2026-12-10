@@ -117,3 +117,37 @@ References at pinned INET source revision:
 This command only reports source candidate mapping and blockers.
 Exit status 0 denotes that the *diagnostic* ran, never that DHCP
 works or is supported by the product.
+
+
+## Native DHCP client/server research suite (separate from source adapter)
+
+The research-only fixture in tools/typed_v3_dhcp_native_fixture.py
+uses two INET StandardHost nodes and one Eth100M link, one real
+Ipv4NetworkConfigurator and explicit *raw* INET DHCP app parameters.
+There are **no executable v3 DHCP facts**. The configurator XML grants
+a static address only to the server (192.0.2.1/24), and has an explicit
+client interface rule with no address or mask.
+
+The positive case starts DhcpServer at t=0 and the DhcpClient at t=0.
+The negative control has exactly the same topology, source parameters,
+seed, client start and ping probes but postpones server startup until
+t=100s (beyond the 14s simulation horizon). Both run under the exact
+pinned OMNeT++ 6.4.0 / INET 4.7.0 binary.
+
+tools/run_v3_dhcp_native.py makes the experiment an independent
+fail-closed native CI requirement: source graph validation and generated
+NED/INI structural checks, native application log assertions in the
+original run (Discover, Offer, Request and ACK in chronological order),
+a required PingApp native scalar result from the client after
+configuration, a no-ACK/no-IP-assignment/unreachable-ping negative,
+original run-log SHA-256, same SHA, same seed, clean repository, and
+independent raw manifest replay through the existing verified-case
+runner.
+
+**Limitations:** native *log* evidence and an ICMP reply scalar are
+not a decoded DHCP frame trace. Native packet payloads, client
+pre-DHCP IPv4 interface table snapshots, expiry/renewal, DNS options,
+requested-address out-of-pool negative, VLANs and relay all require
+separate trials. The native research experiment MUST NOT change
+the product DHCP @2 kinds from NOT_SEMANTICALLY_BOUND or be counted
+as a working typed source adapter.

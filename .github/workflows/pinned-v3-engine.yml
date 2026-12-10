@@ -140,6 +140,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-infrastructure-native-arp-evidence" \
             --timeout 55
+      - name: Research-only real INET DHCP DORA, bound IPv4 ping and unavailable-server control
+        run: |
+          python3 tools/run_v3_dhcp_native.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-research-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
