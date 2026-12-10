@@ -437,3 +437,37 @@ compliance is authorized. The current preflight blocker
 until the exact-HEAD pinned native engine produces the original PCAP
 and interface-scalar evidence. Typed v3 DHCP remains
 `NOT_SEMANTICALLY_BOUND` regardless of this outcome.
+
+## Research-only DHCP INIT-REBOOT ownership negative (pending native proof)
+
+The exact pinned INET 4.7.0 `DhcpServer::processDhcpMessage()`
+branches for INIT-REBOOT and RENEWING/REBINDING look up
+`leased[requestedIp]` / `leased[ciaddr]` and can send an ACK without
+checking the incoming DHCP BOOTP `chaddr` against the stored lease's
+`mac`. This is a separate defect from the out-of-pool and occupied
+requested-address DISCOVER paths. A missing owner check is **not**
+proof that a second physical host bound an address or that normal DHCP
+is cryptographically authenticated.
+
+A research-only `CrossMacRebootDhcpClient` sends a request for the
+already leased `192.0.2.100` with a different BOOTP/client-ID MAC
+(`02:11:22:33:44:55`) **after** the first client's native ACK,
+without a `serverIdentifier` and with `ciaddr=0`. This selects the
+pinned server's INIT-REBOOT handling. The original server is expected
+to ACK the forged request (with stored owner MAC and forged xid),
+while the corrected `PoolGuardDhcpServer` now rejects requests
+for active leases whose BOOTP `chaddr` differs from the stored owner.
+Normal same-owner REQUEST/ACK remains allowed. The protection compares
+claimed MAC addresses only; spoofing the owner's own MAC is still
+possible, so **no security authentication** is claimed.
+
+The trusted native runner now requires two original Ethernet PCAP
+recorders, source/topology/shared-library identity, the initial
+real DORA and first client's genuine `Ipv4InterfaceData` address, and
+an upstream inappropriate ACK versus protected absence of that ACK.
+The new independent fail-closed verifier and 12 source-only adversarial
+tests do not establish native evidence until exact-HEAD pinned engine
+results pass. The product preflight conservatively carries
+`PINNED_INET_DHCP_SERVER_CROSS_MAC_REBOOT_NEEDS_NATIVE_NEGATIVE`.
+It remains `NOT_SEMANTICALLY_BOUND`; no product DHCP adapter was
+registered.
