@@ -34,6 +34,9 @@ from sim.verified_native_dhcp_pool import (  # noqa: E402
 from sim.verified_native_dhcp_occupied import (  # noqa: E402
     verify_native_dhcp_occupied_address_guard,
 )
+from sim.verified_native_dhcp_ownership import (  # noqa: E402
+    verify_native_dhcp_cross_mac_reboot_guard,
+)
 from sim.verified_native_dhcp_interface_scalars import (  # noqa: E402
     MAX_SCALAR_BYTES, parse_dhcp_ipv4_native_scalars, verify_dhcp_ipv4_native_control,
 )
@@ -54,6 +57,8 @@ POOL_CLIENT_CPP = ROOT / "sim/observers/cpp/OutOfPoolDhcpClient.cc"
 POOL_CLIENT_NED = ROOT / "sim/observers/OutOfPoolDhcpClient.ned"
 COLLISION_CLIENT_CPP = ROOT / "sim/observers/cpp/LeaseCollisionDhcpClient.cc"
 COLLISION_CLIENT_NED = ROOT / "sim/observers/LeaseCollisionDhcpClient.ned"
+REBOOT_CLIENT_CPP = ROOT / "sim/observers/cpp/CrossMacRebootDhcpClient.cc"
+REBOOT_CLIENT_NED = ROOT / "sim/observers/CrossMacRebootDhcpClient.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -86,13 +91,16 @@ def native_dhcp_research_capture_ini(
     source_ini: str, *, corrected_client: bool = False,
     out_of_pool_client: bool = False, guarded_server: bool = False,
     collision_client: bool = False,
+    reboot_client: bool = False,
 ) -> str:
     """Trusted native PCAP + explicit research variants, never v3 facts."""
     if (type(corrected_client) is not bool or type(out_of_pool_client) is not bool
             or type(guarded_server) is not bool
-            or type(collision_client) is not bool):
+            or type(collision_client) is not bool
+            or type(reboot_client) is not bool):
         raise ValueError("native DHCP variants require explicit bool")
-    if sum((corrected_client, out_of_pool_client, collision_client)) > 1:
+    if sum((corrected_client, out_of_pool_client,
+            collision_client, reboot_client)) > 1:
         raise ValueError("research DHCP client variants are mutually exclusive")
     if (not isinstance(source_ini, str)
             or source_ini.count("[General]") != 1
@@ -133,6 +141,10 @@ def native_dhcp_research_capture_ini(
         replacements.append((
             '*.client.app[0].typename = "DhcpClient"',
             '*.client.app[0].typename = "sim.observers.LeaseCollisionDhcpClient"'))
+    if reboot_client:
+        replacements.append((
+            '*.client.app[0].typename = "DhcpClient"',
+            '*.client.app[0].typename = "sim.observers.CrossMacRebootDhcpClient"'))
     if guarded_server:
         replacements.append((
             '*.server.app[0].typename = "DhcpServer"',
@@ -151,10 +163,10 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     library_root.mkdir(parents=True, exist_ok=False)
     ned_root.mkdir(parents=True, exist_ok=False)
     for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP,
-                COLLISION_CLIENT_CPP):
+                COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
     for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
-                COLLISION_CLIENT_NED):
+                COLLISION_CLIENT_NED, REBOOT_CLIENT_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
@@ -189,16 +201,21 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
              library: Path, *, no_server: bool, timeout: int,
              corrected_client: bool = False, out_of_pool_client: bool = False,
              guarded_server: bool = False,
-             collision_client: bool = False) -> dict:
+             collision_client: bool = False,
+             reboot_client: bool = False) -> dict:
     if any(type(x) is not bool for x in
            (corrected_client, out_of_pool_client, guarded_server,
-            collision_client)):
+            collision_client, reboot_client)):
         raise ValueError("unapproved native DHCP client/server variants")
-    if sum((corrected_client, out_of_pool_client, collision_client)) > 1:
+    if sum((corrected_client, out_of_pool_client,
+            collision_client, reboot_client)) > 1:
         raise ValueError("mutually exclusive native DHCP client variants")
-    if (out_of_pool_client or guarded_server or collision_client) and no_server:
+    if (out_of_pool_client or guarded_server or
+            collision_client or reboot_client) and no_server:
         raise ValueError("pool attack variants cannot use delayed server control")
-    key = (("lease-collision-guarded" if guarded_server else "lease-collision-upstream")
+    key = (("cross-mac-reboot-guarded" if guarded_server else "cross-mac-reboot-upstream")
+           if reboot_client else
+           ("lease-collision-guarded" if guarded_server else "lease-collision-upstream")
            if collision_client else
            ("out-of-pool-guarded" if guarded_server else "out-of-pool-upstream")
            if out_of_pool_client else
@@ -227,7 +244,8 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
             generated.ini_source, corrected_client=corrected_client,
             out_of_pool_client=out_of_pool_client,
             guarded_server=guarded_server,
-            collision_client=collision_client),
+            collision_client=collision_client,
+            reboot_client=reboot_client),
         encoding="utf-8")
     results = case / "results"
     results.mkdir()
@@ -297,12 +315,14 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
         }
     return {
         "scenario": key,
-        "clientVariant": ("LEASE_COLLISION_SECOND_BOOTP_IDENTITY_RESEARCH"
+        "clientVariant": ("CROSS_MAC_INIT_REBOOT_RESEARCH"
+                          if reboot_client else
+                          ("LEASE_COLLISION_SECOND_BOOTP_IDENTITY_RESEARCH"
                           if collision_client else
                           ("OUT_OF_POOL_OPTION_50_RESEARCH"
                           if out_of_pool_client else
                           ("RESEARCH_RFC2131_SELECTING_PATCH" if corrected_client
-                           else "UPSTREAM_INET_4_7"))),
+                           else "UPSTREAM_INET_4_7")))),
         "serverVariant": ("RESEARCH_POOL_GUARDED" if guarded_server
                           else "UPSTREAM_INET_4_7"),
         "network": generated.network_type,
@@ -499,6 +519,41 @@ def main() -> int:
                 (x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in b]:
             raise RuntimeError("native occupied lease recorder mismatch")
 
+    # The pinned upstream INIT-REBOOT path does not check the BOOTP
+    # chaddr against the original lease owner. Both runs share source,
+    # physical packet recorder points, compiled observer and topology.
+    reboot_upstream = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, reboot_client=True)
+    reboot_guarded = run_case(
+        engine_root, output, inventory, library, no_server=False,
+        timeout=args.timeout, reboot_client=True, guarded_server=True)
+    if (reboot_upstream["sourceDocumentSha256"] !=
+            reboot_guarded["sourceDocumentSha256"]
+            or reboot_upstream["nativeNedSha256"] !=
+               reboot_guarded["nativeNedSha256"]
+            or reboot_upstream["structuralNedSha256"] !=
+               reboot_guarded["structuralNedSha256"]
+            or reboot_upstream["nativeObserverLibrarySha256"] !=
+               reboot_guarded["nativeObserverLibrarySha256"]
+            or reboot_upstream["nativeIniSha256"] ==
+               reboot_guarded["nativeIniSha256"]):
+        raise RuntimeError("cross-MAC INIT-REBOOT altered source/topology")
+    reboot_proofs = {}
+    for owner in ("client", "server"):
+        reboot_proofs[owner] = verify_native_dhcp_cross_mac_reboot_guard(
+            reboot_upstream["nativeDhcpPcap"][owner]["observations"],
+            reboot_guarded["nativeDhcpPcap"][owner]["observations"],
+            reboot_upstream["observed"], reboot_guarded["observed"])
+    if reboot_proofs["client"] != reboot_proofs["server"]:
+        raise RuntimeError("cross-MAC INIT-REBOOT capture owners disagree")
+    for case in (reboot_upstream, reboot_guarded):
+        a = case["nativeDhcpPcap"]["client"]["observations"]["observations"]
+        b = case["nativeDhcpPcap"]["server"]["observations"]["observations"]
+        if [(x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in a] != [
+                (x["messageType"], x["xid"], x["dhcpPayloadSha256"]) for x in b]:
+            raise RuntimeError("cross-MAC INIT-REBOOT recorder mismatch")
+
     report = {
         "schemaVersion": 3,
         "suite": "pinned-native-dhcp-rfc2131-selecting-research",
@@ -515,6 +570,8 @@ def main() -> int:
         "researchOutOfPoolClientNedSha256": digest(POOL_CLIENT_NED),
         "researchCollisionClientCppSha256": digest(COLLISION_CLIENT_CPP),
         "researchCollisionClientNedSha256": digest(COLLISION_CLIENT_NED),
+        "researchCrossMacRebootCppSha256": digest(REBOOT_CLIENT_CPP),
+        "researchCrossMacRebootNedSha256": digest(REBOOT_CLIENT_NED),
         "experiments": experiments,
         "outOfPoolServerAttackResearch": {
             "verification": pool_proofs,
@@ -527,6 +584,11 @@ def main() -> int:
             "verification": collision_proofs,
             "upstreamServer": collision_upstream,
             "guardedServer": collision_guarded,
+        },
+        "crossMacInitRebootOwnershipResearch": {
+            "verification": reboot_proofs,
+            "upstreamServer": reboot_upstream,
+            "guardedServer": reboot_guarded,
         },
         "researchClientInitialXidContinuityVerified": True,
         "rfc2131FullDhcpComplianceProven": False,
@@ -542,6 +604,7 @@ def main() -> int:
                       "researchClientInitialXidContinuityVerified": True,
                       "outOfPoolNativeServerGuardVerified": True,
                       "occupiedLeaseOfferGuardNativeVerified": True,
+                      "crossMacInitRebootGuardNativeVerified": True,
                       "rfc2131FullDhcpComplianceProven": False,
                       "sourceCommit": head}, sort_keys=True), flush=True)
     return 0
