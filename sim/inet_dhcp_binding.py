@@ -49,6 +49,23 @@ def _port(fact: Mapping[str, Any]) -> str:
     return refs[0]
 
 
+def _start_time(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict[str, str]:
+    """Bind DHCP boot time to the actual INET application timer.
+
+    Start must be observable within this simulation, never silently after
+    simTimeLimit. Native INET retains sole ownership of packet/lease timers.
+    """
+    raw = fact["data"].get("startTime", "0s")
+    seconds = _seconds(raw)
+    horizon = _seconds(document["simulation"]["simTimeLimit"])
+    if seconds < 0 or seconds >= horizon:
+        raise DocumentError(
+            "UNSUPPORTED_DHCP_RUNTIME",
+            "DHCP @3 startTime must be nonnegative and before simTimeLimit",
+        )
+    return {"type": "duration", "value": raw}
+
+
 def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict[str, Any]:
     """Produce the exact native INET parameters from the source facts."""
     data = fact["data"]
@@ -154,6 +171,8 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
         raise DocumentError("CONFLICTING_ADDRESS_AUTHORITY",
                             "dynamic DHCP client interface cannot also own static IPv4")
     server_ip = _static_ip(document, _port(server), server["data"])
+    for fact in [server, *clients]:
+        _start_time(document, fact)
     for f in document["facts"]:
         kind = _key(f)
         if kind in KINDS | {STATIC}:
@@ -245,13 +264,13 @@ def source_dhcp_app_contract(document: Mapping[str, Any]) -> dict[str, list[dict
             "maxNumClients": p["maxNumClients"],
             "gateway": fact["data"].get("router") or _source_server_ipv4(document, fact),
             "leaseTime": p["leaseTime"],
-            "startTime": {"type": "duration", "value": "0s"},
+            "startTime": {"type": "duration", "value": fact["data"].get("startTime", "0s")},
         }
         apps.setdefault(fact["ownerId"], []).append(fields)
     for fact in clients:
         apps.setdefault(fact["ownerId"], []).append({
             "typename": CLIENT_APP, "interface": "eth0",
-            "startTime": {"type": "duration", "value": "0s"},
+            "startTime": {"type": "duration", "value": fact["data"].get("startTime", "0s")},
         })
     return apps
 
@@ -282,11 +301,11 @@ def project_v3_dhcp_to_ir(
     add(owner, "app[0].maxNumClients", p["maxNumClients"])
     add(owner, "app[0].gateway", selected["serverIPv4"])
     add(owner, "app[0].leaseTime", p["leaseTime"])
-    add(owner, "app[0].startTime", {"type": "duration", "value": "0s"})
+    add(owner, "app[0].startTime", _start_time(document, server))
     for fact in client_facts:
         host = fact["ownerId"]
         add(host, "numApps", 1)
         add(host, "app[0].typename", CLIENT_APP)
         add(host, "app[0].interface", "eth0")
-        add(host, "app[0].startTime", {"type": "duration", "value": "0s"})
+        add(host, "app[0].startTime", _start_time(document, fact))
     return replace(plan, settings=plan.settings + tuple(settings))

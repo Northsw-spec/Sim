@@ -11,7 +11,8 @@ from sim.domain import DocumentError, validate_document
 from sim.model_binding import executable_ned_types_for_document
 from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
-    typed_v3_dhcp_document, typed_v3_dhcp_expectations,
+    typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
+    typed_v3_dhcp_expectations,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,6 +106,27 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         doc["relations"].pop()
         with self.assertRaises(DocumentError):
             self.model(doc)
+
+    def test_staggered_dhcp_source_schedules_real_native_app_startup(self):
+        doc = typed_v3_dhcp_staggered_document()
+        before = copy.deepcopy(doc)
+        model = self.model(doc)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        for value in ("app[0].startTime = 1s", "app[0].startTime = 2s",
+                      "app[0].startTime = 3s"):
+            self.assertIn(value, model.ini_source)
+        self.assertIn('app[1].typename = "PingApp"', model.ini_source)
+        self.assertEqual(before, doc)
+
+    def test_dhcp_startup_rejects_an_app_that_would_never_start(self):
+        for identity in ("dhcp-server", "dhcp-client-a", "dhcp-client-b"):
+            for value in ("12s", "13s", "100s"):
+                with self.subTest(identity=identity, value=value):
+                    doc = typed_v3_dhcp_document()
+                    next(f for f in doc["facts"] if f["id"] == identity)[
+                        "data"]["startTime"] = value
+                    with self.assertRaisesRegex(DocumentError, "startTime"):
+                        self.model(doc)
 
     def test_real_ping_assertions_use_actual_client_app_slot(self):
         expectations = typed_v3_dhcp_expectations()

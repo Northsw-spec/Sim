@@ -574,12 +574,14 @@
       "id": "v3-dhcp-product-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 1,
+      "expectedCases": 2,
       "requiredCaseIds": [
-        "typed-v3-executable-dhcp-two-hosts"
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start"
       ],
       "allCaseIds": [
-        "typed-v3-executable-dhcp-two-hosts"
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start"
       ]
     }
   ]

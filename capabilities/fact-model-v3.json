@@ -662,6 +662,9 @@
         "leaseTime": {
           "type": "duration"
         },
+        "startTime": {
+          "type": "duration"
+        },
         "router": {
           "type": "ipv4"
         },
@@ -690,7 +693,11 @@
         "network.device"
       ],
       "required": [],
-      "fields": {},
+      "fields": {
+        "startTime": {
+          "type": "duration"
+        }
+      },
       "roles": {
         "interface": {
           "targetKinds": [

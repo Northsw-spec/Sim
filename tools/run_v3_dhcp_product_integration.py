@@ -24,10 +24,12 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
-    typed_v3_dhcp_document, typed_v3_dhcp_expectations,
+    typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
+    typed_v3_dhcp_expectations,
 )
 
 LABEL = "typed-v3-executable-dhcp-two-hosts"
+STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
 EXTENSION = "SimCheckedDhcp"
 
 
@@ -46,8 +48,11 @@ def main() -> int:
         arg.error("native product run timeout must be 10..90s")
     output.mkdir(parents=True, exist_ok=True)
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    doc = validate_document(typed_v3_dhcp_document(), inventory)
-    model = compile_document(doc, inventory)
+    cases = (
+        (LABEL, typed_v3_dhcp_document()),
+        (STAGGERED_LABEL, typed_v3_dhcp_staggered_document()),
+    )
+    documents = []
     required = (
         'app[0].typename = "sim.observers.CheckedDhcpServer"',
         'app[0].typename = "sim.observers.Rfc2131DhcpClient"',
@@ -55,9 +60,18 @@ def main() -> int:
         "numReservedAddresses = 100",
         "maxNumClients = 100",
     )
-    if (model.status != "GENERATED_NOT_RUN"
-            or any(item not in model.ini_source for item in required)):
-        raise RuntimeError("executable product DHCP v3 did not emit real DHCP apps")
+    for label, source in cases:
+        doc = validate_document(source, inventory)
+        model = compile_document(doc, inventory)
+        if (model.status != "GENERATED_NOT_RUN"
+                or any(item not in model.ini_source for item in required)):
+            raise RuntimeError(label + ": v3 did not emit real DHCP applications")
+        if label == STAGGERED_LABEL and not all(
+            f"app[0].startTime = {seconds}" in model.ini_source
+            for seconds in ("1s", "2s", "3s")
+        ):
+            raise RuntimeError("staggered native startup schedule was discarded")
+        documents.append((label, doc))
     # Compiles real named shared C++ classes; no temporary INI rewrite or
     # research-only source topology is used by this product scenario.
     builder = subprocess.run([
@@ -80,32 +94,35 @@ def main() -> int:
                 "sim.observers.Rfc2131DhcpClient",
             }):
         raise RuntimeError("native DHCP build generated an unexpected library manifest")
-    proof = _verified_case(
-        LABEL, doc, typed_v3_dhcp_expectations(),
-        output=output, engine_root=engine, inventory_path=inventory_path,
-        timeout=args.timeout, extension_manifest=manifest_path,
-    )
-    if (proof["status"] != "CUSTOM_ASSERTIONS_PASSED"
-            or not proof["independentReplay"]["verified"]
-            or not proof["workingTreeClean"]
-            or len(proof["assertions"]) != 2):
-        raise RuntimeError("real DHCP-backed ping was not independently verified")
-    # Native actual assertions are read from the original .sca and independently
-    # replayed, not parsed from optimistic application log messages.
-    if not all(assertion["passed"] is True and assertion["matches"] == 1
-               for assertion in proof["assertions"]):
-        raise RuntimeError("real DHCP client's ICMP scalars did not pass")
+    proofs = []
+    for label, doc in documents:
+        proof = _verified_case(
+            label, doc, typed_v3_dhcp_expectations(),
+            output=output, engine_root=engine, inventory_path=inventory_path,
+            timeout=args.timeout, extension_manifest=manifest_path,
+        )
+        if (proof["status"] != "CUSTOM_ASSERTIONS_PASSED"
+                or not proof["independentReplay"]["verified"]
+                or not proof["workingTreeClean"]
+                or len(proof["assertions"]) != 2):
+            raise RuntimeError(label + ": native DHCP-backed ping not verified")
+        # Genuine .sca scalars, checked by independent replay.
+        if not all(assertion["passed"] is True and assertion["matches"] == 1
+                   for assertion in proof["assertions"]):
+            raise RuntimeError(label + ": native DHCP/ICMP scalars did not pass")
+        proofs.append(proof)
     suite = {
         "schemaVersion": 1,
         "suite": "v3-checked-dhcp-product-executable-network-document",
         "status": "PASS",
-        "commitSha": proof["commitSha"],
-        "cases": 1,
-        "results": [proof],
+        "commitSha": proofs[0]["commitSha"],
+        "cases": len(proofs),
+        "results": proofs,
         "scope": (
             "ordinary v3 DHCP @3 source facts emit real C++ DHCP server/client "
             "apps; a dynamically configured host exchanges actual PingApp "
-            "IPv4/ICMP traffic with the statically configured server"
+            "IPv4/ICMP traffic with the statically configured server, "
+            "including source-scheduled native DHCP startup"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }
@@ -113,10 +130,10 @@ def main() -> int:
         json.dumps(suite, indent=2, sort_keys=True) + "\n",
         encoding="utf-8")
     print(json.dumps({
-        "status": "PASS", "commitSha": proof["commitSha"],
-        "sourceDocumentId": doc["id"],
+        "status": "PASS", "commitSha": proofs[0]["commitSha"],
+        "sourceDocumentIds": [doc["id"] for _, doc in documents],
         "productExtension": EXTENSION,
-        "nativePingAsserted": True,
+        "cases": len(proofs), "nativePingAsserted": True,
     }, sort_keys=True), flush=True)
     return 0
 

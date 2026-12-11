@@ -123,6 +123,20 @@ def typed_v3_dhcp_document(*, with_ping: bool = True,
     }
 
 
+def typed_v3_dhcp_staggered_document() -> dict:
+    """Server and clients boot at different times in native INET.
+
+    No raw INI override, preassigned lease or simulated DHCP packet is used.
+    """
+    document = typed_v3_dhcp_document()
+    document["id"] = "typed-v3-executable-dhcp-staggered-start"
+    starts = {"dhcp-server": "1s", "dhcp-client-a": "2s", "dhcp-client-b": "3s"}
+    for fact in document["facts"]:
+        if fact["id"] in starts:
+            fact["data"]["startTime"] = starts[fact["id"]]
+    return document
+
+
 def typed_v3_dhcp_expectations() -> dict:
     """A real DHCP-acquired address is required to send successful PingApp."""
     return {
