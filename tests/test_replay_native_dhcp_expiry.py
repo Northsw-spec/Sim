@@ -79,8 +79,14 @@ def fixture(root: Path) -> dict:
             "server": bytes_pcap(
                 original + (alternate if reclaim else alternate[:1]),
                 after_four=True),
-            "client": bytes_pcap(original),
-            "challenger": bytes_pcap(alternate if reclaim else alternate[:1]),
+            # The real shared-switch native recorder sees both client
+            # identities on each host NIC. Preserve all frames for replay.
+            "client": bytes_pcap(
+                original + (alternate if reclaim else alternate[:1]),
+                after_four=True),
+            "challenger": bytes_pcap(
+                original + (alternate if reclaim else alternate[:1]),
+                after_four=True),
         }
         pcs = {}
         for host, buffer in wire.items():

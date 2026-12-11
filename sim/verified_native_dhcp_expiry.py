@@ -172,14 +172,24 @@ def verify_native_dhcp_expired_lease_reclamation(
     ):
         owner_packets = _observations(own, label=case_name + " original host")
         challenger_packets = _observations(alt, label=case_name + " challenger host")
-        if ([x.get("dhcpPayloadSha256") for x in owner_packets] !=
-                [x.get("dhcpPayloadSha256") for x in server[:4]]
-                or [x.get("dhcpPayloadSha256") for x in challenger_packets] !=
-                [x.get("dhcpPayloadSha256") for x in server[4:]]):
-            raise ValueError(case_name + ": expired DHCP raw Ethernet recorders disagree")
-        if (any(packet.get("clientMac") != owner for packet in owner_packets)
-                or any(packet.get("clientMac") != claimant for packet in challenger_packets)):
-            raise ValueError(case_name + ": original physical host BOOTP identities disagree")
+        # On the shared switch, all three recorders see the same L2
+        # broadcast DHCP frames (not just traffic originating at their own
+        # port). Source-bound native run 48679792130 confirmed this.
+        # Require the ENTIRE frame sequence in each original NIC PCAP,
+        # not a weaker filtered-only subset that could miss extra packets.
+        server_bytes = [(p.get("dhcpPayloadSha256"), p.get("clientMac"),
+                         p.get("messageType")) for p in server]
+        for physical, source in ((owner_packets, "owner.eth0"),
+                                 (challenger_packets, "challenger.eth0")):
+            captured = [(p.get("dhcpPayloadSha256"), p.get("clientMac"),
+                         p.get("messageType")) for p in physical]
+            if captured != server_bytes:
+                raise ValueError(
+                    case_name + ": expired DHCP raw Ethernet recorders disagree at "
+                    + source)
+        if any(packet.get("clientMac") not in {owner, claimant}
+               for packet in owner_packets + challenger_packets):
+            raise ValueError(case_name + ": unknown native BOOTP identity on shared switch")
     for label, values in (("upstream", upstream_scalars),
                           ("research", corrected_scalars)):
         if (set(values) != KEYS

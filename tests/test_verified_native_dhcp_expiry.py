@@ -75,10 +75,12 @@ def evidence():
     return (
         expiry_capture(first + second[:1], split_after_four=True),
         expiry_capture(first + second, split_after_four=True),
-        expiry_capture(first),
-        expiry_capture(first),
-        expiry_capture(second[:1]),
-        expiry_capture(second),
+        # Native EthernetSwitch floods DHCP broadcast frames: BOTH host
+        # NIC PCAPs contain the entire server-side DHCP transaction.
+        expiry_capture(first + second[:1], split_after_four=True),
+        expiry_capture(first + second, split_after_four=True),
+        expiry_capture(first + second[:1], split_after_four=True),
+        expiry_capture(first + second, split_after_four=True),
         expiry_scalars(),
         expiry_scalars(reclaimed=True),
     )
