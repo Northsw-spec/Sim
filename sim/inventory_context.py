@@ -19,6 +19,7 @@ from .source_contracts import _require_exact_json_tree
 class PinnedInventoryContext:
     baseline: dict[str, Any]
     canonical_signature: str
+    clone_payload: str | None = None
 
     @staticmethod
     def _signature(value: Mapping[str, Any], adapter_id: str) -> str:
@@ -42,10 +43,24 @@ class PinnedInventoryContext:
         cls, inventory: Mapping[str, Any], adapter_id: str,
     ) -> "PinnedInventoryContext":
         baseline = deepcopy(dict(inventory))
-        return cls(baseline, cls._signature(baseline, adapter_id))
+        canonical = cls._signature(baseline, adapter_id)
+        # Exact JSON-only input is already enforced by _signature. Preserve
+        # original mapping insertion order for adapters that iterate NED
+        # declaration fields; the canonical signature remains sorted.
+        # Parsing one validated snapshot is cheaper than traversing the
+        # entire nested NED inventory with deepcopy for EACH adapter.
+        clone_payload = json.dumps(
+            baseline, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+        )
+        return cls(baseline, canonical, clone_payload)
 
     def fresh_adapter_inventory(self) -> dict[str, Any]:
-        return deepcopy(self.baseline)
+        # Each renderer receives an independent, mutable JSON tree.
+        # The source snapshot is never handed out by reference. Existing
+        # instances constructed with the two-field API retain the old path.
+        if self.clone_payload is None:
+            return deepcopy(self.baseline)
+        return json.loads(self.clone_payload)
 
     def verify_after_adapter(
         self, adapter_inventory: Mapping[str, Any],

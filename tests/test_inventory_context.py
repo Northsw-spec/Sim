@@ -32,6 +32,40 @@ class InventoryContextTests(unittest.TestCase):
             context.verify_after_adapter(first, original, "example")
         context.verify_after_adapter(second, original, "example")
 
+    def test_snapshot_parser_preserves_order_values_and_adapter_isolation(self):
+        from unittest.mock import patch
+
+        original = {
+            "declarations": [
+                {"z": "åäö", "type": "inet.Example",
+                 "nested": [True, 1, 1.0, -0.0, None, {"b": "second", "a": "first"}]}
+            ],
+            "inet": {"version": "4.7.0"},
+        }
+        context = PinnedInventoryContext.capture(original, "example")
+        self.assertIsNotNone(context.clone_payload)
+        # A fresh adapter must use the validated serialized snapshot, not
+        # silently reintroduce a full deepcopy for every protocol adapter.
+        with patch("sim.inventory_context.deepcopy",
+                   side_effect=AssertionError("unexpected adapter deepcopy")):
+            first = context.fresh_adapter_inventory()
+            second = context.fresh_adapter_inventory()
+        self.assertEqual(first, original)
+        self.assertEqual(list(first), list(original))
+        self.assertEqual(list(first["declarations"][0]), list(original["declarations"][0]))
+        self.assertEqual(list(first["declarations"][0]["nested"][-1]),
+                         ["b", "a"])
+        self.assertIs(type(first["declarations"][0]["nested"][0]), bool)
+        self.assertIs(type(first["declarations"][0]["nested"][1]), int)
+        self.assertIs(type(first["declarations"][0]["nested"][2]), float)
+        self.assertIs(type(first["declarations"][0]["nested"][3]), float)
+        first["declarations"][0]["nested"][-1]["b"] = "mutated"
+        self.assertEqual(second["declarations"][0]["nested"][-1]["b"], "second")
+        self.assertEqual(context.baseline, original)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_after_adapter(first, original, "example")
+        context.verify_after_adapter(second, original, "example")
+
     def test_snapshot_preserves_exact_inventory_json_types(self):
         original = {"kind": {"count": 1, "active": True}}
         context = PinnedInventoryContext.capture(original, "test")

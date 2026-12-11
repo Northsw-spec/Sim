@@ -78,3 +78,17 @@ uppmätt kopieringstid per datatyp och adaptersteg samt totala väggtiden.
 Mätningen är utan OMNeT++-körning och gör inga påståenden om trafik,
 motorkapacitet eller faktisk toppminnesanvändning. Ingen instabil
 väggtidsgräns används som releasegrind.
+
+## Inventariesnapshot vid adaptersteg
+
+Efter att den faktiska kompilatorns kopior mätts separat använder
+`PinnedInventoryContext` en verifierad, ordningsbevarande JSON-snapshot
+för att skapa varje adapters isolerade muterbara inventarie. Snapshoten
+skapas en gång per kompilering efter strikt kontroll av JSON-typer och
+kanoniskt inventariefingeravtryck. Det tidigare `deepcopy`-anropet
+upprepas därför inte för varje adapter. Varje adapter får en ny oberoende
+JSON-struktur, och både arbetskopian, källinventariet och baslinjen
+kontrolleras fortfarande mot det kanoniska fingeravtrycket efter steget.
+Regressioner kontrollerar källtyp, fältordning, djupt nästlade ändringar,
+och att mutation upptäcks. Ändringen påverkar endast produktkompileringens
+inventariekopiering, inte OMNeT++-motorns exekvering.
