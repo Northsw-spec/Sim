@@ -434,11 +434,36 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
 
 
-    def test_all_80_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_mixed_50_host_native_case_is_mandatory_not_a_report_extra(self):
+        scale = next(item for item in MANIFEST["suites"]
+                     if item["id"] == "v3-scale-evidence")
+        identity = "two-switch-50-mixed-icmp-udp-tcp"
+        self.assertEqual(scale["expectedCases"], 8)
+        self.assertEqual(len(scale["allCaseIds"]), 8)
+        self.assertIn(identity, scale["requiredCaseIds"])
+        self.assertIn(identity, scale["allCaseIds"])
+        self.assertNotIn(identity, scale.get("observationOnlyIds", []))
+        # Neither deleting the case nor swapping in an unverified label
+        # can satisfy the exact native coverage manifest.
+        with self.assertRaises(CoverageError):
+            _assert_exact_suite_case_ids(
+                scale["id"],
+                [case for case in scale["allCaseIds"] if case != identity],
+                scale["allCaseIds"],
+            )
+        with self.assertRaises(CoverageError):
+            _assert_exact_suite_case_ids(
+                scale["id"],
+                [("forged-case" if case == identity else case)
+                 for case in scale["allCaseIds"]],
+                scale["allCaseIds"],
+            )
+
+    def test_all_81_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 80)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 81)
         self.assertEqual(len(MANIFEST["suites"]), 15)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

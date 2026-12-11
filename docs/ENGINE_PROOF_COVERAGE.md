@@ -20,7 +20,7 @@ is an executable product feature.
 
 At this revision the signed-off acceptance contract contains
 **17 executable fact kinds**, **15 source-owned suites** and
-**80 mandatory native cases**. Each suite has named case identities,
+**81 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -33,7 +33,9 @@ test-file names.
 - Product WLAN IPv4/ICMP near/far acceptance on explicit `wlan0`
   interfaces. Neither case asserts full AP association or WPA.
 - Native bounded v3 scale profiles, including 100 hosts and ten
-  simultaneous ICMP sources.
+  simultaneous ICMP sources. The eighth scale case requires 50 hosts
+  with ten simultaneous ICMP sources plus native UDP and TCP traffic
+  on the same OMNeT++/INET event timeline (35 separate assertions).
 - Six mandatory product DHCPv4 @3 cases, including exact interface
   bindings and independent two-client T1 renewal.
 
