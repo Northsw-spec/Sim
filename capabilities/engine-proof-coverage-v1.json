@@ -13,6 +13,8 @@
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
+    "network.service.dhcp-client@3",
+    "network.service.dhcp-server@3",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
@@ -26,7 +28,8 @@
     "v3-tcp-evidence",
     "v3-fault-evidence",
     "v3-ppp-evidence",
-    "v3-compound-evidence"
+    "v3-compound-evidence",
+    "v3-dhcp-product-evidence"
   ],
   "suites": [
     {
@@ -565,6 +568,18 @@
       "allCaseIds": [
         "infrastructure-native-arp-matched-ssid",
         "infrastructure-native-arp-wrong-ssid"
+      ]
+    },
+    {
+      "id": "v3-dhcp-product-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 1,
+      "requiredCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts"
+      ],
+      "allCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts"
       ]
     }
   ]
