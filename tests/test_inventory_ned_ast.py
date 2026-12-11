@@ -63,6 +63,40 @@ class NedAstInventoryTests(unittest.TestCase):
             self.assertEqual(row["status"], "DISCOVERED_AST_NOT_EXECUTABLE")
             self.assertNotIn("EXECUTABLE", row.keys())
 
+    def test_connections_preserve_native_order_conditions_and_channel_parameters(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            source = xml.replace(
+                b"</compound-module>",
+                b'<connections allow-unconnected="true" src-loc="/host/path:1">'
+                b'<connection src-module="a" src-gate="out" dest-module="b" '
+                b'dest-gate="in" type="inet.node.ethernet.EthernetLink" '
+                b'is-bidirectional="true" src-loc="/host/path:2">'
+                b'<parameters><param name="delay" type="double" value="5ms"/>'
+                b'</parameters><condition condition="enabled"/></connection>'
+                b'<connection-group><loop param-name="i" from-value="0" '
+                b'to-value="n-1"/><condition condition="useRadio"/>'
+                b'<connection src-module="a" src-gate="port" '
+                b'src-gate-index="i" dest-module="b" dest-gate="port" '
+                b'dest-gate-plusplus="true"/></connection-group>'
+                b'</connections></compound-module>',
+            )
+            row = index_ned_ast(source, inv, root)["declarations"][0]
+            connections = row["connections"]
+            self.assertEqual(connections["attributes"], {"allow-unconnected": "true"})
+            self.assertEqual([entry["kind"] for entry in connections["entries"]],
+                             ["connection", "connection-group"])
+            direct, group = connections["entries"]
+            self.assertEqual(direct["attributes"]["type"],
+                             "inet.node.ethernet.EthernetLink")
+            self.assertEqual(direct["parameters"][0]["attributes"]["value"], "5ms")
+            self.assertEqual(direct["conditions"], [{"condition": "enabled"}])
+            self.assertEqual(group["loops"][0]["to-value"], "n-1")
+            self.assertEqual(group["conditions"], [{"condition": "useRadio"}])
+            self.assertEqual(group["connections"][0]["attributes"]["src-gate-index"], "i")
+            self.assertEqual(group["connections"][0]["attributes"]["dest-gate-plusplus"], "true")
+            self.assertNotIn("src-loc", str(connections))
+
     def test_tampered_source_hash_is_explicitly_unmatched(self):
         scope, root, inv, xml = fake_ned_tree()
         with scope:

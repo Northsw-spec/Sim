@@ -2,8 +2,8 @@
 """Export *source declarations* from the pinned INET NEDXML AST.
 
 This does not grant protocol bindings, infer effective inherited parameters,
-evaluate NED expressions, or claim runtime behavior. Its purpose is to make
-the full upstream NED shape available for audited future adapter work.
+evaluate NED expressions, or claim runtime behavior. It records direct NED
+declarations and connection syntax for audited future adapter work.
 
 Uses the REAL pinned OMNeT++ 6.4 opp_nedtool 'convert --xml --merge' parser,
 not a regex that can confuse comments and nested statements with declarations.
@@ -70,6 +70,59 @@ def _properties(parameters: ET.Element | None) -> list[dict[str, Any]]:
             })
         result.append({"name": prop.get("name"), "keys": keys})
     return result
+
+
+def _ast_attributes(node: ET.Element) -> dict[str, str]:
+    """Keep native NEDXML expressions, excluding host-specific source locations."""
+    return dict(sorted(
+        (name, value) for name, value in node.attrib.items()
+        if name not in {"src-loc", "src-region"}
+    ))
+
+
+def _connection(node: ET.Element) -> dict[str, Any]:
+    if node.tag != "connection":
+        raise ValueError("unexpected native NED connection node: " + node.tag)
+    parameters = node.find("parameters")
+    return {
+        "attributes": _ast_attributes(node),
+        "parameters": [
+            {"attributes": _ast_attributes(param), "properties": _properties(param)}
+            for param in (parameters.findall("param") if parameters is not None else [])
+        ],
+        "properties": _properties(parameters),
+        "loops": [_ast_attributes(loop) for loop in node.findall("loop")],
+        "conditions": [
+            _ast_attributes(condition) for condition in node.findall("condition")
+        ],
+    }
+
+
+def _connections(node: ET.Element | None) -> dict[str, Any] | None:
+    if node is None:
+        return None
+    entries = []
+    for child in node:
+        if child.tag == "comment":
+            continue
+        if child.tag == "connection":
+            entries.append({"kind": "connection", **_connection(child)})
+        elif child.tag == "connection-group":
+            entries.append({
+                "kind": "connection-group",
+                "attributes": _ast_attributes(child),
+                "loops": [_ast_attributes(loop) for loop in child.findall("loop")],
+                "conditions": [
+                    _ast_attributes(condition)
+                    for condition in child.findall("condition")
+                ],
+                "connections": [
+                    _connection(connection) for connection in child.findall("connection")
+                ],
+            })
+        else:
+            raise ValueError("unexpected native NED connections child: " + child.tag)
+    return {"attributes": _ast_attributes(node), "entries": entries}
 
 
 def _read_declaration(
@@ -166,6 +219,7 @@ def _read_declaration(
             }
             for child in (submodules.findall("submodule") if submodules is not None else [])
         ],
+        "connections": _connections(node.find("connections")),
     }
 
 
