@@ -33,7 +33,8 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertEqual(len(rows), len(INVENTORY["declarations"]))
         self.assertEqual({row["type"] for row in rows},
                          {row["type"] for row in INVENTORY["declarations"]})
-        self.assertTrue(all(row["sourceStatus"] == "STRUCTURALLY_CLASSIFIED"
+        self.assertTrue(all(row["discoveryStatus"] == "DISCOVERED"
+                            and row["sourceStatus"] in {"DISCOVERED", "STRUCTURALLY_CLASSIFIED"}
                             and row["engineStatus"] == "NOT_TESTED"
                             and row["behaviorStatus"] == "NOT_VERIFIED"
                             for row in rows))
@@ -70,6 +71,15 @@ class InetModelClassificationTests(unittest.TestCase):
         altered["declarations"][0]["sourceSha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "unmatched AST source"):
             classify_index(index, altered)
+        no_base = copy.deepcopy(index)
+        no_base["declarations"][0]["extends"] = []
+        no_base["declarations"][0]["gates"] = [{
+            "name": "unreviewed", "direction": "output", "isVector": False,
+            "sizeExpression": None,
+        }]
+        gated = classify_index(no_base, inventory)["models"][0]
+        self.assertIn("UNBOUND_GATE_CONTRACT",
+                      {item["code"] for item in gated["blockers"]})
 
     def test_opt_in_v3_compilation_reuses_existing_engine_ir_and_renderers(self):
         source = directed_packet_document()
@@ -78,6 +88,27 @@ class InetModelClassificationTests(unittest.TestCase):
         model = compile_document(general, INVENTORY)
         self.assertEqual((model.network_type, model.ned_source, model.ini_source),
                          (previous.network_type, previous.ned_source, previous.ini_source))
+
+    def test_source_completeness_does_not_inherit_product_gate_blockers(self):
+        base = {"type": "inet.test.Base", "kind": "simple", "source": "src/test.ned",
+                "sourceSha256": "a" * 64, "inventoryMatched": True,
+                "extends": [], "implements": [], "imports": [], "parameters": [],
+                "gates": [{"name": "unreviewed", "direction": "output",
+                           "isVector": False, "sizeExpression": None}],
+                "submodules": [], "connections": None}
+        child = {**base, "type": "inet.test.Child", "extends": ["Base"],
+                 "gates": []}
+        inventory = {"inet": {"version": "4.7.0"},
+                     "declarations": [base, child]}
+        for order in ([base, child], [child, base]):
+            index = {"inetVersion": "4.7.0", "declarations": order,
+                     "inventoryMismatches": [], "inventoryOnlyDeclarations": []}
+            rows = {item["type"]: item for item in classify_index(index, inventory)["models"]}
+            self.assertTrue(rows["inet.test.Child"]["effective"]["complete"])
+            self.assertEqual(rows["inet.test.Child"]["sourceStatus"],
+                             "STRUCTURALLY_CLASSIFIED")
+            self.assertIn("UNBOUND_GATE_CONTRACT",
+                          {item["code"] for item in rows["inet.test.Child"]["blockers"]})
 
     def test_missing_and_wrong_typed_parameters_fail_before_render(self):
         for edit, code in (

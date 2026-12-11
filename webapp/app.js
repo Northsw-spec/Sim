@@ -1657,7 +1657,7 @@ async function fillModelDatalist() {
     const list = $("#model-types");
     list.replaceChildren();
     for (const item of result.items) { const option = document.createElement("option"); option.value = item.type; list.append(option); }
-    $("#model-search-note").textContent = `${result.total} träffar i inventariet. Modeller med DISCOVERED_UPSTREAM kräver ytterligare verifiering.`;
+    $("#model-search-note").textContent = `${result.total} träffar. Källklassificering och faktisk motorkörning redovisas separat.`;
   } catch (error) { $("#model-search-note").textContent = error.message; }
 }
 
@@ -1681,8 +1681,39 @@ async function renderModelResults(query) {
       const code = document.createElement("code"); code.textContent = model.type;
       const small = document.createElement("small"); small.textContent = `${model.kind} · ${model.source || "produktbunden modell"}`;
       details.append(code, small);
-      const chip = document.createElement("span"); chip.className = `status-chip ${model.status === "SCENARIO_VERIFIED" ? "good" : "neutral"}`; chip.textContent = model.status;
-      row.append(details, chip);
+      const actions = document.createElement("div");
+      const status = model.classification?.status || model.status;
+      const chip = document.createElement("span"); chip.className = `status-chip ${model.status === "SCENARIO_VERIFIED" ? "good" : "neutral"}`; chip.textContent = status;
+      actions.append(chip);
+      if (model.classification) {
+        const inspect = document.createElement("button");
+        inspect.type = "button"; inspect.className = "secondary-button";
+        inspect.textContent = "Visa kontrakt";
+        const panel = document.createElement("pre");
+        panel.className = "model-detail"; panel.hidden = true;
+        inspect.addEventListener("click", async () => {
+          if (!panel.hidden) { panel.hidden = true; inspect.textContent = "Visa kontrakt"; return; }
+          try {
+            const response = await api(`/api/models/${encodeURIComponent(model.type)}`);
+            const contract = response.classification;
+            panel.textContent = JSON.stringify({
+              status: contract.status,
+              configurationStatus: contract.configurationStatus,
+              generalConfigurationEligible: contract.generalConfigurationEligible,
+              engineStatus: contract.engineStatus,
+              behaviorStatus: contract.behaviorStatus,
+              requiredParameters: contract.requiredParameters,
+              parameters: contract.effective.parameters,
+              gates: contract.effective.gates,
+              submoduleDependencies: contract.submoduleDependencies,
+              blockers: contract.blockers,
+            }, null, 2);
+            panel.hidden = false; inspect.textContent = "Dölj kontrakt";
+          } catch (error) { panel.textContent = error.message; panel.hidden = false; }
+        });
+        actions.append(inspect);
+        row.append(details, actions, panel);
+      } else row.append(details, actions);
       container.append(row);
     }
     $("#model-pagination").textContent = `${result.items.length} av ${result.total} matchande deklarationer.`;

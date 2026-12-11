@@ -143,7 +143,7 @@
       <input id="expert-model-type" class="text-input" type="text" list="model-types" placeholder="inet.node.inet.StandardHost" autocomplete="off">
       <datalist id="model-types"></datalist>
       <button id="search-models" class="text-button align-left" type="button">Sök i inventariet</button>
-      <p id="model-search-note" class="micro-note">DISCOVERED_UPSTREAM är endast källinventering.</p>
+      <p id="model-search-note" class="micro-note">Källklassificering är skild från native-körning och verifierat beteende.</p>
     </div>
     <label class="field-label" for="device-id">Internt enhets-ID</label>
     <input id="device-id" class="text-input" type="text" maxlength="64" placeholder="switch-a">
@@ -218,7 +218,7 @@
   <dialog id="models-dialog" class="app-dialog models-dialog" aria-labelledby="models-dialog-title">
     <div class="dialog-top"><span class="eyebrow">VERSIONSBUNDET INVENTARIUM</span><button class="dialog-close" data-close="models-dialog" type="button" aria-label="Stäng">×</button></div>
     <h2 id="models-dialog-title">INET-modeller</h2>
-    <p>Inventariet innehåller NED-deklarationer. Endast modeller med uttrycklig status och verifiering räknas som Sim-stöd.</p>
+    <p>Inventariet innehåller NED-deklarationer. Öppna ett kontrakt för parametrar, portar, beroenden och blockeringsorsaker. Källklassificering är inget bevis för körbart protokollbeteende.</p>
     <input id="model-search" class="text-input" type="search" placeholder="Sök på typnamn…">
     <div id="model-results" class="model-results"></div>
     <p id="model-pagination" class="micro-note"></p>

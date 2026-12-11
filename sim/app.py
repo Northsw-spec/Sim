@@ -191,6 +191,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             contract = classified.get(item["type"])
             summary = None if contract is None or contract["sourceSha256"] != item["sourceSha256"] else {
                 "status": contract["status"],
+                "configurationStatus": contract["configurationStatus"],
                 "generalConfigurationEligible": contract["generalConfigurationEligible"],
                 "engineIrCompatible": contract["engineIrCompatible"],
                 "abstract": contract["abstract"],

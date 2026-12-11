@@ -55,6 +55,11 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                 or any(row[key] != source[key]
                        for key in ("kind", "source", "sourceSha256"))):
             raise ValueError("classification refuses unmatched AST source: " + row["type"])
+    from .physical_bindings import DIRECTED_GATES
+    reviewed_gates = {
+        (contract.module_type, contract.gate, contract.direction, contract.vector)
+        for contract in DIRECTED_GATES if contract.inet_version == "4.7.0"
+    }
 
     memo: dict[str, tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[str], list[dict[str, str]]]] = {}
     active: set[str] = set()
@@ -132,14 +137,9 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
 
     classified = []
     for row in rows:
-        params, gates, ancestry, issues = effective(row["type"])
+        params, gates, ancestry, inherited_issues = effective(row["type"])
+        issues = list(inherited_issues)
         abstract = row["kind"] in {"moduleinterface", "channelinterface"}
-        if abstract:
-            issues.append({"code": "ABSTRACT_INTERFACE", "reference": row["type"]})
-        if row["kind"] == "channel":
-            issues.append({"code": "CHANNEL_NOT_MODULE", "reference": row["type"]})
-        if row["kind"] == "network":
-            issues.append({"code": "NETWORK_NOT_SUBMODULE", "reference": row["type"]})
         for interface_name in row["implements"]:
             if _resolve_name(interface_name, row, by_type) is None:
                 issues.append({"code": "UNRESOLVED_INTERFACE", "reference": interface_name})
@@ -156,9 +156,20 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
         for key, param in params.items():
             if not param["isPattern"] and param["type"] is None:
                 issues.append({"code": "UNRESOLVED_PARAMETER_TYPE", "reference": key})
-        # A source contract is structurally usable only when every inherited
-        # declaration is known. Native execution remains a separate proof.
         source_complete = not issues
+        if abstract:
+            issues.append({"code": "ABSTRACT_INTERFACE", "reference": row["type"]})
+        if row["kind"] == "channel":
+            issues.append({"code": "CHANNEL_NOT_MODULE", "reference": row["type"]})
+        if row["kind"] == "network":
+            issues.append({"code": "NETWORK_NOT_SUBMODULE", "reference": row["type"]})
+        if row["kind"] in {"simple", "module"}:
+            for gate_name, gate in gates.items():
+                if (row["type"], gate_name, gate["direction"], gate["isVector"]) not in reviewed_gates:
+                    issues.append({"code": "UNBOUND_GATE_CONTRACT", "reference": gate_name})
+        # Source completeness and product gate readiness are separate claims.
+        # Native execution remains a separate proof from both.
+        eligible = row["kind"] in {"simple", "module"} and not issues
         classified.append({
             "type": row["type"], "kind": row["kind"],
             "source": row["source"], "sourceSha256": row["sourceSha256"],
@@ -170,12 +181,12 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                           "ancestry": ancestry, "complete": source_complete},
             "requiredParameters": required,
             "submoduleDependencies": dependencies,
-            "engineIrCompatible": (row["kind"] in {"simple", "module"}
-                                   and source_complete),
-            "status": "STRUCTURALLY_CLASSIFIED" if source_complete else "BLOCKED",
-            "generalConfigurationEligible": (row["kind"] in {"simple", "module"}
-                                      and source_complete),
-            "sourceStatus": "STRUCTURALLY_CLASSIFIED",
+            "engineIrCompatible": eligible,
+            "status": "STRUCTURALLY_CLASSIFIED" if eligible else "BLOCKED",
+            "generalConfigurationEligible": eligible,
+            "discoveryStatus": "DISCOVERED",
+            "sourceStatus": "STRUCTURALLY_CLASSIFIED" if source_complete else "DISCOVERED",
+            "configurationStatus": "CONFIGURABLE" if eligible else "BLOCKED",
             "compileStatus": "NOT_TESTED", "engineStatus": "NOT_TESTED",
             "behaviorStatus": "NOT_VERIFIED",
             "blockers": sorted({(x["code"], x["reference"]) for x in issues}),
@@ -186,6 +197,9 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                            for code, ref in row["blockers"]]
     return {"schemaVersion": 1, "inetVersion": "4.7.0",
             "contractId": CONTRACT_ID,
+            "statusLevels": ["DISCOVERED", "STRUCTURALLY_CLASSIFIED",
+                             "CONFIGURABLE", "COMPILABLE", "ENGINE_EXECUTED",
+                             "BEHAVIOR_VERIFIED", "BLOCKED"],
             "sourceInventoryDeclarationCount": len(rows),
             "models": classified}
 
