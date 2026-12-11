@@ -731,3 +731,30 @@ without enabling product DHCP. It remains a blocker pending full
 protocol lifecycle semantics. Full RFC 2131, expiry under loss,
 client retransmission, actual T2 rebinding success, and network
 partitions are not established. PR remains Draft; main unchanged.
+
+## Working application feature: import and analyze original DHCP PCAP
+
+`sim/dhcp_capture_analysis.py` is a real **application service**
+instead of a synthetic protocol oracle. It takes actual original
+classic Ethernet PCAP bytes through `sim/pcap_dhcp.py`, checks that
+the capture is complete with correct IPv4 checksums and valid UDP
+checksums when present, and returns a bounded per-client DHCP packet
+timeline, observed advertised lease intervals, and diagnostic
+warnings. It compares advertised ACK lease validity across different
+MAC identities to identify potential address collisions, notices
+DISCOVER/OFFER/REQUEST xid discontinuity and checks offered/ACKed
+addresses against a user-specified pool (never guessed from source).
+
+The local desktop app provides a UI at `/advanced` and an
+authenticated same-origin `POST /api/tools/dhcp-pcap/analyze` HTTP
+endpoint. The real CLI `tools/analyze_dhcp_pcap.py` reads a local
+user-chosen PCAP and reports the same JSON evidence. Uploads are
+strictly bounded to 8 MiB, are base64-decoded with validation, accept
+no filesystem path, and the UI inserts untrusted packet metadata using
+textContent. Source-only test bytes exercise operational error paths;
+they do not constitute native evidence.
+
+This feature **is working packet inspection**, not an executable DHCP
+protocol simulator. A DHCPACK on the wire is not proof of client
+installation or server internal state. Existing source-product DHCP
+blockers remain in place. PR stays Draft.

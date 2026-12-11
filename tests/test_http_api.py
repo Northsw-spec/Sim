@@ -57,6 +57,43 @@ class HttpApiTests(unittest.TestCase):
     def fixture():
         return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
 
+    def test_real_dhcp_pcap_analyzer_http_and_access_control(self):
+        # This is a real USER-VISIBLE API call, not native engine evidence.
+        from test_pcap_dhcp import packet, pcap
+        raw = pcap(
+            packet(1), packet(2, offered="192.0.2.100"),
+            packet(3, xid=0xA1B2C3D5),
+            packet(5, xid=0xA1B2C3D5, offered="192.0.2.100"),
+        )
+        payload = {
+            "pcapBase64": base64.b64encode(raw).decode("ascii"),
+            "expectedPool": {"start": "192.0.2.100", "end": "192.0.2.199"},
+        }
+        endpoint = "/api/tools/dhcp-pcap/analyze"
+        self.assertEqual(self.call("POST", endpoint, payload, authenticated=False)[0], 401)
+        self.assertEqual(self.call("POST", endpoint, payload, origin=False)[0], 403)
+        status, response = self.call("POST", endpoint, payload)
+        self.assertEqual(status, 200, response)
+        self.assertEqual(response["status"], "DHCP_PCAP_DECODED")
+        self.assertEqual(response["clients"][0]["lastAckAddress"], "192.0.2.100")
+        self.assertEqual(response["observedDhcpFrames"], 4)
+        self.assertEqual(response["issues"][0]["code"],
+                         "DISCOVER_REQUEST_XID_DISCONTINUITY")
+        self.assertEqual(response["captureSha256"], hashlib.sha256(raw).hexdigest())
+        self.assertFalse(response["productDhcpBindingAuthorized"])
+        self.assertFalse(response["actualClientInterfaceAssignmentVerified"])
+        self.assertEqual(self.call("POST", endpoint,
+                                  {"pcapBase64": "***="})[0], 400)
+        self.assertEqual(self.call("POST", endpoint,
+                                  {**payload, "path": "/etc/passwd"})[0], 400)
+        page_status, page = self.call("GET", "/advanced", authenticated=False)
+        self.assertEqual(page_status, 200)
+        self.assertIn(b'id="dhcp-analyze"', page)
+        self.assertIn(b'id="dhcp-pcap-file"', page)
+        script_status, script = self.call("GET", "/v3.js", authenticated=False)
+        self.assertEqual(script_status, 200)
+        self.assertIn(b"/api/tools/dhcp-pcap/analyze", script)
+
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
         self.assertEqual(self.call("POST", "/api/auth/check", {})[0], 200)

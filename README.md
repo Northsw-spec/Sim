@@ -123,3 +123,34 @@ Run `python3 tools/package_offline.py --output work/releases/Sim-source.tar.gz` 
 The public engine bundle preserves OMNeT++ 6.4.0's Academic Public License 1.1, its corresponding source tree, INET 4.7.0's LGPL-3.0 source and notices, and the licenses for included opp_env/Python dependencies. OMNeT++'s license is non-commercial absent separate permission. Read the exact license texts in the package before any redistribution or commercial use; the package does not change those upstream terms.
 
 The pinned YadiLab Legacy repository revision `aac82926ced3dbf4cac09242530762ac3da1fe80` has no root license file or package license metadata. Sim recreates the dark three-panel/SVG design independently; it does not copy Legacy source, assets or its network engine. See the limitations and UI verification in [docs/verification.md](docs/verification.md).
+
+## DHCP-PCAP-inspektion – körbar funktion i appen
+
+Den avancerade v3-arbetsytan (`/advanced`) har en **DHCP · analysera
+verklig PCAP**-panel. Välj en riktig klassisk Ethernet-PCAP (högst
+8 MiB), eventuellt en förväntad poolstart och poolslut, och klicka
+`Analysera DHCP-paket`. Appen visar klienternas MAC-identiteter,
+DORA-pakethistorik, erhållna DHCPACK och annonserad lease-tid,
+T1-unicast och T2-broadcast, avvikande DHCP-xid, erbjudanden/ACK utanför
+angiven pool och flera olika klienter som får överlappande ACK för
+samma IPv4. Inget resultat byggs från påhittad nätverkstrafik.
+
+Samma funktion kan anropas från ett klientprogram på den lokala,
+autentiserade HTTP-endpointen `POST /api/tools/dhcp-pcap/analyze`
+med JSON `{"pcapBase64":"...","expectedPool":{"start":"192.0.2.100","end":"192.0.2.199"}}`.
+`expectedPool` är valfritt, men måste vara ett giltigt komplett par
+om det anges. Den vanliga lokala åtkomstnyckeln, CSRF-token och
+same-origin-kontrollen gäller. Ingen inmatad filväg tillåts.
+
+Kommandoradsversionen analyserar en verklig PCAP direkt:
+
+```bash
+python3 tools/analyze_dhcp_pcap.py ./dhcp.pcap \
+  --pool-start 192.0.2.100 --pool-end 192.0.2.199
+```
+
+Datan är **observerade paketsändningar**, inte en simulering av
+DHCP-serverns interna leasetabell och inte bevis för att en viss klient
+installerade en adress. Produktens v3 DHCP-protokollbindning är ännu
+`NOT_SEMANTICALLY_BOUND`. En komplett PCAP med noll DHCP-paket
+returnerar noll observationer, inte en uppfunnen lease.
