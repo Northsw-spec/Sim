@@ -155,9 +155,21 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                             "dynamic DHCP client interface cannot also own static IPv4")
     server_ip = _static_ip(document, _port(server), server["data"])
     for f in document["facts"]:
-        if _key(f) not in KINDS | {STATIC}:
-            raise DocumentError("UNSUPPORTED_DHCP_RUNTIME",
-                                "checked DHCP profile only combines DHCP and explicit static IPv4 facts")
+        kind = _key(f)
+        if kind in KINDS | {STATIC}:
+            continue
+        if kind == "network.traffic.icmp@2":
+            destination = [ref["targetId"] for ref in f["references"]
+                           if ref["role"] == "destination"]
+            if (f["ownerId"] not in client_ids or destination != [server_id]
+                    or f["data"]["destinationAddress"] != server_ip):
+                raise DocumentError(
+                    "UNSUPPORTED_DHCP_RUNTIME",
+                    "DHCP-bound PingApp is supported from a client to its typed static server only",
+                )
+            continue
+        raise DocumentError("UNSUPPORTED_DHCP_RUNTIME",
+                            "checked DHCP only combines IPv4/DHCP with client-to-server ICMP")
     if static_ports != {_port(server)}:
         raise DocumentError("UNSUPPORTED_DHCP_RUNTIME",
                             "checked DHCP bounded profile requires only one static server IP")
@@ -165,7 +177,7 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
     # An INET switch bridges all its ethg ports. IP hosts never bridge ports.
     physical = [r for r in document["relations"]
                 if r["kind"] == "network.physical-link"]
-    if len(physical) != len(host_ids) if switch_ids else len(physical) != 1:
+    if len(physical) != (len(host_ids) if switch_ids else 1):
         raise DocumentError("INVALID_DHCP_TOPOLOGY", "DHCP Ethernet link count is incomplete")
     if len(physical) != len(document["relations"]):
         raise DocumentError("INVALID_DHCP_TOPOLOGY",
