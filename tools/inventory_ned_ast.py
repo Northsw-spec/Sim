@@ -80,16 +80,20 @@ def _ast_attributes(node: ET.Element) -> dict[str, str]:
     ))
 
 
+def _parameter_entries(parameters: ET.Element | None) -> list[dict[str, Any]]:
+    return [
+        {"attributes": _ast_attributes(param), "properties": _properties(param)}
+        for param in (parameters.findall("param") if parameters is not None else [])
+    ]
+
+
 def _connection(node: ET.Element) -> dict[str, Any]:
     if node.tag != "connection":
         raise ValueError("unexpected native NED connection node: " + node.tag)
     parameters = node.find("parameters")
     return {
         "attributes": _ast_attributes(node),
-        "parameters": [
-            {"attributes": _ast_attributes(param), "properties": _properties(param)}
-            for param in (parameters.findall("param") if parameters is not None else [])
-        ],
+        "parameters": _parameter_entries(parameters),
         "properties": _properties(parameters),
         "loops": [_ast_attributes(loop) for loop in node.findall("loop")],
         "conditions": [
@@ -216,6 +220,13 @@ def _read_declaration(
                 "vectorSizeExpression": child.get("vector-size"),
                 "condition": condition.get("condition") if
                     (condition := child.find("condition")) is not None else None,
+                "parameters": _parameter_entries(child.find("parameters")),
+                "properties": _properties(child.find("parameters")),
+                "gates": [
+                    {"attributes": _ast_attributes(gate),
+                     "properties": _properties(gate)}
+                    for gate in child.findall("gates/gate")
+                ],
             }
             for child in (submodules.findall("submodule") if submodules is not None else [])
         ],
@@ -337,6 +348,20 @@ def assert_reviewed_examples(index: Mapping[str, Any]) -> None:
     ):
         raise ValueError("pinned IPacketFlow @omittedTypename AST changed")
     exact("inet.queueing.common.OmittedPacketFlow")
+    tsn = exact("inet.node.tsn.TsnDevice")
+    gptp = [child for child in tsn["submodules"] if child["name"] == "gptp"]
+    if (len(gptp) != 1
+            or gptp[0]["condition"] != "hasTimeSynchronization"
+            or not any(param["attributes"].get("name") == "gptpNodeType"
+                       and param["attributes"].get("value") == '"SLAVE_NODE"'
+                       for param in gptp[0]["parameters"])):
+        raise ValueError("pinned TsnDevice gptp submodule override drifted")
+    grouped = [entry for entry in tsn["connections"]["entries"]
+               if entry["kind"] == "connection-group"]
+    if (len(grouped) != 1
+            or grouped[0]["conditions"] != [{"condition": "hasTimeSynchronization"}]
+            or len(grouped[0]["connections"]) != 2):
+        raise ValueError("pinned TsnDevice conditional connections drifted")
 
 
 def assert_full_inventory_parity(index: Mapping[str, Any]) -> None:

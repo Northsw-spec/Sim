@@ -97,6 +97,25 @@ class NedAstInventoryTests(unittest.TestCase):
             self.assertEqual(group["connections"][0]["attributes"]["dest-gate-plusplus"], "true")
             self.assertNotIn("src-loc", str(connections))
 
+    def test_submodule_overrides_keep_typed_expression_and_gate_size(self):
+        scope, root, inv, xml = fake_ned_tree()
+        with scope:
+            source = xml.replace(
+                b'vector-size="numApps"/>',
+                b'vector-size="numApps"><parameters is-implicit="true">'
+                b'<param name="localPort" value="5000 + index" is-default="true"/>'
+                b'<property name="display"/></parameters><gates>'
+                b'<gate name="out" vector-size="numPorts"/>'
+                b'</gates></submodule>',
+            )
+            app = index_ned_ast(source, inv, root)["declarations"][0]["submodules"][0]
+            self.assertEqual(app["parameters"][0]["attributes"], {
+                "is-default": "true", "name": "localPort", "value": "5000 + index",
+            })
+            self.assertEqual(app["properties"][0]["name"], "display")
+            self.assertEqual(app["gates"][0]["attributes"],
+                             {"name": "out", "vector-size": "numPorts"})
+
     def test_tampered_source_hash_is_explicitly_unmatched(self):
         scope, root, inv, xml = fake_ned_tree()
         with scope:
