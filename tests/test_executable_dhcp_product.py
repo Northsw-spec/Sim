@@ -63,6 +63,30 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                         "atomically with source code",
                     )
 
+    def test_bound_ipv4_probe_includes_its_pinned_inet_type_header(self):
+        # The real native build previously failed despite source-only tests
+        # passing: DhcpClient.h does not transitively declare
+        # Ipv4InterfaceData. Keep this explicit C++ dependency visible in
+        # fast CI; the compiled native job remains the final authority.
+        cpp = (ROOT / "sim/observers/cpp/Rfc2131DhcpClient.cc").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            '#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"',
+            cpp,
+        )
+        self.assertIn(
+            'ie->getProtocolData<Ipv4InterfaceData>()->getIPAddress()',
+            cpp,
+        )
+        self.assertIn('DhcpClient::handleDhcpAck(ack)', cpp)
+        self.assertLess(
+            cpp.index('DhcpClient::handleDhcpAck(ack)'),
+            cpp.index('ie->getProtocolData<Ipv4InterfaceData>()'),
+        )
+        self.assertIn(
+            'recordScalar("dhcpLastBoundIpv4U32"', cpp,
+        )
+
     def test_t1_renewal_evidence_requires_real_native_ack_not_only_ping(self):
         # Both genuine PingApp scalars AND *native client lifecycle scalars*
         # must be present. A noisy or suppressed Cmdenv log cannot be
