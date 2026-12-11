@@ -323,7 +323,7 @@ class TwoPhysicalHostOracleTests(unittest.TestCase):
                 # The shared native DHCP PCAP injector is allowed to
                 # reject an already augmented malicious INI even before
                 # this research selector's own provenance assertion.
-                with self.assertRaisesRegex(ValueError, "unapproved source"):
+                with self.assertRaisesRegex(ValueError, "unapproved repeated"):
                     native_two_host_capture_ini(ini, guarded=guarded)
 
     def test_cannot_inject_nonboolean_guard(self):
