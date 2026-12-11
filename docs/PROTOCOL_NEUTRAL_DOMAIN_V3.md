@@ -1800,20 +1800,35 @@ produktens tidigare `configurationStatus`:
   `module_instance`-konfiguration: 628 `simple` och 391 `module`.
 - 225 `moduleinterface`-deklarationer visas som `TYPE_CONSTRAINT_ONLY`;
   de blir inte exekverbara noder.
-- 13 `channel`- och 11 `network`-deklarationer är upptäckta men har ännu
-  ingen generell kanal-/rotnätverkskompilator.
+- Samtliga 13 `channel`-deklarationer har nu source-schema för explicita
+  `network.directed-connection`-kanaler. Tre versionerade OMNeT++ 6.4.0
+  inbyggda channel-kontrakt tillhandahåller ärvda parametrar; deras
+  `sourceLineage` ingår i EngineIR:s kontraktsfingeravtryck. Det frigör inte
+  generiska fysiska länkar från befintlig medie-/kanalgrind.
+- 11 `network`-deklarationer är upptäckta men saknar ännu en generell
+  root-network-kompilator.
 - Varje källa fortsätter ha separata `compileStatus`, `engineStatus` och
   `behaviorStatus`. Källklassificeringen lämnar dessa som `NOT_TESTED`,
-  `NOT_TESTED` respektive `NOT_VERIFIED`.
+  `NOT_TESTED` respektive `NOT_VERIFIED`; ett separat scenarioresultat
+  höjer inte katalogens generella protokollstatus.
 
 Det generiska opt-in-kontraktet `inet-ast-4.7.0` kan användas på en
 `network.module` eller `network.device`. Det validerar obligatoriska
-parametrar och portar mot effektivt schema från den exakta källhashen,
-fångar källhashen i EngineIR-identiteten och skickar därefter modultypen
-vidare som en native NED-instans. En compound-moduls interna submoduler,
+parametrar och portar mot effektivt schema från den fullständiga, hashbundna
+NED-arvslinjen, fångar dess kontraktsfingeravtryck i EngineIR-identiteten
+och skickar därefter modultypen vidare som en native NED-instans. En
+compound-moduls interna submoduler,
 villkor och `like`-val ägs av den befintliga INET-typen och löses av native
 NED/INET. Sim plattar inte ut dem i en falsk graf. Native NED-laddning och
 motorkörning behövs fortfarande för att visa att ett enskilt val fungerar.
+
+Generiska channel-kontrakt gäller endast uttryckliga riktade NED-kopplingar.
+Parameterformuläret och typed literals härleds från source-schema och
+versionslåsta OMNeT++-deklarationer, inklusive ärvda
+`ned.DatarateChannel`-parametrar; okända eller otillräckligt typade värden
+avvisas. Den lokala pinned-körningen verifierar `ThruputMeteringChannel`
+med `datarate = 1Mbps` i ett source/sink-scenario, inte samtliga 13 kanalers
+beteende eller fysiska media-profiler.
 
 Direktdeklarerade funktionella portar kan nu valideras från det exakta
 källschemat även när inget protokolladapterkontrakt finns, exempelvis

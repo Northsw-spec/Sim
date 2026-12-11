@@ -195,6 +195,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                 "configurationStatus": contract["configurationStatus"],
                 "generalConfigurationEligible": contract["generalConfigurationEligible"],
                 "genericInstantiationEligible": contract.get("genericInstantiationEligible", False),
+                "genericChannelEligible": contract.get("genericChannelEligible", False),
                 "contextCoverage": contract.get("contextCoverage", []),
                 "engineIrCompatible": contract["engineIrCompatible"],
                 "abstract": contract["abstract"],
@@ -229,6 +230,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         by_name = {item["type"]: item for item in catalog.get("models", [])}
         declarations = {item["type"]: item for item in self.inventory["declarations"]}
         if (catalog.get("inetVersion") != self.inventory.get("inet", {}).get("version")
+                or catalog.get("omnetppVersion") != self.inventory.get("engineArtifacts", {}).get("omnetppVersion")
                 or catalog.get("sourceInventoryDeclarationCount") != len(declarations)
                 or by_name.keys() != declarations.keys()
                 or len(by_name) != len(catalog.get("models", []))
@@ -239,6 +241,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         if not isinstance(summary, dict) or summary.get("declarationCount") != len(declarations):
             raise RuntimeError("pinned model coverage matrix lacks a complete coverage summary")
         return {"inetVersion": catalog["inetVersion"],
+                "omnetppVersion": catalog.get("omnetppVersion"),
                 "contractId": catalog["contractId"],
                 "coverage": summary,
                 "catalogueUri": "/api/models",

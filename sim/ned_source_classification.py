@@ -6,6 +6,7 @@ assert C++ availability, network behavior, or a successful engine run.
 from __future__ import annotations
 
 import json
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
@@ -24,6 +25,49 @@ _GENERIC_SCHEMA_BLOCKERS = frozenset({
     "UNSUPPORTED_REQUIRED_PARAMETER_TYPE",
 })
 _GENERIC_PARAMETER_VALUE_TYPES = frozenset({"bool", "int", "double", "string", "xml"})
+
+
+def _builtin_ned_channels(inventory: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Pinned OMNeT++ built-in channel declarations from its 6.4.0 NED docs."""
+    version = inventory.get("engineArtifacts", {}).get("omnetppVersion")
+    if version != "6.4.0":
+        return {}
+
+    def parameter(name: str, kind: str, default: str,
+                  unit: str | None = None) -> dict[str, Any]:
+        properties = [{"name": "mutable", "keys": []}]
+        if unit:
+            properties.append({"name": "unit", "keys": [{"name": "", "literals": [unit]}]})
+        return {"name": name, "type": kind, "declaredValue": default,
+                "isDefault": True, "isPattern": False, "isVolatile": False,
+                "properties": properties}
+
+    declarations = {
+        "ned.IdealChannel": [],
+        "ned.DelayChannel": [
+            parameter("disabled", "bool", "false"),
+            parameter("delay", "double", "0s", "s"),
+        ],
+        "ned.DatarateChannel": [
+            parameter("disabled", "bool", "false"),
+            parameter("delay", "double", "0s", "s"),
+            parameter("datarate", "double", "0bps", "bps"),
+            parameter("ber", "double", "0"),
+            parameter("per", "double", "0"),
+        ],
+    }
+    result = {}
+    for name, parameters in declarations.items():
+        canonical = json.dumps({"omnetppVersion": version, "type": name,
+                                "parameters": parameters},
+                               sort_keys=True, separators=(",", ":"))
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        result[name] = {
+            "type": name, "kind": "channel", "sourceKind": "OMNETPP_BUILTIN_NED",
+            "omnetppVersion": version, "contractSha256": digest,
+            "parameters": parameters,
+        }
+    return result
 
 
 def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> dict[str, Any]:
@@ -46,6 +90,15 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                 or any(row[key] != source[key]
                        for key in ("kind", "source", "sourceSha256"))):
             raise ValueError("classification refuses unmatched AST source: " + row["type"])
+    builtin_contracts = _builtin_ned_channels(inventory)
+    if set(by_type) & set(builtin_contracts):
+        raise ValueError("INET index collides with an OMNeT++ built-in NED declaration")
+    by_type.update({name: {
+        "type": name, "kind": "channel", "source": "OMNeT++ 6.4.0 built-in NED",
+        "sourceSha256": item["contractSha256"], "extends": [], "implements": [],
+        "imports": [], "innerTypes": [], "parameters": item["parameters"],
+        "gates": [], "submodules": [], "connections": None,
+    } for name, item in builtin_contracts.items()})
     from .physical_bindings import DIRECTED_GATES
     reviewed_gates = {
         (contract.module_type, contract.gate, contract.direction, contract.vector)
@@ -98,12 +151,16 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                 continue
             inherited = params.get(key, {})
             # A NED override may omit its type; retain the inherited type.
+            properties = param.get("properties", []) or inherited.get("properties", [])
             params[key] = {
                 "type": param["type"] or inherited.get("type"),
                 "declaredValue": param["declaredValue"],
                 "isDefault": param["isDefault"],
                 "isPattern": param["isPattern"],
-                "unit": next((literal for prop in param.get("properties", [])
+                "isVolatile": param.get("isVolatile", inherited.get("isVolatile", False)),
+                "isMutable": any(prop["name"] == "mutable" for prop in properties),
+                "properties": properties,
+                "unit": next((literal for prop in properties
                               if prop["name"] == "unit"
                               for part in prop["keys"]
                               for literal in part["literals"]), inherited.get("unit")),
@@ -195,6 +252,13 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
         generic_instantiation_eligible = (
             row["kind"] in {"simple", "module"} and not schema_issues
         )
+        channel_issues = [
+            item for item in issues
+            if item["code"] != "CHANNEL_NOT_MODULE"
+            and (item["code"] != "UNRESOLVED_PARAMETER_TYPE"
+                 or item["reference"] in required)
+        ]
+        generic_channel_eligible = row["kind"] == "channel" and not channel_issues
         if row["kind"] in {"simple", "module"}:
             context_blockers = schema_issues
             context_status = ("SOURCE_SCHEMA_READY" if generic_instantiation_eligible
@@ -204,9 +268,9 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                                  "reference": row["type"]}]
             context_status = "NOT_IMPLEMENTED"
         elif row["kind"] == "channel":
-            context_blockers = [{"code": "GENERIC_CHANNEL_CONFIGURATION_NOT_IMPLEMENTED",
-                                 "reference": row["type"]}]
-            context_status = "NOT_IMPLEMENTED"
+            context_blockers = channel_issues
+            context_status = ("SOURCE_SCHEMA_READY" if generic_channel_eligible
+                              else "BLOCKED")
         elif row["kind"] in {"moduleinterface", "channelinterface"}:
             context_blockers = [{"code": "TYPE_CONSTRAINT_ONLY",
                                  "reference": row["type"]}]
@@ -240,6 +304,7 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
             }),
             "submoduleDependencies": dependencies,
             "genericInstantiationEligible": generic_instantiation_eligible,
+            "genericChannelEligible": generic_channel_eligible,
             "contextCoverage": [{
                 "context": ("module_instance" if row["kind"] in {"simple", "module"}
                             else "simulation_root" if row["kind"] == "network"
@@ -247,7 +312,8 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                             else "type_constraint" if row["kind"] in {"moduleinterface", "channelinterface"}
                             else "unknown"),
                 "status": context_status,
-                "nativeValidation": "REQUIRED" if generic_instantiation_eligible else "NOT_REACHED",
+                "nativeValidation": "REQUIRED"
+                if generic_instantiation_eligible or generic_channel_eligible else "NOT_REACHED",
                 "nativeOwnedInternals": native_owned_internals,
                 "blockers": sorted({(x["code"], x["reference"])
                                      for x in context_blockers}),
@@ -271,6 +337,29 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
                 {"code": code, "reference": ref}
                 for code, ref in context["blockers"]
             ]
+        eligible = row["genericInstantiationEligible"] or row["genericChannelEligible"]
+        if eligible:
+            lineage = [{"type": row["type"], "sourceKind": "INET_NED",
+                        "sha256": row["sourceSha256"]}]
+            for ancestor in row["effective"]["ancestry"]:
+                if ancestor in builtin_contracts:
+                    lineage.append({"type": ancestor,
+                                    "sourceKind": "OMNETPP_BUILTIN_NED",
+                                    "sha256": builtin_contracts[ancestor]["contractSha256"]})
+                else:
+                    lineage.append({"type": ancestor, "sourceKind": "INET_NED",
+                                    "sha256": by_type[ancestor]["sourceSha256"]})
+            row["sourceLineage"] = lineage
+            canonical = json.dumps({
+                "contractId": CONTRACT_ID,
+                "inetVersion": "4.7.0",
+                "omnetppVersion": inventory.get("engineArtifacts", {}).get("omnetppVersion"),
+                "type": row["type"], "sourceLineage": lineage,
+                "effective": row["effective"],
+                "requiredParameters": row["requiredParameters"],
+            }, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            row["genericSourceContractSha256"] = hashlib.sha256(
+                canonical.encode("utf-8")).hexdigest()
     by_kind: dict[str, dict[str, int]] = {}
     by_context: dict[str, dict[str, int]] = {}
     for row in classified:
@@ -281,12 +370,19 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
         by_context.setdefault(context["context"], {})[context["status"]] = (
             by_context.setdefault(context["context"], {}).get(context["status"], 0) + 1
         )
-    return {"schemaVersion": 2, "inetVersion": "4.7.0",
+    return {"schemaVersion": 3, "inetVersion": "4.7.0",
+            "omnetppVersion": inventory.get("engineArtifacts", {}).get("omnetppVersion"),
             "contractId": CONTRACT_ID,
+            "externalNedContracts": [builtin_contracts[key]
+                                     for key in sorted(builtin_contracts)],
             "coverageSummary": {
                 "declarationCount": len(rows),
+                "externalNedContractCount": len(builtin_contracts),
                 "genericModuleInstanceReady": sum(
                     row["genericInstantiationEligible"] for row in classified
+                ),
+                "genericConnectionChannelReady": sum(
+                    row["genericChannelEligible"] for row in classified
                 ),
                 "nativeCompileStatus": "NOT_TESTED_BY_SOURCE_CLASSIFICATION",
                 "nativeExecutionStatus": "NOT_TESTED_BY_SOURCE_CLASSIFICATION",
@@ -309,61 +405,25 @@ def load_classification() -> dict[str, Any]:
 def validate_general_model_bindings(
     document: Mapping[str, Any], inventory: Mapping[str, Any],
 ) -> None:
-    """Opt-in source contract gate before the existing IR and adapter pipeline."""
+    """Validate opt-in source schemas before the existing IR and adapter pipeline."""
     opted = [item for item in document["elements"]
              if item["kind"] in {"network.device", "network.module"}
              and item["properties"].get("binding", {}).get("modelContract") == CONTRACT_ID]
-    if not opted:
+    opted_channels = [item for item in document["relations"]
+                      if item["kind"] == "network.directed-connection"
+                      and item["properties"].get("channelModelContract") == CONTRACT_ID]
+    if not opted and not opted_channels:
         return
     if document["inetOverrides"]["settings"]:
         raise DocumentError("UNOWNED_MODEL_OVERRIDE",
-                            "general model path requires typed NED parameters, not authored INI overrides")
+                            "generic NED contracts require typed source parameters, not authored INI overrides")
     if inventory.get("inet", {}).get("version") != "4.7.0":
-        raise DocumentError("UNSUPPORTED_BINDING", "general model path requires INET 4.7.0")
+        raise DocumentError("UNSUPPORTED_BINDING", "generic NED contracts require INET 4.7.0")
     for item in opted:
         binding = item["properties"]["binding"]
         name = binding["nedType"]
         model = get_generic_model_contract(name, inventory)
-        authored = binding.get("parameters", {})
-        if len(authored) > MAX_MODEL_PARAMETERS:
-            raise DocumentError("RESOURCE_LIMIT", "too many authored model parameters")
-        declared = model["effective"]["parameters"]
-        for key in model["requiredParameters"]:
-            if key not in authored:
-                raise DocumentError("MISSING_NED_PARAMETER", "required NED parameter: " + key)
-        for key, value in authored.items():
-            contract = declared.get(key)
-            if contract is None or contract["isPattern"] or contract["type"] is None:
-                raise DocumentError("UNKNOWN_NED_PARAMETER", "unavailable NED parameter: " + key)
-            kind = contract["type"]
-            if kind not in _GENERIC_PARAMETER_VALUE_TYPES:
-                raise DocumentError("UNSUPPORTED_NED_PARAMETER_VALUE_TYPE",
-                                    "native value contract is not implemented for NED parameter: "
-                                    + key + " (" + kind + ")")
-            if kind == "bool":
-                valid = type(value) is bool
-            elif kind == "string":
-                valid = type(value) is str
-            elif kind in {"int", "double"}:
-                valid = (type(value) is int if kind == "int"
-                         else type(value) in {int, float})
-                if contract["unit"] is not None:
-                    # Preserve the typed literal and defer unit conversion to
-                    # native NED. A missing unit cannot silently mean bytes.
-                    valid = (type(value) is dict
-                             and set(value) == {"type", "value"}
-                             and value["type"] == (
-                                 "duration" if contract["unit"] in {"s", "ms", "us", "ns"}
-                                 else "quantity"))
-            elif kind == "xml":
-                valid = (type(value) is dict
-                         and set(value) == {"type", "value"}
-                         and value["type"] == "xml")
-            else:
-                valid = False
-            if not valid:
-                raise DocumentError("INVALID_NED_PARAMETER",
-                                    "incorrect " + kind + " NED parameter: " + key)
+        _validate_generic_parameters(model, binding.get("parameters", {}))
         gates = model["effective"]["gates"]
         for key in binding.get("gateSizes", {}):
             if key not in gates or not gates[key]["isVector"]:
@@ -377,6 +437,55 @@ def validate_general_model_bindings(
                     or contract["direction"] != gate["properties"]["direction"]
                     or contract["isVector"] != ("index" in gate["properties"]["binding"])):
                 raise DocumentError("INVALID_NED_GATE", "gate contradicts pinned NEDXML contract")
+    for relation in opted_channels:
+        props = relation["properties"]
+        if "channelType" not in props:
+            raise DocumentError("MISSING_CHANNEL_TYPE", "generic channel contract requires channelType")
+        validate_generic_channel_values(
+            props["channelType"], props.get("channelParameters", {}), inventory,
+        )
+
+
+def _validate_generic_parameters(model: Mapping[str, Any], authored: Any) -> None:
+    if not isinstance(authored, Mapping):
+        raise DocumentError("INVALID_PARAMETER", "generic NED parameters must be an object")
+    if len(authored) > MAX_MODEL_PARAMETERS:
+        raise DocumentError("RESOURCE_LIMIT", "too many authored generic NED parameters")
+    declared = model["effective"]["parameters"]
+    for key in model["requiredParameters"]:
+        if key not in authored:
+            raise DocumentError("MISSING_NED_PARAMETER", "required NED parameter: " + key)
+    for key, value in authored.items():
+        contract = declared.get(key)
+        if contract is None or contract["isPattern"] or contract["type"] is None:
+            raise DocumentError("UNKNOWN_NED_PARAMETER", "unavailable NED parameter: " + key)
+        kind = contract["type"]
+        if kind not in _GENERIC_PARAMETER_VALUE_TYPES:
+            raise DocumentError("UNSUPPORTED_NED_PARAMETER_VALUE_TYPE",
+                                "native value contract is not implemented for NED parameter: "
+                                + key + " (" + kind + ")")
+        if kind == "bool":
+            valid = type(value) is bool
+        elif kind == "string":
+            valid = type(value) is str
+        elif kind in {"int", "double"}:
+            valid = (type(value) is int if kind == "int"
+                     else type(value) in {int, float})
+            if contract["unit"] is not None:
+                valid = (type(value) is dict
+                         and set(value) == {"type", "value"}
+                         and value["type"] == (
+                             "duration" if contract["unit"] in {"s", "ms", "us", "ns"}
+                             else "quantity"))
+        elif kind == "xml":
+            valid = (type(value) is dict
+                     and set(value) == {"type", "value"}
+                     and value["type"] == "xml")
+        else:
+            valid = False
+        if not valid:
+            raise DocumentError("INVALID_NED_PARAMETER",
+                                "incorrect " + kind + " NED parameter: " + key)
 
 
 def validate_generic_model_gate(
@@ -412,6 +521,7 @@ def get_generic_model_contract(
         raise DocumentError("UNKNOWN_INET_MODEL", "model is absent from pinned source contracts")
     if source.get("sourceSha256") != model.get("sourceSha256"):
         raise DocumentError("MODEL_SOURCE_DRIFT", "model source differs from pinned NEDXML contract")
+    _validate_generic_source_lineage(model, inventory)
     if model.get("kind") not in {"module", "simple"} or not model.get(
             "genericInstantiationEligible", False):
         blockers = model.get("contextCoverage", [{}])[0].get("blockers", [])
@@ -423,6 +533,82 @@ def get_generic_model_contract(
     return model
 
 
+def get_generic_channel_contract(
+    channel_type: str, inventory: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Return a pinned channel schema with no unknown required parameters."""
+    if inventory.get("inet", {}).get("version") != "4.7.0":
+        raise DocumentError("UNSUPPORTED_BINDING", "generic channel contract requires INET 4.7.0")
+    source = next((row for row in inventory.get("declarations", [])
+                   if row.get("type") == channel_type), None)
+    model = next((row for row in load_classification().get("models", [])
+                  if row.get("type") == channel_type), None)
+    if model is None or source is None or model.get("kind") != "channel":
+        raise DocumentError("UNKNOWN_INET_CHANNEL", "channel is absent from pinned source contracts")
+    if source.get("sourceSha256") != model.get("sourceSha256"):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "channel source differs from pinned NEDXML contract")
+    _validate_generic_source_lineage(model, inventory)
+    if not model.get("genericChannelEligible", False):
+        blockers = model.get("contextCoverage", [{}])[0].get("blockers", [])
+        raise DocumentError(
+            "CHANNEL_NOT_CONFIGURABLE",
+            "channel lacks a source schema for required parameters: "
+            + ", ".join(x["code"] for x in blockers),
+        )
+    return model
+
+
+def _validate_generic_source_lineage(
+    model: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> None:
+    """Reject base-type drift, including version-pinned engine built-ins."""
+    lineage = model.get("sourceLineage")
+    if not isinstance(lineage, list) or not lineage:
+        raise DocumentError("MODEL_SOURCE_DRIFT", "generic model contract has no source lineage")
+    source_by_type = {row.get("type"): row
+                      for row in inventory.get("declarations", [])}
+    catalog = load_classification()
+    external = {row.get("type"): row
+                for row in catalog.get("externalNedContracts", [])}
+    for item in lineage:
+        name, digest = item.get("type"), item.get("sha256")
+        if item.get("sourceKind") == "INET_NED":
+            source = source_by_type.get(name)
+            if source is None or source.get("sourceSha256") != digest:
+                raise DocumentError("MODEL_SOURCE_DRIFT",
+                                    "generic model base source differs from pinned NEDXML: "
+                                    + str(name))
+        elif item.get("sourceKind") == "OMNETPP_BUILTIN_NED":
+            contract = external.get(name)
+            version = inventory.get("engineArtifacts", {}).get("omnetppVersion")
+            if (contract is None or contract.get("contractSha256") != digest
+                    or contract.get("omnetppVersion") != version):
+                raise DocumentError("MODEL_SOURCE_DRIFT",
+                                    "generic model uses an unknown pinned OMNeT++ built-in: "
+                                    + str(name))
+        else:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "generic model has an unrecognized source lineage")
+    canonical = json.dumps({
+        "contractId": CONTRACT_ID,
+        "inetVersion": "4.7.0",
+        "omnetppVersion": inventory.get("engineArtifacts", {}).get("omnetppVersion"),
+        "type": model.get("type"), "sourceLineage": lineage,
+        "effective": model.get("effective"),
+        "requiredParameters": model.get("requiredParameters"),
+    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != model.get(
+            "genericSourceContractSha256"):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "generic model schema fingerprint is inconsistent")
+
+
+def validate_generic_channel_values(
+    channel_type: str, parameters: Any, inventory: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    model = get_generic_channel_contract(channel_type, inventory)
+    _validate_generic_parameters(model, parameters)
+    return model
+
+
 def validate_generic_model_node_schema(
     node: Any, inventory: Mapping[str, Any], path: str,
 ) -> Mapping[str, Any]:
@@ -431,9 +617,9 @@ def validate_generic_model_node_schema(
         raise DocumentError("INVALID_MODEL_CONTRACT",
                             "generic NED model contract is unsupported", path)
     model = get_generic_model_contract(node.ned_type, inventory)
-    if node.model_source_sha256 != model.get("sourceSha256"):
+    if node.model_source_contract_sha256 != model.get("genericSourceContractSha256"):
         raise DocumentError("MODEL_SOURCE_DRIFT",
-                            "EngineIR model source fingerprint differs from pinned NEDXML",
+                            "EngineIR model schema fingerprint differs from pinned NEDXML lineage",
                             path)
     declared_gates = model["effective"]["gates"]
     for gate in node.gate_sizes:
@@ -454,4 +640,23 @@ def validate_generic_model_node_schema(
             raise DocumentError("INVALID_NED_GATE",
                                 "generic model gate contradicts pinned NEDXML: " + gate,
                                 path)
+    return model
+
+
+def validate_generic_channel_connection(
+    connection: Any, inventory: Mapping[str, Any], path: str,
+) -> Mapping[str, Any]:
+    """Validate opt-in channel parameters and hash on one directed EngineIR arc."""
+    if connection.channel_model_contract != CONTRACT_ID:
+        raise DocumentError("INVALID_CHANNEL_CONTRACT",
+                            "generic NED channel contract is unsupported", path)
+    if connection.direction != "directed" or connection.channel_type is None:
+        raise DocumentError("INVALID_CHANNEL_CONTRACT",
+                            "generic channel contracts require a directed typed connection", path)
+    model = get_generic_channel_contract(connection.channel_type, inventory)
+    if connection.channel_source_contract_sha256 != model.get("genericSourceContractSha256"):
+        raise DocumentError("MODEL_SOURCE_DRIFT",
+                            "EngineIR channel schema fingerprint differs from pinned NEDXML lineage",
+                            path)
+    _validate_generic_parameters(model, connection.channel_parameters)
     return model

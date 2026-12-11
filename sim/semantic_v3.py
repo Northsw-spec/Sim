@@ -385,8 +385,14 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _mapping(relation["properties"], "$.relations.properties")
         if kind in {"network.physical-link", "network.directed-connection"}:
             props = relation["properties"]
-            if set(props) - {"channelType", "channelParameters", "scopeGroupId"}:
+            if set(props) - {"channelType", "channelParameters", "channelModelContract", "scopeGroupId"}:
                 _error("INVALID_LINK", "unsupported NED connection attributes")
+            if "channelModelContract" in props:
+                from .ned_source_classification import CONTRACT_ID
+                if (kind != "network.directed-connection"
+                        or props["channelModelContract"] != CONTRACT_ID):
+                    _error("INVALID_CHANNEL_CONTRACT",
+                           "generic source-schema channels require an explicit directed connection")
             boundary_endpoints = [
                 identity for identity in (source, target)
                 if elements[identity]["kind"] == "network.gate"

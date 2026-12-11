@@ -54,6 +54,35 @@ def main() -> int:
         print(json.dumps({"case": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # A pinned OMNeT++ built-in channel base and one INET channel type use the
+    # same source-lineage contract as generic modules. This verifies a typed
+    # inherited datarate parameter through a real directed NED connection.
+    channel_type = "inet.common.misc.ThruputMeteringChannel"
+    if not classified[channel_type]["genericChannelEligible"]:
+        raise RuntimeError("selected native channel lacks a complete source contract")
+    channel_document = directed_packet_document(slow=False)
+    channel_relation = next(item for item in channel_document["relations"]
+                            if item["kind"] == "network.directed-connection")
+    channel_relation["properties"].update({
+        "channelType": channel_type,
+        "channelModelContract": CONTRACT_ID,
+        "channelParameters": {"datarate": {"type": "quantity", "value": "1Mbps"}},
+    })
+    channel_model = compile_document(channel_document, inventory)
+    if ("ThruputMeteringChannel" not in channel_model.ned_source
+            or "datarate = 1Mbps;" not in channel_model.ned_source):
+        raise RuntimeError("generic channel contract did not preserve the native NED channel")
+    report = _verified_case(
+        "general-thruput-metering-channel-positive", channel_document,
+        directed_packet_expectations(slow=False), output=output,
+        engine_root=args.engine_root.resolve(), inventory_path=args.inventory.resolve(),
+        timeout=args.timeout,
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-thruput-metering-channel-positive",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     # An existing compound INET type is emitted as one native module instance.
     # Its internal children/connection graph belongs to INET's NED definition;
     # this case checks native construction only and deliberately has no

@@ -317,6 +317,15 @@ def validate_engine_ir(
             if not isinstance(param, str) or not PARAMETER_RE.fullmatch(param):
                 raise DocumentError("INVALID_PARAMETER", "invalid channel parameter", path)
             validate_ini_value(value, path + ".channelParameters." + param)
+        if link.channel_model_contract is not None:
+            if inventory is None:
+                raise DocumentError("INVALID_CHANNEL_CONTRACT",
+                                    "generic channel contract requires the pinned inventory", path)
+            from .ned_source_classification import validate_generic_channel_connection
+            validate_generic_channel_connection(link, inventory, path)
+        elif link.channel_source_contract_sha256 is not None:
+            raise DocumentError("INVALID_CHANNEL_CONTRACT",
+                                "channel source hash requires a generic NED contract", path)
 
     # A boundary gate must form a complete path: no ghost/floating gates
     # that quietly connect only on one side of a compound.

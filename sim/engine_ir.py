@@ -1,9 +1,4 @@
-"""Protocol-neutral, typed physical engine intermediate representation.
-
-This module contains no protocol semantics and never executes simulation.
-The canonical v3 graph is lowered directly into this IR. Older documents are
-converted at the compatibility ingress, not used as the compiler's data model.
-"""
+"""Typed, protocol-neutral engine IR and source-bound graph projection."""
 from __future__ import annotations
 
 import copy
@@ -22,19 +17,15 @@ class EngineNode:
     parameters: Mapping[str, Any]
     gate_sizes_present: bool = False
     parameters_present: bool = False
-    # Direction of each explicitly version-bound functional NED gate name,
-    # scalar or vector. gate_sizes carries vector length; a missing gate_sizes
-    # entry is scalar. Only the pinned INET model itself declares the gate.
+    # Exact functional gate directions and vector sizes from pinned NED.
     scalar_gates: Mapping[str, str] = None
-    # Only generated, explicitly owned compound groups may parent nodes.
-    # This is not permission to append submodules inside arbitrary INET types.
+    # Only generated groups may parent nodes, never arbitrary INET internals.
     parent_group: str | None = None
-    # Source-authored NED @display p=x,y. Distinct from UI view coordinates:
-    # some (not all) INET mobility modules can use this as a physical seed.
+    # Source-authored NED @display coordinates, distinct from UI layout.
     ned_position: tuple[int, int] | None = None
-    # Pinned source-schema provenance, not a protocol or media contract.
+    # Pinned source-schema provenance, never a protocol or media contract.
     model_contract: str | None = None
-    model_source_sha256: str | None = None
+    model_source_contract_sha256: str | None = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
@@ -60,8 +51,8 @@ class EngineNode:
                 "x": self.ned_position[0], "y": self.ned_position[1],
             }
         if self.model_contract is not None:
-            record["modelContract"] = self.model_contract
-            record["modelSourceSha256"] = self.model_source_sha256
+            record.update(modelContract=self.model_contract,
+                          modelSourceContractSha256=self.model_source_contract_sha256)
         return record
 
 
@@ -69,11 +60,9 @@ class EngineNode:
 class EngineGroup:
     identity: str
     parent_group: str | None = None
-    # Explicit, user-declared NED scalar ports, oriented from the OUTSIDE.
-    # An output is an input on the inside, and vice versa.
+    # User-declared scalar ports oriented from the outside of this group.
     scalar_gates: Mapping[str, str] | None = None
-    # Only inout gates carry an explicitly bound physical medium. This is
-    # separate from directional functional input/output boundary gates.
+    # Inout gates alone carry the group's explicit physical medium.
     physical_gate_media: Mapping[str, str] | None = None
 
     def stable_fingerprint(self) -> dict[str, Any]:
@@ -112,10 +101,11 @@ class EngineConnection:
     legacy_identity: str | None = None
     channel_parameters_present: bool = False
     direction: str = "bidirectional"
-    # The NED compound declaring this arc (None is the network root). This
-    # must be explicit whenever either endpoint is a generated group gate.
+    # Owning NED compound (None at root); required at generated group gates.
     scope_group: str | None = None
     scope_declared: bool = False
+    channel_model_contract: str | None = None
+    channel_source_contract_sha256: str | None = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineConnection":
@@ -134,6 +124,9 @@ class EngineConnection:
             item["channelType"] = self.channel_type
         if self.channel_parameters_present:
             item["channelParameters"] = copy.deepcopy(self.channel_parameters)
+        if self.channel_model_contract is not None:
+            item.update(channelModelContract=self.channel_model_contract,
+                        channelSourceContractSha256=self.channel_source_contract_sha256)
         if self.direction == "directed":
             item["direction"] = "directed"
         if self.scope_declared:
@@ -209,12 +202,17 @@ class EngineIR:
         """Build from v3 resource identities; never create a v1/v2 document."""
         # Index authored gates once; never infer ports or links from geometry.
         elements = {item["id"]: item for item in document["elements"]}
-        source_hashes: dict[str, str] = {}
-        if any(item.get("properties", {}).get("binding", {}).get("modelContract")
-               for item in document["elements"]):
+        generic = (any(item.get("properties", {}).get("binding", {}).get("modelContract")
+                       for item in document["elements"])
+                   or any(item.get("properties", {}).get("channelModelContract")
+                          for item in document["relations"]))
+        if generic:
             from .ned_source_classification import load_classification
-            source_hashes = {row["type"]: row["sourceSha256"]
-                             for row in load_classification()["models"]}
+            source_hashes = {row["type"]: row["genericSourceContractSha256"]
+                             for row in load_classification()["models"]
+                             if row.get("genericSourceContractSha256")}
+        else:
+            source_hashes = {}
         gates_by_parent: dict[str | None, list[Mapping[str, Any]]] = {}
         for element in document["elements"]:
             if element["kind"] == "network.gate":
@@ -278,6 +276,9 @@ class EngineIR:
                 "channelParameters" in props,
                 "directed" if directed else "bidirectional",
                 props.get("scopeGroupId"), "scopeGroupId" in props,
+                props.get("channelModelContract"),
+                source_hashes.get(props.get("channelType"))
+                if props.get("channelModelContract") else None,
             ))
         return cls(
             document["id"], document["revision"], document["simulation"]["seed"],
@@ -289,12 +290,7 @@ class EngineIR:
         )
 
     def resolved_ned_names(self) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
-        """One deterministic NED name mapping for renderer and protocol adapters.
-
-        Return local module names, generated group instance names and full
-        paths relative to the network root. All runtime module references
-        (including INET IPv4 configurator paths) must use these exact paths.
-        """
+        """Return deterministic local names, group names and root-relative paths."""
         local_names = {
             node.identity: node.ned_name or (
                 "m_" + hashlib.sha256(node.identity.encode("utf-8")).hexdigest()[:12])

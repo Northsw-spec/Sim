@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#models-dialog")).to_be_visible()
                     expect(page.locator("#model-coverage")).to_contain_text("1 274", timeout=12000)
                     expect(page.locator("#model-coverage")).to_contain_text("1 019", timeout=12000)
+                    expect(page.locator("#model-coverage")).to_contain_text("13 kopplingskanaler", timeout=12000)
                     expect(page.locator("#model-pagination")).to_contain_text("1–100", timeout=12000)
                     page.locator("#model-next").click()
                     expect(page.locator("#model-pagination")).to_contain_text("101–200", timeout=12000)
@@ -106,6 +107,16 @@ def main(argv: list[str] | None = None) -> int:
                         has_text="inet.applications.udpapp.UdpBasicApp")
                     expect(generic_row).to_be_visible(timeout=12000)
                     expect(generic_row).to_contain_text("SOURCE_SCHEMA_READY")
+                    page.locator("#model-kind-filter").select_option("channel")
+                    page.locator("#model-search").fill("ThruputMeteringChannel")
+                    channel_row = page.locator("#model-results .model-row").filter(
+                        has_text="inet.common.misc.ThruputMeteringChannel")
+                    expect(channel_row).to_be_visible(timeout=12000)
+                    channel_row.get_by_role("button", name="Visa kontrakt").click()
+                    expect(channel_row.locator(".model-detail")).to_contain_text(
+                        '"genericChannelEligible": true', timeout=12000)
+                    expect(channel_row.locator(".model-detail")).to_contain_text(
+                        '"unit": "bps"', timeout=12000)
                     page.locator('#models-dialog [data-close="models-dialog"]').click()
 
                     # Native v3 visual projection must show EVERY authored

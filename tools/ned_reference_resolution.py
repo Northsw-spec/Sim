@@ -81,6 +81,13 @@ def _resolve_top_level(
     local = package + "." + name if package else name
     if local in declarations:
         return local
+    # OMNeT++ ships executable NED built-ins in package `ned` even though
+    # they are not files in the INET source tree. Callers may provide a
+    # version-pinned declaration snapshot for those types; use it only after
+    # source imports and same-package declarations have had precedence.
+    builtin = "ned." + name
+    if builtin in declarations:
+        return builtin
     raise ValueError(
         "unresolved scoped NED type " + name + " from " + declared
         + " (unindexed inner types are not guessed)"

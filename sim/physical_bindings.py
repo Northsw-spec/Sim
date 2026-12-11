@@ -328,9 +328,24 @@ def validate_physical_execution(
                 and elements[elements[port]["parentId"]]["kind"] == "network.group"
                 for port in (relation["sourceId"], relation["targetId"])
             )
+            allowed = {"scopeGroupId"} if group_boundary else set()
+            if "channelModelContract" in props:
+                from .ned_source_classification import (
+                    CONTRACT_ID, validate_generic_channel_values,
+                )
+                if props["channelModelContract"] != CONTRACT_ID:
+                    raise DocumentError("INVALID_CHANNEL_CONTRACT",
+                                        "unsupported generic NED channel contract")
+                allowed.update({"channelModelContract", "channelType", "channelParameters"})
+                if "channelType" not in props:
+                    raise DocumentError("MISSING_CHANNEL_TYPE",
+                                        "generic channel contract requires channelType")
+                validate_generic_channel_values(
+                    props["channelType"], props.get("channelParameters", {}), inventory,
+                )
             if (relation["sourceId"] not in scalar
                     or relation["targetId"] not in scalar
-                    or set(props) - ({"scopeGroupId"} if group_boundary else set())
+                    or set(props) - allowed
                     or (group_boundary and "scopeGroupId" not in props)):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "directed connection requires verified gates and explicit boundary scope")

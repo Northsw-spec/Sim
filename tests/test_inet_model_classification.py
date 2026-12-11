@@ -138,13 +138,68 @@ class InetModelClassificationTests(unittest.TestCase):
         host_contract = next(row for row in load_classification()["models"]
                              if row["type"] == host_type)
         self.assertEqual(node.model_contract, CONTRACT_ID)
-        self.assertEqual(node.model_source_sha256, host_contract["sourceSha256"])
-        self.assertEqual(plan.stable_fingerprint()["modules"][0]["modelSourceSha256"],
-                         node.model_source_sha256)
-        altered = replace(node, model_source_sha256="0" * 64)
+        self.assertEqual(node.model_source_contract_sha256,
+                         host_contract["genericSourceContractSha256"])
+        self.assertEqual(plan.stable_fingerprint()["modules"][0]["modelSourceContractSha256"],
+                         node.model_source_contract_sha256)
+        altered = replace(node, model_source_contract_sha256="0" * 64)
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             from sim.engine_ir import validate_engine_ir
             validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
+
+    def test_pinned_omnet_channel_lineage_compiles_with_typed_inherited_parameters(self):
+        catalogue = load_classification()
+        channel_type = "inet.common.misc.ThruputMeteringChannel"
+        channel = next(row for row in catalogue["models"]
+                       if row["type"] == channel_type)
+        self.assertTrue(channel["genericChannelEligible"])
+        self.assertEqual(catalogue["coverageSummary"]["genericConnectionChannelReady"], 13)
+        self.assertEqual(channel["effective"]["parameters"]["datarate"]["type"], "double")
+        self.assertEqual(channel["effective"]["parameters"]["datarate"]["unit"], "bps")
+        self.assertTrue(channel["effective"]["parameters"]["datarate"]["isMutable"])
+        self.assertEqual(channel["sourceLineage"][-1]["type"], "ned.DatarateChannel")
+
+        document = directed_packet_document()
+        relation = next(item for item in document["relations"]
+                        if item["kind"] == "network.directed-connection")
+        relation["properties"].update({
+            "channelType": channel_type,
+            "channelModelContract": CONTRACT_ID,
+            "channelParameters": {"datarate": {"type": "quantity", "value": "1Mbps"}},
+        })
+        model = compile_document(document, INVENTORY)
+        self.assertIn("ThruputMeteringChannel", model.ned_source)
+        self.assertIn("datarate = 1Mbps;", model.ned_source)
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        plan = EngineIR.from_graph(document)
+        connection = plan.connections[0]
+        self.assertEqual(connection.channel_source_contract_sha256,
+                         channel["genericSourceContractSha256"])
+        forged = replace(connection, channel_source_contract_sha256="0" * 64)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, connections=(forged,)), INVENTORY)
+
+        invalid = copy.deepcopy(document)
+        invalid["relations"][0]["properties"]["channelParameters"] = {"datarate": 1}
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+            compile_document(invalid, INVENTORY)
+
+        physical = copy.deepcopy(document)
+        physical["relations"][0]["kind"] = "network.physical-link"
+        with self.assertRaisesRegex(DocumentError, "INVALID_CHANNEL_CONTRACT"):
+            compile_document(physical, INVENTORY)
+
+        drifted = copy.deepcopy(INVENTORY)
+        base = next(row for row in drifted["declarations"]
+                    if row["type"] == "inet.common.Cable")
+        base["sourceSha256"] = "0" * 64
+        eth = copy.deepcopy(document)
+        eth["relations"][0]["properties"].update({
+            "channelType": "inet.node.ethernet.Eth100M",
+            "channelParameters": {},
+        })
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            compile_document(eth, drifted)
 
     def test_unreviewed_application_gates_use_exact_generic_source_contract(self):
         app_type = "inet.applications.udpapp.UdpBasicApp"
