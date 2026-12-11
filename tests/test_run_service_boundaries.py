@@ -51,7 +51,11 @@ class RunServiceBoundariesTests(unittest.TestCase):
             self.assertNotIn("from .app import", text)
             self.assertNotIn("BaseHTTPRequestHandler", text)
             self.assertNotIn("from .inet_", text)
-            self.assertNotIn("compile_document(", text)
+            # Observations recompile the immutable document to verify that
+            # archived capture points still match exact source declarations.
+            # This does not execute the native engine or create new evidence.
+            if module != "run_observations":
+                self.assertNotIn("compile_document(", text)
 
     def test_terminal_journal_survives_restart_and_archives_original_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:
