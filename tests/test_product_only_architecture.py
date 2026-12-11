@@ -24,6 +24,9 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("sim/protocol_contracts.py", manifest["files"])
         self.assertIn("sim/protocol_projection.py", manifest["files"])
         self.assertIn("tests/test_protocol_architecture_layers.py", manifest["files"])
+        self.assertIn("sim/run_lifecycle.py", manifest["files"])
+        self.assertIn("sim/run_evidence_store.py", manifest["files"])
+        self.assertIn("tests/test_run_service_boundaries.py", manifest["files"])
         for path in manifest["files"]:
             self.assertTrue((ROOT / path).is_file(), path)
         workflow = (ROOT / ".github/workflows/pinned-v3-engine.yml").read_text(

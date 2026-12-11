@@ -68,6 +68,8 @@ from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
 from .binding_registry import describe_binding_contracts, describe_graph_capabilities
 from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
+from .run_lifecycle import RunLifecycleMixin, now_utc
+from .run_evidence_store import RunEvidenceStoreMixin
 from .json_contract import loads_strict
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
@@ -95,19 +97,9 @@ MODEL_PROFILES = {
 }
 
 
-def now_utc() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class AppState(ProjectStoreMixin):
-    ACTIVE_RUN_STATUSES = {"QUEUED", "PREPARING", "RUNNING"}
-    TERMINAL_RUN_STATUSES = RUN_STATUSES
-    MAX_ACTIVE_RUNS = 2
-    MAX_TOTAL_RUNS = 500
-    MAX_RUN_BYTES = 256 * 1024 * 1024
-    MAX_RUN_METADATA_BYTES = 128 * 1024
-    MAX_TOTAL_RUN_BYTES = 4 * 1024 * 1024 * 1024
-    MAX_RUNNER_OUTPUT_BYTES = MAX_CONTROL_BYTES
+class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, ProjectStoreMixin):
 
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
@@ -133,186 +125,6 @@ class AppState(ProjectStoreMixin):
         self.extension_lock = threading.Lock()
         self._shutting_down = threading.Event()
         self._recover_runs()
-
-    def _persist_run(self, run: dict[str, Any]) -> None:
-        run_root = Path(run["runDirectory"])
-        if run_root.is_symlink() or not run_root.is_dir():
-            raise RuntimeError("run directory is unavailable")
-        record = {key: value for key, value in run.items() if key not in {"process"}}
-        rendered = json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-        if len(rendered.encode("utf-8")) > self.MAX_RUN_METADATA_BYTES:
-            raise RuntimeError("run metadata exceeds its storage limit")
-        temporary = run_root / f".run.{secrets.token_hex(8)}.tmp"
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(rendered)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, run_root / "run.json")
-            directory = os.open(run_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-    def _update_run(self, run_id: str, **updates: Any) -> dict[str, Any]:
-        with self.lock:
-            run = self.runs[run_id]
-            candidate = {**run, **updates, "updatedAt": now_utc()}
-            self._persist_run(candidate)
-            run.clear()
-            run.update(candidate)
-            return {key: value for key, value in run.items() if key != "process"}
-
-    def _recover_runs(self) -> None:
-        for run_root in sorted(self.runs_root.iterdir()):
-            if run_root.is_symlink() or not run_root.is_dir() or not ID_RE.fullmatch(run_root.name):
-                continue
-            record_path = run_root / "run.json"
-            try:
-                if record_path.is_symlink() or not record_path.is_file() or record_path.stat().st_size > 2 * 1024 * 1024:
-                    record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
-                else:
-                    record = json.loads(record_path.read_text(encoding="utf-8"))
-                    if not isinstance(record, dict):
-                        record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
-                    if record.get("id") != run_root.name or record.get("runDirectory") != str(run_root):
-                        continue
-                if record.get("status") in self.ACTIVE_RUN_STATUSES:
-                    process_group = record.get("processGroupId")
-                    if isinstance(process_group, int) and self._owned_sim_process_group(process_group):
-                        self._terminate_group_id(process_group, grace=1.0)
-                    try:
-                        engine_group = int((run_root / "engine-process-group").read_text(encoding="ascii").strip())
-                    except (OSError, ValueError):
-                        engine_group = 0
-                    if engine_group > 1 and self._owned_sim_process_group(engine_group):
-                        self._terminate_group_id(engine_group, grace=1.0)
-                    record.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service restarted while the run was active", "processGroupId": None, "processKind": None})
-                record.pop("process", None)
-                self.runs[run_root.name] = record
-                self._persist_run(record)
-            except (OSError, ValueError, json.JSONDecodeError, RuntimeError):
-                continue
-
-    @staticmethod
-    def _owned_sim_process_group(pgid: int) -> bool:
-        proc_root = Path("/proc")
-        if not proc_root.is_dir():
-            return False
-        markers = ("run_scenario.py", "build_product_extension.py", "opp_env", "/opp_run")
-        for entry in proc_root.iterdir():
-            if not entry.name.isdigit():
-                continue
-            try:
-                stat_text = (entry / "stat").read_text(encoding="ascii")
-                fields = stat_text[stat_text.rfind(")") + 1:].split()
-                if len(fields) < 3 or int(fields[2]) != pgid:
-                    continue
-                command = (entry / "cmdline").read_bytes().decode("utf-8", errors="replace")
-                if any(marker in command for marker in markers):
-                    return True
-            except (OSError, ValueError):
-                continue
-        return False
-
-    def _run_storage_bytes(self, run_root: Path) -> int:
-        total = 0
-        for path in run_root.rglob("*"):
-            try:
-                if path.is_file() and not path.is_symlink():
-                    total += path.stat().st_size
-            except OSError:
-                continue
-        return total
-
-    def _total_run_storage_bytes(self) -> int:
-        run_bytes = sum(self._run_storage_bytes(path) for path in self.runs_root.iterdir() if path.is_dir() and not path.is_symlink())
-        return run_bytes + self._run_storage_bytes(self.extensions_root)
-
-    def _active_run_count(self) -> int:
-        return sum(run.get("status") in self.ACTIVE_RUN_STATUSES for run in self.runs.values())
-
-    @contextmanager
-    def _run_operation(self, run_id: str):
-        """Serialize export/delete for one run without holding the manager lock.
-
-        The guarded reference count lets completed locks be reclaimed without a
-        race where a waiter and a new caller end up using different locks.
-        """
-        with self._run_operation_lock_guard:
-            entry = self._run_operation_locks.get(run_id)
-            if entry is None:
-                entry = {"lock": threading.RLock(), "users": 0}
-                self._run_operation_locks[run_id] = entry
-            entry["users"] += 1
-        operation_lock = entry["lock"]
-        acquired = False
-        try:
-            operation_lock.acquire()
-            acquired = True
-            yield
-        finally:
-            try:
-                if acquired:
-                    operation_lock.release()
-            finally:
-                with self._run_operation_lock_guard:
-                    entry["users"] -= 1
-                    if entry["users"] == 0 and self._run_operation_locks.get(run_id) is entry:
-                        del self._run_operation_locks[run_id]
-
-    # Retain this API for existing callers while keeping exactly one process
-    # shutdown algorithm shared by preparation, engine and service recovery.
-    _terminate_process_group = staticmethod(terminate_process_group)
-
-    @staticmethod
-    def _set_preparation_process_resources() -> None:
-        resource.setrlimit(resource.RLIMIT_CPU, (185, 186))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
-        resource.setrlimit(resource.RLIMIT_AS, (4 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024))
-
-    _terminate_group_id = staticmethod(terminate_group_id)
-
-    def shutdown(self, grace: float = 4.0) -> None:
-        if self._shutting_down.is_set():
-            return
-        self._shutting_down.set()
-        with self.lock:
-            active = [dict(run) for run in self.runs.values() if run.get("status") in self.ACTIVE_RUN_STATUSES]
-        for run in active:
-            run_root = Path(run["runDirectory"])
-            try:
-                (run_root / "cancel.request").touch(exist_ok=True)
-            except OSError:
-                pass
-            process = run.get("process")
-            if isinstance(process, subprocess.Popen) and run.get("processKind") == "preparation":
-                self._terminate_process_group(process, grace=1.0)
-        deadline = time.monotonic() + grace
-        for worker in list(self.workers.values()):
-            if worker is not threading.current_thread():
-                worker.join(max(0.0, deadline - time.monotonic()))
-        for run in active:
-            run_root = Path(run["runDirectory"])
-            process = run.get("process")
-            if isinstance(process, subprocess.Popen) and process.poll() is None:
-                self._terminate_process_group(process, grace=1.0)
-            group_file = run_root / "engine-process-group"
-            try:
-                pgid = int(group_file.read_text(encoding="ascii").strip())
-            except (OSError, ValueError):
-                pgid = 0
-            if pgid > 1:
-                self._terminate_group_id(pgid, grace=1.0)
-            with self.lock:
-                current = self.runs.get(run["id"])
-                if current and current.get("status") in self.ACTIVE_RUN_STATUSES:
-                    current.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service shutdown stopped the active run", "process": None})
-                    self._persist_run(current)
 
     def engine_info(self) -> dict[str, Any]:
         inet_root = self.engine_root / "inet-4.7.0"
@@ -812,101 +624,6 @@ class AppState(ProjectStoreMixin):
         return accepted_response
 
 
-    def list_runs(self) -> list[dict[str, Any]]:
-        """Return bounded, non-secret summary of retained local evidence."""
-        with self.lock:
-            values = list(self.runs.values())
-        safe_fields = ("id", "status", "scenarioId", "evaluationMode",
-                       "createdAt", "updatedAt", "finishedAt", "error", "exitCode",
-                       "sourceBinding")
-        return sorted(
-            [{key: run[key] for key in safe_fields if key in run} for run in values],
-            key=lambda item: (item.get("createdAt", ""), item.get("id", "")), reverse=True,
-        )[:self.MAX_TOTAL_RUNS]
-
-    def delete_completed_run(self, run_id: str) -> dict[str, Any]:
-        """Explicit deletion only. Never garbage-collect evidence implicitly.
-
-        Reject active/finishing workers. Python's fd-based safe rmtree protects
-        against symlink-substitution attacks on supported Linux platforms.
-        """
-        if not isinstance(run_id, str) or not ID_RE.fullmatch(run_id):
-            raise KeyError("run was not found")
-        if not shutil.rmtree.avoids_symlink_attacks:
-            raise RuntimeError("secure evidence deletion is not supported on this platform")
-        with self._run_operation(run_id):
-            with self.lock:
-                run = self.runs.get(run_id)
-                if run is None:
-                    raise KeyError("run was not found")
-                if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
-                    raise RuntimeError("active or finalizing runs cannot be deleted")
-                root = self.runs_root / run_id
-                mode = os.lstat(root).st_mode
-                if not stat.S_ISDIR(mode):
-                    raise RuntimeError("run path is not a trusted directory")
-            # Deletion can touch many files. The per-run lock excludes export;
-            # unrelated run polling and workers use the global lock freely.
-            shutil.rmtree(root)
-            with self.lock:
-                if self.runs.get(run_id) is not None:
-                    del self.runs[run_id]
-        return {"id": run_id, "deleted": True}
-
-
-    def archive_run_evidence(self, run_id: str):
-        """Create a bounded, authenticated raw-evidence export in a temporary file.
-
-        Files are copied verbatim; tar paths are relative and never contain
-        filesystem links. Exporting does not certify that a simulator ran.
-        """
-        if not isinstance(run_id, str) or not ID_RE.fullmatch(run_id):
-            raise KeyError("run was not found")
-        with self._run_operation(run_id):
-            with self.lock:
-                run = self.runs.get(run_id)
-                if run is None:
-                    raise KeyError("run was not found")
-                if run["status"] not in self.TERMINAL_RUN_STATUSES or run_id in self.workers:
-                    raise RuntimeError("active or finalizing runs cannot be exported")
-                root = self.runs_root / run_id
-                if root.is_symlink() or not root.is_dir():
-                    raise RuntimeError("run archive root is not a trusted directory")
-            # The worker is terminal and deletion uses the same run lock, so
-            # the evidence tree is an immutable snapshot for this operation.
-            output = tempfile.TemporaryFile(mode="w+b")
-            try:
-                total_bytes = 0
-                file_count = 0
-                with tarfile.open(fileobj=output, mode="w:gz", compresslevel=1) as archive:
-                    for candidate in sorted(root.rglob("*")):
-                        info = candidate.lstat()
-                        if stat.S_ISLNK(info.st_mode):
-                            raise RuntimeError("run archive contains a symlink")
-                        if stat.S_ISDIR(info.st_mode):
-                            continue
-                        if not stat.S_ISREG(info.st_mode):
-                            raise RuntimeError("run archive contains a nonregular file")
-                        file_count += 1
-                        total_bytes += info.st_size
-                        if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
-                            raise RuntimeError("run archive exceeds export limits")
-                        relative = candidate.relative_to(root)
-                        with os.fdopen(os.open(candidate, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as stream:
-                            fd_info = os.fstat(stream.fileno())
-                            if not stat.S_ISREG(fd_info.st_mode) or fd_info.st_size != info.st_size:
-                                raise RuntimeError("run evidence changed while being archived")
-                            item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
-                            item.size = fd_info.st_size
-                            item.mode = 0o600
-                            item.mtime = 0
-                            archive.addfile(item, fileobj=stream)
-                output.seek(0)
-                return output
-            except BaseException:
-                output.close()
-                raise
-
     def _verified_manifest_snapshot(
         self, manifest_path: Path, expected_status: str,
     ) -> tuple[dict[str, Any], bytes, dict[str, Any]]:
@@ -1224,35 +941,6 @@ class AppState(ProjectStoreMixin):
                 "engineCommit": verified["commitSha"],
                 **observations,
             }
-
-    def get_run(self, run_id: str) -> dict[str, Any]:
-        if not ID_RE.fullmatch(run_id):
-            raise KeyError("run was not found")
-        with self.lock:
-            run = self.runs.get(run_id)
-            if run is None:
-                raise KeyError("run was not found")
-            return {key: value for key, value in run.items() if key not in {"process", "processGroupId", "processKind"}}
-
-    def cancel_run(self, run_id: str) -> dict[str, Any]:
-        if not ID_RE.fullmatch(run_id):
-            raise KeyError("run was not found")
-        with self.lock:
-            run = self.runs.get(run_id)
-            if run is None:
-                raise KeyError("run was not found")
-            if run.get("status") in self.TERMINAL_RUN_STATUSES:
-                return self.get_run(run_id)
-            run_root = Path(run["runDirectory"])
-            (run_root / "cancel.request").touch(exist_ok=True)
-            run["cancelRequested"] = True
-            run["updatedAt"] = now_utc()
-            process = run.get("process")
-            process_kind = run.get("processKind")
-            self._persist_run(run)
-        if isinstance(process, subprocess.Popen) and process_kind in {None, "preparation"}:
-            self._terminate_process_group(process, grace=1.0)
-        return self.get_run(run_id)
 
 
 class SimRequestHandler(BaseHTTPRequestHandler):

@@ -18,6 +18,13 @@
 5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
 6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
 
+## OBLIGATORISK TJÄNSTEUppDELNING FÖR KÖRNING OCH BEVIS
+
+- `sim/run_lifecycle.py` är enda ägare för journal, omstart, kapacitet, skyddade run-operationer och kontrollerat processavslut.
+- `sim/run_evidence_store.py` är enda ägare för listning, explicit radering och bounded arkivering av originalfiler. Råevidensens innehåll får aldrig omtolkas till en körnings-PASS i detta lager.
+- `AppState` sammansätter de två tjänsterna utan att duplicera deras metoder. Inga nya importcykler, nya sidomotorer, oskyddade filsystemvägar, eller alternativa HTTP-rutter får införas.
+- Regressioner måste omfatta säker export/radering, atomisk persistens, återhämtning efter omstart och samma verkliga motorbevis på aktuell commit.
+
 ## BINDANDE HTTP-TRANSPORTGRÄNS FÖR ALLA PRODUKTAPI:ER
 
 - `sim/app.py` äger säkerhetskontroller, HTTP-transport och behörigt strömmad evidens. `sim/app_routes.py` äger strikt matchade JSON-produktrutter och deras källkontrakt. Inga nya JSON-endpoints får utvecklas direkt i transportklassen eller koppla bort Host-, Origin-, access key- eller CSRF-grindarna.
