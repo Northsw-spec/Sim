@@ -19,6 +19,8 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | Kompilationsorkestrering | `sim/compiler.py` | Välj källdomänens ingress, validera IR och sammanställ modeller | Innehålla NED-grupptraversering eller protokollspecifika specialfall |
 | NED-rendering | `sim/ned_renderer.py` | Namn, verkliga compounds och explicita topologikopplingar från EngineIR | Rescanna hela grafen för varje grupp eller tillverka protokolleffekter |
 | Literalformat | `sim/render_literals.py` | Gemensam, deterministisk sträng-/XML-/maprepresentation i NED/INI | Koppla mot en viss transport eller modell |
+| INI-rendering | `sim/ini_renderer.py` | Sortera typade effekter, verifiera unika nycklar och OMNeT++-prioritet, skriva INI | Skapa NED-topologi eller tolka paket |
+| Native captureplan | `sim/capture_planner.py` | Planera uttryckligen begärd Ethernet/WLAN-PCAP med källbundna portar | Simulera eller hitta på paketdata |
 | Körning och bevis | `tools/run_scenario.py`, `tools/verify_evidence.py` | Verklig motor, käll- och binärhashar, originala scalars/vectors/PCAP, oberoende replay | Fabricera engine-händelser eller förväxla källtest med runtimebevis |
 
 `sim/protocol_contracts.py` och `sim/protocol_projection.py` importerar
@@ -83,6 +85,35 @@ NED-utskriften i stället för O(G·(M+G+L)). Utmatningen använder
 exakt tidigare sorteringsordning och källbaserade namn och byter
 inte nätverksmotor. Legacy-formatens hash- och bytesbeteende skyddas
 av samma regressioner som tidigare, inklusive native-matrisen.
+
+## Separat INI- och native-capture-plan
+
+`sim/ini_renderer.py` tar endast den färdiga typade IR:n,
+det lösta NED-namnrymden och de begärda inspelningsflaggorna.
+Först-matchande OMNeT++ 6.4.0 INI-prioritering och kollisioner
+mellan två identiska emitterade INI-nycklar bevaras byte för byte.
+
+`sim/capture_planner.py` väljer bara uttryckligen deklarerade
+och versionbundet tillåtna Ethernet- och WLAN-gränssnitt, skapar
+PCAP-deskriptorer och returnerar extra INI-rader.
+Kompilatorn anropar planeringen; inga globala sidoeffekter,
+ingen alternativ protokollsimulator och ingen egen motor.
+
+Det gemensamma flödet är nu:
+
+```text
+v1/v2-kompatibilitet eller NetworkDocument v3
+    -> EngineIR och adapterprojektion
+    -> gemensam slutvalidering
+    -> ned_renderer (indexerade compound-scope)
+    -> ini_renderer
+         -> capture_planner (endast uttryckligt inspelningsläge)
+    -> GeneratedModel -> kanonisk OMNeT++/INET runner
+```
+
+Ändringen ska godkännas genom exakt samma NED/INI-utmatning,
+source-only-regressioner och fristående native engine-replay
+på aktuell HEAD. Ändringen är inte bevis för fler protokoll.
 
 ## Maskinläsbar produkttäckning i appen
 

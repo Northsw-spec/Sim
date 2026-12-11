@@ -16,6 +16,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/compiler.py",
     "sim/render_literals.py",
     "sim/ned_renderer.py",
+    "sim/ini_renderer.py",
+    "sim/capture_planner.py",
     "sim/domain.py",
     "sim/evidence_io.py",
     "sim/storage_quota.py",

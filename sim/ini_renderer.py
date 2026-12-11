@@ -1,0 +1,115 @@
+"""Deterministic OMNeT++ INI rendering from approved, protocol-neutral IR.
+
+First-match wildcard precedence is deliberate, not a lexical side effect.
+Optional native packet recording is composed as separate CapturePlan data.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Mapping, Sequence
+
+from .domain import DocumentError, MODULE_REF_RE
+from .engine_ir import EngineIR, EngineNode, EngineConnection
+from .render_literals import _canonical_json, _literal
+from .capture_planner import plan_native_captures
+
+OUTPUT_VECTOR_BUFFER_BYTES = 4 * 1024
+OUTPUT_VECTOR_MEMORY_LIMIT_BYTES = 16 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class IniRendering:
+    ini_source: str
+    pcap_captures: tuple[dict[str, Any], ...]
+    wifi_pcap_captures: tuple[dict[str, Any], ...]
+
+
+def render_ini(
+    plan: EngineIR, network_name: str, module_names: Mapping[str, str],
+    document: Mapping[str, Any], inventory: Mapping[str, Any],
+    modules: Sequence[EngineNode], links: Sequence[EngineConnection],
+    *, record_eventlog: bool, record_pcap: bool, record_wifi_pcap: bool,
+) -> IniRendering:
+    """Emit canonical options plus opt-in native capture settings."""
+    # OMNeT++ 6.4 uses FIRST MATCH for wildcard INI parameter
+    # assignments. Sorting the final key lexically alone is unsafe:
+    # "**.numApps" sorts before "*.host.numApps" even though the
+    # explicit module assignment should be authoritative. Do not invent
+    # a Python wildcard matcher or infer user-supplied pattern overlap.
+    # Instead guarantee the one ordering we can prove from the source:
+    # explicit modules before all patterns, and the universal "**"
+    # selector after all narrower patterns. Keep deterministic ordering
+    # within each class for canonical-v3 permutation invariance.
+    settings: list[tuple[int, str, str, Any]] = []
+    # EngineIR validation checks duplicate settings by (scope, source target,
+    # path), before module IDs become NED paths. A raw pattern may name the
+    # very same final key as a module-scoped setting. Two byte-identical INI
+    # keys with different source authorities must not silently depend on
+    # first-match order, even when both source records were individually
+    # valid. Check *after* resolving module names, without approximating
+    # complex wildcard overlap in Python.
+    emitted_keys: dict[str, int] = {}
+    for index, setting in enumerate(plan.settings):
+        if setting.scope == "module":
+            target = "*." + module_names[setting.module_id] + "."
+            precedence = 0
+        elif setting.scope == "pattern":
+            target = setting.pattern + "."
+            precedence = 2 if setting.pattern == "**" else 1
+        else:
+            target = ""
+            precedence = 3
+        emitted_path = target + setting.path
+        if emitted_path in emitted_keys:
+            raise DocumentError(
+                "DUPLICATE_SETTING",
+                "two distinct source INI settings emit the identical key "
+                + emitted_path + " (earlier at $.settings["
+                + str(emitted_keys[emitted_path]) + "])",
+                f"$.settings[{index}]",
+            )
+        emitted_keys[emitted_path] = index
+        settings.append((precedence, emitted_path,
+                         _canonical_json(setting.value), setting.value))
+    settings.sort(key=lambda item: (item[0], item[1], item[2]))
+    # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
+    # unused-entry-check / unused-entry-check-time options. Do not copy
+    # options from the latest online manual into a pinned older engine.
+    ini = ["[General]", f"network = sim.generated.{network_name}",
+           f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}"]
+    for _precedence, path, _canonical_value, value in settings:
+        if isinstance(value, Mapping) and value.get("type") == "xml":
+            text = value["value"]
+            text = MODULE_REF_RE.sub(lambda match: module_names[match.group(1)], text)
+            emitted = f"xml({json.dumps(text, ensure_ascii=False)})"
+        else:
+            emitted = _literal(value)
+        ini.append(f"{path} = {emitted}")
+    # OMNeT++ reserves each vector's full per-vector buffer on registration.
+    # Its total output-vectors-memory-limit caps samples later, not these
+    # up-front reservations; 1 MiB per vector exhausts virtual memory on
+    # ordinary host topologies with thousands of registered result vectors.
+    ini.extend([
+        f"output-vectors-memory-limit = {OUTPUT_VECTOR_MEMORY_LIMIT_BYTES // (1024 * 1024)}MiB",
+        f"**.vector-buffer = {OUTPUT_VECTOR_BUFFER_BYTES // 1024}KiB",
+    ])
+    capture = plan_native_captures(
+        document, inventory, modules, links, module_names, network_name,
+        record_pcap=record_pcap, record_wifi_pcap=record_wifi_pcap,
+    )
+    ini.extend(capture.ini_lines)
+    if record_eventlog:
+        # Private opt-in for source-bound probes, never default source behavior.
+        # Bounded by the runner's file limits; truncated logs cannot prove hops.
+        ini.extend([
+            "record-eventlog = true",
+            "eventlog-file = ${resultdir}/sim-kernel.elog",
+            "eventlog-max-size = 16MiB",
+            "eventlog-min-truncated-size = 8MiB",
+        ])
+    ini_source = "\n".join(ini) + "\n"
+
+    return IniRendering(
+        ini_source, capture.ethernet_captures, capture.wifi_captures,
+    )
