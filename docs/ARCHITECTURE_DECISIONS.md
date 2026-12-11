@@ -28,14 +28,27 @@
 | A20 | **En typad, protokollneutral EngineIR** | V3 får inte bero på v1-strukturen för validering, kompilering eller protokollbindning | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; v1/v2 går via sin enda kompatibilitetsport; äldre format finns endast i ett kompatibilitetsfingeravtryck och explicita migrationsregressioner |
 | A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | V3-native arbetsyta finns på `/v3` med separat browser-E2E. PR #3 stannar Draft tills verkliga INET-grindar för VLAN/STP, OSPF och annan familj bevisats på samma HEAD och produktgrindar prövats |
 
+## Beslut A22 – separerat protokollkontrakt och exekveringsprojektion
+
+- Registrerings- och effektnamn ligger i `sim/protocol_contracts.py`; koden kontrollerar även inaktiva adaptrar och förkastar felaktiga callbacktyper, oregistrerade beroenden och cykler.
+- Versionsbundna `inet_*_binding.py` äger all protokollspecifik sanning och returnerar endast styrd `EngineIR`.
+- `sim/protocol_projection.py` är fri från import av specifika protokoll och ansvarar endast för isolering, indataäkthet, källorakel, effektägarskap och deterministisk sammansättning.
+- `sim/binding_registry.py` är en tunn, bakåtkompatibel registreringsfasad. Befintliga produkt-, API- och testanrop behålls. Endast samma kanoniska NED/INI och faktiska motorkörning ger exekveringsstatus.
+- Källproveniens, offlinepaket, testsuite och CI omfattar samtliga nya förstapartslager; inga moduler får undantas för att undvika verifiering.
+
+Se `docs/PROTOCOL_ARCHITECTURE.md` för den bindande implementationsvägen.
+
 ## Modulgränser (aktuell PR #3-kandidat)
 
 ```text
 NetworkDocument v3 (kanonisk graf)
   ├─ sim/domain.py + sim/semantic_v3.py    generisk schemavalidering
   ├─ sim/engine_ir.py                       typad fysisk IR och säkerhetsvalidering
-  ├─ sim/binding_registry.py                explicit fail-closed adapterägarskap
-  │     └─ sim/inet_ipv4_binding.py          gemensam IPv4→INET-lowering
+  ├─ sim/binding_registry.py                källkontrollerat adapterregister + v1/v2-fasad
+  ├─ sim/protocol_contracts.py              protokollneutralt ägande, metadata och beroendegraf
+  ├─ sim/protocol_projection.py             isolerad IR-sammansättning och effektverifiering
+  ├─ sim/host_app_composition.py            deterministisk flerprotokollskomposition
+  │     └─ sim/inet_*_binding.py            versionsbundna produktadaptrar
   └─ sim/compiler.py                        en NED/INI-renderare från EngineIR
          └─ tools/run_scenario.py           verklig OMNeT++/INET-körning och evidens
 

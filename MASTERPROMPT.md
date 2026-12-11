@@ -18,6 +18,16 @@
 5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
 6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
 
+## BINDANDE MODULGRÄNS FÖR ALL NY PROTOKOLLUTVECKLING (2026-12-11)
+
+- `NetworkDocument v3` och `EngineIR` förblir helt protokollneutrala. Nya protokoll får inte skapa villkorsgrenar i det centrala dokument-, projekt-, kompilerings- eller körningslagret.
+- `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
+- `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
+- `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
+- Viktiga framtida familjer som IPv6/NDP, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+
+Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
+
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 
 Målet är **en omfattande, korrekt och utbyggbar nätverkssimulator för Linux**, avsedd för praktisk utbildning och felsökning som nätverkstekniker och nätverkskonsult. Den ska på lång sikt kunna täcka ett mycket stort antal relevanta funktioner i Cisco Packet Tracer och utvidgas bortom dessa där OMNeT++/INET eller sakligt verifierade modellutökningar tillåter det. Packet Tracer är en jämförelse- och kravreferens, inte en licens att påstå funktionsparitet utan tester.

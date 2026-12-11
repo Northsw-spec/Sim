@@ -1,0 +1,124 @@
+"""Architectural regression for scalable, protocol-neutral production adapters."""
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+import unittest
+
+from sim.binding_registry import (
+    GRAPH_BINDINGS, GraphBindingContract, describe_graph_capabilities,
+    plan_graph_bindings,
+)
+from sim.compiler import compile_document
+from sim.domain import DocumentError
+from sim.protocol_contracts import (
+    GraphBindingContract as CanonicalContract,
+    describe_protocol_capabilities, plan_graph_bindings as plan_core,
+)
+from tools.typed_v3_mixed_fixture import ospf_icmp_document, vlan_rstp_icmp_document
+from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_dual_t1_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+def foreign(*, identity="future-protocol", requires=frozenset(),
+            renderer=None) -> GraphBindingContract:
+    return GraphBindingContract(
+        id=identity, inet_version="4.7.0",
+        kinds=frozenset({"network.future.protocol@1"}),
+        requires=requires,
+        renderer=(lambda d, ir, inv: ir) if renderer is None else renderer,
+    )
+
+
+class ProductionProtocolArchitectureTests(unittest.TestCase):
+    def test_core_layers_have_no_concrete_traffic_or_vendor_dependencies(self):
+        for path in ("sim/protocol_contracts.py", "sim/protocol_projection.py"):
+            code = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotIn("from .inet_", code, path)
+            self.assertNotIn("from .binding_registry", code, path)
+            self.assertNotIn("GRAPH_BINDINGS", code, path)
+        self.assertIs(GraphBindingContract, CanonicalContract)
+
+    def test_catalogue_is_reproducible_machine_readable_source_metadata(self):
+        forward = describe_graph_capabilities()
+        reversed_declaration = describe_protocol_capabilities(
+            tuple(reversed(GRAPH_BINDINGS))
+        )
+        self.assertEqual(forward, reversed_declaration)
+        self.assertEqual(len(forward), len(GRAPH_BINDINGS))
+        owned = {
+            kind for item in forward for kind in item["factKinds"]
+        }
+        self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
+        self.assertEqual(len(owned), 17)
+        self.assertTrue(all(
+            row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
+            for row in forward
+        ))
+        self.assertTrue(all("effectOwnership" in row for row in forward))
+        self.assertTrue(all(row["id"] for row in forward))
+
+    def test_dependency_plan_is_order_independent_for_real_mixed_protocols(self):
+        for source in (
+            ospf_icmp_document(), vlan_rstp_icmp_document(),
+            typed_v3_dhcp_dual_t1_document(),
+        ):
+            with self.subTest(document=source["id"]):
+                direct = [x.id for x in plan_graph_bindings(source)]
+                pure = [x.id for x in plan_core(source, tuple(reversed(GRAPH_BINDINGS)))]
+                self.assertEqual(direct, pure)
+                baseline = compile_document(source, INV)
+                reordered = compile_document(
+                    source, INV, bindings=tuple(reversed(GRAPH_BINDINGS))
+                )
+                self.assertEqual(baseline.ned_source, reordered.ned_source)
+                self.assertEqual(baseline.ini_source, reordered.ini_source)
+                self.assertEqual(baseline.network_type, reordered.network_type)
+
+    def test_inactive_malformed_adapter_is_rejected_before_rendering(self):
+        for bad in (
+            replace(foreign(), renderer="not callable"),
+            replace(foreign(), renderer=None),
+            replace(foreign(), setting_source_contract="wrong"),
+            replace(foreign(), module_source_contract="wrong"),
+            replace(foreign(), app_source_contract="wrong"),
+            replace(foreign(), kinds=frozenset({"network.future.no-version"})),
+            replace(foreign(), inet_version="latest"),
+            replace(foreign(), requires=frozenset({1})),
+            replace(foreign(), allowed_setting_scopes=frozenset({"all"})),
+            replace(foreign(), emits_host_apps="yes"),
+        ):
+            with self.subTest(bad=repr(bad)[:130]):
+                with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+                    plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (bad,))
+
+    def test_dormant_dangling_dependency_never_enters_registry(self):
+        unused = foreign(requires=frozenset({"unregistered-provider"}))
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (unused,))
+
+    def test_dormant_cycle_is_rejected_before_any_protocol_fact_is_selected(self):
+        left = foreign(identity="future-left", requires=frozenset({"future-right"}))
+        right = replace(
+            foreign(identity="future-right"),
+            kinds=frozenset({"network.future.other@1"}),
+            requires=frozenset({"future-left"}),
+        )
+        with self.assertRaisesRegex(DocumentError, "CYCLIC_BINDING_DEPENDENCY"):
+            plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (left, right))
+
+    def test_active_dependency_must_still_own_an_authored_fact(self):
+        source = {
+            "facts": [
+                {"kind": "network.traffic.icmp", "kindVersion": 2}
+            ]
+        }
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            plan_graph_bindings(source)
+
+
+if __name__ == "__main__":
+    unittest.main()

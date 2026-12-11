@@ -1,0 +1,136 @@
+# Protokollarkitektur – kanoniskt produktkontrakt
+
+**Beslut:** 2026-12-11. **Status:** PR #3, ej sammanslagen. Den enda
+nätverksmotorn är OMNeT++ 6.4.0 och INET 4.7.0. Detta dokument beskriver
+arkitekturens gränser och utbyggnadsmekanism; det intygar inte ett
+protokolls funktion förrän verklig native-acceptans har passerat på aktuell HEAD.
+
+## Moduler och auktoritet
+
+| Lager | Modul | Ansvar | Får inte göra |
+|---|---|---|---|
+| Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, bevara okända fakta utan att köra dem | Tolka ett registrerat protokoll som automatiskt fungerande |
+| Motor-IR | `sim/engine_ir.py` | Identiteter, moduler, gates, länkar, INI-verkningar, stabil NED-namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
+| Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
+| Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
+| Projektion | `sim/protocol_projection.py` | Isolera rendererdata, läsa frysta källorakel, jämföra exakta typade effekter, verifiera oöverskrivbar IR | Hårdkoda IPv4, OSPF, DHCP, VLAN, vendor eller trafikprofil |
+| Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
+| Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
+| Kompilator | `sim/compiler.py` | En gemensam NED/INI-renderare från godkänd IR | Ha en växande lista protokollspecifika specialfall |
+| Körning och bevis | `tools/run_scenario.py`, `tools/verify_evidence.py` | Verklig motor, käll- och binärhashar, originala scalars/vectors/PCAP, oberoende replay | Fabricera engine-händelser eller förväxla källtest med runtimebevis |
+
+`sim/protocol_contracts.py` och `sim/protocol_projection.py` importerar
+ingen konkret `inet_*_binding.py`-modul och inga produktregistreringar.
+Kompilatorn ser enbart `EngineIR`, inte specifika protokollkontrakt.
+
+## Produktens enda kompilationsflöde
+
+```text
+NetworkDocument v3
+   |
+   v
+Validering av identiteter, graf, faktaversioner och källägarskap
+   |
+   v
+EngineIR.from_graph(document)
+   |
+   v
+Källkontrollerat GRAPH_BINDINGS (en ägare per faktaversion)
+   |
+   v
+protocol_contracts: validate whole registry, dependencies and effect ownership
+   |
+   v
+protocol_projection: fixed source oracles + isolated adapter outputs
+   |
+   v
+host_app_composition: typed INET app slots
+   |
+   v
+validate_engine_ir (pinned NED)
+   |
+   v
+compiler: canonical NED/INI
+   |
+   v
+run_scenario: one real OMNeT++/INET discrete event timeline
+   |
+   v
+Source-pinned raw evidence and independent verifier
+```
+
+Två skilda adapters får bara dela `numApps/app[i]` genom den
+uttryckliga, verifierade appkompositionen. Andra NED/INI-anspråk
+är exklusiva. En källorakelutgång måste vara exakt lika med den
+förväntade IR-effekten, även mellan `bool`, `int` och `float`.
+Tidigare noder, kablar, inställningar, nätidentitet, seed och
+källa får inte skrivas om av en senare adapter.
+
+## Obligatoriskt arbetsflöde för ett nytt viktigt protokoll
+
+1. **Definiera versionerat källkontrakt:** välj entydiga
+   `network.*@version`-fakta, dokumentera alla fält, äganden,
+   referenser och gränser i `capabilities/fact-model-v3.json`.
+   Tillåt inte härledning av saknad nätverkskonfiguration.
+2. **Granska faktisk INET-modell:** kontrollera den installerade, pinnade
+   NED-/C++-signaturen, nätverkstyp, gates, parameterdimensioner,
+   protokollförutsättningar och naturliga begränsningar.
+3. **Implementera endast en produktadapter:** en `sim/inet_<familj>_binding.py`
+   med separat källorakel och verklig `EngineIR`-projektion.
+   Deklarera `GraphBindingContract` i registerfilen med
+   `kinds`, `requires`, parameterrättigheter, source contracts,
+   appägarskap och produktens sammanställbara NED-typer.
+4. **Verifiera register globalt:** namn, versioner, unika faktakinds,
+   ägarskap, källa, callbacktyper, alla beroenden och cykelfrihet
+   måste godkännas även om den nya adaptertypen inte används i
+   det aktuella dokumentet.
+5. **Bevisa realistiska kombinationer:** minst en positiv körning och
+   en relevant negativ kontroll i produktens vanliga flöde.
+   Visa att registreringsordningen inte påverkar NED/INI, att flera
+   nätverksmoduler/hosts fungerar och att appkompositionen inte kolliderar.
+   Specificera därför även en faktisk felkonfiguration eller blockerare.
+6. **Knyt adapter och motortester till release:** uppdatera manifestet
+   `engine-proof-coverage-v1.json`, protokollmodulernas
+   versionshashar, `scenario_provenance.EVIDENCE_SOURCE_FILES`,
+   offlinepaket, dokumentation och samtliga relevanta CI-grindar.
+   Inget protokoll markeras körbart enbart för att dess källkod
+   kan parsas eller dess NED-klass finns i distributionen.
+
+## Utbyggbarhet för vanliga nätverksfunktioner
+
+Nedan är **framtida produktområden**, inte påstått implementerat stöd.
+
+| Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
+|---|---|---|
+| DHCPv4 utökat | T2, livstid/utgång, återanvändning, relay, flera servrar | Nätverksorsakad ombindning och oberoende IP-tabelltillstånd |
+| IPv6, SLAAC och DHCPv6 | Gränssnitt, prefix, NDP, routerannonsering, versionerade IPv6-fakta | Faktiskt tilldelade IPv6-adresser och NDP-paket |
+| DNS | Versionsbundna server- och klientfakta, namn/record-kontrakt | Verkliga native DNS-förfrågningar och svar |
+| ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
+| OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
+| BGP | ASN, peers, policies, RIB/FIB och timers | Native session, route advertisement/withdrawal, failover |
+| L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
+| NAT/PAT och ACL | Typed match/order/actions, protokollriktning och state | Paket före/efter översättning, blockerade flöden |
+| QoS och köer | Klassificering, scheduler, shaping, ködimensioner | Observerad fördröjning, drop och fairness |
+| Trådlöst | AP-anslutning, säkerhet, roaming och verkligt radiotillstånd | MAC-management, autentisering, handoff |
+| Felsökning | Native paketfångst, tidslinje, exporterbar evidens | Reproducerbara och källbundna felrapporter |
+
+**Bredd är inte wildcard-exekvering.** Protokoll och beteenden
+som saknar godkänd adapter förblir redigerbara men får inte köras.
+Ett blockerat protokollkombinationsfall är ett tydligt fel med
+versionsbunden orsak, inte en anledning att gissa en anslutning.
+
+## Kontinuerlig arkitekturacceptans
+
+`tests/test_protocol_architecture_layers.py` provar registreringslager,
+helregisterkontroll, inaktiva beroendecykler, callbackvalidering,
+maskinläsbara kapabiliteter och NED/INI-identitet vid
+registreringsomordning med verkliga produktfixturer.
+`tests/test_protocol_plan.py` bevarar de omfattande negativa
+källorakel- och IR-ägarskapskontrollerna.
+
+Static CI och Linux/INET-workflows måste passera på samma HEAD,
+inklusive de ursprungliga råevidensgrindarna. En okänd protokolltyp,
+oauktoriserad effekt eller en inkompatibel protokollkombination
+ska avslutas som ett tydligt fel – aldrig en tyst ändring av grafen.
+
+`MASTERPROMPT.md` och `STYRDOKUMENT.md` förblir överordnade.
