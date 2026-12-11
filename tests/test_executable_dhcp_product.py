@@ -110,6 +110,55 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             self.model(doc)
 
+    def test_native_lease_time_is_exact_int32_seconds_not_fractional(self):
+        for authored, canonical in (
+            ("60s", "60s"), ("60.0s", "60s"), ("1min", "60s"),
+            ("60000ms", "60s"), ("0.5min", "30s"), ("1.5min", "90s"),
+        ):
+            with self.subTest(author=authored):
+                doc = typed_v3_dhcp_document()
+                doc["facts"][1]["data"]["leaseTime"] = authored
+                before = copy.deepcopy(doc)
+                model = self.model(doc)
+                self.assertIn(
+                    f"*.{model.module_names['server']}.app[0].leaseTime = {canonical}",
+                    model.ini_source,
+                )
+                self.assertEqual(doc, before)
+
+        for invalid in ("60.5s", "60500ms", "2147483648s"):
+            with self.subTest(invalid=invalid):
+                doc = typed_v3_dhcp_document()
+                doc["facts"][1]["data"]["leaseTime"] = invalid
+                with self.assertRaisesRegex(DocumentError, "integral"):
+                    self.model(doc)
+
+    def test_server_must_use_real_host_address_not_network_or_broadcast(self):
+        from sim.inet_dhcp_binding import _static_ip
+        for address in ("192.0.2.0", "192.0.2.255"):
+            with self.subTest(address=address):
+                doc = typed_v3_dhcp_document()
+                doc["facts"][0]["data"]["address"] = address
+                doc["facts"][1]["data"]["router"] = address
+                with self.assertRaisesRegex(DocumentError, "usable host"):
+                    _static_ip(doc, "server-eth0", doc["facts"][1]["data"])
+
+    def test_dhcp_reversed_cables_and_disabled_switch_port(self):
+        # Bidirectional Ethernet does not depend on source/target order.
+        doc = typed_v3_dhcp_document()
+        for link in doc["relations"]:
+            link["sourceId"], link["targetId"] = link["targetId"], link["sourceId"]
+        self.assertEqual(self.model(doc).status, "GENERATED_NOT_RUN")
+
+        # An administratively disabled switch port must never silently
+        # receive a valid executable DHCP application.
+        doc = typed_v3_dhcp_document()
+        switch_port = next(e for e in doc["elements"]
+                           if e["id"] == "switch-eth1")
+        switch_port["properties"]["adminState"] = "down"
+        with self.assertRaises(DocumentError):
+            self.model(doc)
+
     def test_staggered_dhcp_source_schedules_real_native_app_startup(self):
         doc = typed_v3_dhcp_staggered_document()
         before = copy.deepcopy(doc)

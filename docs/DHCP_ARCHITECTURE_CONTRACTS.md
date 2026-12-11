@@ -1,7 +1,31 @@
-# DHCP-ready source architecture (not an executable DHCP engine)
+# DHCPv4 source contracts and bounded native INET execution
 
-Status: NOT_SEMANTICALLY_BOUND. No simulated DHCP Discover/Offer/Request/Ack,
-leases, renewal, rebinding, relay or native DHCP packet engine is claimed.
+**Versions:** Historical `network.service.dhcp-server/client@1` and `@2`
+remain source-only and `NOT_SEMANTICALLY_BOUND`. Explicit `@3` facts
+are executable through the pinned INET 4.7.0 network engine using the
+compiled `sim.observers.CheckedDhcpServer` and `Rfc2131DhcpClient`
+applications; Python never fabricates DHCP packets or leased IPv4s.
+
+## Executable @3 boundary
+
+The supported product profile is one pinned StandardHost DHCP server and
+1..64 StandardHost clients, on a single directly wired Ethernet segment
+or one EthernetSwitch, with one manually configured IPv4 server interface.
+The client IPv4 interfaces are deliberately left unassigned until native
+DHCP traffic runs. A typed `startTime` may schedule server/client boot
+within the simulation; a missing start time means `0s`.
+
+Native `leaseTime` is a signed 32-bit **integer number of seconds**.
+Equivalent units such as `1min` or `60000ms` are normalized to `60s`;
+fractional seconds, overflow, network/broadcast server addresses,
+unselected/disabled cable endpoints and conflicting address ownership
+are rejected before execution. Lease T1 must occur after the simulation
+horizon. The independent evidence suite proves native DHCP-backed ICMP
+and its negative no-offer control, not universal RFC 2131 correctness.
+
+Renewal/rebinding, relay, multi-server operation, DNS options, DHCPv6
+and arbitrary Ethernet/VLAN topologies remain outside this product
+binding. Separate @2 historical research below is preserved as such.
 
 ## Boundaries
 
@@ -37,7 +61,7 @@ A source-valid @2 DHCP document still cannot compile for INET. The
 existing engine adapter planner rejects both kinds as NOT_SEMANTICALLY_BOUND.
 Source validity is not a simulated network protocol.
 
-## Engineering still required for genuine DHCP execution
+## Historical @2 research roadmap (retained for provenance)
 
 1. Inspect and pin OMNeT++ 6.4.0 / INET 4.7.0 DHCP client/server NED
    signatures, parameters, hosts and initialization behavior.
@@ -51,8 +75,8 @@ Source validity is not a simulated network protocol.
 5. Separately prove DHCP composition with VLAN, relay, DNS, IPv4 routing
    and multiple interfaces before enabling these combinations.
 
-This phase improves the source architecture and explicit proof boundaries,
-not the number of executable network protocols.
+This historical phase established source architecture and explicit proof
+boundaries. It predates the bounded executable @3 product binding above.
 
 ## Reviewed pinned INET DHCP mapping (research only)
 

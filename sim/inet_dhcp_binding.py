@@ -30,6 +30,8 @@ CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
 ETH = "network.ethernet"
 STATIC = "network.ipv4.address@1"
 MAX_CLIENTS = 64
+# Pinned INET 4.7.0 DhcpServer.ned declares leaseTime as signed int seconds.
+MAX_NATIVE_LEASE_SECONDS = 2**31 - 1
 
 
 def _key(fact: Mapping[str, Any]) -> str:
@@ -79,13 +81,22 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
     lease = _seconds(data["leaseTime"])
     horizon = _seconds(document["simulation"]["simTimeLimit"])
     if (net.prefixlen != 24 or not 1 <= offset <= 254
-            or not 1 <= capacity <= 254 or hi >= int(net.broadcast_address)
-            or lease is None or lease < 10 or horizon is None or horizon <= 0
-            or Decimal(2) * horizon >= lease):
+            or not 1 <= capacity <= 254 or hi >= int(net.broadcast_address)):
         raise DocumentError(
             "UNSUPPORTED_DHCP_RUNTIME",
-            "checked DHCP requires a /24, 1..254 leases, integral >=10s lease "
-            "and simulation horizon shorter than lease T1",
+            "checked DHCP requires a /24 and a valid range of 1..254 host leases",
+        )
+    # The NED server's leaseTime is a 32-bit integer measured in seconds.
+    # This is not a floating-point OMNeT++ SimTime parameter. Previously,
+    # 60.5s would pass source compilation but fail or truncate at native
+    # startup. Normalize equivalent units (1min, 60000ms) to exact seconds.
+    if (not Decimal(10) <= lease <= MAX_NATIVE_LEASE_SECONDS
+            or lease != lease.to_integral_value()
+            or horizon <= 0 or Decimal(2) * horizon >= lease):
+        raise DocumentError(
+            "UNSUPPORTED_DHCP_RUNTIME",
+            "checked DHCP leaseTime requires integral 10..2147483647 "
+            "seconds and a simulation horizon shorter than lease T1",
         )
     if data.get("dnsServers"):
         raise DocumentError("UNSUPPORTED_DHCP_OPTION",
@@ -93,7 +104,7 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
     return {
         "numReservedAddresses": offset,
         "maxNumClients": capacity,
-        "leaseTime": {"type": "duration", "value": data["leaseTime"]},
+        "leaseTime": {"type": "duration", "value": str(int(lease)) + "s"},
     }
 
 
@@ -110,10 +121,12 @@ def _static_ip(document: Mapping[str, Any], port: str, pool: Mapping[str, Any]) 
     ip = ipaddress.IPv4Address(configured["address"])
     if (configured["prefixLength"] != subnet.prefixlen
             or ip not in subnet
+            or ip in (subnet.network_address, subnet.broadcast_address)
             or int(ipaddress.IPv4Address(pool["poolStart"])) <= int(ip)
                <= int(ipaddress.IPv4Address(pool["poolEnd"]))):
         raise DocumentError("INVALID_DHCP_BINDING",
-                            "DHCP static server IPv4 and prefix must be outside pool in same subnet")
+                            "DHCP static server IPv4 must be a usable host outside "
+                            "the pool, with the same subnet prefix")
     if pool.get("router") is not None and pool["router"] != str(ip):
         raise DocumentError("UNSUPPORTED_DHCP_OPTION",
                             "checked DHCP currently advertises only the server IPv4 as gateway")
@@ -203,35 +216,49 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
     if len(physical) != len(document["relations"]):
         raise DocumentError("INVALID_DHCP_TOPOLOGY",
                             "checked DHCP needs only physical Ethernet links")
-    linked_hosts = set()
-    switch_ports = set()
+    linked_hosts: set[str] = set()
+    switch_ports: set[str] = set()
+    selected_ports = set(port_by_host.values())
     for relation in physical:
-        left, right = elements[relation["sourceId"]], elements[relation["targetId"]]
-        endpoints = {left["parentId"], right["parentId"]}
-        if (relation["sourceId"] == relation["targetId"]
-                or (relation["sourceId"] not in port_by_host.values()
-                    and right["parentId"] not in switch_ids)
-                and (relation["targetId"] not in port_by_host.values()
-                     and left["parentId"] not in switch_ids)):
-            raise DocumentError("INVALID_DHCP_TOPOLOGY", "DHCP link does not connect approved ports")
-        if switch_ids:
-            if len(endpoints & switch_ids) != 1 or len(endpoints & host_ids) != 1:
+        left_id, right_id = relation["sourceId"], relation["targetId"]
+        left, right = elements[left_id], elements[right_id]
+        left_owner, right_owner = left["parentId"], right["parentId"]
+        if left_id == right_id:
+            raise DocumentError("INVALID_DHCP_TOPOLOGY",
+                                "DHCP cannot connect an interface to itself")
+        if not switch_ids:
+            # A direct segment has exactly the selected server and client
+            # NICs, not merely two interfaces on the same pair of hosts.
+            if len(host_ids) != 2 or {left_id, right_id} != selected_ports:
                 raise DocumentError("INVALID_DHCP_TOPOLOGY",
-                                    "DHCP switch must connect one dedicated host per link")
-            host = next(iter(endpoints & host_ids))
-            linked_hosts.add(host)
-            switch_port = (relation["sourceId"]
-                           if left["parentId"] in switch_ids
-                           else relation["targetId"])
-            if switch_port in switch_ports:
-                raise DocumentError("INVALID_DHCP_TOPOLOGY",
-                                    "DHCP switch port has duplicate cable")
-            switch_ports.add(switch_port)
+                                    "direct DHCP link must use the selected service interfaces")
+            linked_hosts.update(host_ids)
+            continue
+
+        # Cable direction is immaterial for Ethernet inout gates, but its
+        # exact source interface IDs are not. No unselected NIC, silently
+        # disabled switch port or duplicate host connection is acceptable.
+        if left_owner in host_ids and right_owner in switch_ids:
+            host, host_port, switch_port = left_owner, left_id, right_id
+        elif right_owner in host_ids and left_owner in switch_ids:
+            host, host_port, switch_port = right_owner, right_id, left_id
         else:
-            if endpoints != host_ids or len(host_ids) != 2:
-                raise DocumentError("INVALID_DHCP_TOPOLOGY",
-                                    "direct DHCP Ethernet needs exactly two endpoints")
-            linked_hosts = set(host_ids)
+            raise DocumentError("INVALID_DHCP_TOPOLOGY",
+                                "DHCP switch link must join a server/client to the one switch")
+        switch_iface = elements[switch_port]
+        switch_props = switch_iface["properties"]
+        if (host_port != port_by_host[host]
+                or switch_iface["kind"] != "network.interface"
+                or switch_props.get("mediaKind") != ETH
+                or switch_props.get("adminState") != "up"
+                or switch_props.get("binding", {}).get("gate") != "ethg"):
+            raise DocumentError("INVALID_DHCP_TOPOLOGY",
+                                "DHCP cable must connect selected host eth0 to active switch Ethernet")
+        if host in linked_hosts or switch_port in switch_ports:
+            raise DocumentError("INVALID_DHCP_TOPOLOGY",
+                                "DHCP host or switch port has duplicate cable")
+        linked_hosts.add(host)
+        switch_ports.add(switch_port)
     if linked_hosts != host_ids:
         raise DocumentError("INVALID_DHCP_TOPOLOGY",
                             "some typed DHCP hosts are not physically connected")
