@@ -888,7 +888,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-dhcp.js": "v3-dhcp.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-dhcp.js": "v3-dhcp.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()

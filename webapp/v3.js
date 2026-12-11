@@ -817,8 +817,10 @@
       const run=await api("/api/runs/"+encodeURIComponent(token.id));
       if(state.run!==token||state.epoch!==token.epoch||
          JSON.stringify(state.document)!==token.fingerprint)return;
+      const proof=window.SimRunProof.describe(run.status,run.manifest||null);
       $("run-status").textContent=JSON.stringify({
         id:run.id,status:run.status,verification:run.verificationStatus||null,
+        evidenceLevel:proof.level,evidenceExplanation:proof.text,
         scenarioId:run.scenarioId||null,
         engineStatus:run.engineStatus||null,error:run.error||null
       },null,2);

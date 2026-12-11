@@ -327,6 +327,7 @@
     "webapp/legacy/vendor/elk-worker-part-22.txt",
     "webapp/legacy/vendor/elk-worker-part-23.txt",
     "webapp/legacy/vendor/elk-worker-part-24.txt",
+    "webapp/run-proof-label.js",
     "webapp/styles.css",
     "webapp/typed-editor.js",
     "webapp/ui-lifecycle.js",

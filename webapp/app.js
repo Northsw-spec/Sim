@@ -1005,6 +1005,8 @@ function renderRun(run) {
   $("small", box).textContent = `${manifest.omnetppVersion || "OMNeT++"} · ${manifest.inetVersionMetadata || "INET 4.7.0"} · exit ${manifest.exitCode ?? run.exitCode ?? "?"}`;
   $(".status-chip", box).textContent = run.status;
   detail.append(box);
+  const proof=window.SimRunProof.describe(run.status,manifest);
+  appendResultRow(detail, "Bevisnivå", proof.text);
   if (run.evaluationMode) appendResultRow(detail, "Körningstyp", run.evaluationMode === "REPAIR" ? "Elevens ändrade nätverk" : run.evaluationMode === "REFERENCE" ? "Referensfixtur" : "Eget nätverk");
 
   if (manifest.loadedInetLibrary) appendResultRow(detail, "Laddat INET-bibliotek", manifest.loadedInetLibrary.split("/").slice(-3).join("/"));
