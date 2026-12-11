@@ -180,23 +180,6 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         },
     ),
 
-    # Trusted product-owned native DHCP apps. Their exact source file hashes
-    # are independently checked against productModules by _profiles() and
-    # the runtime extension loader. These are bounded IApp implementations,
-    # not a general INET DHCP RFC conformance declaration.
-    NedTypeContract(
-        "sim.observers.CheckedDhcpServer",
-        "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-    NedTypeContract(
-        "sim.observers.Rfc2131DhcpClient",
-        "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-
     # The following five application types are used by the existing native
     # pinned-engine ICMP, UDP, TCP and mixed traffic integration suites.
     # Their NED extends/like declarations have been independently reviewed.
@@ -332,6 +315,27 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 )
 
 
+# Product-owned NED is intentionally NOT present in the pinned UPSTREAM NEDXML
+# AST. The upstream AST auditor must see only upstream NED_CONTRACTS, while
+# source-registered product extensions are checked against exact repository
+# NED/CPP hashes by the product loader and the native runtime replay.
+PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
+    NedTypeContract(
+        "sim.observers.CheckedDhcpServer",
+        "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.Rfc2131DhcpClient",
+        "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+)
+EFFECTIVE_NED_CONTRACTS = NED_CONTRACTS + PRODUCT_NED_CONTRACTS
+
+
 def _interface_profiles(
     inventory: Mapping[str, Any],
     contracts: Sequence[NedInterfaceContract] = NED_INTERFACE_CONTRACTS,
@@ -443,7 +447,7 @@ def resolve_reviewed_vector_submodules(
     inventory: Mapping[str, Any],
     *,
     contracts: Sequence[NedVectorSlotContract] = NED_VECTOR_CONTRACTS,
-    module_contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    module_contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> tuple[ResolvedNedVectorChild, ...]:
     """Resolve source-reviewed INET submodule vectors without expanding NED.
 
@@ -539,7 +543,7 @@ def effective_parameters(
     ned_type: str,
     inventory: Mapping[str, Any],
     *,
-    contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> dict[str, str]:
     """Resolve reviewed NED inheritance; no heuristic parent-name matching."""
     table = _profiles(inventory, contracts)
@@ -569,7 +573,7 @@ def effective_parameters(
 
 def implements_interface(
     ned_type: str, interface_type: str, inventory: Mapping[str, Any],
-    *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    *, contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> bool:
     table = _profiles(inventory, contracts)
     seen: set[str] = set()
@@ -592,7 +596,7 @@ def resolve_effective_submodule(
     owner_ned_type: str, slot: str, inventory: Mapping[str, Any],
     *,
     selected_type: str | None = None,
-    contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> ResolvedNedSubmodule:
     """Resolve reviewed NED default, explicit override, and conditional absence.
 
@@ -657,7 +661,7 @@ class ReviewedNedSubmodules:
 def resolve_reviewed_submodules(
     owner_ned_type: str, inventory: Mapping[str, Any],
     *, selections: Mapping[str, str] | None = None,
-    contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> ReviewedNedSubmodules:
     """Deterministic one-level snapshot of source-reviewed compound children.
 
@@ -691,7 +695,7 @@ def resolve_reviewed_submodules(
 def resolve_parametric_submodule(
     owner_ned_type: str, slot: str, candidate_ned_type: str,
     inventory: Mapping[str, Any],
-    *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    *, contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> None:
     """Compatibility wrapper for an explicitly selected, present child."""
     selected = resolve_effective_submodule(
@@ -705,7 +709,7 @@ def resolve_parametric_submodule(
 
 def reviewed_parameter(
     ned_type: str, name: str, inventory: Mapping[str, Any],
-    *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    *, contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
 ) -> str:
     """Prove a single parameter even when *other* inherited fields are unknown.
 
@@ -761,7 +765,7 @@ def _validate_value(kind: str, value: Any, label: str) -> None:
 def validate_profiled_module_effects(
     new_modules: Sequence[EngineNode], added_settings: Sequence[EngineSetting],
     all_nodes: Sequence[EngineNode], inventory: Mapping[str, Any],
-    *, contracts: Sequence[NedTypeContract] = NED_CONTRACTS,
+    *, contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
     prior_settings: Sequence[EngineSetting] = (),
 ) -> None:
     """Validate reviewed NED defaults, conditional children and nested fields.
