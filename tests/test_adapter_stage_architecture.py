@@ -5,7 +5,8 @@ import json
 import unittest
 from pathlib import Path
 
-from sim.adapter_stage import AdapterStageResult, apply_adapter_stage, freeze_adapter_source_fields
+from sim.adapter_stage import (AdapterCompilationContext, AdapterStageResult,
+                               apply_adapter_stage, freeze_adapter_source_fields)
 from sim.binding_registry import GRAPH_BINDINGS
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
@@ -36,10 +37,9 @@ class AdapterStageArchitectureTests(unittest.TestCase):
         plan = EngineIR.from_graph(document)
         schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
         nodes, apps = freeze_adapter_source_fields(document, schedule)
-        context = PinnedInventoryContext.capture(INV, schedule[0].id)
+        context = AdapterCompilationContext.capture(document, INV, schedule)
         first = apply_adapter_stage(
             schedule[0], document, plan, INV, context,
-            nodes, apps, {}, frozenset(), frozenset(),
         )
         self.assertIsInstance(first, AdapterStageResult)
         self.assertIsInstance(first.plan, EngineIR)
@@ -47,6 +47,19 @@ class AdapterStageArchitectureTests(unittest.TestCase):
         self.assertEqual(first.plan.identity, plan.identity)
         self.assertEqual(first.plan.seed, plan.seed)
         self.assertNotEqual(first.plan.settings, plan.settings)
+
+    def test_compilation_context_fixes_app_ownership_before_renderers(self):
+        from tools.typed_v3_multiapp_fixture import multiapp_document
+        document = validate_document(multiapp_document(), INV)
+        schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
+        context = AdapterCompilationContext.capture(document, INV, schedule)
+        self.assertIsInstance(context.inventory, PinnedInventoryContext)
+        self.assertEqual(context.app_hosts, frozenset({"host-a", "host-b"}))
+        self.assertEqual(context.multi_app_hosts, frozenset({"host-a"}))
+        self.assertEqual(sum(context.app_counts["host-a"].values()), 2)
+        self.assertEqual(sum(context.app_counts["host-b"].values()), 1)
+        self.assertEqual(set(context.multi_app_counts), {"host-a"})
+        self.assertTrue(context.app_fields)
 
     def test_coordinator_compiles_multi_family_provenance_and_is_short(self):
         for factory in (three_family_document, ospf_icmp_document):

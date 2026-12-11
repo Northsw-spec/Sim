@@ -50,13 +50,16 @@ class InventoryContextTests(unittest.TestCase):
     def test_actual_multi_protocol_compiler_uses_shared_snapshot(self):
         import inspect
         from sim.protocol_projection import lower_protocol_graph
-        from sim.adapter_stage import apply_adapter_stage
+        from sim.adapter_stage import AdapterCompilationContext, apply_adapter_stage
         coordinator = inspect.getsource(lower_protocol_graph)
         stage = inspect.getsource(apply_adapter_stage)
-        self.assertIn("PinnedInventoryContext.capture(inventory, schedule[0].id)",
+        captured = inspect.getsource(AdapterCompilationContext.capture)
+        self.assertIn("AdapterCompilationContext.capture(document, inventory, schedule)",
                       coordinator)
-        self.assertIn("inventory_context.fresh_adapter_inventory()", stage)
-        self.assertIn("inventory_context.verify_after_adapter(", stage)
+        self.assertIn("PinnedInventoryContext.capture(inventory, schedule[0].id)",
+                      captured)
+        self.assertIn("context.inventory.fresh_adapter_inventory()", stage)
+        self.assertIn("context.inventory.verify_after_adapter(", stage)
         self.assertNotIn("inventory_baseline = deepcopy(dict(inventory))", stage)
         product = compile_document(three_family_document(), INV)
         self.assertEqual(product.status, "GENERATED_NOT_RUN")

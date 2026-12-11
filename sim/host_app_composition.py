@@ -84,14 +84,20 @@ def _parse_provisional_app_path(path: str, count: int) -> tuple[int, str]:
 
 def capture_host_app_bundles(
     before: EngineIR, after: EngineIR, adapter_id: str,
-    hosts: frozenset[str],
+    hosts: frozenset[str], *, strip_hosts: frozenset[str] | None = None,
 ) -> tuple[EngineIR, tuple[tuple[str, str, tuple[EngineSetting, ...]], ...]]:
-    """Extract only owned new settings for hosts requiring multi-app slots.
+    """Audit the selected hosts and optionally strip a smaller host subset.
 
     An adapter must declare exactly one provisional numApps=N with N typed app[i]
     declarations, and cannot use undocumented index aliases.
     This does NOT remove or rewrite any preexisting source override.
     """
+    if strip_hosts is None:
+        strip_hosts = hosts
+    if not strip_hosts.issubset(hosts):
+        raise DocumentError(
+            "INVALID_APPLICATION_BUNDLE", "stripped app hosts were not audited",
+        )
     if not hosts:
         return after, ()
     retained = list(before.settings)
@@ -100,6 +106,8 @@ def capture_host_app_bundles(
         if (setting.scope == "module" and setting.module_id in hosts
                 and (setting.path == "numApps" or setting.path.startswith("app["))):
             captured[setting.module_id].append(setting)
+            if setting.module_id not in strip_hosts:
+                retained.append(setting)
         else:
             retained.append(setting)
     result = []
@@ -149,7 +157,8 @@ def _strict_app_values_equal(actual: Any, expected: Any) -> bool:
 def verify_host_app_emissions(
     before: EngineIR, after: EngineIR, adapter_id: str,
     expected_counts: Mapping[str, int], all_hosts: frozenset[str],
-    expected_apps: Mapping[str, Sequence[Mapping[str, Any]]],
+    expected_apps: Mapping[str, Sequence[Mapping[str, Any]]], *,
+    emitted_bundles: Sequence[tuple[str, str, tuple[EngineSetting, ...]]] | None = None,
 ) -> None:
     """Audit exact source-bound per-app fields, even on single-app hosts.
 
@@ -157,7 +166,12 @@ def verify_host_app_emissions(
     renderer implementations and are frozen before adapter execution.
     This is compiler proof, not an INET runtime behavior claim.
     """
-    _, emitted = capture_host_app_bundles(before, after, adapter_id, all_hosts)
+    # The stage supplies the single capture from the raw renderer result.
+    # Preserve the original direct-caller path for existing verifier users.
+    if emitted_bundles is None:
+        _, emitted = capture_host_app_bundles(before, after, adapter_id, all_hosts)
+    else:
+        emitted = emitted_bundles
     observed: dict[str, int] = {}
     for host, owner, settings in emitted:
         if owner != adapter_id or host in observed:

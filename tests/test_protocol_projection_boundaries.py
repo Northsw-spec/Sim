@@ -70,7 +70,7 @@ class ProtocolProjectionBoundaryTests(unittest.TestCase):
             ],
             "sim/protocol_projection.py": [
                 "validate_executable_graph(document, inventory)",
-                "freeze_adapter_source_fields(",
+                "AdapterCompilationContext.capture(",
                 "result = apply_adapter_stage(",
             ],
         }

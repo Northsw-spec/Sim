@@ -18,7 +18,7 @@ from .source_contracts import _strict_ir_equal, _freeze_source_expectation
 from .adapter_effects import _assert_adapter_effects, _verify_node_source_effects
 from .inventory_context import PinnedInventoryContext
 from .host_app_composition import (
-    capture_host_app_bundles, verify_host_app_emissions,
+    capture_host_app_bundles, host_app_expectations, verify_host_app_emissions,
 )
 
 
@@ -59,16 +59,57 @@ def freeze_adapter_source_fields(
     return expected_node_fields, expected_app_fields
 
 
+@dataclass(frozen=True)
+class AdapterCompilationContext:
+    """Source-fact ownership and NED snapshot shared by an entire adapter DAG.
+
+    Per-stage render inputs remain isolated copies. Independent source app
+    and node expectations are captured once, before the first renderer.
+    """
+    inventory: PinnedInventoryContext | None
+    node_fields: Mapping[str, Any]
+    app_fields: Mapping[str, Any]
+    app_counts: Mapping[str, Mapping[str, int]]
+    app_hosts: frozenset[str]
+    multi_app_hosts: frozenset[str]
+    multi_app_counts: Mapping[str, Mapping[str, int]]
+
+    @classmethod
+    def capture(
+        cls, document: dict[str, Any], inventory: Mapping[str, Any],
+        schedule: Sequence[GraphBindingContract],
+    ) -> "AdapterCompilationContext":
+        app_counts = host_app_expectations(document, schedule)
+        node_fields, app_fields = freeze_adapter_source_fields(
+            document, schedule,
+        )
+        multi_counts = {
+            host: owners for host, owners in app_counts.items()
+            if sum(owners.values()) > 1
+        }
+        return cls(
+            inventory=(PinnedInventoryContext.capture(inventory, schedule[0].id)
+                       if schedule else None),
+            node_fields=node_fields,
+            app_fields=app_fields,
+            app_counts=app_counts,
+            app_hosts=frozenset(app_counts),
+            multi_app_hosts=frozenset(multi_counts),
+            multi_app_counts=multi_counts,
+        )
+
+
 def apply_adapter_stage(
     item: GraphBindingContract, document: dict[str, Any],
     plan: EngineIR, inventory: Mapping[str, Any],
-    inventory_context: PinnedInventoryContext,
-    expected_node_fields: Mapping[str, Any],
-    expected_app_fields: Mapping[str, Any],
-    expected_app_facts: Mapping[str, Mapping[str, int]],
-    all_app_hosts: frozenset[str], multi_hosts: frozenset[str],
+    context: AdapterCompilationContext,
 ) -> AdapterStageResult:
-    """One deterministic verified adapter transition, without global state."""
+    """One deterministic verified transition using the shared source context."""
+    if context.inventory is None:
+        raise DocumentError(
+            "INVALID_BINDING_REGISTRY",
+            "adapter stage requires a nonempty captured schedule",
+        )
     expected_ini_fields: dict[str, Any] = {}
     expected_module_fields: dict[str, Any] = {}
     expected_connection_fields: dict[str, Any] = {}
@@ -81,8 +122,8 @@ def apply_adapter_stage(
     # faulty renderer to rewrite the very declarations used by the final
     # compiler validation, or affect subsequent adapter behavior.
     before = deepcopy(plan)
-    inventory_baseline = inventory_context.baseline
-    adapter_inventory = inventory_context.fresh_adapter_inventory()
+    inventory_baseline = context.inventory.baseline
+    adapter_inventory = context.inventory.fresh_adapter_inventory()
     # Derive topology contributions from the already *verified* output of
     # prior dependency adapters, not the original empty network. Their
     # independent oracle is still frozen BEFORE this adapter's renderer.
@@ -161,7 +202,7 @@ def apply_adapter_stage(
             item.id + " raised an unexpected adapter implementation error: "
             + type(error).__name__,
         ) from error
-    inventory_context.verify_after_adapter(
+    context.inventory.verify_after_adapter(
         adapter_inventory, inventory, item.id,
     )
     _assert_adapter_effects(item, before, next_plan, document)
@@ -188,7 +229,7 @@ def apply_adapter_stage(
             )
     if item.node_parameter_claims:
         _verify_node_source_effects(
-            item, before, next_plan, expected_node_fields[item.id],
+            item, before, next_plan, context.node_fields[item.id],
         )
     # Every active source fact needs observable, owned engine effects.
     # A registered adapter that simply returns the unchanged IR is NOT
@@ -201,17 +242,22 @@ def apply_adapter_stage(
             item.id + " produced no engine configuration for authored facts",
         )
     if item.emits_host_apps:
+        # Audit all source-owned apps in one pass. Strip only multiplexed
+        # provisional slots; singleton settings retain their exact order.
+        next_plan, emitted = capture_host_app_bundles(
+            before, next_plan, item.id, context.app_hosts,
+            strip_hosts=context.multi_app_hosts,
+        )
         verify_host_app_emissions(
             before, next_plan, item.id,
-            {host: owners[item.id] for host, owners in expected_app_facts.items()
+            {host: owners[item.id] for host, owners in context.app_counts.items()
              if item.id in owners},
-            all_app_hosts,
-            expected_app_fields[item.id],
+            context.app_hosts, context.app_fields[item.id],
+            emitted_bundles=emitted,
         )
-        if multi_hosts:
-            next_plan, emitted = capture_host_app_bundles(
-                before, next_plan, item.id, multi_hosts,
-            )
-            app_bundles.extend(emitted)
+        app_bundles.extend(
+            bundle for bundle in emitted
+            if bundle[0] in context.multi_app_hosts
+        )
     return AdapterStageResult(next_plan, tuple(app_bundles))
 

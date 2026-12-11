@@ -36,6 +36,39 @@ class HostApplicationCompositionTests(unittest.TestCase):
         return project_v3_network(validated, EngineIR.from_graph(validated), INV)
 
 
+    def test_one_capture_audits_singletons_and_only_strips_multi_hosts(self):
+        source = EngineIR.from_graph(validate_document(multiapp_document(), INV))
+        rows = (
+            EngineSetting("module", "numApps", 2, module_id="host-a"),
+            EngineSetting("module", "app[0].typename", "PingApp", module_id="host-a"),
+            EngineSetting("module", "numApps", 1, module_id="host-b"),
+            EngineSetting("module", "app[0].typename", "UdpEchoApp", module_id="host-b"),
+            EngineSetting("module", "app[1].typename", "UdpBasicApp", module_id="host-a"),
+            EngineSetting("module", "foo", "bar", module_id="host-a"),
+        )
+        after = replace(source, settings=source.settings + rows)
+        kept, bundles = capture_host_app_bundles(
+            source, after, "checked-adapter",
+            frozenset({"host-a", "host-b"}),
+            strip_hosts=frozenset({"host-a"}),
+        )
+        self.assertEqual(kept.settings, source.settings + (rows[2], rows[3], rows[5]))
+        self.assertEqual(
+            {host: len(settings) for host, _, settings in bundles},
+            {"host-a": 3, "host-b": 2},
+        )
+        stripped, original = capture_host_app_bundles(
+            source, after, "checked-adapter",
+            frozenset({"host-a", "host-b"}),
+        )
+        self.assertEqual(stripped.settings, source.settings + (rows[5],))
+        self.assertEqual(bundles, original)
+        with self.assertRaisesRegex(DocumentError, "INVALID_APPLICATION_BUNDLE"):
+            capture_host_app_bundles(
+                source, after, "checked-adapter", frozenset({"host-a"}),
+                strip_hosts=frozenset({"host-b"}),
+            )
+
     def test_large_protocol_catalogue_indexes_fact_kinds_in_one_pass(self):
         class CountingFacts(list):
             def __init__(self, items):
