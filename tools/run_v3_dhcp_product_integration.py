@@ -135,12 +135,20 @@ def main() -> int:
         if (proof["status"] != "CUSTOM_ASSERTIONS_PASSED"
                 or not proof["independentReplay"]["verified"]
                 or not proof["workingTreeClean"]
-                or len(proof["assertions"]) != 2):
+                or len(proof["assertions"]) != (4 if label == T1_LABEL else 2)):
             raise RuntimeError(label + ": native DHCP-backed ping not verified")
         # Genuine .sca scalars, checked by independent replay.
         if not all(assertion["passed"] is True and assertion["matches"] == 1
                    for assertion in proof["assertions"]):
             raise RuntimeError(label + ": native DHCP/ICMP scalars did not pass")
+        if label == T1_LABEL:
+            counters = {x["scalar"]: x for x in proof["assertions"][2:]}
+            if (set(counters) != {
+                    "dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted"}
+                    or any(x["moduleId"] != "client-a"
+                           or x["moduleSuffix"] != "app[0]"
+                           or not x["passed"] for x in counters.values())):
+                raise RuntimeError("native DHCP T1 event counters not source-owned")
         proofs.append(proof)
     suite = {
         "schemaVersion": 1,

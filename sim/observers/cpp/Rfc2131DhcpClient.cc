@@ -16,7 +16,30 @@ using namespace inet;
 using namespace omnetpp;
 
 class Rfc2131DhcpClient final : public DhcpClient {
+  private:
+    // These are actual C++ engine observations, not synthetic source facts.
+    // They are recorded as OMNeT++ scalars at simulation shutdown and
+    // independently re-read from the immutable native .sca result.
+    unsigned int t1RequestsSent = 0;
+    unsigned int t1AcksAccepted = 0;
+
   protected:
+    void handleDhcpAck(const Ptr<const DhcpMessage>& ack) override {
+        // DhcpClient::handleDhcpMessage has already checked BOOTREPLY,
+        // xid and the client state before calling this virtual method.
+        const bool wasRenewing = clientState == RENEWING;
+        DhcpClient::handleDhcpAck(ack);
+        // Count only an ACK that the parent processed successfully.
+        if (wasRenewing)
+            ++t1AcksAccepted;
+    }
+
+    void finish() override {
+        recordScalar("dhcpT1RenewRequestsSent", t1RequestsSent);
+        recordScalar("dhcpT1RenewAcksAccepted", t1AcksAccepted);
+        DhcpClient::finish();
+    }
+
     void sendRequest() override {
         if (lease == nullptr || lease->ip.isUnspecified())
             throw cRuntimeError("RFC2131 DHCPREQUEST requires a recorded nonempty lease");
@@ -108,6 +131,8 @@ class Rfc2131DhcpClient final : public DhcpClient {
         auto *packet = new Packet("DHCPREQUEST");
         packet->insertAtBack(request);
         sendToUdp(packet, clientPort, recipient, serverPort);
+        if (renewing)
+            ++t1RequestsSent;
     }
 };
 

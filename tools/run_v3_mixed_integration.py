@@ -103,15 +103,47 @@ def _verified_case(
             )
         else:
             engine_error = "<engine run.log unavailable>"
-        (run / "failure-summary.json").write_text(json.dumps({
+        # A nonzero engine exit and a failed protocol rubric are different
+        # failures. Show which exact genuine native .sca scalar was missing,
+        # zero or duplicated. LD_DEBUG can drown out protocol EV_INFO lines;
+        # never diagnose lease state from the first loader messages.
+        failed_scalars = [
+            {key: item.get(key) for key in
+             ("moduleId", "moduleSuffix", "scalar", "actual",
+              "expected", "operator", "matches", "passed")}
+            for item in manifest.get("assertions", [])
+            if item.get("passed") is not True or item.get("matches") != 1
+        ]
+        failed_log = [
+            item for item in manifest.get("logAssertions", [])
+            if item.get("passed") is not True
+        ]
+        scalar_sample = [
+            {key: item.get(key) for key in ("module", "name", "rawValue")}
+            for item in manifest.get("scalars", [])
+            if "dhcp" in str(item.get("name", "")).casefold()
+            or "ping" in str(item.get("name", "")).casefold()
+        ][:30]
+        diagnostics = {
             "status": manifest.get("status"), "case": label,
             "resultSetError": manifest.get("resultSetError"),
-            "engineDiagnostics": engine_error[:8500],
-        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        raise RuntimeError(label + ": INET observations contradict the rubric: "
-                           + str(manifest.get("status")) + "\n"
-                           + engine_error + "\n"
-                           + execute.stderr[-1500:] + "\n" + execute.stdout[-1500:])
+            "engineExitCode": manifest.get("exitCode"),
+            "failingScalarAssertions": failed_scalars[:20],
+            "failingLogAssertions": failed_log[:20],
+            "nativeScalarSample": scalar_sample,
+            "engineDiagnostics": engine_error[:5500],
+        }
+        (run / "failure-summary.json").write_text(
+            json.dumps(diagnostics, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        raise RuntimeError(
+            label + ": INET observations contradict the rubric: "
+            + json.dumps({key: value for key, value in diagnostics.items()
+                          if key != "engineDiagnostics"}, sort_keys=True)[-5500:]
+            + "\n" + engine_error[-2200:]
+            + "\n" + execute.stderr[-750:] + "\n" + execute.stdout[-750:]
+        )
     verify = subprocess.run([
         sys.executable, str(ROOT / "tools/verify_evidence.py"), str(path),
         "--inventory", str(inventory_path), "--engine-root", str(engine_root),

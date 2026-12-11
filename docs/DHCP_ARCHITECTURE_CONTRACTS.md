@@ -30,9 +30,11 @@ independently proven. Do not equate packet format support with complete
 lease lifecycle certification. The independent evidence suite also proves
 initial DHCP-backed ICMP and a negative no-offer control.
 
-Renewal/rebinding, relay, multi-server operation, DNS options, DHCPv6
-and arbitrary Ethernet/VLAN topologies remain outside this product
-binding. Separate @2 historical research below is preserved as such.
+T2 rebinding, lease expiry after server failure, relay, multi-server
+operation, DNS options, DHCPv6 and arbitrary Ethernet/VLAN topologies
+remain outside this product binding. T1 renewal is a separately gated
+case with native client scalars; it is not general renewal certification.
+Separate @2 historical research below is preserved as such.
 
 ## Boundaries
 

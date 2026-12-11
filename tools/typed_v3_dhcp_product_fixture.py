@@ -197,11 +197,20 @@ def typed_v3_dhcp_expectations(*, no_offer: bool = False,
         ],
     }
     if t1_renewal:
-        # The runner and independent raw replay both verify these exact
-        # native EV_INFO events in the archived engine run.log. Successful
-        # ICMP alone could not prove an actual T1 renewal occurred.
-        rubric["logContains"] = [
-            "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=",
-            "DHCPACK message arrived in RENEWING state.",
-        ]
+        # These real C++ counters are emitted only by the compiled
+        # Rfc2131DhcpClient at native finish(). Their original .sca bytes
+        # are independently parsed again during evidence verification.
+        # Successful ICMP or an EV_INFO message alone is not lease proof.
+        rubric["assertions"].extend([
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewRequestsSent", "operator": ">=",
+                "value": 1,
+            },
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewAcksAccepted", "operator": ">=",
+                "value": 1,
+            },
+        ])
     return rubric

@@ -64,34 +64,41 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                     )
 
     def test_t1_renewal_evidence_requires_real_native_ack_not_only_ping(self):
-        # Client ping scalars alone cannot prove that the DHCP lease was
-        # renewed. Both producer and independent evidence verifier must
-        # require the original native RENEWING and ACK log messages.
+        # Both genuine PingApp scalars AND *native client lifecycle scalars*
+        # must be present. A noisy or suppressed Cmdenv log cannot be
+        # misinterpreted as a successful lease.
         expected = typed_v3_dhcp_expectations(t1_renewal=True)
         validate_expectations(expected)
         names = {"client-a": "clientA"}
-        sca = [
+        icmp = [
             {"module": "Lab.clientA.app[1]", "name": "Pings sent",
              "rawValue": "5", "line": 1},
             {"module": "Lab.clientA.app[1]", "name": "pingRxSeq:count",
              "rawValue": "5", "line": 2},
         ]
-        scalars = evaluate_assertions(expected, names, sca)
-        self.assertTrue(all(x["passed"] for x in scalars))
-        renew = "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=192.0.2.100"
-        ack = "DHCPACK message arrived in RENEWING state."
-        both = evaluate_log_assertions(expected, renew + "\n" + ack)
-        self.assertEqual(
-            classify_assertion_result(expected, scalars, both),
-            "SCENARIO_VERIFIED",
-        )
-        for missing in ("", renew, ack):
-            with self.subTest(log=missing):
-                actual = evaluate_log_assertions(expected, missing)
-                self.assertEqual(
-                    classify_assertion_result(expected, scalars, actual),
-                    "SCENARIO_REJECTED",
-                )
+        native = [
+            {"module": "Lab.clientA.app[0]", "name": "dhcpT1RenewRequestsSent",
+             "rawValue": "1", "line": 3},
+            {"module": "Lab.clientA.app[0]", "name": "dhcpT1RenewAcksAccepted",
+             "rawValue": "1", "line": 4},
+        ]
+        result = evaluate_assertions(expected, names, icmp + native)
+        self.assertTrue(all(x["passed"] for x in result))
+        self.assertEqual(classify_assertion_result(expected, result, []),
+                         "SCENARIO_VERIFIED")
+        for missing in native:
+            with self.subTest(missing=missing["name"]):
+                incomplete = evaluate_assertions(expected, names,
+                                                 icmp + [x for x in native if x != missing])
+                self.assertEqual(classify_assertion_result(expected, incomplete, []),
+                                 "NOT_OBSERVABLE")
+        for index in (0, 1):
+            with self.subTest(bad=native[index]["name"]):
+                zero = copy.deepcopy(native)
+                zero[index]["rawValue"] = "0"
+                wrong = evaluate_assertions(expected, names, icmp + zero)
+                self.assertEqual(classify_assertion_result(expected, wrong, []),
+                                 "SCENARIO_REJECTED")
 
     def test_exact_v3_source_compiles_to_real_checked_inet_apps(self):
         doc = typed_v3_dhcp_document()
@@ -216,11 +223,12 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         self.assertNotIn("192.0.2.100", model.ini_source)
         self.assertEqual(doc, original)
         rubric = typed_v3_dhcp_expectations(t1_renewal=True)
-        self.assertEqual(len(rubric["assertions"]), 2)
-        self.assertEqual(rubric["logContains"], [
-            "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=",
-            "DHCPACK message arrived in RENEWING state.",
-        ])
+        self.assertEqual(len(rubric["assertions"]), 4)
+        self.assertEqual(rubric["assertions"][2]["scalar"],
+                         "dhcpT1RenewRequestsSent")
+        self.assertEqual(rubric["assertions"][3]["scalar"],
+                         "dhcpT1RenewAcksAccepted")
+        self.assertEqual(rubric.get("logContains", []), [])
 
     def test_t2_boundary_remains_fail_closed_in_executable_product(self):
         # Native INET rounds T2=7/8 of the lease down to whole seconds.
