@@ -1682,7 +1682,7 @@ async function renderModelCoverage() {
   try {
     const result = await api("/api/models/coverage");
     const coverage = result.coverage;
-    $("#model-coverage").textContent = `${coverage.declarationCount.toLocaleString("sv-SE")} deklarationer i INET ${result.inetVersion} · ${coverage.genericModuleInstanceReady.toLocaleString("sv-SE")} modulinstanser och ${coverage.genericConnectionChannelReady.toLocaleString("sv-SE")} kopplingskanaler har source-bundna scheman. Native-kompilering och beteende verifieras separat.`;
+    $("#model-coverage").textContent = `${coverage.declarationCount.toLocaleString("sv-SE")} deklarationer i INET ${result.inetVersion} · ${coverage.genericModuleInstanceReady.toLocaleString("sv-SE")} modul-/nätverksinstanser och ${coverage.genericConnectionChannelReady.toLocaleString("sv-SE")} kopplingskanaler har source-bundna scheman. Native-kompilering och beteende verifieras separat.`;
   } catch (error) {
     $("#model-coverage").textContent = error.message;
   }

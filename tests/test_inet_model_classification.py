@@ -147,6 +147,43 @@ class InetModelClassificationTests(unittest.TestCase):
             from sim.engine_ir import validate_engine_ir
             validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
 
+    def test_inet_network_declarations_are_opaque_generic_module_instances(self):
+        catalogue = load_classification()
+        network_type = "inet.networks.ethernet.LinearNetwork"
+        network = next(row for row in catalogue["models"]
+                       if row["type"] == network_type)
+        self.assertEqual(catalogue["coverageSummary"]["genericModuleInstanceReady"], 1030)
+        self.assertTrue(network["genericInstantiationEligible"])
+        self.assertEqual(network["contextCoverage"][0]["context"], "module_instance")
+        self.assertEqual(network["contextCoverage"][0]["status"], "SOURCE_SCHEMA_READY")
+        root = next(context for context in network["contextCoverage"]
+                    if context["context"] == "simulation_root")
+        self.assertEqual(root["status"], "NOT_IMPLEMENTED")
+        self.assertIn("ROOT_NETWORK_SELECTION_NOT_IMPLEMENTED",
+                      {item["code"] for item in root["blockers"]})
+
+        document = {
+            "schemaVersion": 3, "id": "generic-network-compound-instance", "revision": 0,
+            "elements": [{"id": "topology", "kind": "network.module", "properties": {
+                "binding": {"engine": "inet", "nedType": network_type,
+                            "modelContract": CONTRACT_ID,
+                            "gateSizes": {}, "parameters": {}}
+            }}],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        model = compile_document(document, INVENTORY)
+        self.assertIn("LinearNetwork", model.ned_source)
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        plan = EngineIR.from_graph(document)
+        node = next(item for item in plan.nodes if item.identity == "topology")
+        self.assertEqual(node.model_source_contract_sha256,
+                         network["genericSourceContractSha256"])
+        altered = replace(node, model_source_contract_sha256="0" * 64)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
+
     def test_pinned_omnet_channel_lineage_compiles_with_typed_inherited_parameters(self):
         catalogue = load_classification()
         channel_type = "inet.common.misc.ThruputMeteringChannel"

@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#browse-models").click()
                     expect(page.locator("#models-dialog")).to_be_visible()
                     expect(page.locator("#model-coverage")).to_contain_text("1 274", timeout=12000)
-                    expect(page.locator("#model-coverage")).to_contain_text("1 019", timeout=12000)
+                    expect(page.locator("#model-coverage")).to_contain_text("1 030", timeout=12000)
                     expect(page.locator("#model-coverage")).to_contain_text("13 kopplingskanaler", timeout=12000)
                     expect(page.locator("#model-pagination")).to_contain_text("1–100", timeout=12000)
                     page.locator("#model-next").click()
@@ -117,6 +117,17 @@ def main(argv: list[str] | None = None) -> int:
                         '"genericChannelEligible": true', timeout=12000)
                     expect(channel_row.locator(".model-detail")).to_contain_text(
                         '"unit": "bps"', timeout=12000)
+                    page.locator("#model-kind-filter").select_option("network")
+                    page.locator("#model-context-filter").select_option("SOURCE_SCHEMA_READY")
+                    page.locator("#model-search").fill("LinearNetwork")
+                    network_row = page.locator("#model-results .model-row").filter(
+                        has_text="inet.networks.ethernet.LinearNetwork")
+                    expect(network_row).to_be_visible(timeout=12000)
+                    network_row.get_by_role("button", name="Visa kontrakt").click()
+                    expect(network_row.locator(".model-detail")).to_contain_text(
+                        '"genericInstantiationEligible": true', timeout=12000)
+                    expect(network_row.locator(".model-detail")).to_contain_text(
+                        '"status": "NOT_IMPLEMENTED"', timeout=12000)
                     page.locator('#models-dialog [data-close="models-dialog"]').click()
 
                     # Native v3 visual projection must show EVERY authored

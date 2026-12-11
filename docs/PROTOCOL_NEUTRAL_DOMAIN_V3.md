@@ -1796,8 +1796,10 @@ inre typer.
 Katalogens `contextCoverage` skiljer modellens användningssammanhang från
 produktens tidigare `configurationStatus`:
 
-- 1 019 av 1 274 deklarationer har ett komplett källschema för generisk
-  `module_instance`-konfiguration: 628 `simple` och 391 `module`.
+- 1 030 av 1 274 deklarationer har ett komplett källschema för generiska
+  `module_instance`: 628 `simple`, 391 `module` och 11 `network`-typer.
+  `network`-typerna kan användas som opaka compound-undermoduler; deras
+  inre topologier ägs och byggs av INET.
 - 225 `moduleinterface`-deklarationer visas som `TYPE_CONSTRAINT_ONLY`;
   de blir inte exekverbara noder.
 - Samtliga 13 `channel`-deklarationer har nu source-schema för explicita
@@ -1805,15 +1807,17 @@ produktens tidigare `configurationStatus`:
   inbyggda channel-kontrakt tillhandahåller ärvda parametrar; deras
   `sourceLineage` ingår i EngineIR:s kontraktsfingeravtryck. Det frigör inte
   generiska fysiska länkar från befintlig medie-/kanalgrind.
-- 11 `network`-deklarationer är upptäckta men saknar ännu en generell
-  root-network-kompilator.
+- De 11 `network`-deklarationerna är fortsatt `NOT_IMPLEMENTED` i
+  `simulation_root`-sammanhang. Generisk rotvals-/rotparameterkompilering
+  saknas ännu.
 - Varje källa fortsätter ha separata `compileStatus`, `engineStatus` och
   `behaviorStatus`. Källklassificeringen lämnar dessa som `NOT_TESTED`,
   `NOT_TESTED` respektive `NOT_VERIFIED`; ett separat scenarioresultat
   höjer inte katalogens generella protokollstatus.
 
 Det generiska opt-in-kontraktet `inet-ast-4.7.0` kan användas på en
-`network.module` eller `network.device`. Det validerar obligatoriska
+`network.module` eller `network.device`, även när typen är en INET
+`network`-deklaration inuti den genererade roten. Det validerar obligatoriska
 parametrar och portar mot effektivt schema från den fullständiga, hashbundna
 NED-arvslinjen, fångar dess kontraktsfingeravtryck i EngineIR-identiteten
 och skickar därefter modultypen vidare som en native NED-instans. En
@@ -1821,6 +1825,10 @@ compound-moduls interna submoduler,
 villkor och `like`-val ägs av den befintliga INET-typen och löses av native
 NED/INET. Sim plattar inte ut dem i en falsk graf. Native NED-laddning och
 motorkörning behövs fortfarande för att visa att ett enskilt val fungerar.
+
+En lokal pinned-motorkonstruktion av `inet.networks.ethernet.LinearNetwork`
+visar att en sådan INET-nätverkstyp kan laddas som en opak child-modul.
+Det verifierar varken dess interna trafikbeteende eller generell rotval.
 
 Generiska channel-kontrakt gäller endast uttryckliga riktade NED-kopplingar.
 Parameterformuläret och typed literals härleds från source-schema och

@@ -83,6 +83,37 @@ def main() -> int:
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # INET `network` declarations are compound module types. Preserve their
+    # internal topology as native-owned and verify one can be instantiated
+    # opaquely inside the generated network. Root selection remains separate.
+    network_type = "inet.networks.ethernet.LinearNetwork"
+    if not classified[network_type]["genericInstantiationEligible"]:
+        raise RuntimeError("selected INET network lacks a complete instance schema")
+    network_document = {
+        "schemaVersion": 3, "id": "generic-network-linear-instance", "revision": 0,
+        "elements": [{"id": "topology", "kind": "network.module", "properties": {
+            "binding": {"engine": "inet", "nedType": network_type,
+                        "modelContract": CONTRACT_ID,
+                        "gateSizes": {}, "parameters": {}}
+        }}],
+        "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "1s", "seed": 17},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    network_model = compile_document(network_document, inventory)
+    if "LinearNetwork" not in network_model.ned_source:
+        raise RuntimeError("generic network contract did not preserve the INET type")
+    report = _verified_case(
+        "general-inet-linear-network-module-engine-tested", network_document,
+        {"schemaVersion": 1, "assertions": []}, output=output,
+        engine_root=args.engine_root.resolve(), inventory_path=args.inventory.resolve(),
+        timeout=args.timeout, expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-inet-linear-network-module-engine-tested",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     # An existing compound INET type is emitted as one native module instance.
     # Its internal children/connection graph belongs to INET's NED definition;
     # this case checks native construction only and deliberately has no

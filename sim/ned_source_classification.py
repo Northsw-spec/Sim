@@ -235,8 +235,6 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
             issues.append({"code": "ABSTRACT_INTERFACE", "reference": row["type"]})
         if row["kind"] == "channel":
             issues.append({"code": "CHANNEL_NOT_MODULE", "reference": row["type"]})
-        if row["kind"] == "network":
-            issues.append({"code": "NETWORK_NOT_SUBMODULE", "reference": row["type"]})
         if row["kind"] in {"simple", "module"}:
             for gate_name, gate in gates.items():
                 if (row["type"], gate_name, gate["direction"], gate["isVector"]) not in reviewed_gates:
@@ -250,7 +248,7 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
         schema_issues = [item for item in issues
                          if item["code"] in _GENERIC_SCHEMA_BLOCKERS]
         generic_instantiation_eligible = (
-            row["kind"] in {"simple", "module"} and not schema_issues
+            row["kind"] in {"simple", "module", "network"} and not schema_issues
         )
         channel_issues = [
             item for item in issues
@@ -264,9 +262,12 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
             context_status = ("SOURCE_SCHEMA_READY" if generic_instantiation_eligible
                               else "BLOCKED")
         elif row["kind"] == "network":
-            context_blockers = [{"code": "ROOT_NETWORK_COMPILATION_NOT_IMPLEMENTED",
-                                 "reference": row["type"]}]
-            context_status = "NOT_IMPLEMENTED"
+            # A NED `network` declaration is a compound module type and can be
+            # instantiated as an opaque child of the generated network. Its
+            # own submodules, connections and dynamic slots remain INET-owned.
+            context_blockers = schema_issues
+            context_status = ("SOURCE_SCHEMA_READY" if generic_instantiation_eligible
+                              else "BLOCKED")
         elif row["kind"] == "channel":
             context_blockers = channel_issues
             context_status = ("SOURCE_SCHEMA_READY" if generic_channel_eligible
@@ -287,6 +288,25 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
             }
             for item in issues
         )
+        context_coverage = [{
+            "context": ("module_instance" if row["kind"] in {"simple", "module", "network"}
+                        else "connection_channel" if row["kind"] == "channel"
+                        else "type_constraint" if row["kind"] in {"moduleinterface", "channelinterface"}
+                        else "unknown"),
+            "status": context_status,
+            "nativeValidation": "REQUIRED"
+            if generic_instantiation_eligible or generic_channel_eligible else "NOT_REACHED",
+            "nativeOwnedInternals": native_owned_internals,
+            "blockers": sorted({(x["code"], x["reference"])
+                                 for x in context_blockers}),
+        }]
+        if row["kind"] == "network":
+            context_coverage.append({
+                "context": "simulation_root", "status": "NOT_IMPLEMENTED",
+                "nativeValidation": "NOT_REACHED",
+                "nativeOwnedInternals": native_owned_internals,
+                "blockers": [("ROOT_NETWORK_SELECTION_NOT_IMPLEMENTED", row["type"])],
+            })
         classified.append({
             "type": row["type"], "kind": row["kind"],
             "source": row["source"], "sourceSha256": row["sourceSha256"],
@@ -305,19 +325,7 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
             "submoduleDependencies": dependencies,
             "genericInstantiationEligible": generic_instantiation_eligible,
             "genericChannelEligible": generic_channel_eligible,
-            "contextCoverage": [{
-                "context": ("module_instance" if row["kind"] in {"simple", "module"}
-                            else "simulation_root" if row["kind"] == "network"
-                            else "connection_channel" if row["kind"] == "channel"
-                            else "type_constraint" if row["kind"] in {"moduleinterface", "channelinterface"}
-                            else "unknown"),
-                "status": context_status,
-                "nativeValidation": "REQUIRED"
-                if generic_instantiation_eligible or generic_channel_eligible else "NOT_REACHED",
-                "nativeOwnedInternals": native_owned_internals,
-                "blockers": sorted({(x["code"], x["reference"])
-                                     for x in context_blockers}),
-            }],
+            "contextCoverage": context_coverage,
             "engineIrCompatible": eligible,
             "status": "STRUCTURALLY_CLASSIFIED" if eligible else "BLOCKED",
             "generalConfigurationEligible": eligible,
@@ -363,13 +371,13 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
     by_kind: dict[str, dict[str, int]] = {}
     by_context: dict[str, dict[str, int]] = {}
     for row in classified:
-        by_kind.setdefault(row["kind"], {})[row["contextCoverage"][0]["status"]] = (
-            by_kind.setdefault(row["kind"], {}).get(row["contextCoverage"][0]["status"], 0) + 1
-        )
-        context = row["contextCoverage"][0]
-        by_context.setdefault(context["context"], {})[context["status"]] = (
-            by_context.setdefault(context["context"], {}).get(context["status"], 0) + 1
-        )
+        for context in row["contextCoverage"]:
+            by_kind.setdefault(row["kind"], {})[context["status"]] = (
+                by_kind.setdefault(row["kind"], {}).get(context["status"], 0) + 1
+            )
+            by_context.setdefault(context["context"], {})[context["status"]] = (
+                by_context.setdefault(context["context"], {}).get(context["status"], 0) + 1
+            )
     return {"schemaVersion": 3, "inetVersion": "4.7.0",
             "omnetppVersion": inventory.get("engineArtifacts", {}).get("omnetppVersion"),
             "contractId": CONTRACT_ID,
@@ -522,7 +530,7 @@ def get_generic_model_contract(
     if source.get("sourceSha256") != model.get("sourceSha256"):
         raise DocumentError("MODEL_SOURCE_DRIFT", "model source differs from pinned NEDXML contract")
     _validate_generic_source_lineage(model, inventory)
-    if model.get("kind") not in {"module", "simple"} or not model.get(
+    if model.get("kind") not in {"module", "simple", "network"} or not model.get(
             "genericInstantiationEligible", False):
         blockers = model.get("contextCoverage", [{}])[0].get("blockers", [])
         raise DocumentError(
