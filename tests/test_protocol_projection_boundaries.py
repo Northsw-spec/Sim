@@ -62,10 +62,16 @@ class ProtocolProjectionBoundaryTests(unittest.TestCase):
             "sim/source_contracts.py": ["def _freeze_source_expectation("],
             "sim/adapter_effects.py": ["def _assert_adapter_effects("],
             "sim/execution_gate.py": ["def validate_executable_graph("],
-            "sim/protocol_projection.py": [
-                "validate_executable_graph(document, inventory)",
+            "sim/adapter_stage.py": [
+                "def freeze_adapter_source_fields(",
                 "_freeze_source_expectation(",
                 "_assert_adapter_effects(",
+                "return AdapterStageResult(",
+            ],
+            "sim/protocol_projection.py": [
+                "validate_executable_graph(document, inventory)",
+                "freeze_adapter_source_fields(",
+                "result = apply_adapter_stage(",
             ],
         }
         for file, markers in expected.items():
