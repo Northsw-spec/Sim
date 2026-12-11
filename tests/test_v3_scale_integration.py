@@ -9,7 +9,9 @@ from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import validate_document
-from tools.run_v3_scale_integration import build_typed_scale_document
+from tools.run_v3_scale_integration import (
+    build_typed_scale_document, build_multi_protocol_scale_document,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -86,6 +88,31 @@ class V3NativeScaleTests(unittest.TestCase):
         self.assertEqual(model.ini_source.count('= "PingApp"'), 10)
         self.assertEqual(model.ini_source.count('.app[0].destAddr = "10.77.0.50"'), 10)
         self.assertEqual(len(model.module_names), 53)
+
+    def test_50_host_two_switch_concurrent_icmp_udp_tcp_source_facts(self):
+        document, expected = build_multi_protocol_scale_document(INV)
+        self.assertEqual(document, validate_document(document, INV))
+        self.assertEqual(document["simulation"]["simTimeLimit"], "6s")
+        self.assertEqual(len(document["relations"]), 51)
+        kinds = [fact["kind"] for fact in document["facts"]]
+        self.assertEqual(kinds.count("network.traffic.icmp"), 10)
+        self.assertEqual(kinds.count("network.traffic.udp-echo"), 1)
+        self.assertEqual(kinds.count("network.traffic.tcp-session"), 1)
+        self.assertEqual(kinds.count("network.service.tcp-echo"), 1)
+        self.assertEqual(kinds.count("network.service.udp-echo"), 1)
+        self.assertEqual(len(expected["assertions"]), 35)
+        original = copy.deepcopy(document)
+        first = compile_document(document, INV)
+        second = compile_document(document, INV)
+        self.assertEqual(document, original)
+        self.assertEqual((first.ned_source, first.ini_source),
+                         (second.ned_source, second.ini_source))
+        self.assertEqual(first.ini_source.count('= "PingApp"'), 10)
+        self.assertIn('app[1].typename = "TcpSessionApp"', first.ini_source)
+        self.assertIn('app[2].typename = "UdpBasicApp"', first.ini_source)
+        self.assertIn('app[0].typename = "TcpEchoApp"', first.ini_source)
+        self.assertIn('app[1].typename = "UdpEchoApp"', first.ini_source)
+        self.assertEqual(len(first.module_names), 53)
 
     def test_invalid_traffic_source_cardinality_is_rejected(self):
         with self.assertRaises(ValueError):

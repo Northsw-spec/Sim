@@ -87,6 +87,65 @@ def build_typed_scale_document(
     return validate_document(doc, inventory), expectations
 
 
+def build_multi_protocol_scale_document(inventory: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One explicit 50-host, two-switch load with concurrent ICMP, UDP and TCP.
+
+    Ten independent authored PingApp sources share the same real INET
+    event timeline as one UDP echo client and one TCP echo transfer.
+    No packet bytes, routes or missing addresses are synthesized.
+    """
+    document, expected = build_typed_scale_document(
+        50, topology="two-switch", traffic=True, inventory=inventory,
+        traffic_sources=10,
+    )
+    document["id"] = "typed-v3-scale-two-switch-50-mixed-icmp-udp-tcp"
+    document["simulation"]["simTimeLimit"] = "6s"
+    document["facts"].extend([
+        {
+            "id": "scale-udp-echo-target", "kind": "network.service.udp-echo",
+            "kindVersion": 1, "ownerId": "host-049",
+            "data": {"listenPort": 1234}, "references": [],
+        },
+        {
+            "id": "scale-tcp-echo-target", "kind": "network.service.tcp-echo",
+            "kindVersion": 1, "ownerId": "host-049",
+            "data": {"listenPort": 1000}, "references": [],
+        },
+        {
+            "id": "scale-udp-source", "kind": "network.traffic.udp-echo",
+            "kindVersion": 1, "ownerId": "host-000",
+            "data": {
+                "destinationAddress": "10.77.0.50", "destinationPort": 1234,
+                "messageBytes": 32, "sendInterval": "0.5s",
+                "startTime": "0.5s", "stopTime": "3s",
+            },
+            "references": [{"role": "destination", "targetId": "host-049"}],
+        },
+        {
+            "id": "scale-tcp-source", "kind": "network.traffic.tcp-session",
+            "kindVersion": 1, "ownerId": "host-000",
+            "data": {
+                "destinationAddress": "10.77.0.50", "destinationPort": 1000,
+                "sendBytes": 2048, "tOpen": "0.5s", "tSend": "1.2s",
+            },
+            "references": [{"role": "destination", "targetId": "host-049"}],
+        },
+    ])
+    expected["assertions"].extend([
+        {"moduleId": "host-000", "moduleSuffix": "app[1]",
+         "scalar": "bytesSent", "operator": ">=", "value": 2048},
+        {"moduleId": "host-049", "moduleSuffix": "app[0]",
+         "scalar": "bytesRcvd", "operator": ">=", "value": 2048},
+        {"moduleId": "host-000", "moduleSuffix": "app[2]",
+         "scalar": "packetSent:count", "operator": ">=", "value": 2},
+        {"moduleId": "host-000", "moduleSuffix": "app[2]",
+         "scalar": "packetReceived:count", "operator": ">=", "value": 2},
+        {"moduleId": "host-049", "moduleSuffix": "app[1]",
+         "scalar": "echoedPk:count", "operator": ">=", "value": 2},
+    ])
+    return validate_document(document, inventory), expected
+
+
 def _write(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -109,6 +168,18 @@ def run_scale_case(
     if ("Ipv4NetworkConfigurator" not in generated.ned_source
             or ".config = xml(" not in generated.ini_source):
         raise RuntimeError(label + ": typed IPv4 source was not compiled")
+    if label.endswith("-mixed-icmp-udp-tcp"):
+        source = generated.ini_source
+        required = (
+            'host000.numApps = 3',
+            'app[0].typename = "PingApp"',
+            'app[1].typename = "TcpSessionApp"',
+            'app[2].typename = "UdpBasicApp"',
+            'app[0].typename = "TcpEchoApp"',
+            'app[1].typename = "UdpEchoApp"',
+        )
+        if any(marker not in source for marker in required):
+            raise RuntimeError(label + ": exact concurrent app composition is incomplete")
     doc_path = output / "inputs" / (label + ".document.json")
     expected_path = output / "inputs" / (label + ".expectations.json")
     _write(doc_path, document)
@@ -160,6 +231,8 @@ def run_scale_case(
         "traffic": bool(expectations["assertions"]),
         "trafficSources": len([f for f in document["facts"]
                                if f["kind"] == "network.traffic.icmp" and f["kindVersion"] == 2]),
+        "trafficFamilies": sorted({fact["kind"] for fact in document["facts"]
+                                   if fact["kind"].startswith("network.traffic.")}),
         "status": manifest["status"], "commitSha": manifest["commitSha"],
         "seed": manifest["seed"], "workingTreeClean": manifest["workingTreeClean"],
         "outputVectorCount": vector_count,
@@ -212,6 +285,22 @@ def main() -> int:
             "outputVectorCount": row["outputVectorCount"],
             "maximumObserved": row["memoryDiagnostics"].get("maximumObserved"),
         }, sort_keys=True), flush=True)
+    # This additional real-engine run requires all three traffic families
+    # to produce independently asserted raw INET observations on the same
+    # two-switch topology, rather than three separate successful suites.
+    label = "two-switch-50-mixed-icmp-udp-tcp"
+    mixed_document, mixed_expectations = build_multi_protocol_scale_document(inventory)
+    mixed = run_scale_case(
+        label, mixed_document, mixed_expectations,
+        engine_root=args.engine_root.resolve(), inventory=inventory_path,
+        output=output, timeout=args.timeout,
+    )
+    rows.append(mixed)
+    print(json.dumps({
+        "case": label, "status": mixed["status"],
+        "trafficFamilies": mixed["trafficFamilies"],
+        "maximumObserved": mixed["memoryDiagnostics"].get("maximumObserved"),
+    }, sort_keys=True), flush=True)
     commit_ids = {row["commitSha"] for row in rows}
     if len(commit_ids) != 1 or any(not row["workingTreeClean"] for row in rows):
         raise RuntimeError("v3 scale suite was not produced by one clean source commit")
@@ -219,7 +308,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-typed-real-inet-scale",
         "status": "PASS", "cases": len(rows), "commitSha": rows[0]["commitSha"],
         "memoryIsSampledNotAnExactPeak": True,
-        "scope": "10/25/50/100-host star/two-switch; 1 or 10 simultaneous ICMP sources; idle control; not a full mixed-protocol load test",
+        "scope": "10/25/50/100-host star/two-switch; 1 or 10 ICMP sources; idle control; additional 50-host two-switch simultaneous 10 ICMP+1 TCP+1 UDP; bounded native proof only",
         "results": rows,
     }
     _write(output / "scale-report.json", report)

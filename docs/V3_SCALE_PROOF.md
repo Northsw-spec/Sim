@@ -16,6 +16,12 @@ råa XML-konfigurator och råa PingApp-inställningar **tas bort före kompileri
 - Två switchar med 100 hosts och en aktiv ICMP-källa.
 - Två switchar med 50 respektive 100 hosts och **10 samtidiga, separat
   versionsbundna PingApp-källor**, med tre råskalarassertioner per källa.
+- **Utökad, samtidig blandad körning**: två switchar, 50 hosts, 10
+  oberoende ICMP-källor samt en UDP-echo och TCP-echo från host-000
+  till host-049 i **samma INET-körning**. Utöver 30 ICMP-assertioner
+  krävs originala mottagningsskalärer för både UDP och TCP (totalt
+  35 assertioner), exakt typed host-applikationsordning,
+  enhetlig seed/commit och oberoende replay av raw evidence.
 
 För varje verklig motorkörning krävs icke-fabricerad OMNeT++/INET-data,
 förväntad status, skalärt ICMP-resultat där det efterfrågas, exakt
@@ -28,7 +34,7 @@ Kör lokalt med utpekad, versionslåst motor:
 
 Varje trafikavsändare kräver observerad leverans och noll paketförlust.
 Detta är en **begränsad topologi-/trafikgrind**, inte ett godkännande av
-hundratals samtidiga användare, tusentals noder, flerprotokollstorskalighet,
+hundratals samtidiga användare, tusentals noder eller generell flerprotokollstorskalighet,
 stress mot CPU-minne/disk eller realistisk företagsnätspresentation.
 Den gröna CI-statusen får bara tillskrivas scenarier som verkligen exekverats
 med rå återspelad evidens på samma commit.
@@ -54,3 +60,9 @@ för 1 500 aktiva hosts och inte slutanvändargränssnittets prestanda.
 En sådan produktkapacitet kräver separat verifierade INET-körningar
 och råbevis på exakt aktuell HEAD. Befintliga 100-värdars- och
 flerprotokollkörningar ska fortsätta vara obligatoriska.
+
+Den nya 50-hosts-kombinationen är en **falsifierbar native acceptansgrind**,
+inte godkänd funktion förrän den genomförts på exakt commit-SHA,
+med `CUSTOM_ASSERTIONS_PASSED`, råfiler och oberoende bevisåterspelning.
+Ett grönt source-only-kompilatortest bekräftar endast att sammansättningen
+är fullständig och deterministisk; det bevisar inte levererade paket.
