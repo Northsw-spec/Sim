@@ -11532,6 +11532,30 @@
         "positiveScenario": "tests/fixtures/g3/rstp-ring.json"
       },
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/CheckedDhcpServer.cc",
+      "cppSourceSha256": "65dc02f6578e01c4f1120c74cdf6963211329f78120205b3fcb975c60356ac2d",
+      "extension": "SimCheckedDhcp",
+      "kind": "simple",
+      "nedSource": "sim/observers/CheckedDhcpServer.ned",
+      "nedSourceSha256": "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
+      "scope": "Bounded native DHCPv4 server: rejects occupied/out-of-pool requests and reuses expired leases.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.CheckedDhcpServer",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/Rfc2131DhcpClient.cc",
+      "cppSourceSha256": "4f33f3d44a2de714a145519bc559181461a430b922e5429fccf4f32c229c29ed",
+      "extension": "SimCheckedDhcp",
+      "kind": "simple",
+      "nedSource": "sim/observers/Rfc2131DhcpClient.ned",
+      "nedSourceSha256": "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
+      "scope": "Bounded initial DHCPv4 DORA client, preserving RFC 2131 transaction ID through REQUESTING.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.Rfc2131DhcpClient",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,

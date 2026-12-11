@@ -180,6 +180,23 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         },
     ),
 
+    # Trusted product-owned native DHCP apps. Their exact source file hashes
+    # are independently checked against productModules by _profiles() and
+    # the runtime extension loader. These are bounded IApp implementations,
+    # not a general INET DHCP RFC conformance declaration.
+    NedTypeContract(
+        "sim.observers.CheckedDhcpServer",
+        "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.Rfc2131DhcpClient",
+        "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+
     # The following five application types are used by the existing native
     # pinned-engine ICMP, UDP, TCP and mixed traffic integration suites.
     # Their NED extends/like declarations have been independently reviewed.
@@ -357,6 +374,15 @@ def _profiles(
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", "NED contract requires pinned INET 4.7.0")
     declared = {x["type"]: x for x in inventory["declarations"]}
+    for product in inventory.get("productModules", []):
+        name = product["type"]
+        if name in declared:
+            raise DocumentError("INVALID_NED_CONTRACT", "product NED shadows upstream declaration")
+        declared[name] = {
+            "type": name,
+            "kind": product["kind"],
+            "sourceSha256": product["nedSourceSha256"],
+        }
     interfaces_reviewed = _interface_profiles(inventory)
     resolved: dict[str, NedTypeContract] = {}
     for c in contracts:

@@ -58,7 +58,7 @@ from .verified_icmp_reply import summarize_verified_ping_app
 from .verified_arp_observation import summarize_verified_arp_counters
 from .semantic import migrate_v1_to_v2, engine_binding_readiness
 from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
-from .model_binding import model_types_for_document
+from .model_binding import executable_ned_types_for_document
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
@@ -392,7 +392,7 @@ class AppState(ProjectStoreMixin):
             existing = self.extensions.get(extension_name)
         if existing and existing.is_file():
             return existing
-        if extension_name != "SimStpObserver":
+        if extension_name not in {"SimStpObserver", "SimCheckedDhcp"}:
             raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
         while not self.extension_lock.acquire(timeout=0.1):
             if cancel_file.exists() or self._shutting_down.is_set():
@@ -402,7 +402,10 @@ class AppState(ProjectStoreMixin):
                 existing = self.extensions.get(extension_name)
             if existing and existing.is_file():
                 return existing
-            command = [sys.executable, str(ROOT / "tools" / "build_product_extension.py"), "--engine-root", str(self.engine_root), "--output", str(self.extensions_root)]
+            command = [sys.executable, str(ROOT / "tools" / "build_product_extension.py"),
+                       "--extension", extension_name,
+                       "--engine-root", str(self.engine_root),
+                       "--output", str(self.extensions_root)]
             run_root = Path(self.runs[run_id]["runDirectory"])
             stdout_path = run_root / "extension-builder.stdout"
             stderr_path = run_root / "extension-builder.stderr"
@@ -450,7 +453,7 @@ class AppState(ProjectStoreMixin):
             self.extension_lock.release()
 
     def _extension_manifest_for(self, document: dict[str, Any], run_id: str, cancel_file: Path) -> Path | None:
-        used = model_types_for_document(document)
+        used = executable_ned_types_for_document(document)
         products = {item["type"]: item for item in self.inventory.get("productModules", [])}
         extensions = {products[model].get("extension") for model in used if model in products}
         if not extensions:

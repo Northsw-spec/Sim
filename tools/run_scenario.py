@@ -35,7 +35,7 @@ from sim.compiler import (  # noqa: E402
     compile_document,
 )
 from sim.domain import document_seed  # noqa: E402
-from sim.model_binding import model_types_for_document  # noqa: E402
+from sim.model_binding import executable_ned_types_for_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
 from sim.processes import terminate_process_group  # noqa: E402
@@ -178,7 +178,7 @@ def main() -> int:
 
     upstream_types = {item["type"] for item in inventory.get("declarations", [])}
     product_modules = {item["type"]: item for item in inventory.get("productModules", [])}
-    requested_types = model_types_for_document(document)
+    requested_types = executable_ned_types_for_document(document)
     required_product_types = requested_types - upstream_types
     extensions: list[dict[str, Any]] = []
     extension_data: dict[str, Any] | None = None
