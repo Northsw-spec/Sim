@@ -23,7 +23,7 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
            no_end=False, wrong_magic=False, extra=b"",
            mac=b"\x02\xaa\xbb\xcc\xdd\xee",
            with_server_id=True, ciaddr="0.0.0.0",
-           dst_ip="255.255.255.255") -> bytes:
+           dst_ip="255.255.255.255", src_ip=None) -> bytes:
     op = 1 if stage in (1, 3) else 2
     if type(mac) is not bytes or len(mac) != 6:
         raise ValueError("DHCP test frame requires six-byte client MAC")
@@ -46,7 +46,11 @@ def packet(stage: int, *, xid=0xA1B2C3D4, vlan=False,
         opts += b"\xff"
     magic = b"\x10\x82\x53\x63" if wrong_magic else b"\x63\x82\x53\x63"
     payload = bytes(bootp) + magic + opts
-    src = ipaddress.IPv4Address("0.0.0.0" if op == 1 else "192.0.2.1").packed
+    if src_ip is not None and type(src_ip) is not str:
+        raise ValueError("synthetic IPv4 source must be a string")
+    src = ipaddress.IPv4Address(
+        src_ip if src_ip is not None
+        else ("0.0.0.0" if op == 1 else "192.0.2.1")).packed
     dst = ipaddress.IPv4Address(dst_ip).packed
     length = 8 + len(payload)
     sport, dport = (68, 67) if op == 1 else (67, 68)
