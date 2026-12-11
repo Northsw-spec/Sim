@@ -38,6 +38,7 @@ def _verified_case(
     record_wifi_pcap: bool = False,
     permit_empty_ethernet_recorder_output: bool = False,
     eventlog_cable_policy: str = "require-received",
+    extension_manifest: Path | None = None,
 ) -> dict:
     # Keep the pre-existing Ethernet cable proof strict by default.
     # An explicit all-negative wireless SSID control cannot fabricate
@@ -57,6 +58,10 @@ def _verified_case(
         "--inventory", str(inventory_path), "--output", str(run),
         "--timeout", str(timeout),
     ]
+    if extension_manifest is not None:
+        if not extension_manifest.is_file():
+            raise ValueError("the explicitly built product extension manifest does not exist")
+        command.extend(["--extensions", str(extension_manifest)])
     if record_eventlog:
         command.append("--record-eventlog")
     if record_pcap:
