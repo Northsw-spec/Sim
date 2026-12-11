@@ -128,6 +128,12 @@ kontrollen så snart mätta byte **överskrider** taket: under
 eller exakt på gränsen returneras det exakta värdet.
 Fel vid katalogtraversering ska inte tolkas som noll lagring.
 Appens post-exit-kontroll av runner-filer ligger kvar.
+Även själva native-runnern gör nu samma separata kontroll
+**efter processavslut och efter persistens av `run.log`**,
+innan körningens slutstatus bestäms. En motor som skriver
+för mycket mellan två pollningar kan därmed endast få
+`RESOURCE_LIMIT` och aldrig grön native-verifiering.
+Denna kontroll är versionsbunden till de verkliga originalfilerna.
 En kvotmätning är varken ett paketbevis eller en exakt
 mätning av faktisk upptagen diskplats inklusive blockmetadata.
 

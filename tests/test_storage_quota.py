@@ -1,6 +1,7 @@
 """Run and native-engine quota scanner contract regression tests."""
 from __future__ import annotations
 
+import inspect
 import os
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from unittest import mock
 
 from sim.app import AppState
 from sim.storage_quota import regular_tree_bytes
+from tools import run_scenario
 
 
 class StorageQuotaTests(unittest.TestCase):
@@ -56,6 +58,39 @@ class StorageQuotaTests(unittest.TestCase):
                     self.assertEqual(regular_tree_bytes(root, limit=100), 101)
             finally:
                 os.close(fd)
+
+    def test_native_quota_rejects_fast_exit_output_after_last_poll(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary) / "native"
+            (run / "results").mkdir(parents=True)
+            data = run / "results" / "output.vec"
+            # Simulate the child completing between polling intervals:
+            # the last live scan is below the limit, the exit snapshot is
+            # oversized, and no fabricated native run is involved.
+            with mock.patch.object(run_scenario, "MAX_ENGINE_FILE_BYTES", 20):
+                data.write_bytes(b"a" * 19)
+                self.assertFalse(run_scenario.engine_run_exceeds_storage_limit(run))
+                data.write_bytes(b"a" * 20)
+                self.assertFalse(run_scenario.engine_run_exceeds_storage_limit(run))
+                data.write_bytes(b"a" * 21)
+                self.assertTrue(run_scenario.engine_run_exceeds_storage_limit(run))
+                data.write_bytes(b"a" * 16)
+                self.assertFalse(run_scenario.engine_run_exceeds_storage_limit(run))
+                (run / "run.log").write_bytes(b"b" * 5)
+                self.assertTrue(run_scenario.engine_run_exceeds_storage_limit(run))
+
+    def test_native_runner_checks_quota_after_process_exit_before_status(self):
+        # Assert the real runner invokes the same tested guard on both sides
+        # of its process wait, including after writing its final log.
+        implementation = inspect.getsource(run_scenario.main)
+        final_log = implementation.index('log_path.write_text(log_text')
+        last_guard = implementation.rindex('if engine_run_exceeds_storage_limit(run_root):')
+        status_decision = implementation.index('elif resource_limited:')
+        self.assertIn('if engine_run_exceeds_storage_limit(run_root):',
+                      implementation[:final_log])
+        self.assertLess(final_log, last_guard)
+        self.assertLess(last_guard, status_decision)
+        self.assertIn('resource_limited = True', implementation[last_guard:status_decision])
 
     def test_service_aggregate_quota_preserves_exact_values_under_limit(self):
         with tempfile.TemporaryDirectory() as temporary:

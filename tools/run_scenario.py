@@ -106,6 +106,17 @@ def _stop_process_group(process: subprocess.Popen[str]) -> None:
     terminate_process_group(process, grace=5.0)
 
 
+def engine_run_exceeds_storage_limit(run_root: Path) -> bool:
+    """Check native output quota without following symlinks.
+
+    Call during execution AND after the process has terminated. A child
+    may complete between supervision polls and write oversized evidence
+    before its first poll is observed. Only bytes at or below the cap
+    may be eligible for a successful native run.
+    """
+    return regular_tree_bytes(run_root, limit=MAX_ENGINE_FILE_BYTES) > MAX_ENGINE_FILE_BYTES
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("document", type=Path)
@@ -316,8 +327,7 @@ def main() -> int:
                     timed_out = True
                     _stop_process_group(process)
                     break
-                run_bytes = regular_tree_bytes(run_root, limit=MAX_ENGINE_FILE_BYTES)
-                if run_bytes > MAX_ENGINE_FILE_BYTES:
+                if engine_run_exceeds_storage_limit(run_root):
                     resource_limited = True
                     _stop_process_group(process)
                     break
@@ -341,6 +351,11 @@ def main() -> int:
             args.process_pgid_file.unlink(missing_ok=True)
     log_path = run_root / "run.log"
     log_path.write_text(log_text, encoding="utf-8", errors="replace")
+    # Final, independently enforced quota boundary. The native process
+    # can exit before the supervision loop checks its output at all;
+    # include the persisted log before any success status is possible.
+    if engine_run_exceeds_storage_limit(run_root):
+        resource_limited = True
 
     sca_files = sorted(result_dir.glob("*.sca"))
     scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
