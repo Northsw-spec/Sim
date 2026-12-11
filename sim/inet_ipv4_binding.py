@@ -16,6 +16,7 @@ from typing import Any
 from .domain import DocumentError, validate_document
 from .physical_bindings import resolve_port
 from .inet_wlan_interface_binding import ADHOC_HOST, resolve_wlan_interface
+from .inet_dhcp_binding import CLIENT as RUNTIME_DHCP_CLIENT
 
 INET_VERSION = "4.7.0"
 CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
@@ -94,9 +95,11 @@ def _ipv4_settings(
     modules: list[dict[str, Any]], settings: list[dict[str, Any]],
     inventory: Mapping[str, Any],
     *, config_module_path: str | None = None,
+    dynamic_ports: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """One typed IPv4-to-INET lowering; both legacy and graph adapters use it."""
-    if not addresses and not routes:
+    dynamic_ports = dynamic_ports or []
+    if not addresses and not routes and not dynamic_ports:
         return []
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", "typed IPv4 requires exactly INET 4.7.0")
@@ -111,7 +114,9 @@ def _ipv4_settings(
     )
     node_devices = {
         ports[address["interfaceId"]]["deviceId"] for address in addresses
-    } | {route["deviceId"] for route in routes}
+    } | {route["deviceId"] for route in routes} | {
+        port["deviceId"] for port in dynamic_ports
+    }
     # A typed/manual IPv4 address still needs INET's connected-interface
     # prefix route. Disabling netmaskRoutes makes even a directly reachable
     # WLAN peer appear unroutable: real pinned ad-hoc ICMP dropped all nine
@@ -190,6 +195,12 @@ def _ipv4_settings(
             "netmask": mask,
         })
 
+    for port in sorted(dynamic_ports, key=lambda p: p["id"]):
+        ET.SubElement(root, "interface", {
+            "hosts": "{{module:" + port["deviceId"] + "}}",
+            "names": _interface_name(port, devices, inventory),
+        })
+
     for route in sorted(routes, key=lambda r: r["id"]):
         owner = devices[route["deviceId"]]
         if owner["binding"]["nedType"] not in ETHERNET_NODE_TYPES:
@@ -262,7 +273,12 @@ def source_ipv4_ini_contract(
          if fact["kind"] == "network.ipv4.static-route" and fact["kindVersion"] == 1),
         key=lambda fact: fact["id"],
     )
-    if not addresses and not routes:
+    dynamic_facts = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] + "@" + str(fact["kindVersion"]) == RUNTIME_DHCP_CLIENT),
+        key=lambda item: item["id"],
+    )
+    if not addresses and not routes and not dynamic_facts:
         return ()
     elements = {item["id"]: item for item in document["elements"]}
     devices = {
@@ -280,7 +296,9 @@ def source_ipv4_ini_contract(
     configurator_path = plan.resolved_ned_names()[2][configurator_id]
     affected_nodes = {
         elements[fact["ownerId"]]["parentId"] for fact in addresses
-    } | {fact["ownerId"] for fact in routes}
+    } | {fact["ownerId"] for fact in routes} | {
+        fact["ownerId"] for fact in dynamic_facts
+    }
     settings: list[EngineSetting] = []
     for path, required in (("addStaticRoutes", False),
                            ("assignAddresses", True),
@@ -330,6 +348,19 @@ def source_ipv4_ini_contract(
             "names": _interface_name(binding, devices, inventory),
             "address": address,
             "netmask": mask,
+        })
+    for fact in dynamic_facts:
+        port_id = next(ref["targetId"] for ref in fact["references"]
+                       if ref["role"] == "interface")
+        port = elements[port_id]
+        owner = fact["ownerId"]
+        binding = {
+            "deviceId": owner, "kind": "ethernet",
+            "binding": port["properties"]["binding"],
+        }
+        ET.SubElement(root, "interface", {
+            "hosts": "{{module:" + owner + "}}",
+            "names": _interface_name(binding, devices, inventory),
         })
     for fact in routes:
         owner = fact["ownerId"]
@@ -407,12 +438,20 @@ def project_v3_ipv4_to_ir(
                 if reference["role"] == "outgoing-interface":
                     route["outgoingInterfaceId"] = reference["targetId"]
             static_routes.append(route)
+    dynamic_facts = [
+        fact for fact in document["facts"]
+        if fact["kind"] + "@" + str(fact["kindVersion"]) == RUNTIME_DHCP_CLIENT
+    ]
+    dynamic_ids = {
+        ref["targetId"] for fact in dynamic_facts
+        for ref in fact["references"] if ref["role"] == "interface"
+    }
     # INET assignAddresses=false would also suppress the typed XML addresses.
     # Since its true default can fill partially specified networks, v3
     # execution instead requires an explicit IPv4 fact for EVERY active
     # Ethernet/PPP port on a supported IPv4 host/router. An omitted fact is a
     # source-documentable misconfiguration, never permission to invent an IP.
-    if ipv4_addresses or static_routes:
+    if ipv4_addresses or static_routes or dynamic_ids:
         by_device = {node["id"]: node for node in devices}
         covered = {item["interfaceId"] for item in ipv4_addresses}
         missing = sorted(
@@ -421,6 +460,7 @@ def project_v3_ipv4_to_ir(
             and interface["kind"] in {"ethernet", "ppp", "wlan"}
             and by_device[interface["deviceId"]]["binding"]["nedType"] in IPV4_NODE_TYPES
             and interface["id"] not in covered
+            and interface["id"] not in dynamic_ids
         )
         if missing:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
@@ -446,6 +486,10 @@ def project_v3_ipv4_to_ir(
         [node.legacy_fingerprint() for node in plan.nodes],
         [setting.legacy_fingerprint() for setting in plan.settings],
         inventory, config_module_path=config_module_path,
+        dynamic_ports=[
+            interface for interface in interfaces
+            if interface["id"] in dynamic_ids
+        ],
     )
     return replace(plan, settings=plan.settings +
                    tuple(EngineSetting.from_legacy(item) for item in extras))

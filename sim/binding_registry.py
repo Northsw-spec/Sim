@@ -113,6 +113,11 @@ from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
+from .inet_dhcp_binding import (
+    BINDING_ID as DHCP_BINDING_ID, KINDS as DHCP_KINDS,
+    PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
+    source_dhcp_app_contract,
+)
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
     FACT_KIND as LINK_FAILURE_KIND,
@@ -162,6 +167,8 @@ class GraphBindingContract:
     allowed_setting_patterns: frozenset[str] = frozenset()
     module_targets_must_own_facts: bool = False
     allowed_setting_node_types: frozenset[str] = frozenset()
+    # Compiled product NED app classes required for executable source facts.
+    product_types: frozenset[str] = frozenset()
 
 
 GRAPH_BINDINGS = (
@@ -173,6 +180,19 @@ GRAPH_BINDINGS = (
                                   "addManualRoutes",
                                   "ipv4.configurator.networkConfiguratorModule"}),
         setting_source_contract=source_ipv4_ini_contract,
+    ),
+    GraphBindingContract(
+        id=DHCP_BINDING_ID, inet_version=INET_VERSION,
+        kinds=DHCP_KINDS,
+        renderer=project_v3_dhcp_to_ir,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True,
+        app_source_contract=source_dhcp_app_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
+        product_types=DHCP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=ICMP_BINDING_ID, inet_version=INET_VERSION,
