@@ -14,7 +14,7 @@ from sim.model_binding import executable_ned_types_for_document
 from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
-    typed_v3_dhcp_no_offer_document,
+    typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -181,6 +181,29 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(DocumentError, "mismatched|INVALID_APPLICATION_BUNDLE"):
             compile_document(document, INV, bindings=adapters)
+
+    def test_last_usable_host_single_address_pool_is_executable(self):
+        doc = typed_v3_dhcp_last_host_document()
+        original = copy.deepcopy(doc)
+        result = validate_document(doc, INV)
+        self.assertEqual(original, result)
+        model = self.model(doc)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        server = model.module_names["server"]
+        self.assertIn(f"*.{server}.app[0].numReservedAddresses = 254",
+                      model.ini_source)
+        self.assertIn(f"*.{server}.app[0].maxNumClients = 1",
+                      model.ini_source)
+        self.assertNotIn("192.0.2.254", model.ini_source)
+        self.assertEqual(original, doc)
+
+        rejected = typed_v3_dhcp_last_host_document()
+        server_fact = next(
+            f for f in rejected["facts"] if f["id"] == "dhcp-server")
+        server_fact["data"].update(poolStart="192.0.2.255",
+                                   poolEnd="192.0.2.255")
+        with self.assertRaises(DocumentError):
+            self.model(rejected)
 
     def test_dhcp_startup_rejects_an_app_that_would_never_start(self):
         for identity in ("dhcp-server", "dhcp-client-a", "dhcp-client-b"):

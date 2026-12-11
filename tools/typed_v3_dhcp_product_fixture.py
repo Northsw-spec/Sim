@@ -152,6 +152,20 @@ def typed_v3_dhcp_no_offer_document() -> dict:
     return document
 
 
+def typed_v3_dhcp_last_host_document() -> dict:
+    """One native client receives the final usable .254 in a /24 pool.
+
+    This exercises the checked server's real allocator at the upper
+    boundary: one reserved range of 254 addresses, one eligible lease.
+    """
+    document = typed_v3_dhcp_document(second_client=False)
+    document["id"] = "typed-v3-executable-dhcp-last-usable-host"
+    server = next(f for f in document["facts"] if f["id"] == "dhcp-server")
+    server["data"]["poolStart"] = "192.0.2.254"
+    server["data"]["poolEnd"] = "192.0.2.254"
+    return document
+
+
 def typed_v3_dhcp_expectations(*, no_offer: bool = False) -> dict:
     """A real DHCP-acquired address is required to send successful PingApp."""
     return {

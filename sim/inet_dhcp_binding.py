@@ -74,9 +74,11 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
     hi = int(ipaddress.IPv4Address(data["poolEnd"]))
     offset = lo - int(net.network_address)
     capacity = hi - lo + 1
+    # In a /24, .254 is still a usable host. Only .255 is broadcast;
+    # upstream's allocator starts at network + numReservedAddresses.
     lease = _seconds(data["leaseTime"])
     horizon = _seconds(document["simulation"]["simTimeLimit"])
-    if (net.prefixlen != 24 or not 1 <= offset <= 253
+    if (net.prefixlen != 24 or not 1 <= offset <= 254
             or not 1 <= capacity <= 254 or hi >= int(net.broadcast_address)
             or lease is None or lease < 10 or horizon is None or horizon <= 0
             or Decimal(2) * horizon >= lease):

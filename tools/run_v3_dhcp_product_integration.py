@@ -25,13 +25,14 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
-    typed_v3_dhcp_no_offer_document,
+    typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
     typed_v3_dhcp_expectations,
 )
 
 LABEL = "typed-v3-executable-dhcp-two-hosts"
 STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
 NO_OFFER_LABEL = "typed-v3-executable-dhcp-no-offer-before-ping"
+LAST_HOST_LABEL = "typed-v3-executable-dhcp-last-usable-host"
 EXTENSION = "SimCheckedDhcp"
 
 
@@ -54,14 +55,14 @@ def main() -> int:
         (LABEL, typed_v3_dhcp_document()),
         (STAGGERED_LABEL, typed_v3_dhcp_staggered_document()),
         (NO_OFFER_LABEL, typed_v3_dhcp_no_offer_document()),
+        (LAST_HOST_LABEL, typed_v3_dhcp_last_host_document()),
     )
     documents = []
     required = (
         'app[0].typename = "sim.observers.CheckedDhcpServer"',
         'app[0].typename = "sim.observers.Rfc2131DhcpClient"',
         'app[1].typename = "PingApp"',
-        "numReservedAddresses = 100",
-        "maxNumClients = 100",
+        # Server allocation parameters are checked separately per pool.
     )
     for label, source in cases:
         doc = validate_document(source, inventory)
@@ -69,6 +70,14 @@ def main() -> int:
         if (model.status != "GENERATED_NOT_RUN"
                 or any(item not in model.ini_source for item in required)):
             raise RuntimeError(label + ": v3 did not emit real DHCP applications")
+        server_name = model.module_names["server"]
+        offset, count = (254, 1) if label == LAST_HOST_LABEL else (100, 100)
+        for setting, expected in (
+            ("numReservedAddresses", offset), ("maxNumClients", count),
+        ):
+            authored = f"*.{server_name}.app[0].{setting} = {expected}"
+            if authored not in model.ini_source:
+                raise RuntimeError(label + ": native address pool mismatch: " + authored)
         timed_cases = {
             STAGGERED_LABEL: {
                 "server": "1s", "client-a": "2s", "client-b": "3s",
@@ -139,7 +148,8 @@ def main() -> int:
             "apps; a dynamically configured host exchanges actual PingApp "
             "IPv4/ICMP traffic with the statically configured server, "
             "including source-scheduled startup and a no-offer-before-ping "
-            "control with no successful ICMP replies"
+            "control with no successful ICMP replies and real last-host "
+            "/24 allocation"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }
