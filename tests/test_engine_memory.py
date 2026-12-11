@@ -36,18 +36,18 @@ class MemoryDiagnosticsTests(unittest.TestCase):
         from sim.engine_memory import _cgroup_memory
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "memory.max").write_text("max\\n", encoding="ascii")
-            (root / "memory.current").write_text("2048\\n", encoding="ascii")
-            (root / "memory.peak").write_text("4096\\n", encoding="ascii")
+            (root / "memory.max").write_text("max\n", encoding="ascii")
+            (root / "memory.current").write_text("2048\n", encoding="ascii")
+            (root / "memory.peak").write_text("4096\n", encoding="ascii")
             (root / "memory.events").write_text(
-                "low 1\\nhigh 8\\nmax 9\\noom 3\\noom_kill 2\\n",
+                "low 1\nhigh 8\nmax 9\noom 3\noom_kill 2\n",
                 encoding="ascii")
             stats = _cgroup_memory(root)
             self.assertIsNone(stats["memory.max"])
             self.assertEqual(stats["memory.current"], 2048)
             self.assertEqual(stats["memory.peak"], 4096)
             self.assertEqual(stats["memory.events.oom_kill"], 2)
-            (root / "memory.events").write_text("oom not-an-integer\\n", encoding="ascii")
+            (root / "memory.events").write_text("oom not-an-integer\n", encoding="ascii")
             self.assertIsNone(_cgroup_memory(root)["memory.events.oom"])
             (root / "memory.peak").unlink()
             self.assertIsNone(_cgroup_memory(root)["memory.peak"])
