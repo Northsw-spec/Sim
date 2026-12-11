@@ -188,6 +188,12 @@ jobs:
             --evidence-root "$RUNNER_TEMP/v3-dhcp-timers-evidence" \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --expected-commit "$(git rev-parse HEAD)"
+      - name: Execute combined CheckedDhcpServer in six real INET host/switch scenarios
+        run: |
+          python3 tools/run_native_checked_dhcp.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-checked-dhcp-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
