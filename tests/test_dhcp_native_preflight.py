@@ -95,6 +95,10 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
             candidate.blockers,
         )
         self.assertIn(
+            "PINNED_INET_DHCP_CLIENT_T1_UNICAST_ACK_AND_T2_BROADCAST_NATIVE_VERIFIED",
+            candidate.blockers,
+        )
+        self.assertNotIn(
             "PINNED_INET_DHCP_CLIENT_T1_T2_PACKET_PATH_NEEDS_NATIVE_PROOF",
             candidate.blockers,
         )

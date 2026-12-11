@@ -705,3 +705,29 @@ unanswered T2 request: not proof of successful T2 rebinding,
 network partition semantics, retry exhaustiveness, later expiry,
 overall RFC 2131 or production DHCP. Product DHCP remains
 `NOT_SEMANTICALLY_BOUND`; keep PR Draft, do not merge.
+
+### Verified T1/T2 original-client native result (exact-source)
+
+At source commit [ea3ae630](https://github.com/Northsw-spec/Sim/commit/ea3ae6309009d73df5a75ff093f19b0fc9457ba4),
+[pinned native workflow #48686662291](https://github.com/Northsw-spec/Sim/actions/runs/48686662291)
+reported **SUCCESS for both**:
+- `Research-only real INET unmodified DHCP client T1 ACK and unanswered T2 rebinding request`
+- `Independently reparse archived native T1/T2 DHCP PCAP, SCA, NED and INI`
+
+These native steps compiled the actual C++ research server and passive
+observer, ran both cases with the original native `DhcpClient`, and
+then independently checked the original SHA-bound source, 6 NIC PCAP,
+2 native scalar, NED, INI and compiled-library evidence. Positive
+T1 unicast+ACK and unanswered negative T1 unicast followed by T2
+broadcast are demonstrated with host IPv4 .100 still bound through
+t=27s. The packet loss is intentional in a controlled research
+server; no successful T2 ACK is asserted. The complete *workflow*
+may contain other still-running protocol steps and is distinct from
+these two dedicated PASS assertions.
+
+The product preflight now records the narrow positive evidence as
+`PINNED_INET_DHCP_CLIENT_T1_UNICAST_ACK_AND_T2_BROADCAST_NATIVE_VERIFIED`
+without enabling product DHCP. It remains a blocker pending full
+protocol lifecycle semantics. Full RFC 2131, expiry under loss,
+client retransmission, actual T2 rebinding success, and network
+partitions are not established. PR remains Draft; main unchanged.
