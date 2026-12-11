@@ -46,6 +46,7 @@ from .icmp_probes import prepare_icmp_probe
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .pcap_icmp import unique_echo_header_candidates, compare_declared_cable_icmp_echo_capture_bytes
 from .pcap_arp import unique_arp_header_candidates
+from .dhcp_capture_analysis import decode_dhcp_pcap_upload, analyze_dhcp_pcap
 from .verified_isolated_probe import validate_isolated_probe_source
 from .pcap import (verify_pcap_capture_set, compare_two_ethernet_arp_capture_points,
                    compare_declared_cable_arp_capture_bytes, select_exact_pcap_probe_source)
@@ -1527,6 +1528,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     raise ValueError("browser lease accepts only action and tabId")
                 result = self.server.ui_tabs.update(payload["action"], payload["tabId"])
                 self._json(HTTPStatus.OK, result)
+            elif path == "/api/tools/dhcp-pcap/analyze":
+                raw, pool = decode_dhcp_pcap_upload(payload)
+                self._json(HTTPStatus.OK, analyze_dhcp_pcap(raw, expected_pool=pool))
             elif path == "/api/projects/validate":
                 if set(payload) != {"project"} or not isinstance(payload["project"], dict):
                     raise ValueError("project validation requires one project object")
