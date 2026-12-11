@@ -92,3 +92,11 @@ kontrolleras fortfarande mot det kanoniska fingeravtrycket efter steget.
 Regressioner kontrollerar källtyp, fältordning, djupt nästlade ändringar,
 och att mutation upptäcks. Ändringen påverkar endast produktkompileringens
 inventariekopiering, inte OMNeT++-motorns exekvering.
+
+Källkontrakt för ny modul, koppling och inställning får dessutom var sin
+självständig inventariekopia via samma snapshotskapare. Ingen av dessa
+kopior kan ändra den delade baslinjen eller nästa adapters arbetskopia.
+Profileraren särredovisar nu tiden för `freshInventory`,
+`verifyInventory` och `captureInventory`, eftersom en minskning av
+`deepcopy`-anrop inte i sig mäter den ersättande JSON-dekodningen eller
+integritetskontrollen. Observationerna är inte slutanvändarbenchmarkar.

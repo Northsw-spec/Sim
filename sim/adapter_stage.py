@@ -124,6 +124,9 @@ def apply_adapter_stage(
     before = deepcopy(plan)
     inventory_baseline = context.inventory.baseline
     adapter_inventory = context.inventory.fresh_adapter_inventory()
+    # Source oracles are independent of the renderer AND of each other:
+    # each receives a fresh mutable copy from the validated inventory
+    # snapshot, never the canonical baseline by reference.
     # Derive topology contributions from the already *verified* output of
     # prior dependency adapters, not the original empty network. Their
     # independent oracle is still frozen BEFORE this adapter's renderer.
@@ -134,7 +137,7 @@ def apply_adapter_stage(
             item, "modules",
             lambda: item.module_source_contract(
                 deepcopy(document), deepcopy(before),
-                deepcopy(inventory_baseline),
+                context.inventory.fresh_adapter_inventory(),
             ),
         )
     if item.connection_source_contract is not None:
@@ -142,7 +145,7 @@ def apply_adapter_stage(
             item, "connections",
             lambda: item.connection_source_contract(
                 deepcopy(document), deepcopy(before),
-                deepcopy(inventory_baseline),
+                context.inventory.fresh_adapter_inventory(),
             ),
         )
     # The source-based projection is NOT the renderer's output. It is an
@@ -175,7 +178,7 @@ def apply_adapter_stage(
             item, "settings",
             lambda: item.setting_source_contract(
                 deepcopy(document), deepcopy(source_context),
-                deepcopy(inventory_baseline),
+                context.inventory.fresh_adapter_inventory(),
             ),
         )
     # Check type/interface decisions against reviewed NED declarations

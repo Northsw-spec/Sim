@@ -58,7 +58,22 @@ def _profile_once(document: dict[str, Any], inventory: dict[str, Any]) -> dict[s
     counts: dict[str, int] = defaultdict(int)
     elapsed_by_copy: dict[str, int] = defaultdict(int)
     elapsed_by_stage: dict[str, int] = defaultdict(int)
+    clone_ns: dict[str, int] = defaultdict(int)
+    clone_calls: dict[str, int] = defaultdict(int)
     original_stage = protocol_projection.apply_adapter_stage
+    original_fresh = inventory_context.PinnedInventoryContext.fresh_adapter_inventory
+    original_verify = inventory_context.PinnedInventoryContext.verify_after_adapter
+    original_capture = inventory_context.PinnedInventoryContext.capture
+
+    def track_inventory(name: str, original: Any):
+        def call(*args: Any, **kwargs: Any) -> Any:
+            begin = perf_counter_ns()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                clone_calls[name] += 1
+                clone_ns[name] += perf_counter_ns() - begin
+        return call
 
     def recorded_copy(area: str):
         def invoke(value: Any, *args: Any, **kwargs: Any) -> Any:
@@ -87,11 +102,29 @@ def _profile_once(document: dict[str, Any], inventory: dict[str, Any]) -> dict[s
             stack.enter_context(patch.object(module, "deepcopy", recorded_copy(area)))
         stack.enter_context(patch.object(
             protocol_projection, "apply_adapter_stage", recorded_stage))
+        stack.enter_context(patch.object(
+            inventory_context.PinnedInventoryContext,
+            "fresh_adapter_inventory",
+            track_inventory("freshInventory", original_fresh)))
+        stack.enter_context(patch.object(
+            inventory_context.PinnedInventoryContext,
+            "verify_after_adapter",
+            track_inventory("verifyInventory", original_verify)))
+        stack.enter_context(patch.object(
+            inventory_context.PinnedInventoryContext,
+            "capture", classmethod(
+                lambda cls, *args, **kwargs: track_inventory(
+                    "captureInventory", original_capture)(*args, **kwargs))))
         start = perf_counter_ns()
         output = compile_document(document, inventory)
         elapsed_ns = perf_counter_ns() - start
     return {
         "elapsedMs": round(elapsed_ns / 1e6, 3),
+        "inventoryOperations": [
+            {"operation": key, "count": clone_calls[key],
+             "elapsedMs": round(clone_ns[key] / 1e6, 3)}
+            for key in sorted(clone_calls)
+        ],
         "copyCalls": sum(counts.values()),
         "copyElapsedMs": round(sum(elapsed_by_copy.values()) / 1e6, 3),
         "copies": [

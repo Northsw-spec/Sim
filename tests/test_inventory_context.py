@@ -81,6 +81,38 @@ class InventoryContextTests(unittest.TestCase):
             context.verify_after_adapter(context.fresh_adapter_inventory(),
                                          original, "test")
 
+    def test_source_oracles_share_no_inventory_references_and_skip_recursive_copy(self):
+        from copy import deepcopy as real_deepcopy
+        from unittest.mock import patch
+        from sim import adapter_stage
+        from sim.binding_registry import GRAPH_BINDINGS
+        from sim.engine_ir import EngineIR
+        from sim.protocol_contracts import plan_graph_bindings
+        from sim.domain import validate_document
+
+        document = validate_document(three_family_document(), INV)
+        schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
+        context = adapter_stage.AdapterCompilationContext.capture(
+            document, INV, schedule)
+        before = EngineIR.from_graph(document)
+        def intercept(value, *args, **kwargs):
+            if isinstance(value, dict) and "declarations" in value:
+                raise AssertionError("NED source oracle still deepcopying the inventory")
+            return real_deepcopy(value, *args, **kwargs)
+
+        with patch("sim.adapter_stage.deepcopy", side_effect=intercept):
+            result = adapter_stage.apply_adapter_stage(
+                schedule[0], document, before, INV, context)
+        self.assertNotEqual(result.plan.settings, before.settings)
+        self.assertEqual(context.inventory.baseline, INV)
+        first = context.inventory.fresh_adapter_inventory()
+        second = context.inventory.fresh_adapter_inventory()
+        first["declarations"][0]["sourceSha256"] = "modified"
+        self.assertNotEqual(first, second)
+        self.assertEqual(second, INV)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.inventory.verify_after_adapter(first, INV, schedule[0].id)
+
     def test_actual_multi_protocol_compiler_uses_shared_snapshot(self):
         import inspect
         from sim.protocol_projection import lower_protocol_graph
