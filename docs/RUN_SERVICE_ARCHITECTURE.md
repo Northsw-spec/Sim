@@ -137,6 +137,19 @@ Denna kontroll är versionsbunden till de verkliga originalfilerna.
 En kvotmätning är varken ett paketbevis eller en exakt
 mätning av faktisk upptagen diskplats inklusive blockmetadata.
 
+## Råfilsinventering utan länkföljning
+
+Native-runnern härleder SHA-256 för sina originala evidensfiler via
+`hash_regular_run_files()` i `sim/evidence_io.py`.
+Den öppnar filer med `O_NOFOLLOW` och kontrollerar öppnad
+normalfils identitet mot föregående katalogstatistik. Symlänkar,
+icke-reguljära filer, mer än 5 000 filer eller mer än 256 MiB
+rådata ger ett explicit `rawArtifactError` och status
+`NOT_OBSERVABLE`, aldrig en falsk native PASS-status.
+Den oberoende `verify_evidence.py` gör oförändrat sin egen
+råfilskontroll och SHA-256-återspelning; råfilssamlaren
+får inte ersätta oberoende verifiering.
+
 ## Diagnostisk resursövervakning
 
 `sim/engine_memory.py` samlar passiva OS-prover av processgruppens

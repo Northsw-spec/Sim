@@ -42,6 +42,7 @@ from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.storage_quota import regular_tree_bytes  # noqa: E402
+from sim.evidence_io import hash_regular_run_files  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
@@ -376,8 +377,15 @@ def main() -> int:
     initialized_libraries = {str(Path(match).resolve()) for match in LIBRARY_INIT_LINE.findall(log_text)}
     loaded_extensions = [item for item in selected_extensions if str(Path(item["library"]).resolve()) in initialized_libraries]
     log_assertions = evaluate_log_assertions(expectations, log_text)
-    all_files = sorted(path for path in run_root.rglob("*") if path.is_file() and path.name != "manifest.json")
-    raw_hashes = {str(path.relative_to(run_root)): sha256(path) for path in all_files}
+    raw_artifact_error = None
+    try:
+        raw_hashes = hash_regular_run_files(run_root)
+    except (OSError, ValueError, RuntimeError) as error:
+        # Never turn linked, escaped, special or oversized files into
+        # purported original engine evidence. Preserve a diagnostic status,
+        # not a forged hash list or a successful native verification.
+        raw_hashes = {}
+        raw_artifact_error = str(error)
     pcap_observations = []
     pcap_error = None
     if args.record_pcap:
@@ -416,6 +424,8 @@ def main() -> int:
         status = "RESOURCE_LIMIT"
     elif exit_code != 0:
         status = "ENGINE_ERROR"
+    elif raw_artifact_error is not None:
+        status = "NOT_OBSERVABLE"
     elif wifi_pcap_error is not None or pcap_error is not None:
         status = "NOT_OBSERVABLE"
     elif not engine_identity_ok or not provenance["sourceStateVerified"] or len(sca_files) != 1 or not scalars or vector_observation is None:
@@ -501,6 +511,7 @@ def main() -> int:
         "timedOut": timed_out,
         "cancelled": cancelled,
         "resourceLimited": resource_limited,
+        "rawArtifactError": raw_artifact_error,
         "logTruncated": log_truncated,
         "resourceLimits": {
             "cpuSeconds": args.timeout + 5,
