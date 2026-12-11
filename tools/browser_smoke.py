@@ -127,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
                     expect(network_row.locator(".model-detail")).to_contain_text(
                         '"genericInstantiationEligible": true', timeout=12000)
                     expect(network_row.locator(".model-detail")).to_contain_text(
-                        '"status": "NOT_IMPLEMENTED"', timeout=12000)
+                        '"context": "simulation_root"', timeout=12000)
+                    expect(network_row.locator(".model-detail")).to_contain_text(
+                        '"status": "SOURCE_SCHEMA_READY"', timeout=12000)
                     page.locator('#models-dialog [data-close="models-dialog"]').click()
 
                     # Native v3 visual projection must show EVERY authored

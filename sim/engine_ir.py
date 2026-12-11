@@ -6,6 +6,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any, Mapping
+from .native_root_contract import EngineNativeRoot, native_root_from_graph
 
 
 @dataclass(frozen=True)
@@ -174,23 +175,6 @@ class EngineSetting:
 
 
 @dataclass(frozen=True)
-class EngineNativeRoot:
-    """Exact source-authorized native NED network, not a generated wrapper."""
-    ned_type: str
-    model_contract: str
-    source_contract_sha256: str | None
-    parameters: Mapping[str, Any]
-
-    def stable_fingerprint(self) -> dict[str, Any]:
-        return {
-            "nedType": self.ned_type,
-            "modelContract": self.model_contract,
-            "modelSourceContractSha256": self.source_contract_sha256,
-            "parameters": copy.deepcopy(self.parameters),
-        }
-
-
-@dataclass(frozen=True)
 class EngineIR:
     identity: str
     revision: int
@@ -306,12 +290,7 @@ class EngineIR:
             copy.deepcopy(document.get("provenance")),
             "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
             groups,
-            (EngineNativeRoot(
-                document["simulation"]["nativeRoot"]["nedType"],
-                document["simulation"]["nativeRoot"]["modelContract"],
-                source_hashes.get(document["simulation"]["nativeRoot"]["nedType"]),
-                copy.deepcopy(document["simulation"]["nativeRoot"].get("parameters", {})),
-            ) if "nativeRoot" in document["simulation"] else None),
+            native_root_from_graph(document["simulation"], source_hashes),
         )
 
     def resolved_ned_names(self) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -366,12 +345,7 @@ class EngineIR:
         return local_names, group_names, paths
 
     def stable_fingerprint(self) -> dict[str, Any]:
-        """Versioned naming policy; not a legacy document or protocol ingress.
-
-        A migrated v1/v2 document must reproduce the historical ordered digest.
-        A natively authored v3 graph uses order-independent canonical sets of
-        physical resources and settings, retaining stable IDs and exact values.
-        """
+        """Preserve legacy hashes; canonical v3 sorts source resources and settings."""
         modules = [n.legacy_fingerprint() for n in self.nodes]
         links = [c.legacy_fingerprint() for c in self.connections]
         settings = [s.legacy_fingerprint() for s in self.settings]
@@ -397,8 +371,7 @@ class EngineIR:
         if self.naming_policy == "canonical-v3":
             # Domain-separate the new naming hash from legacy ordered hashes.
             result["namingPolicy"] = self.naming_policy
-        if self.native_root is not None:
-            result["nativeRoot"] = self.native_root.stable_fingerprint()
+        if self.native_root is not None: result["nativeRoot"] = self.native_root.stable_fingerprint()
         if self.provenance is not None:
             result["provenance"] = copy.deepcopy(self.provenance)
         return result

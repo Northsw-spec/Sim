@@ -325,7 +325,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["coverage"]["declarationCount"], 1274)
         self.assertEqual(response["coverage"]["genericModuleInstanceReady"], 1030)
         self.assertEqual(response["coverage"]["genericConnectionChannelReady"], 13)
-        self.assertEqual(response["coverage"]["byContextAndStatus"]["simulation_root"]["NOT_IMPLEMENTED"], 11)
+        self.assertEqual(response["coverage"]["byContextAndStatus"]["simulation_root"]["SOURCE_SCHEMA_READY"], 11)
         self.assertEqual(response["coverage"]["nativeExecutionStatus"],
                          "NOT_TESTED_BY_SOURCE_CLASSIFICATION")
         self.assertEqual(response["catalogueUri"], "/api/models")
@@ -353,7 +353,7 @@ class HttpApiTests(unittest.TestCase):
         status, root_networks = self.call(
             "GET", "/api/models?kind=network&contextStatus=NOT_IMPLEMENTED&limit=20")
         self.assertEqual(status, 200)
-        self.assertEqual(root_networks["total"], 11)
+        self.assertEqual(root_networks["total"], 0)
 
     def test_capability_catalog_separates_declared_types_from_bound_protocols(self):
         status, response = self.call("GET", "/api/capabilities")
