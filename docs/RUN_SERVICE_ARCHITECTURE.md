@@ -142,10 +142,14 @@ mätning av faktisk upptagen diskplats inklusive blockmetadata.
 Native-runnern härleder SHA-256 för sina originala evidensfiler via
 `hash_regular_run_files()` i `sim/evidence_io.py`.
 Den öppnar filer med `O_NOFOLLOW` och kontrollerar öppnad
-normalfils identitet mot föregående katalogstatistik. Symlänkar,
-icke-reguljära filer, mer än 5 000 filer eller mer än 256 MiB
-rådata ger ett explicit `rawArtifactError` och status
-`NOT_OBSERVABLE`, aldrig en falsk native PASS-status.
+normalfils identitet mot föregående katalogstatistik. Symlänkar och icke-reguljära filer ger `rawArtifactError`
+och `NOT_OBSERVABLE`, aldrig en falsk native PASS-status.
+Mer än 5 000 filer ger `NOT_OBSERVABLE` och kvotöverskridanden
+kan klassificeras som `RESOURCE_LIMIT` enligt den separata
+post-exit-kontrollen; inget av tillstånden kan verifieras.
+Råfilernas säkerhetsinventering sker **före** tolkning av
+`.sca`, vektorer eller PCAP, så osäkra länkar inte följs
+av protokollparsers.
 Den oberoende `verify_evidence.py` gör oförändrat sin egen
 råfilskontroll och SHA-256-återspelning; råfilssamlaren
 får inte ersätta oberoende verifiering.

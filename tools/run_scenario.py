@@ -358,11 +358,23 @@ def main() -> int:
     if engine_run_exceeds_storage_limit(run_root):
         resource_limited = True
 
-    sca_files = sorted(result_dir.glob("*.sca"))
+    # Inspect the complete raw archive before parsing native output:
+    # independent verification rejects links and special files, and the
+    # runner must not read them first through a .sca/.vec/.pcap parser.
+    raw_artifact_error = None
+    try:
+        raw_hashes = hash_regular_run_files(run_root)
+    except (OSError, ValueError, RuntimeError) as error:
+        raw_hashes = {}
+        raw_artifact_error = str(error)
+
+    sca_files = sorted(result_dir.glob("*.sca")) if raw_artifact_error is None else []
     scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
     vector_observation = None
     result_set_error = None
     try:
+        if raw_artifact_error is not None:
+            raise ValueError("unsafe native raw evidence: " + raw_artifact_error)
         scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(result_dir)
         if scalar_path != sca_files[0]:
             raise ValueError("scalar result path does not match the validated result set")
@@ -377,18 +389,9 @@ def main() -> int:
     initialized_libraries = {str(Path(match).resolve()) for match in LIBRARY_INIT_LINE.findall(log_text)}
     loaded_extensions = [item for item in selected_extensions if str(Path(item["library"]).resolve()) in initialized_libraries]
     log_assertions = evaluate_log_assertions(expectations, log_text)
-    raw_artifact_error = None
-    try:
-        raw_hashes = hash_regular_run_files(run_root)
-    except (OSError, ValueError, RuntimeError) as error:
-        # Never turn linked, escaped, special or oversized files into
-        # purported original engine evidence. Preserve a diagnostic status,
-        # not a forged hash list or a successful native verification.
-        raw_hashes = {}
-        raw_artifact_error = str(error)
     pcap_observations = []
     pcap_error = None
-    if args.record_pcap:
+    if args.record_pcap and raw_artifact_error is None:
         try:
             pcap_observations = verify_pcap_capture_set(
                 run_root, generated.pcap_captures, raw_hashes,
@@ -396,14 +399,18 @@ def main() -> int:
                     item["relativePath"] for item in generated.wifi_pcap_captures))
         except (ValueError, OSError, UnicodeError) as error:
             pcap_error = str(error)
+    elif args.record_pcap:
+        pcap_error = "unsafe native raw evidence inventory"
     wifi_pcap_observations = []
     wifi_pcap_error = None
-    if args.record_wifi_pcap:
+    if args.record_wifi_pcap and raw_artifact_error is None:
         try:
             wifi_pcap_observations = verify_native_wifi_captures(
                 run_root, generated.wifi_pcap_captures, raw_hashes)
         except (ValueError, OSError, UnicodeError) as error:
             wifi_pcap_error = str(error)
+    elif args.record_wifi_pcap:
+        wifi_pcap_error = "unsafe native raw evidence inventory"
     engine_identity_ok = (
         version_match is not None
         and version_match.group(1) == engine_pin.get("omnetppVersion")

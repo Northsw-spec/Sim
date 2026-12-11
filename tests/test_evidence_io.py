@@ -99,5 +99,17 @@ class BoundedEvidenceReadTests(unittest.TestCase):
                         source.index('    archived_document_path = run_root / "document.json"'))
 
 
+    def test_native_runner_validates_raw_files_before_interpreting_results(self):
+        import inspect
+        from tools import run_scenario
+        source = inspect.getsource(run_scenario.main)
+        hash_position = source.index("raw_hashes = hash_regular_run_files(run_root)")
+        scalar_position = source.index('sca_files = sorted(result_dir.glob("*.sca"))')
+        self.assertLess(hash_position, scalar_position)
+        self.assertIn('if raw_artifact_error is None else []', source)
+        self.assertIn('if args.record_pcap and raw_artifact_error is None:', source)
+        self.assertIn('if args.record_wifi_pcap and raw_artifact_error is None:', source)
+        self.assertIn('raise ValueError("unsafe native raw evidence: "', source)
+
 if __name__=="__main__":
     unittest.main()
