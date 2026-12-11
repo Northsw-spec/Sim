@@ -66,7 +66,7 @@ from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
 from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
-from .binding_registry import describe_binding_contracts
+from .binding_registry import describe_binding_contracts, describe_graph_capabilities
 from .json_contract import loads_strict
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
@@ -369,6 +369,10 @@ class AppState(ProjectStoreMixin):
             "discoveredDeclarations": len(self.inventory["declarations"]),
             "productModules": self.inventory.get("productModules", []),
             "typedBindingContracts": describe_binding_contracts(),
+            # Engine support is declared per versioned fact family. An INET
+            # model being discovered upstream does not make its protocol
+            # executable, and source registration is not native evidence.
+            "graphBindingContracts": describe_graph_capabilities(),
             "statusNote": "Upstream NED discovery, implemented source bindings and real-engine verification are different claims. Historical evidence does not certify this HEAD.",
         }
 

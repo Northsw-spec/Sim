@@ -66,6 +66,22 @@ förväntade IR-effekten, även mellan `bool`, `int` och `float`.
 Tidigare noder, kablar, inställningar, nätidentitet, seed och
 källa får inte skrivas om av en senare adapter.
 
+## Maskinläsbar produkttäckning i appen
+
+Appens autentiserade `GET /api/capabilities` returnerar nu både
+`typedBindingContracts` (äldre v2-kompatibilitet) och
+`graphBindingContracts` (samtliga registrerade, versionerade
+v3-protokolladaptrar). Varje v3-post har deklarerade faktaversioner,
+beroenden, NED/INI-ägarskap, host-app-flagga, produkttyper och
+`REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED`. Fälten är
+stabilt sorterade och kommer direkt från det verkliga registryt.
+
+API:t ger GUI och importerare ett maskinläsbart underlag för
+att skilja *känd, uttryckligen registrerad källfunktion* från
+*upstream-modell finns* och från *observerat motorgodkänt utfall*.
+Det är aldrig tillåtet att omvandla denna katalog till ett generellt
+påstående att alla kombinationer fungerar.
+
 ## Obligatoriskt arbetsflöde för ett nytt viktigt protokoll
 
 1. **Definiera versionerat källkontrakt:** välj entydiga

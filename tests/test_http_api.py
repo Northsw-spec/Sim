@@ -284,6 +284,25 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(bindings[0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
         self.assertIn("staticRoutes", bindings[0]["facts"])
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
+        declared = response["graphBindingContracts"]
+        self.assertEqual(len(declared), 9)
+        self.assertEqual(
+            len({kind for contract in declared for kind in contract["factKinds"]}), 17
+        )
+        self.assertEqual(
+            declared, sorted(declared, key=lambda contract: contract["id"])
+        )
+        self.assertTrue(all(
+            contract["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
+            for contract in declared
+        ))
+        self.assertIn(
+            "network.service.dhcp-client@3",
+            {kind for contract in declared for kind in contract["factKinds"]},
+        )
+        self.assertEqual(
+            self.call("GET", "/api/capabilities", authenticated=False)[0], 401
+        )
 
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
         status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
