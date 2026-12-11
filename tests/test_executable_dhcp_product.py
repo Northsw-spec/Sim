@@ -37,8 +37,8 @@ class ExecutableDhcpProductTests(unittest.TestCase):
             self.assertIn(value, model.ini_source)
         for value in ("app[0].numReservedAddresses = 100",
                       "app[0].maxNumClients = 100",
-                      "app[0].gateway = \\"192.0.2.1\\"",
-                      "app[0].interface = \\"eth0\\""):
+                      'app[0].gateway = "192.0.2.1"',
+                      'app[0].interface = "eth0"'):
             self.assertIn(value, model.ini_source)
         self.assertIn("192.0.2.100", doc["facts"][1]["data"]["poolStart"])
         self.assertNotIn("192.0.2.100", model.ini_source)
