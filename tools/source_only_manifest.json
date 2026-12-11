@@ -155,6 +155,7 @@
     "tests/test_engine_proof_coverage.py",
     "tests/test_evidence_io.py",
     "tests/test_executable_dhcp_product.py",
+    "tests/test_graph_projection_scaling.py",
     "tests/test_host_app_composition.py",
     "tests/test_import_documentation.py",
     "tests/test_import_v3.py",

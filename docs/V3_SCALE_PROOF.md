@@ -32,3 +32,25 @@ hundratals samtidiga användare, tusentals noder, flerprotokollstorskalighet,
 stress mot CPU-minne/disk eller realistisk företagsnätspresentation.
 Den gröna CI-statusen får bara tillskrivas scenarier som verkligen exekverats
 med rå återspelad evidens på samma commit.
+
+## Skalbar källprojektion (produktregression, inte native-kapacitetspåstående)
+
+Från och med arkitekturrevisionen 2026-12-11 indexerar
+`EngineIR.from_graph()` explicita NED-gates per förälder i en
+enda källpassage. Den tidigare implementationen itererade över
+hela elementlistan för varje nod och compoundgrupp; med tusentals
+noder blev den delen kvadratisk. `protocol_projection` kontrollerar
+exakt deklarerade gruppägarskap via ett förindexerat ID-set och
+`host_app_composition` samlar alla typade `app[i]`-inställningar
+i en passage i stället för en separat sökning per host.
+
+`tests/test_graph_projection_scaling.py` verifierar 1 500 uttryckligt
+deklarerade moduler och gates, identiska NED-gruppsökvägar trots omordnad
+nodlista, hantering av felaktiga gruppföräldrar och att valideringen
+av sammansatta host-appar bara läser hela INI-listan en gång.
+
+Testerna mäter **källalgoritmens beteende**, inte native-simulering
+för 1 500 aktiva hosts och inte slutanvändargränssnittets prestanda.
+En sådan produktkapacitet kräver separat verifierade INET-körningar
+och råbevis på exakt aktuell HEAD. Befintliga 100-värdars- och
+flerprotokollkörningar ska fortsätta vara obligatoriska.

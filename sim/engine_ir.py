@@ -201,7 +201,13 @@ class EngineIR:
     @classmethod
     def from_graph(cls, document: Mapping[str, Any]) -> "EngineIR":
         """Build from v3 resource identities; never create a v1/v2 document."""
+        # Index explicitly authored gates once: no per-node full graph scan.
+        # Neither ports nor links may be inferred from display geometry.
         elements = {item["id"]: item for item in document["elements"]}
+        gates_by_parent: dict[str | None, list[Mapping[str, Any]]] = {}
+        for element in document["elements"]:
+            if element["kind"] == "network.gate":
+                gates_by_parent.setdefault(element.get("parentId"), []).append(element)
         nodes = []
         for element in document["elements"]:
             if (element["kind"] in {"network.device", "network.module"}
@@ -209,9 +215,8 @@ class EngineIR:
                 binding = element["properties"]["binding"]
                 scalar_gates = {
                     part["properties"]["binding"]["gate"]: part["properties"]["direction"]
-                    for part in document["elements"]
-                    if part["kind"] == "network.gate" and part.get("parentId") == element["id"]
-                    and "binding" in part.get("properties", {})
+                    for part in gates_by_parent.get(element["id"], ())
+                    if "binding" in part.get("properties", {})
                 }
                 nodes.append(EngineNode(element["id"], binding["nedType"],
                                         binding.get("nedName"),
@@ -237,16 +242,12 @@ class EngineIR:
             EngineGroup(
                 item["id"], item.get("parentId"), {
                     part["properties"]["binding"]["gate"]: part["properties"]["direction"]
-                    for part in document["elements"]
-                    if part["kind"] == "network.gate"
-                    and part.get("parentId") == item["id"]
+                    for part in gates_by_parent.get(item["id"], ())
                 }, {
                     part["properties"]["binding"]["gate"]:
                         part["properties"]["binding"]["mediaKind"]
-                    for part in document["elements"]
-                    if part["kind"] == "network.gate"
-                    and part.get("parentId") == item["id"]
-                    and part["properties"]["direction"] == "inout"
+                    for part in gates_by_parent.get(item["id"], ())
+                    if part["properties"]["direction"] == "inout"
                 },
             )
             for item in document["elements"] if item["kind"] == "network.group"
@@ -300,15 +301,39 @@ class EngineIR:
         }
         parents = {group.identity: group.parent_group for group in self.groups}
 
-        def chain(parent: str | None) -> list[str]:
-            names: list[str] = []
-            while parent is not None:
-                names.append(group_names[parent])
-                parent = parents[parent]
-            return list(reversed(names))
+        # Cache each compound path once instead of rebuilding its entire
+        # ancestor chain for each of its nodes. Detect cycles and missing
+        # source parents instead of silently flattening their topology.
+        from .domain import DocumentError
+        group_paths: dict[str | None, str] = {None: ""}
+
+        def group_path(identity: str | None) -> str:
+            if identity in group_paths:
+                return group_paths[identity]
+            stack: list[str] = []
+            active: set[str] = set()
+            cursor = identity
+            while cursor not in group_paths:
+                if cursor not in parents:
+                    raise DocumentError("MISSING_REFERENCE",
+                                        "compound group has an unknown ancestor")
+                if cursor in active:
+                    raise DocumentError("CYCLIC_PARENT",
+                                        "compound module hierarchy is cyclic")
+                active.add(cursor)
+                stack.append(cursor)
+                cursor = parents[cursor]
+            path = group_paths[cursor]
+            for group_id in reversed(stack):
+                path = (path + "." if path else "") + group_names[group_id]
+                group_paths[group_id] = path
+            return group_paths[identity]
 
         paths = {
-            node.identity: ".".join(chain(node.parent_group) + [local_names[node.identity]])
+            node.identity: (
+                (group_path(node.parent_group) + ".") if node.parent_group is not None
+                else ""
+            ) + local_names[node.identity]
             for node in self.nodes
         }
         return local_names, group_names, paths

@@ -205,6 +205,14 @@ def validate_composed_host_app_vectors(
         return
     from .ned_model_contracts import resolve_reviewed_vector_submodules
     nodes = {node.identity: node for node in plan.nodes}
+    # One settings pass for all hosts. Per-host rescans previously cost
+    # O(hosts * settings), even for unrelated protocol INI options.
+    settings_by_host: dict[str, list[EngineSetting]] = defaultdict(list)
+    for setting in plan.settings:
+        if (setting.scope == "module"
+                and setting.module_id in expected_app_facts
+                and (setting.path == "numApps" or setting.path.startswith("app["))):
+            settings_by_host[setting.module_id].append(setting)
     for host_id in sorted(expected_app_facts):
         node = nodes.get(host_id)
         if node is None:
@@ -212,11 +220,7 @@ def validate_composed_host_app_vectors(
                 "INVALID_APPLICATION_BUNDLE",
                 "source app inventory has no executable INET host: " + host_id,
             )
-        relevant = [
-            setting for setting in plan.settings
-            if setting.scope == "module" and setting.module_id == host_id
-            and (setting.path == "numApps" or setting.path.startswith("app["))
-        ]
+        relevant = settings_by_host.get(host_id, ())
         counts = [setting.value for setting in relevant
                   if setting.path == "numApps"]
         expected_count = sum(expected_app_facts[host_id].values())

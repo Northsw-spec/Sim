@@ -300,6 +300,13 @@ def lower_protocol_graph(
     *, bindings: Sequence[GraphBindingContract],
 ) -> EngineIR:
     """Protocol-neutral validation and deterministic, isolated adapter lowering."""
+    # Materialize explicit compound ownership once. The previous nested
+    # element scan was quadratic for large v3 graphs and imposed hidden
+    # topology-size costs on every new protocol adapter.
+    group_ids = frozenset(
+        item["id"] for item in document["elements"]
+        if item["kind"] == "network.group"
+    )
     for element in document["elements"]:
         if element["kind"] not in {"network.device", "network.module", "network.interface", "network.gate", "network.group"}:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
@@ -309,8 +316,7 @@ def lower_protocol_graph(
             # The hierarchy boundary is real and kept in the EngineIR.
             if element["properties"] or (
                     element.get("parentId") is not None and
-                    not any(item["id"] == element["parentId"] and item["kind"] == "network.group"
-                            for item in document["elements"])):
+                    element["parentId"] not in group_ids):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "generated compound groups must have only an optional group parent")
         if element["kind"] in {"network.device", "network.module"}:
@@ -319,9 +325,7 @@ def lower_protocol_graph(
             # INET submodules. It does NOT allow nesting inside an existing INET
             # device or create implicit gates between separate groups. The
             # EngineIR boundary check rejects every cross-group connection.
-            if parent is not None and not any(
-                    item["id"] == parent and item["kind"] == "network.group"
-                    for item in document["elements"]):
+            if parent is not None and parent not in group_ids:
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "bound modules may only be nested in generated compound groups")
             if "binding" not in element["properties"]:

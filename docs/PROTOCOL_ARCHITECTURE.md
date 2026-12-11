@@ -135,6 +135,27 @@ som saknar godkänd adapter förblir redigerbara men får inte köras.
 Ett blockerat protokollkombinationsfall är ett tydligt fel med
 versionsbunden orsak, inte en anledning att gissa en anslutning.
 
+## Källgrafindexering och förutsägbar komplexitet
+
+Grafprojektorn `EngineIR.from_graph` bygger source-only-index för
+explicit deklarerade `network.gate`-ägare och återanvänder dem
+när moduler och compoundgrupper projiceras. Den läser den kanoniska
+grafens element i ett fast antal pass i stället för att skanna om
+alla element per nätverksnod. `resolved_ned_names` cachar
+varje deklarerad grupps kvalificerade NED-sökväg och ger ett
+explicit fel för saknade föräldrar och cirkulära gruppkedjor.
+
+`protocol_projection` använder ett grupp-ID-set för
+källauktoritetskontroll utan kvadratisk sökning, och
+`host_app_composition` indexerar typade app-inställningar per
+host i en passage. Inga IP-adresser, gates, MAC, VLAN, länkar
+eller protokollfakta har härletts av optimeringarna.
+
+Den nya deterministiska skalkontrollen använder 1 500
+explicit deklarerade noder och egna gitspärrade regressionstester.
+Det är inte ett påstående om 1 500 simulerade INET-enheter.
+Se `docs/V3_SCALE_PROOF.md` för exekveringsgränsen.
+
 ## Kontinuerlig arkitekturacceptans
 
 `tests/test_protocol_architecture_layers.py` provar registreringslager,
