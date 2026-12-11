@@ -605,7 +605,7 @@ positive native control must pass on the exact current commit before
 a full proof can be claimed. Product DHCP remains
 `NOT_SEMANTICALLY_BOUND`.
 
-## Separate 30-second expired lease reuse negative (native proof pending)
+## Separate 30-second expired lease reuse negative (native + replay PASS)
 
 The pinned INET 4.7.0 `DhcpServer::sendAck()` stores the time of its
 last ACK in `DhcpLease::leaseTime`. The unmodified server's
@@ -648,10 +648,22 @@ files and checks their hashes and source matches before recomputing
 the same proof. 17 source-only negative-oracle and 11 source-only
 archive-tampering tests do not count as native evidence.
 
-Until both **real pinned native** and **independent raw replay** steps
-pass on the *same commit*, preflight retains
-`PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_REUSE_NEEDS_NATIVE_NEGATIVE`.
-Even after a passing narrow scenario, this does not prove correct T1/T2
+On [pinned native CI run 48680563779](https://github.com/Northsw-spec/Sim/actions/runs/48680563779)
+at source commit `41bbf2917fd4e9d8a53dc6b0bbc72ae5e683a6a3`, **both**
+the native lease-expiry scenario and the independent raw-PCAP/SCA/NED/
+INI replay completed **PASS**. The first run exposed a too-strict
+recorder assumption: on the shared native switch, each Ethernet
+recorder captured the *entire* broadcast DHCP sequence, including
+the other client's frames. The fail-closed verifier was corrected to
+require **all** expected packet hashes on **all three** original physical
+capture points; both steps then passed without relaxing byte equality.
+The corresponding original native scalar files confirm that the first
+host unbound at t=30.5s, while only the isolated research server gave
+the second host `.100` at t=32.5s.
+
+Preflight retains the real-source defect blocker
+`PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_NOT_REALLOCATED_NATIVE_PROVEN`
+rather than authorizing product DHCP. This does not prove correct T1/T2
 renewal/rebinding, production lease reallocation, other pool sizes,
 network partitions, lost packets, a client RELEASE, conflict detection
 or full RFC 2131 semantics. Product DHCP stays

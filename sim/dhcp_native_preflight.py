@@ -255,11 +255,13 @@ def inspect_dhcp_native_compatibility(
         # two-host DHCP step PASS on 48674919611 / c4ed5ec7.
         # This is an upstream defect blocker, not product authorization.
         issues.append("PINNED_INET_DHCP_SERVER_TWO_PHYSICAL_HOST_DUPLICATE_IPV4_NATIVE_PROVEN")
-        # INET 4.7.0 getAvailableLease uses leased=true without checking
-        # its timestamp. A distinct 30s expired-lease scenario requires
-        # original packet/interface-state and independent raw replay proof.
-        # This is deliberately separate from T1/T2 compliant renewals.
-        issues.append("PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_REUSE_NEEDS_NATIVE_NEGATIVE")
+        # Pinned native run 48680563779 / source 41bbf291: the REAL
+        # owner expired and unbound at t=30s, while the upstream server
+        # refused to reuse its one already-expired pool slot at t=31s.
+        # Isolated research guard DID allocate the freed .100; independent
+        # original-PCAP, native-interface SCA and source replay both passed.
+        # Still NOT a T1/T2 renewal, real DHCP release or product adapter.
+        issues.append("PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_NOT_REALLOCATED_NATIVE_PROVEN")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),
