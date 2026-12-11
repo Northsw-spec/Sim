@@ -291,6 +291,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-mixed-evidence" \
             --timeout 55
+      - name: Execute actual v3 DHCP product source with compiled native server/client and ICMP
+        run: |
+          python3 tools/run_v3_dhcp_product_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-product-evidence" \
+            --timeout 55
       - name: Reject any executable v3 fact without positive same-commit raw engine proof
         run: |
           python3 tools/audit_engine_coverage.py \
