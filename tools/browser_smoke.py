@@ -163,6 +163,10 @@ def main(argv: list[str] | None = None) -> int:
                     expect(v3page.locator("#native-root-status")).to_contain_text(
                         "inet.networks.ethernet.LinearNetwork", timeout=12000)
                     expect(v3page.locator("#new-device")).to_be_disabled()
+                    expect(v3page.locator("#graph-coverage")).to_contain_text(
+                        "Den interna NED-topologin ägs av INET", timeout=12000)
+                    expect(v3page.locator("#graph text")).to_contain_text(
+                        "Native INET root", timeout=12000)
                     v3page.locator("#seed").fill("19")
                     v3page.locator("#apply-simulation").click()
                     expect(v3page.locator("#status")).to_contain_text(

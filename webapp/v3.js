@@ -267,7 +267,8 @@
       renderCache.lists.set(key,stamp);
     }
     const graphSignature=JSON.stringify([
-      d.elements,d.relations,d.facts,state.layout?.positions,state.layout?.zoom
+      d.elements,d.relations,d.facts,d.simulation.nativeRoot||null,
+      state.layout?.positions,state.layout?.zoom
     ]);
     if(renderCache.graph!==graphSignature){
       draw(d);
@@ -528,7 +529,9 @@
     }
     if(!drawable.length)scene.append(make("text",{
       x:490,y:280,fill:"#b7c8db","font-size":19,"text-anchor":"middle"
-    },"Lägg till eller importera en nätverksresurs"));
+    },d.simulation.nativeRoot
+      ? "Native INET root: "+shorten(d.simulation.nativeRoot.nedType,65)
+      : "Lägg till eller importera en nätverksresurs"));
     const coveredKinds=new Set([...kindOrder,"network.interface","network.gate"]);
     const others=d.elements.filter(e=>!coveredKinds.has(e.kind));
     $("graph-coverage").textContent=
@@ -539,7 +542,10 @@
       (d.relations.length-hiddenRelations)+"/"+d.relations.length+" relationer ritade"+
       (others.length?" · "+others.length+" andra resurser visas endast i listan":"")+
       (hiddenRelations?" · "+hiddenRelations+" relationer saknar synlig ägare":"")+
-      ". Ritat från källdokumentet; motorresultat visas separat.";
+      (d.simulation.nativeRoot
+        ? ". Native root: "+d.simulation.nativeRoot.nedType+
+          ". Den interna NED-topologin ägs av INET; ingen intern nod eller länk har ritats upp utifrån antaganden."
+        : ". Ritat från källdokumentet; motorresultat visas separat.");
     svg.replaceChildren(scene);
   }
 
