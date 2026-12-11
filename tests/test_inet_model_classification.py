@@ -270,6 +270,47 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             validate_engine_ir(EngineIR.from_graph(doc), tampered)
 
+    def test_repeated_generic_models_verify_source_once_per_invocation(self):
+        from unittest.mock import patch
+        from sim import ned_source_classification as source
+        from sim.engine_ir import EngineIR, validate_engine_ir
+
+        doc = opted_document()
+        prototype = next(item for item in doc["elements"]
+                         if item["kind"] == "network.module"
+                         and item["properties"]["binding"].get("modelContract")
+                         == CONTRACT_ID)
+        for index in range(20):
+            node = copy.deepcopy(prototype)
+            node["id"] = "repeat-source-" + str(index)
+            doc["elements"].append(node)
+        types = {
+            item["properties"]["binding"]["nedType"]
+            for item in doc["elements"]
+            if item["kind"] == "network.module"
+            and item["properties"]["binding"].get("modelContract") == CONTRACT_ID
+        }
+        original = source._validate_generic_source_lineage
+        with patch.object(source, "_validate_generic_source_lineage",
+                          wraps=original) as spy:
+            validate_general_model_bindings(doc, INVENTORY)
+            self.assertEqual(spy.call_count, len(types))
+        plan = EngineIR.from_graph(doc)
+        with patch.object(source, "_validate_generic_source_lineage",
+                          wraps=original) as spy:
+            validate_engine_ir(plan, INVENTORY)
+            self.assertEqual(spy.call_count, len(types))
+
+        # A new invocation must revalidate every source lineage.
+        altered = copy.deepcopy(INVENTORY)
+        ancestor = next(row for row in altered["declarations"]
+                        if row["type"] == "inet.queueing.base.PacketSourceBase")
+        ancestor["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_general_model_bindings(doc, altered)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(plan, altered)
+
     def test_native_inet_network_selected_as_actual_simulation_root(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
         network_type = "inet.networks.ethernet.LinearNetwork"

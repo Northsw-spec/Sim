@@ -166,8 +166,9 @@ class InventoryContextTests(unittest.TestCase):
         first = schedule[0]
 
         def mutate_private(doc, ir, cloned):
+            result = first.renderer(doc, ir, cloned)
             cloned["inet"]["version"] = "9.9"
-            return first.renderer(doc, ir, cloned)
+            return result
 
         malicious = tuple(
             replace(binding, renderer=mutate_private)

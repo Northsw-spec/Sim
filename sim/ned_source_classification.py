@@ -472,10 +472,19 @@ def validate_general_model_bindings(
     source_index = {row["type"]: row for row in inventory["declarations"]}
     if len(source_index) != len(inventory["declarations"]):
         raise DocumentError("INVALID_INVENTORY", "duplicate INET declaration types")
+    # A model's pinned source lineage is stable during one synchronous
+    # validation; repeated instances share its verified schema. The cache
+    # must never escape this invocation or ignore inventory changes later.
+    verified_models: dict[str, Mapping[str, Any]] = {}
+    verified_channels: dict[str, Mapping[str, Any]] = {}
     for item in opted:
         binding = item["properties"]["binding"]
         name = binding["nedType"]
-        model = get_generic_model_contract(name, inventory, source_index=source_index)
+        model = verified_models.get(name)
+        if model is None:
+            model = get_generic_model_contract(
+                name, inventory, source_index=source_index)
+            verified_models[name] = model
         _validate_generic_parameters(model, binding.get("parameters", {}))
         gates = model["effective"]["gates"]
         for key in binding.get("gateSizes", {}):
@@ -492,10 +501,13 @@ def validate_general_model_bindings(
         props = relation["properties"]
         if "channelType" not in props:
             raise DocumentError("MISSING_CHANNEL_TYPE", "generic channel contract requires channelType")
-        validate_generic_channel_values(
-            props["channelType"], props.get("channelParameters", {}), inventory,
-            source_index=source_index,
-        )
+        channel_type = props["channelType"]
+        channel = verified_channels.get(channel_type)
+        if channel is None:
+            channel = get_generic_channel_contract(
+                channel_type, inventory, source_index=source_index)
+            verified_channels[channel_type] = channel
+        _validate_generic_parameters(channel, props.get("channelParameters", {}))
 
 
 def _validate_generic_parameters(model: Mapping[str, Any], authored: Any) -> None:
@@ -681,13 +693,15 @@ def validate_generic_channel_values(
 def validate_generic_model_node_schema(
     node: Any, inventory: Mapping[str, Any], path: str, *,
     source_index: Mapping[str, Mapping[str, Any]] | None = None,
+    _source_verified_model: Mapping[str, Any] | None = None,
 ) -> Mapping[str, Any]:
     """Check EngineIR provenance and every authored gate against its NED AST."""
     if node.model_contract != CONTRACT_ID:
         raise DocumentError("INVALID_MODEL_CONTRACT",
                             "generic NED model contract is unsupported", path)
-    model = get_generic_model_contract(
-        node.ned_type, inventory, source_index=source_index)
+    model = (_source_verified_model if _source_verified_model is not None else
+             get_generic_model_contract(
+                 node.ned_type, inventory, source_index=source_index))
     if node.model_source_contract_sha256 != model.get("genericSourceContractSha256"):
         raise DocumentError("MODEL_SOURCE_DRIFT",
                             "EngineIR model schema fingerprint differs from pinned NEDXML lineage",
@@ -717,6 +731,7 @@ def validate_generic_model_node_schema(
 def validate_generic_channel_connection(
     connection: Any, inventory: Mapping[str, Any], path: str, *,
     source_index: Mapping[str, Mapping[str, Any]] | None = None,
+    _source_verified_model: Mapping[str, Any] | None = None,
 ) -> Mapping[str, Any]:
     """Validate opt-in channel parameters and hash on one directed EngineIR arc."""
     if connection.channel_model_contract != CONTRACT_ID:
@@ -725,8 +740,9 @@ def validate_generic_channel_connection(
     if connection.direction != "directed" or connection.channel_type is None:
         raise DocumentError("INVALID_CHANNEL_CONTRACT",
                             "generic channel contracts require a directed typed connection", path)
-    model = get_generic_channel_contract(
-        connection.channel_type, inventory, source_index=source_index)
+    model = (_source_verified_model if _source_verified_model is not None else
+             get_generic_channel_contract(
+                 connection.channel_type, inventory, source_index=source_index))
     if connection.channel_source_contract_sha256 != model.get("genericSourceContractSha256"):
         raise DocumentError("MODEL_SOURCE_DRIFT",
                             "EngineIR channel schema fingerprint differs from pinned NEDXML lineage",

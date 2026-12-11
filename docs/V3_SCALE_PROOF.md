@@ -115,3 +115,14 @@ ursprunglig trefaldig kontroll som standard. Tester injicerar
 `UNSAFE_BINDING_EFFECT`. Profileraren mäter `verifyShared` separat.
 Detta är en ändring av när intyget fastställs, inte ett undantag från
 versions- eller hashkontrollerna. Ingen native-uppförandeförmåga påstås.
+
+## Dubbla instanser av samma NED-typ
+
+Preflight och slutlig EngineIR-validering återanvänder ett verifierat
+NED-modell-/kanalkontrakt endast **inom den aktuella synkrona
+valideringsomgången**. Tio eller tusen instanser av samma NED-typ
+behöver inte räkna om dess fullständiga nedärvda källhash vid varje
+instans, medan varje modul fortfarande får sina egna gate- och
+parameterfält validerade. Separata valideringar delar ingen muterbar
+källcache. Regressionstester räknar källlinjeverifieringarna och
+förfalskar en faktisk nedärvd källhash mellan två valideringsomgångar.
