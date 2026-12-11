@@ -53,7 +53,7 @@ class NedRendererArchitectureTests(unittest.TestCase):
             for i in range(1500)
         )
         plan = EngineIR("large-group-render", 0, 17, "10s", nodes, (), (),
-                        groups=groups, naming_policy="v3-stable")
+                        groups=groups, naming_policy="canonical-v3")
         result = render_ned(plan)
         self.assertEqual(len(result.modules), 1500)
         self.assertEqual(len(result.groups), 75)
