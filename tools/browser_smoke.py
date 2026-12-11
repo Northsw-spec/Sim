@@ -150,6 +150,33 @@ def main(argv: list[str] | None = None) -> int:
                     v3page.locator("#unlock").click()
                     expect(v3page.locator("#auth-dialog")).to_be_hidden(timeout=12000)
                     expect(v3page.locator("#status")).to_contain_text("Autentiserad", timeout=12000)
+                    # Native INET network roots must be selectable and editable
+                    # through the actual v3 UI without losing typed root data.
+                    v3page.locator("#edit-native-root").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    v3page.locator("#field-native-root-type").select_option(
+                        "inet.networks.ethernet.LinearNetwork")
+                    v3page.locator("#field-native-root-parameters").fill(
+                        '{"hasGlobalArp":false}')
+                    v3page.locator("#confirm-edit").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    expect(v3page.locator("#native-root-status")).to_contain_text(
+                        "inet.networks.ethernet.LinearNetwork", timeout=12000)
+                    expect(v3page.locator("#new-device")).to_be_disabled()
+                    v3page.locator("#seed").fill("19")
+                    v3page.locator("#apply-simulation").click()
+                    expect(v3page.locator("#status")).to_contain_text(
+                        "Validerad v3-ändring", timeout=12000)
+                    expect(v3page.locator("#native-root-status")).to_contain_text(
+                        "inet.networks.ethernet.LinearNetwork", timeout=12000)
+                    v3page.locator("#edit-native-root").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    v3page.locator("#field-native-root-type").select_option("")
+                    v3page.locator("#confirm-edit").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    expect(v3page.locator("#native-root-status")).to_contain_text(
+                        "Genererad NED-nätverksrot", timeout=12000)
+                    expect(v3page.locator("#new-device")).to_be_enabled()
                     for label, document in (
                         ("directed-compound", cross_pod_document()),
                         ("physical-compound", cross_pod_physical_document(mixed=True)),

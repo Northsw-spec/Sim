@@ -230,6 +230,15 @@
     $("project-name").value=state.name;
     $("time-limit").value=d.simulation.simTimeLimit;
     $("seed").value=String(d.simulation.seed);
+    const native=d.simulation.nativeRoot;
+    $("native-root-status").textContent=native
+      ? "Native OMNeT++/INET-rot: "+native.nedType+
+        " · källschema redo, native beteende verifieras separat."
+      : "Genererad NED-nätverksrot för v3-grafen.";
+    for(const id of ["new-device","new-element","new-link","new-relation",
+                     "new-fact","edit-overrides","arrange"]){
+      $(id).disabled=Boolean(native);
+    }
     if(renderCache.documentId!==d.id){
       for(const key of Object.keys(visibleRecords))visibleRecords[key]=RECORD_PAGE_SIZE;
       renderCache.lists.clear();
@@ -701,6 +710,53 @@
     });
   }
 
+  async function openNativeRoot() {
+    try {
+      const epoch=state.epoch;
+      const response=await api("/api/models?kind=network&contextStatus=SOURCE_SCHEMA_READY&limit=100");
+      ensureUnchanged(epoch);
+      const options=[["","Genererat nätverk från v3-graf"]];
+      for(const row of response.items||[]) {
+        const ready=row.classification?.contextCoverage?.some(
+          item=>item.context==="simulation_root"&&item.status==="SOURCE_SCHEMA_READY");
+        if(ready)options.push([row.type,row.type]);
+      }
+      const current=state.document.simulation.nativeRoot;
+      showForm("Välj native OMNeT++/INET-nätverksrot",container=>{
+        createField(container,"NED-nätverkstyp","native-root-type",
+                    current?.nedType||"","select",options);
+        createField(container,"Typade NED-rootparametrar (JSON-objekt)",
+                    "native-root-parameters",current?.parameters||{},"textarea");
+        $("field-native-root-type").addEventListener("change",()=>{
+          $("field-native-root-parameters").value="{}";
+        });
+        const note=document.createElement("p");note.className="v3-note";
+        note.textContent="Native root kräver en tom v3-graf. Befintliga resurser raderas inte. "+
+          "Parametrar måste matcha det versionslåsta NED-kontraktet; "+
+          "källschema innebär inte observerad paketleverans.";
+        container.append(note);
+      },async()=>{
+        const type=$("field-native-root-type").value;
+        const params=jsonField("native-root-parameters");
+        if(!params || typeof params!=="object" || Array.isArray(params))
+          throw Error("Rootparametrar måste vara ett JSON-objekt.");
+        await commit(d=>{
+          if(type){
+            if(d.elements.length||d.relations.length||d.facts.length)
+              throw Error("Native root kan bara väljas i en tom v3-graf. Exportera eller skapa ett nytt nätverk först.");
+            if(d.inetOverrides.settings.length)
+              throw Error("Native root kan inte kombineras med fria INI-expertinställningar.");
+            d.simulation.nativeRoot={
+              nedType:type,modelContract:"inet-ast-4.7.0",parameters:params
+            };
+          }else{
+            delete d.simulation.nativeRoot;
+          }
+        });
+      });
+    }catch(error){statusText("Native root: "+error.message);}
+  }
+
   function openOverrides() {
     showForm("V3: explicita INET-expertinställningar",container=>{
       createField(container,"inetOverrides-objekt (JSON)","overrides",state.document.inetOverrides,"textarea");
@@ -982,10 +1038,11 @@
     $("new-relation").addEventListener("click",()=>openRaw("relations"));
     $("new-fact").addEventListener("click",openFact);
     $("edit-overrides").addEventListener("click",openOverrides);
+    $("edit-native-root").addEventListener("click",openNativeRoot);
     $("apply-simulation").addEventListener("click",async()=>{
       try{
         const time=$("time-limit").value.trim(),seed=Number($("seed").value);
-        await commit(d=>{d.simulation={simTimeLimit:time,seed};});
+        await commit(d=>{d.simulation={...d.simulation,simTimeLimit:time,seed};});
       }catch(e){statusText(e.message);}
     });
     $("project-name").addEventListener("change",()=>{
