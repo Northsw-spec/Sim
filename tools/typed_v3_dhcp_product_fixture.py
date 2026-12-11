@@ -1,0 +1,141 @@
+"""Ordinary executable v3 DHCP lab: real checked server, two physical clients.
+
+The three physically separate INET StandardHosts share a real Ethernet
+switch. Client-a additionally sends genuine PingApp traffic to the static
+server after DHCP DORA. No fixtures inject leased IPv4 addresses.
+"""
+from __future__ import annotations
+
+HOST = "inet.node.inet.StandardHost"
+SWITCH = "inet.node.ethernet.EthernetSwitch"
+CONFIG = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
+ETH_CHANNEL = "inet.node.ethernet.Eth100M"
+
+
+def _node(identity: str, typ: str, *, ports: int = 0, module: bool = False,
+          parameters: dict | None = None) -> dict:
+    name = {
+        "server": "server", "client-a": "clientA",
+        "client-b": "clientB", "switch": "switch",
+        "configurator": "configurator",
+    }[identity]
+    return {
+        "id": identity,
+        "kind": "network.module" if module else "network.device",
+        "properties": {"binding": {
+            "engine": "inet", "nedType": typ, "nedName": name,
+            "gateSizes": {"ethg": ports} if ports else {},
+            "parameters": parameters or {},
+        }},
+    }
+
+
+def _port(owner: str, index: int = 0) -> dict:
+    return {
+        "id": owner + "-eth" + str(index),
+        "kind": "network.interface", "parentId": owner,
+        "properties": {
+            "mediaKind": "network.ethernet", "adminState": "up",
+            "binding": {"gate": "ethg", "index": index},
+        },
+    }
+
+
+def _link(host: str, switch_index: int) -> dict:
+    return {
+        "id": "link-" + host,
+        "kind": "network.physical-link",
+        "sourceId": "switch-eth" + str(switch_index),
+        "targetId": host + "-eth0",
+        "properties": {
+            "channelType": ETH_CHANNEL, "channelParameters": {},
+        },
+    }
+
+
+def _dhcp_fact(identity: str, owner: str, *, server: bool = False) -> dict:
+    result = {
+        "id": identity,
+        "kind": ("network.service.dhcp-server" if server
+                 else "network.service.dhcp-client"),
+        "kindVersion": 3, "ownerId": owner,
+        "references": [{
+            "role": "interface", "targetId": owner + "-eth0",
+        }],
+        "data": {},
+    }
+    if server:
+        result["data"] = {
+            "subnet": "192.0.2.0/24",
+            "poolStart": "192.0.2.100",
+            "poolEnd": "192.0.2.199",
+            "leaseTime": "60s",
+            "router": "192.0.2.1",
+        }
+    return result
+
+
+def typed_v3_dhcp_document(*, with_ping: bool = True,
+                           second_client: bool = True) -> dict:
+    clients = ["client-a", "client-b"] if second_client else ["client-a"]
+    nports = 1 + len(clients)
+    elements = [
+        _node("server", HOST, ports=1),
+        *[_node(host, HOST, ports=1) for host in clients],
+        _node("switch", SWITCH, ports=nports,
+              parameters={"numEthInterfaces": nports}),
+        _node("configurator", CONFIG, module=True),
+        _port("server"),
+        *[_port(host) for host in clients],
+        *[_port("switch", index) for index in range(nports)],
+    ]
+    facts = [
+        {
+            "id": "static-server",
+            "kind": "network.ipv4.address", "kindVersion": 1,
+            "ownerId": "server-eth0",
+            "data": {"address": "192.0.2.1", "prefixLength": 24},
+            "references": [],
+        },
+        _dhcp_fact("dhcp-server", "server", server=True),
+        *[_dhcp_fact("dhcp-" + host, host) for host in clients],
+    ]
+    if with_ping:
+        facts.append({
+            "id": "ping-server",
+            "kind": "network.traffic.icmp", "kindVersion": 2,
+            "ownerId": "client-a",
+            "data": {
+                "destinationAddress": "192.0.2.1",
+                "startTime": "5s", "stopTime": "11s",
+            },
+            "references": [{"role": "destination", "targetId": "server"}],
+        })
+    return {
+        "schemaVersion": 3, "id": "typed-v3-executable-dhcp-two-hosts",
+        "revision": 0, "elements": elements,
+        "relations": [_link("server", 0), *[
+            _link(host, i + 1) for i, host in enumerate(clients)
+        ]],
+        "facts": facts,
+        "simulation": {"simTimeLimit": "12s", "seed": 43},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+
+
+def typed_v3_dhcp_expectations() -> dict:
+    """A real DHCP-acquired address is required to send successful PingApp."""
+    return {
+        "schemaVersion": 1,
+        "assertions": [
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[1]",
+                "scalar": "Pings sent", "operator": ">=", "value": 4,
+            },
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[1]",
+                "scalar": "pingRxSeq:count", "operator": ">=", "value": 2,
+            },
+        ],
+        "logContains": ["CHECKED_DHCP", "DHCPACK message arrived in REQUESTING state."],
+    }
