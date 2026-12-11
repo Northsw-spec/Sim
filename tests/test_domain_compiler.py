@@ -23,7 +23,15 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertEqual(INVENTORY["inet"]["sourceRoot"], "INET_ROOT")
         self.assertTrue(all(entry["status"] == "DISCOVERED_UPSTREAM" for entry in INVENTORY["declarations"]))
         self.assertTrue(all(entry["productBinding"] is None for entry in INVENTORY["declarations"]))
-        self.assertEqual([entry["type"] for entry in INVENTORY["productModules"]], ["sim.observers.StpResultRecorder"])
+        self.assertEqual(
+            [entry["type"] for entry in INVENTORY["productModules"]],
+            ["sim.observers.StpResultRecorder",
+             "sim.observers.CheckedDhcpServer",
+             "sim.observers.Rfc2131DhcpClient"],
+        )
+        self.assertTrue(all(entry["status"] == "BINDING_IMPLEMENTED"
+                            and entry["engineStatus"] == "ENGINE_REVALIDATION_REQUIRED"
+                            for entry in INVENTORY["productModules"]))
         self.assertEqual(INVENTORY["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         self.assertEqual(INVENTORY["productModules"][0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
 

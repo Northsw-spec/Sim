@@ -110,6 +110,8 @@
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
+    "network.service.dhcp-client@3",
+    "network.service.dhcp-server@3",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
@@ -119,7 +121,7 @@
   "familiesRequiringFutureAdapters": [
     "802.11 wireless",
     "IPv6 and ICMPv6",
-    "DHCPv4/v6",
+    "DHCPv4 lease lifecycle/relay and DHCPv6 (beyond bounded initial DHCPv4 DORA)",
     "DNS",
     "NTP",
     "BGP",
