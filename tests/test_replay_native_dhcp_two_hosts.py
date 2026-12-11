@@ -13,7 +13,7 @@ from sim.compiler import compile_document
 from sim.domain import validate_document
 from sim.pcap_dhcp import inspect_ethernet_dhcp_pcap
 from sim.verified_native_dhcp_two_hosts import (
-    parse_two_host_native_scalars, verify_native_dhcp_two_physical_hosts,
+    ADDRESS, parse_two_host_native_scalars, verify_native_dhcp_two_physical_hosts,
     verify_native_dhcp_second_free_lease,
 )
 from tools.replay_native_dhcp_two_host_evidence import (

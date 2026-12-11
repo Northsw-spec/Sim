@@ -320,7 +320,10 @@ class TwoPhysicalHostOracleTests(unittest.TestCase):
                 self.assertEqual(ini.count("recordPcap = true"), 3)
                 # A second substitution must be refused before the
                 # generated INI could run twice with competing typename.
-                with self.assertRaisesRegex(ValueError, "exactly one original"):
+                # The shared native DHCP PCAP injector is allowed to
+                # reject an already augmented malicious INI even before
+                # this research selector's own provenance assertion.
+                with self.assertRaisesRegex(ValueError, "unapproved source"):
                     native_two_host_capture_ini(ini, guarded=guarded)
 
     def test_cannot_inject_nonboolean_guard(self):
