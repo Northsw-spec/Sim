@@ -89,7 +89,7 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
         self.assertIn("settings_render = render_ini(", compiler)
         self.assertNotIn("def append_scope(", compiler)
         self.assertNotIn("pcapRecorder[0].fileFormat", compiler)
-        self.assertNotIn("    for index, setting in enumerate(plan.settings):", compiler)
+        self.assertNotIn("    settings: list[tuple[int, str, str, Any]]", compiler)
         self.assertNotIn("    for group in groups:", compiler)
         for path in ("sim/ned_renderer.py", "sim/ini_renderer.py",
                      "sim/capture_planner.py"):
