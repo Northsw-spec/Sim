@@ -263,7 +263,7 @@ class InetModelClassificationTests(unittest.TestCase):
         # make a caller-provided inventory mutation invisible.
         tampered = copy.deepcopy(INVENTORY)
         ancestor = next(row for row in tampered["declarations"]
-                        if row["type"] == "inet.node.base.LinkLayerNodeBase")
+                        if row["type"] == "inet.queueing.base.PacketSourceBase")
         ancestor["sourceSha256"] = "0" * 64
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             validate_general_model_bindings(doc, tampered)
