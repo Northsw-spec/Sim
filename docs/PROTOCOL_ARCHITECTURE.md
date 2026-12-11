@@ -19,6 +19,7 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | Projektionsorkestrering | `sim/protocol_projection.py` | Samordna versionsbundna adapterberoenden och IR-sammansättning | Innehålla protokollspecifika specialfall |
 | Faktaprognoser | `sim/source_contracts.py` | Frysa oberoende källorakel, exakt JSON- och IR-typjämförelse | Anropa adapterrenderare |
 | Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
+| Kompileringskontext | `sim/inventory_context.py` | En baslinje per fullständig adaptorschema-körning; separata INET-inventariekopior per adapter | Omdefiniera en adapters motorversion eller utfall |
 | Exekveringsgräns | `sim/execution_gate.py` | Kräv explicita exekverbara grupper, portar och motorbindningar | Uppfinna kabel- eller paketbeteende |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
@@ -179,6 +180,17 @@ huvudsak den deterministiska samordningen över adapterberoenden,
 följd av en oförändrad slutlig IR-validering.
 Offentliga anrop och historiska testimporter får kompatibilitetsalias.
 Ingen ny motor eller simulering vid sidan av OMNeT++/INET.
+
+## En gemensam, versionsbunden inventariebaslinje per kompilering
+
+`PinnedInventoryContext` kapslar INET:s pinade deklarationsinventering.
+Tidigare gjordes två stora kopior och tre fullständiga
+kanoniska JSON-serialiseringar **per** protokolladapter.
+Nu görs en baslinjekopia och en baslinjesignatur per
+kompilering; varje adapter får fortfarande en egen arbetskopia,
+och varje adapters och källinventeringens värden granskas efteråt.
+Det minskar upprepade operationer över den stora INET-katalogen
+utan att ändra adapter-API, beroendeordning eller källutmatning.
 
 ## Gemensam faktarouting och skalbara effektuppslag
 

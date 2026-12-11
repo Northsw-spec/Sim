@@ -1,0 +1,65 @@
+"""Inventory snapshot fanout and exact typed adapter context contracts."""
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError
+from sim.inventory_context import PinnedInventoryContext
+from tools.typed_v3_multiapp_fixture import three_family_document
+
+ROOT = Path(__file__).resolve().parents[1]
+INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(
+    encoding="utf-8"))
+
+
+class InventoryContextTests(unittest.TestCase):
+    def test_adapter_snapshots_share_baseline_but_not_mutable_working_copy(self):
+        original = {"inet": {"version": "4.7.0"}, "declarations": [
+            {"type": "inet.A", "tags": ["first"]},
+        ]}
+        context = PinnedInventoryContext.capture(original, "example")
+        first = context.fresh_adapter_inventory()
+        second = context.fresh_adapter_inventory()
+        self.assertIsNot(first, second)
+        self.assertIsNot(first, context.baseline)
+        first["declarations"][0]["tags"].append("local")
+        self.assertEqual(second["declarations"][0]["tags"], ["first"])
+        self.assertEqual(context.baseline["declarations"][0]["tags"], ["first"])
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_after_adapter(first, original, "example")
+        context.verify_after_adapter(second, original, "example")
+
+    def test_snapshot_preserves_exact_inventory_json_types(self):
+        original = {"kind": {"count": 1, "active": True}}
+        context = PinnedInventoryContext.capture(original, "test")
+        cloned = context.fresh_adapter_inventory()
+        cloned["kind"]["count"] = True
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_after_adapter(cloned, original, "test")
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            PinnedInventoryContext.capture(
+                {"kind": {"nested": {1: "not-string-key"}}}, "test")
+        original["kind"]["active"] = 1
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_after_adapter(context.fresh_adapter_inventory(),
+                                         original, "test")
+
+    def test_actual_multi_protocol_compiler_uses_shared_snapshot(self):
+        import inspect
+        from sim.protocol_projection import lower_protocol_graph
+        source = inspect.getsource(lower_protocol_graph)
+        self.assertIn("PinnedInventoryContext.capture(inventory, schedule[0].id)",
+                      source)
+        self.assertIn("inventory_context.fresh_adapter_inventory()", source)
+        self.assertIn("inventory_context.verify_after_adapter(", source)
+        self.assertNotIn("inventory_baseline = deepcopy(dict(inventory))", source)
+        product = compile_document(three_family_document(), INV)
+        self.assertEqual(product.status, "GENERATED_NOT_RUN")
+        self.assertIn("app[1].typename", product.ini_source)
+
+
+if __name__ == "__main__":
+    unittest.main()

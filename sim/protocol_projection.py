@@ -7,7 +7,6 @@ effects, an isolated input graph and a cloned engine inventory.
 from __future__ import annotations
 
 from copy import deepcopy
-import json
 from typing import Any, Callable, Mapping, Sequence
 
 from .domain import DocumentError
@@ -23,6 +22,7 @@ from .source_contracts import (
 )
 from .adapter_effects import _verify_node_source_effects, _assert_adapter_effects
 from .execution_gate import validate_executable_graph
+from .inventory_context import PinnedInventoryContext
 
 
 def lower_protocol_graph(
@@ -83,6 +83,13 @@ def lower_protocol_graph(
     multi_hosts = frozenset(multi_expected_app_facts)
     all_app_hosts = frozenset(expected_app_facts)
     app_bundles = []
+    # One baseline for the complete dependency schedule. A fresh worker
+    # inventory still belongs to each adapter; source oracles see copies
+    # of this baseline, not outputs from other adapters.
+    inventory_context = (
+        PinnedInventoryContext.capture(inventory, schedule[0].id)
+        if schedule else None
+    )
     for item in schedule:
         if inventory.get("inet", {}).get("version") != item.inet_version:
             raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
@@ -92,8 +99,8 @@ def lower_protocol_graph(
         # faulty renderer to rewrite the very declarations used by the final
         # compiler validation, or affect subsequent adapter behavior.
         before = deepcopy(plan)
-        inventory_baseline = deepcopy(dict(inventory))
-        adapter_inventory = deepcopy(inventory_baseline)
+        inventory_baseline = inventory_context.baseline
+        adapter_inventory = inventory_context.fresh_adapter_inventory()
         # Derive topology contributions from the already *verified* output of
         # prior dependency adapters, not the original empty network. Their
         # independent oracle is still frozen BEFORE this adapter's renderer.
@@ -172,32 +179,9 @@ def lower_protocol_graph(
                 item.id + " raised an unexpected adapter implementation error: "
                 + type(error).__name__,
             ) from error
-        # Compare JSON encodings rather than Python dict equality: 1 == True
-        # would otherwise hide an unauthorized NED inventory type mutation.
-        def inventory_signature(value: Mapping[str, Any]) -> str:
-            # Even the *integrity checker* must fail closed if an adapter
-            # inserts NaN, a circular reference or a non-JSON object. This
-            # is different from the normal mismatch check: json.dumps
-            # would otherwise raise ValueError/TypeError to the API.
-            try:
-                encoded = json.dumps(
-                    value, sort_keys=True, separators=(",", ":"),
-                    ensure_ascii=False, allow_nan=False,
-                )
-                _require_exact_json_tree(value)
-                return encoded
-            except (TypeError, ValueError, OverflowError, RecursionError) as error:
-                raise DocumentError(
-                    "UNSAFE_BINDING_EFFECT",
-                    item.id + " corrupted the pinned NED inventory structure",
-                ) from error
-        frozen_signature = inventory_signature(inventory_baseline)
-        if (inventory_signature(adapter_inventory) != frozen_signature
-                or inventory_signature(dict(inventory)) != frozen_signature):
-            raise DocumentError(
-                "UNSAFE_BINDING_EFFECT",
-                item.id + " mutated the pinned engine NED inventory",
-            )
+        inventory_context.verify_after_adapter(
+            adapter_inventory, inventory, item.id,
+        )
         _assert_adapter_effects(item, before, next_plan, document)
         if item.module_source_contract is not None and not _strict_ir_equal(
                 next_plan.nodes[len(before.nodes):], expected_module_fields[item.id]):
