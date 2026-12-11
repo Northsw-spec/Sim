@@ -86,6 +86,22 @@ projektconcurrency, lås, motorprocesser, autentisering,
 CSRF och källa-förankrad körningshantering. Native
 OMNeT++/INET-beviskraven ändras inte av denna refaktorering.
 
+## Återstart med korrupta eller ofullständiga journalar
+
+Vid omstart använder tjänsten samma 128 KiB-gräns som journalskrivaren
+och öppnar `run.json` som reguljär fil utan att följa symlänkar.
+Trasig JSON, dubbla nycklar, överskriden gräns, saknad journal,
+okänd status och avvikande run-ID/katalog får aldrig försvinna ur
+runhistoriken eller bevara ett påstått verifierat resultat. Katalogen
+registreras i stället som `INTERRUPTED`, med originala evidensfiler
+kvar och uttryckligt arkiverings-/raderingsflöde tillgängligt.
+En identifierbar frikopplad native processgrupp kan fortfarande
+termineras även när journalen är korrupt. Ogiltiga processgrupp-ID:n
+används aldrig för blind terminering.
+
+Detta är återställning av lokal körningshistorik, **inte** ett native
+protokollbevis; arkivering gör inte en avbruten körning godkänd.
+
 ## Diagnostisk resursövervakning
 
 `sim/engine_memory.py` samlar passiva OS-prover av processgruppens

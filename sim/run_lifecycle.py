@@ -20,6 +20,8 @@ from typing import Any
 
 from .processes import terminate_group_id, terminate_process_group
 from .projects import ID_RE
+from .json_contract import loads_strict
+from .evidence_io import read_bounded_regular_bytes
 from .runner_protocol import RUN_STATUSES, MAX_CONTROL_BYTES
 
 
@@ -70,35 +72,71 @@ class RunLifecycleMixin:
             return {key: value for key, value in run.items() if key != "process"}
 
     def _recover_runs(self) -> None:
+        """Recover every owned run directory, including corrupt journals.
+
+        A missing, oversized, symlinked, malformed or contradictory journal
+        must never silently hide retained evidence or fabricate a successful
+        native outcome. Use the same byte limit as the atomic journal writer.
+        """
         for run_root in sorted(self.runs_root.iterdir()):
-            if run_root.is_symlink() or not run_root.is_dir() or not ID_RE.fullmatch(run_root.name):
+            if (run_root.is_symlink() or not run_root.is_dir()
+                    or not ID_RE.fullmatch(run_root.name)):
                 continue
             record_path = run_root / "run.json"
             try:
-                if record_path.is_symlink() or not record_path.is_file() or record_path.stat().st_size > 2 * 1024 * 1024:
-                    record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
-                else:
-                    record = json.loads(record_path.read_text(encoding="utf-8"))
-                    if not isinstance(record, dict):
-                        record = {"id": run_root.name, "status": "INTERRUPTED", "runDirectory": str(run_root), "createdAt": now_utc()}
-                    if record.get("id") != run_root.name or record.get("runDirectory") != str(run_root):
-                        continue
-                if record.get("status") in self.ACTIVE_RUN_STATUSES:
+                try:
+                    record = loads_strict(
+                        read_bounded_regular_bytes(record_path, self.MAX_RUN_METADATA_BYTES)
+                    )
+                except (OSError, UnicodeError, ValueError, RuntimeError):
+                    record = None
+
+                if (not isinstance(record, dict)
+                        or record.get("id") != run_root.name
+                        or record.get("runDirectory") != str(run_root)
+                        or not isinstance(record.get("status"), str)
+                        or record["status"] not in self.ACTIVE_RUN_STATUSES | self.TERMINAL_RUN_STATUSES
+                        or not isinstance(record.get("createdAt", ""), str)
+                        or not isinstance(record.get("updatedAt", ""), str)):
+                    # Preserve the physical run identity for explicit export
+                    # or deletion, but do not inherit any untrusted status,
+                    # manifest path, process identifier, or source binding.
+                    record = {
+                        "id": run_root.name, "status": "INTERRUPTED",
+                        "runDirectory": str(run_root),
+                        "createdAt": now_utc(), "finishedAt": now_utc(),
+                        "error": "run journal missing, malformed or inconsistent after restart",
+                    }
+                if record["status"] in self.ACTIVE_RUN_STATUSES:
                     process_group = record.get("processGroupId")
-                    if isinstance(process_group, int) and self._owned_sim_process_group(process_group):
+                    if (type(process_group) is int
+                            and self._owned_sim_process_group(process_group)):
                         self._terminate_group_id(process_group, grace=1.0)
-                    try:
-                        engine_group = int((run_root / "engine-process-group").read_text(encoding="ascii").strip())
-                    except (OSError, ValueError):
-                        engine_group = 0
-                    if engine_group > 1 and self._owned_sim_process_group(engine_group):
-                        self._terminate_group_id(engine_group, grace=1.0)
-                    record.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service restarted while the run was active", "processGroupId": None, "processKind": None})
+                    record.update({
+                        "status": "INTERRUPTED", "finishedAt": now_utc(),
+                        "error": "service restarted while the run was active",
+                        "processGroupId": None, "processKind": None,
+                    })
+                # A detached native engine may remain even when its run
+                # journal is corrupt. Only terminate positively identified
+                # Sim-owned groups, never an arbitrary process-group number.
+                try:
+                    engine_group = int(
+                        read_bounded_regular_bytes(
+                            run_root / "engine-process-group", 64
+                        ).decode("ascii").strip()
+                    )
+                except (OSError, UnicodeError, ValueError, RuntimeError):
+                    engine_group = 0
+                if engine_group > 1 and self._owned_sim_process_group(engine_group):
+                    self._terminate_group_id(engine_group, grace=1.0)
                 record.pop("process", None)
                 self.runs[run_root.name] = record
                 self._persist_run(record)
-            except (OSError, ValueError, json.JSONDecodeError, RuntimeError):
-                continue
+            except (OSError, ValueError, RuntimeError):
+                # If storage is unwritable, do not claim a recovered run.
+                # Its bytes remain included by the disk quota scan.
+                self.runs.pop(run_root.name, None)
 
     @staticmethod
     def _owned_sim_process_group(pgid: int) -> bool:

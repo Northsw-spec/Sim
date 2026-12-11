@@ -90,6 +90,61 @@ class RunServiceBoundariesTests(unittest.TestCase):
             self.assertFalse(root.exists())
             self.assertEqual(state.list_runs(), [])
 
+    def test_corrupt_journals_remain_visible_unverified_and_deletable(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary) / "data"
+            first = AppState(Path(temporary) / "engine", data, "secret", "csrf")
+            cases = {
+                "1" * 32: "{not json",
+                "2" * 32: '{"id":"spoof","status":"ENGINE_TESTED"}',
+                "3" * 32: '{"id":"duplicate","status":"ENGINE_TESTED","status":"CANCELLED"}',
+                "4" * 32: "x" * (first.MAX_RUN_METADATA_BYTES + 1),
+                "5" * 32: "null",
+                "6" * 32: '{"id":"invalid","status":"UNREGISTERED_SUCCESS"}',
+            }
+            for run_id, raw in cases.items():
+                root = first.runs_root / run_id
+                root.mkdir()
+                (root / "raw-native-evidence.bin").write_bytes(b"retain original bytes")
+                (root / "run.json").write_text(raw, encoding="utf-8")
+            external = Path(temporary) / "outside-journal.json"
+            external.write_text('{"status":"ENGINE_TESTED"}', encoding="utf-8")
+            linked_id = "7" * 32
+            linked = first.runs_root / linked_id
+            linked.mkdir()
+            (linked / "run.json").symlink_to(external)
+
+            recovered = AppState(Path(temporary) / "engine", data, "secret", "csrf")
+            self.assertEqual(len(recovered.list_runs()), len(cases) + 1)
+            for run_id in (*cases.keys(), linked_id):
+                with self.subTest(run_id=run_id):
+                    run = recovered.get_run(run_id)
+                    self.assertEqual(run["status"], "INTERRUPTED")
+                    self.assertIn("run journal", run["error"])
+                    persisted = json.loads(
+                        (recovered.runs_root / run_id / "run.json").read_text(
+                            encoding="utf-8"
+                        )
+                    )
+                    self.assertEqual(persisted["status"], "INTERRUPTED")
+                    self.assertNotIn("manifestPath", persisted)
+                    self.assertNotIn("sourceBinding", persisted)
+
+            self.assertEqual(external.read_text(encoding="utf-8"),
+                             '{"status":"ENGINE_TESTED"}')
+            recovered.MAX_TOTAL_RUNS = len(cases) + 1
+            with self.assertRaisesRegex(RuntimeError, "run count capacity"):
+                recovered.start_run({"scenarioId": "direct-hosts"})
+            with recovered.archive_run_evidence("1" * 32) as stream:
+                with tarfile.open(fileobj=stream, mode="r:gz") as archive:
+                    self.assertEqual(
+                        archive.extractfile(
+                            f"sim-evidence/{'1' * 32}/raw-native-evidence.bin"
+                        ).read(), b"retain original bytes"
+                    )
+            self.assertTrue(recovered.delete_completed_run("1" * 32)["deleted"])
+            self.assertEqual(len(recovered.list_runs()), len(cases))
+
     def test_per_run_reentrant_locks_are_released_after_exception(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path(temporary) / "engine",
