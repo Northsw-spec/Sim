@@ -235,6 +235,10 @@ def _assert_adapter_effects(
         )
     if not _strict_ir_equal(after.settings[:len(before.settings)], before.settings):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " rewrote existing INI settings")
+    # Resolve module identities once for all emitted settings. A broad
+    # multi-protocol plan may emit many fields per device; searching the
+    # complete node array for each field was O(settings * nodes).
+    node_types = {node.identity: node.ned_type for node in after.nodes}
     for setting in after.settings[len(before.settings):]:
         if not (
             setting.path in binding.setting_claims
@@ -254,11 +258,8 @@ def _assert_adapter_effects(
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " changed a module with no matching owned fact")
         if binding.allowed_setting_node_types and (
-            setting.scope != "module" or not any(
-                n.identity == setting.module_id
-                and n.ned_type in binding.allowed_setting_node_types
-                for n in after.nodes
-            )
+            setting.scope != "module"
+            or node_types.get(setting.module_id) not in binding.allowed_setting_node_types
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an INI setting on an unowned NED type")

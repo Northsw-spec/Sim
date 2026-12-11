@@ -30,15 +30,22 @@ def host_app_expectations(
     its fact, and two apps can mask one missing repeated PingApp instance.
     All currently registered INET 4.7 host-app facts bind one real app each.
     """
-    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    # The validated registry has one owner for every fact-version.
+    # Build the active host-app routing table once, then read source facts
+    # once. The previous nested loops multiplied up to 50k authored facts
+    # by every registered protocol family, even when most were unrelated.
+    app_owner_by_kind: dict[str, str] = {}
     for adapter in schedule:
-        if not adapter.emits_host_apps:
-            continue
-        for fact in document["facts"]:
-            kind = fact["kind"] + "@" + str(fact["kindVersion"])
-            host = fact.get("ownerId")
-            if kind in adapter.kinds and host is not None:
-                counts[host][adapter.id] += 1
+        if adapter.emits_host_apps:
+            for kind in adapter.kinds:
+                app_owner_by_kind[kind] = adapter.id
+
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for fact in document["facts"]:
+        owner = app_owner_by_kind.get(fact["kind"] + "@" + str(fact["kindVersion"]))
+        host = fact.get("ownerId")
+        if owner is not None and host is not None:
+            counts[host][owner] += 1
     return {
         host: dict(sorted(adapters.items()))
         for host, adapters in sorted(counts.items())

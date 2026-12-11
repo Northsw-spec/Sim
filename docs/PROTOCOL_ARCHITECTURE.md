@@ -115,6 +115,22 @@ v1/v2-kompatibilitet eller NetworkDocument v3
 source-only-regressioner och fristående native engine-replay
 på aktuell HEAD. Ändringen är inte bevis för fler protokoll.
 
+## Gemensam faktarouting och skalbara effektuppslag
+
+Host-app-kompositorn bygger nu ett direkt index från versionsbundna
+`kind@version` till aktiv, källregistrerad adapter. Därmed traverseras
+`NetworkDocument v3.facts` **en gång** för all host-app-inventering:
+O(F+A·K) i stället för O(F·A), där F är fakta, A adaptrar och K
+registrerade fact-kinds per adapter. Ordning och räknade app-platser
+är fortfarande deterministiska, även när flera familjer delar host.
+
+Effektvalideraren indexerar även `EngineNode` per identitet en gång
+före kontroll av tillåtna INI-mål. Kostnaden för NED-typkontrollen
+är nu O(N+S), inte O(N·S), för N noder och S emitterade inställningar.
+Källa, slutlig INI och motorbeteende förblir oförändrade; det
+är ingen utökad protokolltäckning utan bättre skalbarhet för
+framtida breda register.
+
 ## Maskinläsbar produkttäckning i appen
 
 Appens autentiserade `GET /api/capabilities` returnerar nu både

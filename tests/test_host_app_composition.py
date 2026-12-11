@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+from types import SimpleNamespace
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -34,6 +35,40 @@ class HostApplicationCompositionTests(unittest.TestCase):
         validated = validate_document(doc, INV)
         return project_v3_network(validated, EngineIR.from_graph(validated), INV)
 
+
+    def test_large_protocol_catalogue_indexes_fact_kinds_in_one_pass(self):
+        class CountingFacts(list):
+            def __init__(self, items):
+                super().__init__(items)
+                self.scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        adapters = tuple(
+            SimpleNamespace(
+                id=f"synthetic-app-{index:03d}",
+                kinds=frozenset({f"network.synthetic.app-{index:03d}@1"}),
+                emits_host_apps=True,
+            ) for index in range(250)
+        )
+        facts = CountingFacts([
+            {
+                "kind": f"network.synthetic.app-{number % 250:03d}",
+                "kindVersion": 1,
+                "ownerId": f"host-{number % 125:03d}",
+            } for number in range(5000)
+        ])
+        result = host_app_expectations({"facts": facts}, adapters)
+        self.assertEqual(facts.scans, 1)
+        self.assertEqual(sum(sum(owners.values()) for owners in result.values()), 5000)
+        self.assertEqual(len(result), 125)
+        self.assertEqual(result["host-000"]["synthetic-app-000"], 20)
+        self.assertEqual(result["host-000"]["synthetic-app-125"], 20)
+        self.assertEqual(list(result), sorted(result))
+        self.assertTrue(all(list(owners) == sorted(owners)
+                            for owners in result.values()))
 
     def test_composed_native_app_vectors_have_reviewed_pinned_IApp_types(self):
         for factory, counts in (
