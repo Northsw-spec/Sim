@@ -11,11 +11,41 @@ from sim.ini_renderer import render_ini
 from sim.ned_renderer import render_ned
 from sim.semantic_v3 import project_v3_for_engine
 from tools.typed_v3_compound_fixture import hierarchical_document
-from tests.test_wireless_boundary import fixture as wireless_fixture
+from tools.typed_v3_wireless_fixture import RADIO
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(
     encoding="utf-8"))
+
+
+# Source-only product test fixture, independent of unittest import topology.
+def wireless_fixture():
+    def device(identity, kind, x):
+        return {"id": identity, "kind": "network.device", "properties": {"binding": {
+            "engine": "inet", "nedType": kind, "nedName": identity.replace("-", ""),
+            "nedPosition": {"x": x, "y": 120}, "gateSizes": {},
+            "parameters": {"numWlanInterfaces": 1},
+        }}}
+    return {
+        "schemaVersion": 3, "id": "explicit-stationary-wifi-boundary", "revision": 0,
+        "elements": [
+            device("host-a", "inet.node.inet.WirelessHost", 180),
+            device("ap-a", "inet.node.wireless.AccessPoint", 210),
+            {"id": "medium", "kind": "network.module", "properties": {"binding": {
+                "engine": "inet", "nedType": RADIO, "nedName": "radioMedium",
+                "gateSizes": {}, "parameters": {},
+            }}},
+        ], "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "10s", "seed": 17},
+        "inetOverrides": {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+            {"scope": "module", "moduleId": name, "path": key, "value": value}
+            for name in ("host-a", "ap-a")
+            for key, value in (("mobility.typename", "StationaryMobility"),
+                               ("mobility.initFromDisplayString", True),
+                               ("mobility.updateFromDisplayString", False))
+        ]},
+    }
+
 
 
 class CompilerLayerBoundaryTests(unittest.TestCase):
