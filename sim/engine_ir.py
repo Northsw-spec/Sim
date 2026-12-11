@@ -32,6 +32,9 @@ class EngineNode:
     # Source-authored NED @display p=x,y. Distinct from UI view coordinates:
     # some (not all) INET mobility modules can use this as a physical seed.
     ned_position: tuple[int, int] | None = None
+    # Pinned source-schema provenance, not a protocol or media contract.
+    model_contract: str | None = None
+    model_source_sha256: str | None = None
 
     @classmethod
     def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
@@ -56,6 +59,9 @@ class EngineNode:
             record["nedPosition"] = {
                 "x": self.ned_position[0], "y": self.ned_position[1],
             }
+        if self.model_contract is not None:
+            record["modelContract"] = self.model_contract
+            record["modelSourceSha256"] = self.model_source_sha256
         return record
 
 
@@ -201,9 +207,14 @@ class EngineIR:
     @classmethod
     def from_graph(cls, document: Mapping[str, Any]) -> "EngineIR":
         """Build from v3 resource identities; never create a v1/v2 document."""
-        # Index explicitly authored gates once: no per-node full graph scan.
-        # Neither ports nor links may be inferred from display geometry.
+        # Index authored gates once; never infer ports or links from geometry.
         elements = {item["id"]: item for item in document["elements"]}
+        source_hashes: dict[str, str] = {}
+        if any(item.get("properties", {}).get("binding", {}).get("modelContract")
+               for item in document["elements"]):
+            from .ned_source_classification import load_classification
+            source_hashes = {row["type"]: row["sourceSha256"]
+                             for row in load_classification()["models"]}
         gates_by_parent: dict[str | None, list[Mapping[str, Any]]] = {}
         for element in document["elements"]:
             if element["kind"] == "network.gate":
@@ -224,20 +235,16 @@ class EngineIR:
                                         copy.deepcopy(binding.get("parameters", {})),
                                         "gateSizes" in binding, "parameters" in binding,
                                         scalar_gates,
-                                        # Other parentId semantics (e.g. a
-                                        # documented device containing another
-                                        # device) remain source-only. The
-                                        # execution registry rejects those
-                                        # hierarchies instead of flattening them;
-                                        # only generated groups become EngineIR
-                                        # parentage.
                                         element.get("parentId") if (
                                             element.get("parentId") is not None
                                             and elements[element["parentId"]]["kind"] == "network.group"
                                         ) else None,
                                         (binding["nedPosition"]["x"],
                                          binding["nedPosition"]["y"])
-                                        if "nedPosition" in binding else None))
+                                        if "nedPosition" in binding else None,
+                                        binding.get("modelContract"),
+                                        source_hashes.get(binding["nedType"])
+                                        if binding.get("modelContract") else None))
         groups = tuple(
             EngineGroup(
                 item["id"], item.get("parentId"), {
@@ -260,8 +267,7 @@ class EngineIR:
             def endpoint(port_id: str) -> EngineEndpoint:
                 port = elements[port_id]
                 binding = port["properties"]["binding"]
-                # A physical INET interface uses an indexed inout vector;
-                # a generated compound boundary gate is a scalar inout pair.
+                # Physical interfaces use indexed vectors; generated boundaries use scalars.
                 return EngineEndpoint(port["parentId"], binding["gate"],
                                       binding.get("index"))
             props = relation["properties"]

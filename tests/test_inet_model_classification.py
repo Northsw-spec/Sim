@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import copy
 import json
+from dataclasses import replace
 from pathlib import Path
+import re
 import unittest
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
 from sim.ned_source_classification import (
     CONTRACT_ID, classify_index, load_classification,
-    validate_general_model_bindings,
+    validate_general_model_bindings, validate_generic_model_gate,
 )
+from sim.physical_bindings import validate_physical_execution
 from tools.typed_v3_directed_fixture import directed_packet_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +53,22 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertTrue(interface["abstract"])
         self.assertIn("ABSTRACT_INTERFACE",
                       {item["code"] for item in interface["blockers"]})
+        host = by_type["inet.node.inet.StandardHost"]
+        self.assertEqual(host["configurationStatus"], "BLOCKED")
+        self.assertTrue(host["genericInstantiationEligible"])
+        self.assertTrue(host["contextCoverage"][0]["nativeOwnedInternals"])
+        self.assertEqual(host["contextCoverage"][0]["status"], "SOURCE_SCHEMA_READY")
+        self.assertEqual(host["compileStatus"], "NOT_TESTED")
+        self.assertEqual(result["coverageSummary"]["declarationCount"], 1274)
+        self.assertGreater(result["coverageSummary"]["genericModuleInstanceReady"], 900)
+        self.assertEqual(result["coverageSummary"]["nativeExecutionStatus"],
+                         "NOT_TESTED_BY_SOURCE_CLASSIFICATION")
+        object_parameter = by_type["inet.queueing.classifier.ContentBasedClassifier"]
+        self.assertFalse(object_parameter["genericInstantiationEligible"])
+        self.assertEqual(object_parameter["contextCoverage"][0]["blockers"], [{
+            "code": "UNSUPPORTED_REQUIRED_PARAMETER_TYPE",
+            "reference": "packetFilters",
+        }])
 
     def test_unresolved_inheritance_has_specific_blocker(self):
         source = next(row for row in load_classification()["models"]
@@ -86,8 +105,108 @@ class InetModelClassificationTests(unittest.TestCase):
         general = opted_document()
         previous = compile_document(source, INVENTORY)
         model = compile_document(general, INVENTORY)
-        self.assertEqual((model.network_type, model.ned_source, model.ini_source),
-                         (previous.network_type, previous.ned_source, previous.ini_source))
+        # The source-contract ID is fingerprinted, so it intentionally changes
+        # the generated network identity while leaving rendered native content
+        # (other than that identity) and INI configuration untouched.
+        network = re.compile(r"network SimNetwork_[0-9a-f]{12}")
+        self.assertEqual(network.sub("network SimNetwork_<fingerprint>", model.ned_source),
+                         network.sub("network SimNetwork_<fingerprint>", previous.ned_source))
+        ini_network = re.compile(r"sim\.generated\.SimNetwork_[0-9a-f]{12}")
+        self.assertEqual(ini_network.sub("sim.generated.SimNetwork_<fingerprint>", model.ini_source),
+                         ini_network.sub("sim.generated.SimNetwork_<fingerprint>", previous.ini_source))
+
+    def test_pinned_source_schema_exposes_native_owned_compound_instance(self):
+        host_type = "inet.node.inet.StandardHost"
+        doc = {
+            "schemaVersion": 3, "id": "generic-compound-instance", "revision": 0,
+            "elements": [{"id": "host", "kind": "network.module", "properties": {
+                "binding": {"engine": "inet", "nedType": host_type,
+                            "modelContract": CONTRACT_ID,
+                            "gateSizes": {}, "parameters": {}}
+            }}],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        validate_general_model_bindings(doc, INVENTORY)
+        model = compile_document(doc, INVENTORY)
+        self.assertIn("StandardHost", model.ned_source)
+        self.assertNotIn("module SimGroup_", model.ned_source)
+        from sim.engine_ir import EngineIR
+        plan = EngineIR.from_graph(doc)
+        node = next(item for item in plan.nodes if item.identity == "host")
+        host_contract = next(row for row in load_classification()["models"]
+                             if row["type"] == host_type)
+        self.assertEqual(node.model_contract, CONTRACT_ID)
+        self.assertEqual(node.model_source_sha256, host_contract["sourceSha256"])
+        self.assertEqual(plan.stable_fingerprint()["modules"][0]["modelSourceSha256"],
+                         node.model_source_sha256)
+        altered = replace(node, model_source_sha256="0" * 64)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            from sim.engine_ir import validate_engine_ir
+            validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
+
+    def test_unreviewed_application_gates_use_exact_generic_source_contract(self):
+        app_type = "inet.applications.udpapp.UdpBasicApp"
+        doc = {
+            "schemaVersion": 3, "id": "generic-udp-socket-gates", "revision": 0,
+            "elements": [{"id": "app", "kind": "network.module", "properties": {
+                "binding": {"engine": "inet", "nedType": app_type,
+                            "modelContract": CONTRACT_ID, "gateSizes": {},
+                            "parameters": {
+                                "destPort": 9000,
+                                "interfaceTableModule": "interfaceTable",
+                                "messageLength": {"type": "quantity", "value": "100B"},
+                                "sendInterval": {"type": "duration", "value": "1s"},
+                            }}
+            }},
+                {"id": "app-in", "kind": "network.gate", "parentId": "app",
+                 "properties": {"direction": "input", "binding": {"gate": "socketIn"}}},
+                {"id": "app-out", "kind": "network.gate", "parentId": "app",
+                 "properties": {"direction": "output", "binding": {"gate": "socketOut"}}},
+            ],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        app = next(row for row in load_classification()["models"]
+                   if row["type"] == app_type)
+        self.assertIn("UNBOUND_GATE_CONTRACT", {x["code"] for x in app["blockers"]})
+        self.assertTrue(app["genericInstantiationEligible"])
+        validate_general_model_bindings(doc, INVENTORY)
+        validate_physical_execution(doc, INVENTORY)
+        model = compile_document(doc, INVENTORY)
+        self.assertIn("UdpBasicApp", model.ned_source)
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_GATE"):
+            validate_generic_model_gate(app_type, "socketOut", "input",
+                                        indexed=False, inventory=INVENTORY)
+
+    def test_wildcard_imports_resolve_top_level_source_inheritance(self):
+        base = {
+            "type": "inet.testbase.Parent", "kind": "module",
+            "source": "src/test/Parent.ned", "sourceSha256": "a" * 64,
+            "inventoryMatched": True, "extends": [], "implements": [],
+            "imports": [], "innerTypes": [],
+            "parameters": [{"name": "required", "type": "int",
+                            "declaredValue": None, "isDefault": False,
+                            "isPattern": False, "properties": []}],
+            "gates": [], "submodules": [], "connections": None,
+        }
+        child = {**base, "type": "inet.testchild.Child",
+                 "source": "src/test/Child.ned", "sourceSha256": "b" * 64,
+                 "imports": ["inet.testbase.*"], "extends": ["Parent"],
+                 "parameters": []}
+        inventory = {"inet": {"version": "4.7.0"}, "declarations": [
+            {key: base[key] for key in ("type", "kind", "source", "sourceSha256")},
+            {key: child[key] for key in ("type", "kind", "source", "sourceSha256")},
+        ]}
+        index = {"inetVersion": "4.7.0", "declarations": [base, child],
+                 "inventoryMismatches": [], "inventoryOnlyDeclarations": []}
+        rows = {row["type"]: row for row in classify_index(index, inventory)["models"]}
+        resolved = rows[child["type"]]
+        self.assertEqual(resolved["effective"]["ancestry"], [base["type"]])
+        self.assertEqual(resolved["requiredParameters"], ["required"])
+        self.assertTrue(resolved["genericInstantiationEligible"])
 
     def test_source_completeness_does_not_inherit_product_gate_blockers(self):
         base = {"type": "inet.test.Base", "kind": "simple", "source": "src/test.ned",

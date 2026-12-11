@@ -51,12 +51,16 @@ def dispatch_get(
             raise KeyError("scenario was not found")
         document = json.loads((root / record["document"]).read_text(encoding="utf-8"))
         return {"document": validate_document(document, state.inventory)}
+    if path == "/api/models/coverage":
+        return state.model_coverage()
     if path == "/api/models":
         query = parse_qs(urlsplit(raw_path).query)
         term = query.get("q", [""])[0][:120]
         offset = max(0, min(int(query.get("offset", ["0"])[0]), 100_000))
         limit = max(1, min(int(query.get("limit", ["100"])[0]), 200))
-        return state.model_list(term, offset, limit)
+        kind = query.get("kind", [""])[0][:40]
+        context_status = query.get("contextStatus", [""])[0][:40]
+        return state.model_list(term, offset, limit, kind, context_status)
     model = re.fullmatch(r"/api/models/([A-Za-z0-9_.]+)", path)
     if model:
         return state.model_detail(model.group(1))

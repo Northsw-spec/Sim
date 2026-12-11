@@ -33,6 +33,7 @@ def _write(path: Path, data: object) -> None:
 def _verified_case(
     label: str, document: dict, expected: dict, *,
     output: Path, engine_root: Path, inventory_path: Path, timeout: int,
+    expected_status: str = "CUSTOM_ASSERTIONS_PASSED",
     record_eventlog: bool = False,
     record_pcap: bool = False,
     record_wifi_pcap: bool = False,
@@ -79,7 +80,7 @@ def _verified_case(
         raise RuntimeError(label + ": no unique raw engine manifest: " + execute.stderr[-2500:])
     path = manifests[0]
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    if execute.returncode or manifest.get("status") != "CUSTOM_ASSERTIONS_PASSED":
+    if execute.returncode or manifest.get("status") != expected_status:
         # OMNeT++ writes its engine diagnostics into a dedicated run.log,
         # not to the Python wrapper's stdout/stderr. Never hide those errors.
         engine_log_path = path.parent / "run.log"

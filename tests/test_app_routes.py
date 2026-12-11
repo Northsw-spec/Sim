@@ -25,6 +25,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             engine_info=Mock(return_value={"status": "UNAVAILABLE"}),
             capability_summary=Mock(return_value={"registeredAdapters": 9}),
             model_list=Mock(return_value={"total": 0, "items": []}),
+            model_coverage=Mock(return_value={"coverage": {"declarationCount": 1274}}),
             model_detail=Mock(return_value={"classification": {"status": "BLOCKED"}}),
             scenarios_list=Mock(return_value=[]),
             list_projects=Mock(return_value=[]),
@@ -53,6 +54,11 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             dispatch_get(state, "/api/capabilities", "/api/capabilities", **args),
             {"registeredAdapters": 9},
         )
+        self.assertEqual(
+            dispatch_get(state, "/api/models/coverage", "/api/models/coverage", **args),
+            {"coverage": {"declarationCount": 1274}},
+        )
+        state.model_coverage.assert_called_once_with()
         self.assertEqual(
             dispatch_get(state, "/api/runs/valid/observations",
                          "/api/runs/valid/observations", **args),
@@ -83,11 +89,13 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         state = self._state()
         options = {"root": ROOT, "scenario_index": {"statusNote": "draft"}}
         out = dispatch_get(
-            state, "/api/models", "/api/models?q=ospf&offset=200000&limit=1000",
+            state, "/api/models",
+            "/api/models?q=ospf&offset=200000&limit=1000&kind=module&contextStatus=SOURCE_SCHEMA_READY",
             **options,
         )
         self.assertEqual(out, {"total": 0, "items": []})
-        state.model_list.assert_called_once_with("ospf", 100000, 200)
+        state.model_list.assert_called_once_with(
+            "ospf", 100000, 200, "module", "SOURCE_SCHEMA_READY")
         with self.assertRaises(ValueError):
             dispatch_get(state, "/api/models", "/api/models?offset=nope", **options)
         detail = dispatch_get(

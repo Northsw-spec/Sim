@@ -318,6 +318,29 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(source["classification"]["requiredParameters"],
                          ["packetLength", "productionInterval"])
 
+    def test_complete_source_model_coverage_matrix_and_generic_context_filters(self):
+        self.assertEqual(self.call("GET", "/api/models/coverage", authenticated=False)[0], 401)
+        status, response = self.call("GET", "/api/models/coverage")
+        self.assertEqual(status, 200)
+        self.assertEqual(response["coverage"]["declarationCount"], 1274)
+        self.assertEqual(response["coverage"]["genericModuleInstanceReady"], 1019)
+        self.assertEqual(response["coverage"]["nativeExecutionStatus"],
+                         "NOT_TESTED_BY_SOURCE_CLASSIFICATION")
+        self.assertEqual(response["catalogueUri"], "/api/models")
+        status, models = self.call(
+            "GET", "/api/models?kind=module&contextStatus=SOURCE_SCHEMA_READY&limit=5")
+        self.assertEqual(status, 200)
+        self.assertGreater(models["total"], 0)
+        self.assertTrue(all(item["kind"] == "module"
+                            and item["classification"]["contextCoverage"][0]["status"]
+                            == "SOURCE_SCHEMA_READY"
+                            for item in models["items"]))
+        status, next_page = self.call(
+            "GET", "/api/models?kind=module&contextStatus=SOURCE_SCHEMA_READY&limit=5&offset=5")
+        self.assertEqual(status, 200)
+        self.assertEqual(next_page["offset"], 5)
+        self.assertNotEqual(models["items"][0]["type"], next_page["items"][0]["type"])
+
     def test_capability_catalog_separates_declared_types_from_bound_protocols(self):
         status, response = self.call("GET", "/api/capabilities")
         self.assertEqual(status, 200)

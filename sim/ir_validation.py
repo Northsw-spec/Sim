@@ -169,10 +169,17 @@ def validate_engine_ir(
         # source-authored nodes were checked by physical_bindings, but an
         # adapter also creates/changes EngineIR nodes. Guard their port
         # shape here before emitting a source NED gate size or connection.
-        # Only the explicitly reviewed type subset carries an authoritative
-        # source gate declaration; other models still use their separate
-        # version-pinned native adapter evidence.
-        if (inventory is not None
+        # Generic model-contract nodes use their exact source-hash-bound AST
+        # schema; ordinary adapter nodes retain the narrower reviewed gate
+        # contract and independent media/behavior checks.
+        generic_model = None
+        if node.model_contract is not None:
+            if inventory is None:
+                raise DocumentError("INVALID_MODEL_CONTRACT",
+                                    "generic NED model contract requires the pinned inventory", path)
+            from .ned_source_classification import validate_generic_model_node_schema
+            generic_model = validate_generic_model_node_schema(node, inventory, path)
+        if (generic_model is None and inventory is not None
                 and inventory.get("inet", {}).get("version") == "4.7.0"):
             from .reviewed_ned_gate_shapes import require_reviewed_ned_gate_shape
             for gate in node.gate_sizes:

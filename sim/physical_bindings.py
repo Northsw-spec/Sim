@@ -182,6 +182,11 @@ def validate_source_created_gate_signatures(
     extending INET support adds contracts here, not protocol branches in IR.
     """
     for node in nodes:
+        # validate_engine_ir has already checked a modelContract node against
+        # the complete, hash-matched source AST. It needs no second adapter
+        # whitelist; that source shape still does not grant physical media.
+        if node.model_contract is not None:
+            continue
         # A functional input/output gate may be scalar or vector. One exact
         # versioned signature must match BOTH direction and vector shape.
         scalar_gates = node.scalar_gates or {}
@@ -265,10 +270,20 @@ def validate_physical_execution(
             if not isinstance(binding, dict) or not isinstance(parent_binding, dict):
                 raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                     "scalar gate needs an explicit parent module and NED gate")
-            resolve_directed_gate(
-                parent_binding["nedType"], binding["gate"], props["direction"],
-                inventory, indexed="index" in binding,
+            from .ned_source_classification import (
+                CONTRACT_ID, validate_generic_model_gate,
             )
+            if parent_binding.get("modelContract") == CONTRACT_ID:
+                validate_generic_model_gate(
+                    parent_binding["nedType"], binding["gate"],
+                    props["direction"], indexed="index" in binding,
+                    inventory=inventory,
+                )
+            else:
+                resolve_directed_gate(
+                    parent_binding["nedType"], binding["gate"], props["direction"],
+                    inventory, indexed="index" in binding,
+                )
             if "index" in binding:
                 size = parent_binding.get("gateSizes", {}).get(binding["gate"])
                 if type(size) is not int or not 0 <= binding["index"] < size:

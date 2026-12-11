@@ -37,7 +37,7 @@ def main() -> int:
         for item in document["elements"]:
             if item["kind"] == "network.module":
                 model_type = item["properties"]["binding"]["nedType"]
-                if not classified[model_type]["generalConfigurationEligible"]:
+                if not classified[model_type]["genericInstantiationEligible"]:
                     raise RuntimeError("selected native model lacks a complete source contract")
                 item["properties"]["binding"]["modelContract"] = CONTRACT_ID
         model = compile_document(document, inventory)
@@ -53,6 +53,39 @@ def main() -> int:
         results.append(report)
         print(json.dumps({"case": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
+    # An existing compound INET type is emitted as one native module instance.
+    # Its internal children/connection graph belongs to INET's NED definition;
+    # this case checks native construction only and deliberately has no
+    # behavior assertion.
+    compound_type = "inet.node.inet.StandardHost"
+    if not classified[compound_type]["genericInstantiationEligible"]:
+        raise RuntimeError("compound module lacks a complete source schema")
+    compound = {
+        "schemaVersion": 3, "id": "generic-compound-standard-host", "revision": 0,
+        "elements": [{"id": "host", "kind": "network.module", "properties": {
+            "binding": {"engine": "inet", "nedType": compound_type,
+                        "modelContract": CONTRACT_ID,
+                        "gateSizes": {}, "parameters": {}}
+        }}],
+        "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "1s", "seed": 17},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    generated = compile_document(compound, inventory)
+    if "StandardHost" not in generated.ned_source:
+        raise RuntimeError("generic compound type was not preserved as a native NED instance")
+    report = _verified_case(
+        "general-compound-standard-host-engine-tested", compound,
+        {"schemaVersion": 1, "assertions": []},
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+        expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-compound-standard-host-engine-tested",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
     if not all(row["workingTreeClean"] for row in results):
         raise RuntimeError("native evidence used an uncommitted source tree")
     if len({row["commitSha"] for row in results}) != 1:

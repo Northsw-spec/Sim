@@ -1644,8 +1644,14 @@ function clearImportCandidate() {
   $("#apply-import").textContent = "Förhandsgranska import";
 }
 
-async function searchModels(query, limit = 100) {
-  const data = await api(`/api/models?q=${encodeURIComponent(query)}&limit=${limit}`);
+const MODEL_PAGE_SIZE = 100;
+let modelPageOffset = 0;
+
+async function searchModels(query, limit = MODEL_PAGE_SIZE, filters = {}, offset = 0) {
+  const params = new URLSearchParams({ q: query, limit: String(limit), offset: String(offset) });
+  if (filters.kind) params.set("kind", filters.kind);
+  if (filters.contextStatus) params.set("contextStatus", filters.contextStatus);
+  const data = await api(`/api/models?${params}`);
   return data;
 }
 
@@ -1663,15 +1669,32 @@ async function fillModelDatalist() {
 
 async function openModelsDialog() {
   $("#model-search").value = "";
+  $("#model-kind-filter").value = "";
+  $("#model-context-filter").value = "";
+  modelPageOffset = 0;
   $("#model-results").replaceChildren();
-  $("#model-pagination").textContent = "Sök efter en NED-typ för att visa inventarieposten och dess status.";
+  $("#model-pagination").textContent = "";
   openDialog("models-dialog");
-  await renderModelResults("");
+  await Promise.all([renderModelCoverage(), renderModelResults("")]);
 }
 
-async function renderModelResults(query) {
+async function renderModelCoverage() {
   try {
-    const result = await searchModels(query, 100);
+    const result = await api("/api/models/coverage");
+    const coverage = result.coverage;
+    $("#model-coverage").textContent = `${coverage.declarationCount.toLocaleString("sv-SE")} deklarationer i INET ${result.inetVersion} · ${coverage.genericModuleInstanceReady.toLocaleString("sv-SE")} har komplett källschema för generisk modulinstansiering. Native-kompilering och beteende verifieras separat.`;
+  } catch (error) {
+    $("#model-coverage").textContent = error.message;
+  }
+}
+
+async function renderModelResults(query, offset = 0) {
+  try {
+    modelPageOffset = offset;
+    const result = await searchModels(query, MODEL_PAGE_SIZE, {
+      kind: $("#model-kind-filter").value,
+      contextStatus: $("#model-context-filter").value,
+    }, offset);
     const container = $("#model-results");
     container.replaceChildren();
     for (const model of result.items) {
@@ -1679,10 +1702,12 @@ async function renderModelResults(query) {
       row.className = "model-row";
       const details = document.createElement("div");
       const code = document.createElement("code"); code.textContent = model.type;
-      const small = document.createElement("small"); small.textContent = `${model.kind} · ${model.source || "produktbunden modell"}`;
+      const context = model.classification?.contextCoverage?.[0];
+      const small = document.createElement("small");
+      small.textContent = `${model.kind} · ${model.source || "produktbunden modell"}${context ? ` · ${context.status} · native ${model.classification.compileStatus}` : ""}`;
       details.append(code, small);
       const actions = document.createElement("div");
-      const status = model.classification?.status || model.status;
+      const status = context?.status || model.classification?.status || model.status;
       const chip = document.createElement("span"); chip.className = `status-chip ${model.status === "SCENARIO_VERIFIED" ? "good" : "neutral"}`; chip.textContent = status;
       actions.append(chip);
       if (model.classification) {
@@ -1700,9 +1725,14 @@ async function renderModelResults(query) {
               status: contract.status,
               configurationStatus: contract.configurationStatus,
               generalConfigurationEligible: contract.generalConfigurationEligible,
+              genericInstantiationEligible: contract.genericInstantiationEligible,
+              contextCoverage: contract.contextCoverage,
+              sourceStatus: contract.sourceStatus,
+              compileStatus: contract.compileStatus,
               engineStatus: contract.engineStatus,
               behaviorStatus: contract.behaviorStatus,
               requiredParameters: contract.requiredParameters,
+              unsupportedParameterTypes: contract.unsupportedParameterTypes,
               parameters: contract.effective.parameters,
               gates: contract.effective.gates,
               submoduleDependencies: contract.submoduleDependencies,
@@ -1716,7 +1746,11 @@ async function renderModelResults(query) {
       } else row.append(details, actions);
       container.append(row);
     }
-    $("#model-pagination").textContent = `${result.items.length} av ${result.total} matchande deklarationer.`;
+    const first = result.items.length ? offset + 1 : 0;
+    const last = offset + result.items.length;
+    $("#model-pagination").textContent = `${first}–${last} av ${result.total} matchande deklarationer.`;
+    $("#model-prev").disabled = offset <= 0;
+    $("#model-next").disabled = offset + result.items.length >= result.total;
   } catch (error) { $("#model-pagination").textContent = error.message; }
 }
 
@@ -1873,8 +1907,19 @@ function bindEvents() {
   $("#auto-layout").addEventListener("click", autoLayout);
   $("#unlock-app").addEventListener("click", unlock);
   $("#access-key").addEventListener("keydown", (event) => { if (event.key === "Enter") unlock(); });
-  $("#model-search").addEventListener("input", (event) => { clearTimeout(renderModelResults.timer); renderModelResults.timer = setTimeout(() => renderModelResults(event.target.value.trim()), 180); });
-  $("#models-dialog").addEventListener("close", () => $("#model-search").value = "");
+  $("#model-search").addEventListener("input", (event) => { clearTimeout(renderModelResults.timer); renderModelResults.timer = setTimeout(() => renderModelResults(event.target.value.trim(), 0), 180); });
+  $("#model-kind-filter").addEventListener("change", () => renderModelResults($("#model-search").value.trim(), 0));
+  $("#model-context-filter").addEventListener("change", () => renderModelResults($("#model-search").value.trim(), 0));
+  $("#model-prev").addEventListener("click", () => renderModelResults(
+    $("#model-search").value.trim(), Math.max(0, modelPageOffset - MODEL_PAGE_SIZE)));
+  $("#model-next").addEventListener("click", () => renderModelResults(
+    $("#model-search").value.trim(), modelPageOffset + MODEL_PAGE_SIZE));
+  $("#models-dialog").addEventListener("close", () => {
+    $("#model-search").value = "";
+    $("#model-kind-filter").value = "";
+    $("#model-context-filter").value = "";
+    modelPageOffset = 0;
+  });
   $("#import-dialog").addEventListener("close", () => clearImportCandidate());
   $("#confirm-cancel").addEventListener("click", () => closeDialog("confirm-dialog"));
   for (const button of $$('[data-close]')) button.addEventListener("click", () => closeDialog(button.dataset.close));

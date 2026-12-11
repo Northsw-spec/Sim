@@ -183,7 +183,8 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
     def scenarios_list(self) -> list[dict[str, Any]]:
         return [{key: value for key, value in item.items() if key not in {"document", "expectations"}} for item in self.scenarios]
 
-    def model_list(self, query: str = "", offset: int = 0, limit: int = 100) -> dict[str, Any]:
+    def model_list(self, query: str = "", offset: int = 0, limit: int = 100,
+                   kind: str = "", context_status: str = "") -> dict[str, Any]:
         from .ned_source_classification import load_classification
         classified = {row["type"]: row for row in load_classification()["models"]}
         records = []
@@ -193,10 +194,14 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                 "status": contract["status"],
                 "configurationStatus": contract["configurationStatus"],
                 "generalConfigurationEligible": contract["generalConfigurationEligible"],
+                "genericInstantiationEligible": contract.get("genericInstantiationEligible", False),
+                "contextCoverage": contract.get("contextCoverage", []),
                 "engineIrCompatible": contract["engineIrCompatible"],
                 "abstract": contract["abstract"],
                 "requiredParameters": contract["requiredParameters"],
                 "blockers": contract["blockers"],
+                "sourceStatus": contract["sourceStatus"],
+                "compileStatus": contract["compileStatus"],
                 "engineStatus": contract["engineStatus"],
                 "behaviorStatus": contract["behaviorStatus"],
             }
@@ -207,8 +212,37 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         if query:
             needle = query.casefold()
             records = [item for item in records if needle in item["type"].casefold() or needle in item.get("kind", "").casefold()]
+        if kind:
+            records = [item for item in records if item.get("kind") == kind]
+        if context_status:
+            records = [item for item in records if any(
+                context.get("status") == context_status
+                for context in item.get("classification", {}).get("contextCoverage", [])
+            )]
         records.sort(key=lambda item: item["type"])
         return {"total": len(records), "offset": offset, "items": records[offset:offset + limit]}
+
+    def model_coverage(self) -> dict[str, Any]:
+        """Return the complete source-derived context matrix and its counts."""
+        from .ned_source_classification import load_classification
+        catalog = load_classification()
+        by_name = {item["type"]: item for item in catalog.get("models", [])}
+        declarations = {item["type"]: item for item in self.inventory["declarations"]}
+        if (catalog.get("inetVersion") != self.inventory.get("inet", {}).get("version")
+                or catalog.get("sourceInventoryDeclarationCount") != len(declarations)
+                or by_name.keys() != declarations.keys()
+                or len(by_name) != len(catalog.get("models", []))
+                or any(by_name[name].get("sourceSha256") != item.get("sourceSha256")
+                       for name, item in declarations.items())):
+            raise RuntimeError("pinned model coverage matrix does not match INET source inventory")
+        summary = catalog.get("coverageSummary")
+        if not isinstance(summary, dict) or summary.get("declarationCount") != len(declarations):
+            raise RuntimeError("pinned model coverage matrix lacks a complete coverage summary")
+        return {"inetVersion": catalog["inetVersion"],
+                "contractId": catalog["contractId"],
+                "coverage": summary,
+                "catalogueUri": "/api/models",
+                "detailUri": "/api/models/{fully-qualified-type}"}
 
     def model_detail(self, name: str) -> dict[str, Any]:
         from .ned_source_classification import load_classification

@@ -1783,3 +1783,58 @@ motoracceptanssviter måste genomgå samma råbevisreplay.
 Inget annat testförfarande kan ge körbar produktkapabilitet.
 Se `docs/ENGINE_PROOF_COVERAGE.md` och
 `capabilities/engine-proof-coverage-v1.json` för auktoritativa fall.
+
+
+## Generisk INET-katalog och modulinstanser (2026-12-11)
+
+Modellklassificeringen läses från OMNeT++ 6.4.0:s NEDXML-export för den
+hash-pinnade INET 4.7.0-distributionen. Den återanvänder nu samma
+namnrymdsupplösare som övriga NED-kontraktsauditer, inklusive explicita
+importer, wildcard-importer, paketnamn och avvisning av oupplösta/skuggade
+inre typer.
+
+Katalogens `contextCoverage` skiljer modellens användningssammanhang från
+produktens tidigare `configurationStatus`:
+
+- 1 019 av 1 274 deklarationer har ett komplett källschema för generisk
+  `module_instance`-konfiguration: 628 `simple` och 391 `module`.
+- 225 `moduleinterface`-deklarationer visas som `TYPE_CONSTRAINT_ONLY`;
+  de blir inte exekverbara noder.
+- 13 `channel`- och 11 `network`-deklarationer är upptäckta men har ännu
+  ingen generell kanal-/rotnätverkskompilator.
+- Varje källa fortsätter ha separata `compileStatus`, `engineStatus` och
+  `behaviorStatus`. Källklassificeringen lämnar dessa som `NOT_TESTED`,
+  `NOT_TESTED` respektive `NOT_VERIFIED`.
+
+Det generiska opt-in-kontraktet `inet-ast-4.7.0` kan användas på en
+`network.module` eller `network.device`. Det validerar obligatoriska
+parametrar och portar mot effektivt schema från den exakta källhashen,
+fångar källhashen i EngineIR-identiteten och skickar därefter modultypen
+vidare som en native NED-instans. En compound-moduls interna submoduler,
+villkor och `like`-val ägs av den befintliga INET-typen och löses av native
+NED/INET. Sim plattar inte ut dem i en falsk graf. Native NED-laddning och
+motorkörning behövs fortfarande för att visa att ett enskilt val fungerar.
+
+Direktdeklarerade funktionella portar kan nu valideras från det exakta
+källschemat även när inget protokolladapterkontrakt finns, exempelvis
+`UdpBasicApp.socketIn/socketOut`. Detta bekräftar bara portnamn, riktning
+och vektorform. Fysiska media och deras kablar går fortfarande genom
+separata adapterkontrakt; källportar bevisar inte Ethernet-, radio- eller
+PPP-semantik. Typade parameterkontrakt stöder bool, int, double, string och
+XML. Sex modeller med obligatoriska `object`-parametrar blockeras uttryckligen
+tills deras native värdeform får ett verifierat kontrakt; exempelvis
+`ContentBasedClassifier.packetFilters`.
+
+Den maskinläsbara sammanfattningen exponeras via `GET /api/models/coverage`.
+`GET /api/models` ger en begränsad katalogsida och filtrering efter typ,
+kategori och kontextstatus; detaljposter visar arv, effektiva parametrar,
+gates, beroenden, blockers och verifieringsdimensioner. UI-modellbiblioteket
+visar samma statusar utan att omvandla källschema till beteendebevis.
+
+Den äldre statusen är oförändrad: 337 deklarationer `CONFIGURABLE` och 937
+`BLOCKED` enligt den striktare befintliga strukturella-/adaptergrinden.
+Den nya siffran 1 019 betyder källschema redo för en generell native
+modulinstans, inte att 1 025 modeller har kompilerats, körts eller verifierats
+funktionellt. Pinned native CI har i denna PR verifierat 81 scenarier i 15
+sviter; scenariernas bevis gäller sina konkreta nät och faktatyper, inte hela
+modellkatalogen.

@@ -84,6 +84,14 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#capability-count")).to_contain_text("upptäckta", timeout=12000)
                     page.locator("#browse-models").click()
                     expect(page.locator("#models-dialog")).to_be_visible()
+                    expect(page.locator("#model-coverage")).to_contain_text("1 274", timeout=12000)
+                    expect(page.locator("#model-coverage")).to_contain_text("1 019", timeout=12000)
+                    expect(page.locator("#model-pagination")).to_contain_text("1–100", timeout=12000)
+                    page.locator("#model-next").click()
+                    expect(page.locator("#model-pagination")).to_contain_text("101–200", timeout=12000)
+                    page.locator("#model-prev").click()
+                    page.locator("#model-kind-filter").select_option("moduleinterface")
+                    page.locator("#model-context-filter").select_option("TYPE_CONSTRAINT_ONLY")
                     page.locator("#model-search").fill("IActivePacketSource")
                     model_row = page.locator("#model-results .model-row").filter(
                         has_text="inet.queueing.contract.IActivePacketSource")
@@ -91,6 +99,13 @@ def main(argv: list[str] | None = None) -> int:
                     model_row.get_by_role("button", name="Visa kontrakt").click()
                     expect(model_row.locator(".model-detail")).to_contain_text(
                         "ABSTRACT_INTERFACE", timeout=12000)
+                    page.locator("#model-kind-filter").select_option("simple")
+                    page.locator("#model-context-filter").select_option("SOURCE_SCHEMA_READY")
+                    page.locator("#model-search").fill("UdpBasicApp")
+                    generic_row = page.locator("#model-results .model-row").filter(
+                        has_text="inet.applications.udpapp.UdpBasicApp")
+                    expect(generic_row).to_be_visible(timeout=12000)
+                    expect(generic_row).to_contain_text("SOURCE_SCHEMA_READY")
                     page.locator('#models-dialog [data-close="models-dialog"]').click()
 
                     # Native v3 visual projection must show EVERY authored
