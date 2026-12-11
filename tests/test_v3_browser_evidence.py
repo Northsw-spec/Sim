@@ -74,9 +74,84 @@ analyzer().then(() => {
         self.assertLess(advanced.index('/run-proof-label.js'), advanced.index('/v3.js'))
         self.assertLess(classic.index('/run-proof-label.js'), classic.index('/app.js'))
         self.assertLess(advanced.index('/v3-dhcp.js'), advanced.index('/v3.js'))
+        self.assertLess(advanced.index('/v3-run.js'), advanced.index('/v3.js'))
         app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
         self.assertIn('"/run-proof-label.js": "run-proof-label.js"', app)
         self.assertIn('"/v3-dhcp.js": "v3-dhcp.js"', app)
+        self.assertIn('"/v3-run.js": "v3-run.js"', app)
+
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
+    def test_v3_run_controller_guards_double_submit_stale_responses_and_proof(self):
+        script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const source = fs.readFileSync("webapp/v3-run.js", "utf8");
+const context = {setTimeout: () => { throw Error("unexpected polling timer"); }};
+context.SimRunProof = {describe: status => ({
+  level: status === "ENGINE_TESTED" ? "CONSTRUCTION_ONLY" : "NOT_VERIFIED",
+  text: "No packet evidence"
+})};
+vm.runInNewContext(source, context);
+const elements = {run: {disabled: false}, "run-status": {textContent: ""}};
+const state = {
+  document: {schemaVersion: 3, elements: []},
+  readiness: {compilable: true}, busy: false, epoch: 1, run: null
+};
+let starts = 0, reads = 0, startResolve;
+const statuses = [];
+const api = (path, body) => {
+  if (path === "/api/runs") {
+    starts++;
+    assert.equal(body.document.schemaVersion, 3);
+    return new Promise(resolve => { startResolve = resolve; });
+  }
+  reads++;
+  assert.equal(path, "/api/runs/run-1");
+  return Promise.resolve({id: "run-1", status: "ENGINE_TESTED",
+    manifest: {assertions: []}});
+};
+const control = context.SimV3Run.create({
+  $: id => elements[id], api, state,
+  clone: value => JSON.parse(JSON.stringify(value)),
+  statusText: value => statuses.push(value),
+  ensureUnchanged: epoch => {
+    if (state.epoch !== epoch) throw Error("changed");
+  }
+});
+(async () => {
+  const first = control.doRun();
+  const second = control.doRun();
+  assert.equal(starts, 1, "concurrent clicks must not enqueue two runs");
+  assert.equal(control.isBusy(), true);
+  assert.equal(elements.run.disabled, true);
+  startResolve({id: "run-1", status: "QUEUED"});
+  await Promise.all([first, second]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  assert.equal(JSON.parse(elements["run-status"].textContent).evidenceLevel,
+    "CONSTRUCTION_ONLY");
+  assert.equal(control.isBusy(), false);
+  assert.equal(elements.run.disabled, false);
+
+  const stale = control.doRun();
+  assert.equal(starts, 2);
+  state.epoch = 2;
+  state.document = {schemaVersion: 3, elements: [{id: "different"}]};
+  state.run = null;
+  startResolve({id: "run-2", status: "QUEUED"});
+  await stale;
+  assert.equal(reads, 1, "stale start must not poll overwritten document");
+  assert.ok(!statuses.some(x => x.includes("Motorstart avvisad")),
+    "stale response must not overwrite current status");
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script], cwd=ROOT, text=True,
+            capture_output=True, timeout=15, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

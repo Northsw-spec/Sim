@@ -41,6 +41,8 @@
 
   // Imported from the independently tested DHCP presentation module.
   const analyzeDhcpFile = window.SimV3Dhcp.create({ $, api, statusText });
+  const runController = window.SimV3Run.create({ $, api, state, clone, statusText, ensureUnchanged });
+  const doRun = runController.doRun;
 
   function ensureUnchanged(epoch) {
     if (state.epoch !== epoch) throw Error("Arbetsytan ändrades under förfrågan; inget skrevs över.");
@@ -52,7 +54,7 @@
       ? "Källdokumentet är giltigt och den aktuella adapterkedjan kan kompilera. Det är INTE ett verifierat motorresultat."
       : "Giltigt dokument, men motorblockerat: " + (result.engineBlocker?.code || "UNKNOWN") +
         " – " + (result.engineBlocker?.message || "Ingen exekveringsadapter");
-    $("run").disabled = !result.engineCompilable || state.busy;
+    runController.updateButton();
   }
 
   async function validate(candidate, layout=state.layout) {
@@ -80,7 +82,7 @@
       statusText("Validerad v3-ändring · osparad");
     } finally {
       state.busy = false;
-      $("run").disabled = !state.readiness?.compilable;
+      runController.updateButton();
     }
   }
 
@@ -795,41 +797,6 @@
     anchor.href=url;document.body.append(anchor);anchor.click();anchor.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1200);
     statusText("Källtroget v3-projekt exporterat.");
-  }
-
-  async function doRun(){
-    if(!state.readiness?.compilable || state.busy)return;
-    const epoch=state.epoch;
-    try{
-      const documentSnapshot=clone(state.document),fingerprint=JSON.stringify(documentSnapshot);
-      const result=await api("/api/runs",{document:documentSnapshot});
-      ensureUnchanged(epoch);
-      state.run={id:result.id,epoch,fingerprint};
-      $("run-status").textContent="Körning köad: "+result.id+"\n"+"Status: "+result.status;
-      statusText("Verklig motorstart begärd. Körresultat är ännu inte verifierat.");
-      pollRun(state.run);
-    }catch(e){statusText("Motorstart avvisad: "+e.message);}
-  }
-
-  async function pollRun(token){
-    if(!state.run||state.run!==token)return;
-    try{
-      const run=await api("/api/runs/"+encodeURIComponent(token.id));
-      if(state.run!==token||state.epoch!==token.epoch||
-         JSON.stringify(state.document)!==token.fingerprint)return;
-      const proof=window.SimRunProof.describe(run.status,run.manifest||null);
-      $("run-status").textContent=JSON.stringify({
-        id:run.id,status:run.status,verification:run.verificationStatus||null,
-        evidenceLevel:proof.level,evidenceExplanation:proof.text,
-        scenarioId:run.scenarioId||null,
-        engineStatus:run.engineStatus||null,error:run.error||null
-      },null,2);
-      if(["QUEUED","PREPARING","RUNNING"].includes(run.status)){
-        setTimeout(()=>pollRun(token),1300);
-      }else{
-        statusText("Körning avslutad: "+run.status+". Läs observerad evidens och körstatus separat.");
-      }
-    }catch(e){statusText("Kunde inte läsa körstatus: "+e.message);}
   }
 
   const sourceImport = {uploads:[],reports:[],candidate:null,epoch:null};

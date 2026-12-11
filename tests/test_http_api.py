@@ -107,6 +107,11 @@ class HttpApiTests(unittest.TestCase):
             "GET", "/run-proof-label.js", authenticated=False)
         self.assertEqual(proof_status, 200)
         self.assertIn(b"CONSTRUCTION_ONLY", proof_module)
+        run_status, run_module = self.call("GET", "/v3-run.js", authenticated=False)
+        self.assertEqual(run_status, 200)
+        self.assertIn(b"/api/runs", run_module)
+        self.assertIn(b"SimRunProof.describe", run_module)
+        self.assertLess(page.index(b'src="/v3-run.js"'), page.index(b'src="/v3.js"'))
 
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
