@@ -441,7 +441,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _error("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain settings")
     if "nativeRoot" in simulation:
         root = _mapping(simulation["nativeRoot"], "$.simulation.nativeRoot")
-        _shape(root, {"nedType", "modelContract"}, {"parameters"},
+        _shape(root, {"nedType", "modelContract"}, {"parameters", "moduleParameters"},
                "$.simulation.nativeRoot")
         from .ned_source_classification import (
             CONTRACT_ID, MAX_MODEL_PARAMETERS, _validate_generic_parameters,
@@ -461,6 +461,26 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
                 _error("INVALID_NED_PARAMETER", "native root parameter name is invalid")
             validate_ini_value(value, "$.simulation.nativeRoot.parameters." + key)
+        # Submodule configuration is strictly source-owned. No path,
+        # vector element or conditional child is inferred from a UI position.
+        from .native_root_contract import (
+            MAX_NATIVE_CHILDREN, MAX_NATIVE_CHILD_PARAMETERS, _SLOT,
+        )
+        children = _mapping(root.get("moduleParameters", {}),
+                            "$.simulation.nativeRoot.moduleParameters")
+        if len(children) > MAX_NATIVE_CHILDREN:
+            _error("RESOURCE_LIMIT", "too many native root submodules")
+        for slot, raw in children.items():
+            if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
+                _error("INVALID_ROOT_CHILD", "only direct scalar NED child slots are supported")
+            child_params = _mapping(
+                raw, "$.simulation.nativeRoot.moduleParameters." + slot)
+            if len(child_params) > MAX_NATIVE_CHILD_PARAMETERS:
+                _error("RESOURCE_LIMIT", "too many native submodule parameters")
+            for key, value in child_params.items():
+                if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
+                    _error("INVALID_NED_PARAMETER", "native submodule parameter name is invalid")
+                validate_ini_value(value, "$.simulation.nativeRoot.moduleParameters." + slot)
         # Native NED already owns the complete internal hierarchy. Mixing
         # source-authored graph elements or free-form INI would invent an
         # unsupported attachment/ownership mechanism.

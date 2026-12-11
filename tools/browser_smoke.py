@@ -158,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
                         "inet.networks.ethernet.LinearNetwork")
                     v3page.locator("#field-native-root-parameters").fill(
                         '{"hasGlobalArp":false}')
+                    v3page.locator("#field-native-root-module-parameters").fill(
+                        '{"client":{"numApps":0}}')
                     v3page.locator("#confirm-edit").click()
                     expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
                     expect(v3page.locator("#native-root-status")).to_contain_text(
@@ -175,6 +177,10 @@ def main(argv: list[str] | None = None) -> int:
                         "inet.networks.ethernet.LinearNetwork", timeout=12000)
                     v3page.locator("#edit-native-root").click()
                     expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    persisted = json.loads(v3page.locator(
+                        "#field-native-root-module-parameters").input_value())
+                    if persisted != {"client": {"numApps": 0}}:
+                        raise AssertionError("native root child parameters lost on seed edit")
                     v3page.locator("#field-native-root-type").select_option("")
                     v3page.locator("#confirm-edit").click()
                     expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)

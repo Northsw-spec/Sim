@@ -1,13 +1,38 @@
-"""Source-faithful native network selection for the protocol-neutral EngineIR.
+"""Pinned, source-verified direct submodule configuration of native NED roots.
 
-Only carries immutable source identity and typed root parameter facts. The
-OMNeT++/INET runner, not this model, evaluates or executes the NED network.
+No network topology is synthesized here: only explicit NED child slots and
+proven literal default types can receive authored, typed configuration.
 """
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping
+
+from .domain import DocumentError, NED_TYPE_RE, PARAMETER_RE, validate_ini_value
+
+MAX_NATIVE_CHILDREN = 64
+MAX_NATIVE_CHILD_PARAMETERS = 256
+_SLOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_LITERAL_TYPE = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"\Z')
+_CAPTURE_PARAMETERS = frozenset({"recordpcap", "numpcaprecorders"})
+
+
+@dataclass(frozen=True)
+class NativeRootModuleBinding:
+    slot: str
+    ned_type: str
+    source_contract_sha256: str | None
+    parameters: Mapping[str, Any]
+
+    def fingerprint(self) -> dict[str, Any]:
+        return {
+            "slot": self.slot,
+            "nedType": self.ned_type,
+            "modelSourceContractSha256": self.source_contract_sha256,
+            "parameters": copy.deepcopy(self.parameters),
+        }
 
 
 @dataclass(frozen=True)
@@ -16,14 +41,99 @@ class EngineNativeRoot:
     model_contract: str
     source_contract_sha256: str | None
     parameters: Mapping[str, Any]
+    module_bindings: tuple[NativeRootModuleBinding, ...] = ()
 
     def stable_fingerprint(self) -> dict[str, Any]:
-        return {
+        result = {
             "nedType": self.ned_type,
             "modelContract": self.model_contract,
             "modelSourceContractSha256": self.source_contract_sha256,
             "parameters": copy.deepcopy(self.parameters),
         }
+        if self.module_bindings:
+            result["moduleParameters"] = [
+                binding.fingerprint()
+                for binding in sorted(self.module_bindings, key=lambda x: x.slot)
+            ]
+        return result
+
+
+def _catalogue_models() -> dict[str, Mapping[str, Any]]:
+    from .ned_source_classification import load_classification
+    return {row["type"]: row for row in load_classification()["models"]}
+
+
+def resolve_native_direct_child(root_type: str, slot: str) -> str:
+    """Resolve a scalar unconditionally present NED child without guessing.
+
+    Static declarations use the source parser's fully resolved dependency.
+    Dynamic declarations are accepted *only* for a literal, unambiguous default
+    typename with a source-proven matching interface. Arbitrary expressions,
+    conditions, vectors and unverified substitutions remain blocked.
+    """
+    if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
+        raise DocumentError("INVALID_ROOT_CHILD", "native root child must be a scalar NED name")
+    models = _catalogue_models()
+    root = models.get(root_type)
+    if root is None or root.get("kind") != "network":
+        raise DocumentError("INVALID_ROOT_TYPE", "native root is not a pinned NED network")
+    for ancestor in root["sourceLineage"]:
+        owner = models.get(ancestor["type"])
+        if owner is None:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "NED root ancestor is absent from the source catalog")
+        children = [row for row in owner["direct"]["submodules"] if row["name"] == slot]
+        if not children:
+            continue
+        if len(children) != 1:
+            raise DocumentError("AMBIGUOUS_ROOT_CHILD", "duplicate native child declarations")
+        child = children[0]
+        if child["condition"] is not None or child["vectorSizeExpression"] is not None:
+            raise DocumentError(
+                "UNVERIFIED_ROOT_CHILD",
+                "conditional/vector native child needs a separate source-bound contract",
+            )
+        dependencies = [row for row in owner["submoduleDependencies"]
+                        if row["slot"] == slot]
+        if len(dependencies) != 1:
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native child type has no unique source dependency")
+        dep = dependencies[0]
+        if not dep["dynamic"] and child["type"] is not None:
+            resolved = dep["resolvedType"]
+            if resolved not in models or models[resolved]["kind"] not in {"module", "simple"}:
+                raise DocumentError("UNVERIFIED_ROOT_CHILD", "native static child type is not instantiable")
+            return resolved
+        if (not dep["dynamic"] or child["type"] is not None
+                or not child["typenameHasDefault"]):
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native child has no fixed default type")
+        literal = _LITERAL_TYPE.fullmatch(child.get("likeExpression") or "")
+        if literal is None:
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native dynamic type is not a literal default")
+        matches = [row for row in models.values()
+                   if row["type"].rsplit(".", 1)[-1] == literal.group(1)
+                   and row["kind"] in {"module", "simple"}]
+        if len(matches) != 1:
+            raise DocumentError("AMBIGUOUS_ROOT_CHILD", "default child type is not uniquely resolved")
+        candidate = matches[0]
+        interface_type = dep["resolvedType"]
+        interface = models.get(interface_type)
+        if interface is None or interface["kind"] != "moduleinterface":
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native child interface is not source-bound")
+        # A short interface name must identify this exact pinned interface,
+        # not merely one of several same-named declarations.
+        iface_short = interface_type.rsplit(".", 1)[-1]
+        if sum(row["kind"] == "moduleinterface" and
+               row["type"].rsplit(".", 1)[-1] == iface_short
+               for row in models.values()) != 1:
+            raise DocumentError("AMBIGUOUS_ROOT_CHILD", "native child interface is ambiguous")
+        implements = [
+            declared
+            for source in candidate["sourceLineage"]
+            for declared in models[source["type"]]["direct"]["implements"]
+        ]
+        if not any(item == interface_type or item == iface_short for item in implements):
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "literal child does not implement native interface")
+        return candidate["type"]
+    raise DocumentError("UNKNOWN_ROOT_CHILD", "native network does not declare this direct child")
 
 
 def native_root_from_graph(
@@ -32,8 +142,70 @@ def native_root_from_graph(
     root = simulation.get("nativeRoot")
     if root is None:
         return None
+    authored = root.get("moduleParameters", {})
+    if not isinstance(authored, Mapping) or len(authored) > MAX_NATIVE_CHILDREN:
+        raise DocumentError("INVALID_ROOT_CHILD", "invalid native root child configuration")
+    bindings = []
+    for slot, parameters in sorted(authored.items()):
+        model_type = resolve_native_direct_child(root["nedType"], slot)
+        bindings.append(NativeRootModuleBinding(
+            slot, model_type, source_hashes.get(model_type),
+            copy.deepcopy(parameters),
+        ))
     return EngineNativeRoot(
         root["nedType"], root["modelContract"],
         source_hashes.get(root["nedType"]),
-        copy.deepcopy(root.get("parameters", {})),
+        copy.deepcopy(root.get("parameters", {})), tuple(bindings),
     )
+
+
+def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any] | None) -> None:
+    """Validate all emitted NED parameter targets against pinned source."""
+    from .ned_source_classification import (
+        CONTRACT_ID, MAX_MODEL_PARAMETERS, _validate_generic_parameters,
+        get_generic_model_contract,
+    )
+    if not isinstance(root.ned_type, str) or not NED_TYPE_RE.fullmatch(root.ned_type):
+        raise DocumentError("INVALID_ROOT_TYPE", "invalid native network type")
+    if root.model_contract != CONTRACT_ID:
+        raise DocumentError("INVALID_MODEL_CONTRACT", "native root model contract mismatch")
+    if not isinstance(root.parameters, Mapping) or len(root.parameters) > MAX_MODEL_PARAMETERS:
+        raise DocumentError("INVALID_PARAMETER", "native root parameters must be bounded")
+    for key, value in root.parameters.items():
+        _validate_direct_parameter(key, value)
+    if inventory is not None:
+        model = get_generic_model_contract(root.ned_type, inventory)
+        if model["kind"] != "network":
+            raise DocumentError("INVALID_ROOT_TYPE", "native root must be a network")
+        if root.source_contract_sha256 != model["genericSourceContractSha256"]:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "native network source lineage changed")
+        _validate_generic_parameters(model, root.parameters)
+    if len(root.module_bindings) > MAX_NATIVE_CHILDREN:
+        raise DocumentError("RESOURCE_LIMIT", "too many native root child bindings")
+    previous = set()
+    for binding in root.module_bindings:
+        if binding.slot in previous:
+            raise DocumentError("DUPLICATE_ROOT_CHILD", "native root child bound more than once")
+        previous.add(binding.slot)
+        expected = resolve_native_direct_child(root.ned_type, binding.slot)
+        if expected != binding.ned_type:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "native child default model changed")
+        if (not isinstance(binding.parameters, Mapping) or
+                len(binding.parameters) > MAX_NATIVE_CHILD_PARAMETERS):
+            raise DocumentError("INVALID_PARAMETER", "native child parameters must be bounded")
+        for key, value in binding.parameters.items():
+            _validate_direct_parameter(key, value)
+        if inventory is not None:
+            model = get_generic_model_contract(expected, inventory)
+            if binding.source_contract_sha256 != model["genericSourceContractSha256"]:
+                raise DocumentError("MODEL_SOURCE_DRIFT", "native child source lineage changed")
+            _validate_generic_parameters(model, binding.parameters)
+
+
+def _validate_direct_parameter(key: Any, value: Any) -> None:
+    if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
+        raise DocumentError("INVALID_NED_PARAMETER", "invalid direct NED parameter name")
+    if key.casefold() in _CAPTURE_PARAMETERS:
+        raise DocumentError(
+            "UNSAFE_NATIVE_ROOT_PARAMETER", "native capture parameters are runner-owned")
+    validate_ini_value(value, "$.simulation.nativeRoot.moduleParameters")

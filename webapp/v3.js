@@ -233,7 +233,8 @@
     const native=d.simulation.nativeRoot;
     $("native-root-status").textContent=native
       ? "Native OMNeT++/INET-rot: "+native.nedType+
-        " · källschema redo, native beteende verifieras separat."
+        " · källbundet konfigurerade undermoduler: "+Object.keys(native.moduleParameters||{}).length+
+        " · native beteende verifieras separat."
       : "Genererad NED-nätverksrot för v3-grafen.";
     for(const id of ["new-device","new-element","new-link","new-relation",
                      "new-fact","edit-overrides","arrange"]){
@@ -733,19 +734,26 @@
                     current?.nedType||"","select",options);
         createField(container,"Typade NED-rootparametrar (JSON-objekt)",
                     "native-root-parameters",current?.parameters||{},"textarea");
+        createField(container,"Direkta native NED-undermodulers parametrar (slot → parametrar, JSON)",
+                    "native-root-module-parameters",current?.moduleParameters||{},"textarea");
         $("field-native-root-type").addEventListener("change",()=>{
           $("field-native-root-parameters").value="{}";
+          $("field-native-root-module-parameters").value="{}";
         });
         const note=document.createElement("p");note.className="v3-note";
         note.textContent="Native root kräver en tom v3-graf. Befintliga resurser raderas inte. "+
-          "Parametrar måste matcha det versionslåsta NED-kontraktet; "+
-          "källschema innebär inte observerad paketleverans.";
+          "Exempel: client med numApps=0 för en deklarerad direkt undermodul. "+
+          "Endast entydiga, ovillkorliga, skalära INET-slots och typade parametrar tillåts. "+
+          "NED-källschema innebär inte observerad paketleverans.";
         container.append(note);
       },async()=>{
         const type=$("field-native-root-type").value;
         const params=jsonField("native-root-parameters");
+        const moduleParams=jsonField("native-root-module-parameters");
         if(!params || typeof params!=="object" || Array.isArray(params))
           throw Error("Rootparametrar måste vara ett JSON-objekt.");
+        if(!moduleParams || typeof moduleParams!=="object" || Array.isArray(moduleParams))
+          throw Error("Undermodulparametrar måste vara ett JSON-objekt.");
         await commit(d=>{
           if(type){
             if(d.elements.length||d.relations.length||d.facts.length)
@@ -753,7 +761,8 @@
             if(d.inetOverrides.settings.length)
               throw Error("Native root kan inte kombineras med fria INI-expertinställningar.");
             d.simulation.nativeRoot={
-              nedType:type,modelContract:"inet-ast-4.7.0",parameters:params
+              nedType:type,modelContract:"inet-ast-4.7.0",
+              parameters:params,moduleParameters:moduleParams
             };
           }else{
             delete d.simulation.nativeRoot;

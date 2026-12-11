@@ -88,6 +88,11 @@ def render_ini(
             # A single-level wildcard targets the native network root itself.
             # The pinned OMNeT++ INI resolver owns the actual value semantics.
             ini.append(f"*.{name} = {_literal(value)}")
+        for child in sorted(plan.native_root.module_bindings, key=lambda x: x.slot):
+            for name, value in sorted(child.parameters.items()):
+                # An exact, source-bound direct child, never a free-form INI
+                # wildcard or an inferred dynamic module location.
+                ini.append(f"*.{child.slot}.{name} = {_literal(value)}")
     for _precedence, path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]

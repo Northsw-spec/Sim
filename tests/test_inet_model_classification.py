@@ -241,6 +241,107 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_NATIVE_ROOT_CAPTURE"):
             compile_document(document, INVENTORY, record_pcap=True)
 
+    def test_native_root_source_bound_direct_submodule_parameters(self):
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        from sim.native_root_contract import resolve_native_direct_child
+        ethernet = "inet.networks.ethernet.LinearNetwork"
+        self.assertEqual(resolve_native_direct_child(ethernet, "client"),
+                         "inet.node.inet.StandardHost")
+        self.assertEqual(resolve_native_direct_child(ethernet, "switch"),
+                         "inet.node.ethernet.EthernetSwitch")
+        self.assertEqual(resolve_native_direct_child("inet.networks.ppp.LinearNetwork",
+                                                     "router"),
+                         "inet.node.inet.Router")
+        doc = {
+            "schemaVersion": 3, "id": "pinned-native-submodules", "revision": 0,
+            "elements": [], "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 19,
+                           "nativeRoot": {
+                               "nedType": ethernet, "modelContract": CONTRACT_ID,
+                               "parameters": {"hasGlobalArp": False},
+                               "moduleParameters": {
+                                   "server": {"numApps": 0},
+                                   "client": {"numApps": 0, "hasIpv4": True},
+                                   "switch": {"numApps": 0},
+                               },
+                           }},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        generated = compile_document(doc, INVENTORY)
+        self.assertEqual(generated.network_type, ethernet)
+        self.assertIn("*.client.hasIpv4 = true", generated.ini_source)
+        self.assertIn("*.client.numApps = 0", generated.ini_source)
+        self.assertIn("*.server.numApps = 0", generated.ini_source)
+        self.assertIn("*.switch.numApps = 0", generated.ini_source)
+        self.assertLess(generated.ini_source.index("*.client.numApps"),
+                        generated.ini_source.index("*.server.numApps"))
+        plan = EngineIR.from_graph(doc)
+        fingerprint = plan.stable_fingerprint()["nativeRoot"]["moduleParameters"]
+        self.assertEqual([x["slot"] for x in fingerprint],
+                         ["client", "server", "switch"])
+        self.assertTrue(all(x["modelSourceContractSha256"]
+                            for x in fingerprint))
+        forged = replace(plan.native_root.module_bindings[0],
+                         source_contract_sha256="0" * 64)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, native_root=replace(
+                plan.native_root,
+                module_bindings=(forged,) + plan.native_root.module_bindings[1:]
+            )), INVENTORY)
+        reordered = copy.deepcopy(doc)
+        bindings = reordered["simulation"]["nativeRoot"]["moduleParameters"]
+        reordered["simulation"]["nativeRoot"]["moduleParameters"] = {
+            k: bindings[k] for k in reversed(list(bindings))
+        }
+        self.assertEqual(EngineIR.from_graph(reordered).stable_fingerprint(),
+                         plan.stable_fingerprint())
+        ppp = copy.deepcopy(doc)
+        ppp["simulation"]["nativeRoot"]["nedType"] = "inet.networks.ppp.LinearNetwork"
+        ppp["simulation"]["nativeRoot"]["moduleParameters"] = {
+            "client": {"numApps": 0}, "router": {"hasIpv4": True},
+        }
+        self.assertIn("*.router.hasIpv4 = true",
+                      compile_document(ppp, INVENTORY).ini_source)
+
+        for edit, code in (
+            (lambda root: root["moduleParameters"].update({"absent": {"numApps": 0}}),
+             "UNKNOWN_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client[0]": {"numApps": 0}}),
+             "INVALID_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.foo": {"numApps": 0}}),
+             "INVALID_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"pcapRecorder": {"numApps": 0}}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client": {"numApps": True}}),
+             "INVALID_NED_PARAMETER"),
+            (lambda root: root["moduleParameters"].update({"client": {"imaginary": 1}}),
+             "UNKNOWN_NED_PARAMETER"),
+            (lambda root: root["moduleParameters"].update({"client": {"recordPcap": True}}),
+             "UNSAFE_NATIVE_ROOT_PARAMETER"),
+            (lambda root: root["moduleParameters"].update({"client": {"numPcapRecorders": 1}}),
+             "UNSAFE_NATIVE_ROOT_PARAMETER"),
+            (lambda root: root.update({"moduleParameters": []}),
+             "INVALID_GRAPH"),
+            (lambda root: root["moduleParameters"].update({"client": []}),
+             "INVALID_GRAPH"),
+        ):
+            with self.subTest(code=code):
+                invalid = copy.deepcopy(doc)
+                edit(invalid["simulation"]["nativeRoot"])
+                with self.assertRaisesRegex(DocumentError, code):
+                    compile_document(invalid, INVENTORY)
+        altered = copy.deepcopy(INVENTORY)
+        row = next(item for item in altered["declarations"]
+                   if item["type"] == "inet.node.inet.StandardHost")
+        row["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            compile_document(doc, altered)
+        baseline = copy.deepcopy(doc)
+        del baseline["simulation"]["nativeRoot"]["moduleParameters"]
+        self.assertNotEqual(compile_document(doc, INVENTORY).network_type,
+                            "sim.generated")
+        self.assertNotIn("*.client.numApps", compile_document(baseline, INVENTORY).ini_source)
+
     def test_pinned_omnet_channel_lineage_compiles_with_typed_inherited_parameters(self):
         catalogue = load_classification()
         channel_type = "inet.common.misc.ThruputMeteringChannel"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 from pathlib import Path
 import sys
@@ -139,6 +140,33 @@ def main() -> int:
     )
     results.append(report)
     print(json.dumps({"case": "general-inet-linear-network-native-root-engine-tested",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
+    # Direct native submodules are configured only through pinned NED slot and
+    # parameter contracts; this exercises the product compiler and native runner,
+    # never a separately generated topology. An empty rubric proves native
+    # construction, not a particular protocol exchange.
+    configured_root = copy.deepcopy(direct_root)
+    configured_root["id"] = "generic-inet-linear-native-child-parameters"
+    configured_root["simulation"]["nativeRoot"]["moduleParameters"] = {
+        "client": {"numApps": 0},
+        "server": {"numApps": 0},
+    }
+    configured = compile_document(configured_root, inventory)
+    if ("*.client.numApps = 0" not in configured.ini_source
+            or "*.server.numApps = 0" not in configured.ini_source
+            or configured.network_type != network_type):
+        raise RuntimeError("native source-bound child parameters did not reach the engine")
+    report = _verified_case(
+        "general-inet-linear-native-child-parameters-engine-tested",
+        configured_root, {"schemaVersion": 1, "assertions": []},
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+        expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-inet-linear-native-child-parameters-engine-tested",
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
