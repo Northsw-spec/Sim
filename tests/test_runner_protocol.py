@@ -12,6 +12,7 @@ from sim.runner_protocol import (
     evidence_directory_relative_to_output,
     make_runner_control,
     parse_runner_control,
+    read_runner_control_file,
     publish_manifest,
     read_published_manifest,
 )
@@ -76,6 +77,24 @@ class RunnerProtocolTests(unittest.TestCase):
             make_runner_control("../outside", "a" * 64, "SCENARIO_VERIFIED", 0)
         with self.assertRaisesRegex(ValueError, "size limit"):
             parse_runner_control(b" " * (MAX_CONTROL_BYTES + 1))
+
+    def test_file_backed_runner_control_is_bounded_even_after_fast_exit(self):
+        valid = make_runner_control(
+            "scenario-direct-hosts-20261205T120000Z", "a" * 64, "ENGINE_TESTED", 0
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "runner-output.log"
+            output.write_bytes(valid)
+            self.assertEqual(read_runner_control_file(output)["status"], "ENGINE_TESTED")
+            output.write_bytes(valid + b"x" * MAX_CONTROL_BYTES)
+            with self.assertRaisesRegex(ValueError, "bounded byte limit"):
+                read_runner_control_file(output)
+            original = Path(temporary) / "control.txt"
+            original.write_bytes(valid)
+            output.unlink()
+            output.symlink_to(original)
+            with self.assertRaises(OSError):
+                read_runner_control_file(output)
 
     def test_manifest_symlink_and_digest_mismatch_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

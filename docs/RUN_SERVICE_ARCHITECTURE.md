@@ -98,3 +98,18 @@ påstå att just simuleringen orsakat OOM. RLIMIT, processgrupps-
 avslut, tidsgräns, lagringskvoter och oberoende bevisverifiering
 behåller oförändrat ansvar. 0-byte data och frånvaro av observation
 får aldrig upphöjas till bevis om korrekt protokollbeteende.
+
+## Snabbt avslutad runner och begränsade kontrollbytes
+
+En native runner kan avslutas mellan två tillsynspollningar. Därför
+gäller både kontroll av utdata- och diskgränser **efter processavslut**
+och läsning av kontrollsvaret via
+`read_runner_control_file()` (`MAX_CONTROL_BYTES`, normalfil och
+`O_NOFOLLOW`). En för stor kontrollfil klassificeras som
+`RESOURCE_LIMIT` även om processen redan har avslutats. Detta
+ändrar inte byteprotokollet eller vilka motorkörningar som är
+oberoende bevisade. Förberedelsens extension-builder har samma
+post-exit-gräns och begränsad läsning av stdout samt stderr-tail.
+Källbaserade regressioner använder en omedelbart färdig testprocess
+och original `RunnerProtocol`-kontrakt utan att fabricera
+native protokollbeteende.

@@ -18,6 +18,7 @@ from unittest import mock
 
 from sim.app import AppState, SimHTTPServer, apply_import
 from sim.projects import MAX_PROJECT_BYTES
+from sim.runner_protocol import MAX_CONTROL_BYTES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -730,6 +731,42 @@ class AppServiceTests(unittest.TestCase):
                     server.shutdown()
                     server.server_close()
                     server_thread.join(timeout=2)
+
+    def test_fast_exiting_runner_cannot_bypass_control_output_limit(self):
+        """A child can finish before the supervisor polls even once."""
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "9" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(run_root), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+
+            fake_process = mock.Mock(pid=800001, returncode=0)
+            fake_process.poll.return_value = 0
+            fake_process.wait.return_value = 0
+
+            def write_and_exit(*args, stdout, **kwargs):
+                stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
+                stdout.flush()
+                return fake_process
+
+            with (
+                mock.patch("sim.app.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.app.subprocess.Popen", side_effect=write_and_exit),
+                mock.patch("sim.app.read_runner_control_file") as control_reader,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, run_root)
+                control_reader.assert_not_called()
+            result = state.get_run(run_id)
+            self.assertEqual(result["status"], "RESOURCE_LIMIT")
+            self.assertIn("runner output limit exceeded", result["error"])
+            self.assertEqual(result["exitCode"], 0)
 
     def test_run_state_recovers_as_interrupted_after_service_restart(self):
         with tempfile.TemporaryDirectory() as temporary:

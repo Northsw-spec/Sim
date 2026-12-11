@@ -60,13 +60,14 @@ from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
 from .run_lifecycle import RunLifecycleMixin, now_utc
 from .run_evidence_store import RunEvidenceStoreMixin
 from .run_observations import RunObservationsMixin
+from .evidence_io import read_bounded_regular_bytes
 from .json_contract import loads_strict
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
     MAX_CONTROL_BYTES,
     RUN_STATUSES,
     SUCCESS_STATUSES,
-    parse_runner_control,
+    read_runner_control_file,
     read_published_manifest,
 )
 from .engine_artifacts import engine_hash_is_pinned
@@ -242,12 +243,14 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing the product extension")
             if process.returncode != 0:
-                error = stderr_path.read_bytes()[-3000:].decode("utf-8", errors="replace")
+                error = self._tail_text(stderr_path, 3000)
                 raise RuntimeError("product extension build failed: " + error)
-            if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+            if (stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES
+                    or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES):
                 raise RuntimeError("product extension builder output exceeded its limit")
             try:
-                data = json.loads(stdout_path.read_text(encoding="utf-8"))
+                data = json.loads(read_bounded_regular_bytes(
+                    stdout_path, self.MAX_RUNNER_OUTPUT_BYTES).decode("utf-8"))
                 path = Path(data["manifest"]).resolve()
             except (json.JSONDecodeError, KeyError, TypeError) as error:
                 raise RuntimeError("product extension builder did not return a valid manifest") from error
@@ -392,9 +395,17 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             elif reason:
                 final_status = "TIMEOUT"
                 final_error = reason
+            elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                # The runner might already have exited before the first
+                # supervision poll; do not treat oversized stdout as JSON.
+                final_status = "RESOURCE_LIMIT"
+                final_error = "runner output limit exceeded"
+            elif self._run_storage_bytes(run_root) > self.MAX_RUN_BYTES:
+                final_status = "RESOURCE_LIMIT"
+                final_error = "storage quota exceeded"
             else:
                 try:
-                    control = parse_runner_control(runner_output.read_bytes())
+                    control = read_runner_control_file(runner_output)
                 except (OSError, ValueError) as error:
                     final_status = "NOT_OBSERVABLE"
                     final_error = "runner did not return a valid versioned control response: " + str(error)

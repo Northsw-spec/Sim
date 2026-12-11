@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .json_contract import loads_strict
+from .evidence_io import read_bounded_regular_bytes
 
 CONTROL_PROTOCOL = "sim.runner-control"
 CONTROL_SCHEMA_VERSION = 1
@@ -84,6 +85,15 @@ def parse_runner_control(raw: bytes) -> dict[str, Any]:
     if type(record["runnerExitCode"]) is not int or record["runnerExitCode"] not in {0, 1, 130}:
         raise ValueError("runner control response has an invalid process exit code")
     return record
+
+
+def read_runner_control_file(path: Path) -> dict[str, Any]:
+    """Parse only bounded, no-follow regular-file bytes from a native runner.
+
+    The process can exit between supervision polls. Never read unbounded
+    stdout into memory or infer a verified status from an oversized file.
+    """
+    return parse_runner_control(read_bounded_regular_bytes(path, MAX_CONTROL_BYTES))
 
 
 def evidence_directory_relative_to_output(manifest_path: Path, output_root: Path) -> str:
