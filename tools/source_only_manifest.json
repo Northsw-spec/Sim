@@ -268,6 +268,7 @@
     "tools/ned_parametric_types.py",
     "tools/ned_reference_resolution.py",
     "tools/package_offline.py",
+    "tools/replay_native_checked_dhcp_evidence.py",
     "tools/replay_native_dhcp_expiry_evidence.py",
     "tools/replay_native_dhcp_timers_evidence.py",
     "tools/replay_native_dhcp_two_host_evidence.py",
