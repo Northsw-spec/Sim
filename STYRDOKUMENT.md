@@ -28,7 +28,8 @@
 
 - `sim/run_lifecycle.py` är enda ägare för journal, omstart, kapacitet, skyddade run-operationer och kontrollerat processavslut.
 - `sim/run_evidence_store.py` är enda ägare för listning, explicit radering och bounded arkivering av originalfiler. Råevidensens innehåll får aldrig omtolkas till en körnings-PASS i detta lager.
-- `AppState` sammansätter de två tjänsterna utan att duplicera deras metoder. Inga nya importcykler, nya sidomotorer, oskyddade filsystemvägar, eller alternativa HTTP-rutter får införas.
+- `sim/run_observations.py` är enda ägare för separat, SHA-bunden verifierad läsning av originala ICMP/ARP-, PCAP-, kernel-eventlog- och vektorobservationer. Ingen oavslutad eller overifierad körning får returnera positiva observationsanspråk. Ingen HTTP-, simulerings- eller livscykellogik får flyttas hit.
+- `AppState` sammansätter de tre tjänsterna utan att duplicera deras metoder. Inga nya importcykler, nya sidomotorer, oskyddade filsystemvägar, eller alternativa HTTP-rutter får införas.
 - Regressioner måste omfatta säker export/radering, atomisk persistens, återhämtning efter omstart och samma verkliga motorbevis på aktuell commit.
 
 ## BINDANDE HTTP-TRANSPORTGRÄNS FÖR ALLA PRODUKTAPI:ER

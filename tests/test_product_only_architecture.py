@@ -26,6 +26,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("tests/test_protocol_architecture_layers.py", manifest["files"])
         self.assertIn("sim/run_lifecycle.py", manifest["files"])
         self.assertIn("sim/run_evidence_store.py", manifest["files"])
+        self.assertIn("sim/run_observations.py", manifest["files"])
         self.assertIn("tests/test_run_service_boundaries.py", manifest["files"])
         for path in manifest["files"]:
             self.assertTrue((ROOT / path).is_file(), path)

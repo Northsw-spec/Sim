@@ -3,7 +3,7 @@
 Datum: 2026-12-11. Beslutet avser **existerande produktkörningar**
 i samma kanoniska OMNeT++/INET-motor.
 
-## Tre ansvar, ett existerande AppState-API
+## Fyra ansvar, ett existerande AppState-API
 
 ```text
 Authenticated SimRequestHandler / app_routes
@@ -11,14 +11,13 @@ Authenticated SimRequestHandler / app_routes
                      v
                    AppState
                      |
-    +----------------+------------------+
-    |                |                  |
-RunLifecycleMixin RunEvidenceStoreMixin ProjectStoreMixin
-    |                |                  |
-Journal/limits     Raw file archive   Project persistence
-Recovery/process   Delete/list runs   Optimistic revisions
-    |                |                  |
-    +----------------+------------------+
+  +------------------+-----------------+-----------------+
+  |                  |                 |                 |
+RunLifecycle     RunEvidence       RunObservations   ProjectStore
+  |                  |                 |                 |
+Journal/process   Archive/delete   Verified raw read  Save/revisions
+  |                  |                 |                 |
+  +------------------+-----------------+-----------------+
                      |
        Existing real OMNeT++/INET runner
                      |
@@ -35,12 +34,17 @@ Recovery/process   Delete/list runs   Optimistic revisions
   samt genomför uttrycklig radering. Allt sker under det
   återinträdesbara per-run-låset som förhindrar att en export
   och radering kan ske samtidigt.
+- `sim/run_observations.py` äger verifierade read-only API:er
+  för ICMP/ARP, native PCAP, kernel-kabelhopp och råa vektorer.
+  Endast SHA-matchande originalfiler från avslutade, oberoende
+  verifierade körningar kan ge observationssvar. Samma per-run-lås
+  skyddar läsning från samtidig radering.
 - `sim/projects.py` fortsätter ensam äga projektrevisioner,
   file-descriptor-baserade skrivningar och layoutrevisioner.
 - `sim/app.py` tillhandahåller samma `AppState`-metodgränssnitt
-  genom att ärva de tre komponenterna, och ansvarar för verklig
-  simulering, källbunden sammanställning, verifierade
-  observations-API:er och den säkrade lokala HTTP-servern.
+  genom att ärva de fyra komponenterna, och ansvarar för verklig
+  simulering, källbunden sammanställning och den säkrade
+  lokala HTTP-servern.
 - `sim/app_routes.py` får endast dispatcha efter transportens
   befintliga Host-, Origin-, access key- och CSRF-kontroller.
 
@@ -62,7 +66,9 @@ Recovery/process   Delete/list runs   Optimistic revisions
 5. **Explicit borttagning.** Ingen automatisk städning av
    originala körningar vid utrymmesbrist; terminal status
    krävs och körningen får inte ha en aktiv worker.
-6. **Ingen importcykel.** Varken livscykel- eller
+6. **Verifikation utan genväg.** Ingen tjänsteuppdelning får försvaga
+   runstatus, proveniens eller kontroll av SHA-bundna originalbytes.
+7. **Ingen importcykel.** Varken livscykel- eller
    evidenslagret får importera applikationens HTTP-klass
    eller en protokollspecifik adapter.
 
@@ -79,3 +85,16 @@ Befintliga `tests/test_app_service.py` och
 projektconcurrency, lås, motorprocesser, autentisering,
 CSRF och källa-förankrad körningshantering. Native
 OMNeT++/INET-beviskraven ändras inte av denna refaktorering.
+
+## Diagnostisk resursövervakning
+
+`sim/engine_memory.py` samlar passiva OS-prover av processgruppens
+RSS/VMS samt cgroup v2 `memory.current`, `memory.peak` och
+`memory.events` (i den mån Linux exponerar dem).
+`tools/run_scenario.py` inkluderar dessa i `memoryDiagnostics` i
+runmanifestet. Cgroup-data kan omfatta andra processer; varken
+`memory.peak` eller eventräknardifferenser får användas för att
+påstå att just simuleringen orsakat OOM. RLIMIT, processgrupps-
+avslut, tidsgräns, lagringskvoter och oberoende bevisverifiering
+behåller oförändrat ansvar. 0-byte data och frånvaro av observation
+får aldrig upphöjas till bevis om korrekt protokollbeteende.

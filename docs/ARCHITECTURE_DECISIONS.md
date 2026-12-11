@@ -64,7 +64,7 @@ Se `docs/UI_RENDERING.md`.
 ## Beslut A24 – körningslivscykel och originalbevislagring som egna tjänstelager
 
 `AppState` är nu en sammansättning av `RunLifecycleMixin`,
-`RunEvidenceStoreMixin` och `ProjectStoreMixin`. Inga nya
+`RunEvidenceStoreMixin`, `RunObservationsMixin` och `ProjectStoreMixin`. Inga nya
 nätverksmotorer eller andra dokumentmodeller har tillkommit.
 
 - `sim/run_lifecycle.py` äger runjournal, atomisk persistens,
@@ -73,11 +73,13 @@ nätverksmotorer eller andra dokumentmodeller har tillkommit.
 - `sim/run_evidence_store.py` äger avgränsad körningshistorik,
   explicit radering och autentiserat originalbevisarkiv med samma
   per-run-lås, normalfilskrav, fd-kontroller och storleksbegränsning.
+- `sim/run_observations.py` äger verifierad läsning av SHA-bundna
+  ICMP/ARP-, PCAP-, kernel-kabelhopp- och vektorobservationer
+  under samma per-run-lås som arkivering/radering.
 - `sim/app.py` skapar instanser, förbereder/kör enbart ordinarie
-  OMNeT++/INET-motor, implementerar verifierade observationsvägar
-  och kontrollerar den lokala HTTP-transporten. Tidigare
+  OMNeT++/INET-motor och kontrollerar den lokala HTTP-transporten. Tidigare
   `AppState`-metodnamn behålls genom mixin-komposition.
-- Båda fristående tjänstelagren får aldrig importera
+- De tre fristående tjänstelagren får aldrig importera
   HTTP-handler, protokolladaptrar eller produktens andra motor.
 - `tests/test_run_service_boundaries.py` kontrollerar
   metodägarskap, journal efter omstart, exakta arkiverade

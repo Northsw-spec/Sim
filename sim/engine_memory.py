@@ -1,11 +1,10 @@
-"""Read-only Linux memory observations for diagnosing engine allocation failures.
+"""Read-only, bounded Linux memory diagnostics for native engine runs.
 
-OS samples are diagnostics, not protocol evidence. These functions never tune
-kernel overcommit, raise memory limits, or infer the cause of std::bad_alloc.
+Sampling does not alter memory limits or engine/protocol evidence. Cgroup v2
+stats may cover other processes and sampled RSS is never a guaranteed peak.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -25,15 +24,29 @@ def _kb_fields(path: Path, fields: tuple[str, ...]) -> dict[str, int]:
     return selected
 
 
-def _cgroup_memory() -> dict[str, int | None]:
-    root = Path("/sys/fs/cgroup")
+def _cgroup_memory(root: Path = Path("/sys/fs/cgroup")) -> dict[str, int | None]:
+    """Best-effort cgroup v2 counters; scope may include unrelated processes."""
     output: dict[str, int | None] = {}
-    for key in ("memory.max", "memory.current"):
+    for key in ("memory.max", "memory.current", "memory.peak"):
         try:
             raw = (root / key).read_text(encoding="ascii").strip()
             output[key] = int(raw) if raw.isdigit() else None
-        except (OSError, ValueError):
+        except (OSError, ValueError, UnicodeError):
             output[key] = None
+    events: dict[str, int] = {}
+    try:
+        event_file = root / "memory.events"
+        # This is a fixed, tiny kernel control file. Reject unexpected
+        # oversized data rather than parsing arbitrary unbounded input.
+        if event_file.stat().st_size <= 4096:
+            for line in event_file.read_text(encoding="ascii").splitlines():
+                tokens = line.split()
+                if len(tokens) == 2 and tokens[0] in ("oom", "oom_kill", "max", "high") and tokens[1].isdigit():
+                    events[tokens[0]] = int(tokens[1])
+    except (OSError, UnicodeError, ValueError):
+        pass
+    for name in ("oom", "oom_kill", "max", "high"):
+        output["memory.events." + name] = events.get(name)
     return output
 
 
@@ -77,11 +90,14 @@ def sample_process_group(pgid: int) -> dict[str, Any]:
 
 
 class MemorySeries:
-    """Bounded maxima across samples; never logs process command lines."""
+    """Bounded OS sample maxima; never a source of protocol proof."""
 
     def __init__(self) -> None:
         self.samples = 0
         self.maxima: dict[str, int] = {}
+        self.cgroup_maxima: dict[str, int] = {}
+        self.first_events: dict[str, int] = {}
+        self.last_events: dict[str, int] = {}
         self.last: dict[str, Any] | None = None
 
     def observe(self, pgid: int) -> None:
@@ -91,11 +107,35 @@ class MemorySeries:
         for key, value in current.items():
             if isinstance(value, int) and not isinstance(value, bool):
                 self.maxima[key] = max(self.maxima.get(key, 0), value)
+        cgroup = current.get("cgroup")
+        if isinstance(cgroup, dict):
+            for name in ("memory.current", "memory.peak"):
+                value = cgroup.get(name)
+                if type(value) is int and value >= 0:
+                    self.cgroup_maxima[name] = max(self.cgroup_maxima.get(name, 0), value)
+            for name in ("oom", "oom_kill", "max", "high"):
+                key = "memory.events." + name
+                value = cgroup.get(key)
+                if type(value) is int and value >= 0:
+                    if key not in self.first_events:
+                        self.first_events[key] = value
+                    self.last_events[key] = value
 
     def report(self) -> dict[str, Any]:
         return {
             "schemaVersion": 1, "source": "sampled-linux-procfs-cgroup",
             "samples": self.samples, "maximumObserved": dict(self.maxima),
+            "cgroupMemoryMaximumObserved": dict(self.cgroup_maxima),
+            "cgroupEventCounterDelta": {
+                key: value - self.first_events[key]
+                for key, value in self.last_events.items()
+                if key in self.first_events and value >= self.first_events[key]
+            },
             "lastObserved": self.last,
-            "limitations": "Sampled OS values; not an allocation stack trace, causal proof or guaranteed peak.",
+            "limitations": (
+                "Process-group RSS/VMS is sampled, not a guaranteed peak. "
+                "Cgroup memory.peak and event counters can predate the run or "
+                "include unrelated processes; deltas do not prove causation "
+                "or native packet correctness."
+            ),
         }
