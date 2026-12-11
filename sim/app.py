@@ -376,11 +376,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                         cancel_file.touch(exist_ok=True)
                         cancel_started = cancel_started or time.monotonic()
                     if cancel_started is not None and time.monotonic() - cancel_started > 3:
-                        engine_group = run_root / "engine-process-group"
-                        try:
-                            self._terminate_group_id(int(engine_group.read_text(encoding="ascii").strip()), grace=0.5)
-                        except (OSError, ValueError):
-                            pass
+                        self._terminate_recorded_engine_group(run_root, grace=0.5)
                         self._terminate_process_group(process, grace=0.5)
                         break
                     time.sleep(0.1)

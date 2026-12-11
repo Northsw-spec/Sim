@@ -115,17 +115,7 @@ class RunLifecycleMixin:
                     # Only an intact ACTIVE journal authorizes process
                     # reaping. A terminal or corrupt journal may hold an old
                     # PGID that the OS has since assigned to another run.
-                    try:
-                        engine_group = int(
-                            read_bounded_regular_bytes(
-                                run_root / "engine-process-group", 64
-                            ).decode("ascii").strip()
-                        )
-                    except (OSError, UnicodeError, ValueError, RuntimeError):
-                        engine_group = 0
-                    if (engine_group > 1
-                            and self._owned_sim_process_group(engine_group)):
-                        self._terminate_group_id(engine_group, grace=1.0)
+                    self._terminate_recorded_engine_group(run_root, grace=1.0)
                     record.update({
                         "status": "INTERRUPTED", "finishedAt": now_utc(),
                         "error": "service restarted while the run was active",
@@ -159,6 +149,27 @@ class RunLifecycleMixin:
             except (OSError, ValueError):
                 continue
         return False
+
+    def _terminate_recorded_engine_group(
+        self, run_root: Path, *, grace: float = 1.0,
+    ) -> bool:
+        """Kill only a positively identified Sim-owned native process group.
+
+        The bounded run-local file is merely a PGID hint: it is not proof of
+        process ownership. Never signal unrelated or re-used process groups.
+        """
+        if run_root.is_symlink() or not run_root.is_dir():
+            return False
+        try:
+            pgid = int(read_bounded_regular_bytes(
+                run_root / "engine-process-group", 64
+            ).decode("ascii").strip())
+        except (OSError, UnicodeError, ValueError, RuntimeError):
+            return False
+        if pgid <= 1 or not self._owned_sim_process_group(pgid):
+            return False
+        self._terminate_group_id(pgid, grace=grace)
+        return True
 
     def _run_storage_bytes(self, run_root: Path) -> int:
         total = 0
@@ -242,13 +253,7 @@ class RunLifecycleMixin:
             process = run.get("process")
             if isinstance(process, subprocess.Popen) and process.poll() is None:
                 self._terminate_process_group(process, grace=1.0)
-            group_file = run_root / "engine-process-group"
-            try:
-                pgid = int(group_file.read_text(encoding="ascii").strip())
-            except (OSError, ValueError):
-                pgid = 0
-            if pgid > 1:
-                self._terminate_group_id(pgid, grace=1.0)
+            self._terminate_recorded_engine_group(run_root, grace=1.0)
             with self.lock:
                 current = self.runs.get(run["id"])
                 if current and current.get("status") in self.ACTIVE_RUN_STATUSES:

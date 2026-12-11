@@ -102,6 +102,10 @@ processgrupps-ID som senare återanvänts: det får aldrig användas
 för automatisk terminering. Om journalen inte kan återställas
 kräver eventuell okänd kvarvarande process separat utredning.
 En processgruppsfil är aldrig ensam tillräcklig ägarskapsauktoritet.
+Samma begränsade 64-byte, `O_NOFOLLOW`-baserade avläsning och
+verifiering av Sim-ägarskap används av omstartsrecovery, worker-timeout
+och tjänstens shutdown. En bortfallen, symlänkad eller felaktig fil
+ger ingen godtycklig signal till ett processgrupps-ID.
 
 Detta är återställning av lokal körningshistorik, **inte** ett native
 protokollbevis; arkivering gör inte en avbruten körning godkänd.

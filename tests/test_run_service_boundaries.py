@@ -23,7 +23,7 @@ class RunServiceBoundariesTests(unittest.TestCase):
     def test_explicit_run_service_methods_are_inherited_not_copied(self):
         for name in (
             "_persist_run", "_update_run", "_recover_runs", "_owned_sim_process_group",
-            "_run_storage_bytes", "_total_run_storage_bytes", "_active_run_count",
+            "_terminate_recorded_engine_group", "_run_storage_bytes", "_total_run_storage_bytes", "_active_run_count",
             "_run_operation", "_set_preparation_process_resources",
             "_terminate_group_id", "_terminate_process_group", "shutdown",
             "get_run", "cancel_run",
@@ -181,6 +181,44 @@ class RunServiceBoundariesTests(unittest.TestCase):
                              "INTERRUPTED")
             self.assertEqual(recovered.get_run(active_id)["status"],
                              "INTERRUPTED")
+
+    def test_recorded_engine_group_requires_bounded_file_and_positive_ownership(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine",
+                             Path(temporary) / "data", "secret", "csrf")
+            run_root = state.runs_root / ("e" * 32)
+            run_root.mkdir()
+            hint = run_root / "engine-process-group"
+            hint.write_text("62003", encoding="ascii")
+            with (
+                mock.patch.object(state, "_owned_sim_process_group",
+                                  return_value=False) as owner,
+                mock.patch.object(state, "_terminate_group_id") as stop,
+            ):
+                self.assertFalse(state._terminate_recorded_engine_group(
+                    run_root, grace=0.5))
+                owner.assert_called_once_with(62003)
+                stop.assert_not_called()
+            with (
+                mock.patch.object(state, "_owned_sim_process_group",
+                                  return_value=True) as owner,
+                mock.patch.object(state, "_terminate_group_id") as stop,
+            ):
+                self.assertTrue(state._terminate_recorded_engine_group(
+                    run_root, grace=0.5))
+                stop.assert_called_once_with(62003, grace=0.5)
+                for invalid in ("0", "garbage", "7" * 80):
+                    hint.write_text(invalid, encoding="ascii")
+                    self.assertFalse(state._terminate_recorded_engine_group(
+                        run_root, grace=0.5))
+                hint.unlink()
+                outside = Path(temporary) / "untrusted-pgid"
+                outside.write_text("62003", encoding="ascii")
+                hint.symlink_to(outside)
+                self.assertFalse(state._terminate_recorded_engine_group(
+                    run_root, grace=0.5))
+                stop.assert_called_once()
+                self.assertEqual(owner.call_count, 1)
 
     def test_per_run_reentrant_locks_are_released_after_exception(self):
         with tempfile.TemporaryDirectory() as temporary:
