@@ -9,7 +9,9 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 
 | Lager | Modul | Ansvar | Får inte göra |
 |---|---|---|---|
-| Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, bevara okända fakta utan att köra dem | Tolka ett registrerat protokoll som automatiskt fungerande |
+| Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, ägarskap och relationer | Tolka ett registrerat protokoll som automatiskt fungerande |
+| Faktaschema | `sim/fact_schema.py` | Läs versionerad faktakatalog och validera typade datafält | Koppla mot en native-adapter eller härleda paket |
+| Migrationsgräns | `sim/v3_migration.py` | Lossless v1/v2-konvertering och källidentiteter | Vara den kanoniska v3-exekveringsmodellen |
 | Motor-IR | `sim/engine_ir.py` | Identiteter, moduler, gates, länkar, INI-verkningar, stabil NED-namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
 | Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
 | Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
@@ -114,6 +116,22 @@ v1/v2-kompatibilitet eller NetworkDocument v3
 Ändringen ska godkännas genom exakt samma NED/INI-utmatning,
 source-only-regressioner och fristående native engine-replay
 på aktuell HEAD. Ändringen är inte bevis för fler protokoll.
+
+## Separat v3-domän, faktaschema och migration
+
+Den tidigare `semantic_v3.py` innehöll samtidigt kanonisk grafvalidering,
+faktavärdesgrammatik och hela v1/v2-konverteringen. Dessa ansvar ligger
+nu i tre tydliga lager. `fact_schema.py` tolkar enbart den deklarativa
+`fact-model-v3.json`; `v3_migration.py` bevarar identiteter och
+historisk NED-kompatibilitet utan att vara en exekveringsmodell.
+`semantic_v3.py` är fortfarande det offentliga ingångs-API:t och
+refererar vidare till identiska migrationsfunktioner.
+
+Faktakatalogens sökväg förblir dynamisk per validering. Testfixturer som
+utökar schemat kan därför byta `FACT_SCHEMAS_PATH` utan en global,
+svårstyrd cache. Kända/okända fakta, versioner och valideringsfel har samma
+kontrakt. De två nya modulerna versionsbinds i både offlinepaketet
+och den oberoende motorbevisproveniensen.
 
 ## Gemensam faktarouting och skalbara effektuppslag
 

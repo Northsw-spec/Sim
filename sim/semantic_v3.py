@@ -9,8 +9,6 @@ compiled. No Python network simulation takes place here.
 from __future__ import annotations
 
 import copy
-import hashlib
-import ipaddress
 import json
 import re
 from collections import defaultdict
@@ -25,18 +23,20 @@ from .domain import (
     DocumentError, ID_RE, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
     MAX_DOCUMENT_LINKS, TIME_RE, validate_document,
 )
+from .fact_schema import (
+    KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
+    _check_field_schema, _field, load_fact_catalogue,
+)
+# Stable ingress API remains here while migration is a separate layer.
+from .v3_migration import (
+    MIGRATION_COLLECTIONS, _legacy_topology, migrate_v1_to_v3, migrate_v2_to_v3,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FACT_SCHEMAS_PATH = ROOT / "capabilities" / "fact-model-v3.json"
-KIND_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
 MAX_GRAPH_FACTS = 50_000
 MAX_GRAPH_REFS = 100_000
-MIGRATION_COLLECTIONS = (
-    "devices", "interfaces", "links", "ipv4Addresses", "staticRoutes",
-    "vlans", "ospfInstances", "services", "traffic", "faults",
-)
-
 
 def _error(code: str, message: str, path: str = "$") -> None:
     raise DocumentError(code, message, path)
@@ -89,108 +89,8 @@ def _unique(items: Any, path: str, ids: set[str]) -> dict[str, dict[str, Any]]:
 
 
 def _schema_catalogue() -> dict[str, Any]:
-    catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
-    if catalogue.get("schemaVersion") != 1 or not isinstance(catalogue.get("kinds"), dict):
-        _error("INVALID_FACT_CATALOGUE", "unsupported fact catalogue format")
-    for key, definition in catalogue["kinds"].items():
-        kind, sep, version = key.rpartition("@")
-        if not sep or not KIND_RE.fullmatch(kind) or not version.isdecimal() or int(version) < 1 or not isinstance(definition, dict):
-            _error("INVALID_FACT_CATALOGUE", "facts require namespaced kind@positive-integer-version")
-        fields = definition.get("fields", {})
-        if not isinstance(fields, dict) or len(fields) > 256:
-            _error("INVALID_FACT_CATALOGUE", "fact field definitions must be bounded")
-        for field_name, field_schema in fields.items():
-            if not isinstance(field_name, str) or not field_name or len(field_name) > 128:
-                _error("INVALID_FACT_CATALOGUE", "invalid field name")
-            _check_field_schema(field_schema, key + "." + field_name)
-    return catalogue["kinds"]
-
-
-MAX_FIELD_SCHEMA_DEPTH = 12
-SUPPORTED_FIELD_TYPES = frozenset({
-    "string", "integer", "ipv4", "cidr4", "duration", "boolean", "object", "array",
-})
-
-
-def _check_field_schema(definition: Any, path: str, depth: int = 0) -> None:
-    """Fail closed on ill-formed declarative constraints, including nested ones."""
-    if depth > MAX_FIELD_SCHEMA_DEPTH or not isinstance(definition, dict):
-        _error("INVALID_FACT_CATALOGUE", "field schema exceeds bounded depth or is not an object", path)
-    kind = definition.get("type")
-    allowed = {
-        "string": {"type", "enum"},
-        "integer": {"type", "minimum", "maximum", "enum"},
-        "ipv4": {"type", "enum"}, "cidr4": {"type", "enum"},
-        "duration": {"type", "enum"}, "boolean": {"type", "enum"},
-        "object": {"type", "minProperties", "maxProperties", "values"},
-        "array": {"type", "minItems", "maxItems", "items"},
-    }
-    if kind not in SUPPORTED_FIELD_TYPES or set(definition) - allowed[kind]:
-        _error("INVALID_FACT_CATALOGUE", "unsupported field schema type or option", path)
-    if "enum" in definition and (not isinstance(definition["enum"], list)
-                                  or not 1 <= len(definition["enum"]) <= 256):
-        _error("INVALID_FACT_CATALOGUE", "enum must be a nonempty bounded list", path)
-    for lower, upper in (("minimum", "maximum"), ("minItems", "maxItems"),
-                         ("minProperties", "maxProperties")):
-        if lower in definition or upper in definition:
-            low, high = definition.get(lower, 0), definition.get(upper, 2**31 - 1)
-            if type(low) is not int or type(high) is not int or low < 0 or high < low:
-                _error("INVALID_FACT_CATALOGUE", "invalid schema numeric bound", path)
-    if kind == "array" and "items" in definition:
-        _check_field_schema(definition["items"], path + ".items", depth + 1)
-    if kind == "object" and "values" in definition:
-        _check_field_schema(definition["values"], path + ".values", depth + 1)
-
-
-def _field(value: Any, definition: dict[str, Any], path: str, depth: int = 0) -> None:
-    """Recursive protocol-neutral value validator with explicit schema budgets."""
-    if depth > MAX_FIELD_SCHEMA_DEPTH:
-        _error("INVALID_FACT_VALUE", "nested fact schema exceeds depth budget", path)
-    kind = definition["type"]
-    if kind == "string":
-        if not isinstance(value, str) or not value or len(value) > 8192:
-            _error("INVALID_FACT_VALUE", "expected non-empty bounded string", path)
-    elif kind == "integer":
-        if type(value) is not int or value < definition.get("minimum", 0) or value > definition.get("maximum", 2**31 - 1):
-            _error("INVALID_FACT_VALUE", "invalid integer range", path)
-    elif kind in {"ipv4", "cidr4"}:
-        try:
-            if not isinstance(value, str):
-                raise ValueError("not a string")
-            if kind == "ipv4":
-                ipaddress.IPv4Address(value)
-            else:
-                ipaddress.IPv4Network(value, strict=True)
-        except ValueError as error:
-            _error("INVALID_FACT_VALUE", str(error), path)
-    elif kind == "duration":
-        if not isinstance(value, str) or not TIME_RE.fullmatch(value):
-            _error("INVALID_FACT_VALUE", "expected an explicit bounded duration", path)
-    elif kind == "boolean":
-        if type(value) is not bool:
-            _error("INVALID_FACT_VALUE", "expected boolean", path)
-    elif kind == "object":
-        if not isinstance(value, dict):
-            _error("INVALID_FACT_VALUE", "expected object", path)
-        if not definition.get("minProperties", 0) <= len(value) <= definition.get("maxProperties", 2**31 - 1):
-            _error("INVALID_FACT_VALUE", "object cardinality out of bounds", path)
-        if "values" in definition:
-            for name, child in value.items():
-                _field(child, definition["values"], path + "." + name, depth + 1)
-    elif kind == "array":
-        if not isinstance(value, list):
-            _error("INVALID_FACT_VALUE", "expected array", path)
-        if not definition.get("minItems", 0) <= len(value) <= definition.get("maxItems", 2**31 - 1):
-            _error("INVALID_FACT_VALUE", "array cardinality out of bounds", path)
-        if "items" in definition:
-            for index, child in enumerate(value):
-                _field(child, definition["items"], f"{path}[{index}]", depth + 1)
-    else:
-        _error("INVALID_FACT_CATALOGUE", "unknown catalogue field type", path)
-    if "enum" in definition and not any(
-        type(item) is type(value) and item == value for item in definition["enum"]
-    ):
-        _error("INVALID_FACT_VALUE", "value outside schema enumeration", path)
+    """Resolve the current schema path on every call (also for test fixtures)."""
+    return load_fact_catalogue(FACT_SCHEMAS_PATH)
 
 
 def _validate_fact(
@@ -575,145 +475,6 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         enforce_gate_size_authority=False,
     )
     return copy.deepcopy(doc)
-
-
-def _legacy_topology(doc: dict[str, Any]) -> dict[str, Any]:
-    elements = {item["id"]: item for item in doc["elements"]}
-    modules = []
-    for element in doc["elements"]:
-        if element["kind"] == "network.device" and "binding" in element["properties"]:
-            binding = element["properties"]["binding"]
-            modules.append({"id": element["id"], **copy.deepcopy({k: v for k, v in binding.items() if k != "engine"})})
-    links = []
-    for item in doc["relations"]:
-        if item["kind"] != "network.physical-link":
-            continue
-        def endpoint(port_id: str) -> dict[str, Any]:
-            port = elements[port_id]
-            return {"moduleId": port["parentId"], "gate": port["properties"]["binding"]["gate"],
-                    "index": port["properties"]["binding"]["index"]}
-        links.append({"id": item.get("sourceIdentity", {}).get("id", item["id"]), "source": endpoint(item["sourceId"]),
-                      "destination": endpoint(item["targetId"]), **copy.deepcopy(item["properties"])})
-    legacy = {"schemaVersion": 1, "id": doc["id"], "revision": doc["revision"],
-              "modules": modules, "links": links,
-              "settings": copy.deepcopy(doc["inetOverrides"]["settings"]),
-              "simTimeLimit": doc["simulation"]["simTimeLimit"], "seed": doc["simulation"]["seed"]}
-    if "provenance" in doc:
-        legacy["provenance"] = copy.deepcopy(doc["provenance"])
-    return legacy
-
-
-def migrate_v2_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Lossless, nonmutating v2 migration; retains all seven fact families."""
-    from .semantic import validate_v2
-    old = validate_v2(document, inventory)
-    # v2 IDs were only unique inside their own collection. Map them into
-    # one canonical graph namespace *before* generating any cross-reference.
-    # Device IDs take priority because legacy NED/INI module references use
-    # them verbatim. Source identities remain explicit on any remapped item.
-    used: set[str] = set()
-    ids: dict[tuple[str, str], str] = {}
-    for collection in MIGRATION_COLLECTIONS:
-        for item in old[collection]:
-            original = item["id"]
-            assigned = original
-            if assigned in used:
-                digest = hashlib.sha256((collection + "\0" + original).encode("utf-8")).hexdigest()[:20]
-                assigned = "mig-" + digest
-                number = 0
-                while assigned in used:
-                    number += 1
-                    assigned = "mig-" + digest + "-" + str(number)
-            used.add(assigned)
-            ids[(collection, original)] = assigned
-
-    def mapped(collection: str, source_id: str) -> str:
-        return ids[(collection, source_id)]
-
-    def trace(collection: str, source_id: str) -> dict[str, Any]:
-        if mapped(collection, source_id) == source_id:
-            return {}
-        return {"sourceIdentity": {"collection": collection, "id": source_id}}
-
-    elements = [
-        {"id": mapped("devices", d["id"]), "kind": "network.device",
-         "properties": {"binding": copy.deepcopy(d["binding"])}, **trace("devices", d["id"])}
-        for d in old["devices"]
-    ]
-    elements += [
-        {"id": mapped("interfaces", p["id"]), "kind": "network.interface",
-         "parentId": mapped("devices", p["deviceId"]),
-         "properties": {"mediaKind": "network.ethernet" if p["kind"] == "ethernet" else "network.other",
-                        "adminState": p["adminState"], "binding": copy.deepcopy(p["binding"])},
-         **trace("interfaces", p["id"])}
-        for p in old["interfaces"]
-    ]
-    relations = [
-        {"id": mapped("links", link["id"]), "kind": "network.physical-link",
-         "sourceId": mapped("interfaces", link["sourceInterfaceId"]),
-         "targetId": mapped("interfaces", link["destinationInterfaceId"]),
-         "properties": copy.deepcopy(link["binding"]), **trace("links", link["id"])}
-        for link in old["links"]
-    ]
-    facts = []
-    for address in old["ipv4Addresses"]:
-        facts.append({"id": mapped("ipv4Addresses", address["id"]),
-                      "kind": "network.ipv4.address", "ownerId": mapped("interfaces", address["interfaceId"]),
-                      "data": {"address": address["address"], "prefixLength": address["prefixLength"]},
-                      "references": [], **trace("ipv4Addresses", address["id"])})
-    for route in old["staticRoutes"]:
-        facts.append({"id": mapped("staticRoutes", route["id"]),
-                      "kind": "network.ipv4.static-route", "ownerId": mapped("devices", route["deviceId"]),
-                      "data": {key: copy.deepcopy(route[key]) for key in ("destination", "nextHop", "metric") if key in route},
-                      "references": ([{"role": "outgoing-interface",
-                                       "targetId": mapped("interfaces", route["outgoingInterfaceId"])}]
-                                     if route.get("outgoingInterfaceId") is not None else []),
-                      **trace("staticRoutes", route["id"])})
-    for vlan in old["vlans"]:
-        facts.append({"id": mapped("vlans", vlan["id"]), "kind": "network.layer2.vlan",
-                      "data": {"vlanId": vlan["vlanId"]},
-                      "references": [{"role": "member." + m["mode"],
-                                      "targetId": mapped("interfaces", m["interfaceId"])}
-                                     for m in vlan["memberships"]], **trace("vlans", vlan["id"])})
-    for ospf in old["ospfInstances"]:
-        facts.append({"id": mapped("ospfInstances", ospf["id"]), "kind": "network.routing.ospfv2",
-                      "ownerId": mapped("devices", ospf["deviceId"]),
-                      "data": {"routerId": ospf["routerId"], "areaId": ospf["areaId"]},
-                      "references": [{"role": "participating-interface", "targetId": mapped("interfaces", port)}
-                                     for port in ospf["interfaceIds"]], **trace("ospfInstances", ospf["id"])})
-    for service in old["services"]:
-        facts.append({"id": mapped("services", service["id"]), "kind": "network.service." + service["kind"],
-                      "ownerId": mapped("devices", service["deviceId"]),
-                      "data": copy.deepcopy(service["configuration"]), "references": [],
-                      **trace("services", service["id"])})
-    for traffic in old["traffic"]:
-        facts.append({"id": mapped("traffic", traffic["id"]), "kind": "network.traffic." + traffic["kind"],
-                      "ownerId": mapped("devices", traffic["sourceDeviceId"]),
-                      "data": copy.deepcopy(traffic["parameters"]),
-                      "references": [{"role": "destination", "targetId": mapped("devices", traffic["destinationDeviceId"])}],
-                      **trace("traffic", traffic["id"])})
-    for fault in old["faults"]:
-        owner_collection = {"device": "devices", "interface": "interfaces", "link": "links"}[fault["target"]["entity"]]
-        facts.append({"id": mapped("faults", fault["id"]), "kind": "network.fault." + fault["kind"],
-                      "ownerId": mapped(owner_collection, fault["target"]["id"]),
-                      "data": copy.deepcopy(fault["parameters"]), "references": [],
-                      **trace("faults", fault["id"])})
-    for fact in facts:
-        fact["kindVersion"] = 1
-    new = {"schemaVersion": 3, "id": old["id"], "revision": old["revision"],
-           "elements": elements, "relations": relations, "facts": facts,
-           "simulation": copy.deepcopy(old["simulation"]), "inetOverrides": copy.deepcopy(old["inetOverrides"]),
-           "migrationMetadata": {"sourceSchemaVersion": 2, "namingPolicy": "legacy-ordered-v1"}}
-    if "provenance" in old:
-        new["provenance"] = copy.deepcopy(old["provenance"])
-    return validate_v3(new, inventory)
-
-
-def migrate_v1_to_v3(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    from .semantic import migrate_v1_to_v2
-    result = migrate_v2_to_v3(migrate_v1_to_v2(document, inventory), inventory)
-    result["migrationMetadata"]["sourceSchemaVersion"] = 1
-    return validate_v3(result, inventory)
 
 
 def project_v3_for_engine(
