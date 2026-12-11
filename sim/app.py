@@ -763,7 +763,7 @@ class AppState(ProjectStoreMixin):
         if unknown:
             raise DocumentError("INVALID_ASSERTION_TARGET",
                                 f"rubric references absent device IDs: {sorted(unknown)}")
-        evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "EXPLORATION"
+        evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "CUSTOM_RUN"
         with self.lock:
             if self._shutting_down.is_set():
                 raise RuntimeError("run manager is shutting down")

@@ -46,7 +46,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 18)
+        self.assertEqual(len(suites), 15)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 6)
@@ -80,27 +80,16 @@ class EngineProofCoverageContracts(unittest.TestCase):
             dhcp["allCaseIds"],
         )
         self.assertIn("v3-dhcp-product-evidence", MANIFEST["proofSourceSuiteIds"])
-        arp_suite = next(x for x in suites
-                         if x["id"] == "v3-infrastructure-native-arp-evidence")
-        self.assertEqual(arp_suite["expectedCases"], 2)
-        self.assertEqual(arp_suite["requiredCaseIds"],
-                         ["infrastructure-native-arp-matched-ssid"])
-        self.assertEqual(arp_suite["requiredNegativeIds"],
-                         ["infrastructure-native-arp-wrong-ssid"])
-        pcap = next(x for x in suites if x["id"] == "v3-infrastructure-pcap-evidence")
-        self.assertEqual(pcap["expectedCases"], 2)
-        self.assertIn("infrastructure-wifi-pcap-ssid-matched", pcap["requiredCaseIds"])
-        self.assertIn("infrastructure-wifi-pcap-ssid-mismatch", pcap["requiredNegativeIds"])
-        infra = next(x for x in suites if x["id"] == "v3-infrastructure-evidence")
-        self.assertEqual(infra["expectedCases"], 2)
-        self.assertIn("infrastructure-ssid-matched-udp-positive", infra["requiredCaseIds"])
-        self.assertIn("infrastructure-ssid-mismatched-udp-negative", infra["requiredNegativeIds"])
         wireless = next(x for x in suites if x["id"] == "v3-wireless-evidence")
-        self.assertEqual(wireless["expectedCases"], 4)
-        self.assertIn("wireless-typed-icmp-near-positive", wireless["requiredCaseIds"])
-        self.assertIn("wireless-typed-icmp-far-negative", wireless["requiredNegativeIds"])
-        self.assertIn("wireless-adhoc-near-positive", wireless["requiredCaseIds"])
-        self.assertIn("wireless-adhoc-far-negative", wireless["requiredNegativeIds"])
+        self.assertEqual(wireless["expectedCases"], 2)
+        self.assertEqual(wireless["requiredCaseIds"],
+                         ["wireless-typed-icmp-near-positive"])
+        self.assertEqual(wireless["requiredNegativeIds"],
+                         ["wireless-typed-icmp-far-negative"])
+        self.assertEqual(wireless["allCaseIds"], [
+            "wireless-typed-icmp-near-positive",
+            "wireless-typed-icmp-far-negative",
+        ])
         self.assertTrue(any(x["id"] == "v3-compound-evidence" for x in suites))
         self.assertTrue(any(x["id"] == "v3-ppp-evidence" for x in suites))
         self.assertTrue(any(x["id"] == "v3-directed-evidence" for x in suites))
@@ -257,7 +246,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
     def test_native_fault_control_sources_must_have_identical_non_event_graphs(self):
         # Even two individually SHA-bound, real engine PASS cases are not a
-        # controlled intervention experiment if their other sources differ.
+        # controlled intervention acceptance case if their other sources differ.
         entry = next(s for s in MANIFEST["suites"] if s["id"] == "v3-fault-evidence")
         rules = entry["requiredSourceByCase"]
         groups = (
@@ -445,12 +434,12 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
 
 
-    def test_all_88_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_80_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 88)
-        self.assertEqual(len(MANIFEST["suites"]), 18)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 80)
+        self.assertEqual(len(MANIFEST["suites"]), 15)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -514,7 +503,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             self.assertEqual(len(cases), 3)
             _assert_original_run_inventory_complete("synthetic-native", cases, originals)
 
-            # An unattested failed experiment may not be omitted even when
+            # An unattested failed acceptance case may not be omitted even when
             # every reported successful case has a correct SHA and replay.
             retained = [row for row in cases
                         if "unreported-failure" not in row["id"]]

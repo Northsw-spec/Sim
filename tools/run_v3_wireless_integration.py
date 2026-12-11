@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Real pinned INET 4.7.0 ad-hoc 802.11 distance falsification.
+"""Native product acceptance of typed v3 WLAN IPv4/PingApp near/far behavior.
 
-This is an upstream NED/INI experiment with source-authored overrides,
-NOT a registered product WLAN adapter, AP association proof, or mock.
+The same NetworkDocument v3 and canonical compiler are used by the app.
 """
 from __future__ import annotations
 
@@ -19,7 +18,6 @@ from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_wireless_fixture import (  # noqa: E402
-    adhoc_document, adhoc_expectations,
     typed_adhoc_ping_document, typed_adhoc_ping_expectations,
 )
 
@@ -37,29 +35,6 @@ def main() -> int:
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
 
     reports = []
-    for label, distant in (
-        ("wireless-adhoc-near-positive", False),
-        ("wireless-adhoc-far-negative", True),
-    ):
-        document = validate_document(adhoc_document(distant=distant), inventory)
-        model = compile_document(document, inventory)
-        if (model.status != "GENERATED_NOT_RUN"
-                or model.ned_source.count("AdhocHost") != 3
-                or model.ned_source.count("Ieee80211ScalarRadioMedium") != 2
-                or model.ned_source.count('@display("p=') != 2
-                or "    connections:" in model.ned_source):
-            raise RuntimeError(label + ": NED topology lacks explicit radio or invented a cable")
-        report = _verified_case(
-            label, document, adhoc_expectations(distant=distant),
-            output=output, engine_root=engine_root,
-            inventory_path=inventory_path, timeout=args.timeout,
-        )
-        reports.append(report)
-        print(json.dumps({"id": label, "status": report["status"],
-                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
-
-    # Separate product-relevant typed IPv4 and PingApp proof, NOT a mock:
-    # wlanIndex=0 is a logical INET interface; no radioIn gate or physical wire.
     for label, distant in (
         ("wireless-typed-icmp-near-positive", False),
         ("wireless-typed-icmp-far-negative", True),
@@ -90,10 +65,10 @@ def main() -> int:
         raise RuntimeError("radio result had a dirty source checkout")
     result = {
         "schemaVersion": 1,
-        "suite": "v3-actual-inet-80211-adhoc-research",
+        "suite": "v3-typed-product-wlan-ipv4-icmp",
         "status": "PASS", "cases": len(reports),
         "commitSha": reports[0]["commitSha"],
-        "claim": "native INET ad-hoc UDP radio controls plus typed wlan0 manual IPv4 and PingApp counters, all raw-replayed; not AP association or general WLAN fidelity",
+        "claim": "typed NetworkDocument v3 wlan0 manual IPv4 and PingApp counters, both raw-replayed; not AP association or general WLAN fidelity",
         "results": reports,
     }
     (output / "suite-report.json").write_text(

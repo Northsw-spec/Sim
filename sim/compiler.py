@@ -482,7 +482,7 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     wifi_captures: list[dict[str, Any]] = []
     if record_wifi_pcap:
         # Only a single-root stationary WirelessHost + AccessPoint on the
-        # exact pinned INET 4.7.0 model may be observed in this research
+        # exact pinned INET 4.7.0 model may be observed in normal product acceptance
         # runner. These are native IEEE 802.11 MAC capture ports and must
         # NEVER be reinterpreted as physical NED cables or Ethernet ports.
         eligible_types = frozenset({

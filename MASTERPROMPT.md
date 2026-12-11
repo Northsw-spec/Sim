@@ -7,6 +7,17 @@
 
 **Implementeringsstatus:** Draft-PR #3 innehåller en koordinatfri kanonisk v3-graf, separata layoutdata samt testade, avgränsade CSV/XLSX/ODS-inspektions- och dokumentationsgraf-/UI-flöden, inklusive en källbaserad stegvis illustration. Detta **är inte** bevis för generellt automatisk dokumenttolkning, arkitekturens fullständiga bärkraft, fysisk körbarhet hos importerade dokument eller fungerande ICMP-prober för dem. Faktiskt protokollbevis gäller endast exakt testad revision; se [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md). Historiska PR #2-siffror på `d602b14` (10 motorfall, 148 tester, misslyckade 100/200-värdsprover med `std::bad_alloc`) ger inte stödbevis för PR #3; se [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md).
 
+## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
+
+**Användarbeslut 2026-12-11. Gäller före samtliga äldre avsnitt, kommentarer, planer och historiska undantag.**
+
+1. **Forskning är absolut förbjuden i Sim.** Repositoryt, dess körbara kod, dataformat, UI, verktyg, tester, documentation, paketering och GitHub Actions får inte innehålla forskningslägen, research-only-varianter, forskningsfixturer, sidospår, temporära experimentmotorer eller fristående försök som inte är en del av den verkliga, användaråtkomliga produkten.
+2. **All funktionalitet måste vara produktfunktionalitet** genom kanonisk `NetworkDocument v3`, ägd och versionsbunden motoradapter, samma kompilator/runner som appen och råreproducerbar faktisk OMNeT++/INET-verifiering. Ingen ny isolerad NED/INI-bana, separat C++-observatör, extra forsknings-CLI, alternativt dataplan eller simulering vid sidan av produktmotorn får tillkomma.
+3. **Testning är obligatorisk och är inte forskning.** Endast negativa och positiva regressioner, kompatibilitetsprov, säkerhetsprov, belastningsprov och acceptanstester som bevisar verkliga produktkrav får införas. Testfall får inte användas som undantag för att behålla fristående forskningsimplementationer. Tester ska använda samma faktiska produktkod och aldrig utge historiska sidospår för produktstöd.
+4. **Borttagning, inte namnbyte:** redan existerande forskningsfiler, forskningskörningar, särskilda CI-jobb, forskningsberoenden, arkivposter och dokumentkapitel ska avlägsnas ur den aktuella källträdsrevisionen. Att dölja, inaktivera eller byta namn på ett forskningsspår utan att ta bort den fristående arkitekturen uppfyller inte kravet.
+5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
+6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
+
 ## 0. TOLKNINGSREGEL — VAD ANVÄNDAREN FAKTISKT BESTÄLLER
 
 Målet är **en omfattande, korrekt och utbyggbar nätverkssimulator för Linux**, avsedd för praktisk utbildning och felsökning som nätverkstekniker och nätverkskonsult. Den ska på lång sikt kunna täcka ett mycket stort antal relevanta funktioner i Cisco Packet Tracer och utvidgas bortom dessa där OMNeT++/INET eller sakligt verifierade modellutökningar tillåter det. Packet Tracer är en jämförelse- och kravreferens, inte en licens att påstå funktionsparitet utan tester.
@@ -137,7 +148,7 @@ Enhetlig, versionshanterad och oberoende av GUI och specifika NED-importstränga
 - Fysiska punkt-till-punkt-förbindelser, delade medier, trådlösa radio-/kanalrelationer och skilda logiska overlay-/tunnelrelationer.
 - L2-domäner, VLAN-medlemskap/taggning, bridging, spanning-tree-konfiguration, samt tydlig skillnad mellan dokumenterad avsikt och faktiskt stöd i INET.
 - IPv4/IPv6-adresser, VRF-/routinginstanser, statiska vägar, dynamiska protokoll, grannar och policyanspråk där avsedd semantik kan fastställas.
-- Applikationer, testtrafik, tidpunkter, felinjektioner, komponenttillstånd och experimentplaner.
+- Applikationer, testtrafik, tidpunkter, felinjektioner, komponenttillstånd och verifieringsplaner.
 - Okända eller ännu ej stödda egenskaper bevarade som **dokumenterad källa**, aldrig tyst ignorerade exekverbara egenskaper.
 
 Alla referenser ska vara typade och stabila; enbart ett `id` utan ägarscope får inte misstas för ett globalt unikt interface. Schemafel, dubbelidentifierare, felaktiga korsreferenser och inkonsekventa konfigurationer ska ge kontrollerade fel. En validerad dokumentmodell innebär **inte** automatiskt körbar modell.
@@ -242,7 +253,7 @@ Detta beslut preciserar §1, §1.2, §4.5–4.6 och §4.9; det reducerar **inte*
 - **Fas B (professionell bred användning):** andra rubriker/kolumnordningar, flera dokument/ark, sparade mappningsprofiler, motsägande källor, zoner, etiketter, ringar och redundanta länkar, större grafer, manuell omlayout, användbar konfliktgranskning och verklig Linux-browser-E2E.
 - **Fas C (godtycklig PDF/fritext/bild):** **inte** ett utlovat universellt automatiskt stöd och inte ett dolt beroende till A/B. Kräver separat användarbeslut, hotmodell, faktiska verifieringsfall och manuell källvalidering. Ingen universell korrekthetsgaranti eller AI-gissning.
 
-**Forskning och designreferenser, inte resultatbevis för Sim:** N2G (tabeller/XLSX→diagram), diagrams.net/draw.io (CSV→diagram), NetBox Topology Views (dokumenterade anslutningsrelationer), ELK/elkjs (automatisk layout) och `Northsw-spec/YadiLab_legacy` (import-UX och ELK-implementation). Utvärdera dem som principer; kopiera inte Legacy-motor eller otillåten tredjepartskod. Licens- och källkodskontroll krävs. Externa referenser: https://n2g.readthedocs.io/en/latest/data_plugins/xlsx_data.html ; https://www.drawio.com/docs/manual/insert/insert-from-csv/ ; https://github.com/netbox-community/netbox-topology-views ; https://eclipse.dev/elk/ ; https://github.com/kieler/elkjs .
+**Externa designreferenser, inte resultatbevis för Sim:** N2G (tabeller/XLSX→diagram), diagrams.net/draw.io (CSV→diagram), NetBox Topology Views (dokumenterade anslutningsrelationer), ELK/elkjs (automatisk layout) och `Northsw-spec/YadiLab_legacy` (import-UX och ELK-implementation). Utvärdera dem som principer; kopiera inte Legacy-motor eller otillåten tredjepartskod. Licens- och källkodskontroll krävs. Externa referenser: https://n2g.readthedocs.io/en/latest/data_plugins/xlsx_data.html ; https://www.drawio.com/docs/manual/insert/insert-from-csv/ ; https://github.com/netbox-community/netbox-topology-views ; https://eclipse.dev/elk/ ; https://github.com/kieler/elkjs .
 
 **Svårighet och bevisgräns:** tydlig tabell→enhetsgraf är relativt okomplicerad, men flexibilitet/UX/källkonflikter är svårt och godtycklig fritext är mycket svårt. Ingen subjektiv 0–10-bedömning, ett enda testdokument eller ett ritat diagram får räknas som korrekthetsbevis.
 
@@ -323,7 +334,7 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 ## 8. STYRNING: AI FÅR INTE BYGGA NYTT LAPPVERK
 
-1. **En aktiv implementations-PR åt gången** i ordinarie utveckling. Innan en ny uppgift startar: inventera även draft-/beroende-PR:er och kontrollera aktuell `origin/main`. Ett nytt experiment i separat branch kräver uttryckligt tidsbundet godkännande.
+1. **En aktiv implementations-PR åt gången** i ordinarie utveckling. Innan en ny uppgift startar: inventera även draft-/beroende-PR:er och kontrollera aktuell `origin/main`. En ny produktuppgift i separat branch kräver uttryckligt tidsbundet godkännande.
 2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
 3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
 4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.

@@ -134,25 +134,6 @@ class WirelessBoundaryTests(unittest.TestCase):
             compile_document(doc, INV)
 
 
-    def test_upstream_adhoc_research_fixture_is_deterministic_and_has_no_cable(self):
-        from tools.typed_v3_wireless_fixture import adhoc_document, adhoc_expectations
-        a, b = adhoc_document(distant=False), adhoc_document(distant=True)
-        for document in (a, b):
-            self.assertEqual(validate_document(document, INV), document)
-            self.assertFalse(document["relations"])
-            self.assertFalse(document["facts"])
-            self.assertEqual(document["inetOverrides"]["status"], "NOT_SEMANTICALLY_BOUND")
-            compiled = compile_document(document, INV)
-            self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
-            self.assertNotIn("    connections:", compiled.ned_source)
-            self.assertIn("radioMedium: Ieee80211ScalarRadioMedium", compiled.ned_source)
-        self.assertNotEqual(compile_document(a, INV).network_type,
-                            compile_document(b, INV).network_type)
-        self.assertEqual(adhoc_expectations(distant=False)["assertions"][1]["value"], 4)
-        self.assertEqual(adhoc_expectations(distant=True)["assertions"][1]["value"], 0)
-
-
-
     def test_typed_wlan_is_indexed_not_a_physical_radio_gate(self):
         from tools.typed_v3_wireless_fixture import (
             typed_adhoc_ping_document, typed_adhoc_ping_expectations,

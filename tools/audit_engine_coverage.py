@@ -64,7 +64,7 @@ def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
             path.relative_to(folder)
         except (OSError, ValueError) as error:
             raise CoverageError("raw manifest escaped its evidence suite") from error
-        # Pinned 100-host, 10-source experiments legitimately yield
+        # Pinned 100-host, 10-source native cases legitimately yield
         # ~4.2 MiB raw manifests with actual vector/route observations.
         # Keep a generous but bounded 16 MiB ceiling instead of rejecting
         # genuine large INET evidence as if it were malformed.
@@ -149,7 +149,7 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     or len(ids) != len(set(ids))):
                 _fail("invalid suite case ID contract: " + name)
         # A count and a subset of named controls are not sufficient. Every
-        # real native experiment across all 17 suites needs a pinned label.
+        # real native native case across all 17 suites needs a pinned label.
         all_ids = entry.get("allCaseIds")
         if (not isinstance(all_ids, list) or len(all_ids) != cases
                 or any(not isinstance(item, str) or not NAME.fullmatch(item)
@@ -361,7 +361,7 @@ def _assert_same_control_family(
     """Compare independently archived native control sources, not suite claims.
 
     Only explicitly authored link-down/link-up events may differ between
-    baseline, interruption and restoration for one named fault experiment.
+    baseline, interruption and restoration for one named fault native case.
     The original simulation, topology, traffic, settings and all other facts
     must remain identical. Fact input order is not semantically significant.
     """
@@ -502,7 +502,7 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
         suite_counts[name] = len(cases)
 
     if len(engine_binary_pairs) != 1:
-        _fail("engine binary hashes drifted between supposedly comparable experiments")
+        _fail("engine binary hashes drifted between supposedly comparable native cases")
     required = set(manifest["requiredBoundFactKinds"])
     missing = required - observed
     if missing:

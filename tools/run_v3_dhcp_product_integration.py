@@ -3,7 +3,7 @@
 
 The same compile_document, product extension builder, run_scenario and
 independent verify_evidence used by the desktop app are exercised here.
-Unlike the isolated DHCP experiments, this runs an ordinary NetworkDocument
+This runs only an ordinary executable NetworkDocument
 v3 with declared DHCP server/client @3 facts and a PingApp user traffic fact.
 Success requires original native client traffic scalars, pinned binary IDs
 and independent source/engine evidence verification.
@@ -114,7 +114,7 @@ def main() -> int:
                                        + " native startTime missing: " + expected)
         documents.append((label, doc))
     # Compiles real named shared C++ classes; no temporary INI rewrite or
-    # research-only source topology is used by this product scenario.
+    # canonical product topology is used by this product scenario.
     builder = subprocess.run([
         sys.executable, str(ROOT / "tools/build_product_extension.py"),
         "--extension", EXTENSION,

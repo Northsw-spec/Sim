@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Enforce product-only architecture and CI sources
+        run: python tools/audit_product_scope.py
       - name: Require each registered executable fact kind in source proof contract
         run: python tools/audit_engine_coverage.py --mode static
       - name: Run source-only tests

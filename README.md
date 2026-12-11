@@ -150,40 +150,31 @@ python3 tools/analyze_dhcp_pcap.py ./dhcp.pcap \
 ```
 
 Datan är **observerade paketsändningar**, inte en simulering av
-DHCP-serverns interna leasetabell och inte bevis för att en viss klient
-installerade en adress. Produktens v3 DHCP-protokollbindning är ännu
-`NOT_SEMANTICALLY_BOUND`. En komplett PCAP med noll DHCP-paket
+DHCP-serverns interna leasetabell. En komplett PCAP med noll DHCP-paket
 returnerar noll observationer, inte en uppfunnen lease.
 
-### Native checked DHCP engine – executable, separately gated
+## Körbar DHCPv4-produktadapter
 
-The C++ `sim.observers.CheckedDhcpServer` is an actual OMNeT++/INET
-`DhcpServer` subclass, not a Python lease emulator. It combines source
-checks for pool membership, refusal of currently occupied address
-claims and renewal by a different MAC, and retirement/reuse of expired
-leases, while deferring real DHCPOFFER/DHCPACK and socket/kernel network
-execution to the pinned INET server. The strict dedicated native runner
-is invoked with the already installed pinned engine:
+`network.service.dhcp-server@3` och `network.service.dhcp-client@3`
+använder vanlig `NetworkDocument v3`, samma typade compiler/runner
+som resten av appen och de kompilerade INET-tilläggen
+`CheckedDhcpServer` och `Rfc2131DhcpClient`. Inga andra DHCP-motorer
+eller sidokörningar ingår i den körbara produktarkitekturen.
+
+Produktens sex obligatoriska verkliga motortester omfattar DORA,
+starttider, negativ kontroll, sista giltiga /24-adressen,
+T1-förnyelse och två klienters separata T1-förnyelser med
+verifierade nätverksgränssnitt och PingApp-paket. Fullständig
+RFC 2131-livscykel, relay, flera servrar och T2/expiry ingår ännu
+inte i godkänt produktstöd.
 
 ```bash
-python3 tools/run_native_checked_dhcp.py \
+python3 tools/run_v3_dhcp_product_integration.py \
   --engine-root /path/to/sim-engine \
-  --output /tmp/checked-dhcp-$(date +%s) \
+  --output /tmp/sim-dhcp-product-acceptance \
   --timeout 55
 ```
 
-It compiles the C++ implementation and runs six real INET scenarios
-(three original server controls versus three checked server cases):
-two independent StandardHosts deliberately claiming a collision,
-two independently legitimately claiming free pool slots, and a
-nonrenewing owner followed by a second physical host reclaiming an
-expired one-slot lease. The required independent offline raw replay
-opens all 18 original Ethernet PCAP files and 6 native IPv4 scalar
-files, re-derives the exact source NED/INI and re-verifies the results.
-The CI gates must complete successfully on the exact current commit
-before this code may be asserted to work on the pinned engine.
-
-**This is a constrained native DHCP server component**, not product
-v3 GraphBindingContract registration, DNS/relay, spoof-resistant DHCP,
-complete RFC 2131 or production network protection. Existing
-`NOT_SEMANTICALLY_BOUND` product status remains.
+All utveckling av Sim sker enbart i den kanoniska produktarkitekturen.
+Styrdokumenten och den statiska CI-kontrollen förbjuder
+fristående alternativa utvecklingsspår.

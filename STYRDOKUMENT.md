@@ -7,6 +7,17 @@
 
 **Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; vissa avgränsade dokumentationsflöden är testade i Draft-PR #3, men det generella produktmålet, arkitekturgrindarna och verklig INET-körbarhet för importerade källdokument är **inte** därmed verifierade. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
 
+## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
+
+**Användarbeslut 2026-12-11. Gäller före samtliga äldre avsnitt, kommentarer, planer och historiska undantag.**
+
+1. **Forskning är absolut förbjuden i Sim.** Repositoryt, dess körbara kod, dataformat, UI, verktyg, tester, documentation, paketering och GitHub Actions får inte innehålla forskningslägen, research-only-varianter, forskningsfixturer, sidospår, temporära experimentmotorer eller fristående försök som inte är en del av den verkliga, användaråtkomliga produkten.
+2. **All funktionalitet måste vara produktfunktionalitet** genom kanonisk `NetworkDocument v3`, ägd och versionsbunden motoradapter, samma kompilator/runner som appen och råreproducerbar faktisk OMNeT++/INET-verifiering. Ingen ny isolerad NED/INI-bana, separat C++-observatör, extra forsknings-CLI, alternativt dataplan eller simulering vid sidan av produktmotorn får tillkomma.
+3. **Testning är obligatorisk och är inte forskning.** Endast negativa och positiva regressioner, kompatibilitetsprov, säkerhetsprov, belastningsprov och acceptanstester som bevisar verkliga produktkrav får införas. Testfall får inte användas som undantag för att behålla fristående forskningsimplementationer. Tester ska använda samma faktiska produktkod och aldrig utge historiska sidospår för produktstöd.
+4. **Borttagning, inte namnbyte:** redan existerande forskningsfiler, forskningskörningar, särskilda CI-jobb, forskningsberoenden, arkivposter och dokumentkapitel ska avlägsnas ur den aktuella källträdsrevisionen. Att dölja, inaktivera eller byta namn på ett forskningsspår utan att ta bort den fristående arkitekturen uppfyller inte kravet.
+5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
+6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
+
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
 1. `MASTERPROMPT.md` är **överordnat produkt-, mål- och arkitekturkontrakt**. Detta styrdokument operationaliserar dess krav men får **aldrig** minska produktvisionen, begränsa INET-utrymmet till ett godtyckligt antal protokoll eller godkänna en hårdkodad demonstrationsapp som slutprodukt.

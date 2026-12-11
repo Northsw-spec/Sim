@@ -506,68 +506,16 @@
       "id": "v3-wireless-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 4,
+      "expectedCases": 2,
       "requiredCaseIds": [
-        "wireless-adhoc-near-positive",
         "wireless-typed-icmp-near-positive"
       ],
       "requiredNegativeIds": [
-        "wireless-adhoc-far-negative",
         "wireless-typed-icmp-far-negative"
       ],
       "allCaseIds": [
-        "wireless-adhoc-near-positive",
         "wireless-typed-icmp-near-positive",
-        "wireless-adhoc-far-negative",
         "wireless-typed-icmp-far-negative"
-      ]
-    },
-    {
-      "id": "v3-infrastructure-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": [
-        "infrastructure-ssid-matched-udp-positive"
-      ],
-      "requiredNegativeIds": [
-        "infrastructure-ssid-mismatched-udp-negative"
-      ],
-      "allCaseIds": [
-        "infrastructure-ssid-matched-udp-positive",
-        "infrastructure-ssid-mismatched-udp-negative"
-      ]
-    },
-    {
-      "id": "v3-infrastructure-pcap-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": [
-        "infrastructure-wifi-pcap-ssid-matched"
-      ],
-      "requiredNegativeIds": [
-        "infrastructure-wifi-pcap-ssid-mismatch"
-      ],
-      "allCaseIds": [
-        "infrastructure-wifi-pcap-ssid-matched",
-        "infrastructure-wifi-pcap-ssid-mismatch"
-      ]
-    },
-    {
-      "id": "v3-infrastructure-native-arp-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": [
-        "infrastructure-native-arp-matched-ssid"
-      ],
-      "requiredNegativeIds": [
-        "infrastructure-native-arp-wrong-ssid"
-      ],
-      "allCaseIds": [
-        "infrastructure-native-arp-matched-ssid",
-        "infrastructure-native-arp-wrong-ssid"
       ]
     },
     {
