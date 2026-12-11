@@ -48,6 +48,37 @@ def validate_engine_ir(
         except (KeyError, TypeError) as error:
             raise DocumentError("INVALID_INVENTORY", "invalid NED declarations inventory") from error
 
+    if plan.native_root is not None:
+        root = plan.native_root
+        if plan.nodes or plan.groups or plan.connections or plan.settings:
+            raise DocumentError("ROOT_GRAPH_CONFLICT",
+                                "native network root cannot own generated graph or INI overrides")
+        if (not isinstance(root.ned_type, str)
+                or not NED_TYPE_RE.fullmatch(root.ned_type)):
+            raise DocumentError("INVALID_ROOT_TYPE", "native root NED name is invalid")
+        from .ned_source_classification import (
+            CONTRACT_ID, get_generic_model_contract, _validate_generic_parameters,
+        )
+        if root.model_contract != CONTRACT_ID:
+            raise DocumentError("INVALID_MODEL_CONTRACT", "native root contract ID is invalid")
+        if not isinstance(root.parameters, Mapping):
+            raise DocumentError("INVALID_PARAMETER", "native root parameters must be a mapping")
+        # No root-level capture controls may bypass runner-owned output policy.
+        for key, value in root.parameters.items():
+            if (not isinstance(key, str) or not PARAMETER_RE.fullmatch(key)):
+                raise DocumentError("INVALID_NED_PARAMETER", "invalid native root parameter name")
+            if key.casefold() in {"recordpcap", "numpcaprecorders"}:
+                raise DocumentError("UNSAFE_NATIVE_ROOT_PARAMETER",
+                                    "packet recording is controlled exclusively by the runner")
+            validate_ini_value(value, "$.simulation.nativeRoot.parameters." + key)
+        if inventory is not None:
+            model = get_generic_model_contract(root.ned_type, inventory)
+            if model["kind"] != "network":
+                raise DocumentError("INVALID_ROOT_TYPE", "native root requires a NED network type")
+            if root.source_contract_sha256 != model["genericSourceContractSha256"]:
+                raise DocumentError("MODEL_SOURCE_DRIFT", "native root source lineage has changed")
+            _validate_generic_parameters(model, root.parameters)
+
     groups: dict[str, EngineGroup] = {}
     for group in plan.groups:
         if not isinstance(group.identity, str) or not ID_RE.fullmatch(group.identity) or group.identity in groups:

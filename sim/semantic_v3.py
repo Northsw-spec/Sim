@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 
 from .domain import (
     DocumentError, ID_RE, MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
-    MAX_DOCUMENT_LINKS, TIME_RE, validate_document,
+    MAX_DOCUMENT_LINKS, NED_TYPE_RE, PARAMETER_RE, TIME_RE,
+    validate_document, validate_ini_value,
 )
 from .fact_schema import (
     KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
@@ -427,7 +428,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             occupied.update(regular)
 
     simulation = _mapping(doc["simulation"], "$.simulation")
-    _shape(simulation, {"simTimeLimit", "seed"}, set(), "$.simulation")
+    _shape(simulation, {"simTimeLimit", "seed"}, {"nativeRoot"}, "$.simulation")
     if not isinstance(simulation["simTimeLimit"], str) or not TIME_RE.fullmatch(simulation["simTimeLimit"]):
         _error("INVALID_DURATION", "invalid simulation duration")
     if type(simulation["seed"]) is not int or simulation["seed"] < 0:
@@ -438,6 +439,42 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _error("INVALID_OVERRIDE", "invalid override contract")
     if overrides["status"] == "NO_OVERRIDES" and overrides["settings"]:
         _error("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain settings")
+    if "nativeRoot" in simulation:
+        root = _mapping(simulation["nativeRoot"], "$.simulation.nativeRoot")
+        _shape(root, {"nedType", "modelContract"}, {"parameters"},
+               "$.simulation.nativeRoot")
+        from .ned_source_classification import (
+            CONTRACT_ID, MAX_MODEL_PARAMETERS, _validate_generic_parameters,
+            get_generic_model_contract,
+        )
+        if root["modelContract"] != CONTRACT_ID:
+            _error("INVALID_MODEL_CONTRACT", "unknown pinned native root contract",
+                   "$.simulation.nativeRoot.modelContract")
+        name = root["nedType"]
+        if not isinstance(name, str) or not NED_TYPE_RE.fullmatch(name):
+            _error("INVALID_ROOT_TYPE", "native root needs a qualified NED type",
+                   "$.simulation.nativeRoot.nedType")
+        params = _mapping(root.get("parameters", {}), "$.simulation.nativeRoot.parameters")
+        if len(params) > MAX_MODEL_PARAMETERS:
+            _error("RESOURCE_LIMIT", "too many native root parameters")
+        for key, value in params.items():
+            if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
+                _error("INVALID_NED_PARAMETER", "native root parameter name is invalid")
+            validate_ini_value(value, "$.simulation.nativeRoot.parameters." + key)
+        # Native NED already owns the complete internal hierarchy. Mixing
+        # source-authored graph elements or free-form INI would invent an
+        # unsupported attachment/ownership mechanism.
+        if elements or relations or facts:
+            _error("ROOT_GRAPH_CONFLICT",
+                   "native root cannot be combined with generated graph resources")
+        if overrides["settings"]:
+            _error("UNOWNED_MODEL_OVERRIDE",
+                   "native root accepts typed parameters, not unrestricted INI overrides")
+        if inventory is not None:
+            model = get_generic_model_contract(name, inventory)
+            if model["kind"] != "network":
+                _error("INVALID_ROOT_TYPE", "native root must be a NED network declaration")
+            _validate_generic_parameters(model, params)
 
     catalogue = _schema_catalogue()
     unique_values: dict[tuple[str, str], set[tuple[Any, ...]]] = defaultdict(set)

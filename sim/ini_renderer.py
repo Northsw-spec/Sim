@@ -76,8 +76,18 @@ def render_ini(
     # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
     # unused-entry-check / unused-entry-check-time options. Do not copy
     # options from the latest online manual into a pinned older engine.
-    ini = ["[General]", f"network = sim.generated.{network_name}",
+    # A native network root is selected directly by OMNeT++, not wrapped
+    # inside a generated compound module. Existing graph documents retain
+    # their original generated-root behavior unchanged.
+    selected_network = (plan.native_root.ned_type if plan.native_root is not None
+                        else "sim.generated." + network_name)
+    ini = ["[General]", f"network = {selected_network}",
            f"sim-time-limit = {plan.time_limit}", f"seed-set = {plan.seed}"]
+    if plan.native_root is not None:
+        for name, value in sorted(plan.native_root.parameters.items()):
+            # A single-level wildcard targets the native network root itself.
+            # The pinned OMNeT++ INI resolver owns the actual value semantics.
+            ini.append(f"*.{name} = {_literal(value)}")
     for _precedence, path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]

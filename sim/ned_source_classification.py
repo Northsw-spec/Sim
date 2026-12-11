@@ -407,7 +407,39 @@ def classify_index(index: Mapping[str, Any], inventory: Mapping[str, Any]) -> di
 
 @lru_cache(maxsize=1)
 def load_classification() -> dict[str, Any]:
-    return json.loads(CLASSIFICATION_PATH.read_text(encoding="utf-8"))
+    catalogue = json.loads(CLASSIFICATION_PATH.read_text(encoding="utf-8"))
+    # Product execution capabilities are not claims of native behavior or
+    # source AST properties. Keep the pinned source-only catalogue byte-identical
+    # while projecting the explicitly implemented runtime root-selection context.
+    # This projection can be removed when the complete generated catalogue is
+    # regenerated and shipped with the root feature in a reviewed build.
+    ready = blocked = 0
+    for model in catalogue["models"]:
+        if model["kind"] != "network":
+            continue
+        root = next(context for context in model["contextCoverage"]
+                    if context["context"] == "simulation_root")
+        source = next(context for context in model["contextCoverage"]
+                      if context["context"] == "module_instance")
+        if root["status"] != "NOT_IMPLEMENTED":
+            raise ValueError("unexpected pinned root capability context")
+        root["status"] = source["status"]
+        root["nativeValidation"] = source["nativeValidation"]
+        root["blockers"] = list(source["blockers"])
+        if source["status"] == "SOURCE_SCHEMA_READY":
+            ready += 1
+        else:
+            blocked += 1
+    catalogue["coverageSummary"]["byContextAndStatus"]["simulation_root"] = {
+        status: amount for status, amount in
+        (("SOURCE_SCHEMA_READY", ready), ("BLOCKED", blocked)) if amount
+    }
+    kinds = catalogue["coverageSummary"]["byKindAndContextStatus"]["network"]
+    kinds["SOURCE_SCHEMA_READY"] = kinds.get("SOURCE_SCHEMA_READY", 0) + ready
+    if blocked:
+        kinds["BLOCKED"] = kinds.get("BLOCKED", 0) + blocked
+    kinds.pop("NOT_IMPLEMENTED", None)
+    return catalogue
 
 
 def validate_general_model_bindings(

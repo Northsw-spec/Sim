@@ -158,9 +158,9 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertEqual(network["contextCoverage"][0]["status"], "SOURCE_SCHEMA_READY")
         root = next(context for context in network["contextCoverage"]
                     if context["context"] == "simulation_root")
-        self.assertEqual(root["status"], "NOT_IMPLEMENTED")
-        self.assertIn("ROOT_NETWORK_SELECTION_NOT_IMPLEMENTED",
-                      {item["code"] for item in root["blockers"]})
+        self.assertEqual(root["status"], "SOURCE_SCHEMA_READY")
+        self.assertEqual(root["nativeValidation"], "REQUIRED")
+        self.assertEqual(root["blockers"], [])
 
         document = {
             "schemaVersion": 3, "id": "generic-network-compound-instance", "revision": 0,
@@ -183,6 +183,63 @@ class InetModelClassificationTests(unittest.TestCase):
         altered = replace(node, model_source_contract_sha256="0" * 64)
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
+
+    def test_native_inet_network_selected_as_actual_simulation_root(self):
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        network_type = "inet.networks.ethernet.LinearNetwork"
+        model_contract = next(row for row in load_classification()["models"]
+                              if row["type"] == network_type)
+        document = {
+            "schemaVersion": 3, "id": "native-inet-network-root", "revision": 0,
+            "elements": [], "relations": [], "facts": [],
+            "simulation": {
+                "simTimeLimit": "1s", "seed": 17,
+                "nativeRoot": {"nedType": network_type,
+                               "modelContract": CONTRACT_ID,
+                               "parameters": {"hasGlobalArp": False}},
+            },
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        generated = compile_document(document, INVENTORY)
+        self.assertEqual(generated.network_type, network_type)
+        self.assertIn("network = " + network_type, generated.ini_source)
+        self.assertIn("*.hasGlobalArp = false", generated.ini_source)
+        self.assertNotIn("network = sim.generated.", generated.ini_source)
+        plan = EngineIR.from_graph(document)
+        self.assertEqual(plan.native_root.source_contract_sha256,
+                         model_contract["genericSourceContractSha256"])
+        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["nedType"],
+                         network_type)
+        forged = replace(plan.native_root, source_contract_sha256="0" * 64)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, native_root=forged), INVENTORY)
+
+        for root_type in ("inet.node.inet.StandardHost",
+                          "inet.common.Cable", "inet.queueing.contract.IPacketFlow"):
+            invalid = copy.deepcopy(document)
+            invalid["simulation"]["nativeRoot"]["nedType"] = root_type
+            with self.assertRaises(DocumentError):
+                compile_document(invalid, INVENTORY)
+
+        mixed = copy.deepcopy(document)
+        mixed["elements"] = [{"id": "unexpected", "kind": "network.module",
+                               "properties": {}}]
+        with self.assertRaisesRegex(DocumentError, "ROOT_GRAPH_CONFLICT"):
+            compile_document(mixed, INVENTORY)
+        overridden = copy.deepcopy(document)
+        overridden["inetOverrides"] = {
+            "status": "NOT_SEMANTICALLY_BOUND", "settings": [{
+                "scope": "global", "path": "foo", "value": 1,
+            }],
+        }
+        with self.assertRaisesRegex(DocumentError, "UNOWNED_MODEL_OVERRIDE"):
+            compile_document(overridden, INVENTORY)
+        captured = copy.deepcopy(document)
+        captured["simulation"]["nativeRoot"]["parameters"] = {"recordPcap": True}
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_NATIVE_ROOT_PARAMETER"):
+            compile_document(captured, INVENTORY)
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_NATIVE_ROOT_CAPTURE"):
+            compile_document(document, INVENTORY, record_pcap=True)
 
     def test_pinned_omnet_channel_lineage_compiles_with_typed_inherited_parameters(self):
         catalogue = load_classification()

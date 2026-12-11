@@ -161,6 +161,9 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             link.channel_type, physical_gates[left_gate], link.channel_parameters,
             inet_version=inventory.get("inet", {}).get("version"),
         )
+    if plan.native_root is not None and (record_pcap or record_wifi_pcap):
+        raise DocumentError("UNSUPPORTED_NATIVE_ROOT_CAPTURE",
+                            "native network roots need separately verified capture bindings")
     type_kinds = {entry["type"]: entry["kind"] for entry in inventory["declarations"]}
     type_kinds.update({entry["type"]: entry["kind"] for entry in inventory.get("productModules", [])})
     topology = render_ned(plan)
@@ -187,7 +190,8 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             raise DocumentError("INVALID_CHANNEL_TYPE", f"{channel!r} is not a NED channel")
 
     return GeneratedModel(
-        network_type=f"sim.generated.{network_name}",
+        network_type=(plan.native_root.ned_type if plan.native_root is not None
+                      else f"sim.generated.{network_name}"),
         ned_path=f"sim/generated/{network_name}.ned",
         ned_source=ned_source,
         ini_source=ini_source,

@@ -174,6 +174,23 @@ class EngineSetting:
 
 
 @dataclass(frozen=True)
+class EngineNativeRoot:
+    """Exact source-authorized native NED network, not a generated wrapper."""
+    ned_type: str
+    model_contract: str
+    source_contract_sha256: str | None
+    parameters: Mapping[str, Any]
+
+    def stable_fingerprint(self) -> dict[str, Any]:
+        return {
+            "nedType": self.ned_type,
+            "modelContract": self.model_contract,
+            "modelSourceContractSha256": self.source_contract_sha256,
+            "parameters": copy.deepcopy(self.parameters),
+        }
+
+
+@dataclass(frozen=True)
 class EngineIR:
     identity: str
     revision: int
@@ -185,6 +202,7 @@ class EngineIR:
     provenance: Any = None
     naming_policy: str = "legacy-ordered-v1"
     groups: tuple[EngineGroup, ...] = ()
+    native_root: EngineNativeRoot | None = None
 
     @classmethod
     def from_legacy(cls, document: Mapping[str, Any]) -> "EngineIR":
@@ -205,7 +223,8 @@ class EngineIR:
         generic = (any(item.get("properties", {}).get("binding", {}).get("modelContract")
                        for item in document["elements"])
                    or any(item.get("properties", {}).get("channelModelContract")
-                          for item in document["relations"]))
+                          for item in document["relations"])
+                   or "nativeRoot" in document["simulation"])
         if generic:
             from .ned_source_classification import load_classification
             source_hashes = {row["type"]: row["genericSourceContractSha256"]
@@ -287,6 +306,12 @@ class EngineIR:
             copy.deepcopy(document.get("provenance")),
             "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
             groups,
+            (EngineNativeRoot(
+                document["simulation"]["nativeRoot"]["nedType"],
+                document["simulation"]["nativeRoot"]["modelContract"],
+                source_hashes.get(document["simulation"]["nativeRoot"]["nedType"]),
+                copy.deepcopy(document["simulation"]["nativeRoot"].get("parameters", {})),
+            ) if "nativeRoot" in document["simulation"] else None),
         )
 
     def resolved_ned_names(self) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -372,6 +397,8 @@ class EngineIR:
         if self.naming_policy == "canonical-v3":
             # Domain-separate the new naming hash from legacy ordered hashes.
             result["namingPolicy"] = self.naming_policy
+        if self.native_root is not None:
+            result["nativeRoot"] = self.native_root.stable_fingerprint()
         if self.provenance is not None:
             result["provenance"] = copy.deepcopy(self.provenance)
         return result

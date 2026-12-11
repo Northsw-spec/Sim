@@ -85,7 +85,7 @@ def main() -> int:
 
     # INET `network` declarations are compound module types. Preserve their
     # internal topology as native-owned and verify one can be instantiated
-    # opaquely inside the generated network. Root selection remains separate.
+    # opaquely inside the generated network. Root selection is separately tested.
     network_type = "inet.networks.ethernet.LinearNetwork"
     if not classified[network_type]["genericInstantiationEligible"]:
         raise RuntimeError("selected INET network lacks a complete instance schema")
@@ -111,6 +111,34 @@ def main() -> int:
     )
     results.append(report)
     print(json.dumps({"case": "general-inet-linear-network-module-engine-tested",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
+    # Select the actual pinned INET network declaration as the OMNeT++
+    # simulation root, not as a generated child. This is native construction
+    # evidence only; an empty behavioral rubric cannot prove packet delivery.
+    direct_root = {
+        "schemaVersion": 3, "id": "generic-inet-linear-native-root", "revision": 0,
+        "elements": [], "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "1s", "seed": 17,
+                       "nativeRoot": {"nedType": network_type,
+                                      "modelContract": CONTRACT_ID,
+                                      "parameters": {}}},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    selected = compile_document(direct_root, inventory)
+    if (selected.network_type != network_type
+            or "network = " + network_type not in selected.ini_source
+            or "network = sim.generated." in selected.ini_source):
+        raise RuntimeError("native root selector did not preserve the upstream network")
+    report = _verified_case(
+        "general-inet-linear-network-native-root-engine-tested", direct_root,
+        {"schemaVersion": 1, "assertions": []}, output=output,
+        engine_root=args.engine_root.resolve(), inventory_path=args.inventory.resolve(),
+        timeout=args.timeout, expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-inet-linear-network-native-root-engine-tested",
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
