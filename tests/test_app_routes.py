@@ -25,6 +25,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             engine_info=Mock(return_value={"status": "UNAVAILABLE"}),
             capability_summary=Mock(return_value={"registeredAdapters": 9}),
             model_list=Mock(return_value={"total": 0, "items": []}),
+            model_detail=Mock(return_value={"classification": {"status": "BLOCKED"}}),
             scenarios_list=Mock(return_value=[]),
             list_projects=Mock(return_value=[]),
             list_runs=Mock(return_value=[]),
@@ -89,6 +90,12 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         state.model_list.assert_called_once_with("ospf", 100000, 200)
         with self.assertRaises(ValueError):
             dispatch_get(state, "/api/models", "/api/models?offset=nope", **options)
+        detail = dispatch_get(
+            state, "/api/models/inet.queueing.contract.IActivePacketSource",
+            "/api/models/inet.queueing.contract.IActivePacketSource", **options)
+        self.assertEqual(detail["classification"]["status"], "BLOCKED")
+        state.model_detail.assert_called_once_with(
+            "inet.queueing.contract.IActivePacketSource")
 
     def test_post_routes_are_strict_and_do_not_evaluate_undesignated_action(self):
         state = self._state()

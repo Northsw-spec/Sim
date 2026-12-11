@@ -196,7 +196,9 @@ def _read_declaration(
                 "type": param.get("type"),
                 "isPattern": param.get("is-pattern") == "true",
                 "isDefault": param.get("is-default") == "true",
+                "isVolatile": param.get("is-volatile") == "true",
                 "declaredValue": param.get("value"),
+                "properties": _properties(param),
             }
             for param in (params.findall("param") if params is not None else [])
         ],
@@ -390,6 +392,14 @@ def export_from_pinned_engine(
         environment = dict(os.environ)
         lib = str(engine / "omnetpp-6.4.0" / "lib")
         environment["LD_LIBRARY_PATH"] = lib + ":" + environment.get("LD_LIBRARY_PATH", "")
+        validated = subprocess.run(
+            [str(nedtool), "validate", str(inet / "src")],
+            capture_output=True, text=True, timeout=timeout,
+            env=environment, cwd=directory,
+        )
+        if validated.returncode:
+            raise ValueError("pinned native NED validation failed: "
+                             + validated.stderr[-3000:])
         result = subprocess.run(
             [str(nedtool), "convert", "--xml", "--merge", "--srcloc",
              "-o", str(output), str(inet / "src")],

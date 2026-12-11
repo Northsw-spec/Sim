@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Pinned native proof for opt-in AST contracts on a real source/sink graph."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from sim.compiler import compile_document  # noqa: E402
+from sim.inet_model_classification import CONTRACT_ID, load_classification  # noqa: E402
+from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
+from tools.typed_v3_directed_fixture import (  # noqa: E402
+    directed_packet_document, directed_packet_expectations,
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--inventory", type=Path,
+                        default=ROOT / "capabilities/inet-4.7.0.json")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=40)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
+    classified = {row["type"]: row for row in load_classification()["models"]}
+    results = []
+    for label, slow in (("general-source-sink-positive", False),
+                        ("general-source-sink-slow-control", True)):
+        document = directed_packet_document(slow=slow)
+        for item in document["elements"]:
+            if item["kind"] == "network.module":
+                model_type = item["properties"]["binding"]["nedType"]
+                if not classified[model_type]["generalConfigurationEligible"]:
+                    raise RuntimeError("selected native model lacks a complete source contract")
+                item["properties"]["binding"]["modelContract"] = CONTRACT_ID
+        model = compile_document(document, inventory)
+        if ("ActivePacketSource" not in model.ned_source
+                or "PassivePacketSink" not in model.ned_source
+                or "packetLength = 100B;" not in model.ned_source):
+            raise RuntimeError("general model contract did not produce source-bound NED")
+        report = _verified_case(
+            label, document, directed_packet_expectations(slow=slow),
+            output=output, engine_root=args.engine_root.resolve(),
+            inventory_path=args.inventory.resolve(), timeout=args.timeout,
+        )
+        results.append(report)
+        print(json.dumps({"case": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+    if not all(row["workingTreeClean"] for row in results):
+        raise RuntimeError("native evidence used an uncommitted source tree")
+    if len({row["commitSha"] for row in results}) != 1:
+        raise RuntimeError("native evidence spans different commits")
+    print(json.dumps({"status": "ENGINE_EXECUTED", "cases": len(results),
+                      "commitSha": results[0]["commitSha"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

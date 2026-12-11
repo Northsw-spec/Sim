@@ -83,6 +83,14 @@ jobs:
           python3 tools/audit_ned_contracts.py \
             --index "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json" \
             --output "$RUNNER_TEMP/v3-ned-ast-evidence/reviewed-contract-audit.json"
+      - name: Verify deterministic pinned model classification against native AST
+        run: |
+          python3 tools/classify_inet_models.py \
+            --index "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json" \
+            --inventory capabilities/inet-4.7.0.json \
+            --output "$RUNNER_TEMP/v3-ned-ast-evidence/model-classification.json"
+          cmp capabilities/inet-4.7.0-model-classification.json \
+            "$RUNNER_TEMP/v3-ned-ast-evidence/model-classification.json"
       # Run the executable DHCP product adapter first to fail fast before
       # the other required product integration scenarios.
       - name: Execute actual v3 DHCP product source with compiled native server/client and ICMP
@@ -121,6 +129,12 @@ jobs:
           python3 tools/run_v3_directed_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-directed-evidence" \
+            --timeout 40
+      - name: Run opt-in general model contract through real INET with raw replay
+        run: |
+          python3 tools/run_v3_general_model_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-general-model-evidence" \
             --timeout 40
       - name: Run real nested NED compound module paths and local packet flows
         run: |

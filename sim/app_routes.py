@@ -57,6 +57,9 @@ def dispatch_get(
         offset = max(0, min(int(query.get("offset", ["0"])[0]), 100_000))
         limit = max(1, min(int(query.get("limit", ["100"])[0]), 200))
         return state.model_list(term, offset, limit)
+    model = re.fullmatch(r"/api/models/([A-Za-z0-9_.]+)", path)
+    if model:
+        return state.model_detail(model.group(1))
     if path == "/api/projects":
         return {"items": state.list_projects()}
     if path == "/api/runs":

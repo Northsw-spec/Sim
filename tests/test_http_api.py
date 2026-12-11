@@ -303,6 +303,21 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("inet.node.ospfv2.OspfRouter", result["profiles"])
         self.assertNotIn("inet.node.inet.OspfRouter", result["profiles"])
 
+    def test_pinned_model_classification_is_authenticated_and_explains_blockers(self):
+        path = "/api/models/inet.queueing.contract.IActivePacketSource"
+        self.assertEqual(self.call("GET", path, authenticated=False)[0], 401)
+        status, response = self.call("GET", path)
+        self.assertEqual(status, 200)
+        self.assertEqual(response["classification"]["status"], "BLOCKED")
+        self.assertIn("ABSTRACT_INTERFACE",
+                      {item["code"] for item in response["classification"]["blockers"]})
+        status, models = self.call("GET", "/api/models?q=ActivePacketSource&limit=5")
+        self.assertEqual(status, 200)
+        source = next(item for item in models["items"]
+                      if item["type"] == "inet.queueing.source.ActivePacketSource")
+        self.assertEqual(source["classification"]["requiredParameters"],
+                         ["packetLength", "productionInterval"])
+
     def test_capability_catalog_separates_declared_types_from_bound_protocols(self):
         status, response = self.call("GET", "/api/capabilities")
         self.assertEqual(status, 200)

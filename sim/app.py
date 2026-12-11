@@ -184,9 +184,23 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         return [{key: value for key, value in item.items() if key not in {"document", "expectations"}} for item in self.scenarios]
 
     def model_list(self, query: str = "", offset: int = 0, limit: int = 100) -> dict[str, Any]:
+        from .inet_model_classification import load_classification
+        classified = {row["type"]: row for row in load_classification()["models"]}
         records = []
         for item in self.inventory["declarations"]:
-            records.append({**item, "profile": MODEL_PROFILES.get(item["type"])})
+            contract = classified.get(item["type"])
+            summary = None if contract is None or contract["sourceSha256"] != item["sourceSha256"] else {
+                "status": contract["status"],
+                "generalConfigurationEligible": contract["generalConfigurationEligible"],
+                "engineIrCompatible": contract["engineIrCompatible"],
+                "abstract": contract["abstract"],
+                "requiredParameters": contract["requiredParameters"],
+                "blockers": contract["blockers"],
+                "engineStatus": contract["engineStatus"],
+                "behaviorStatus": contract["behaviorStatus"],
+            }
+            records.append({**item, "profile": MODEL_PROFILES.get(item["type"]),
+                            "classification": summary})
         for item in self.inventory.get("productModules", []):
             records.append({**item, "profile": None})
         if query:
@@ -194,6 +208,18 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             records = [item for item in records if needle in item["type"].casefold() or needle in item.get("kind", "").casefold()]
         records.sort(key=lambda item: item["type"])
         return {"total": len(records), "offset": offset, "items": records[offset:offset + limit]}
+
+    def model_detail(self, name: str) -> dict[str, Any]:
+        from .inet_model_classification import load_classification
+        declared = next((row for row in self.inventory["declarations"]
+                         if row["type"] == name), None)
+        if declared is None:
+            raise KeyError("INET model was not found")
+        classified = next((row for row in load_classification()["models"]
+                           if row["type"] == name), None)
+        if classified is None or classified["sourceSha256"] != declared["sourceSha256"]:
+            raise ValueError("pinned model classification does not match source inventory")
+        return {"inventory": declared, "classification": classified}
 
     def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
         with self.lock:

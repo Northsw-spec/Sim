@@ -247,8 +247,12 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                        "$.elements.properties.vendorProfile")
         if kind in {"network.device", "network.module"} and "binding" in properties:
             binding = _mapping(properties["binding"], "$.elements.properties.binding")
-            if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters", "nedPosition"}:
+            if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters", "nedPosition", "modelContract"}:
                 _error("INVALID_BINDING", "unexpected physical engine binding fields")
+            if "modelContract" in binding:
+                from .inet_model_classification import CONTRACT_ID
+                if kind != "network.module" or binding["modelContract"] != CONTRACT_ID:
+                    _error("INVALID_MODEL_CONTRACT", "unknown general INET model contract")
             if "nedPosition" in binding:
                 # A NED placement input is a model fact, not the draggable
                 # UI/presentation layout. No inferred radio connectivity.
