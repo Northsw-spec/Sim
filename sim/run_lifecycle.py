@@ -163,7 +163,7 @@ class RunLifecycleMixin:
                 if not any(marker in command for marker in markers):
                     continue
                 environ = read_bounded_regular_bytes(entry / "environ", 128 * 1024)
-                if expected in environ.split(b"\\x00"):
+                if expected in environ.split(b"\x00"):
                     return True
             except (OSError, ValueError, UnicodeError, RuntimeError):
                 continue
