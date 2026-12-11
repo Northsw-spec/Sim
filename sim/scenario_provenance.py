@@ -32,6 +32,7 @@ EVIDENCE_SOURCE_FILES = (
     # even when an older run manifest had no eventlog visualization.
     "sim/kernel_cable_hops.py",
     "sim/observed_timeline.py",
+    "sim/run_observations.py",
     "sim/pcap.py",
     "sim/pcap_wifi.py",
     "sim/pcap_arp.py",

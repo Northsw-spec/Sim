@@ -15,6 +15,7 @@ from pathlib import Path
 from sim.app import AppState
 from sim.run_evidence_store import RunEvidenceStoreMixin
 from sim.run_lifecycle import RunLifecycleMixin, now_utc
+from sim.run_observations import RunObservationsMixin
 
 
 class RunServiceBoundariesTests(unittest.TestCase):
@@ -33,9 +34,18 @@ class RunServiceBoundariesTests(unittest.TestCase):
             with self.subTest(method=name):
                 self.assertNotIn(name, AppState.__dict__)
                 self.assertTrue(callable(getattr(RunEvidenceStoreMixin, name)))
+        for name in (
+            "_verified_manifest_snapshot", "observed_run_cable_hops",
+            "_observed_isolated_icmp_probe", "observed_icmp_replies",
+            "observed_arp_counters", "observed_ethernet_pcap",
+            "observed_run_timeline",
+        ):
+            with self.subTest(method=name):
+                self.assertNotIn(name, AppState.__dict__)
+                self.assertTrue(callable(getattr(RunObservationsMixin, name)))
 
     def test_service_modules_cannot_import_http_transport_or_engine_protocol(self):
-        for module in ("run_lifecycle", "run_evidence_store"):
+        for module in ("run_lifecycle", "run_evidence_store", "run_observations"):
             text = (Path(__file__).resolve().parents[1] / "sim" / (module + ".py")
                     ).read_text(encoding="utf-8")
             self.assertNotIn("from .app import", text)
@@ -85,6 +95,30 @@ class RunServiceBoundariesTests(unittest.TestCase):
                     with state._run_operation("a" * 32):
                         self.assertEqual(len(state._run_operation_locks), 1)
                         raise ValueError("failure")
+            self.assertEqual(state._run_operation_locks, {})
+
+    def test_observations_reject_unverified_and_invalid_run_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine",
+                             Path(temporary) / "data", "secret", "csrf")
+            run_id = "b" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "ENGINE_ERROR",
+                "runDirectory": str(folder),
+            }
+            for name in (
+                "observed_run_cable_hops", "observed_icmp_replies",
+                "observed_arp_counters", "observed_ethernet_pcap",
+                "observed_run_timeline",
+            ):
+                with self.subTest(name=name):
+                    method = getattr(state, name)
+                    with self.assertRaises(KeyError):
+                        method("../invalid")
+                    with self.assertRaises(RuntimeError):
+                        method(run_id)
             self.assertEqual(state._run_operation_locks, {})
 
 

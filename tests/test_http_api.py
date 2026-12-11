@@ -456,7 +456,7 @@ class HttpApiTests(unittest.TestCase):
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         # A scalar parser reopening the hashed file would be vulnerable to
         # replacement between digest verification and interpretation.
-        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
+        with (mock.patch("sim.run_observations.verify_evidence",return_value=proof) as verifier,
               mock.patch("sim.verified_isolated_probe.parse_scalars",
                          side_effect=AssertionError("reopened verified scalar path"))):
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies",
@@ -479,7 +479,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertFalse(arp["arpSessionVerified"])
             self.assertEqual(arp["scalarSha256"],out["scalarSha256"])
             self.assertEqual(verifier.call_count,2)
-            with mock.patch("sim.app.verify_evidence",
+            with mock.patch("sim.run_observations.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/arp-counters")[0],409)
@@ -542,8 +542,8 @@ class HttpApiTests(unittest.TestCase):
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         from sim.kernel_cable_hops import parse_declared_kernel_hops
-        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
-              mock.patch("sim.app.parse_declared_kernel_hops",
+        with (mock.patch("sim.run_observations.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.run_observations.parse_declared_kernel_hops",
                          wraps=parse_declared_kernel_hops) as parser):
             status,out=self.call("GET",f"/api/runs/{run_id}/cable-hops")
             self.assertIsInstance(parser.call_args.args[0],bytes)
@@ -556,7 +556,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(out["observations"][0]["relationId"],"access-cable")
             self.assertFalse(out["packetDeliveryVerified"])
             self.assertEqual(verifier.call_count,1)
-            with mock.patch("sim.app.verify_evidence",
+            with mock.patch("sim.run_observations.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
             raw.write_text(log.replace("td 0.01","td 0.02"),encoding="utf-8")
@@ -605,8 +605,8 @@ class HttpApiTests(unittest.TestCase):
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
         # Verified .vec bytes must be parsed without reopening the path.
         from sim.observed_timeline import observed_packet_vectors
-        with (mock.patch("sim.app.verify_evidence",return_value=proof) as verifier,
-              mock.patch("sim.app.observed_packet_vectors",
+        with (mock.patch("sim.run_observations.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.run_observations.observed_packet_vectors",
                          wraps=observed_packet_vectors) as parser):
             status,observed=self.call("GET",f"/api/runs/{run_id}/observations")
             self.assertIsInstance(parser.call_args.args[0],bytes)
@@ -618,7 +618,7 @@ class HttpApiTests(unittest.TestCase):
                              "net.host-a.app[0]")
             self.assertEqual(observed["observations"][0]["simTimeSeconds"],"0.250")
             self.assertEqual(verifier.call_count,1)
-            with mock.patch("sim.app.verify_evidence",
+            with mock.patch("sim.run_observations.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/observations")[0],409)
             vector.write_text("version 3\nvector 1 n txPk:vector ETV\n1 5 0.25 1\n")
@@ -626,7 +626,7 @@ class HttpApiTests(unittest.TestCase):
             self.assertEqual(status,409)
         # Without a verified engine identity it must fail even with matching bytes.
         vector.write_bytes(raw)
-        with mock.patch("sim.app.verify_evidence",side_effect=ValueError("not verified")):
+        with mock.patch("sim.run_observations.verify_evidence",side_effect=ValueError("not verified")):
             status,_=self.call("GET",f"/api/runs/{run_id}/observations")
             self.assertEqual(status,409)
 
@@ -780,7 +780,7 @@ class HttpApiTests(unittest.TestCase):
         proof={"verified":True,"status":"ENGINE_TESTED",
                "commitSha":"mocked-http-contract-only",
                "manifestSha256":digest(manifest.read_bytes())}
-        with mock.patch("sim.app.verify_evidence",return_value=proof):
+        with mock.patch("sim.run_observations.verify_evidence",return_value=proof):
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap",
                                        authenticated=False)[0],401)
             status,out=self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")
@@ -826,7 +826,7 @@ class HttpApiTests(unittest.TestCase):
             record["sourceBinding"]=binding
             self.state._persist_run(record)
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],200)
-            with mock.patch("sim.app.verify_evidence",
+            with mock.patch("sim.run_observations.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/ethernet-pcap")[0],409)
             record["sourceBinding"]={**binding,"pcapCaptureRequested":False}

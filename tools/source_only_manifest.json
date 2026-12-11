@@ -107,6 +107,7 @@
     "sim/reviewed_ned_gate_shapes.py",
     "sim/run_evidence_store.py",
     "sim/run_lifecycle.py",
+    "sim/run_observations.py",
     "sim/runner_protocol.py",
     "sim/runtime_interactions.py",
     "sim/sca.py",
