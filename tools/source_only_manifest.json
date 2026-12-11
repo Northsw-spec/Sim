@@ -216,6 +216,7 @@
     "tests/test_source_provenance.py",
     "tests/test_storage_quota.py",
     "tests/test_ui_lifecycle.py",
+    "tests/test_v3_browser_evidence.py",
     "tests/test_v3_naming_policy.py",
     "tests/test_v3_scale_integration.py",
     "tests/test_v3_scenario_provenance.py",

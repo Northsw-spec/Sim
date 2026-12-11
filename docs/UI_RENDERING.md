@@ -69,3 +69,20 @@ grafikkortsminne eller tidsåtgång i millisekunder.
 För mycket stora nät kan ytterligare culling,
 viewport-rendering och profilerad layout behövas,
 men aldrig med förlust av käll- eller motordata.
+
+
+## Explicit native construction vs observed behavior
+
+The classic and v3 browser editors now share `run-proof-label.js`, a
+display-only status classifier. `ENGINE_TESTED` is labeled construction
+only, never proof of packet delivery. Positive verification statuses receive
+a behavior-evidence label only when the returned manifest contains explicit
+assertions all marked passed. A success-like status without such evidence
+is flagged as missing behavior evidence, not silently called verified.
+
+The v3 DHCP capture reporter and file UI have been moved into
+`v3-dhcp.js` with injected DOM, API and status callbacks. This is purely
+a browser UI module; its PCAP observations are not OMNeT++ behavior proof.
+Both assets are explicitly served by the local app and loaded before
+the editor consumers. Source-only Node tests and the real browser smoke
+exercise their integration. No network protocol behavior is synthesized.
