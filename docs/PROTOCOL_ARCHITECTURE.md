@@ -16,7 +16,10 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | IR-validering | `sim/ir_validation.py` | Separata kontrakt för NED-gates, grupphierarki, källägarskap, anslutningar och INI-konflikter | Innehålla protokollsimulering eller grafmigrering |
 | Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
 | Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
-| Projektion | `sim/protocol_projection.py` | Isolera rendererdata, läsa frysta källorakel, jämföra exakta typade effekter, verifiera oöverskrivbar IR | Hårdkoda IPv4, OSPF, DHCP, VLAN, vendor eller trafikprofil |
+| Projektionsorkestrering | `sim/protocol_projection.py` | Samordna versionsbundna adapterberoenden och IR-sammansättning | Innehålla protokollspecifika specialfall |
+| Faktaprognoser | `sim/source_contracts.py` | Frysa oberoende källorakel, exakt JSON- och IR-typjämförelse | Anropa adapterrenderare |
+| Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
+| Exekveringsgräns | `sim/execution_gate.py` | Kräv explicita exekverbara grupper, portar och motorbindningar | Uppfinna kabel- eller paketbeteende |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
 | Kompilationsorkestrering | `sim/compiler.py` | Välj källdomänens ingress, validera IR och sammanställ modeller | Innehålla NED-grupptraversering eller protokollspecifika specialfall |
@@ -149,6 +152,33 @@ utökar schemat kan därför byta `FACT_SCHEMAS_PATH` utan en global,
 svårstyrd cache. Kända/okända fakta, versioner och valideringsfel har samma
 kontrakt. De två nya modulerna versionsbinds i både offlinepaketet
 och den oberoende motorbevisproveniensen.
+
+## Projektionsarkitektur med tydliga adaptergränser
+
+Den protokollneutrala projektionsmodulen hade fyra skilda ansvar:
+källorakel, kontroll av en adapters tillåtna IR-effekter,
+preflight av exekverbara resurser och samordnad exekveringsordning.
+Dessa delar är nu oberoende moduler med enkelriktade beroenden:
+
+```text
+NetworkDocument v3 -> execution_gate
+                              |
+protocol_contracts -> protocol_projection (orkestrering)
+                              |
+source_contracts -> adapter_effects -> EngineIR
+                              |
+                   OMNeT++/INET via compiler
+```
+
+`sim/source_contracts.py` gör källprognoserna innan en
+renderer körs. `sim/adapter_effects.py` granskar att endast
+redovisade förändringar släpps igenom. `sim/execution_gate.py`
+validerar uttryckliga NED-/fysiska bindningar före
+protokollplaneringen. `protocol_projection.py` är därmed i
+huvudsak den deterministiska samordningen över adapterberoenden,
+följd av en oförändrad slutlig IR-validering.
+Offentliga anrop och historiska testimporter får kompatibilitetsalias.
+Ingen ny motor eller simulering vid sidan av OMNeT++/INET.
 
 ## Gemensam faktarouting och skalbara effektuppslag
 
