@@ -12,7 +12,8 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, ägarskap och relationer | Tolka ett registrerat protokoll som automatiskt fungerande |
 | Faktaschema | `sim/fact_schema.py` | Läs versionerad faktakatalog och validera typade datafält | Koppla mot en native-adapter eller härleda paket |
 | Migrationsgräns | `sim/v3_migration.py` | Lossless v1/v2-konvertering och källidentiteter | Vara den kanoniska v3-exekveringsmodellen |
-| Motor-IR | `sim/engine_ir.py` | Identiteter, moduler, gates, länkar, INI-verkningar, stabil NED-namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
+| Motor-IR | `sim/engine_ir.py` | Typade identiteter, moduler, gates, länkar, INI-verkningar och stabil namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
+| IR-validering | `sim/ir_validation.py` | Separata kontrakt för NED-gates, grupphierarki, källägarskap, anslutningar och INI-konflikter | Innehålla protokollsimulering eller grafmigrering |
 | Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
 | Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
 | Projektion | `sim/protocol_projection.py` | Isolera rendererdata, läsa frysta källorakel, jämföra exakta typade effekter, verifiera oöverskrivbar IR | Hårdkoda IPv4, OSPF, DHCP, VLAN, vendor eller trafikprofil |
@@ -116,6 +117,22 @@ v1/v2-kompatibilitet eller NetworkDocument v3
 Ändringen ska godkännas genom exakt samma NED/INI-utmatning,
 source-only-regressioner och fristående native engine-replay
 på aktuell HEAD. Ändringen är inte bevis för fler protokoll.
+
+## Typad EngineIR och separat exekveringsvalidering
+
+`sim/engine_ir.py` innehåller nu det typade, versionsstyrda
+IR-kontraktet och kanoniska NED-namngivningen. Den tidigare
+omfattande valideringsalgoritmen ligger i `sim/ir_validation.py`
+med eget ansvar för NED-gränssnitt, hierarkier, anslutningar,
+modelltyper och INI-ägarskapskonflikter. Det befintliga offentliga
+`validate_engine_ir(plan, inventory, ...)` är en tunn
+kompatibilitetsgräns: både legacy och v3 använder fortfarande
+**samma** slutliga validatorkontrakt.
+
+Denna uppdelning är strukturell, inte en lättnad av befintliga
+blockeringar eller ett nytt bevis för protokollstöd. Även det
+separerade validatorlagret versionsbinds till raw native replay
+och medföljer produktens offlinekällpaket.
 
 ## Separat v3-domän, faktaschema och migration
 

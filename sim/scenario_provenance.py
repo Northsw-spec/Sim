@@ -28,6 +28,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/engine_artifacts.py",
     "sim/engine_memory.py",
     "sim/engine_ir.py",
+    "sim/ir_validation.py",
     "sim/inet_icmp_traffic_binding.py",
     "sim/inet_ipv4_binding.py",
     "sim/host_app_composition.py",
