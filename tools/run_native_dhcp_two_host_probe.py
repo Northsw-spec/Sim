@@ -73,6 +73,12 @@ def native_two_host_capture_ini(source_ini: str, *, guarded: bool,
     """Research-only exactly-one INI typename replacement per app."""
     if type(guarded) is not bool or type(requested_collision) is not bool:
         raise ValueError("two-host research guard must be an explicit bool")
+    # A legitimate native DhcpClient stays named DhcpClient after rewrite.
+    # A repeat call could otherwise silently append a *second* recorder
+    # and invalidate the source-owned attack-versus-legitimate boundary.
+    if ("dhcp-challenger.pcap" in source_ini
+            or "*.challenger.eth[0].recordPcap" in source_ini):
+        raise ValueError("unapproved repeated two-host research INI")
     original = '*.challenger.app[0].typename = "DhcpClient"'
     if source_ini.count(original) != 1:
         raise ValueError("two-host challenger lacks exactly one original DHCP typename")

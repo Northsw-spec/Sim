@@ -311,7 +311,7 @@ class TwoPhysicalHostOracleTests(unittest.TestCase):
                 self.assertIn('*.challenger.app[0].typename = "DhcpClient"', normal)
                 self.assertNotIn("InPoolClaimDhcpClient", normal)
                 self.assertEqual(normal.count("recordPcap = true"), 3)
-                with self.assertRaisesRegex(ValueError, "exactly one original"):
+                with self.assertRaisesRegex(ValueError, "unapproved repeated"):
                     native_two_host_capture_ini(normal, guarded=guarded)
                 ini = native_two_host_capture_ini(generated.ini_source, guarded=guarded)
                 self.assertEqual(ini.count("*.challenger.app[0].typename"), 1)
