@@ -357,8 +357,6 @@ class InetModelClassificationTests(unittest.TestCase):
              "UNKNOWN_ROOT_CHILD"),
             (lambda root: root["moduleParameters"].update({"client..interfaceTable": {"displayAddresses": True}}),
              "INVALID_ROOT_CHILD"),
-            (lambda root: root["moduleParameters"].update({"client.ipv4": {"displayAddresses": True}}),
-             "UNVERIFIED_ROOT_CHILD"),
             (lambda root: root["moduleParameters"]["client"].update({"hasStatus": False}),
              "UNVERIFIED_ROOT_CHILD"),
             (lambda root: root["moduleParameters"]["client"].pop("hasStatus"),
@@ -377,13 +375,16 @@ class InetModelClassificationTests(unittest.TestCase):
              "UNSAFE_NATIVE_ROOT_PARAMETER"),
             (lambda root: root["moduleParameters"].update({"pcapRecorder": {"numApps": 0}}),
              "UNVERIFIED_ROOT_CHILD"),
-            (lambda root: root["moduleParameters"].update({"client": {"numApps": True}}),
+            # Preserve the independent client.status conditional parent.
+            # Replacing the complete client mapping would trigger that
+            # unrelated guard first and mask the requested diagnostic.
+            (lambda root: root["moduleParameters"]["client"].update({"numApps": True}),
              "INVALID_NED_PARAMETER"),
-            (lambda root: root["moduleParameters"].update({"client": {"imaginary": 1}}),
+            (lambda root: root["moduleParameters"]["client"].update({"imaginary": 1}),
              "UNKNOWN_NED_PARAMETER"),
-            (lambda root: root["moduleParameters"].update({"client": {"recordPcap": True}}),
+            (lambda root: root["moduleParameters"]["client"].update({"recordPcap": True}),
              "UNSAFE_NATIVE_ROOT_PARAMETER"),
-            (lambda root: root["moduleParameters"].update({"client": {"numPcapRecorders": 1}}),
+            (lambda root: root["moduleParameters"]["client"].update({"numPcapRecorders": 1}),
              "UNSAFE_NATIVE_ROOT_PARAMETER"),
             (lambda root: root.update({"moduleParameters": []}),
              "INVALID_GRAPH"),
@@ -395,6 +396,16 @@ class InetModelClassificationTests(unittest.TestCase):
                 edit(invalid["simulation"]["nativeRoot"])
                 with self.assertRaisesRegex(DocumentError, code):
                     compile_document(invalid, INVENTORY)
+        # The positive fixture explicitly enables hasIpv4. To test the
+        # conditional gate, disable it first instead of asserting that an
+        # enabled IPv4 child is absent (an unrelated required-parameter error).
+        ipv4_disabled = copy.deepcopy(doc)
+        ipv4_bindings = ipv4_disabled["simulation"]["nativeRoot"]["moduleParameters"]
+        ipv4_bindings["client"]["hasIpv4"] = False
+        ipv4_bindings["client.ipv4"] = {"displayAddresses": True}
+        with self.assertRaisesRegex(DocumentError, "UNVERIFIED_ROOT_CHILD"):
+            compile_document(ipv4_disabled, INVENTORY)
+
         altered = copy.deepcopy(INVENTORY)
         row = next(item for item in altered["declarations"]
                    if item["type"] == "inet.node.inet.StandardHost")

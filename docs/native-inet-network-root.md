@@ -88,3 +88,13 @@ construction, not packet delivery.
 An additional pinned native integration case exercises `client.hasStatus=true`
 and `client.status.initialStatus="UP"`. It uses construction-only evidence;
 passing it does not prove traffic behavior or all optional INET modules.
+
+## Regression and validation scaling
+
+The negative-regression fixture explicitly preserves unrelated parent conditions
+when checking invalid leaf parameters, so it cannot mask an invalid type with
+an earlier unrelated conditional-slot failure. An IPv4-disabled scenario is
+used when testing that a conditional IPv4 child is blocked. In generic model
+validation, a single per-owner gate index replaces repeated whole-document
+scans. These are source-schema validations; no additional packet-delivery
+capability is inferred.

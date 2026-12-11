@@ -459,6 +459,13 @@ def validate_general_model_bindings(
                             "generic NED contracts require typed source parameters, not authored INI overrides")
     if inventory.get("inet", {}).get("version") != "4.7.0":
         raise DocumentError("UNSUPPORTED_BINDING", "generic NED contracts require INET 4.7.0")
+    # Build the indexed gate ownership map once. The previous nested scan
+    # visited the entire document for every opted-in NED module: O(N*E).
+    # Preserve source order and validate only the gates owned by each module.
+    gates_by_parent: dict[str, list[Mapping[str, Any]]] = {}
+    for element in document["elements"]:
+        if element["kind"] == "network.gate":
+            gates_by_parent.setdefault(element.get("parentId"), []).append(element)
     for item in opted:
         binding = item["properties"]["binding"]
         name = binding["nedType"]
@@ -468,9 +475,7 @@ def validate_general_model_bindings(
         for key in binding.get("gateSizes", {}):
             if key not in gates or not gates[key]["isVector"]:
                 raise DocumentError("INVALID_NED_GATE", "unknown NED vector gate: " + key)
-        for gate in document["elements"]:
-            if gate["kind"] != "network.gate" or gate.get("parentId") != item["id"]:
-                continue
+        for gate in gates_by_parent.get(item["id"], ()):
             authored_gate = gate["properties"]["binding"]["gate"]
             contract = gates.get(authored_gate)
             if (contract is None
