@@ -19,6 +19,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -99,6 +100,20 @@ def _prove(
     return proof
 
 
+def _source_owned_case_root(output: Path, name: str) -> Path:
+    """Each imported native runner resolves its OWN case-root/ned path.
+
+    The compiled C++ library is common, but NED import paths are resolved
+    per scenario and must exist there. Copy the exact already-built
+    source-owned NED files; never rely on missing paths or ambient NEDPATH.
+    """
+    base = output / name
+    if base.exists():
+        raise ValueError("checked DHCP native case output already exists")
+    shutil.copytree(output / "ned", base / "ned")
+    return base
+
+
 def run_checked_dhcp(engine_root: Path, output: Path, *,
                      timeout: int = 55) -> dict[str, Any]:
     if type(timeout) is not int or not 10 <= timeout <= MAX_TIMEOUT:
@@ -124,11 +139,13 @@ def run_checked_dhcp(engine_root: Path, output: Path, *,
     verified: dict[str, dict[str, Any]] = {}
     for category, collision in variants:
         before = two_host_case(
-            engine_root, output / ("checked-" + category + "-upstream"),
+            engine_root, _source_owned_case_root(
+                output, "checked-" + category + "-upstream"),
             inventory, library, guarded=False, requested_collision=collision,
             timeout=timeout)
         checked = two_host_case(
-            engine_root, output / ("checked-" + category + "-safe"),
+            engine_root, _source_owned_case_root(
+                output, "checked-" + category + "-safe"),
             inventory, library, guarded=False, requested_collision=collision,
             server_override=SERVER_TYPE, timeout=timeout)
         _validate_pair(before, checked, case_title=category)
@@ -136,10 +153,12 @@ def run_checked_dhcp(engine_root: Path, output: Path, *,
         cases[category] = {"upstream": before, "checked": checked}
 
     expired_before = expired_case(
-        engine_root, output / "checked-expired-upstream", inventory, library,
+        engine_root, _source_owned_case_root(
+            output, "checked-expired-upstream"), inventory, library,
         reclaim=False, timeout=timeout)
     expired_checked = expired_case(
-        engine_root, output / "checked-expired-safe", inventory, library,
+        engine_root, _source_owned_case_root(
+            output, "checked-expired-safe"), inventory, library,
         reclaim=False, server_override=SERVER_TYPE, timeout=timeout)
     _validate_pair(expired_before, expired_checked, case_title="expired")
     verified["expired"] = _prove(
