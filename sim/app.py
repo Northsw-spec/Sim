@@ -252,8 +252,12 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                 data = json.loads(read_bounded_regular_bytes(
                     stdout_path, self.MAX_RUNNER_OUTPUT_BYTES).decode("utf-8"))
                 path = Path(data["manifest"]).resolve()
-            except (json.JSONDecodeError, KeyError, TypeError) as error:
-                raise RuntimeError("product extension builder did not return a valid manifest") from error
+            except (ValueError, UnicodeError, OSError, KeyError, TypeError) as error:
+                # A UTF-8 error or bounded file-read failure is a builder
+                # execution failure, never an invalid network document.
+                raise RuntimeError(
+                    "product extension builder did not return a valid manifest"
+                ) from error
             if not path.is_file() or path.parent.parent.resolve() != self.extensions_root.resolve():
                 raise RuntimeError("product extension manifest is outside the configured application work directory")
             with self.lock:

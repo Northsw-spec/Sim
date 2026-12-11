@@ -768,6 +768,39 @@ class AppServiceTests(unittest.TestCase):
             self.assertIn("runner output limit exceeded", result["error"])
             self.assertEqual(result["exitCode"], 0)
 
+    def test_fast_exit_extension_builder_rejects_malformed_and_oversized_stdout(self):
+        """Builder output failures are execution faults, not invalid source."""
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "8" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "PREPARING",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            fake = mock.Mock(pid=800002, returncode=0)
+            fake.poll.return_value = 0
+            failures = (
+                (bytes([255]), "valid manifest"),
+                (b"x" * (MAX_CONTROL_BYTES + 1), "output exceeded its limit"),
+            )
+            for payload, message in failures:
+                with self.subTest(message=message):
+                    def exit_fast(*args, stdout, stderr, **kwargs):
+                        stdout.write(payload)
+                        stdout.flush()
+                        return fake
+                    with mock.patch("sim.app.subprocess.Popen", side_effect=exit_fast):
+                        with self.assertRaisesRegex(RuntimeError, message):
+                            state._ensure_extension(
+                                "SimStpObserver", run_id, folder / "cancel.request"
+                            )
+                    self.assertIsNone(state.runs[run_id]["process"])
+                    self.assertNotIn("SimStpObserver", state.extensions)
+
     def test_run_state_recovers_as_interrupted_after_service_restart(self):
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"

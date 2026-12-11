@@ -110,6 +110,9 @@ och läsning av kontrollsvaret via
 ändrar inte byteprotokollet eller vilka motorkörningar som är
 oberoende bevisade. Förberedelsens extension-builder har samma
 post-exit-gräns och begränsad läsning av stdout samt stderr-tail.
+Felaktig UTF-8, för stora data och ofullständig builder-JSON
+klassificeras som byggfel (`ENGINE_ERROR` i worker) och inte som
+ett felaktigt källdokument (`INVALID_MODEL`).
 Källbaserade regressioner använder en omedelbart färdig testprocess
 och original `RunnerProtocol`-kontrakt utan att fabricera
 native protokollbeteende.
