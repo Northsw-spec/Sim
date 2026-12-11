@@ -166,9 +166,22 @@ def typed_v3_dhcp_last_host_document() -> dict:
     return document
 
 
-def typed_v3_dhcp_expectations(*, no_offer: bool = False) -> dict:
+def typed_v3_dhcp_t1_renew_document() -> dict:
+    """One real client renews at T1=15s and pings after the DHCPACK."""
+    document = typed_v3_dhcp_document(second_client=False)
+    document["id"] = "typed-v3-executable-dhcp-t1-renewal"
+    document["simulation"]["simTimeLimit"] = "24s"
+    server = next(f for f in document["facts"] if f["id"] == "dhcp-server")
+    server["data"]["leaseTime"] = "30s"
+    ping = next(f for f in document["facts"] if f["id"] == "ping-server")
+    ping["data"].update(startTime="18s", stopTime="23s")
+    return document
+
+
+def typed_v3_dhcp_expectations(*, no_offer: bool = False,
+                               t1_renewal: bool = False) -> dict:
     """A real DHCP-acquired address is required to send successful PingApp."""
-    return {
+    rubric = {
         "schemaVersion": 1,
         "assertions": [
             {
@@ -183,3 +196,12 @@ def typed_v3_dhcp_expectations(*, no_offer: bool = False) -> dict:
             },
         ],
     }
+    if t1_renewal:
+        # The runner and independent raw replay both verify these exact
+        # native EV_INFO events in the archived engine run.log. Successful
+        # ICMP alone could not prove an actual T1 renewal occurred.
+        rubric["logContains"] = [
+            "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=",
+            "DHCPACK message arrived in RENEWING state.",
+        ]
+    return rubric

@@ -86,17 +86,18 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
             "UNSUPPORTED_DHCP_RUNTIME",
             "checked DHCP requires a /24 and a valid range of 1..254 host leases",
         )
-    # The NED server's leaseTime is a 32-bit integer measured in seconds.
-    # This is not a floating-point OMNeT++ SimTime parameter. Previously,
-    # 60.5s would pass source compilation but fail or truncate at native
-    # startup. Normalize equivalent units (1min, 60000ms) to exact seconds.
+    # Native server leaseTime is a signed 32-bit integer in seconds.
+    # The client now emits RFC-correct T1 renewal requests. T2 with server
+    # loss has not passed the product gate, so stop strictly before the
+    # native T2=floor(7L/8) while allowing T1 to occur.
     if (not Decimal(10) <= lease <= MAX_NATIVE_LEASE_SECONDS
             or lease != lease.to_integral_value()
-            or horizon <= 0 or Decimal(2) * horizon >= lease):
+            or horizon <= 0
+            or horizon >= Decimal(int(lease) * 7 // 8)):
         raise DocumentError(
             "UNSUPPORTED_DHCP_RUNTIME",
             "checked DHCP leaseTime requires integral 10..2147483647 "
-            "seconds and a simulation horizon shorter than lease T1",
+            "seconds and simulation horizon strictly before native T2",
         )
     if data.get("dnsServers"):
         raise DocumentError("UNSUPPORTED_DHCP_OPTION",

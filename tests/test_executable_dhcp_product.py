@@ -15,6 +15,7 @@ from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
+    typed_v3_dhcp_t1_renew_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -83,7 +84,7 @@ class ExecutableDhcpProductTests(unittest.TestCase):
             lambda d: d["facts"][1]["data"].update(poolStart="192.0.2.1"),
             lambda d: d["facts"][1]["data"].update(dnsServers=["192.0.2.53"]),
             lambda d: d["facts"][1]["data"].update(router="192.0.2.254"),
-            lambda d: d["facts"][1]["data"].update(leaseTime="15s"),
+            lambda d: d["facts"][1]["data"].update(leaseTime="14s"),
             lambda d: d["elements"][0]["properties"]["binding"]["parameters"].update(numApps=1),
             lambda d: d["inetOverrides"]["settings"].append({
                 "scope": "module", "moduleId": "server",
@@ -132,6 +133,45 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                 doc["facts"][1]["data"]["leaseTime"] = invalid
                 with self.assertRaisesRegex(DocumentError, "integral"):
                     self.model(doc)
+
+    def test_t1_renewal_has_real_native_runtime_contract(self):
+        doc = typed_v3_dhcp_t1_renew_document()
+        original = copy.deepcopy(doc)
+        result = validate_document(doc, INV)
+        self.assertEqual(result, original)
+        model = self.model(doc)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        self.assertIn(
+            f"*.{model.module_names['server']}.app[0].leaseTime = 30s",
+            model.ini_source)
+        self.assertIn(
+            f"*.{model.module_names['client-a']}.app[1].startTime = 18s",
+            model.ini_source)
+        self.assertIn(
+            f"*.{model.module_names['client-a']}.app[1].stopTime = 23s",
+            model.ini_source)
+        self.assertNotIn("192.0.2.100", model.ini_source)
+        self.assertEqual(doc, original)
+        rubric = typed_v3_dhcp_expectations(t1_renewal=True)
+        self.assertEqual(len(rubric["assertions"]), 2)
+        self.assertEqual(rubric["logContains"], [
+            "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=",
+            "DHCPACK message arrived in RENEWING state.",
+        ])
+
+    def test_t2_boundary_remains_fail_closed_in_executable_product(self):
+        # Native INET rounds T2=7/8 of the lease down to whole seconds.
+        # T1 is now runnable; T2 remains outside the verified product
+        # profile until real negative server-loss cases pass.
+        for limit in ("26s", "27s", "29s", "30s"):
+            with self.subTest(limit=limit):
+                doc = typed_v3_dhcp_t1_renew_document()
+                doc["simulation"]["simTimeLimit"] = limit
+                with self.assertRaisesRegex(DocumentError, "T2"):
+                    self.model(doc)
+        self.assertEqual(
+            self.model(typed_v3_dhcp_t1_renew_document()).status,
+            "GENERATED_NOT_RUN")
 
     def test_server_must_use_real_host_address_not_network_or_broadcast(self):
         from sim.inet_dhcp_binding import _static_ip

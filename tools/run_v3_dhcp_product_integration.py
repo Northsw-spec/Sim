@@ -26,6 +26,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
+    typed_v3_dhcp_t1_renew_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -33,6 +34,7 @@ LABEL = "typed-v3-executable-dhcp-two-hosts"
 STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
 NO_OFFER_LABEL = "typed-v3-executable-dhcp-no-offer-before-ping"
 LAST_HOST_LABEL = "typed-v3-executable-dhcp-last-usable-host"
+T1_LABEL = "typed-v3-executable-dhcp-t1-renewal"
 EXTENSION = "SimCheckedDhcp"
 
 
@@ -56,6 +58,7 @@ def main() -> int:
         (STAGGERED_LABEL, typed_v3_dhcp_staggered_document()),
         (NO_OFFER_LABEL, typed_v3_dhcp_no_offer_document()),
         (LAST_HOST_LABEL, typed_v3_dhcp_last_host_document()),
+        (T1_LABEL, typed_v3_dhcp_t1_renew_document()),
     )
     documents = []
     required = (
@@ -122,7 +125,10 @@ def main() -> int:
     for label, doc in documents:
         proof = _verified_case(
             label, doc,
-            typed_v3_dhcp_expectations(no_offer=(label == NO_OFFER_LABEL)),
+            typed_v3_dhcp_expectations(
+                no_offer=(label == NO_OFFER_LABEL),
+                t1_renewal=(label == T1_LABEL),
+            ),
             output=output, engine_root=engine, inventory_path=inventory_path,
             timeout=args.timeout, extension_manifest=manifest_path,
         )
@@ -148,8 +154,8 @@ def main() -> int:
             "apps; a dynamically configured host exchanges actual PingApp "
             "IPv4/ICMP traffic with the statically configured server, "
             "including source-scheduled startup and a no-offer-before-ping "
-            "control with no successful ICMP replies and real last-host "
-            "/24 allocation"
+            "control with no successful ICMP replies, real last-host "
+            "/24 allocation and independently replayed native T1 renewal"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }

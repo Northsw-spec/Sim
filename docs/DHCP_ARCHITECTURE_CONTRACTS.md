@@ -19,9 +19,16 @@ Native `leaseTime` is a signed 32-bit **integer number of seconds**.
 Equivalent units such as `1min` or `60000ms` are normalized to `60s`;
 fractional seconds, overflow, network/broadcast server addresses,
 unselected/disabled cable endpoints and conflicting address ownership
-are rejected before execution. Lease T1 must occur after the simulation
-horizon. The independent evidence suite proves native DHCP-backed ICMP
-and its negative no-offer control, not universal RFC 2131 correctness.
+are rejected before execution. The native RFC 2131 DHCPREQUEST subclass
+implements state-dependent xid preservation, INIT-REBOOT requests,
+T1 RENEWING unicast and T2 REBINDING broadcast encoding. An executable
+@3 case tests a T1 renewal and requires the original native
+RENEWING DHCPACK log plus client ICMP replies after the renewal. Product
+admission remains strictly **before native T2**, because server-outage T2,
+lease expiry, NAK and reallocation in the product have not yet been
+independently proven. Do not equate packet format support with complete
+lease lifecycle certification. The independent evidence suite also proves
+initial DHCP-backed ICMP and a negative no-offer control.
 
 Renewal/rebinding, relay, multi-server operation, DNS options, DHCPv6
 and arbitrary Ethernet/VLAN topologies remain outside this product
