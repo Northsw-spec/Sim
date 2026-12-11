@@ -574,14 +574,18 @@
       "id": "v3-dhcp-product-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 3,
       "requiredCaseIds": [
         "typed-v3-executable-dhcp-two-hosts",
         "typed-v3-executable-dhcp-staggered-start"
       ],
+      "requiredNegativeIds": [
+        "typed-v3-executable-dhcp-no-offer-before-ping"
+      ],
       "allCaseIds": [
         "typed-v3-executable-dhcp-two-hosts",
-        "typed-v3-executable-dhcp-staggered-start"
+        "typed-v3-executable-dhcp-staggered-start",
+        "typed-v3-executable-dhcp-no-offer-before-ping"
       ]
     }
   ]

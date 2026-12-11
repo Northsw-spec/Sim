@@ -7,11 +7,14 @@ from pathlib import Path
 import unittest
 
 from sim.compiler import compile_document
+from sim.binding_registry import project_v3_network
+from sim.engine_ir import EngineIR
 from sim.domain import DocumentError, validate_document
 from sim.model_binding import executable_ned_types_for_document
 from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
+    typed_v3_dhcp_no_offer_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -112,11 +115,72 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         before = copy.deepcopy(doc)
         model = self.model(doc)
         self.assertEqual(model.status, "GENERATED_NOT_RUN")
-        for value in ("app[0].startTime = 1s", "app[0].startTime = 2s",
-                      "app[0].startTime = 3s"):
-            self.assertIn(value, model.ini_source)
+        for host, seconds in (("server", "1s"), ("client-a", "2s"),
+                              ("client-b", "3s")):
+            name = model.module_names[host]
+            self.assertIn(
+                f"*.{name}.app[0].startTime = {seconds}", model.ini_source,
+            )
         self.assertIn('app[1].typename = "PingApp"', model.ini_source)
         self.assertEqual(before, doc)
+
+    def test_dhcp_negative_source_changes_only_server_start(self):
+        positive = typed_v3_dhcp_document()
+        negative = typed_v3_dhcp_no_offer_document()
+        self.assertEqual(negative["simulation"], positive["simulation"])
+        self.assertEqual(negative["relations"], positive["relations"])
+        self.assertEqual(negative["elements"], positive["elements"])
+        server = next(f for f in negative["facts"] if f["id"] == "dhcp-server")
+        self.assertEqual(server["data"].pop("startTime"), "11.9s")
+        negative["id"] = positive["id"]
+        self.assertEqual(positive, negative)
+
+        actual = typed_v3_dhcp_no_offer_document()
+        model = self.model(actual)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        self.assertIn(
+            f"*.{model.module_names['server']}.app[0].startTime = 11.9s",
+            model.ini_source,
+        )
+        self.assertEqual(
+            [x["operator"] for x in typed_v3_dhcp_expectations(
+                no_offer=True)["assertions"]],
+            [">=", "="],
+        )
+
+    def test_dhcp_startup_source_oracle_rejects_swapped_client_timers(self):
+        document = validate_document(typed_v3_dhcp_staggered_document(), INV)
+        plan = project_v3_network(document, EngineIR.from_graph(document), INV)
+        starts = {
+            s.module_id: s.value["value"] for s in plan.settings
+            if s.scope == "module" and s.path == "app[0].startTime"
+        }
+        self.assertEqual(starts, {
+            "server": "1s", "client-a": "2s", "client-b": "3s",
+        })
+        # A compiler that swaps client ownership is not allowed to pass
+        # merely because all three numeric start times are still present.
+        from sim.inet_dhcp_binding import project_v3_dhcp_to_ir
+        from dataclasses import replace
+
+        def swap_render(document, before, inventory):
+            after = project_v3_dhcp_to_ir(document, before, inventory)
+            return replace(after, settings=tuple(
+                replace(s, value={"type": "duration", "value": (
+                    "3s" if s.module_id == "client-a" else "2s")})
+                if s.path == "app[0].startTime" and s.module_id in {
+                    "client-a", "client-b",
+                } else s for s in after.settings
+            ))
+
+        from sim.binding_registry import GRAPH_BINDINGS
+        adapters = tuple(
+            replace(adapter, renderer=swap_render)
+            if adapter.id == "inet-4.7.0-checked-dhcp-ethernet-v1"
+            else adapter for adapter in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "mismatched|INVALID_APPLICATION_BUNDLE"):
+            compile_document(document, INV, bindings=adapters)
 
     def test_dhcp_startup_rejects_an_app_that_would_never_start(self):
         for identity in ("dhcp-server", "dhcp-client-a", "dhcp-client-b"):

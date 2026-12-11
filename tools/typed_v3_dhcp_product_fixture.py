@@ -137,7 +137,22 @@ def typed_v3_dhcp_staggered_document() -> dict:
     return document
 
 
-def typed_v3_dhcp_expectations() -> dict:
+def typed_v3_dhcp_no_offer_document() -> dict:
+    """Source-controlled negative: native server starts after ICMP probes end.
+
+    Exactly one DHCP server source startTime changes from the baseline;
+    no client address, cable, seed, PingApp or raw INI override changes.
+    Native DHCP startup still falls within simTimeLimit by contract.
+    """
+    document = typed_v3_dhcp_document()
+    document["id"] = "typed-v3-executable-dhcp-no-offer-before-ping"
+    for fact in document["facts"]:
+        if fact["id"] == "dhcp-server":
+            fact["data"]["startTime"] = "11.9s"
+    return document
+
+
+def typed_v3_dhcp_expectations(*, no_offer: bool = False) -> dict:
     """A real DHCP-acquired address is required to send successful PingApp."""
     return {
         "schemaVersion": 1,
@@ -148,7 +163,9 @@ def typed_v3_dhcp_expectations() -> dict:
             },
             {
                 "moduleId": "client-a", "moduleSuffix": "app[1]",
-                "scalar": "pingRxSeq:count", "operator": ">=", "value": 2,
+                "scalar": "pingRxSeq:count",
+                "operator": "=" if no_offer else ">=",
+                "value": 0 if no_offer else 2,
             },
         ],
     }

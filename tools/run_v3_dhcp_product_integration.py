@@ -25,11 +25,13 @@ from sim.domain import validate_document  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
+    typed_v3_dhcp_no_offer_document,
     typed_v3_dhcp_expectations,
 )
 
 LABEL = "typed-v3-executable-dhcp-two-hosts"
 STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
+NO_OFFER_LABEL = "typed-v3-executable-dhcp-no-offer-before-ping"
 EXTENSION = "SimCheckedDhcp"
 
 
@@ -51,6 +53,7 @@ def main() -> int:
     cases = (
         (LABEL, typed_v3_dhcp_document()),
         (STAGGERED_LABEL, typed_v3_dhcp_staggered_document()),
+        (NO_OFFER_LABEL, typed_v3_dhcp_no_offer_document()),
     )
     documents = []
     required = (
@@ -66,11 +69,23 @@ def main() -> int:
         if (model.status != "GENERATED_NOT_RUN"
                 or any(item not in model.ini_source for item in required)):
             raise RuntimeError(label + ": v3 did not emit real DHCP applications")
-        if label == STAGGERED_LABEL and not all(
-            f"app[0].startTime = {seconds}" in model.ini_source
-            for seconds in ("1s", "2s", "3s")
-        ):
-            raise RuntimeError("staggered native startup schedule was discarded")
+        timed_cases = {
+            STAGGERED_LABEL: {
+                "server": "1s", "client-a": "2s", "client-b": "3s",
+            },
+            NO_OFFER_LABEL: {
+                "server": "11.9s", "client-a": "0s", "client-b": "0s",
+            },
+        }
+        if label in timed_cases:
+            # Verify each timer is actually attached to the correct
+            # resolved INET module, not merely present somewhere in INI.
+            for host, seconds in timed_cases[label].items():
+                name = model.module_names[host]
+                expected = f"*.{name}.app[0].startTime = {seconds}"
+                if expected not in model.ini_source:
+                    raise RuntimeError(label + ": source-owned " + host
+                                       + " native startTime missing: " + expected)
         documents.append((label, doc))
     # Compiles real named shared C++ classes; no temporary INI rewrite or
     # research-only source topology is used by this product scenario.
@@ -97,7 +112,8 @@ def main() -> int:
     proofs = []
     for label, doc in documents:
         proof = _verified_case(
-            label, doc, typed_v3_dhcp_expectations(),
+            label, doc,
+            typed_v3_dhcp_expectations(no_offer=(label == NO_OFFER_LABEL)),
             output=output, engine_root=engine, inventory_path=inventory_path,
             timeout=args.timeout, extension_manifest=manifest_path,
         )
@@ -122,7 +138,8 @@ def main() -> int:
             "ordinary v3 DHCP @3 source facts emit real C++ DHCP server/client "
             "apps; a dynamically configured host exchanges actual PingApp "
             "IPv4/ICMP traffic with the statically configured server, "
-            "including source-scheduled native DHCP startup"
+            "including source-scheduled startup and a no-offer-before-ping "
+            "control with no successful ICMP replies"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }
