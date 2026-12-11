@@ -110,6 +110,47 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "CYCLIC_BINDING_DEPENDENCY"):
             plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (left, right))
 
+    def test_hundreds_of_registered_families_plan_stably_without_source_inference(self):
+        # A broad future registry is a graph, not a series of hand-ordered
+        # protocol-specific branches in the compiler. These are isolated
+        # registration contracts, not implementations of those protocols.
+        registrations = []
+        facts = []
+        for number in range(250):
+            identity = f"synthetic-{number:03d}"
+            kind = f"network.future.family-{number:03d}"
+            deps = set()
+            if number % 7:
+                deps.add(f"synthetic-{number - 1:03d}")
+            if number >= 2 and number % 11 == 0:
+                deps.add(f"synthetic-{number - 2:03d}")
+            registrations.append(GraphBindingContract(
+                id=identity, inet_version="4.7.0",
+                kinds=frozenset({kind + "@1"}),
+                requires=frozenset(deps),
+                renderer=lambda d, ir, inv: ir,
+            ))
+            facts.append({"kind": kind, "kindVersion": 1})
+        authored = {"facts": facts}
+        original = plan_core(authored, tuple(registrations))
+        reversed_order = plan_core(authored, tuple(reversed(registrations)))
+        self.assertEqual(
+            [x.id for x in original],
+            [x.id for x in reversed_order],
+        )
+        self.assertEqual(len(original), 250)
+        positions = {item.id: index for index, item in enumerate(original)}
+        for item in original:
+            for requirement in item.requires:
+                self.assertLess(positions[requirement], positions[item.id])
+        # Each synthetic fact is still source-authored, not enabled by name.
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            plan_core(
+                {"facts": [facts[-1]]},
+                tuple(registrations),
+            )
+
+
     def test_active_dependency_must_still_own_an_authored_fact(self):
         source = {
             "facts": [

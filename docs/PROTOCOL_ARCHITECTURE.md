@@ -135,6 +135,30 @@ som saknar godkänd adapter förblir redigerbara men får inte köras.
 Ett blockerat protokollkombinationsfall är ett tydligt fel med
 versionsbunden orsak, inte en anledning att gissa en anslutning.
 
+## Deterministisk beroendeplanering för breda protokollregister
+
+`sim/protocol_contracts.py` utför nu en gemensam
+prioritetsköbaserad topologisk ordning, med explicita
+beroende-ID:n och deterministisk alfabetisk brytning av
+lika prioritet. Planeringen har (O((V+E)\log V)) som övre
+kostnad för beroendegrafen i stället för att hitta nästa
+valbara adapter genom upprepad avsökning av hela mängden.
+
+- Registreringsfasen avvisar alla oregistrerade referenser och
+  cykler, även bland familjer utan aktiva fakta.
+- Körfasen aktiverar bara adaptrar som har uttryckligen skrivna
+  `network.*@version`-fakta. En registrerad men icke vald
+  förutsättning dras aldrig in automatiskt.
+- Den befintliga kontrollen för exklusiva NED/INI-fälträttigheter
+  kvarstår före varje körning. Komplexitetsförbättringen
+  minskar inte source-oracle- eller effektgrindarna.
+- `tests/test_protocol_architecture_layers.py` verifierar
+  beroendeordning för 250 registrerade familjer, oberoende av
+  registreringsordningen, och avvisar frånvarande källa.
+
+Detta är kapacitet i källarkitekturen – inte ett löfte om att
+250 protokoll redan är implementerade eller körbara i INET.
+
 ## Källgrafindexering och förutsägbar komplexitet
 
 Grafprojektorn `EngineIR.from_graph` bygger source-only-index för

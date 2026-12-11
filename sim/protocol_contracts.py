@@ -8,6 +8,7 @@ a change to the EngineIR schema or the native event scheduler.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import heapq
 import re
 from typing import Any, Callable, Mapping, Sequence
 
@@ -58,6 +59,48 @@ class GraphBindingContract:
     allowed_setting_node_types: frozenset[str] = frozenset()
     # Compiled product NED app classes required for executable source facts.
     product_types: frozenset[str] = frozenset()
+
+
+def _topological_order(
+    dependencies: Mapping[str, frozenset[str]], *, missing_code: str,
+) -> tuple[str, ...]:
+    """Stable O((V+E) log V) ordering over explicit protocol dependencies.
+
+    Every dependency must be present in the passed scope. In particular,
+    runtime scheduling cannot silently activate a registered adapter whose
+    own source facts were not authored by the user.
+    """
+    identities = set(dependencies)
+    missing = sorted({
+        dep for requires in dependencies.values() for dep in requires
+        if dep not in identities
+    })
+    if missing:
+        raise DocumentError(
+            missing_code, "protocol adapter dependencies are not satisfied: "
+            + ", ".join(missing),
+        )
+    indegree = {identity: len(dependencies[identity]) for identity in identities}
+    dependents: dict[str, list[str]] = {identity: [] for identity in identities}
+    for identity, requires in dependencies.items():
+        for dependency in requires:
+            dependents[dependency].append(identity)
+    ready = [identity for identity, count in indegree.items() if count == 0]
+    heapq.heapify(ready)
+    ordered: list[str] = []
+    while ready:
+        identity = heapq.heappop(ready)
+        ordered.append(identity)
+        for consumer in dependents[identity]:
+            indegree[consumer] -= 1
+            if indegree[consumer] == 0:
+                heapq.heappush(ready, consumer)
+    if len(ordered) != len(identities):
+        raise DocumentError(
+            "CYCLIC_BINDING_DEPENDENCY",
+            "protocol adapter dependency graph contains a cycle",
+        )
+    return tuple(ordered)
 
 
 def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]) -> None:
@@ -117,19 +160,12 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
             raise DocumentError("INVALID_BINDING_REGISTRY",
                                 item.id + " depends on unregistered adapters: "
                                 + ", ".join(sorted(unknown)))
-    # Registration itself is acyclic even when its facts are absent from this
-    # source document. Runtime planning separately requires all dependencies
-    # to be active, not merely registered.
-    remaining = {item.id: set(item.requires) for item in registrations}
-    while remaining:
-        ready = {identity for identity, deps in remaining.items() if not deps}
-        if not ready:
-            raise DocumentError("CYCLIC_BINDING_DEPENDENCY",
-                                "registered protocol dependency graph contains a cycle")
-        for identity in ready:
-            del remaining[identity]
-        for dependencies in remaining.values():
-            dependencies.difference_update(ready)
+    # Validate dormant as well as active registrations. Never wait for a
+    # particular document before discovering a registered dependency cycle.
+    _topological_order(
+        {item.id: item.requires for item in registrations},
+        missing_code="INVALID_BINDING_REGISTRY",
+    )
 
 
 def plan_graph_bindings(
@@ -295,26 +331,11 @@ def plan_graph_bindings(
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "no verified INET adapter for " + ", ".join(sorted(unknown)))
     active = {owners[kind].id: owners[kind] for kind in facts}
-    ready: list[GraphBindingContract] = []
-    remaining = dict(active)
-    while remaining:
-        eligible = sorted(
-            (item for item in remaining.values()
-             if item.requires.issubset({done.id for done in ready})),
-            key=lambda item: item.id,
-        )
-        if not eligible:
-            missing = sorted({dep for item in remaining.values()
-                              for dep in item.requires if dep not in active})
-            raise DocumentError(
-                "MISSING_BINDING" if missing else "CYCLIC_BINDING_DEPENDENCY",
-                "protocol adapter dependencies are not satisfied: "
-                + ", ".join(missing or sorted(remaining)),
-            )
-        item = eligible[0]
-        ready.append(item)
-        del remaining[item.id]
-    return tuple(ready)
+    order = _topological_order(
+        {identity: item.requires for identity, item in active.items()},
+        missing_code="MISSING_BINDING",
+    )
+    return tuple(active[identity] for identity in order)
 
 
 
