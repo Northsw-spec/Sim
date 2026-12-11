@@ -108,9 +108,12 @@ def native_two_host_capture_ini(source_ini: str, *, guarded: bool,
 
 def _case(engine_root: Path, output: Path, inventory: dict,
           library: Path, *, guarded: bool, timeout: int,
-          requested_collision: bool = True) -> dict:
+          requested_collision: bool = True,
+          server_override: str | None = None) -> dict:
     if type(requested_collision) is not bool:
         raise ValueError("two-host client variant must be an exact boolean")
+    if server_override not in (None, "sim.observers.CheckedDhcpServer"):
+        raise ValueError("unsupported checked-DHCP native server override")
     key = (("guarded-server" if guarded else "upstream-server")
            if requested_collision else
            ("guarded-legitimate" if guarded else "upstream-legitimate"))
@@ -149,9 +152,17 @@ def _case(engine_root: Path, output: Path, inventory: dict,
     ned_path.parent.mkdir(parents=True, exist_ok=True)
     ned_path.write_text(ned, encoding="utf-8")
     ini_path = case / "omnetpp.ini"
-    ini_path.write_text(native_two_host_capture_ini(
+    source_ini = native_two_host_capture_ini(
         model.ini_source, guarded=guarded,
-        requested_collision=requested_collision), encoding="utf-8")
+        requested_collision=requested_collision)
+    if server_override is not None:
+        if guarded or source_ini.count(
+                '*.server.app[0].typename = "DhcpServer"') != 1:
+            raise ValueError("checked server must replace exact upstream DhcpServer")
+        source_ini = source_ini.replace(
+            '*.server.app[0].typename = "DhcpServer"',
+            '*.server.app[0].typename = "sim.observers.CheckedDhcpServer"')
+    ini_path.write_text(source_ini, encoding="utf-8")
     output_dir = case / "results"
     output_dir.mkdir()
     ned_paths = [

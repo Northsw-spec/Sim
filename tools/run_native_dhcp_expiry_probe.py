@@ -123,9 +123,14 @@ def _check_fixture(doc: dict, model) -> None:
 
 
 def run_case(engine_root: Path, output: Path, inventory: dict,
-             library: Path, *, reclaim: bool, timeout: int) -> dict:
+             library: Path, *, reclaim: bool, timeout: int,
+             server_override: str | None = None) -> dict:
     if type(reclaim) is not bool:
         raise ValueError("native lease-reclaim variant must be explicit bool")
+    if server_override not in (None, "sim.observers.CheckedDhcpServer"):
+        raise ValueError("unsupported DHCP expiry native server override")
+    if reclaim and server_override is not None:
+        raise ValueError("checked server cannot be combined with research reclaim")
     key = CASES[1] if reclaim else CASES[0]
     case = output / key
     case.mkdir(parents=True, exist_ok=False)
@@ -137,10 +142,14 @@ def run_case(engine_root: Path, output: Path, inventory: dict,
     ned_path.parent.mkdir(parents=True, exist_ok=True)
     ned_path.write_text(ned, encoding="utf-8")
     ini_path = case / "omnetpp.ini"
-    ini_path.write_text(
-        expiry_capture_ini(model.ini_source, reclaim=reclaim),
-        encoding="utf-8",
-    )
+    source_ini = expiry_capture_ini(model.ini_source, reclaim=reclaim)
+    if server_override is not None:
+        if source_ini.count('*.server.app[0].typename = "DhcpServer"') != 1:
+            raise ValueError("checked expiry server cannot replace wrong native type")
+        source_ini = source_ini.replace(
+            '*.server.app[0].typename = "DhcpServer"',
+            '*.server.app[0].typename = "sim.observers.CheckedDhcpServer"')
+    ini_path.write_text(source_ini, encoding="utf-8")
     results = case / "results"
     results.mkdir()
     ned_paths = [

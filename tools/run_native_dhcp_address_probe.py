@@ -78,6 +78,8 @@ TIMER_PROBE_CPP = ROOT / "sim/observers/cpp/DhcpTimerAddressProbe.cc"
 TIMER_PROBE_NED = ROOT / "sim/observers/DhcpTimerAddressProbe.ned"
 TIMER_SERVER_CPP = ROOT / "sim/observers/cpp/DhcpRenewalBlackholeServer.cc"
 TIMER_SERVER_NED = ROOT / "sim/observers/DhcpRenewalBlackholeServer.ned"
+CHECKED_SERVER_CPP = ROOT / "sim/observers/cpp/CheckedDhcpServer.cc"
+CHECKED_SERVER_NED = ROOT / "sim/observers/CheckedDhcpServer.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -190,13 +192,13 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
                 COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP, CIADDR_CLIENT_CPP,
                 TWO_HOST_PROBE_CPP, TWO_HOST_CLIENT_CPP,
                 EXPIRY_OWNER_CPP, EXPIRY_SERVER_CPP, EXPIRY_PROBE_CPP,
-                TIMER_PROBE_CPP, TIMER_SERVER_CPP):
+                TIMER_PROBE_CPP, TIMER_SERVER_CPP, CHECKED_SERVER_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
     for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
                 COLLISION_CLIENT_NED, REBOOT_CLIENT_NED, CIADDR_CLIENT_NED,
                 TWO_HOST_PROBE_NED, TWO_HOST_CLIENT_NED,
                 EXPIRY_OWNER_NED, EXPIRY_SERVER_NED, EXPIRY_PROBE_NED,
-                TIMER_PROBE_NED, TIMER_SERVER_NED):
+                TIMER_PROBE_NED, TIMER_SERVER_NED, CHECKED_SERVER_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
