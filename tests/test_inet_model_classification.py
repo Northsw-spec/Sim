@@ -184,6 +184,49 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             validate_engine_ir(replace(plan, nodes=(altered,)), INVENTORY)
 
+    def test_general_model_gate_scan_has_bounded_full_document_passes(self):
+        # Regression guard for the formerly quadratic N*E gate scan.
+        # The general-schema validator is called directly, so the extra
+        # source-valid module instances do not need graph-edge fixtures.
+        doc = opted_document()
+        prototype = next(item for item in doc["elements"]
+                         if item["kind"] == "network.module"
+                         and item["properties"].get("binding", {}).get("modelContract")
+                         == CONTRACT_ID)
+        for index in range(12):
+            item = copy.deepcopy(prototype)
+            item["id"] = "additional-generic-" + str(index)
+            doc["elements"].append(item)
+
+        class IterationTracked(list):
+            def __init__(self, iterable):
+                super().__init__(iterable)
+                self.passes = 0
+
+            def __iter__(self):
+                self.passes += 1
+                return super().__iter__()
+
+        tracked = IterationTracked(doc["elements"])
+        doc["elements"] = tracked
+        validate_general_model_bindings(doc, INVENTORY)
+        self.assertEqual(tracked.passes, 2,
+                         "gate validation must index elements once, not rescan per module")
+
+        # Indexing must not silently skip an invalid gate attached to a
+        # generic module; unrelated parent gates are not that module's gates.
+        broken = copy.deepcopy(doc)
+        broken["elements"] = list(broken["elements"])
+        broken["elements"].append({
+            "id": "invalid-protocol-gate",
+            "kind": "network.gate",
+            "parentId": prototype["id"],
+            "properties": {"binding": {"gate": "nonexistentGate"},
+                           "direction": "input"},
+        })
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_GATE"):
+            validate_general_model_bindings(broken, INVENTORY)
+
     def test_native_inet_network_selected_as_actual_simulation_root(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
         network_type = "inet.networks.ethernet.LinearNetwork"
