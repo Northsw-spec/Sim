@@ -1725,10 +1725,12 @@ exakta, käll-SHA-pinnade NED-deklarationer i native
 
 För varje deklaration måste även källans SHA-256,
 fullt deklarationsnamn, filväg, `channel`-typ,
-direkta parametrars exakta namn, typ,
-standardmarkering och uttryck samt
-frånvaro av tillkomna direkta gates/submoduler
-fortfarande matcha upstream NEDXML.
+direkta parametrars namn, typ, källuttryck,
+standard-/pattern-/volatile-markeringar och
+NEDXML-egenskaper matcha. Exempelvis är
+`EthernetLink.length` uttryckligen bunden till
+egenskapen `@unit(m)`. Tillkomna direkta
+gates/submoduler avvisas också.
 `tests/test_audit_ned_channels.py` ändrar
 dessa fält avsiktligt för att säkerställa att
 drift eller förfalskning gör huvudrapportens
@@ -1746,6 +1748,25 @@ runtime-värde. Produktpolicyn för PPP bygger
 `Cable` med uttryckliga `datarate`/`delay`.
 Detta introducerar inga nya kanaltyper eller
 automatiska enhetskonverteringar i Sim.
+
+#### Reparation av native-auditen (2026-12-11)
+
+Körning `48865453963` rapporterade samma parameterdrift för
+`Cable`, `EthernetLink`, `Eth100M` och `Eth1G`. Det arkiverade
+native NEDXML-indexet visade att de granskade parametrarnas namn,
+typer, uttryck, default-flaggor, arv och källhashar redan stämde.
+Felet låg i jämförelsen: auditen jämförde hela NEDXML-objektet
+med en kontraktsrad som saknade `isVolatile` och `properties`.
+Den faktiska parsern inkluderar båda fälten, bland annat
+`EthernetLink.length`-enheten `m`.
+
+Kontraktet och rapporten bevarar nu dessa fält explicit och
+regressionstestet transkriberar den fullständiga parameterformen.
+Efter ändringen passerade den arkiverade originalauditen och en
+ny export från den lokala OMNeT++ 6.4.0 / INET 4.7.0-parsern.
+Detta rättar bara jämförelsen och gör egenskapskontrollen tydligare;
+det höjer inte någon modell till körbar eller beteendeverifierad
+status och hävdar inte runtime-värden för kanalparametrar.
 
 
 ## Kanaler och latenstid – bindande produktgrind

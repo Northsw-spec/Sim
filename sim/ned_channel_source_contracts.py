@@ -12,11 +12,26 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class NedChannelPropertyKey:
+    name: str
+    literals: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NedChannelProperty:
+    name: str
+    keys: tuple[NedChannelPropertyKey, ...]
+
+
+@dataclass(frozen=True)
 class NedChannelParameter:
     name: str
     type_name: str | None
     source_expression: str
     default: bool
+    is_pattern: bool = False
+    is_volatile: bool = False
+    properties: tuple[NedChannelProperty, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -48,7 +63,12 @@ NED_CHANNEL_SOURCE_CONTRACTS: tuple[NedChannelSourceContract, ...] = (
         "src/inet/node/ethernet/EthernetLink.ned", "Cable",
         ("inet.common.Cable",),
         (
-            NedChannelParameter("length", "double", "10m", True),
+            NedChannelParameter(
+                "length", "double", "10m", True,
+                properties=(NedChannelProperty(
+                    "unit", (NedChannelPropertyKey("", ("m",)),),
+                ),),
+            ),
             NedChannelParameter("delay", None,
                                 'replaceUnit(length / 2e8, "s")', True),
         ),

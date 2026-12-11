@@ -13,6 +13,19 @@ from sim.ned_channel_source_contracts import (
 )
 
 
+def _property_rows(parameter: Any) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": prop.name,
+            "keys": [
+                {"name": key.name, "literals": list(key.literals)}
+                for key in prop.keys
+            ],
+        }
+        for prop in parameter.properties
+    ]
+
+
 def audit_ned_channel_source_contracts(
     declarations: Mapping[str, Any],
     contracts: Sequence[NedChannelSourceContract] = NED_CHANNEL_SOURCE_CONTRACTS,
@@ -53,14 +66,16 @@ def audit_ned_channel_source_contracts(
                     "type": item.type_name,
                     "declaredValue": item.source_expression,
                     "isDefault": item.default,
-                    "isPattern": False,
+                    "isPattern": item.is_pattern,
+                    "isVolatile": item.is_volatile,
+                    "properties": _property_rows(item),
                 }
                 for item in contract.direct_parameters
             ]
             if len({p.name for p in contract.direct_parameters}) != len(contract.direct_parameters):
                 problems.append("duplicate source contract parameter")
             if row.get("parameters") != expected_params:
-                problems.append("pinned direct parameter list/types/values/defaults drifted")
+                problems.append("pinned direct parameter metadata drifted")
         if problems:
             findings.extend(name + ": " + problem for problem in problems)
         else:
@@ -69,9 +84,15 @@ def audit_ned_channel_source_contracts(
                 "sourceSha256": contract.source_sha256,
                 "directParentSourceName": contract.direct_parent_name,
                 "directParameters": [
-                    {"name": p.name, "type": p.type_name,
-                     "sourceExpression": p.source_expression,
-                     "isDefault": p.default}
+                    {
+                        "name": p.name,
+                        "type": p.type_name,
+                        "sourceExpression": p.source_expression,
+                        "isDefault": p.default,
+                        "isPattern": p.is_pattern,
+                        "isVolatile": p.is_volatile,
+                        "properties": _property_rows(p),
+                    }
                     for p in contract.direct_parameters
                 ],
                 "runtimeParameterValues": None,

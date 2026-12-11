@@ -1,8 +1,8 @@
 """Falsification tests for the pinned native INET channel source review.
 
 The fixture is an independently authored transcription of the reviewed
-OMNeT++ 6.4 native NEDXML channel facts, not built from the contract under
-test. Real CI also audits the actual pinned upstream parser output.
+OMNeT++ 6.4 native NEDXML channel facts, including the complete direct
+parameter metadata shape. Real CI also audits the actual pinned parser output.
 """
 from __future__ import annotations
 
@@ -17,9 +17,11 @@ CABLE_SHA = "c7b6d9d69d51596c7d94251fd6c3ea94092fc3e65d5c292f992b35fd34139b26"
 
 
 def parameter(name: str, kind: str | None, expression: str,
-              default: bool) -> dict:
+              default: bool, *, volatile: bool = False,
+              properties: list[dict] | None = None) -> dict:
     return {"name": name, "type": kind, "declaredValue": expression,
-            "isDefault": default, "isPattern": False}
+            "isDefault": default, "isPattern": False,
+            "isVolatile": volatile, "properties": properties or []}
 
 
 def declaration(name: str, sha: str, source: str, parent: str,
@@ -49,7 +51,13 @@ def native_channel_rows() -> dict:
             "src/inet/node/ethernet/EthernetLink.ned", "Cable",
             ["inet.common.Cable"],
             [
-                parameter("length", "double", "10m", True),
+                parameter(
+                    "length", "double", "10m", True,
+                    properties=[{
+                        "name": "unit",
+                        "keys": [{"name": "", "literals": ["m"]}],
+                    }],
+                ),
                 parameter("delay", None, 'replaceUnit(length / 2e8, "s")', True),
             ],
         ),
@@ -86,6 +94,13 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
                      "directParameters"][0]["sourceExpression"],
             "100Mbps",
         )
+        length = next(
+            item for item in result["verifiedDirectChannelParameters"]
+            if item["channelType"] == "inet.node.ethernet.EthernetLink"
+        )["directParameters"][0]
+        self.assertEqual(length["properties"][0]["name"], "unit")
+        self.assertEqual(length["properties"][0]["keys"][0]["literals"], ["m"])
+        self.assertFalse(length["isVolatile"])
 
     def test_every_reviewed_direct_channel_source_is_required(self):
         for name in native_channel_rows():
@@ -129,7 +144,7 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
                 rows[name]["parameters"][0]["declaredValue"] = value
                 result = audit_ned_channel_source_contracts(rows)
                 self.assertEqual(result["verifiedDirectChannelParameters"], [])
-                self.assertIn("parameter list/types/values/defaults drifted", " ".join(result["findings"]))
+                self.assertIn("parameter metadata drifted", " ".join(result["findings"]))
         for name in ("inet.node.ethernet.Eth100M",
                      "inet.node.ethernet.Eth1G"):
             with self.subTest(name=name):
@@ -140,6 +155,21 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
     def test_untyped_assignment_cannot_be_forged_as_declared_field(self):
         rows = native_channel_rows()
         rows["inet.node.ethernet.EthernetLink"]["parameters"][1]["type"] = "double"
+        self.assertTrue(audit_ned_channel_source_contracts(rows)["findings"])
+
+    def test_native_parameter_properties_and_volatility_are_pinned(self):
+        rows = native_channel_rows()
+        result = audit_ned_channel_source_contracts(rows)
+        self.assertEqual(result["findings"], [])
+        rows = native_channel_rows()
+        rows["inet.node.ethernet.EthernetLink"]["parameters"][0][
+            "properties"][0]["keys"][0]["literals"] = ["s"]
+        self.assertIn(
+            "parameter metadata drifted",
+            " ".join(audit_ned_channel_source_contracts(rows)["findings"]),
+        )
+        rows = native_channel_rows()
+        rows["inet.node.ethernet.EthernetLink"]["parameters"][0]["isVolatile"] = True
         self.assertTrue(audit_ned_channel_source_contracts(rows)["findings"])
         rows = native_channel_rows()
         rows["inet.node.ethernet.EthernetLink"]["parameters"][1]["isPattern"] = True
