@@ -4,6 +4,7 @@
 // a controlled server-expiry test; not regular DHCP client behavior.
 #include <omnetpp.h>
 #include "inet/applications/dhcp/DhcpClient.h"
+#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"
 
 using namespace inet;
 using namespace omnetpp;

@@ -68,6 +68,12 @@ TWO_HOST_PROBE_CPP = ROOT / "sim/observers/cpp/DhcpTwoHostAddressProbe.cc"
 TWO_HOST_PROBE_NED = ROOT / "sim/observers/DhcpTwoHostAddressProbe.ned"
 TWO_HOST_CLIENT_CPP = ROOT / "sim/observers/cpp/InPoolClaimDhcpClient.cc"
 TWO_HOST_CLIENT_NED = ROOT / "sim/observers/InPoolClaimDhcpClient.ned"
+EXPIRY_OWNER_CPP = ROOT / "sim/observers/cpp/LeaseHoldOwnerDhcpClient.cc"
+EXPIRY_OWNER_NED = ROOT / "sim/observers/LeaseHoldOwnerDhcpClient.ned"
+EXPIRY_SERVER_CPP = ROOT / "sim/observers/cpp/LeaseReclaimDhcpServer.cc"
+EXPIRY_SERVER_NED = ROOT / "sim/observers/LeaseReclaimDhcpServer.ned"
+EXPIRY_PROBE_CPP = ROOT / "sim/observers/cpp/DhcpExpiryAddressProbe.cc"
+EXPIRY_PROBE_NED = ROOT / "sim/observers/DhcpExpiryAddressProbe.ned"
 MAX_NATIVE_LOG = 4 * 1024 * 1024
 
 
@@ -178,11 +184,13 @@ def build_probe(engine_root: Path, output: Path, timeout: int) -> Path:
     ned_root.mkdir(parents=True, exist_ok=False)
     for cpp in (CPP, PATCH_CPP, POOL_SERVER_CPP, POOL_CLIENT_CPP,
                 COLLISION_CLIENT_CPP, REBOOT_CLIENT_CPP, CIADDR_CLIENT_CPP,
-                TWO_HOST_PROBE_CPP, TWO_HOST_CLIENT_CPP):
+                TWO_HOST_PROBE_CPP, TWO_HOST_CLIENT_CPP,
+                EXPIRY_OWNER_CPP, EXPIRY_SERVER_CPP, EXPIRY_PROBE_CPP):
         (source / cpp.name).write_bytes(cpp.read_bytes())
     for ned in (NED, PATCH_NED, POOL_SERVER_NED, POOL_CLIENT_NED,
                 COLLISION_CLIENT_NED, REBOOT_CLIENT_NED, CIADDR_CLIENT_NED,
-                TWO_HOST_PROBE_NED, TWO_HOST_CLIENT_NED):
+                TWO_HOST_PROBE_NED, TWO_HOST_CLIENT_NED,
+                EXPIRY_OWNER_NED, EXPIRY_SERVER_NED, EXPIRY_PROBE_NED):
         (ned_root / ned.name).write_bytes(ned.read_bytes())
     command = (
         "cd " + shlex.quote(str(source)) + " && "
