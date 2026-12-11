@@ -90,6 +90,10 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
             "PINNED_INET_DHCP_SERVER_TWO_PHYSICAL_HOST_DUPLICATE_IPV4_NATIVE_PROVEN",
             candidate.blockers,
         )
+        self.assertIn(
+            "PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_REUSE_NEEDS_NATIVE_NEGATIVE",
+            candidate.blockers,
+        )
         self.assertFalse(engine_binding_readiness(doc, INV)["engineCompilable"])
         self.assertNotIn("PINNED_INET_DHCP_SERVER_CROSS_MAC_CIADDR_ACK_NEEDS_NATIVE_NEGATIVE",
                          candidate.blockers)

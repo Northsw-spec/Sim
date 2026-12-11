@@ -604,3 +604,55 @@ rebinding, relay, DNS or a production-ready DHCP implementation. The
 positive native control must pass on the exact current commit before
 a full proof can be claimed. Product DHCP remains
 `NOT_SEMANTICALLY_BOUND`.
+
+## Separate 30-second expired lease reuse negative (native proof pending)
+
+The pinned INET 4.7.0 `DhcpServer::sendAck()` stores the time of its
+last ACK in `DhcpLease::leaseTime`. The unmodified server's
+`getAvailableLease()` scans `leased` flags without comparing this
+timestamp with the configured 30-second lifetime. This differs from
+the previously native-confirmed **collision** error.
+
+A new **research-only** fixture `native_dhcp_expiry_document()`
+uses the same three true INET StandardHosts and actual EthernetSwitch,
+but restricts the configured DHCP pool to **one** address,
+`192.0.2.100`. The original owner is a controlled C++
+`LeaseHoldOwnerDhcpClient` which deliberately suppresses T1/T2
+renewal, takes its ordinary native lease at t=0, and lets the actual
+client's 30-second lease timer unbind its **real** IPv4 interface. This
+models an absent owner; it does not assert normal client renewal
+behavior. A distinct unmodified `DhcpClient` on the second physical
+StandardHost starts at t=31s without a requested-address Option 50.
+
+The two exact-source controls are:
+* **Pinned original server:** first client is unassigned at t=30.5s;
+  the new client requests at 31s but receives no offer because upstream
+  still marks the expired single pool slot `leased=true`.
+* **Research-only `LeaseReclaimDhcpServer`:** the same source graph,
+  packet timing, owner absence and original server code except a
+  guarded one-slot expiry check using
+  `lease.leaseTime + 30s <= simTime()`. The free slot is then
+  offered and ACKed through **upstream's real** native DORA path,
+  giving the second host `192.0.2.100` at t=32.5s.
+
+A separate native `DhcpExpiryAddressProbe` passively records
+**24 scalar measurements** for both physical hosts before events,
+at t=1s, t=30.5s, and t=32.5s. It never writes an interface address.
+The negative/positive oracle checks six source-owned Ethernet PCAP
+recorders, DHCP options, T1/T2 durations in initial ACK,
+native timing, checksum state, all actual IPv4 interface snapshots,
+unmodified/guarded DHCP requests and source/library identity.
+The independent file-based replayer opens the original two native
+`.sca`, six original PCAP, four NED/INI and compiled native binary
+files and checks their hashes and source matches before recomputing
+the same proof. 17 source-only negative-oracle and 11 source-only
+archive-tampering tests do not count as native evidence.
+
+Until both **real pinned native** and **independent raw replay** steps
+pass on the *same commit*, preflight retains
+`PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_REUSE_NEEDS_NATIVE_NEGATIVE`.
+Even after a passing narrow scenario, this does not prove correct T1/T2
+renewal/rebinding, production lease reallocation, other pool sizes,
+network partitions, lost packets, a client RELEASE, conflict detection
+or full RFC 2131 semantics. Product DHCP stays
+`NOT_SEMANTICALLY_BOUND`, PR remains Draft, and main is untouched.

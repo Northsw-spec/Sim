@@ -164,6 +164,18 @@ jobs:
             --evidence-root "$RUNNER_TEMP/v3-dhcp-two-host-evidence" \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --expected-commit "$(git rev-parse HEAD)"
+      - name: Research-only real INET 30s DHCP lease expiry and single-slot reclamation
+        run: |
+          python3 tools/run_native_dhcp_expiry_probe.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-expiry-evidence" \
+            --timeout 55
+      - name: Independently reparse archived native DHCP expiry PCAP, SCA, NED and INI
+        run: |
+          python3 tools/replay_native_dhcp_expiry_evidence.py \
+            --evidence-root "$RUNNER_TEMP/v3-dhcp-expiry-evidence" \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --expected-commit "$(git rev-parse HEAD)"
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
