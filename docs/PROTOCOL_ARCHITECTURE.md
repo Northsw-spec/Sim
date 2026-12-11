@@ -180,6 +180,27 @@ explicit deklarerade noder och egna gitspärrade regressionstester.
 Det är inte ett påstående om 1 500 simulerade INET-enheter.
 Se `docs/V3_SCALE_PROOF.md` för exekveringsgränsen.
 
+## Lokalt API – explicit transportgräns
+
+`sim.app.SimRequestHandler` kontrollerar Host, Origin,
+åtkomstnyckel, CSRF, JSON-storlek och form före produktdispatch.
+`sim/app_routes.py` känner inte till HTTP-anslutningar, svarssockets
+eller processägaridentiteter; den returnerar endast validerade
+produktdata och HTTP-status för den redan autentiserade anroparen.
+Alla dynamiska GET-/POST-sökvägar måste matchas helt, utan
+prefixbaserade fallback-rutter. Okända rutter ger 404.
+
+Autentiserade råevidensarkiv streamas separat som verkliga gzip-byte
+från den befintliga verifierade körningslagringen. De får inte
+konverteras till osignerade JSON-resultat eller av misstag
+hanteras av import- och projektlogik.
+
+Nya protokollapier ska anropa befintliga `AppState`- och
+`NetworkDocument v3`-flöden via den här entydiga routningen,
+inte skapa konkurrerande motor- eller dataformat. Nya rutter
+måste testas både som ren produktdispatch och i en faktisk
+lokal HTTP-server med autentisering, CSRF och felaktiga sökvägar.
+
 ## Kontinuerlig arkitekturacceptans
 
 `tests/test_protocol_architecture_layers.py` provar registreringslager,

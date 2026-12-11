@@ -38,6 +38,26 @@
 
 Se `docs/PROTOCOL_ARCHITECTURE.md` för den bindande implementationsvägen.
 
+## Beslut A23 – separerad, strikt HTTP-produktdispatch
+
+`sim/app.py` äger enbart lokal bindning, säkerhetskontroller,
+CSP/CSRF, HTTP-svar, strömmade evidensarkiv och `AppState`.
+`sim/app_routes.py` äger alla JSON-API:ers GET-/POST-kontrakt,
+import och projektoperationer, källmigrering och start av vanliga
+produktkörningar. Modulen kan inte importera HTTP-servern eller
+förbigå transportens autentisering.
+
+Varje dynamisk endpoint matchar en **hel URI-sökväg**; okända,
+delvis matchade eller extra nästlade rutter ger 404 i stället för att
+förväxlas med ett run-ID eller projekt-ID. JSON-valideringen är
+oförändrat strikt och enbart `/api/health` är avsiktligt publik
+i den lokala appen. `/api/runs/<id>/evidence` är fortfarande en
+separat streamingväg som inte gör om råbevis till JSON.
+
+Den kanoniska nätverksmotorn och evidensgrindarna ändras inte av
+HTTP-omstruktureringen. Produkt- och HTTP-regressioner verifierar
+samma källa, behörighet, CSRF, arkiverade bytes och felfall.
+
 ## Modulgränser (aktuell PR #3-kandidat)
 
 ```text

@@ -18,6 +18,12 @@
 5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
 6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
 
+## BINDANDE HTTP-TRANSPORTGRÄNS FÖR ALLA PRODUKTAPI:ER
+
+- `sim/app.py` äger säkerhetskontroller, HTTP-transport och behörigt strömmad evidens. `sim/app_routes.py` äger strikt matchade JSON-produktrutter och deras källkontrakt. Inga nya JSON-endpoints får utvecklas direkt i transportklassen eller koppla bort Host-, Origin-, access key- eller CSRF-grindarna.
+- Varje dynamisk GET-/POST-route ska matcha **hela** sökvägen, inte ett godtyckligt prefix. Okända och manipulerade sökvägar måste avvisas innan projekt- och körningsmetoder anropas.
+- Råmotorevidens får endast streamas i den existerande auktoriserade binärvägen; API-dispatch får inte skapa alternativa beviskällor. Alla ändringar kräver reella HTTP-regressioner och oförändrade produkt-motorgrindar.
+
 ## BINDANDE MODULGRÄNS FÖR ALL NY PROTOKOLLUTVECKLING (2026-12-11)
 
 - `NetworkDocument v3` och `EngineIR` förblir helt protokollneutrala. Nya protokoll får inte skapa villkorsgrenar i det centrala dokument-, projekt-, kompilerings- eller körningslagret.

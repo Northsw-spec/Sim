@@ -110,6 +110,34 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"openTypedEditor", typed_script)
 
+    def test_exact_api_route_matching_preserves_transport_authorization(self):
+        # Similar-looking paths are not aliases to a valid source, run,
+        # project or verification endpoint. Access checks still happen
+        # before the pure endpoint dispatcher sees the path.
+        for path in (
+            "/api/capabilities/extra",
+            "/api/models/extra",
+            "/api/projects/id/extra",
+            "/api/runs/id/observations/extra",
+            "/api/runs/id/evidence/extra",
+            "/api/runs/id/cancel",
+            "/api/scenarios/x/document/extra",
+        ):
+            with self.subTest(method="GET", path=path):
+                self.assertEqual(self.call("GET", path, authenticated=False)[0], 401)
+                self.assertEqual(self.call("GET", path)[0], 404)
+
+        for path in (
+            "/api/runs/id/cancel/extra",
+            "/api/runs/id/delete/extra",
+            "/api/projects/save/extra",
+            "/api/import/inspect/extra",
+        ):
+            with self.subTest(method="POST", path=path):
+                self.assertEqual(self.call("POST", path, {}, origin=False)[0], 403)
+                self.assertEqual(self.call("POST", path, {}, authenticated=False)[0], 401)
+                self.assertEqual(self.call("POST", path, {})[0], 404)
+
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
         # The YadiLab legacy UI is now the public Sim root and /v3.
         # The prior v3 editor is retained at /advanced for untransplanted

@@ -67,6 +67,7 @@ from .processes import terminate_group_id, terminate_process_group
 from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
 from .binding_registry import describe_binding_contracts, describe_graph_capabilities
+from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
 from .json_contract import loads_strict
 from .runner_protocol import (
     ASSERTION_FAILURE_STATUSES,
@@ -1458,68 +1459,31 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.UNAUTHORIZED, "ACCESS_KEY_REQUIRED", "enter the temporary key printed by the local server")
             return
         try:
-            if path == "/api/health":
-                self._json(HTTPStatus.OK, {"status": "ready", "engine": self.state.engine_info(), "product": "Sim"})
-            elif path == "/api/fact-schema-v3":
-                from .semantic_v3 import FACT_SCHEMAS_PATH
-                self._json(HTTPStatus.OK, json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8")))
-            elif path == "/api/capabilities":
-                self._json(HTTPStatus.OK, self.state.capability_summary())
-            elif path == "/api/scenarios":
-                self._json(HTTPStatus.OK, {"statusNote": SCENARIO_INDEX["statusNote"], "items": self.state.scenarios_list()})
-            elif path.startswith("/api/scenarios/") and path.endswith("/document"):
-                scenario_id = path.split("/")[-2]
-                scenario = next((item for item in self.state.scenarios if item["id"] == scenario_id), None)
-                if scenario is None:
-                    raise KeyError("scenario was not found")
-                document = json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8"))
-                self._json(HTTPStatus.OK, {"document": validate_document(document, self.state.inventory)})
-            elif path == "/api/models":
-                query = parse_qs(urlsplit(self.path).query)
-                term = query.get("q", [""])[0][:120]
-                offset = max(0, min(int(query.get("offset", ["0"])[0]), 100_000))
-                limit = max(1, min(int(query.get("limit", ["100"])[0]), 200))
-                self._json(HTTPStatus.OK, self.state.model_list(term, offset, limit))
-            elif path == "/api/projects":
-                self._json(HTTPStatus.OK, {"items": self.state.list_projects()})
-            elif path == "/api/runs":
-                self._json(HTTPStatus.OK, {"items": self.state.list_runs()})
-            elif path.startswith("/api/projects/"):
-                project_id = path.rsplit("/", 1)[-1]
-                self._json(HTTPStatus.OK, self.state.load_project(project_id))
-            elif path.startswith("/api/runs/") and path.endswith("/icmp-replies"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.observed_icmp_replies(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/arp-counters"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.observed_arp_counters(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/ethernet-pcap"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.observed_ethernet_pcap(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/cable-hops"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.observed_run_cable_hops(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/observations"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.observed_run_timeline(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/evidence"):
-                run_id = path.split("/")[-2]
+            # Evidence archives are streamed by HTTP transport; JSON routes
+            # are exclusively resolved in the authenticated product API layer.
+            evidence = re.fullmatch(r"/api/runs/([^/]+)/evidence", path)
+            if evidence:
+                run_id = evidence.group(1)
                 with self.state.archive_run_evidence(run_id) as archive:
                     archive.seek(0, os.SEEK_END)
                     byte_count = archive.tell()
                     archive.seek(0)
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "application/gzip")
-                    self.send_header("Content-Disposition", f'attachment; filename="sim-evidence-{run_id}.tar.gz"')
+                    self.send_header("Content-Disposition",
+                                     f'attachment; filename="sim-evidence-{run_id}.tar.gz"')
                     self.send_header("Content-Length", str(byte_count))
                     self._headers()
                     self.end_headers()
                     shutil.copyfileobj(archive, self.wfile, length=65536)
-            elif path.startswith("/api/runs/"):
-                run_id = path.rsplit("/", 1)[-1]
-                self._json(HTTPStatus.OK, self.state.get_run(run_id))
             else:
-                self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
+                result = dispatch_get(
+                    self.state, path, self.path,
+                    root=ROOT, scenario_index=SCENARIO_INDEX,
+                )
+                self._json(HTTPStatus.OK, result)
+        except UnknownApiRoute:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
         except KeyError as error:
             self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", str(error))
         except RuntimeError as error:
@@ -1540,113 +1504,12 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             payload = self._body()
-            if path == "/api/auth/check":
-                self._json(HTTPStatus.OK, {"authenticated": True, "engine": self.state.engine_info()})
-            elif path == "/api/ui/session":
-                if set(payload) != {"action", "tabId"}:
-                    raise ValueError("browser lease accepts only action and tabId")
-                result = self.server.ui_tabs.update(payload["action"], payload["tabId"])
-                self._json(HTTPStatus.OK, result)
-            elif path == "/api/tools/dhcp-pcap/analyze":
-                raw, pool = decode_dhcp_pcap_upload(payload)
-                self._json(HTTPStatus.OK, analyze_dhcp_pcap(raw, expected_pool=pool))
-            elif path == "/api/projects/validate":
-                if set(payload) != {"project"} or not isinstance(payload["project"], dict):
-                    raise ValueError("project validation requires one project object")
-                project = payload["project"]
-                document = validate_document(project.get("document"), self.state.inventory)
-                layout = _project_layout(
-                        project.get("viewLayout", {}), _document_device_ids(document),
-                        {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])},
-                        document["id"])
-                readiness = engine_binding_readiness(document, self.state.inventory)
-                source_sha256 = hashlib.sha256(json.dumps(
-                    document, sort_keys=True, ensure_ascii=False,
-                    separators=(",", ":"), allow_nan=False,
-                ).encode("utf-8")).hexdigest()
-                self._json(HTTPStatus.OK, {
-                    "document": document, "viewLayout": layout,
-                    "sourceDocumentSha256": source_sha256, **readiness,
-                })
-            elif path == "/api/projects/migrate":
-                if set(payload) not in ({"document"}, {"document", "targetVersion"}):
-                    raise ValueError("migration accepts document and optional targetVersion")
-                source = validate_document(payload["document"], self.state.inventory)
-                target = payload.get("targetVersion", 2)
-                if type(target) is not int or target not in {2, 3}:
-                    raise ValueError("unsupported migration target version")
-                if target == 2 and source["schemaVersion"] == 1:
-                    migrated = migrate_v1_to_v2(source, self.state.inventory)
-                elif target == 3 and source["schemaVersion"] == 1:
-                    migrated = migrate_v1_to_v3(source, self.state.inventory)
-                elif target == 3 and source["schemaVersion"] == 2:
-                    migrated = migrate_v2_to_v3(source, self.state.inventory)
-                elif target == source["schemaVersion"]:
-                    migrated = source
-                else:
-                    raise ValueError("downgrade is not a lossless migration")
-                self._json(HTTPStatus.OK, {"document": migrated, "schemaVersion": target,
-                                           "sourceSchemaVersion": source["schemaVersion"],
-                                           "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1})
-            elif path == "/api/projects/save":
-                self._json(HTTPStatus.OK, self.state.save_project(payload))
-            elif path == "/api/projects/layout":
-                self._json(HTTPStatus.OK, self.state.save_project_layout(payload))
-            elif path == "/api/export/spreadsheet":
-                if set(payload) != {"document","format"}:
-                    raise ValueError("documentation export requires a source document and format")
-                fmt=payload["format"]
-                if not isinstance(fmt,str) or fmt not in {"xlsx","ods"}:
-                    raise ValueError("supported documentation formats: xlsx, ods")
-                source=validate_document(payload["document"],self.state.inventory)
-                if source["schemaVersion"]!=3:
-                    raise ValueError("source-only XLSX/ODS export requires v3")
-                from .documentation_workbook import export_documentation
-                raw=export_documentation(source,fmt)
-                self._json(HTTPStatus.OK,{
-                    "filename":"network-documentation."+fmt,
-                    "contentBase64":base64.b64encode(raw).decode("ascii"),
-                    "sha256":hashlib.sha256(raw).hexdigest(),
-                    "sourceDocumentId":source["id"],
-                    "sourceRevision":source["revision"],
-                    "claim":"SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",
-                    "excludesViewLayout":True
-                })
-            elif path == "/api/runs":
-                self._json(HTTPStatus.ACCEPTED, self.state.start_run(payload))
-            elif path == "/api/probes/icmp":
-                self._json(HTTPStatus.ACCEPTED, self.state.start_icmp_probe(payload))
-            elif path == "/api/probes/link-fault":
-                self._json(HTTPStatus.ACCEPTED, self.state.start_link_fault_probe(payload))
-            elif path == "/api/import/inspect":
-                if set(payload) != {"files"}:
-                    raise ValueError("import inspection accepts only a files array")
-                files = payload.get("files")
-                if not isinstance(files, list) or not files or len(files) > 20:
-                    raise ValueError("select 1–20 source files")
-                reports = []
-                names: set[str] = set()
-                total = 0
-                for item in files:
-                    name, raw = decode_upload(item)
-                    if name in names:
-                        raise DocumentImportError("DUPLICATE_FILENAME", f"source file name {name!r} occurs more than once")
-                    names.add(name)
-                    total += len(raw)
-                    if total > 16 * 1024 * 1024:
-                        raise DocumentImportError("UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB")
-                    reports.append(inspect_document(name, raw))
-                self._json(HTTPStatus.OK, {"files": reports})
-            elif path == "/api/import/apply":
-                self._json(HTTPStatus.OK, apply_import(payload, self.state.inventory))
-            elif path.startswith("/api/runs/") and path.endswith("/cancel"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.ACCEPTED, self.state.cancel_run(run_id))
-            elif path.startswith("/api/runs/") and path.endswith("/delete"):
-                run_id = path.split("/")[-2]
-                self._json(HTTPStatus.OK, self.state.delete_completed_run(run_id))
-            else:
-                self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
+            status, response = dispatch_post(
+                self.state, self.server.ui_tabs, path, payload,
+            )
+            self._json(status, response)
+        except UnknownApiRoute:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
         except RuntimeError as error:
             self._error(HTTPStatus.CONFLICT, "REVISION_CONFLICT", str(error))
         except KeyError as error:
