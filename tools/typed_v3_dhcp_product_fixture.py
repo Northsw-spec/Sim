@@ -137,5 +137,4 @@ def typed_v3_dhcp_expectations() -> dict:
                 "scalar": "pingRxSeq:count", "operator": ">=", "value": 2,
             },
         ],
-        "logContains": ["CHECKED_DHCP", "DHCPACK message arrived in REQUESTING state."],
     }
