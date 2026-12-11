@@ -1,6 +1,8 @@
-// LGPL-3.0-or-later: research-only subclass of pinned INET 4.7.0 DhcpClient.
-// Narrowly corrects RFC 2131 SELECTING -> REQUESTING transaction-ID reuse.
-// Never changes libINET, registers a v3 DHCP adapter, or claims renew/relay.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Pinned INET 4.7.0 DHCP client for bounded executable v3 Ethernet labs.
+// Correct SELECTING -> REQUESTING transaction-ID reuse (RFC 2131).
+// The v3 adapter permits only simulation horizons before T1 renewal.
+// No claim of DHCP relay, multi-server operation or full RFC conformance.
 #include <omnetpp.h>
 #include "inet/applications/dhcp/DhcpClient.h"
 #include "inet/applications/dhcp/DhcpMessage_m.h"
@@ -18,7 +20,7 @@ class Rfc2131DhcpClient final : public DhcpClient {
         // independently verified RFC-correct native implementations.
         if (clientState != REQUESTING || lease == nullptr
                 || lease->ip.isUnspecified() || lease->serverId.isUnspecified())
-            throw cRuntimeError("Research DHCP client only supports SELECTING/REQUESTING");
+            throw cRuntimeError("Checked DHCP client only supports initial SELECTING/REQUESTING");
 
         const auto request = makeShared<DhcpMessage>();
         uint16_t length = 236;

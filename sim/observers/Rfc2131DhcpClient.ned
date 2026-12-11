@@ -2,7 +2,7 @@ package sim.observers;
 
 import inet.applications.dhcp.DhcpClient;
 
-// Research-only subclass. No production v3 binding or advertised feature.
+// Bounded native DHCP client for executable v3 @3 Ethernet labs.
 simple Rfc2131DhcpClient extends DhcpClient
 {
     parameters:
