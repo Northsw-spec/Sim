@@ -16,7 +16,9 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | Projektion | `sim/protocol_projection.py` | Isolera rendererdata, läsa frysta källorakel, jämföra exakta typade effekter, verifiera oöverskrivbar IR | Hårdkoda IPv4, OSPF, DHCP, VLAN, vendor eller trafikprofil |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
-| Kompilator | `sim/compiler.py` | En gemensam NED/INI-renderare från godkänd IR | Ha en växande lista protokollspecifika specialfall |
+| Kompilationsorkestrering | `sim/compiler.py` | Välj källdomänens ingress, validera IR och sammanställ modeller | Innehålla NED-grupptraversering eller protokollspecifika specialfall |
+| NED-rendering | `sim/ned_renderer.py` | Namn, verkliga compounds och explicita topologikopplingar från EngineIR | Rescanna hela grafen för varje grupp eller tillverka protokolleffekter |
+| Literalformat | `sim/render_literals.py` | Gemensam, deterministisk sträng-/XML-/maprepresentation i NED/INI | Koppla mot en viss transport eller modell |
 | Körning och bevis | `tools/run_scenario.py`, `tools/verify_evidence.py` | Verklig motor, käll- och binärhashar, originala scalars/vectors/PCAP, oberoende replay | Fabricera engine-händelser eller förväxla källtest med runtimebevis |
 
 `sim/protocol_contracts.py` och `sim/protocol_projection.py` importerar
@@ -65,6 +67,22 @@ uttryckliga, verifierade appkompositionen. Andra NED/INI-anspråk
 förväntade IR-effekten, även mellan `bool`, `int` och `float`.
 Tidigare noder, kablar, inställningar, nätidentitet, seed och
 källa får inte skrivas om av en senare adapter.
+
+## Separat NED-renderare och skalbar gruppindelning
+
+NED-generering ligger nu i `sim/ned_renderer.py` och delar endast
+literalformat med INI via `sim/render_literals.py`. Kompilatorn är
+fortsatt den enda källstyrda ingången för v1/v2-kompatibilitet och
+kanoniskt v3. NED-renderaren känner inte till paketprotokoll,
+INET-adaptrar eller PCAP.
+
+Grupperade moduler, undergrupper och länkar indexeras **en gång** per
+ägande compound. Den tidigare per-grupp-scanningen av hela nod- och
+länkmängden är borttagen; uppdelningen har O(M+G+L) före själva
+NED-utskriften i stället för O(G·(M+G+L)). Utmatningen använder
+exakt tidigare sorteringsordning och källbaserade namn och byter
+inte nätverksmotor. Legacy-formatens hash- och bytesbeteende skyddas
+av samma regressioner som tidigare, inklusive native-matrisen.
 
 ## Maskinläsbar produkttäckning i appen
 
