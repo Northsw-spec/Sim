@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sim.inet_model_classification import classify_index
+from sim.ned_source_classification import classify_index
 
 
 def main() -> int:

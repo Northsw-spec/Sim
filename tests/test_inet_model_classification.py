@@ -8,7 +8,7 @@ import unittest
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
-from sim.inet_model_classification import (
+from sim.ned_source_classification import (
     CONTRACT_ID, classify_index, load_classification,
     validate_general_model_bindings,
 )

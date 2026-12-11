@@ -184,7 +184,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         return [{key: value for key, value in item.items() if key not in {"document", "expectations"}} for item in self.scenarios]
 
     def model_list(self, query: str = "", offset: int = 0, limit: int = 100) -> dict[str, Any]:
-        from .inet_model_classification import load_classification
+        from .ned_source_classification import load_classification
         classified = {row["type"]: row for row in load_classification()["models"]}
         records = []
         for item in self.inventory["declarations"]:
@@ -211,7 +211,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
         return {"total": len(records), "offset": offset, "items": records[offset:offset + limit]}
 
     def model_detail(self, name: str) -> dict[str, Any]:
-        from .inet_model_classification import load_classification
+        from .ned_source_classification import load_classification
         declared = next((row for row in self.inventory["declarations"]
                          if row["type"] == name), None)
         if declared is None:

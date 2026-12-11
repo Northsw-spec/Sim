@@ -250,7 +250,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
             if set(binding) - {"engine", "nedType", "nedName", "gateSizes", "parameters", "nedPosition", "modelContract"}:
                 _error("INVALID_BINDING", "unexpected physical engine binding fields")
             if "modelContract" in binding:
-                from .inet_model_classification import CONTRACT_ID
+                from .ned_source_classification import CONTRACT_ID
                 if kind != "network.module" or binding["modelContract"] != CONTRACT_ID:
                     _error("INVALID_MODEL_CONTRACT", "unknown general INET model contract")
             if "nedPosition" in binding:

@@ -55,7 +55,7 @@ def validate_executable_graph(
             binding = props.get("binding")
             if binding is None or props["adminState"] != "up":
                 raise DocumentError("NOT_SEMANTICALLY_BOUND", "interface has no verified physical engine binding")
-    from .inet_model_classification import validate_general_model_bindings
+    from .ned_source_classification import validate_general_model_bindings
     validate_general_model_bindings(document, inventory)
     # Physical media/gate ownership and manufacturer behavior are separate
     # adapter gates; the protocol-independent graph must never infer either.

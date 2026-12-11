@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sim.compiler import compile_document  # noqa: E402
-from sim.inet_model_classification import CONTRACT_ID, load_classification  # noqa: E402
+from sim.ned_source_classification import CONTRACT_ID, load_classification  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_directed_fixture import (  # noqa: E402
     directed_packet_document, directed_packet_expectations,
