@@ -153,7 +153,7 @@ class NativeDhcpTimerOracleTests(unittest.TestCase):
         first, renew, ack, _ = initial_and_timers()
         x[0] = sample_capture(first + (renew, ack), six_seconds=15)
         x[0]["observations"][4]["timeSeconds"] = "3.000000000"
-        with self.assertRaisesRegex(ValueError, "baseline changed"):
+        with self.assertRaisesRegex(ValueError, "time ordering"):
             self.verify(*x)
 
     def test_wrong_t2_time_rejected(self):
