@@ -11547,12 +11547,12 @@
     },
     {
       "cppSource": "sim/observers/cpp/Rfc2131DhcpClient.cc",
-      "cppSourceSha256": "e5c1d44d17a3f15813d02c3680699bf69e5c6e5f3174224c6174e8958add1f14",
+      "cppSourceSha256": "6366530b2760d3ed559dea725f7b1d78aa7aa785de5566c47d5029f63268f44e",
       "extension": "SimCheckedDhcp",
       "kind": "simple",
       "nedSource": "sim/observers/Rfc2131DhcpClient.ned",
       "nedSourceSha256": "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
-      "scope": "Bounded DHCPv4 DORA and T1 renewal client: preserves SELECTING xid and emits state-specific RFC 2131 requests. Native finish() exposes source-bound T1 REQUEST/accepted ACK counters; product T2 and expiry remain unverified.",
+      "scope": "Bounded DHCPv4 DORA and T1 renewal client. Native finish() emits T1 request and accepted ACK counters plus exact IPv4 read from the bound INET interface; concurrent clients require distinct bound addresses. Product T2 and expiry remain unverified.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.Rfc2131DhcpClient",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"

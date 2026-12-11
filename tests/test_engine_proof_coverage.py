@@ -24,7 +24,7 @@ from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
 )
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
 from tools.typed_v3_fault_fixture import (
@@ -49,12 +49,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertEqual(len(suites), 18)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
-        self.assertEqual(dhcp["expectedCases"], 5)
+        self.assertEqual(dhcp["expectedCases"], 6)
         self.assertEqual(dhcp["requiredCaseIds"], [
             "typed-v3-executable-dhcp-two-hosts",
             "typed-v3-executable-dhcp-staggered-start",
             "typed-v3-executable-dhcp-last-usable-host",
             "typed-v3-executable-dhcp-t1-renewal",
+            "typed-v3-executable-dhcp-dual-t1-renewal",
         ])
         self.assertEqual(dhcp["requiredNegativeIds"], [
             "typed-v3-executable-dhcp-no-offer-before-ping",
@@ -65,6 +66,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             "typed-v3-executable-dhcp-no-offer-before-ping",
             "typed-v3-executable-dhcp-last-usable-host",
             "typed-v3-executable-dhcp-t1-renewal",
+            "typed-v3-executable-dhcp-dual-t1-renewal",
         ])
         self.assertEqual(
             [doc["id"] for doc in (
@@ -73,6 +75,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 typed_v3_dhcp_no_offer_document(),
                 typed_v3_dhcp_last_host_document(),
                 typed_v3_dhcp_t1_renew_document(),
+                typed_v3_dhcp_dual_t1_document(),
             )],
             dhcp["allCaseIds"],
         )
@@ -442,11 +445,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
 
 
-    def test_all_87_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_88_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 87)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 88)
         self.assertEqual(len(MANIFEST["suites"]), 18)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

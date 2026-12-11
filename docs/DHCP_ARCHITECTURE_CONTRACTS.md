@@ -21,10 +21,18 @@ fractional seconds, overflow, network/broadcast server addresses,
 unselected/disabled cable endpoints and conflicting address ownership
 are rejected before execution. The native RFC 2131 DHCPREQUEST subclass
 implements state-dependent xid preservation, INIT-REBOOT requests,
-T1 RENEWING unicast and T2 REBINDING broadcast encoding. An executable
-@3 case tests a T1 renewal and requires the original native
-RENEWING DHCPACK log plus client ICMP replies after the renewal. Product
-admission remains strictly **before native T2**, because server-outage T2,
+T1 RENEWING unicast and T2 REBINDING broadcast encoding. Product
+cases prove both a single client and two independently renewing clients
+on a genuine Ethernet switch. For each client, native .sca scalars
+record a sent T1 request, an ACK actually processed by INET, and the
+exact IPv4 address read back from the native interface after bindLease().
+The concurrent case requires **distinct** addresses 192.0.2.100 and
+192.0.2.101 plus successful ICMP from both hosts after separate renewals.
+The single-address .254 boundary case also verifies the bound IPv4,
+rather than inferring it from a successful ping. All raw scalars are
+independently replayed from hash-bound original engine evidence, without
+relying on the presence of Cmdenv EV_INFO messages.
+Product admission remains strictly **before native T2**, because server-outage T2,
 lease expiry, NAK and reallocation in the product have not yet been
 independently proven. Do not equate packet format support with complete
 lease lifecycle certification. The independent evidence suite also proves

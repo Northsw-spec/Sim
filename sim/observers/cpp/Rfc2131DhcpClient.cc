@@ -22,6 +22,10 @@ class Rfc2131DhcpClient final : public DhcpClient {
     // independently re-read from the immutable native .sca result.
     unsigned int t1RequestsSent = 0;
     unsigned int t1AcksAccepted = 0;
+    // The address is read back from the actual INET network interface
+    // AFTER DhcpClient::bindLease(), never from an OFFER, authoring fact
+    // or an expected scenario value. 0 means no ACK was ever bound.
+    uint32_t lastBoundIpv4 = 0;
 
   protected:
     void handleDhcpAck(const Ptr<const DhcpMessage>& ack) override {
@@ -29,7 +33,15 @@ class Rfc2131DhcpClient final : public DhcpClient {
         // xid and the client state before calling this virtual method.
         const bool wasRenewing = clientState == RENEWING;
         DhcpClient::handleDhcpAck(ack);
-        // Count only an ACK that the parent processed successfully.
+        // Verify the actual runtime host state, not merely an ACK body.
+        // An ACK that did not bind the recorded IPv4 is not successful.
+        if (ie == nullptr || lease == nullptr)
+            throw cRuntimeError("DHCPACK handled without a live client interface");
+        const auto bound = ie->getProtocolData<Ipv4InterfaceData>()->getIPAddress();
+        if (bound.isUnspecified() || bound != lease->ip)
+            throw cRuntimeError("DHCPACK did not bind the client's recorded IPv4");
+        lastBoundIpv4 = bound.getInt();
+        // Count only a genuine native renewal ACK after successful binding.
         if (wasRenewing)
             ++t1AcksAccepted;
     }
@@ -37,6 +49,9 @@ class Rfc2131DhcpClient final : public DhcpClient {
     void finish() override {
         recordScalar("dhcpT1RenewRequestsSent", t1RequestsSent);
         recordScalar("dhcpT1RenewAcksAccepted", t1AcksAccepted);
+        // Exact UINT32 IPv4 is lossless in an IEEE double scalar (32 bits).
+        // The native .sca must identify each physical client separately.
+        recordScalar("dhcpLastBoundIpv4U32", static_cast<double>(lastBoundIpv4));
         DhcpClient::finish();
     }
 

@@ -26,7 +26,7 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -35,6 +35,7 @@ STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
 NO_OFFER_LABEL = "typed-v3-executable-dhcp-no-offer-before-ping"
 LAST_HOST_LABEL = "typed-v3-executable-dhcp-last-usable-host"
 T1_LABEL = "typed-v3-executable-dhcp-t1-renewal"
+DUAL_T1_LABEL = "typed-v3-executable-dhcp-dual-t1-renewal"
 EXTENSION = "SimCheckedDhcp"
 
 
@@ -59,6 +60,7 @@ def main() -> int:
         (NO_OFFER_LABEL, typed_v3_dhcp_no_offer_document()),
         (LAST_HOST_LABEL, typed_v3_dhcp_last_host_document()),
         (T1_LABEL, typed_v3_dhcp_t1_renew_document()),
+        (DUAL_T1_LABEL, typed_v3_dhcp_dual_t1_document()),
     )
     documents = []
     required = (
@@ -89,6 +91,18 @@ def main() -> int:
                 "server": "11.9s", "client-a": "0s", "client-b": "0s",
             },
         }
+        if label == DUAL_T1_LABEL:
+            # Two distinct DHCP clients and real PingApps, on separately
+            # named INET hosts. It must not be just one host pinging twice.
+            if (model.ini_source.count('app[0].typename = "sim.observers.Rfc2131DhcpClient"') != 2
+                    or model.ini_source.count('app[1].typename = "PingApp"') != 2):
+                raise RuntimeError(label + ": both native DHCP/Ping app pairs required")
+            name = model.module_names["client-b"]
+            for field, value in (("app[0].startTime", "2s"),
+                                 ("app[1].startTime", "19s"),
+                                 ("app[1].stopTime", "23s")):
+                if f"*.{name}.{field} = {value}" not in model.ini_source:
+                    raise RuntimeError(label + ": second client startup/ping did not compile")
         if label in timed_cases:
             # Verify each timer is actually attached to the correct
             # resolved INET module, not merely present somewhere in INI.
@@ -127,28 +141,41 @@ def main() -> int:
             label, doc,
             typed_v3_dhcp_expectations(
                 no_offer=(label == NO_OFFER_LABEL),
-                t1_renewal=(label == T1_LABEL),
+                t1_renewal=(label in (T1_LABEL, DUAL_T1_LABEL)),
+                dual_t1=(label == DUAL_T1_LABEL),
+                last_host=(label == LAST_HOST_LABEL),
             ),
             output=output, engine_root=engine, inventory_path=inventory_path,
             timeout=args.timeout, extension_manifest=manifest_path,
         )
+        expected_count = (10 if label == DUAL_T1_LABEL else 5
+                          if label == T1_LABEL else 3
+                          if label == LAST_HOST_LABEL else 2)
         if (proof["status"] != "CUSTOM_ASSERTIONS_PASSED"
                 or not proof["independentReplay"]["verified"]
                 or not proof["workingTreeClean"]
-                or len(proof["assertions"]) != (4 if label == T1_LABEL else 2)):
+                or len(proof["assertions"]) != expected_count):
             raise RuntimeError(label + ": native DHCP-backed ping not verified")
         # Genuine .sca scalars, checked by independent replay.
         if not all(assertion["passed"] is True and assertion["matches"] == 1
                    for assertion in proof["assertions"]):
             raise RuntimeError(label + ": native DHCP/ICMP scalars did not pass")
-        if label == T1_LABEL:
-            counters = {x["scalar"]: x for x in proof["assertions"][2:]}
-            if (set(counters) != {
-                    "dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted"}
-                    or any(x["moduleId"] != "client-a"
-                           or x["moduleSuffix"] != "app[0]"
-                           or not x["passed"] for x in counters.values())):
-                raise RuntimeError("native DHCP T1 event counters not source-owned")
+        if label in (T1_LABEL, DUAL_T1_LABEL):
+            # In native evidence every *distinct* client must have its
+            # own authenticated T1 send, bound ACK and actual interface IP.
+            expected = {"client-a": 3221226084}  # 192.0.2.100
+            if label == DUAL_T1_LABEL:
+                expected["client-b"] = 3221226085  # 192.0.2.101
+            for host, ipv4 in expected.items():
+                observed = {x["scalar"]: x for x in proof["assertions"]
+                            if x["moduleId"] == host and x["moduleSuffix"] == "app[0]"}
+                if (set(observed) != {
+                        "dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted",
+                        "dhcpLastBoundIpv4U32"}
+                        or any(not item["passed"] or item["matches"] != 1
+                               for item in observed.values())
+                        or observed["dhcpLastBoundIpv4U32"]["expected"] != ipv4):
+                    raise RuntimeError("native DHCP T1/IPv4 not independently verified on " + host)
         proofs.append(proof)
     suite = {
         "schemaVersion": 1,
@@ -162,8 +189,9 @@ def main() -> int:
             "apps; a dynamically configured host exchanges actual PingApp "
             "IPv4/ICMP traffic with the statically configured server, "
             "including source-scheduled startup and a no-offer-before-ping "
-            "control with no successful ICMP replies, real last-host "
-            "/24 allocation and independently replayed native T1 renewal"
+            "control with no successful ICMP replies, exact native last-host "
+            "/24 allocation, and independently replayed native T1 "
+            "renewals from two distinct bound IPv4 clients"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }

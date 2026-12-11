@@ -20,7 +20,7 @@ from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -81,6 +81,8 @@ class ExecutableDhcpProductTests(unittest.TestCase):
              "rawValue": "1", "line": 3},
             {"module": "Lab.clientA.app[0]", "name": "dhcpT1RenewAcksAccepted",
              "rawValue": "1", "line": 4},
+            {"module": "Lab.clientA.app[0]", "name": "dhcpLastBoundIpv4U32",
+             "rawValue": "3221226084", "line": 5},
         ]
         result = evaluate_assertions(expected, names, icmp + native)
         self.assertTrue(all(x["passed"] for x in result))
@@ -92,7 +94,7 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                                                  icmp + [x for x in native if x != missing])
                 self.assertEqual(classify_assertion_result(expected, incomplete, []),
                                  "NOT_OBSERVABLE")
-        for index in (0, 1):
+        for index in (0, 1, 2):
             with self.subTest(bad=native[index]["name"]):
                 zero = copy.deepcopy(native)
                 zero[index]["rawValue"] = "0"
@@ -223,12 +225,91 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         self.assertNotIn("192.0.2.100", model.ini_source)
         self.assertEqual(doc, original)
         rubric = typed_v3_dhcp_expectations(t1_renewal=True)
-        self.assertEqual(len(rubric["assertions"]), 4)
+        self.assertEqual(len(rubric["assertions"]), 5)
         self.assertEqual(rubric["assertions"][2]["scalar"],
                          "dhcpT1RenewRequestsSent")
         self.assertEqual(rubric["assertions"][3]["scalar"],
                          "dhcpT1RenewAcksAccepted")
+        self.assertEqual(rubric["assertions"][4]["scalar"],
+                         "dhcpLastBoundIpv4U32")
+        self.assertEqual(rubric["assertions"][4]["value"], 3221226084)
         self.assertEqual(rubric.get("logContains", []), [])
+
+    def test_dual_clients_renew_distinct_bound_ipv4_addresses(self):
+        doc = typed_v3_dhcp_dual_t1_document()
+        original = copy.deepcopy(doc)
+        result = validate_document(doc, INV)
+        self.assertEqual(result, original)
+        model = self.model(doc)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        self.assertEqual(doc, original)
+        self.assertIn('*.clientB.app[0].startTime = 2s', model.ini_source)
+        for host, start, stop in (("clientA", "18s", "23s"),
+                                  ("clientB", "19s", "23s")):
+            with self.subTest(host=host):
+                for key, value in (("app[1].typename", '"PingApp"'),
+                                   ("app[1].startTime", start),
+                                   ("app[1].stopTime", stop)):
+                    self.assertIn(f"*.{host}.{key} = {value}", model.ini_source)
+                self.assertIn(f'*.{host}.app[0].typename = '
+                              '"sim.observers.Rfc2131DhcpClient"', model.ini_source)
+        self.assertIn("*.server.app[0].leaseTime = 30s", model.ini_source)
+        # Client IPv4 assignments must only arise in the actual native
+        # packet exchange, not through an authored INI or simulator fake.
+        self.assertNotIn("192.0.2.100", model.ini_source)
+        self.assertNotIn("192.0.2.101", model.ini_source)
+        self.assertEqual(doc["inetOverrides"]["settings"], [])
+        rubric = typed_v3_dhcp_expectations(t1_renewal=True, dual_t1=True)
+        self.assertEqual(len(rubric["assertions"]), 10)
+        assigned = [a for a in rubric["assertions"]
+                    if a["scalar"] == "dhcpLastBoundIpv4U32"]
+        self.assertEqual([(a["moduleId"], a["value"]) for a in assigned],
+                         [("client-a", 3221226084),
+                          ("client-b", 3221226085)])
+        self.assertEqual({a["moduleId"] for a in rubric["assertions"]},
+                         {"client-a", "client-b"})
+
+    def test_dual_t1_native_evidence_rejects_duplicate_lease_or_missing_ack(self):
+        rubric = typed_v3_dhcp_expectations(t1_renewal=True, dual_t1=True)
+        names = {"client-a": "clientA", "client-b": "clientB"}
+        sca = [
+            {"module": f"Lab.{names[item['moduleId']]}.{item['moduleSuffix']}",
+             "name": item["scalar"],
+             "rawValue": str(item["value"] if item["operator"] == "="
+                             else item["value"] + 1),
+             "line": i + 1}
+            for i, item in enumerate(rubric["assertions"])
+        ]
+        good = evaluate_assertions(rubric, names, sca)
+        self.assertEqual(len(good), 10)
+        self.assertEqual(classify_assertion_result(rubric, good, []),
+                         "SCENARIO_VERIFIED")
+        for host in ("client-a", "client-b"):
+            for name in ("dhcpT1RenewRequestsSent",
+                         "dhcpT1RenewAcksAccepted"):
+                with self.subTest(host=host, missing=name):
+                    cut = [x for x in sca if not (
+                        x["name"] == name
+                        and x["module"].endswith(names[host] + ".app[0]"))]
+                    checked = evaluate_assertions(rubric, names, cut)
+                    self.assertEqual(classify_assertion_result(
+                        rubric, checked, []), "NOT_OBSERVABLE")
+        # A duplicated lease must fail even if both clients have successful
+        # PingApp replies and at least one accepted native renewal.
+        wrong = copy.deepcopy(sca)
+        next(x for x in wrong
+             if x["module"] == "Lab.clientB.app[0]"
+             and x["name"] == "dhcpLastBoundIpv4U32")[
+                 "rawValue"] = "3221226084"
+        checked = evaluate_assertions(rubric, names, wrong)
+        self.assertEqual(classify_assertion_result(rubric, checked, []),
+                         "SCENARIO_REJECTED")
+        # A duplicate original .sca record must never be treated as one
+        # successful observation.
+        repeated = sca + [copy.deepcopy(sca[-1])]
+        checked = evaluate_assertions(rubric, names, repeated)
+        self.assertEqual(classify_assertion_result(rubric, checked, []),
+                         "NOT_OBSERVABLE")
 
     def test_t2_boundary_remains_fail_closed_in_executable_product(self):
         # Native INET rounds T2=7/8 of the lease down to whole seconds.
@@ -356,6 +437,10 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                       model.ini_source)
         self.assertNotIn("192.0.2.254", model.ini_source)
         self.assertEqual(original, doc)
+        bound = typed_v3_dhcp_expectations(last_host=True)["assertions"]
+        self.assertEqual(len(bound), 3)
+        self.assertEqual(bound[-1]["scalar"], "dhcpLastBoundIpv4U32")
+        self.assertEqual(bound[-1]["value"], 3221226238)
 
         rejected = typed_v3_dhcp_last_host_document()
         server_fact = next(

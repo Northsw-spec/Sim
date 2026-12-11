@@ -574,12 +574,13 @@
       "id": "v3-dhcp-product-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 5,
+      "expectedCases": 6,
       "requiredCaseIds": [
         "typed-v3-executable-dhcp-two-hosts",
         "typed-v3-executable-dhcp-staggered-start",
         "typed-v3-executable-dhcp-last-usable-host",
-        "typed-v3-executable-dhcp-t1-renewal"
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
       ],
       "requiredNegativeIds": [
         "typed-v3-executable-dhcp-no-offer-before-ping"
@@ -589,7 +590,8 @@
         "typed-v3-executable-dhcp-staggered-start",
         "typed-v3-executable-dhcp-no-offer-before-ping",
         "typed-v3-executable-dhcp-last-usable-host",
-        "typed-v3-executable-dhcp-t1-renewal"
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
       ]
     }
   ]

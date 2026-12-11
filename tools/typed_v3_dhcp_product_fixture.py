@@ -6,6 +6,8 @@ server after DHCP DORA. No fixtures inject leased IPv4 addresses.
 """
 from __future__ import annotations
 
+import ipaddress
+
 HOST = "inet.node.inet.StandardHost"
 SWITCH = "inet.node.ethernet.EthernetSwitch"
 CONFIG = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
@@ -178,9 +180,40 @@ def typed_v3_dhcp_t1_renew_document() -> dict:
     return document
 
 
+def typed_v3_dhcp_dual_t1_document() -> dict:
+    """Two genuine clients renew distinct leases on one switch.
+
+    Client A starts at t=0 (T1=15), client B starts at t=2 (T1=17).
+    Both independently ping the real server only after the renewals.
+    No preconfigured client IPs, mocked leases or raw INI overrides.
+    """
+    document = typed_v3_dhcp_document()
+    document["id"] = "typed-v3-executable-dhcp-dual-t1-renewal"
+    document["simulation"]["simTimeLimit"] = "24s"
+    server = next(f for f in document["facts"] if f["id"] == "dhcp-server")
+    server["data"]["leaseTime"] = "30s"
+    second = next(f for f in document["facts"] if f["id"] == "dhcp-client-b")
+    second["data"]["startTime"] = "2s"
+    first_ping = next(f for f in document["facts"] if f["id"] == "ping-server")
+    first_ping["data"].update(startTime="18s", stopTime="23s")
+    document["facts"].append({
+        "id": "ping-server-second-client",
+        "kind": "network.traffic.icmp", "kindVersion": 2,
+        "ownerId": "client-b",
+        "data": {"destinationAddress": "192.0.2.1",
+                 "startTime": "19s", "stopTime": "23s"},
+        "references": [{"role": "destination", "targetId": "server"}],
+    })
+    return document
+
+
 def typed_v3_dhcp_expectations(*, no_offer: bool = False,
-                               t1_renewal: bool = False) -> dict:
-    """A real DHCP-acquired address is required to send successful PingApp."""
+                               t1_renewal: bool = False,
+                               dual_t1: bool = False,
+                               last_host: bool = False) -> dict:
+    """Native ICMP plus per-client DHCP state from the real INET engine."""
+    if (dual_t1 and not t1_renewal) or (last_host and (dual_t1 or t1_renewal)):
+        raise ValueError("invalid overlapping DHCP native proof profiles")
     rubric = {
         "schemaVersion": 1,
         "assertions": [
@@ -196,11 +229,19 @@ def typed_v3_dhcp_expectations(*, no_offer: bool = False,
             },
         ],
     }
+    def bound_ip(owner: str, ipv4: str) -> dict:
+        return {
+            "moduleId": owner, "moduleSuffix": "app[0]",
+            "scalar": "dhcpLastBoundIpv4U32", "operator": "=",
+            "value": int(ipaddress.IPv4Address(ipv4)),
+        }
+
+    if last_host:
+        rubric["assertions"].append(bound_ip("client-a", "192.0.2.254"))
     if t1_renewal:
-        # These real C++ counters are emitted only by the compiled
-        # Rfc2131DhcpClient at native finish(). Their original .sca bytes
-        # are independently parsed again during evidence verification.
-        # Successful ICMP or an EV_INFO message alone is not lease proof.
+        # Count native C++ request transmissions and ACKs actually
+        # accepted/bound by INET. Read back the live interface IPv4,
+        # not just the address in DHCPOFFER or a Python-authored IP.
         rubric["assertions"].extend([
             {
                 "moduleId": "client-a", "moduleSuffix": "app[0]",
@@ -212,5 +253,28 @@ def typed_v3_dhcp_expectations(*, no_offer: bool = False,
                 "scalar": "dhcpT1RenewAcksAccepted", "operator": ">=",
                 "value": 1,
             },
+            bound_ip("client-a", "192.0.2.100"),
+        ])
+    if dual_t1:
+        rubric["assertions"].extend([
+            {
+                "moduleId": "client-b", "moduleSuffix": "app[1]",
+                "scalar": "Pings sent", "operator": ">=", "value": 4,
+            },
+            {
+                "moduleId": "client-b", "moduleSuffix": "app[1]",
+                "scalar": "pingRxSeq:count", "operator": ">=", "value": 2,
+            },
+            {
+                "moduleId": "client-b", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewRequestsSent", "operator": ">=",
+                "value": 1,
+            },
+            {
+                "moduleId": "client-b", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewAcksAccepted", "operator": ">=",
+                "value": 1,
+            },
+            bound_ip("client-b", "192.0.2.101"),
         ])
     return rubric
