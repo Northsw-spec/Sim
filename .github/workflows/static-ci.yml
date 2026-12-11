@@ -43,6 +43,8 @@ jobs:
         run: python tools/audit_engine_coverage.py --mode static
       - name: Run source-only tests
         run: python -m unittest discover -s tests -v
+      - name: Profile actual v3 adapter copy costs (source-only, bounded)
+        run: python tools/profile_adapter_pipeline.py --case mixed-3 --case scale-25
       - name: Compile and execute observer's real C++ forwarding graph
         run: |
           tmp="$(mktemp -d)"

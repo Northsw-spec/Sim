@@ -66,3 +66,15 @@ inte godkänd funktion förrän den genomförts på exakt commit-SHA,
 med `CUSTOM_ASSERTIONS_PASSED`, råfiler och oberoende bevisåterspelning.
 Ett grönt source-only-kompilatortest bekräftar endast att sammansättningen
 är fullständig och deterministisk; det bevisar inte levererade paket.
+
+## Mätning av faktisk v3-kompilering utan native-motor
+
+`tools/profile_adapter_pipeline.py` profilerar verklig produktkompilering
+för både ett treprotokollfall och en 25-värdstoppologi. Kompileringen körs
+en gång utan instrumentering och en gång med lokalt instrumenterade
+`deepcopy`-anrop i adapter- och inventariekontexten; NED/INI-hashen och
+resultatstatus måste vara identiska. Rapporten innehåller antalet anrop,
+uppmätt kopieringstid per datatyp och adaptersteg samt totala väggtiden.
+Mätningen är utan OMNeT++-körning och gör inga påståenden om trafik,
+motorkapacitet eller faktisk toppminnesanvändning. Ingen instabil
+väggtidsgräns används som releasegrind.
