@@ -2010,6 +2010,10 @@ def main(argv: list[str] | None = None) -> int:
                                         wait_until="domcontentloaded", timeout=20000)
                         expect(large_page.locator("#status")).to_contain_text(
                             "v3-dokument giltigt", timeout=12000)
+                        # New workbenches start dirty. Accept the product's
+                        # normal unsaved-changes confirmation explicitly;
+                        # never disable or bypass it for this test.
+                        large_page.once("dialog", lambda dialog: dialog.accept())
                         large_page.locator("#open").click()
                         expect(large_page.locator("#projects-dialog")).to_be_visible(timeout=12000)
                         large_page.locator("#projects").select_option(
