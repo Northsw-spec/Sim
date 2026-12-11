@@ -100,3 +100,18 @@ Profileraren särredovisar nu tiden för `freshInventory`,
 `verifyInventory` och `captureInventory`, eftersom en minskning av
 `deepcopy`-anrop inte i sig mäter den ersättande JSON-dekodningen eller
 integritetskontrollen. Observationerna är inte slutanvändarbenchmarkar.
+
+## Återanvändning av gemensam inventarieverifiering
+
+Den verkliga profileraren mätte 38,485 ms för fem fullständiga
+`verifyInventory`-anrop i treprotokollfallet; varje anrop kontrollerade
+tre hela inventarier. Den uppdaterade koordinatorn verifierar varje
+adapters **egna** muterbara inventarie direkt efter renderaren och
+verifierar de två delade (källinventariet och baslinjen) en gång vid
+slutet av adapter-DAG:en, innan någon EngineIR returneras och före
+NED/INI-renderingen. Fristående `apply_adapter_stage` behåller
+ursprunglig trefaldig kontroll som standard. Tester injicerar
+ändringar i både delat original och adapters privata kopia och kräver
+`UNSAFE_BINDING_EFFECT`. Profileraren mäter `verifyShared` separat.
+Detta är en ändring av när intyget fastställs, inte ett undantag från
+versions- eller hashkontrollerna. Ingen native-uppförandeförmåga påstås.

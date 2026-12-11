@@ -102,7 +102,8 @@ class AdapterCompilationContext:
 def apply_adapter_stage(
     item: GraphBindingContract, document: dict[str, Any],
     plan: EngineIR, inventory: Mapping[str, Any],
-    context: AdapterCompilationContext,
+    context: AdapterCompilationContext, *,
+    defer_shared_verification: bool = False,
 ) -> AdapterStageResult:
     """One deterministic verified transition using the shared source context."""
     if context.inventory is None:
@@ -207,6 +208,7 @@ def apply_adapter_stage(
         ) from error
     context.inventory.verify_after_adapter(
         adapter_inventory, inventory, item.id,
+        defer_shared_verification=defer_shared_verification,
     )
     _assert_adapter_effects(item, before, next_plan, document)
     if item.module_source_contract is not None and not _strict_ir_equal(

@@ -63,6 +63,7 @@ def _profile_once(document: dict[str, Any], inventory: dict[str, Any]) -> dict[s
     original_stage = protocol_projection.apply_adapter_stage
     original_fresh = inventory_context.PinnedInventoryContext.fresh_adapter_inventory
     original_verify = inventory_context.PinnedInventoryContext.verify_after_adapter
+    original_verify_shared = inventory_context.PinnedInventoryContext.verify_shared_sources
     original_capture = inventory_context.PinnedInventoryContext.capture
 
     def track_inventory(name: str, original: Any):
@@ -110,6 +111,10 @@ def _profile_once(document: dict[str, Any], inventory: dict[str, Any]) -> dict[s
             inventory_context.PinnedInventoryContext,
             "verify_after_adapter",
             track_inventory("verifyInventory", original_verify)))
+        stack.enter_context(patch.object(
+            inventory_context.PinnedInventoryContext,
+            "verify_shared_sources",
+            track_inventory("verifyShared", original_verify_shared)))
         stack.enter_context(patch.object(
             inventory_context.PinnedInventoryContext,
             "capture", classmethod(

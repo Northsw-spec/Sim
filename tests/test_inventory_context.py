@@ -113,6 +113,70 @@ class InventoryContextTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
             context.inventory.verify_after_adapter(first, INV, schedule[0].id)
 
+    def test_deferred_validation_rejects_shared_mutation_before_output(self):
+        from copy import deepcopy
+        from dataclasses import replace
+        from sim.binding_registry import GRAPH_BINDINGS
+        from sim.domain import validate_document
+        from sim.engine_ir import EngineIR
+        from sim.protocol_contracts import plan_graph_bindings
+        from sim.protocol_projection import lower_protocol_graph
+
+        # A standalone stage still checks ALL copies unless the coordinator
+        # explicitly owns the final shared check.
+        inventory = deepcopy(INV)
+        context = PinnedInventoryContext.capture(inventory, "fixture")
+        working = context.fresh_adapter_inventory()
+        inventory["inet"]["version"] = "modified"
+        context.verify_after_adapter(
+            working, inventory, "fixture", defer_shared_verification=True)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_shared_sources(inventory, "fixture")
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_after_adapter(working, inventory, "fixture")
+
+        # A renderer can close over the original inventory. Even though its
+        # *own* inventory clone is unchanged, shared drift must be caught
+        # by the real coordinator before EngineIR is returned.
+        inventory = deepcopy(INV)
+        document = validate_document(three_family_document(), inventory)
+        plan = EngineIR.from_graph(document)
+        schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
+        last = schedule[-1]
+
+        def mutate_shared(doc, ir, cloned):
+            result = last.renderer(doc, ir, cloned)
+            inventory["inet"]["version"] = "9.9"
+            return result
+
+        malicious = tuple(
+            replace(binding, renderer=mutate_shared)
+            if binding.id == last.id else binding
+            for binding in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            lower_protocol_graph(document, plan, inventory, bindings=malicious)
+
+        # A renderer mutating its private copy must still fail immediately,
+        # without requiring the final shared-boundary check.
+        inventory = deepcopy(INV)
+        document = validate_document(three_family_document(), inventory)
+        plan = EngineIR.from_graph(document)
+        schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
+        first = schedule[0]
+
+        def mutate_private(doc, ir, cloned):
+            cloned["inet"]["version"] = "9.9"
+            return first.renderer(doc, ir, cloned)
+
+        malicious = tuple(
+            replace(binding, renderer=mutate_private)
+            if binding.id == first.id else binding
+            for binding in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            lower_protocol_graph(document, plan, inventory, bindings=malicious)
+
     def test_actual_multi_protocol_compiler_uses_shared_snapshot(self):
         import inspect
         from sim.protocol_projection import lower_protocol_graph

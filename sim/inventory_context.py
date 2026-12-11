@@ -64,11 +64,30 @@ class PinnedInventoryContext:
 
     def verify_after_adapter(
         self, adapter_inventory: Mapping[str, Any],
-        source_inventory: Mapping[str, Any], adapter_id: str,
+        source_inventory: Mapping[str, Any], adapter_id: str, *,
+        defer_shared_verification: bool = False,
     ) -> None:
-        # The baseline is checked too: source-contract validations share
-        # its read-only role even though Python dicts are mutable.
-        for value in (self.baseline, adapter_inventory, dict(source_inventory)):
+        # Standalone stages preserve the original three-way verification.
+        # Only the coordinator may defer SHARED baselines: the adapter's own
+        # working copy is always independently checked before the next stage.
+        values = ((adapter_inventory,) if defer_shared_verification else
+                  (self.baseline, adapter_inventory, dict(source_inventory)))
+        for value in values:
+            if self._signature(value, adapter_id) != self.canonical_signature:
+                raise DocumentError(
+                    "UNSAFE_BINDING_EFFECT",
+                    adapter_id + " mutated the pinned engine NED inventory",
+                )
+
+    def verify_shared_sources(
+        self, source_inventory: Mapping[str, Any], adapter_id: str,
+    ) -> None:
+        """Check the shared baselines before accepting a completed schedule.
+
+        This check runs after all source oracles and renderers, but BEFORE
+        the coordinator returns an EngineIR or the compiler emits NED/INI.
+        """
+        for value in (self.baseline, dict(source_inventory)):
             if self._signature(value, adapter_id) != self.canonical_signature:
                 raise DocumentError(
                     "UNSAFE_BINDING_EFFECT",

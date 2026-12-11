@@ -46,9 +46,16 @@ def lower_protocol_graph(
     for item in schedule:
         result = apply_adapter_stage(
             item, document, plan, inventory, context,
+            defer_shared_verification=True,
         )
         plan = result.plan
         app_bundles.extend(result.app_bundles)
+    # Private mutable source snapshots are never passed to adapters. Their
+    # hashes need checking only once after the complete DAG; every separate
+    # adapter inventory has already been checked immediately after rendering.
+    # This still fails closed before composition or any NED/INI output.
+    if context.inventory is not None:
+        context.inventory.verify_shared_sources(inventory, schedule[-1].id)
     plan = compose_host_app_bundles(
         plan, context.multi_app_hosts, app_bundles, context.multi_app_counts,
     )
