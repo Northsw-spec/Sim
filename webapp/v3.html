@@ -73,6 +73,24 @@
         <button id="validate" class="secondary-button" type="button">Validera v3-dokument och motorbindning</button>
         <h2>Verklig motorkörning</h2>
         <pre id="run-status" aria-live="polite">Ingen motor har körts för detta dokument.</pre>
+        <section class="v3-section" aria-labelledby="dhcp-pcap-title">
+          <h2 id="dhcp-pcap-title">DHCP · analysera verklig PCAP</h2>
+          <p>Öppna en Ethernet-PCAP från en riktig inspelning eller en INET-körning.
+            Resultaten kommer från paketdata, inte från antagna simulerade adresser.</p>
+          <label for="dhcp-pcap-file">DHCP-PCAP (högst 8 MiB)</label>
+          <input id="dhcp-pcap-file" class="text-input" type="file" accept=".pcap,application/vnd.tcpdump.pcap">
+          <div class="dhcp-pool-inputs">
+            <label for="dhcp-pool-start">Förväntad poolstart (valfri)
+              <input id="dhcp-pool-start" class="text-input" type="text" placeholder="192.0.2.100">
+            </label>
+            <label for="dhcp-pool-end">Förväntat poolslut (valfritt)
+              <input id="dhcp-pool-end" class="text-input" type="text" placeholder="192.0.2.199">
+            </label>
+          </div>
+          <button id="dhcp-analyze" class="secondary-button" type="button">Analysera DHCP-paket</button>
+          <pre id="dhcp-report" class="dhcp-pcap-report" role="status" aria-live="polite">Välj en PCAP för att visa klienter, DHCPACK-tilldelningar, T1/T2-begäranden och avvikelser.</pre>
+          <p>En observerad DHCPACK bevisar inte att klientens nätverksgränssnitt tog emot eller installerade adressen. Detta är inte ett DHCP-produktsimuleringsstöd.</p>
+        </section>
       </div>
     </section>
   </main>

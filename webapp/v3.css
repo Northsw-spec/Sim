@@ -25,3 +25,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 #graph [data-node-id] rect{vector-effect:non-scaling-stroke}
 #graph [data-relation-id] line,#graph [data-relation-id] path{vector-effect:non-scaling-stroke}
 #graph [data-port-id]{vector-effect:non-scaling-stroke}
+
+/* Actual wire-capture DHCP inspection. Not an engine simulation. */
+.dhcp-pool-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.dhcp-pool-inputs label{font-size:.84rem;color:#c7d7e7}
+.dhcp-pool-inputs input{display:block;width:100%;margin-top:5px}
+#dhcp-pcap-file{display:block;width:100%;margin-top:6px;color:#dce7f3}
+.dhcp-pcap-report{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;background:#0a1422;border:1px solid #314961;border-radius:6px;padding:12px;color:#cad9e8;font-size:.81rem;line-height:1.55}
+@media(max-width:600px){.dhcp-pool-inputs{grid-template-columns:1fr}}
