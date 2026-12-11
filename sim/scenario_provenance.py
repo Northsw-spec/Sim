@@ -28,6 +28,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/adapter_effects.py",
     "sim/execution_gate.py",
     "sim/inventory_context.py",
+    "sim/adapter_stage.py",
     "sim/runtime_interactions.py",
     "sim/engine_artifacts.py",
     "sim/engine_memory.py",

@@ -6,8 +6,7 @@ effects, an isolated input graph and a cloned engine inventory.
 """
 from __future__ import annotations
 
-from copy import deepcopy
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
 from .engine_ir import (
@@ -23,6 +22,7 @@ from .source_contracts import (
 from .adapter_effects import _verify_node_source_effects, _assert_adapter_effects
 from .execution_gate import validate_executable_graph
 from .inventory_context import PinnedInventoryContext
+from .adapter_stage import freeze_adapter_source_fields, apply_adapter_stage
 
 
 def lower_protocol_graph(
@@ -50,32 +50,9 @@ def lower_protocol_graph(
     # the current adapter's own independently validated topology oracle.
     # Therefore INI source expectations are frozen per adapter immediately
     # before *its* renderer, against that verified source-derived IR.
-    expected_app_fields = {}
-    expected_node_fields = {}
-    expected_ini_fields = {}
-    expected_module_fields = {}
-    expected_connection_fields = {}
-    for item in schedule:
-        if item.node_parameter_claims:
-            if item.node_source_contract is None:
-                raise DocumentError(
-                    "INVALID_BINDING_REGISTRY",
-                    item.id + " has no independent source node field contract",
-                )
-            expected_node_fields[item.id] = _freeze_source_expectation(
-                item, "nodes",
-                lambda: item.node_source_contract(deepcopy(document)),
-            )
-        if item.emits_host_apps:
-            if item.app_source_contract is None:
-                raise DocumentError(
-                    "INVALID_BINDING_REGISTRY",
-                    item.id + " has no independent source app field contract",
-                )
-            expected_app_fields[item.id] = _freeze_source_expectation(
-                item, "apps",
-                lambda: item.app_source_contract(deepcopy(document)),
-            )
+    expected_node_fields, expected_app_fields = freeze_adapter_source_fields(
+        document, schedule,
+    )
     multi_expected_app_facts = {
         host: owners for host, owners in expected_app_facts.items()
         if sum(owners.values()) > 1
@@ -91,147 +68,13 @@ def lower_protocol_graph(
         if schedule else None
     )
     for item in schedule:
-        if inventory.get("inet", {}).get("version") != item.inet_version:
-            raise DocumentError("UNSUPPORTED_BINDING", "INET version mismatch for " + item.id)
-        # Frozen dataclasses are not deeply immutable. Isolate source,
-        # EngineIR and the pinned NED inventory for each adapter. In
-        # particular, passing the shared inventory directly would allow a
-        # faulty renderer to rewrite the very declarations used by the final
-        # compiler validation, or affect subsequent adapter behavior.
-        before = deepcopy(plan)
-        inventory_baseline = inventory_context.baseline
-        adapter_inventory = inventory_context.fresh_adapter_inventory()
-        # Derive topology contributions from the already *verified* output of
-        # prior dependency adapters, not the original empty network. Their
-        # independent oracle is still frozen BEFORE this adapter's renderer.
-        # This allows a dependent binding to wire an earlier adapter's
-        # generated INET module without a controller/compiler special case.
-        if item.module_source_contract is not None:
-            expected_module_fields[item.id] = _freeze_source_expectation(
-                item, "modules",
-                lambda: item.module_source_contract(
-                    deepcopy(document), deepcopy(before),
-                    deepcopy(inventory_baseline),
-                ),
-            )
-        if item.connection_source_contract is not None:
-            expected_connection_fields[item.id] = _freeze_source_expectation(
-                item, "connections",
-                lambda: item.connection_source_contract(
-                    deepcopy(document), deepcopy(before),
-                    deepcopy(inventory_baseline),
-                ),
-            )
-        # The source-based projection is NOT the renderer's output. It is an
-        # independent, validated context containing any new NED modules and
-        # gates that the current binding is already obligated to emit.
-        # This allows a single future IPv6/DHCP/radio adapter to author its
-        # own infrastructure module and configure it without editing the
-        # central compiler, while dependencies see verified prior effects.
-        source_context = before
-        if (item.module_source_contract is not None
-                or item.connection_source_contract is not None):
-            source_context = EngineIR(
-                before.identity, before.revision, before.seed, before.time_limit,
-                before.nodes + expected_module_fields.get(item.id, ()),
-                before.connections + expected_connection_fields.get(item.id, ()),
-                before.settings, before.provenance,
-                before.naming_policy, before.groups,
-            )
-            # Syntax/types and NED module existence are checked before
-            # reviewing the narrower version-pinned gate signatures, so
-            # malformed vector lengths retain their precise diagnostics.
-            validate_engine_ir(source_context, inventory_baseline)
-            if item.module_source_contract is not None:
-                from .physical_bindings import validate_source_created_gate_signatures
-                validate_source_created_gate_signatures(
-                    expected_module_fields[item.id], inventory_baseline,
-                )
-        if item.setting_source_contract is not None:
-            expected_ini_fields[item.id] = _freeze_source_expectation(
-                item, "settings",
-                lambda: item.setting_source_contract(
-                    deepcopy(document), deepcopy(source_context),
-                    deepcopy(inventory_baseline),
-                ),
-            )
-        # Check type/interface decisions against reviewed NED declarations
-        # while their source-oracle effects are still independent of renderers.
-        from .ned_model_contracts import validate_profiled_module_effects
-        validate_profiled_module_effects(
-            expected_module_fields.get(item.id, ()),
-            expected_ini_fields.get(item.id, ()),
-            source_context.nodes, inventory_baseline,
-            prior_settings=source_context.settings,
+        result = apply_adapter_stage(
+            item, document, plan, inventory, inventory_context,
+            expected_node_fields, expected_app_fields, expected_app_facts,
+            all_app_hosts, multi_hosts,
         )
-        # Catch unexpected implementation failures at the trusted adapter
-        # boundary. Deliberate domain diagnostics must remain unchanged;
-        # programming defects must not leak as uncaught API exceptions.
-        try:
-            next_plan = item.renderer(
-                deepcopy(document), deepcopy(plan), adapter_inventory,
-            )
-        except DocumentError:
-            raise
-        except Exception as error:
-            raise DocumentError(
-                "INVALID_BINDING_EXECUTION",
-                item.id + " raised an unexpected adapter implementation error: "
-                + type(error).__name__,
-            ) from error
-        inventory_context.verify_after_adapter(
-            adapter_inventory, inventory, item.id,
-        )
-        _assert_adapter_effects(item, before, next_plan, document)
-        if item.module_source_contract is not None and not _strict_ir_equal(
-                next_plan.nodes[len(before.nodes):], expected_module_fields[item.id]):
-            raise DocumentError(
-                "INVALID_MODULE_SEMANTICS",
-                item.id + " omitted, added or altered source-authored INET modules",
-            )
-        if item.connection_source_contract is not None and not _strict_ir_equal(
-                next_plan.connections[len(before.connections):],
-                expected_connection_fields[item.id]):
-            raise DocumentError(
-                "INVALID_CONNECTION_SEMANTICS",
-                item.id + " omitted, added or rewired source-authored INET connections",
-            )
-        if item.setting_source_contract is not None:
-            emitted_settings = next_plan.settings[len(before.settings):]
-            if not _strict_ir_equal(
-                    emitted_settings, expected_ini_fields[item.id]):
-                raise DocumentError(
-                    "INVALID_SETTING_SEMANTICS",
-                    item.id + " generated mismatched source-authored INI settings",
-                )
-        if item.node_parameter_claims:
-            _verify_node_source_effects(
-                item, before, next_plan, expected_node_fields[item.id],
-            )
-        # Every active source fact needs observable, owned engine effects.
-        # A registered adapter that simply returns the unchanged IR is NOT
-        # an implemented protocol binding. Host-app omissions are checked
-        # more precisely by the source-app inventory gate below.
-        if (not item.emits_host_apps
-                and _strict_ir_equal(before, next_plan)):
-            raise DocumentError(
-                "MISSING_BINDING_EFFECT",
-                item.id + " produced no engine configuration for authored facts",
-            )
-        if item.emits_host_apps:
-            verify_host_app_emissions(
-                before, next_plan, item.id,
-                {host: owners[item.id] for host, owners in expected_app_facts.items()
-                 if item.id in owners},
-                all_app_hosts,
-                expected_app_fields[item.id],
-            )
-            if multi_hosts:
-                next_plan, emitted = capture_host_app_bundles(
-                    before, next_plan, item.id, multi_hosts,
-                )
-                app_bundles.extend(emitted)
-        plan = next_plan
+        plan = result.plan
+        app_bundles.extend(result.app_bundles)
     plan = compose_host_app_bundles(
         plan, multi_hosts, app_bundles, multi_expected_app_facts,
     )

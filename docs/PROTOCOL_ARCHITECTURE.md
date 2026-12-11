@@ -20,6 +20,7 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 | Faktaprognoser | `sim/source_contracts.py` | Frysa oberoende källorakel, exakt JSON- och IR-typjämförelse | Anropa adapterrenderare |
 | Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
 | Kompileringskontext | `sim/inventory_context.py` | En baslinje per fullständig adaptorschema-körning; separata INET-inventariekopior per adapter | Omdefiniera en adapters motorversion eller utfall |
+| Adapterlivscykel | `sim/adapter_stage.py` | Frys och verifiera en adapters källeffekter, NED/INI och host-app-emission som en typad övergång | Schemalägga beroenden eller skapa simulerade paket |
 | Exekveringsgräns | `sim/execution_gate.py` | Kräv explicita exekverbara grupper, portar och motorbindningar | Uppfinna kabel- eller paketbeteende |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
@@ -191,6 +192,24 @@ kompilering; varje adapter får fortfarande en egen arbetskopia,
 och varje adapters och källinventeringens värden granskas efteråt.
 Det minskar upprepade operationer över den stora INET-katalogen
 utan att ändra adapter-API, beroendeordning eller källutmatning.
+
+## Enskilda adaptersteg som typade tillståndsövergångar
+
+`sim/adapter_stage.py` definierar nu `AdapterStageResult` med en
+ny verifierad `EngineIR` och eventuellt frysta host-app-buntar.
+`freeze_adapter_source_fields` tar samtliga document-only
+källprognoser före första rendering, så en senare adapter inte
+kan retroaktivt påverka tidigare orakel.
+`apply_adapter_stage` hanterar varje adapters källa, egen isolerad
+inventariekopia, in- och utgående IR, modellkontrakt och rapporterade
+effekter. Beroende-DAG och slutlig host-app-sammanslagning
+ligger fortsatt enbart i `protocol_projection.py`.
+
+Kompileringen kan därmed behandlas som en serie deterministiska
+`EngineIR -> EngineIR`-övergångar, i stället för en monolitisk
+projektionsfunktion. Alla historiska testimporter och diagnostiska
+felkoder behålls. Enheten är inte en egen motor; det är en
+versionsbunden konfigurering av OMNeT++/INET.
 
 ## Gemensam faktarouting och skalbara effektuppslag
 
