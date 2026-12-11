@@ -96,14 +96,15 @@
       "id": "v3-scale-evidence",
       "report": "scale-report.json",
       "format": "results",
-      "expectedCases": 7,
+      "expectedCases": 8,
       "observationOnlyIds": [
         "one-switch-25-idle"
       ],
       "requiredCaseIds": [
         "two-switch-100-ping10",
         "two-switch-100-ping",
-        "one-switch-25-idle"
+        "one-switch-25-idle",
+        "two-switch-50-mixed-icmp-udp-tcp"
       ],
       "allCaseIds": [
         "one-switch-10-ping",
@@ -112,7 +113,8 @@
         "one-switch-25-idle",
         "two-switch-100-ping",
         "two-switch-50-ping10",
-        "two-switch-100-ping10"
+        "two-switch-100-ping10",
+        "two-switch-50-mixed-icmp-udp-tcp"
       ]
     },
     {
