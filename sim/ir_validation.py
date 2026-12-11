@@ -41,10 +41,18 @@ def validate_engine_ir(
     if len(plan.settings) > MAX_DOCUMENT_SETTINGS:
         raise DocumentError("RESOURCE_LIMIT", "too many INI settings")
     kinds: dict[str, str] = {}
+    source_index: dict[str, Mapping[str, Any]] = {}
     if inventory is not None:
         try:
-            kinds.update((entry["type"], entry["kind"]) for entry in inventory["declarations"])
-            kinds.update((entry["type"], entry["kind"]) for entry in inventory.get("productModules", []))
+            for entry in inventory["declarations"]:
+                name = entry["type"]
+                if name in source_index:
+                    raise DocumentError("INVALID_INVENTORY",
+                                        "duplicate pinned NED declaration: " + name)
+                source_index[name] = entry
+                kinds[name] = entry["kind"]
+            kinds.update((entry["type"], entry["kind"])
+                         for entry in inventory.get("productModules", []))
         except (KeyError, TypeError) as error:
             raise DocumentError("INVALID_INVENTORY", "invalid NED declarations inventory") from error
 
@@ -185,7 +193,8 @@ def validate_engine_ir(
                 raise DocumentError("INVALID_MODEL_CONTRACT",
                                     "generic NED model contract requires the pinned inventory", path)
             from .ned_source_classification import validate_generic_model_node_schema
-            generic_model = validate_generic_model_node_schema(node, inventory, path)
+            generic_model = validate_generic_model_node_schema(
+                node, inventory, path, source_index=source_index)
         if (generic_model is None and inventory is not None
                 and inventory.get("inet", {}).get("version") == "4.7.0"):
             from .reviewed_ned_gate_shapes import require_reviewed_ned_gate_shape
@@ -329,7 +338,8 @@ def validate_engine_ir(
                 raise DocumentError("INVALID_CHANNEL_CONTRACT",
                                     "generic channel contract requires the pinned inventory", path)
             from .ned_source_classification import validate_generic_channel_connection
-            validate_generic_channel_connection(link, inventory, path)
+            validate_generic_channel_connection(
+                link, inventory, path, source_index=source_index)
         elif link.channel_source_contract_sha256 is not None:
             raise DocumentError("INVALID_CHANNEL_CONTRACT",
                                 "channel source hash requires a generic NED contract", path)

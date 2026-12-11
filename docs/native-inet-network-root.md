@@ -98,3 +98,14 @@ used when testing that a conditional IPv4 child is blocked. In generic model
 validation, a single per-owner gate index replaces repeated whole-document
 scans. These are source-schema validations; no additional packet-delivery
 capability is inferred.
+
+## Pinned catalogue lookup and inventory drift
+
+Generic NED preflight and final EngineIR validation now build their own
+invocation-scoped map of inventory declarations once per validation pass.
+The pinned immutable classification uses a type index, while every caller's
+inventory and complete source lineage are still hash-checked. No inventory
+cache crosses compilations. Regression tests count full inventory traversals
+and mutate an inherited source hash to ensure rejection remains fail-closed.
+This removes a repeated linear inventory scan for each opt-in node; it does
+not imply a measured overall speedup of OMNeT++ simulation time.

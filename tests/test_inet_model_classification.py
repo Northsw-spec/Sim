@@ -227,6 +227,49 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "INVALID_NED_GATE"):
             validate_general_model_bindings(broken, INVENTORY)
 
+    def test_general_source_index_preserves_drift_and_is_linear_in_inventory(self):
+        # The source catalogue has a cached type index; each compilation
+        # must nevertheless build a FRESH index of its own pinned inventory.
+        # This counts iterations rather than timing, avoiding flaky CI.
+        from sim.engine_ir import EngineIR, validate_engine_ir
+
+        class TrackedDeclarations(list):
+            def __init__(self, iterable):
+                super().__init__(iterable)
+                self.passes = 0
+
+            def __iter__(self):
+                self.passes += 1
+                return super().__iter__()
+
+        doc = opted_document()
+        original = next(row for row in doc["elements"]
+                        if row["kind"] == "network.module"
+                        and row["properties"]["binding"].get("modelContract")
+                        == CONTRACT_ID)
+        for count in range(10):
+            new_node = copy.deepcopy(original)
+            new_node["id"] = "indexed-model-" + str(count)
+            doc["elements"].append(new_node)
+        tracked = TrackedDeclarations(INVENTORY["declarations"])
+        indexed_inventory = dict(INVENTORY, declarations=tracked)
+        validate_general_model_bindings(doc, indexed_inventory)
+        self.assertEqual(tracked.passes, 1)
+        tracked.passes = 0
+        validate_engine_ir(EngineIR.from_graph(doc), indexed_inventory)
+        self.assertEqual(tracked.passes, 1)
+
+        # Neither the cached model index nor an earlier successful call may
+        # make a caller-provided inventory mutation invisible.
+        tampered = copy.deepcopy(INVENTORY)
+        ancestor = next(row for row in tampered["declarations"]
+                        if row["type"] == "inet.node.base.LinkLayerNodeBase")
+        ancestor["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_general_model_bindings(doc, tampered)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(EngineIR.from_graph(doc), tampered)
+
     def test_native_inet_network_selected_as_actual_simulation_root(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
         network_type = "inet.networks.ethernet.LinearNetwork"
