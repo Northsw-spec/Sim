@@ -243,7 +243,8 @@ class InetModelClassificationTests(unittest.TestCase):
 
     def test_native_root_source_bound_direct_submodule_parameters(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
-        from sim.native_root_contract import resolve_native_direct_child
+        from sim.native_root_contract import (resolve_native_direct_child,
+                                              resolve_native_module_path)
         ethernet = "inet.networks.ethernet.LinearNetwork"
         self.assertEqual(resolve_native_direct_child(ethernet, "client"),
                          "inet.node.inet.StandardHost")
@@ -252,6 +253,11 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertEqual(resolve_native_direct_child("inet.networks.ppp.LinearNetwork",
                                                      "router"),
                          "inet.node.inet.Router")
+        self.assertEqual(resolve_native_module_path(ethernet, "client.interfaceTable"),
+                         ("inet.node.inet.StandardHost",
+                          "inet.networklayer.common.InterfaceTable"))
+        with self.assertRaisesRegex(DocumentError, "INVALID_ROOT_CHILD"):
+            resolve_native_direct_child(ethernet, "client.interfaceTable")
         doc = {
             "schemaVersion": 3, "id": "pinned-native-submodules", "revision": 0,
             "elements": [], "relations": [], "facts": [],
@@ -263,6 +269,7 @@ class InetModelClassificationTests(unittest.TestCase):
                                    "server": {"numApps": 0},
                                    "client": {"numApps": 0, "hasIpv4": True},
                                    "switch": {"numApps": 0},
+                                   "client.interfaceTable": {"displayAddresses": True},
                                },
                            }},
             "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
@@ -273,12 +280,19 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertIn("*.client.numApps = 0", generated.ini_source)
         self.assertIn("*.server.numApps = 0", generated.ini_source)
         self.assertIn("*.switch.numApps = 0", generated.ini_source)
+        self.assertIn("*.client.interfaceTable.displayAddresses = true",
+                      generated.ini_source)
         self.assertLess(generated.ini_source.index("*.client.numApps"),
                         generated.ini_source.index("*.server.numApps"))
         plan = EngineIR.from_graph(doc)
         fingerprint = plan.stable_fingerprint()["nativeRoot"]["moduleParameters"]
         self.assertEqual([x["slot"] for x in fingerprint],
-                         ["client", "server", "switch"])
+                         ["client", "client.interfaceTable", "server", "switch"])
+        nested = next(x for x in fingerprint if x["slot"] == "client.interfaceTable")
+        self.assertEqual([x["slot"] for x in nested["pathSourceLineage"]],
+                         ["client", "interfaceTable"])
+        self.assertTrue(all(x["modelSourceContractSha256"]
+                            for x in nested["pathSourceLineage"]))
         self.assertTrue(all(x["modelSourceContractSha256"]
                             for x in fingerprint))
         forged = replace(plan.native_root.module_bindings[0],
@@ -287,6 +301,18 @@ class InetModelClassificationTests(unittest.TestCase):
             validate_engine_ir(replace(plan, native_root=replace(
                 plan.native_root,
                 module_bindings=(forged,) + plan.native_root.module_bindings[1:]
+            )), INVENTORY)
+        nested_binding = next(x for x in plan.native_root.module_bindings
+                              if x.slot == "client.interfaceTable")
+        broken_steps = list(nested_binding.path_source_lineage)
+        broken_steps[0] = (broken_steps[0][0], broken_steps[0][1], "0" * 64)
+        broken_binding = replace(nested_binding,
+                                 path_source_lineage=tuple(broken_steps))
+        broken_bindings = tuple(broken_binding if x is nested_binding else x
+                                for x in plan.native_root.module_bindings)
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, native_root=replace(
+                plan.native_root, module_bindings=broken_bindings
             )), INVENTORY)
         reordered = copy.deepcopy(doc)
         bindings = reordered["simulation"]["nativeRoot"]["moduleParameters"]
@@ -309,7 +335,17 @@ class InetModelClassificationTests(unittest.TestCase):
             (lambda root: root["moduleParameters"].update({"client[0]": {"numApps": 0}}),
              "INVALID_ROOT_CHILD"),
             (lambda root: root["moduleParameters"].update({"client.foo": {"numApps": 0}}),
+             "UNKNOWN_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client..interfaceTable": {"displayAddresses": True}}),
              "INVALID_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.ipv4": {"displayAddresses": True}}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.interfaceTable.foo": {"displayAddresses": True}}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.interfaceTable.unknown.leaf.next": {"foo": True}}),
+             "INVALID_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.interfaceTable": {"recordPcap": True}}),
+             "UNSAFE_NATIVE_ROOT_PARAMETER"),
             (lambda root: root["moduleParameters"].update({"pcapRecorder": {"numApps": 0}}),
              "UNVERIFIED_ROOT_CHILD"),
             (lambda root: root["moduleParameters"].update({"client": {"numApps": True}}),
@@ -336,6 +372,12 @@ class InetModelClassificationTests(unittest.TestCase):
         row["sourceSha256"] = "0" * 64
         with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
             compile_document(doc, altered)
+        altered_intermediate = copy.deepcopy(INVENTORY)
+        intermediate = next(row for row in altered_intermediate["declarations"]
+                            if row["type"] == "inet.node.inet.StandardHost")
+        intermediate["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            compile_document(doc, altered_intermediate)
         baseline = copy.deepcopy(doc)
         del baseline["simulation"]["nativeRoot"]["moduleParameters"]
         self.assertNotEqual(compile_document(doc, INVENTORY).network_type,

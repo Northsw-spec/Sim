@@ -8,12 +8,15 @@ from __future__ import annotations
 import copy
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Mapping
 
 from .domain import DocumentError, NED_TYPE_RE, PARAMETER_RE, validate_ini_value
 
 MAX_NATIVE_CHILDREN = 64
 MAX_NATIVE_CHILD_PARAMETERS = 256
+MAX_NATIVE_PATH_DEPTH = 4
+_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,3}\Z")
 _SLOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _LITERAL_TYPE = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"\Z')
 _CAPTURE_PARAMETERS = frozenset({"recordpcap", "numpcaprecorders"})
@@ -25,14 +28,21 @@ class NativeRootModuleBinding:
     ned_type: str
     source_contract_sha256: str | None
     parameters: Mapping[str, Any]
+    path_source_lineage: tuple[tuple[str, str, str | None], ...] = ()
 
     def fingerprint(self) -> dict[str, Any]:
-        return {
+        result = {
             "slot": self.slot,
             "nedType": self.ned_type,
             "modelSourceContractSha256": self.source_contract_sha256,
             "parameters": copy.deepcopy(self.parameters),
         }
+        if self.path_source_lineage:
+            result["pathSourceLineage"] = [
+                {"slot": part, "nedType": model, "modelSourceContractSha256": digest}
+                for part, model, digest in self.path_source_lineage
+            ]
+        return result
 
 
 @dataclass(frozen=True)
@@ -58,26 +68,23 @@ class EngineNativeRoot:
         return result
 
 
+@lru_cache(maxsize=1)
 def _catalogue_models() -> dict[str, Mapping[str, Any]]:
     from .ned_source_classification import load_classification
     return {row["type"]: row for row in load_classification()["models"]}
 
 
-def resolve_native_direct_child(root_type: str, slot: str) -> str:
-    """Resolve a scalar unconditionally present NED child without guessing.
-
-    Static declarations use the source parser's fully resolved dependency.
-    Dynamic declarations are accepted *only* for a literal, unambiguous default
-    typename with a source-proven matching interface. Arbitrary expressions,
-    conditions, vectors and unverified substitutions remain blocked.
-    """
-    if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
-        raise DocumentError("INVALID_ROOT_CHILD", "native root child must be a scalar NED name")
-    models = _catalogue_models()
-    root = models.get(root_type)
-    if root is None or root.get("kind") != "network":
-        raise DocumentError("INVALID_ROOT_TYPE", "native root is not a pinned NED network")
-    for ancestor in root["sourceLineage"]:
+def _resolve_native_slot(models: Mapping[str, Mapping[str, Any]],
+                         parent_type: str, slot: str) -> str:
+    """Resolve one NED slot from the pinned inherited submodule declarations."""
+    parent = models.get(parent_type)
+    if parent is None or parent.get("kind") not in {"module", "network"}:
+        raise DocumentError("UNVERIFIED_ROOT_CHILD",
+                            "native module path descends into a non-compound type")
+    if not parent.get("sourceLineage"):
+        raise DocumentError("UNVERIFIED_ROOT_CHILD",
+                            "native module has no source-verified inheritance")
+    for ancestor in parent["sourceLineage"]:
         owner = models.get(ancestor["type"])
         if owner is None:
             raise DocumentError("MODEL_SOURCE_DRIFT", "NED root ancestor is absent from the source catalog")
@@ -133,7 +140,31 @@ def resolve_native_direct_child(root_type: str, slot: str) -> str:
         if not any(item == interface_type or item == iface_short for item in implements):
             raise DocumentError("UNVERIFIED_ROOT_CHILD", "literal child does not implement native interface")
         return candidate["type"]
-    raise DocumentError("UNKNOWN_ROOT_CHILD", "native network does not declare this direct child")
+    raise DocumentError("UNKNOWN_ROOT_CHILD", "native NED module does not declare this child")
+
+
+def resolve_native_module_path(root_type: str, path: str) -> tuple[str, ...]:
+    """Resolve up to four exact scalar NED child hops; never evaluate NED expressions."""
+    if not isinstance(path, str) or not _PATH.fullmatch(path):
+        raise DocumentError("INVALID_ROOT_CHILD",
+                            "native module path must contain 1-4 scalar NED slots")
+    models = _catalogue_models()
+    root = models.get(root_type)
+    if root is None or root.get("kind") != "network":
+        raise DocumentError("INVALID_ROOT_TYPE", "native root is not a pinned NED network")
+    current = root_type
+    result = []
+    for part in path.split("."):
+        current = _resolve_native_slot(models, current, part)
+        result.append(current)
+    return tuple(result)
+
+
+def resolve_native_direct_child(root_type: str, slot: str) -> str:
+    """Compatibility API restricted to one direct child, never a path."""
+    if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
+        raise DocumentError("INVALID_ROOT_CHILD", "native root child must be a scalar NED name")
+    return resolve_native_module_path(root_type, slot)[0]
 
 
 def native_root_from_graph(
@@ -147,10 +178,15 @@ def native_root_from_graph(
         raise DocumentError("INVALID_ROOT_CHILD", "invalid native root child configuration")
     bindings = []
     for slot, parameters in sorted(authored.items()):
-        model_type = resolve_native_direct_child(root["nedType"], slot)
+        path_types = resolve_native_module_path(root["nedType"], slot)
+        model_type = path_types[-1]
+        steps = tuple(
+            (part, resolved, source_hashes.get(resolved))
+            for part, resolved in zip(slot.split("."), path_types)
+        ) if len(path_types) > 1 else ()
         bindings.append(NativeRootModuleBinding(
             slot, model_type, source_hashes.get(model_type),
-            copy.deepcopy(parameters),
+            copy.deepcopy(parameters), steps,
         ))
     return EngineNativeRoot(
         root["nedType"], root["modelContract"],
@@ -187,9 +223,26 @@ def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any]
         if binding.slot in previous:
             raise DocumentError("DUPLICATE_ROOT_CHILD", "native root child bound more than once")
         previous.add(binding.slot)
-        expected = resolve_native_direct_child(root.ned_type, binding.slot)
+        path_types = resolve_native_module_path(root.ned_type, binding.slot)
+        expected = path_types[-1]
         if expected != binding.ned_type:
             raise DocumentError("MODEL_SOURCE_DRIFT", "native child default model changed")
+        recorded = tuple((part, model) for part, model, _digest
+                         in binding.path_source_lineage)
+        expected_steps = tuple(zip(binding.slot.split("."), path_types))
+        if len(path_types) > 1:
+            if recorded != expected_steps:
+                raise DocumentError("MODEL_SOURCE_DRIFT",
+                                    "native module path lineage changed")
+            if inventory is not None:
+                for _part, model_type, digest in binding.path_source_lineage:
+                    model = get_generic_model_contract(model_type, inventory)
+                    if digest != model["genericSourceContractSha256"]:
+                        raise DocumentError("MODEL_SOURCE_DRIFT",
+                                            "native module path source hash changed")
+        elif binding.path_source_lineage:
+            raise DocumentError("MODEL_SOURCE_DRIFT",
+                                "direct native child cannot claim nested lineage")
         if (not isinstance(binding.parameters, Mapping) or
                 len(binding.parameters) > MAX_NATIVE_CHILD_PARAMETERS):
             raise DocumentError("INVALID_PARAMETER", "native child parameters must be bounded")

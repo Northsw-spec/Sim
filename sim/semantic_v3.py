@@ -464,15 +464,16 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         # Submodule configuration is strictly source-owned. No path,
         # vector element or conditional child is inferred from a UI position.
         from .native_root_contract import (
-            MAX_NATIVE_CHILDREN, MAX_NATIVE_CHILD_PARAMETERS, _SLOT,
+            MAX_NATIVE_CHILDREN, MAX_NATIVE_CHILD_PARAMETERS, _PATH,
         )
         children = _mapping(root.get("moduleParameters", {}),
                             "$.simulation.nativeRoot.moduleParameters")
         if len(children) > MAX_NATIVE_CHILDREN:
             _error("RESOURCE_LIMIT", "too many native root submodules")
         for slot, raw in children.items():
-            if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
-                _error("INVALID_ROOT_CHILD", "only direct scalar NED child slots are supported")
+            if not isinstance(slot, str) or not _PATH.fullmatch(slot):
+                _error("INVALID_ROOT_CHILD",
+                       "native module path must contain 1-4 scalar NED slots")
             child_params = _mapping(
                 raw, "$.simulation.nativeRoot.moduleParameters." + slot)
             if len(child_params) > MAX_NATIVE_CHILD_PARAMETERS:

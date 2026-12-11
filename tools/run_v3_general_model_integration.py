@@ -170,6 +170,29 @@ def main() -> int:
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Native two-hop path: literal-default StandardHost, then inherited static
+    # InterfaceTable. Empty behavior rubric means construction only.
+    nested_root = copy.deepcopy(configured_root)
+    nested_root["id"] = "generic-inet-linear-native-nested-child-parameters"
+    nested_root["simulation"]["nativeRoot"]["moduleParameters"][
+        "client.interfaceTable"] = {"displayAddresses": True}
+    nested_model = compile_document(nested_root, inventory)
+    if ("*.client.interfaceTable.displayAddresses = true" not in nested_model.ini_source
+            or nested_model.network_type != network_type):
+        raise RuntimeError("native source-bound nested module path did not reach INI")
+    report = _verified_case(
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        nested_root, {"schemaVersion": 1, "assertions": []},
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+        expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({
+        "case": "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "status": report["status"], "commitSha": report["commitSha"],
+    }, sort_keys=True), flush=True)
+
     # An existing compound INET type is emitted as one native module instance.
     # Its internal children/connection graph belongs to INET's NED definition;
     # this case checks native construction only and deliberately has no

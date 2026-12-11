@@ -734,7 +734,7 @@
                     current?.nedType||"","select",options);
         createField(container,"Typade NED-rootparametrar (JSON-objekt)",
                     "native-root-parameters",current?.parameters||{},"textarea");
-        createField(container,"Direkta native NED-undermodulers parametrar (slot → parametrar, JSON)",
+        createField(container,"Native NED-modulvägars parametrar (slot eller slot.child → parametrar, JSON)",
                     "native-root-module-parameters",current?.moduleParameters||{},"textarea");
         $("field-native-root-type").addEventListener("change",()=>{
           $("field-native-root-parameters").value="{}";
@@ -742,8 +742,8 @@
         });
         const note=document.createElement("p");note.className="v3-note";
         note.textContent="Native root kräver en tom v3-graf. Befintliga resurser raderas inte. "+
-          "Exempel: client med numApps=0 för en deklarerad direkt undermodul. "+
-          "Endast entydiga, ovillkorliga, skalära INET-slots och typade parametrar tillåts. "+
+          "Exempel: client med numApps=0 eller client.interfaceTable med displayAddresses=true. "+
+          "Endast 1–4 källbundna, ovillkorliga skalära INET-slots och typade parametrar tillåts. "+
           "NED-källschema innebär inte observerad paketleverans.";
         container.append(note);
       },async()=>{
