@@ -95,9 +95,13 @@ okänd status och avvikande run-ID/katalog får aldrig försvinna ur
 runhistoriken eller bevara ett påstått verifierat resultat. Katalogen
 registreras i stället som `INTERRUPTED`, med originala evidensfiler
 kvar och uttryckligt arkiverings-/raderingsflöde tillgängligt.
-En identifierbar frikopplad native processgrupp kan fortfarande
-termineras även när journalen är korrupt. Ogiltiga processgrupp-ID:n
-används aldrig för blind terminering.
+Endast en intakt journal med **aktiv** körningsstatus ger behörighet
+att terminera en identifierad Sim-processgrupp vid återstart.
+Ett korrupt eller avslutat historiskt run kan ha ett gammalt
+processgrupps-ID som senare återanvänts: det får aldrig användas
+för automatisk terminering. Om journalen inte kan återställas
+kräver eventuell okänd kvarvarande process separat utredning.
+En processgruppsfil är aldrig ensam tillräcklig ägarskapsauktoritet.
 
 Detta är återställning av lokal körningshistorik, **inte** ett native
 protokollbevis; arkivering gör inte en avbruten körning godkänd.

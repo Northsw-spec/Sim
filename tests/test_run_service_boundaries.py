@@ -10,6 +10,7 @@ import json
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from sim.app import AppState
@@ -144,6 +145,42 @@ class RunServiceBoundariesTests(unittest.TestCase):
                     )
             self.assertTrue(recovered.delete_completed_run("1" * 32)["deleted"])
             self.assertEqual(len(recovered.list_runs()), len(cases))
+
+    def test_recovery_never_reaps_stale_group_from_terminal_or_corrupt_journal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary) / "data"
+            first = AppState(Path(temporary) / "engine", data, "secret", "csrf")
+            terminal_id, corrupt_id, active_id = ("a" * 32, "b" * 32, "c" * 32)
+            for run_id, status, pgid in (
+                (terminal_id, "ENGINE_TESTED", 62001),
+                (corrupt_id, "BROKEN", 62002),
+                (active_id, "RUNNING", 62003),
+            ):
+                root = first.runs_root / run_id
+                root.mkdir()
+                (root / "engine-process-group").write_text(str(pgid), encoding="ascii")
+                if status == "BROKEN":
+                    (root / "run.json").write_text("{invalid", encoding="utf-8")
+                else:
+                    first._persist_run({
+                        "id": run_id, "runDirectory": str(root),
+                        "status": status, "createdAt": now_utc(),
+                    })
+            with (
+                mock.patch.object(AppState, "_owned_sim_process_group",
+                                  return_value=True) as ownership,
+                mock.patch.object(AppState, "_terminate_group_id") as terminate,
+            ):
+                recovered = AppState(Path(temporary) / "engine", data,
+                                     "secret", "csrf")
+            ownership.assert_called_once_with(62003)
+            terminate.assert_called_once_with(62003, grace=1.0)
+            self.assertEqual(recovered.get_run(terminal_id)["status"],
+                             "ENGINE_TESTED")
+            self.assertEqual(recovered.get_run(corrupt_id)["status"],
+                             "INTERRUPTED")
+            self.assertEqual(recovered.get_run(active_id)["status"],
+                             "INTERRUPTED")
 
     def test_per_run_reentrant_locks_are_released_after_exception(self):
         with tempfile.TemporaryDirectory() as temporary:

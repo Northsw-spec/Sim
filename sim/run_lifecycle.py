@@ -109,27 +109,28 @@ class RunLifecycleMixin:
                     }
                 if record["status"] in self.ACTIVE_RUN_STATUSES:
                     process_group = record.get("processGroupId")
-                    if (type(process_group) is int
+                    if (type(process_group) is int and process_group > 1
                             and self._owned_sim_process_group(process_group)):
                         self._terminate_group_id(process_group, grace=1.0)
+                    # Only an intact ACTIVE journal authorizes process
+                    # reaping. A terminal or corrupt journal may hold an old
+                    # PGID that the OS has since assigned to another run.
+                    try:
+                        engine_group = int(
+                            read_bounded_regular_bytes(
+                                run_root / "engine-process-group", 64
+                            ).decode("ascii").strip()
+                        )
+                    except (OSError, UnicodeError, ValueError, RuntimeError):
+                        engine_group = 0
+                    if (engine_group > 1
+                            and self._owned_sim_process_group(engine_group)):
+                        self._terminate_group_id(engine_group, grace=1.0)
                     record.update({
                         "status": "INTERRUPTED", "finishedAt": now_utc(),
                         "error": "service restarted while the run was active",
                         "processGroupId": None, "processKind": None,
                     })
-                # A detached native engine may remain even when its run
-                # journal is corrupt. Only terminate positively identified
-                # Sim-owned groups, never an arbitrary process-group number.
-                try:
-                    engine_group = int(
-                        read_bounded_regular_bytes(
-                            run_root / "engine-process-group", 64
-                        ).decode("ascii").strip()
-                    )
-                except (OSError, UnicodeError, ValueError, RuntimeError):
-                    engine_group = 0
-                if engine_group > 1 and self._owned_sim_process_group(engine_group):
-                    self._terminate_group_id(engine_group, grace=1.0)
                 record.pop("process", None)
                 self.runs[run_root.name] = record
                 self._persist_run(record)
