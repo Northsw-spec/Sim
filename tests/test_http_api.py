@@ -96,7 +96,17 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn(b'DHCP-PCAP', root)
         script_status, script = self.call("GET", "/v3.js", authenticated=False)
         self.assertEqual(script_status, 200)
-        self.assertIn(b"/api/tools/dhcp-pcap/analyze", script)
+        self.assertIn(b"SimV3Dhcp.create", script)
+        self.assertIn(b'src="/v3-dhcp.js"', page)
+        module_status, module = self.call(
+            "GET", "/v3-dhcp.js", authenticated=False)
+        self.assertEqual(module_status, 200)
+        self.assertIn(b"/api/tools/dhcp-pcap/analyze", module)
+        self.assertIn(b"DHCP-PCAP", module)
+        proof_status, proof_module = self.call(
+            "GET", "/run-proof-label.js", authenticated=False)
+        self.assertEqual(proof_status, 200)
+        self.assertIn(b"CONSTRUCTION_ONLY", proof_module)
 
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
