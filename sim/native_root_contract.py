@@ -75,8 +75,11 @@ def _catalogue_models() -> dict[str, Mapping[str, Any]]:
 
 
 def _resolve_native_slot(models: Mapping[str, Mapping[str, Any]],
-                         parent_type: str, slot: str) -> str:
-    """Resolve one NED slot from the pinned inherited submodule declarations."""
+                         parent_type: str, slot: str,
+                         parent_parameters: Mapping[str, Any],
+                         parent_declaration: Mapping[str, Any] | None,
+                         ) -> tuple[str, Mapping[str, Any]]:
+    """Resolve one NED child without evaluating runtime NED expressions."""
     parent = models.get(parent_type)
     if parent is None or parent.get("kind") not in {"module", "network"}:
         raise DocumentError("UNVERIFIED_ROOT_CHILD",
@@ -94,11 +97,31 @@ def _resolve_native_slot(models: Mapping[str, Mapping[str, Any]],
         if len(children) != 1:
             raise DocumentError("AMBIGUOUS_ROOT_CHILD", "duplicate native child declarations")
         child = children[0]
-        if child["condition"] is not None or child["vectorSizeExpression"] is not None:
-            raise DocumentError(
-                "UNVERIFIED_ROOT_CHILD",
-                "conditional/vector native child needs a separate source-bound contract",
-            )
+        if child["vectorSizeExpression"] is not None:
+            raise DocumentError("UNVERIFIED_ROOT_CHILD",
+                                "native child vector size is not source-proven")
+        if child["condition"] is not None:
+            condition = child["condition"]
+            contract = parent["effective"]["parameters"].get(condition)
+            if (not isinstance(condition, str) or not _SLOT.fullmatch(condition)
+                    or not isinstance(parent_parameters, Mapping)
+                    or parent_parameters.get(condition) is not True
+                    or contract is None or contract["isPattern"]
+                    or contract["type"] != "bool"
+                    or (contract["declaredValue"] is not None
+                        and not contract["isDefault"])):
+                raise DocumentError("UNVERIFIED_ROOT_CHILD",
+                                    "conditional child requires an explicit, overridable "
+                                    "source-typed true parent boolean")
+            # The declaring parent of this module instance may already have
+            # fixed that boolean in the NED child-body; an INI assignment must
+            # never be mistaken for authority to override a fixed NED value.
+            if parent_declaration is not None and any(
+                item.get("attributes", {}).get("name") == condition
+                for item in parent_declaration.get("parameters", ())
+            ):
+                raise DocumentError("UNVERIFIED_ROOT_CHILD",
+                                    "parent NED instance owns the conditional parameter")
         dependencies = [row for row in owner["submoduleDependencies"]
                         if row["slot"] == slot]
         if len(dependencies) != 1:
@@ -108,7 +131,7 @@ def _resolve_native_slot(models: Mapping[str, Mapping[str, Any]],
             resolved = dep["resolvedType"]
             if resolved not in models or models[resolved]["kind"] not in {"module", "simple"}:
                 raise DocumentError("UNVERIFIED_ROOT_CHILD", "native static child type is not instantiable")
-            return resolved
+            return resolved, child
         if (not dep["dynamic"] or child["type"] is not None
                 or not child["typenameHasDefault"]):
             raise DocumentError("UNVERIFIED_ROOT_CHILD", "native child has no fixed default type")
@@ -139,12 +162,16 @@ def _resolve_native_slot(models: Mapping[str, Mapping[str, Any]],
         ]
         if not any(item == interface_type or item == iface_short for item in implements):
             raise DocumentError("UNVERIFIED_ROOT_CHILD", "literal child does not implement native interface")
-        return candidate["type"]
+        return candidate["type"], child
     raise DocumentError("UNKNOWN_ROOT_CHILD", "native NED module does not declare this child")
 
 
-def resolve_native_module_path(root_type: str, path: str) -> tuple[str, ...]:
-    """Resolve up to four exact scalar NED child hops; never evaluate NED expressions."""
+def resolve_native_module_path(
+    root_type: str, path: str, *,
+    root_parameters: Mapping[str, Any] | None = None,
+    module_parameters: Mapping[str, Mapping[str, Any]] | None = None,
+) -> tuple[str, ...]:
+    """Resolve bounded source-bound scalar slots; conditional booleans are explicit."""
     if not isinstance(path, str) or not _PATH.fullmatch(path):
         raise DocumentError("INVALID_ROOT_CHILD",
                             "native module path must contain 1-4 scalar NED slots")
@@ -154,9 +181,15 @@ def resolve_native_module_path(root_type: str, path: str) -> tuple[str, ...]:
         raise DocumentError("INVALID_ROOT_TYPE", "native root is not a pinned NED network")
     current = root_type
     result = []
+    previous_declaration = None
+    parent_path = ""
     for part in path.split("."):
-        current = _resolve_native_slot(models, current, part)
+        values = (root_parameters if not parent_path else
+                  (module_parameters or {}).get(parent_path, {})) or {}
+        current, previous_declaration = _resolve_native_slot(
+            models, current, part, values, previous_declaration)
         result.append(current)
+        parent_path = part if not parent_path else parent_path + "." + part
     return tuple(result)
 
 
@@ -178,7 +211,10 @@ def native_root_from_graph(
         raise DocumentError("INVALID_ROOT_CHILD", "invalid native root child configuration")
     bindings = []
     for slot, parameters in sorted(authored.items()):
-        path_types = resolve_native_module_path(root["nedType"], slot)
+        path_types = resolve_native_module_path(
+            root["nedType"], slot, root_parameters=root.get("parameters", {}),
+            module_parameters=authored,
+        )
         model_type = path_types[-1]
         steps = tuple(
             (part, resolved, source_hashes.get(resolved))
@@ -219,11 +255,19 @@ def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any]
     if len(root.module_bindings) > MAX_NATIVE_CHILDREN:
         raise DocumentError("RESOURCE_LIMIT", "too many native root child bindings")
     previous = set()
+    authored_bindings = {binding.slot: binding.parameters
+                        for binding in root.module_bindings}
+    if len(authored_bindings) != len(root.module_bindings):
+        raise DocumentError("DUPLICATE_ROOT_CHILD",
+                            "duplicate native root module path")
     for binding in root.module_bindings:
         if binding.slot in previous:
             raise DocumentError("DUPLICATE_ROOT_CHILD", "native root child bound more than once")
         previous.add(binding.slot)
-        path_types = resolve_native_module_path(root.ned_type, binding.slot)
+        path_types = resolve_native_module_path(
+            root.ned_type, binding.slot, root_parameters=root.parameters,
+            module_parameters=authored_bindings,
+        )
         expected = path_types[-1]
         if expected != binding.ned_type:
             raise DocumentError("MODEL_SOURCE_DRIFT", "native child default model changed")

@@ -21,8 +21,9 @@ source-authored graph continues to use the generated `sim.generated` root.
       "modelContract": "inet-ast-4.7.0",
       "parameters": {},
       "moduleParameters": {
-        "client": {"numApps": 0},
+        "client": {"numApps": 0, "hasStatus": true},
         "client.interfaceTable": {"displayAddresses": true},
+        "client.status": {"initialStatus": "UP"},
         "server": {"numApps": 0}
       }
     }
@@ -42,16 +43,22 @@ submodule slots per path, for example `client.interfaceTable`. INI rendering
 emits exact `*.client.interfaceTable.displayAddresses` assignments. Every
 step is checked against pinned inherited NED declarations, including
 literal-default dynamic types with an unambiguous compatible interface.
-Vectors, conditional children, wildcard selectors and nonliteral dynamic
-types remain blocked. No network topology is synthesized.
+Vectors, wildcard selectors and nonliteral dynamic types remain blocked.
+Conditional scalar children are allowed only for a condition consisting of a
+single declared, overridable NED bool parameter explicitly set to `true`
+on the parent module. For example, `client.hasStatus=true` permits configuring
+`client.status.initialStatus`. The resolver refuses complex expressions,
+implicit defaults, missing parent assignments and fixed NED child-body
+parameter overrides. No network topology is synthesized.
 
 Each bound child has an exact model source-lineage SHA-256 in the canonical
 EngineIR fingerprint. Nested paths additionally bind each intermediate
 slot/type/source hash; drift and wrong parameter types fail before INI rendering. Unrestricted overrides, run-recorder parameters and source-authored
 graph elements cannot be combined with a native root. Native-root PCAP capture
-planning, conditional/vector descendants, dynamic nonliteral children and
-user-selected substitutions for native `like` interfaces are not yet
-supported; they need separate source-reviewed contracts and native tests.
+planning, conditional expressions other than explicit true boolean names,
+all vectors, dynamic nonliteral children and user-selected substitutions for
+native `like` interfaces remain unsupported; they need source-reviewed
+contracts and native tests.
 
 The v3 editor exposes both configuration objects as JSON. These inputs are
 validated by the normal product API and the same compiler/runner; updating
@@ -77,3 +84,7 @@ It must not be reported as packet delivery or universal behavior verification.
 The nested `client.interfaceTable` case is included in the pinned native
 integration suite. Successful `ENGINE_TESTED` confirms only native
 construction, not packet delivery.
+
+An additional pinned native integration case exercises `client.hasStatus=true`
+and `client.status.initialStatus="UP"`. It uses construction-only evidence;
+passing it does not prove traffic behavior or all optional INET modules.

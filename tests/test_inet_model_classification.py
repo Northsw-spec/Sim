@@ -267,7 +267,9 @@ class InetModelClassificationTests(unittest.TestCase):
                                "parameters": {"hasGlobalArp": False},
                                "moduleParameters": {
                                    "server": {"numApps": 0},
-                                   "client": {"numApps": 0, "hasIpv4": True},
+                                   "client": {"numApps": 0, "hasIpv4": True,
+                                              "hasStatus": True},
+                                   "client.status": {"initialStatus": "UP"},
                                    "switch": {"numApps": 0},
                                    "client.interfaceTable": {"displayAddresses": True},
                                },
@@ -282,12 +284,15 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertIn("*.switch.numApps = 0", generated.ini_source)
         self.assertIn("*.client.interfaceTable.displayAddresses = true",
                       generated.ini_source)
+        self.assertIn("*.client.hasStatus = true", generated.ini_source)
+        self.assertIn('*.client.status.initialStatus = "UP"', generated.ini_source)
         self.assertLess(generated.ini_source.index("*.client.numApps"),
                         generated.ini_source.index("*.server.numApps"))
         plan = EngineIR.from_graph(doc)
         fingerprint = plan.stable_fingerprint()["nativeRoot"]["moduleParameters"]
         self.assertEqual([x["slot"] for x in fingerprint],
-                         ["client", "client.interfaceTable", "server", "switch"])
+                         ["client", "client.interfaceTable", "client.status",
+                          "server", "switch"])
         nested = next(x for x in fingerprint if x["slot"] == "client.interfaceTable")
         self.assertEqual([x["slot"] for x in nested["pathSourceLineage"]],
                          ["client", "interfaceTable"])
@@ -321,6 +326,20 @@ class InetModelClassificationTests(unittest.TestCase):
         }
         self.assertEqual(EngineIR.from_graph(reordered).stable_fingerprint(),
                          plan.stable_fingerprint())
+        # A caller cannot spoof condition truth by tampering with EngineIR
+        # after validated document compilation.
+        conditional_off = []
+        for binding in plan.native_root.module_bindings:
+            if binding.slot == "client":
+                parameters = dict(binding.parameters)
+                parameters["hasStatus"] = False
+                conditional_off.append(replace(binding, parameters=parameters))
+            else:
+                conditional_off.append(binding)
+        with self.assertRaisesRegex(DocumentError, "UNVERIFIED_ROOT_CHILD"):
+            validate_engine_ir(replace(plan, native_root=replace(
+                plan.native_root, module_bindings=tuple(conditional_off)
+            )), INVENTORY)
         ppp = copy.deepcopy(doc)
         ppp["simulation"]["nativeRoot"]["nedType"] = "inet.networks.ppp.LinearNetwork"
         ppp["simulation"]["nativeRoot"]["moduleParameters"] = {
@@ -339,6 +358,16 @@ class InetModelClassificationTests(unittest.TestCase):
             (lambda root: root["moduleParameters"].update({"client..interfaceTable": {"displayAddresses": True}}),
              "INVALID_ROOT_CHILD"),
             (lambda root: root["moduleParameters"].update({"client.ipv4": {"displayAddresses": True}}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"]["client"].update({"hasStatus": False}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"]["client"].pop("hasStatus"),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"]["client"].update({"hasStatus": 1}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.environment": {"namespace": "demo"}}),
+             "UNVERIFIED_ROOT_CHILD"),
+            (lambda root: root["moduleParameters"].update({"client.tcp": {"displayStringTextFormat": ""}}),
              "UNVERIFIED_ROOT_CHILD"),
             (lambda root: root["moduleParameters"].update({"client.interfaceTable.foo": {"displayAddresses": True}}),
              "UNVERIFIED_ROOT_CHILD"),

@@ -743,7 +743,7 @@
         const note=document.createElement("p");note.className="v3-note";
         note.textContent="Native root kräver en tom v3-graf. Befintliga resurser raderas inte. "+
           "Exempel: client med numApps=0 eller client.interfaceTable med displayAddresses=true. "+
-          "Endast 1–4 källbundna, ovillkorliga skalära INET-slots och typade parametrar tillåts. "+
+          "Skalära INET-slots (1–4 steg) kräver källkontrakt; enkla villkor kräver uttryckligt true-värde på förälderns booleska parameter. "+
           "NED-källschema innebär inte observerad paketleverans.";
         container.append(note);
       },async()=>{

@@ -193,6 +193,30 @@ def main() -> int:
         "status": report["status"], "commitSha": report["commitSha"],
     }, sort_keys=True), flush=True)
 
+    # A conditional native slot is eligible only when its source-typed parent
+    # boolean has been explicitly set true. No arbitrary NED condition is run.
+    conditional_root = copy.deepcopy(nested_root)
+    conditional_root["id"] = "generic-inet-linear-native-conditional-child"
+    conditional_params = conditional_root["simulation"]["nativeRoot"]["moduleParameters"]
+    conditional_params["client"]["hasStatus"] = True
+    conditional_params["client.status"] = {"initialStatus": "UP"}
+    conditional_model = compile_document(conditional_root, inventory)
+    if ('*.client.status.initialStatus = "UP"' not in conditional_model.ini_source
+            or "*.client.hasStatus = true" not in conditional_model.ini_source):
+        raise RuntimeError("native source-gated conditional child did not reach INI")
+    report = _verified_case(
+        "general-inet-linear-native-conditional-child-engine-tested",
+        conditional_root, {"schemaVersion": 1, "assertions": []},
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+        expected_status="ENGINE_TESTED",
+    )
+    results.append(report)
+    print(json.dumps({
+        "case": "general-inet-linear-native-conditional-child-engine-tested",
+        "status": report["status"], "commitSha": report["commitSha"],
+    }, sort_keys=True), flush=True)
+
     # An existing compound INET type is emitted as one native module instance.
     # Its internal children/connection graph belongs to INET's NED definition;
     # this case checks native construction only and deliberately has no
