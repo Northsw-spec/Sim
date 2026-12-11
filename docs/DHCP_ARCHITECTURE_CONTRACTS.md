@@ -566,3 +566,41 @@ colliding source fixture, not lease expiration or reallocation, relay,
 normal renewal or rebinding T1/T2 progress, client conflict detection,
 full RFC 2131 correctness, or deployable DHCP. Product DHCP remains
 `NOT_SEMANTICALLY_BOUND` and PR #3 remains Draft.
+
+## Positive second-host DHCP pool control (research only)
+
+The earlier negative two-host trial proved that pinned upstream INET may
+bind two different physical hosts to one IPv4 address, while a research
+guard stops the collision. That alone cannot rule out a degenerate
+"fix" that rejects every request from a second host.
+
+A **new positive control** uses the **same three StandardHosts, actual
+EthernetSwitch, three Eth100M links, source document, no preassigned client
+addresses and native IPv4InterfaceData observer**. This time the second
+host runs upstream's **ordinary DhcpClient** (no initial Option 50)
+and starts at t=2s. Both the unmodified upstream server and
+`PoolGuardDhcpServer` must complete two real DHCP DORA exchanges,
+assign `192.0.2.100` to the first client and `192.0.2.101` to the
+separate second client by t=2.5s, with both interfaces' masks set.
+The guard must not cause a gratuitous denial of a free lease.
+
+`verify_native_dhcp_second_free_lease()` checks all eight real packets
+on each server Ethernet recorder, two independent physical-host
+recorders, source MAC, DHCP Options, distinct offered/ACKed addresses,
+raw-payload hashes, checksums, timing and all 18 native IPv4 interface
+scalars for **each** server variant. The first client must remain on
+`.100`, and the second must be on `.101` in BOTH upstream and
+guarded cases. The native runner includes the two additional controls
+(`upstream-legitimate` and `guarded-legitimate`) and fails closed if
+the positive and negative research scenarios disagree. The independent
+raw evidence replayer now reopens **12 original PCAPs, four native .sca
+files and eight NED/INI files** across four native runs, compares their
+source-owned models and reruns the positive and negative verifiers.
+
+**Scope:** this tests only two hosts, one subnet, one pinned native
+engine and a narrow free-pool versus deliberate collision choice. It
+does not establish pool exhaustion, expiry, compliant renewal or
+rebinding, relay, DNS or a production-ready DHCP implementation. The
+positive native control must pass on the exact current commit before
+a full proof can be claimed. Product DHCP remains
+`NOT_SEMANTICALLY_BOUND`.

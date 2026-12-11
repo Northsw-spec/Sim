@@ -14,6 +14,7 @@ from sim.domain import validate_document
 from sim.pcap_dhcp import inspect_ethernet_dhcp_pcap
 from sim.verified_native_dhcp_two_hosts import (
     parse_two_host_native_scalars, verify_native_dhcp_two_physical_hosts,
+    verify_native_dhcp_second_free_lease,
 )
 from tools.replay_native_dhcp_two_host_evidence import (
     _load_report, _owned_bytes, replay_two_host_raw_evidence,
@@ -23,7 +24,9 @@ from tools.run_native_dhcp_two_host_probe import (
 )
 from tools.typed_v3_dhcp_two_host_fixture import native_two_host_dhcp_document
 from test_pcap_dhcp import pcap
-from test_verified_native_dhcp_two_hosts import fixtures, scalars
+from test_verified_native_dhcp_two_hosts import (
+    fixtures, scalars, free_lease_frames,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
@@ -59,32 +62,40 @@ def fixture(root: Path) -> dict:
     binary.write_bytes(b"SYNTHETIC-SOURCE-ONLY-TEST-NOT-NATIVE")
     cases = {}
     decoded = {}
-    for key, guarded, label in (
-        ("upstream", False, "upstream-server"),
-        ("guarded", True, "guarded-server"),
+    for key, guarded, legitimate, label in (
+        ("upstream", False, False, "upstream-server"),
+        ("guarded", True, False, "guarded-server"),
+        ("upstreamLegitimate", False, True, "upstream-legitimate"),
+        ("guardedLegitimate", True, True, "guarded-legitimate"),
     ):
         location = root / label
         (location / model.ned_path).parent.mkdir(parents=True, exist_ok=True)
         ned = augment_two_host_native_ned(model.ned_source).encode()
         (location / model.ned_path).write_bytes(ned)
-        ini = native_two_host_capture_ini(model.ini_source, guarded=guarded).encode()
+        ini = native_two_host_capture_ini(
+            model.ini_source, guarded=guarded,
+            requested_collision=not legitimate).encode()
         (location / "omnetpp.ini").write_bytes(ini)
         log = b"SYNTHETIC-UNIT-TEST-LOG\n"
         (location / "run.log").write_bytes(log)
         results = location / "results"
         results.mkdir()
-        source_scalars = scalars(guarded=guarded)
+        source_scalars = scalars(guarded=guarded, legitimate=legitimate)
         sca = "".join(
             f"scalar {model.network_type.rsplit('.', 1)[-1]}.dhcpTwoHostAddressProbe "
             f"{name} {value}\n"
             for name, value in source_scalars.items()).encode()
         sca_file = results / "simulated.sca"
         sca_file.write_bytes(sca)
+        legal_first, legal_second = free_lease_frames()
+        initial, successor = (
+            (legal_first, legal_second) if legitimate
+            else (first, second[:1] if guarded else second)
+        )
         self_pcaps = {
-            "server": shifted_pcap(first + second[:1] if guarded
-                                   else first + second, split_after_four=True),
-            "client": shifted_pcap(first),
-            "challenger": shifted_pcap(second[:1] if guarded else second),
+            "server": shifted_pcap(initial + successor, split_after_four=True),
+            "client": shifted_pcap(initial),
+            "challenger": shifted_pcap(successor),
         }
         pcs = {}
         for host, raw in self_pcaps.items():
@@ -97,6 +108,8 @@ def fixture(root: Path) -> dict:
             }
         cases[key] = {
             "scenario": label,
+            "challengerIntent": ("REQUEST_NEXT_FREE_ADDRESS" if legitimate
+                                 else "CLAIM_OCCUPIED_OPTION_50"),
             "sourceDocumentSha256": sha(json.dumps(doc, sort_keys=True).encode()),
             "nativeNedSha256": sha(ned),
             "nativeIniSha256": sha(ini),
@@ -119,6 +132,13 @@ def fixture(root: Path) -> dict:
         a[0]["challenger"]["observations"], b[0]["challenger"]["observations"],
         a[1], b[1],
     )
+    c, d = decoded["upstreamLegitimate"], decoded["guardedLegitimate"]
+    legitimate_proof = verify_native_dhcp_second_free_lease(
+        c[0]["server"]["observations"], d[0]["server"]["observations"],
+        c[0]["client"]["observations"], d[0]["client"]["observations"],
+        c[0]["challenger"]["observations"], d[0]["challenger"]["observations"],
+        c[1], d[1],
+    )
     report = {
         "schemaVersion": 1,
         "suite": "research-only-two-physical-inet-hosts-dhcp-collision",
@@ -128,7 +148,10 @@ def fixture(root: Path) -> dict:
         "typedV3DhcpProductBinding": "NOT_SEMANTICALLY_BOUND",
         "upstream": cases["upstream"],
         "guarded": cases["guarded"],
+        "upstreamLegitimate": cases["upstreamLegitimate"],
+        "guardedLegitimate": cases["guardedLegitimate"],
         "verified": proof,
+        "legitimateVerified": legitimate_proof,
     }
     (root / "suite-report.json").write_text(json.dumps(report), encoding="utf-8")
     return report
@@ -149,8 +172,45 @@ class RawTwoHostReplaySourceTests(unittest.TestCase):
     def test_synthetic_fixture_only_checks_replay_logic(self):
         result = self.verify()
         self.assertEqual(result["status"], "RAW_TWO_NATIVE_DHCP_HOSTS_REPLAY_VERIFIED")
-        self.assertEqual(result["originalPhysicalHostPcapFilesReparsed"], 6)
+        self.assertEqual(result["originalPhysicalHostPcapFilesReparsed"], 12)
+        self.assertEqual(result["originalNativeInterfaceScalarFilesReparsed"], 4)
+        self.assertEqual(result["guardedNormalSecondHostIpv4"], "192.0.2.101")
         self.assertFalse(result["productBindingAuthorized"])
+
+    def test_legitimate_second_host_raw_pcap_tampering_is_rejected(self):
+        path = self.root / "guarded-legitimate/results/dhcp-challenger.pcap"
+        path.write_bytes(path.read_bytes() + b"\x00")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            self.verify()
+
+    def test_cached_legitimate_second_host_lease_claim_is_rejected(self):
+        report = _load_report(self.root)
+        report["guardedLegitimate"]["nativeHostScalars"][
+            "dhcpTwoHost.after.challenger.address"] = 0
+        (self.root / "suite-report.json").write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "cached native"):
+            self.verify()
+
+    def test_rehashed_legitimate_second_host_ini_mutation_is_rejected(self):
+        path = self.root / "upstream-legitimate/omnetpp.ini"
+        path.write_bytes(path.read_bytes() + b'\n*.challenger.app[0].typename = "Disabled"\n')
+        report = _load_report(self.root)
+        report["upstreamLegitimate"]["nativeIniSha256"] = sha(path.read_bytes())
+        (self.root / "suite-report.json").write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "INI differs"):
+            self.verify()
+
+    def test_missing_legitimate_challenger_native_evidence_is_rejected(self):
+        (self.root / "upstream-legitimate/results/dhcp-challenger.pcap").unlink()
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            self.verify()
+
+    def test_forged_legitimate_summary_is_rejected(self):
+        report = _load_report(self.root)
+        report["legitimateVerified"]["guardedSecondIpv4"] = ADDRESS
+        (self.root / "suite-report.json").write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "free-lease replay"):
+            self.verify()
 
     def test_pcap_hash_change_is_not_silently_trusted(self):
         path = self.root / "upstream-server/results/dhcp-challenger.pcap"

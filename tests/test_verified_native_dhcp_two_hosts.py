@@ -13,6 +13,7 @@ from sim.pcap_dhcp import inspect_ethernet_dhcp_pcap
 from sim.verified_native_dhcp_two_hosts import (
     ADDRESS, KEYS, parse_two_host_native_scalars,
     verify_native_dhcp_two_physical_hosts,
+    verify_native_dhcp_second_free_lease,
 )
 from tools.run_native_dhcp_two_host_probe import (
     augment_two_host_native_ned, native_two_host_capture_ini,
@@ -44,6 +45,18 @@ def fixtures():
     return first, second
 
 
+def free_lease_frames():
+    """Normal INET DhcpClient on a second real host, no Option 50 DISCOVER."""
+    owner, _ = fixtures()
+    successor = (
+        packet(1, mac=CLAIMANT, xid=0x31323334),
+        packet(2, mac=CLAIMANT, offered="192.0.2.101", xid=0x31323334),
+        packet(3, mac=CLAIMANT, requested="192.0.2.101", xid=0x31323335),
+        packet(5, mac=CLAIMANT, offered="192.0.2.101", xid=0x31323335),
+    )
+    return owner, successor
+
+
 def capture(frames, *, split_after_four: bool = False):
     raw = bytearray(pcap(*frames))
     offset = 24
@@ -54,7 +67,7 @@ def capture(frames, *, split_after_four: bool = False):
     return inspect_ethernet_dhcp_pcap(bytes(raw))
 
 
-def scalars(*, guarded=False):
+def scalars(*, guarded=False, legitimate=False):
     numeric = int(ipaddress.IPv4Address(ADDRESS))
     mask = int(ipaddress.IPv4Address("255.255.255.0"))
     values = {}
@@ -62,11 +75,16 @@ def scalars(*, guarded=False):
         for host in ("client", "challenger"):
             assigned = (
                 phase != "before" and host == "client" or
-                phase == "after" and host == "challenger" and not guarded
+                phase == "after" and host == "challenger"
+                and (legitimate or not guarded)
             )
             root = "dhcpTwoHost." + phase + "." + host + "."
             values[root + "unassigned"] = 0 if assigned else 1
-            values[root + "address"] = numeric if assigned else 0
+            values[root + "address"] = (
+                int(ipaddress.IPv4Address("192.0.2.101"))
+                if assigned and legitimate and host == "challenger"
+                else numeric if assigned else 0
+            )
             values[root + "netmask"] = mask if assigned else 0xFFFFFFFF
     assert set(values) == KEYS
     return values
@@ -86,9 +104,85 @@ def evidence():
     )
 
 
+def free_lease_evidence():
+    owner, successor = free_lease_frames()
+    return (
+        capture(owner + successor, split_after_four=True),
+        capture(owner + successor, split_after_four=True),
+        capture(owner),
+        capture(owner),
+        capture(successor),
+        capture(successor),
+        scalars(legitimate=True),
+        scalars(guarded=True, legitimate=True),
+    )
+
+
 class TwoPhysicalHostOracleTests(unittest.TestCase):
     def verify(self, *args):
         return verify_native_dhcp_two_physical_hosts(*(args or evidence()))
+
+    def test_normal_second_host_receives_distinct_free_lease(self):
+        positive = verify_native_dhcp_second_free_lease(*free_lease_evidence())
+        self.assertEqual(positive["upstreamSecondIpv4"], "192.0.2.101")
+        self.assertEqual(positive["guardedSecondIpv4"], "192.0.2.101")
+        self.assertTrue(positive["bothRealHostInterfaceTablesVerified"])
+        self.assertFalse(positive["nonConflictingSecondClientBlocked"])
+        self.assertFalse(positive["productBindingAuthorized"])
+
+    def test_normal_control_cannot_drop_second_host_offer(self):
+        cases = list(free_lease_evidence())
+        cases[1] = capture(free_lease_frames()[0] + free_lease_frames()[1][:1],
+                           split_after_four=True)
+        with self.assertRaisesRegex(ValueError, "sequence"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_duplicate_second_ipv4(self):
+        cases = list(free_lease_evidence())
+        cases[7]["dhcpTwoHost.after.challenger.address"] = int(
+            ipaddress.IPv4Address(ADDRESS))
+        with self.assertRaisesRegex(ValueError, "interface address"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_unknown_second_lease(self):
+        cases = list(free_lease_evidence())
+        cases[1]["observations"][5]["yiaddr"] = "192.0.2.102"
+        with self.assertRaisesRegex(ValueError, "bytes/fields differ"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_claimant_option50(self):
+        cases = list(free_lease_evidence())
+        cases[0]["observations"][4]["requestedIPv4"] = ADDRESS
+        with self.assertRaisesRegex(ValueError, "bytes/fields differ"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_early_claimant(self):
+        cases = list(free_lease_evidence())
+        owner, successor = free_lease_frames()
+        cases[0] = capture(owner + successor)
+        cases[1] = capture(owner + successor)
+        with self.assertRaisesRegex(ValueError, "timing"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_bad_second_eth_source(self):
+        cases = list(free_lease_evidence())
+        for case in (cases[0], cases[1]):
+            case["observations"][4]["ethernetSourceMac"] = (
+                case["observations"][0]["clientMac"])
+        with self.assertRaisesRegex(ValueError, "lease/state contradiction"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_unchanged_sha_decoded_tamper(self):
+        cases = list(free_lease_evidence())
+        cases[1]["observations"][6]["requestedIPv4"] = ADDRESS
+        with self.assertRaisesRegex(ValueError, "bytes/fields differ"):
+            verify_native_dhcp_second_free_lease(*cases)
+
+    def test_normal_control_rejects_corrupted_second_challenger_pcap(self):
+        cases = list(free_lease_evidence())
+        cases[5] = cases[3]
+        with self.assertRaisesRegex(ValueError, "physical PCAP mismatch"):
+            verify_native_dhcp_second_free_lease(*cases)
 
     def test_exact_native_predicate_and_limits(self):
         outcome = self.verify()
@@ -212,6 +306,13 @@ class TwoPhysicalHostOracleTests(unittest.TestCase):
             augment_two_host_native_ned(rendered)
         for guarded in (False, True):
             with self.subTest(guarded=guarded):
+                normal = native_two_host_capture_ini(
+                    generated.ini_source, guarded=guarded, requested_collision=False)
+                self.assertIn('*.challenger.app[0].typename = "DhcpClient"', normal)
+                self.assertNotIn("InPoolClaimDhcpClient", normal)
+                self.assertEqual(normal.count("recordPcap = true"), 3)
+                with self.assertRaisesRegex(ValueError, "exactly one original"):
+                    native_two_host_capture_ini(normal, guarded=guarded)
                 ini = native_two_host_capture_ini(generated.ini_source, guarded=guarded)
                 self.assertEqual(ini.count("*.challenger.app[0].typename"), 1)
                 self.assertIn("sim.observers.InPoolClaimDhcpClient", ini)
