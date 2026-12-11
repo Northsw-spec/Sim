@@ -24,6 +24,11 @@ from .json_contract import loads_strict
 from .evidence_io import read_bounded_regular_bytes
 from .runner_protocol import RUN_STATUSES, MAX_CONTROL_BYTES
 
+# The application passes this exact run-local token to each child process.
+# It is not a security boundary against a malicious same-user process; it
+# prevents one Sim run's stale PGID from terminating another Sim run.
+PROCESS_RUN_ROOT_ENV = "SIM_PROCESS_OWNER_RUN_ROOT"
+
 
 def now_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -110,7 +115,7 @@ class RunLifecycleMixin:
                 if record["status"] in self.ACTIVE_RUN_STATUSES:
                     process_group = record.get("processGroupId")
                     if (type(process_group) is int and process_group > 1
-                            and self._owned_sim_process_group(process_group)):
+                            and self._owned_sim_process_group(process_group, run_root=run_root)):
                         self._terminate_group_id(process_group, grace=1.0)
                     # Only an intact ACTIVE journal authorizes process
                     # reaping. A terminal or corrupt journal may hold an old
@@ -130,11 +135,22 @@ class RunLifecycleMixin:
                 self.runs.pop(run_root.name, None)
 
     @staticmethod
-    def _owned_sim_process_group(pgid: int) -> bool:
+    def _owned_sim_process_group(pgid: int, *, run_root: Path) -> bool:
+        """Require both a recognizable native Sim process and its exact run owner.
+
+        PGIDs are reusable. Seeing an opp_run or run_scenario.py command in
+        the group is insufficient: the process must also inherit the unique
+        run-root token injected by this application's Popen call. A missing
+        or inaccessible /proc environment fails closed.
+        """
+        if type(pgid) is not int or pgid <= 1:
+            return False
         proc_root = Path("/proc")
         if not proc_root.is_dir():
             return False
-        markers = ("run_scenario.py", "build_product_extension.py", "opp_env", "/opp_run")
+        expected = (PROCESS_RUN_ROOT_ENV + "=" + str(run_root)).encode("utf-8")
+        markers = (b"run_scenario.py", b"build_product_extension.py",
+                   b"opp_env", b"/opp_run")
         for entry in proc_root.iterdir():
             if not entry.name.isdigit():
                 continue
@@ -143,10 +159,13 @@ class RunLifecycleMixin:
                 fields = stat_text[stat_text.rfind(")") + 1:].split()
                 if len(fields) < 3 or int(fields[2]) != pgid:
                     continue
-                command = (entry / "cmdline").read_bytes().decode("utf-8", errors="replace")
-                if any(marker in command for marker in markers):
+                command = read_bounded_regular_bytes(entry / "cmdline", 64 * 1024)
+                if not any(marker in command for marker in markers):
+                    continue
+                environ = read_bounded_regular_bytes(entry / "environ", 128 * 1024)
+                if expected in environ.split(b"\\x00"):
                     return True
-            except (OSError, ValueError):
+            except (OSError, ValueError, UnicodeError, RuntimeError):
                 continue
         return False
 
@@ -166,7 +185,7 @@ class RunLifecycleMixin:
             ).decode("ascii").strip())
         except (OSError, UnicodeError, ValueError, RuntimeError):
             return False
-        if pgid <= 1 or not self._owned_sim_process_group(pgid):
+        if pgid <= 1 or not self._owned_sim_process_group(pgid, run_root=run_root):
             return False
         self._terminate_group_id(pgid, grace=grace)
         return True

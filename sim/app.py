@@ -57,7 +57,7 @@ from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
 from .binding_registry import describe_binding_contracts, describe_graph_capabilities
 from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
-from .run_lifecycle import RunLifecycleMixin, now_utc
+from .run_lifecycle import RunLifecycleMixin, now_utc, PROCESS_RUN_ROOT_ENV
 from .run_evidence_store import RunEvidenceStoreMixin
 from .run_observations import RunObservationsMixin
 from .evidence_io import read_bounded_regular_bytes
@@ -219,7 +219,11 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             stderr_path = run_root / "extension-builder.stderr"
             started = time.monotonic()
             with stdout_path.open("wb") as stdout_stream, stderr_path.open("wb") as stderr_stream:
-                process = subprocess.Popen(command, cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream, start_new_session=True, preexec_fn=self._set_preparation_process_resources)
+                process = subprocess.Popen(
+                    command, cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream,
+                    start_new_session=True, preexec_fn=self._set_preparation_process_resources,
+                    env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
+                )
                 with self.lock:
                     self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
                     self._persist_run(self.runs[run_id])
@@ -356,7 +360,11 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             reason: str | None = None
             started = time.monotonic()
             with runner_output.open("wb") as output_stream:
-                process = subprocess.Popen(run_args, cwd=ROOT, stdout=output_stream, stderr=subprocess.STDOUT, start_new_session=True)
+                process = subprocess.Popen(
+                    run_args, cwd=ROOT, stdout=output_stream,
+                    stderr=subprocess.STDOUT, start_new_session=True,
+                    env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
+                )
                 self._update_run(run_id, status="RUNNING", updatedAt=now_utc(), process=process, processKind="runner", processGroupId=process.pid, extensionManifest=str(extension_manifest) if extension_manifest else None)
                 cancel_started: float | None = None
                 while process.poll() is None:

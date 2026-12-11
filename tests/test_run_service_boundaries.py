@@ -6,6 +6,9 @@ services without changing the existing local API or native runner.
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
 import json
 import tarfile
 import tempfile
@@ -15,7 +18,7 @@ from pathlib import Path
 
 from sim.app import AppState
 from sim.run_evidence_store import RunEvidenceStoreMixin
-from sim.run_lifecycle import RunLifecycleMixin, now_utc
+from sim.run_lifecycle import RunLifecycleMixin, now_utc, PROCESS_RUN_ROOT_ENV
 from sim.run_observations import RunObservationsMixin
 
 
@@ -173,7 +176,7 @@ class RunServiceBoundariesTests(unittest.TestCase):
             ):
                 recovered = AppState(Path(temporary) / "engine", data,
                                      "secret", "csrf")
-            ownership.assert_called_once_with(62003)
+            ownership.assert_called_once_with(62003, run_root=first.runs_root / active_id)
             terminate.assert_called_once_with(62003, grace=1.0)
             self.assertEqual(recovered.get_run(terminal_id)["status"],
                              "ENGINE_TESTED")
@@ -197,7 +200,7 @@ class RunServiceBoundariesTests(unittest.TestCase):
             ):
                 self.assertFalse(state._terminate_recorded_engine_group(
                     run_root, grace=0.5))
-                owner.assert_called_once_with(62003)
+                owner.assert_called_once_with(62003, run_root=run_root)
                 stop.assert_not_called()
             with (
                 mock.patch.object(state, "_owned_sim_process_group",
@@ -207,6 +210,7 @@ class RunServiceBoundariesTests(unittest.TestCase):
                 self.assertTrue(state._terminate_recorded_engine_group(
                     run_root, grace=0.5))
                 stop.assert_called_once_with(62003, grace=0.5)
+                owner.assert_called_once_with(62003, run_root=run_root)
                 for invalid in ("0", "garbage", "7" * 80):
                     hint.write_text(invalid, encoding="ascii")
                     self.assertFalse(state._terminate_recorded_engine_group(
@@ -219,6 +223,30 @@ class RunServiceBoundariesTests(unittest.TestCase):
                     run_root, grace=0.5))
                 stop.assert_called_once()
                 self.assertEqual(owner.call_count, 1)
+
+    def test_native_process_ownership_needs_exact_run_not_just_sim_marker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine",
+                             Path(temporary) / "data", "secret", "csrf")
+            run_a = state.runs_root / ("a" * 32)
+            run_b = state.runs_root / ("b" * 32)
+            run_a.mkdir()
+            run_b.mkdir()
+            # This controlled process has the expected command marker, but
+            # can belong to only one run. It is not a native engine proof.
+            command = [sys.executable, "-c", "import time; time.sleep(20)",
+                       "run_scenario.py"]
+            process = subprocess.Popen(
+                command, start_new_session=True,
+                env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_a)},
+            )
+            try:
+                self.assertTrue(state._owned_sim_process_group(
+                    process.pid, run_root=run_a))
+                self.assertFalse(state._owned_sim_process_group(
+                    process.pid, run_root=run_b))
+            finally:
+                state._terminate_process_group(process, grace=0.1)
 
     def test_per_run_reentrant_locks_are_released_after_exception(self):
         with tempfile.TemporaryDirectory() as temporary:

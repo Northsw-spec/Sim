@@ -854,7 +854,10 @@ class AppServiceTests(unittest.TestCase):
             fake_opp_run = Path(temporary) / "opp_run"
             fake_opp_run.write_text("#!/bin/bash\nsleep 30\n", encoding="utf-8")
             fake_opp_run.chmod(0o700)
-            process = subprocess.Popen([str(fake_opp_run)], start_new_session=True)
+            process = subprocess.Popen(
+                [str(fake_opp_run)], start_new_session=True,
+                env={**os.environ, "SIM_PROCESS_OWNER_RUN_ROOT": str(run_root)},
+            )
             record = {"id": run_id, "status": "RUNNING", "runDirectory": str(run_root), "createdAt": "test", "updatedAt": "test", "processGroupId": process.pid}
             state.runs[run_id] = record
             state._persist_run(record)

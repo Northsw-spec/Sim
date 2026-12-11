@@ -106,6 +106,13 @@ Samma begränsade 64-byte, `O_NOFOLLOW`-baserade avläsning och
 verifiering av Sim-ägarskap används av omstartsrecovery, worker-timeout
 och tjänstens shutdown. En bortfallen, symlänkad eller felaktig fil
 ger ingen godtycklig signal till ett processgrupps-ID.
+Därutöver måste själva /proc-processen ha både ett känt
+Sim-exekveringskommando och samma run-specifika
+`SIM_PROCESS_OWNER_RUN_ROOT` i sin processmiljö. En grupp som
+tillhör en annan Sim-körning får inte termineras även om
+operativsystemet återanvänt det gamla gruppnumret.
+Miljötokenn är en skyddsåtgärd mot felaktig intern korrelation,
+inte ett skydd mot en illvillig process under samma Linux-konto.
 
 Detta är återställning av lokal körningshistorik, **inte** ett native
 protokollbevis; arkivering gör inte en avbruten körning godkänd.
