@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build a Sim-owned OMNeT++ extension into an isolated ignored work directory.
+"""Build a source-owned Sim C++ extension against installed pinned INET.
 
-This utility compiles product code against an already installed OMNeT++/INET
-workspace. It never builds or modifies either upstream project.
+The product extension is an actual shared native OMNeT++ library. Source
+files and the NED imports are copied from this repository into an isolated
+build directory. The script never rebuilds or alters libINET.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -19,20 +19,29 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+HEADER = ROOT / "sim/observers/cpp/ForwardingGraph.h"
+# Explicit source code sets. No user-defined build files or paths.
+PRODUCT_EXTENSION_SOURCES = {
+    "SimStpObserver": ("StpResultRecorder",),
+    "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
+}
 
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
     return digest.hexdigest()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine-root", type=Path, default=Path(os.environ["SIM_ENGINE_ROOT"]) if os.environ.get("SIM_ENGINE_ROOT") else None)
+    parser.add_argument("--engine-root", type=Path, default=(
+        Path(os.environ["SIM_ENGINE_ROOT"]) if os.environ.get("SIM_ENGINE_ROOT") else None))
     parser.add_argument("--output", type=Path, default=ROOT / "work")
+    parser.add_argument("--extension", choices=sorted(PRODUCT_EXTENSION_SOURCES),
+                        default="SimStpObserver")
     args = parser.parse_args(argv)
     if args.engine_root is None:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
@@ -42,73 +51,86 @@ def main(argv: list[str] | None = None) -> int:
     opp_env = engine_root / "opp-env-venv" / "bin" / "opp_env"
     activate_script = engine_root / "activate.sh"
     library = inet_root / "src" / "libINET.so"
-    source = ROOT / "sim" / "observers" / "cpp" / "StpResultRecorder.cc"
-    ned_source = ROOT / "sim" / "observers" / "StpResultRecorder.ned"
-    graph_header = source.with_name("ForwardingGraph.h")
-    if not all(path.is_file() for path in (opp_env, activate_script, library, source, ned_source, graph_header)):
-        parser.error("required existing engine or product extension files are missing; this command will not install or rebuild INET")
+    sources = tuple(ROOT / "sim/observers/cpp" / (name + ".cc")
+                    for name in PRODUCT_EXTENSION_SOURCES[args.extension])
+    neds = tuple(ROOT / "sim/observers" / (name + ".ned")
+                 for name in PRODUCT_EXTENSION_SOURCES[args.extension])
+    required = (opp_env, activate_script, library, HEADER, *sources, *neds)
+    if not all(path.is_file() and not path.is_symlink() for path in required):
+        parser.error("required existing engine or product files are missing")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    build_root = args.output.resolve() / f"product-extension-stp-{stamp}"
-    suffix = 0
+    suffix = "stp" if args.extension == "SimStpObserver" else "checked-dhcp"
+    build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}"
+    index = 0
     while build_root.exists():
-        suffix += 1
-        build_root = args.output.resolve() / f"product-extension-stp-{stamp}-{suffix}"
+        index += 1
+        build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}-{index}"
     source_root = build_root / "source"
     output_root = build_root / "build"
     ned_root = build_root / "ned"
-    (source_root / "StpResultRecorder.cc").parent.mkdir(parents=True, exist_ok=True)
-    (ned_root / "sim" / "observers").mkdir(parents=True, exist_ok=True)
-    output_root.mkdir(parents=True)
-    (source_root / "StpResultRecorder.cc").write_bytes(source.read_bytes())
-    (source_root / graph_header.name).write_bytes(graph_header.read_bytes())
-    (ned_root / "sim" / "observers" / "StpResultRecorder.ned").write_bytes(ned_source.read_bytes())
+    source_root.mkdir(parents=True)
+    (ned_root / "sim" / "observers").mkdir(parents=True)
+    output_root.mkdir()
+    for path in (*sources, HEADER):
+        (source_root / path.name).write_bytes(path.read_bytes())
+    for path in neds:
+        (ned_root / "sim" / "observers" / path.name).write_bytes(path.read_bytes())
 
     q_source = shlex.quote(str(source_root))
     q_output = shlex.quote(str(output_root))
-    build_command = (
+    command = (
         f"cd {q_source} && "
-        f"opp_makemake -f -s -o SimStpObserver "
-        f"-I \"$INET_ROOT/src\" -L \"$INET_ROOT/out/gcc-release/src\" -lINET "
+        f"opp_makemake -f -s -o {args.extension} "
+        '-I "$INET_ROOT/src" -L "$INET_ROOT/out/gcc-release/src" -lINET '
         f"-P {q_source} -O {q_output} && make MODE=release"
     )
     argv = [
-        str(opp_env), "run", "-w", str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
-        "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", build_command,
+        str(opp_env), "run", "-w", str(engine_root),
+        "--init", "--nixless-workspace", "--no-isolated",
+        "inet-4.7.0", "omnetpp-6.4.0", "--no-build",
+        "-c", command,
     ]
     launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
-    process = subprocess.run(["bash", "-lc", launch], cwd=engine_root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    (build_root / "build.log").write_text(process.stdout, encoding="utf-8", errors="replace")
-    libraries = sorted(output_root.rglob("libSimStpObserver.so"))
-    if process.returncode != 0 or len(libraries) != 1:
-        print(process.stdout, file=sys.stderr)
-        print(f"extension build failed: exit={process.returncode}, libraries={len(libraries)}", file=sys.stderr)
+    process = subprocess.run(
+        ["bash", "-lc", launch], cwd=engine_root, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        timeout=170,
+    )
+    (build_root / "build.log").write_text(
+        process.stdout, encoding="utf-8", errors="replace")
+    matches = sorted(output_root.rglob("lib" + args.extension + ".so"))
+    if process.returncode != 0 or len(matches) != 1:
+        print(process.stdout[-12000:], file=sys.stderr)
+        print(f"extension build failed: exit={process.returncode}, libraries={len(matches)}",
+              file=sys.stderr)
         return 1
-    extension_library = libraries[0]
+    binary = matches[0]
+    source_sha = {path.name: sha256(path) for path in (*sources, *neds, HEADER)}
     manifest: dict[str, Any] = {
         "schemaVersion": 1,
         "extensions": [{
-            "name": "SimStpObserver",
-            "nedTypes": ["sim.observers.StpResultRecorder"],
+            "name": args.extension,
+            "nedTypes": [
+                "sim.observers." + name
+                for name in PRODUCT_EXTENSION_SOURCES[args.extension]
+            ],
             "nedRoot": str(ned_root.resolve()),
-            "library": str(extension_library.resolve()),
-            "librarySha256": sha256(extension_library),
-            "sourceSha256": {
-                "StpResultRecorder.cc": sha256(source),
-                "ForwardingGraph.h": sha256(graph_header),
-                "StpResultRecorder.ned": sha256(ned_source),
-            },
+            "library": str(binary.resolve()),
+            "librarySha256": sha256(binary),
+            "sourceSha256": source_sha,
         }],
         "engine": {
-            "omnetpp": "6.4.0",
-            "inet": "4.7.0",
+            "omnetpp": "6.4.0", "inet": "4.7.0",
             "inetLibrarySha256": sha256(library),
         },
         "buildLog": str((build_root / "build.log").resolve()),
     }
     manifest_path = build_root / "extensions.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"manifest": str(manifest_path.resolve()), **manifest}, indent=2, sort_keys=True))
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+    print(json.dumps({"manifest": str(manifest_path.resolve()), **manifest},
+                     indent=2, sort_keys=True))
     return 0
 
 
