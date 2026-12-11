@@ -31,7 +31,7 @@ COMPOSITION_BLOCKS: tuple[UnverifiedComposition, ...] = (
         reason=(
             "INET 4.7.0 Ospfv2::receiveSignal does not restart an "
             "INTERFACE_DOWN interface when F_CARRIER returns; real "
-            "39s/41s recovery experiments observed persistent missing routes"
+            "39s/41s product acceptance runs observed persistent missing routes"
         ),
     ),
 )

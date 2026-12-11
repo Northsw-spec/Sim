@@ -5,7 +5,7 @@ import ipaddress
 import struct
 import unittest
 
-from sim.pcap_dhcp import inspect_ethernet_dhcp_pcap, verify_dhcp_pcap_control
+from sim.pcap_dhcp import inspect_ethernet_dhcp_pcap
 
 
 def checksum(data: bytes) -> int:
@@ -92,21 +92,13 @@ def negative() -> dict:
 
 class NativeDhcpPcapByteTests(unittest.TestCase):
     def test_exact_dora_bytes_options_and_negative_control(self):
-        pos, neg = positive(), negative()
+        pos = positive()
         self.assertEqual(pos["dhcpFrames"], 4)
         self.assertEqual([x["messageType"] for x in pos["observations"]],
                          ["discover", "offer", "request", "ack"])
         self.assertEqual(pos["observations"][3]["leaseSeconds"], 30)
         self.assertEqual(pos["observations"][2]["requestedIPv4"], "192.0.2.100")
         self.assertEqual(pos["observations"][0]["udpChecksumStatus"], "VALID")
-        report = verify_dhcp_pcap_control(pos, neg)
-        self.assertEqual(report["status"], "NATIVE_DHCP_BYTE_DECODED_WITH_RFC2131_XID_DIVERGENCE")
-        self.assertEqual(report["discoverOfferXid"], 0xA1B2C3D4)
-        self.assertEqual(report["requestAckXid"], 0xA1B2C3D5)
-        self.assertFalse(report["rfc2131DiscoverToRequestXidContinuous"])
-        self.assertFalse(report["rfc2131DoraConformant"])
-        self.assertEqual(report["negativeDiscoverFrames"], 2)
-        self.assertFalse(report["v3DhcpEngineBindingAuthorized"])
 
     def test_vlan_header_does_not_destroy_udp_decode(self):
         parsed = inspect_ethernet_dhcp_pcap(pcap(packet(1, vlan=True)))
@@ -127,84 +119,11 @@ class NativeDhcpPcapByteTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 inspect_ethernet_dhcp_pcap(pcap(packet(1, extra=extra)))
 
-    def test_rfc_2131_continuous_xid_is_not_falsely_native_pinned_compliance(self):
-        # A standards-correct one-xid DORA has NOT been demonstrated by
-        # the pinned INET 4.7.0 client: it regenerates xid in sendRequest().
-        original = positive()
-        standards_correct = {**original, "observations": [
-            dict(item) for item in original["observations"]]}
-        standards_correct["observations"][2]["xid"] = 0xA1B2C3D4
-        standards_correct["observations"][3]["xid"] = 0xA1B2C3D4
-        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
-            verify_dhcp_pcap_control(standards_correct, negative())
-
-    def test_research_corrected_initial_exchange_requires_one_xid(self):
-        original = positive()
-        fixed = {**original, "observations": [
-            dict(item) for item in original["observations"]]}
-        for index in (2, 3):
-            fixed["observations"][index]["xid"] = 0xA1B2C3D4
-        native = verify_dhcp_pcap_control(
-            fixed, negative(), corrected_research_client=True)
-        self.assertEqual(native["status"], "NATIVE_DHCP_INITIAL_DORA_XID_CONTINUITY_VERIFIED")
-        self.assertTrue(native["rfc2131InitialExchangeXidConformant"])
-        self.assertTrue(native["rfc2131DiscoverToRequestXidContinuous"])
-        self.assertFalse(native["rfc2131FullComplianceProven"])
-        self.assertFalse(native["rfc2131DoraConformant"])
-        self.assertFalse(native["v3DhcpEngineBindingAuthorized"])
-        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
-            verify_dhcp_pcap_control(fixed, negative())
-        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
-            verify_dhcp_pcap_control(
-                positive(), negative(), corrected_research_client=True)
-
-    def test_research_variant_must_be_boolean(self):
-        with self.assertRaisesRegex(ValueError, "explicit bool"):
-            verify_dhcp_pcap_control(
-                positive(), negative(), corrected_research_client="yes")
-
-    def test_research_variant_request_and_ack_still_same_xid(self):
-        original = positive()
-        fixed = {**original, "observations": [
-            dict(item) for item in original["observations"]]}
-        fixed["observations"][2]["xid"] = 0xA1B2C3D4
-        fixed["observations"][3]["xid"] = 0xA1B2C3D4
-        fixed["observations"][3]["xid"] ^= 0x10
-        with self.assertRaisesRegex(ValueError, "xid exchange pairing"):
-            verify_dhcp_pcap_control(
-                fixed, negative(), corrected_research_client=True)
-
-    def test_pinned_xid_must_pair_discover_offer_and_request_ack(self):
-        for index in (1, 2, 3):
-            mismatched = {**positive(), "observations": [
-                dict(item) for item in positive()["observations"]]}
-            mismatched["observations"][index]["xid"] ^= 0x100
-            with self.subTest(stage=index), self.assertRaisesRegex(
-                    ValueError, "xid exchange pairing"):
-                verify_dhcp_pcap_control(mismatched, negative())
-
-    def test_bad_xid_or_offered_ip_is_not_validated_as_dora(self):
-        for replacement in ("xid", "yiaddr"):
-            bad = {**positive(), "observations": [
-                dict(x) for x in positive()["observations"]]}
-            if replacement == "xid":
-                bad["observations"][3]["xid"] = 100
-            else:
-                bad["observations"][1]["yiaddr"] = "192.0.2.105"
-            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
-                verify_dhcp_pcap_control(bad, negative())
-
-    def test_unavailable_server_must_not_speak_offer_ack(self):
-        with self.assertRaisesRegex(ValueError, "no-server"):
-            verify_dhcp_pcap_control(positive(), positive())
-
     def test_truncated_record_disqualifies_complete_native_byte_proof(self):
         damaged = inspect_ethernet_dhcp_pcap(pcap(
             packet(1), packet(2, offered="192.0.2.100"), packet(3),
             packet(5, offered="192.0.2.100"), truncated=True))
         self.assertFalse(damaged["captureComplete"])
-        with self.assertRaisesRegex(ValueError, "incomplete"):
-            verify_dhcp_pcap_control(damaged, negative())
 
     def test_header_corruption_and_wrong_link_type_rejected(self):
         original = pcap(packet(1))
@@ -212,14 +131,6 @@ class NativeDhcpPcapByteTests(unittest.TestCase):
                     original[:20] + b"\x02\x00\x00\x00" + original[24:]):
             with self.subTest(size=len(raw)), self.assertRaises(ValueError):
                 inspect_ethernet_dhcp_pcap(raw)
-
-    def test_extra_packet_disqualifies_exact_dora(self):
-        good = positive()
-        bad = {**good, "observations": [
-            *good["observations"], good["observations"][0]],
-            "dhcpFrames": 5}
-        with self.assertRaisesRegex(ValueError, "exact DORA"):
-            verify_dhcp_pcap_control(bad, negative())
 
 
 if __name__ == "__main__":

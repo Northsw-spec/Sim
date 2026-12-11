@@ -57,7 +57,7 @@ class TypedIcmpBindingTests(unittest.TestCase):
     def test_ad_hoc_typed_pingapp_rejects_competing_ned_numapps(self):
         # The source-owned PingApp policy also applies to the
         # explicitly supported AdhocHost family, without changing
-        # independent research-only untyped WLAN experiments.
+        # unregistered untyped WLAN alternatives.
         doc = typed_adhoc_ping_document()
         generated = compile_document(doc, INV)
         self.assertIn('app[0].typename = "PingApp"', generated.ini_source)

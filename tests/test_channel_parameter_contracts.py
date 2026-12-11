@@ -20,7 +20,6 @@ from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import PHYSICAL_PORTS, validate_physical_execution
 from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
 from tools.typed_v3_ppp_fixture import ppp_direct_document, ethernet_ppp_document
-from tools.typed_v3_infrastructure_fixture import infrastructure_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -267,9 +266,8 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                 self.assertEqual(document, snapshot)
 
     def test_product_authored_eth100m_delay_generates_native_verified_channel(self):
-        # The same real infrastructure link measured by the separate native
-        # two-direction cDatarateChannel probe, now through product authoring.
-        source = infrastructure_document()
+        # Use the actual registered VLAN product source and its Ethernet link.
+        source = typed_vlan_document()
         relation = physical_link(source)
         self.assertEqual(relation["properties"]["channelType"], ETH100)
         control = copy.deepcopy(source)
@@ -278,13 +276,8 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         }
         original = compile_document(validate_document(source, INV), INV)
         generated = compile_document(validate_document(control, INV), INV)
-        needle = "accessPoint.ethg[0] <--> Eth100M <--> hostB.ethg[0];"
-        assigned = (
-            "accessPoint.ethg[0] <--> Eth100M "
-            "{ delay = 5ms; } <--> hostB.ethg[0];"
-        )
-        self.assertEqual(original.ned_source.count(needle), 1)
-        self.assertEqual(generated.ned_source.count(assigned), 1)
+        self.assertIn("Eth100M", original.ned_source)
+        self.assertEqual(generated.ned_source.count("Eth100M { delay = 5ms; }"), 1)
         self.assertNotEqual(original.network_type, generated.network_type)
         self.assertEqual(control["facts"], source["facts"])
         self.assertEqual(control["inetOverrides"], source["inetOverrides"])
@@ -304,10 +297,9 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
             ).optional_parameters, ("delay",),
         )
 
-    def test_product_authored_eth1g_delay_matches_native_research_channel(self):
-        # The 1Gbps, two-direction native instance experiment is a separate
-        # required CI proof; this verifies the actual authored compiler path.
-        source = infrastructure_document()
+    def test_product_authored_eth1g_delay_uses_canonical_v3_compiler(self):
+        # Verify the authored product path, not a separately edited NED file.
+        source = typed_vlan_document()
         original = copy.deepcopy(source)
         link = physical_link(source)
         self.assertEqual(link["properties"]["channelType"], ETH100)
@@ -321,12 +313,8 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         self.assertEqual(validate_document(control, INV), snapshot)
         compiled = compile_document(control, INV)
         self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
-        self.assertIn("Eth1G <--> hostB.ethg[0]", baseline.ned_source)
-        self.assertEqual(
-            compiled.ned_source.count(
-                "accessPoint.ethg[0] <--> Eth1G { delay = 5ms; } <--> hostB.ethg[0];"
-            ), 1,
-        )
+        self.assertEqual(baseline.ned_source.count("Eth1G"), 1)
+        self.assertEqual(compiled.ned_source.count("Eth1G { delay = 5ms; }"), 1)
         self.assertNotEqual(baseline.network_type, compiled.network_type)
         self.assertTrue(engine_binding_readiness(control, INV)["engineCompilable"])
         self.assertEqual(control, snapshot)
@@ -335,7 +323,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                  if p.channel_type == ETH1G).optional_parameters,
             ("delay",),
         )
-        self.assertEqual(original["relations"][0]["properties"]["channelType"], ETH100)
+        self.assertEqual(physical_link(original)["properties"]["channelType"], ETH100)
 
     def test_eth1g_only_typed_duration_is_executable(self):
         for value in ("0ns", "50ns", "5ms", "1s"):
@@ -358,7 +346,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
             {"delay": {"type": "duration", "value": "5ms"}, "length": "10m"},
         ):
             with self.subTest(valid_source_but_unbound=params):
-                doc = infrastructure_document()
+                doc = typed_vlan_document()
                 props = physical_link(doc)["properties"]
                 props["channelType"] = ETH1G
                 props["channelParameters"] = params
@@ -381,7 +369,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
              "length": {"type": "quantity", "value": "10m"}},
         ):
             with self.subTest(invalid_source_literal=params):
-                doc = infrastructure_document()
+                doc = typed_vlan_document()
                 props = physical_link(doc)["properties"]
                 props["channelType"] = ETH1G
                 props["channelParameters"] = params

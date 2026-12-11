@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real INET 4.7.0 typed VLAN policy experiment with independent raw-evidence replay."""
+"""Real INET 4.7.0 typed VLAN policy product acceptance with independent raw-evidence replay."""
 from __future__ import annotations
 
 import argparse

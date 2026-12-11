@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// Real, executable OMNeT++/INET DHCP server subclass. Unlike the
-// separate research-only single-defect guards, this combines actual
-// address-pool membership, ownership, and timed expiration safety
-// for finite native Ethernet DHCP labs.
+// Product OMNeT++/INET DHCP server subclass. It enforces actual
+// address-pool membership, MAC ownership, and timed expiry safety
+// through the canonical NetworkDocument v3 execution path.
 //
 // It does not implement client authentication, relay, RELEASE/DECLINE,
 // conflict detection, persistence, full RFC 2131 or production DHCP.

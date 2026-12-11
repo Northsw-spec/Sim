@@ -139,7 +139,7 @@ class TimedLinkFailureBindingTests(unittest.TestCase):
 
     def test_native_cross_pod_fault_controls_change_only_link_events(self):
         # The real native suite should have matched source, seed and
-        # topology controls. Its additional 110s PingApp experiment
+        # topology controls. Its additional 110s PingApp acceptance case
         # exercises a local Ethernet transition with unrelated PPP
         # boundary links present but never modified.
         baseline = cross_pod_local_ethernet_fault_document(broken=False)

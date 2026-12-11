@@ -194,8 +194,8 @@ class NativeChannelSourceAuditTests(unittest.TestCase):
 
     def test_unknown_upstream_types_remain_discovery_only(self):
         rows = native_channel_rows()
-        rows["inet.node.ethernet.UnreviewedExperimental"] = declaration(
-            "inet.node.ethernet.UnreviewedExperimental", ETH_SHA,
+        rows["inet.node.ethernet.UnreviewedCustom"] = declaration(
+            "inet.node.ethernet.UnreviewedCustom", ETH_SHA,
             "src/inet/node/ethernet/EthernetLink.ned", "EthernetLink",
             ["inet.common.Cable"],
             [parameter("datarate", None, "40Gbps", False)],

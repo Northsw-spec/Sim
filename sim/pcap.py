@@ -84,7 +84,7 @@ def inspect_ethernet_pcap(
     A decoded ARP request/reply is direct evidence of *captured bytes at this
     capture point*, not proof that the message traversed an adjacent cable.
 
-    The native INET 4.7.0 research recorder includes 4 original Ethernet
+    The pinned native INET 4.7.0 recorder includes 4 original Ethernet
     FCS octets. Its explicitly opt-in proof verifies all recorded frames,
     not just ARP, against little-endian IEEE CRC-32. Generic DLT1 Ethernet
     PCAP does not guarantee FCS inclusion and remains unaffected by default.

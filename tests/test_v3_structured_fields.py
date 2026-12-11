@@ -63,14 +63,14 @@ class RecursiveSchemaTests(unittest.TestCase):
     def test_extensibility_via_catalogue_without_protocol_code(self):
         doc = typed_ospf_document()
         schema = json.loads(semantic.FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
-        schema["kinds"]["network.experimental.nested@1"] = {
+        schema["kinds"]["network.unregistered.nested@1"] = {
             "ownerKinds": [], "fields": {
                 "data": {"type": "object", "minProperties": 1, "maxProperties": 3,
                          "values": {"type": "array", "minItems": 1, "maxItems": 5,
                                     "items": {"type": "integer", "minimum": 1, "maximum": 4094}}},
             }, "required": ["data"], "roles": {},
         }
-        doc["facts"].append({"id": "future-structured", "kind": "network.experimental.nested",
+        doc["facts"].append({"id": "future-structured", "kind": "network.unregistered.nested",
                              "kindVersion": 1, "data": {"data": {"port-a": [1, 2]}},
                              "references": []})
         with tempfile.TemporaryDirectory() as temporary:

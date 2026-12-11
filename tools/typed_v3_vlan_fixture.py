@@ -12,7 +12,7 @@ def typed_vlan_document():
     inventory=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
     old=json.loads((ROOT/"tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
     doc=migrate_v1_to_v3(old,inventory)
-    # This independent v3 experiment is not a trusted G3 catalogue repair run.
+    # This native v3 product fixture does not inherit legacy G3 catalogue approval.
     doc["id"]="typed-v3-vlan-two-switch"
     # Convert only the known explicit IPv4 configurator addresses.
     doc["facts"].extend([

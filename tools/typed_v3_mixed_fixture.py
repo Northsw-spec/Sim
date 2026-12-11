@@ -1,4 +1,4 @@
-"""Mixed protocol v3 experiments; actual protocol behavior lives in pinned INET."""
+"""Mixed protocol v3 product acceptance; actual protocol behavior lives in pinned INET."""
 from __future__ import annotations
 
 from tools.typed_v3_ospf_fixture import typed_ospf_document

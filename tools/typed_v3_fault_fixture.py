@@ -321,7 +321,7 @@ def cross_pod_local_ethernet_fault_document(
 ) -> dict:
     """One real local Ethernet failure alongside unrelated cross-pod PPP.
 
-    Three controlled native experiments preserve one typed v3 source
+    Three controlled native product cases preserve one typed v3 source
     topology/seed and differ only in authored link-transition facts.
     Both events target the local host-a/router Ethernet cable; they must
     not target any scalar boundary gate on the independent PPP cable.

@@ -65,7 +65,7 @@ def main() -> int:
                   (mixed_base, mixed_down, mixed_up),
                   (functional_base, functional_down, functional_up)):
         if len({doc["id"] for doc in group}) != 1:
-            raise RuntimeError("controlled fault experiments changed document identity")
+            raise RuntimeError("controlled product fault cases changed document identity")
     # The stress run is a controlled increase of explicitly authored
     # INET traffic facts on the SAME physical graph, not a second engine.
     for field in ("elements", "relations", "simulation", "inetOverrides"):

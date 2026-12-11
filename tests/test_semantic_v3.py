@@ -148,20 +148,20 @@ class GraphArchitectureTests(unittest.TestCase):
 
     def test_schema_driven_fact_to_fact_same_owner_reference(self):
         catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
-        catalogue["kinds"]["network.experimental.pool@1"] = {
+        catalogue["kinds"]["network.unregistered.pool@1"] = {
             "ownerKinds": ["network.device"], "fields": {}, "roles": {},
         }
-        catalogue["kinds"]["network.experimental.client@1"] = {
+        catalogue["kinds"]["network.unregistered.client@1"] = {
             "ownerKinds": ["network.device"], "fields": {},
-            "roles": {"pool": {"targetKinds": ["network.experimental.pool"],
+            "roles": {"pool": {"targetKinds": ["network.unregistered.pool"],
                                 "sameOwner": True, "minimum": 1, "maximum": 1}},
         }
         doc = self._graph()
         nodes = [item["id"] for item in doc["elements"] if item["kind"] == "network.device"]
         doc["facts"].extend([
-            {"id": "pool", "kind": "network.experimental.pool", "kindVersion": 1,
+            {"id": "pool", "kind": "network.unregistered.pool", "kindVersion": 1,
              "ownerId": nodes[0], "data": {}, "references": []},
-            {"id": "client", "kind": "network.experimental.client", "kindVersion": 1,
+            {"id": "client", "kind": "network.unregistered.client", "kindVersion": 1,
              "ownerId": nodes[0], "data": {},
              "references": [{"role": "pool", "targetId": "pool"}]},
         ])
@@ -176,7 +176,7 @@ class GraphArchitectureTests(unittest.TestCase):
 
     def test_schema_structured_unique_field_fails_closed(self):
         catalogue = json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
-        catalogue["kinds"]["network.experimental.payload@1"] = {
+        catalogue["kinds"]["network.unregistered.payload@1"] = {
             "ownerKinds": [], "fields": {"config": {"type": "object"}},
             "required": ["config"], "uniqueFields": [["config"]], "roles": {},
         }
@@ -184,7 +184,7 @@ class GraphArchitectureTests(unittest.TestCase):
         for identity, value in [("u1", {"a": 1, "b": [2]}),
                                 ("u2", {"b": [2], "a": 1})]:
             doc["facts"].append({
-                "id": identity, "kind": "network.experimental.payload",
+                "id": identity, "kind": "network.unregistered.payload",
                 "kindVersion": 1, "data": {"config": value}, "references": [],
             })
         with tempfile.TemporaryDirectory() as temp:
@@ -209,9 +209,9 @@ class GraphArchitectureTests(unittest.TestCase):
     def test_fact_ownership_cycle_rejected_without_protocol_special_cases(self):
         doc = self._graph()
         doc["facts"].extend([
-            {"id": "future-a", "kind": "network.experimental.alpha", "kindVersion": 1,
+            {"id": "future-a", "kind": "network.unregistered.alpha", "kindVersion": 1,
              "ownerId": "future-b", "data": {}, "references": []},
-            {"id": "future-b", "kind": "network.experimental.beta", "kindVersion": 1,
+            {"id": "future-b", "kind": "network.unregistered.beta", "kindVersion": 1,
              "ownerId": "future-a", "data": {}, "references": []},
         ])
         with self.assertRaisesRegex(DocumentError, "CYCLIC_OWNER"):
