@@ -194,6 +194,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-checked-dhcp-evidence" \
             --timeout 55
+      - name: Independently reparse all six real CheckedDhcpServer scenarios from original PCAP/SCA bytes
+        run: |
+          python3 tools/replay_native_checked_dhcp_evidence.py \
+            --evidence-root "$RUNNER_TEMP/v3-checked-dhcp-evidence" \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --expected-commit "$(git rev-parse HEAD)"
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
