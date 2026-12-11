@@ -94,6 +94,10 @@ class PinnedDhcpPreflightTests(unittest.TestCase):
             "PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_NOT_REALLOCATED_NATIVE_PROVEN",
             candidate.blockers,
         )
+        self.assertIn(
+            "PINNED_INET_DHCP_CLIENT_T1_T2_PACKET_PATH_NEEDS_NATIVE_PROOF",
+            candidate.blockers,
+        )
         self.assertNotIn(
             "PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_REUSE_NEEDS_NATIVE_NEGATIVE",
             candidate.blockers,

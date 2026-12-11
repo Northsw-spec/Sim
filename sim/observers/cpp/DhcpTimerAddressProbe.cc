@@ -1,6 +1,6 @@
 // LGPL-3.0-or-later: passive ORIGINAL native IPv4InterfaceData witness.
 // Measures two distinct StandardHost eth0 interfaces before lease, at t=1s,
-// after 30s client T1 renewal (t=16s), and after T2 (t=27s).
+// after native T1 unicast renewal (t=16s), and after T2 (t=27s).
 // The source must NEVER set a client address itself.
 #include <cstring>
 #include <string>
@@ -17,20 +17,20 @@ class DhcpTimerAddressProbe final : public cSimpleModule {
     void observe(const char *phase, const char *node) {
         auto *network = getParentModule();
         if (!network)
-            throw cRuntimeError("expiry observer has no parent network");
+            throw cRuntimeError("T1/T2 observer has no parent network");
         auto *host = network->getSubmodule(node);
         if (!host)
-            throw cRuntimeError("expiry observer missing native host");
+            throw cRuntimeError("T1/T2 observer missing native host");
         auto *table = dynamic_cast<inet::IInterfaceTable *>(
             host->getSubmodule("interfaceTable"));
         if (!table)
-            throw cRuntimeError("expiry observer missing native interface table");
+            throw cRuntimeError("T1/T2 observer missing native interface table");
         auto *eth0 = table->findInterfaceByName("eth0");
         if (!eth0)
-            throw cRuntimeError("expiry observer missing eth0");
+            throw cRuntimeError("T1/T2 observer missing eth0");
         const auto *ipv4 = eth0->findProtocolData<inet::Ipv4InterfaceData>();
         if (!ipv4)
-            throw cRuntimeError("expiry observer missing native IPv4InterfaceData");
+            throw cRuntimeError("T1/T2 observer missing native IPv4InterfaceData");
         const auto address = ipv4->getIPAddress();
         const auto mask = ipv4->getNetmask();
         const std::string prefix = std::string("dhcpTimers.") + phase + "." + node;
@@ -40,7 +40,7 @@ class DhcpTimerAddressProbe final : public cSimpleModule {
                      static_cast<double>(address.getInt()));
         recordScalar((prefix + ".netmask").c_str(),
                      static_cast<double>(mask.getInt()));
-        EV_INFO << "DHCP_EXPIRY_NATIVE_IPV4 " << phase << " "
+        EV_INFO << "DHCP_T1_T2_NATIVE_IPV4 " << phase << " "
                 << node << ".eth0=" << address << "/" << mask
                 << " at=" << simTime() << endl;
     }
@@ -73,7 +73,7 @@ class DhcpTimerAddressProbe final : public cSimpleModule {
         else if (strcmp(event, "t2-snapshot") == 0)
             phase("t2");
         else
-            throw cRuntimeError("expiry observer got unexpected event");
+            throw cRuntimeError("T1/T2 observer got unexpected event");
         delete msg;
     }
 };

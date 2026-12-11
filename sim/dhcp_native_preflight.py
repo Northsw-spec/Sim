@@ -262,6 +262,11 @@ def inspect_dhcp_native_compatibility(
         # original-PCAP, native-interface SCA and source replay both passed.
         # Still NOT a T1/T2 renewal, real DHCP release or product adapter.
         issues.append("PINNED_INET_DHCP_SERVER_EXPIRED_LEASE_NOT_REALLOCATED_NATIVE_PROVEN")
+        # A distinct unmodified client test now separately checks genuine
+        # timed T1 unicast renewal (positive ACK) and T2 broadcast following
+        # deliberate dropped renewal ACK. No product adapter authorization
+        # until exact-source native and raw replay complete.
+        issues.append("PINNED_INET_DHCP_CLIENT_T1_T2_PACKET_PATH_NEEDS_NATIVE_PROOF")
         issues.append("DHCP_SERVER_DORA_AND_LEASE_STATE_NOT_NATIVE_VERIFIED")
         candidate = (
             *((("interface", native_interface),) if native_interface is not None else ()),

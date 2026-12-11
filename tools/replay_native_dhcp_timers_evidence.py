@@ -50,7 +50,7 @@ SOURCE_KEYS = {
 }
 
 
-def replay_expired_native_lease(
+def replay_native_t1_t2_raw_evidence(
     evidence_root: Path, inventory: dict, *,
     expected_commit: str, expected_engine_identity: dict[str, str],
 ) -> dict[str, Any]:
@@ -176,7 +176,7 @@ def main() -> int:
     args = arg.parse_args()
     inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
     identity = engine_identity(args.engine_root.resolve(), inventory)
-    outcome = replay_expired_native_lease(
+    outcome = replay_native_t1_t2_raw_evidence(
         args.evidence_root, inventory,
         expected_commit=args.expected_commit, expected_engine_identity=identity,
     )

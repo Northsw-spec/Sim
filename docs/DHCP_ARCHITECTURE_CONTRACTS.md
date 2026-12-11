@@ -668,3 +668,40 @@ renewal/rebinding, production lease reallocation, other pool sizes,
 network partitions, lost packets, a client RELEASE, conflict detection
 or full RFC 2131 semantics. Product DHCP stays
 `NOT_SEMANTICALLY_BOUND`, PR remains Draft, and main is untouched.
+
+## Separate real native DHCP T1/T2 timer-wire experiment (native pending)
+
+This new research suite uses the same fixed 3-StandardHost, real
+EthernetSwitch, 3-link network, 30-second single-address lease, but
+the first StandardHost now runs **INET's unmodified DhcpClient**
+(no research owner subclass). The second StandardHost is present,
+with its normal DhcpClient start at t=31s, **after** the simulation
+ends at t=28s.
+
+On the first exact-source run the unmodified INET server must ACK
+the T1 unicast DHCPREQUEST to 192.0.2.1 near t=15s. On the second
+a research-only DhcpRenewalBlackholeServer responds to initial DORA
+as normal but ignores nonzero-ciaddr renew/rebind REQUEST traffic.
+The unmodified client must then send real T1 unicast at ~15s, and
+native T2 broadcast at ~26s. It must retain native IPv4 .100 through
+t=27s in BOTH cases, before 30s expiry. A passive observer snapshots
+both original host interface tables at init, 1s, 16s, 27s (24 scalar
+fields per case); the source is never allowed to preassign .100.
+
+The new fail-closed wire oracle and independent raw replay demand
+source-owned INI/NED, engine and compiled-library identity, six real
+Ethernet NIC PCAP recordings, both native host .sca files, checksums,
+complete DHCP packet hashes, T1/T2 time windows and destinations,
+correct BOOTP ciaddr, and correct switched-link visibility (unicast
+does not reach the dormant second host; T2 broadcast does). Adversarial
+source tests exercise invalid timings, packet options, source identity,
+missing native interface state and forged native report/archived bytes.
+
+Native verification must PASS on the exact commit before promoting
+the pending preflight blocker
+`PINNED_INET_DHCP_CLIENT_T1_T2_PACKET_PATH_NEEDS_NATIVE_PROOF`.
+Even if successful, this is narrow proof of T1 renewal ACK and an
+unanswered T2 request: not proof of successful T2 rebinding,
+network partition semantics, retry exhaustiveness, later expiry,
+overall RFC 2131 or production DHCP. Product DHCP remains
+`NOT_SEMANTICALLY_BOUND`; keep PR Draft, do not merge.

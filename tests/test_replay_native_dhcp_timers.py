@@ -15,7 +15,7 @@ from sim.verified_native_dhcp_timers import (
     parse_native_dhcp_timer_scalars, verify_native_dhcp_t1_t2,
 )
 from tools.replay_native_dhcp_timers_evidence import (
-    SOURCE_KEYS, _load_report, replay_expired_native_lease,
+    SOURCE_KEYS, _load_report, replay_native_t1_t2_raw_evidence,
 )
 from tools.run_native_dhcp_timers_probe import (
     timers_capture_ini, timers_source_ned,
@@ -142,7 +142,7 @@ class RawNativeTimerReplaySourceTests(unittest.TestCase):
         self.report = fixture(self.root)
 
     def verify(self):
-        return replay_expired_native_lease(
+        return replay_native_t1_t2_raw_evidence(
             self.root, INV, expected_commit=COMMIT,
             expected_engine_identity=ENGINE)
 
@@ -219,11 +219,11 @@ class RawNativeTimerReplaySourceTests(unittest.TestCase):
 
     def test_wrong_source_commit_and_engine_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "source/engine/status"):
-            replay_expired_native_lease(
+            replay_native_t1_t2_raw_evidence(
                 self.root, INV, expected_commit="f" * 40,
                 expected_engine_identity=ENGINE)
         with self.assertRaisesRegex(ValueError, "source/four engine"):
-            replay_expired_native_lease(
+            replay_native_t1_t2_raw_evidence(
                 self.root, INV, expected_commit=COMMIT,
                 expected_engine_identity={"oppRun": "0"*64})
 
