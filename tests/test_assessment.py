@@ -75,5 +75,53 @@ class AssessmentTests(unittest.TestCase):
         valid = evaluate_assertions(expectation, NAMES, [{**SCALAR, "rawValue": "11"}])
         self.assertTrue(valid[0]["passed"])
 
+
+    def test_scoped_scalar_suffix_matching_remains_exact_and_ambiguous_fails_closed(self):
+        same_leaf = [
+            {"module": "sim.generated.Network.west.host.app[0]", "name": "packetReceived:count",
+             "rawValue": "10", "line": 10},
+            {"module": "sim.generated.Network.east.host.app[0]", "name": "packetReceived:count",
+             "rawValue": "11", "line": 11},
+            {"module": "sim.generated.Network.west.hostname.app[0]", "name": "packetReceived:count",
+             "rawValue": "99", "line": 12},
+        ]
+        ambiguous = evaluate_assertions(EXPECTED, {"host-a": "host"}, same_leaf)
+        self.assertEqual(ambiguous[0]["matches"], 2)
+        self.assertIsNone(ambiguous[0]["actual"])
+        self.assertEqual(classify_assertion_result(EXPECTED, ambiguous, []), "NOT_OBSERVABLE")
+        west = evaluate_assertions(EXPECTED, {"host-a": "west.host"}, same_leaf)[0]
+        self.assertEqual((west["matches"], west["actual"], west["sourceLine"]), (1, "10", 10))
+        self.assertTrue(west["passed"])
+        self.assertEqual(evaluate_assertions(EXPECTED, {"host-a": "other"}, same_leaf)[0]["matches"], 0)
+
+    def test_assertions_index_native_raw_scalars_in_one_pass(self):
+        class CountedScalars(list):
+            def __init__(self, values):
+                super().__init__(values)
+                self.scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        scalars = CountedScalars(
+            [{"module": f"sim.generated.Network.unrelated{i}.app[0]",
+              "name": "packetReceived:count", "rawValue": str(i), "line": i}
+             for i in range(2500)] + [SCALAR]
+        )
+        many = {"schemaVersion": 1, "assertions": EXPECTED["assertions"] * 100}
+        results = evaluate_assertions(many, NAMES, scalars)
+        self.assertEqual(scalars.scans, 1)
+        self.assertEqual(len(results), 100)
+        self.assertTrue(all(result["passed"] and result["matches"] == 1 for result in results))
+        self.assertEqual(classify_assertion_result(many, results, []), "SCENARIO_VERIFIED")
+
+    def test_unknown_module_fails_before_interpreting_raw_observations(self):
+        missing = {"schemaVersion": 1, "assertions": [
+            {**EXPECTED["assertions"][0], "moduleId": "missing"}
+        ]}
+        with self.assertRaisesRegex(ValueError, "unknown module"):
+            evaluate_assertions(missing, NAMES, [{"module": None, "name": "irrelevant"}])
+
 if __name__ == "__main__":
     unittest.main()

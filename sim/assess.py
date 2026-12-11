@@ -85,21 +85,47 @@ def evaluate_assertions(
     module_names: Mapping[str, str],
     scalars: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Evaluate every expectation, retaining duplicate/missing matches as failures."""
+    """Evaluate scalar requirements once per evidence set, never accepting duplicates.
+
+    The native .sca result can contain thousands of scalars. Index only the
+    explicitly requested (complete module suffix, scalar name) pairs, so a
+    broad rubric does not rescan all raw scalars for each requirement.
+    The keys preserve the original endswith(".<module>") semantics exactly.
+    """
     validate_expectations(expectations)
-    results: list[dict[str, Any]] = []
+    requirements = []
+    wanted: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for index, assertion in enumerate(expectations["assertions"]):
         module_id = assertion["moduleId"]
         if module_id not in module_names:
             raise ValueError(f"assertion {index} references unknown module {module_id!r}")
         suffix = assertion.get("moduleSuffix", "")
         module_name = "." + module_names[module_id] + ("." + suffix if suffix else "")
-        matches = [item for item in scalars if item["module"].endswith(module_name)
-                   and item["name"] == assertion["scalar"]]
+        target = (module_name, assertion["scalar"])
+        requirements.append((assertion, target))
+        wanted.setdefault(target, [])
+
+    # Every candidate is a suffix beginning at a dot boundary, equivalent
+    # to the old str.endswith check. This includes nested applications and
+    # distinct compound scopes; any ambiguity still fails closed.
+    if wanted:
+        for item in scalars:
+            module = item["module"]
+            scalar = item["name"]
+            dot = module.find(".")
+            while dot != -1:
+                matches = wanted.get((module[dot:], scalar))
+                if matches is not None:
+                    matches.append(item)
+                dot = module.find(".", dot + 1)
+
+    results: list[dict[str, Any]] = []
+    for assertion, target in requirements:
+        matches = wanted[target]
         actual = matches[0]["rawValue"] if len(matches) == 1 else None
         results.append({
-            "moduleId": module_id,
-            "moduleSuffix": suffix,
+            "moduleId": assertion["moduleId"],
+            "moduleSuffix": assertion.get("moduleSuffix", ""),
             "scalar": assertion["scalar"],
             "operator": assertion["operator"],
             "expected": assertion["value"],
