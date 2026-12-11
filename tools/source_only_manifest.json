@@ -36,6 +36,7 @@
     "docs/TYPED_TCP_BINDING.md",
     "docs/TYPED_UDP_BINDING.md",
     "docs/TYPED_VLAN_BINDING.md",
+    "docs/UI_RENDERING.md",
     "docs/V3_GRAPH_PROJECTION.md",
     "docs/V3_SCALE_PROOF.md",
     "docs/V3_TABULAR_IMPORT.md",

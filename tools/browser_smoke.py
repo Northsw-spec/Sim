@@ -1829,6 +1829,29 @@ def main(argv: list[str] | None = None) -> int:
                         graph_page.locator("#confirm-edit").click()
                         expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
                     expect(graph_page.locator("#elements-list .v3-record")).to_have_count(4)
+                    # A presentation-only rename must never rebuild the SVG
+                    # or detach unchanged source cards on a large graph.
+                    # Node identity is a stronger check than equal HTML.
+                    graph_page.evaluate("""() => {
+                        window.__v3CardBefore =
+                          document.querySelector("#elements-list .v3-record");
+                        window.__v3NodeBefore =
+                          document.querySelector("#graph g[data-node-id]");
+                        if (!window.__v3CardBefore || !window.__v3NodeBefore)
+                            throw new Error("v3 graph or source list is missing");
+                    }""")
+                    graph_page.locator("#project-name").fill("Native v3 arbetsyta")
+                    graph_page.locator("#project-name").press("Tab")
+                    expect(graph_page.locator("#project-title")).to_contain_text(
+                        "Native v3 arbetsyta", timeout=12000)
+                    if not graph_page.evaluate("""() =>
+                        document.querySelector("#elements-list .v3-record") ===
+                          window.__v3CardBefore &&
+                        document.querySelector("#graph g[data-node-id]") ===
+                          window.__v3NodeBefore
+                    """):
+                        raise AssertionError(
+                            "presentation-only update rebuilt unchanged v3 SVG or source cards")
                     graph_page.locator("#new-link").click()
                     graph_page.locator("#confirm-edit").click()
                     expect(graph_page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
@@ -1958,6 +1981,66 @@ def main(argv: list[str] | None = None) -> int:
                             "conflict overwrote source or failed to preserve peer layout")
                     graph_page.close()
 
+                    # Progressive source-list rendering with a real persisted
+                    # NetworkDocument v3: bounded initial cards, explicit
+                    # access to all rows, and full source-backed SVG coverage.
+                    large_document = {
+                        "schemaVersion": 3, "id": "network-v3-pagination",
+                        "revision": 0, "elements": [
+                            {"id": "ui-list-" + str(i).zfill(3),
+                             "kind": "network.group", "properties": {}}
+                            for i in range(175)
+                        ],
+                        "relations": [], "facts": [],
+                        "simulation": {"simTimeLimit": "10s", "seed": 1},
+                        "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+                    }
+                    large_project = state.save_project({
+                        "name": "175 explicit source groups",
+                        "document": large_document,
+                        "viewLayout": {"positions": {}, "zoom": 1},
+                    })
+                    large_page = browser.new_page(
+                        viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+                    large_page.on("pageerror", lambda error: page_errors.append(str(error)))
+                    large_page.add_init_script(
+                        "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
+                    try:
+                        large_page.goto(origin + "/advanced",
+                                        wait_until="domcontentloaded", timeout=20000)
+                        expect(large_page.locator("#status")).to_contain_text(
+                            "v3-dokument giltigt", timeout=12000)
+                        large_page.locator("#open").click()
+                        expect(large_page.locator("#projects-dialog")).to_be_visible(timeout=12000)
+                        large_page.locator("#projects").select_option(
+                            value=large_project["id"], timeout=12000)
+                        large_page.locator("#confirm-open").click()
+                        expect(large_page.locator("#status")).to_contain_text(
+                            "V3-projekt öppnat", timeout=12000)
+                        expect(large_page.locator("#elements-list .v3-record")).to_have_count(160)
+                        expect(large_page.locator("#elements-list .v3-show-more")).to_have_count(1)
+                        expect(large_page.locator("#graph g[data-node-id]")).to_have_count(175)
+                        large_page.locator("#elements-list .v3-show-more").click()
+                        expect(large_page.locator("#elements-list .v3-record")).to_have_count(175)
+                        expect(large_page.locator("#elements-list .v3-show-more")).to_have_count(0)
+                        large_page.evaluate("""() => {
+                            window.__renderedSourceCard =
+                              document.querySelector("#elements-list .v3-record");
+                            window.__renderedGroup =
+                              document.querySelector("#graph g[data-node-id]");
+                        }""")
+                        large_page.locator("#project-name").fill("Presentation-only edit")
+                        large_page.locator("#project-name").press("Tab")
+                        if not large_page.evaluate("""() =>
+                            document.querySelector("#elements-list .v3-record") ===
+                              window.__renderedSourceCard &&
+                            document.querySelector("#graph g[data-node-id]") ===
+                              window.__renderedGroup
+                        """):
+                            raise AssertionError("175-node source rendering rebuilt unchanged DOM")
+                    finally:
+                        large_page.close()
+
                     if page_errors:
                         raise AssertionError("uncaught JavaScript errors: " + "\n".join(page_errors))
                     print(json.dumps({"browserUi": "PASS", "browser": browser_name,
@@ -1967,7 +2050,7 @@ def main(argv: list[str] | None = None) -> int:
                                       "v2TypedVlanPersistence": "PASS", "v2UnboundEngineRejected": "PASS",
                                       "v2TypedImport": "PASS", "v2PhysicalPorts": "PASS",
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
-                                      "v3SecondTabStaleSaveRejected": "PASS",
+                                      "v3SecondTabStaleSaveRejected": "PASS", "v3Progressive175Records": "PASS",
                                       "staleRunResponseRejected": "PASS", "twoHundredNodeCanvas": "PASS",
                                       "pageErrors": page_errors}, indent=2))
                 finally:

@@ -39,6 +39,28 @@
 Se `docs/PROTOCOL_ARCHITECTURE.md` för den bindande implementationsvägen.
 
 
+## Beslut A25 – bounded rendering av stora källgrafer i v3-UI
+
+- `webapp/v3.js` får inte skapa om alla rekordkort eller hela
+  SVG-scenen när endast projekttitel, osparad flagga eller annan
+  oförändrad presentation uppdateras.
+- Source-only-fingeravtryck av varje objektlista och av
+  källgraf+positioner avgör om kort respektive SVG behöver
+  byggas om. In-place-ändringar måste identifieras.
+- Listor med fler än 160 poster visar en första begränsad
+  batch och erbjuder en explicit `Visa fler`-knapp, så
+  dokument, editor och motor fortsätter omfatta alla fakta.
+  Omritad SVG byggs som ett frikopplat DOM-fragment och
+  publiceras i en enda operation.
+- Riktigt Chromium-smoke verifierar att oförändrade DOM-noder
+  bevaras efter titelredigering och att 175 autentiskt sparade
+  källgrupper kan nås i lista och i grafen.
+- Detta är ingen påstådd native nätverksbelastningsgrind.
+  Betydligt större grafer behöver separat GPU-/DOM-profilering
+  och eventuellt viewport-rendering utan att dölja källdata.
+
+Se `docs/UI_RENDERING.md`.
+
 ## Beslut A24 – körningslivscykel och originalbevislagring som egna tjänstelager
 
 `AppState` är nu en sammansättning av `RunLifecycleMixin`,

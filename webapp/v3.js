@@ -216,24 +216,63 @@
     return div;
   }
 
+  // Keep the entire canonical source in memory. Rendering only a bounded
+  // batch of cards changes neither the document nor its engine capabilities.
+  // Stable JSON fingerprints detect *in-place* changes as well as replaced
+  // source objects, so the optimization cannot hide an edited record.
+  const RECORD_PAGE_SIZE=160;
+  const visibleRecords={elements:RECORD_PAGE_SIZE,relations:RECORD_PAGE_SIZE,facts:RECORD_PAGE_SIZE};
+  const renderCache={lists:new Map(),graph:null,documentId:null};
+
   function render() {
     const d=state.document;
     $("project-title").textContent=state.name+(state.dirty?" · osparad":"");
     $("project-name").value=state.name;
     $("time-limit").value=d.simulation.simTimeLimit;
     $("seed").value=String(d.simulation.seed);
-    for(const [key,output] of [["elements","elements-list"],["relations","relations-list"],["facts","facts-list"]]) {
-      $(output).replaceChildren(...d[key].map(record=>recordCard(key,record)));
-      if(!d[key].length) $(output).textContent="Inga "+(key==="facts"?"fakta":"objekt")+" ännu.";
+    if(renderCache.documentId!==d.id){
+      for(const key of Object.keys(visibleRecords))visibleRecords[key]=RECORD_PAGE_SIZE;
+      renderCache.lists.clear();
+      renderCache.graph=null;
+      renderCache.documentId=d.id;
     }
-    draw(d);
+    for(const [key,output] of [["elements","elements-list"],["relations","relations-list"],["facts","facts-list"]]) {
+      const records=d[key],fingerprint=JSON.stringify(records);
+      const visible=Math.min(records.length,visibleRecords[key]);
+      const stamp=fingerprint+"|"+visible;
+      if(renderCache.lists.get(key)===stamp)continue;
+      const target=$(output),fragment=document.createDocumentFragment();
+      for(let index=0;index<visible;index++)fragment.append(recordCard(key,records[index]));
+      if(records.length>visible){
+        const more=button("Visa "+Math.min(RECORD_PAGE_SIZE,records.length-visible)+
+          " fler av "+records.length,()=>{
+            visibleRecords[key]+=RECORD_PAGE_SIZE;
+            render();
+        });
+        more.className="v3-show-more";
+        more.setAttribute("aria-label","Visa fler "+key+" i källdokumentet");
+        fragment.append(more);
+      }
+      target.replaceChildren(fragment);
+      if(!records.length)target.textContent="Inga "+(key==="facts"?"fakta":"objekt")+" ännu.";
+      renderCache.lists.set(key,stamp);
+    }
+    const graphSignature=JSON.stringify([
+      d.elements,d.relations,d.facts,state.layout?.positions,state.layout?.zoom
+    ]);
+    if(renderCache.graph!==graphSignature){
+      draw(d);
+      renderCache.graph=graphSignature;
+    }
   }
 
   function draw(d) {
     // All coordinates are view-only. Draw from source objects; never infer
     // missing links, interfaces, addresses or executable capabilities.
     const svg=$("graph"), ns="http://www.w3.org/2000/svg";
-    svg.replaceChildren();
+    // Construct a detached scene; commit one DOM update after all nodes,
+    // physical relations and explicit ports have been composed.
+    const scene=document.createDocumentFragment();
     const make=(tag,attrs={},value)=>{const el=document.createElementNS(ns,tag);
       for(const [key,item] of Object.entries(attrs))el.setAttribute(key,String(item));
       if(value!==undefined)el.textContent=String(value);return el;};
@@ -331,7 +370,7 @@
       markerWidth:7,markerHeight:7,orient:"auto-start-reverse"
     });
     marker.append(make("path",{d:"M0 0 L10 5 L0 10 Z",fill:"#efb86a"}));
-    defs.append(marker);svg.append(defs);
+    defs.append(marker);scene.append(defs);
 
     const groups=drawable.filter(e=>e.kind==="network.group");
     const depth=e=>{
@@ -361,7 +400,7 @@
       }
       g.append(make("title",{},"Grupp "+group.id+"\n"+
         portList.map(portBinding).join("\n")));
-      svg.append(g);
+      scene.append(g);
     }
 
     // Every authored interface/gate receives a real, addressable SVG
@@ -429,7 +468,7 @@
         x:cx,y:cy-9,fill:physical?"#dcebf8":"#f5c990",
         "font-size":11,"text-anchor":"middle"
       },shorten(link.id,36)));
-      svg.append(g);
+      scene.append(g);
     }
 
     for(const node of drawable.filter(e=>e.kind!=="network.group")){
@@ -463,7 +502,7 @@
       g.append(make("title",{},node.kind+" "+node.id+"\n"+ned+
         "\n"+ports.map(portBinding).join("\n")+
         (addresses.length?"\nIPv4: "+addresses.join(", "):"")));
-      svg.append(g);
+      scene.append(g);
     }
     for(const [portId,position] of portPositions){
       const port=byId.get(portId);
@@ -476,9 +515,9 @@
       });
       marker.append(make("title",{},portBinding(port)+"\n"+
         (ipFacts.get(portId)||[]).join(", ")));
-      svg.append(marker);
+      scene.append(marker);
     }
-    if(!drawable.length)svg.append(make("text",{
+    if(!drawable.length)scene.append(make("text",{
       x:490,y:280,fill:"#b7c8db","font-size":19,"text-anchor":"middle"
     },"Lägg till eller importera en nätverksresurs"));
     const coveredKinds=new Set([...kindOrder,"network.interface","network.gate"]);
@@ -492,6 +531,7 @@
       (others.length?" · "+others.length+" andra resurser visas endast i listan":"")+
       (hiddenRelations?" · "+hiddenRelations+" relationer saknar synlig ägare":"")+
       ". Ritat från källdokumentet; motorresultat visas separat.";
+    svg.replaceChildren(scene);
   }
 
   function createField(container, label, name, value, type="text", opts=null) {

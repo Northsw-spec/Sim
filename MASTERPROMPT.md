@@ -18,6 +18,12 @@
 5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
 6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
 
+## OBLIGATORISK KÄLLTROGEN OCH BOUNDED V3-RENDERING
+
+- `webapp/v3.js` ska undvika onödig rekonstruktion av oförändrade källkort och SVG; omritningar ska grundas på hela dokumentets och layoutens verkliga aktuella värden, inte på osäkra antaganden om objektidentitet.
+- Stora objektlistor får vara stegvis renderade men alla objekt måste förbli åtkomliga och de ursprungliga `NetworkDocument v3`-data får aldrig trunkeras för UI-prestanda.
+- Nya optimeringar måste verifieras i verklig browser-smoke med många källobjekt, bevarad DOM-identitet vid presentationsändringar, och samma servervalidering/körningsgrindar. Källdokumentet, länkar, interface, adresser och paket får inte ändras eller hittas på av ritmotorn.
+
 ## OBLIGATORISK TJÄNSTEUppDELNING FÖR KÖRNING OCH BEVIS
 
 - `sim/run_lifecycle.py` är enda ägare för journal, omstart, kapacitet, skyddade run-operationer och kontrollerat processavslut.
