@@ -71,8 +71,8 @@ class SourceDhcpTests(unittest.TestCase):
         self.assertEqual(plan.runtime_status, "NOT_SEMANTICALLY_BOUND")
         self.assertEqual(
             [(i.interface_id, i.mode, i.configured_address) for i in plan.addresses],
-            [("server-eth0", "static", "192.0.2.1"),
-             ("client-a-eth0", "dhcp-unresolved", None)],
+            [("client-a-eth0", "dhcp-unresolved", None),
+             ("server-eth0", "static", "192.0.2.1")],
         )
         self.assertEqual(plan.pools[0].start, "192.0.2.100")
         self.assertEqual(plan.pools[0].router, "192.0.2.1")
