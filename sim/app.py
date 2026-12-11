@@ -1371,6 +1371,18 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                     "Spara lagrar v3-projekt i Sims lokala projektarkiv. "
                     "Exportera JSON hämtar en .sim-kopia till datorn."
                 )
+                # The faithful legacy source HTML stays untouched on disk.
+                # Add a discoverable link to the real, operational DHCP
+                # capture tool in the advanced workspace at response time.
+                original_save = '<button id="save-project" class="btn btn-primary" type="button">Spara projekt</button>'
+                if raw.count(original_save) != 1:
+                    raise RuntimeError("legacy application toolbar source changed")
+                raw = raw.replace(
+                    original_save,
+                    '<a class="btn btn-outline" href="/advanced" '
+                    'title="Analysera verklig DHCP-trafik från PCAP">DHCP-PCAP</a>'
+                    + original_save,
+                )
                 raw = raw.replace('href="/styles.css"', 'href="/legacy/styles.css"')
                 raw = raw.replace(
                     '<script src="/vendor/elk-api.js"></script>',

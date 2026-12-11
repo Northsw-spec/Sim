@@ -758,3 +758,30 @@ This feature **is working packet inspection**, not an executable DHCP
 protocol simulator. A DHCPACK on the wire is not proof of client
 installation or server internal state. Existing source-product DHCP
 blockers remain in place. PR stays Draft.
+
+## Executable combined native checked DHCP server
+
+`sim/observers/cpp/CheckedDhcpServer.cc` and
+`sim/observers/CheckedDhcpServer.ned` implement an actual compiled
+INET 4.7.0 `DhcpServer` subclass instead of a source-only negative
+verifier. The native C++ implementation rejects out-of-range Option
+50 and ciaddr requests, rejects occupied cross-MAC requests, expires
+and reuses timed-out pool entries, and delegates actual initial DORA
+and renewal packet I/O to upstream INET. It does not write simulated
+IPv4 addresses through Python or return fabricated BOOTP packets.
+
+The user-invokable `tools/run_native_checked_dhcp.py` actually builds
+the code and executes the original and checked server in three
+source-identical physically-switched INET scenarios: collision,
+legitimate second host and one-slot expiry. Each case must have
+original packet bytes and passive real interface-table scalar evidence.
+`tools/replay_native_checked_dhcp_evidence.py` separately reopens all
+18 PCAP, 6 scalar, original log and source-matched INI/NED files, checks
+hashes, reparses and reproduces all three native oracle outcomes.
+These source-owned gates are required in the pinned engine workflow,
+and a rejected/failed native stage never counts as working code.
+
+The native server currently lacks completeness for INIT-REBOOT,
+DHCPRELEASE, DHCPDECLINE, relay, MAC spoofing and broad RFC 2131
+behaviour. It is not automatically enabled for user-authored v3 DHCP
+facts and never bypasses the DHCP product admission preflight.

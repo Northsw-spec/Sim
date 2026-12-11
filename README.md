@@ -154,3 +154,36 @@ DHCP-serverns interna leasetabell och inte bevis för att en viss klient
 installerade en adress. Produktens v3 DHCP-protokollbindning är ännu
 `NOT_SEMANTICALLY_BOUND`. En komplett PCAP med noll DHCP-paket
 returnerar noll observationer, inte en uppfunnen lease.
+
+### Native checked DHCP engine – executable, separately gated
+
+The C++ `sim.observers.CheckedDhcpServer` is an actual OMNeT++/INET
+`DhcpServer` subclass, not a Python lease emulator. It combines source
+checks for pool membership, refusal of currently occupied address
+claims and renewal by a different MAC, and retirement/reuse of expired
+leases, while deferring real DHCPOFFER/DHCPACK and socket/kernel network
+execution to the pinned INET server. The strict dedicated native runner
+is invoked with the already installed pinned engine:
+
+```bash
+python3 tools/run_native_checked_dhcp.py \
+  --engine-root /path/to/sim-engine \
+  --output /tmp/checked-dhcp-$(date +%s) \
+  --timeout 55
+```
+
+It compiles the C++ implementation and runs six real INET scenarios
+(three original server controls versus three checked server cases):
+two independent StandardHosts deliberately claiming a collision,
+two independently legitimately claiming free pool slots, and a
+nonrenewing owner followed by a second physical host reclaiming an
+expired one-slot lease. The required independent offline raw replay
+opens all 18 original Ethernet PCAP files and 6 native IPv4 scalar
+files, re-derives the exact source NED/INI and re-verifies the results.
+The CI gates must complete successfully on the exact current commit
+before this code may be asserted to work on the pinned engine.
+
+**This is a constrained native DHCP server component**, not product
+v3 GraphBindingContract registration, DNS/relay, spoof-resistant DHCP,
+complete RFC 2131 or production network protection. Existing
+`NOT_SEMANTICALLY_BOUND` product status remains.
