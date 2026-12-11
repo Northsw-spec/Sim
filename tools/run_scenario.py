@@ -369,8 +369,7 @@ def main() -> int:
             pcap_observations = verify_pcap_capture_set(
                 run_root, generated.pcap_captures, raw_hashes,
                 allowed_wifi_paths=tuple(
-                    item["relativePath"] for item in generated.wifi_pcap_captures),
-                permit_empty_recorder_output=False)
+                    item["relativePath"] for item in generated.wifi_pcap_captures))
         except (ValueError, OSError, UnicodeError) as error:
             pcap_error = str(error)
     wifi_pcap_observations = []

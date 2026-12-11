@@ -300,9 +300,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("PCAP capture request must be a boolean")
     if pcap_requested and not eventlog_flag:
         raise EvidenceVerificationError("PCAP capture needs explicit kernel eventlog")
-    permit_empty = manifest.get("permitEmptyEthernetRecorderOutput", False)
-    if type(permit_empty) is not bool or (permit_empty and not pcap_requested):
-        raise EvidenceVerificationError("empty recorder output allowance is not a trusted capture option")
+    if manifest.get("permitEmptyEthernetRecorderOutput", False) is not False:
+        raise EvidenceVerificationError("zero-byte recorder output can never be accepted as packet evidence")
     wifi_requested = manifest.get("wifiPcapCaptureRequested", False)
     if type(wifi_requested) is not bool:
         raise EvidenceVerificationError("Wi-Fi PCAP request must be a boolean")
@@ -328,8 +327,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         pcap_replayed = verify_pcap_capture_set(
             run_root, generated.pcap_captures, manifest["rawFilesSha256"],
             allowed_wifi_paths=tuple(
-                item["relativePath"] for item in generated.wifi_pcap_captures),
-            permit_empty_recorder_output=permit_empty)
+                item["relativePath"] for item in generated.wifi_pcap_captures))
     except (ValueError, OSError, UnicodeError) as error:
         raise EvidenceVerificationError("native Ethernet PCAP replay failed: " + str(error)) from error
     if pcap_replayed != manifest.get("pcapObservations", []):

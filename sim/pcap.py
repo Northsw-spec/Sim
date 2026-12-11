@@ -189,7 +189,6 @@ def verify_pcap_capture_set(
     run_root: Path, captures: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     file_hashes: Mapping[str, str],
     *, allowed_wifi_paths: tuple[str, ...] = (),
-    permit_empty_recorder_output: bool = False,
 ) -> list[dict[str, Any]]:
     """Independently replay exact, SHA-checked native capture files.
 
@@ -200,8 +199,6 @@ def verify_pcap_capture_set(
     """
     if not isinstance(run_root, Path) or not isinstance(captures, (list, tuple)):
         raise ValueError("PCAP verification needs a trusted root and capture contract")
-    if type(permit_empty_recorder_output) is not bool:
-        raise ValueError("empty native PCAP allowance must be an explicit bool")
     results = run_root / "results"
     if results.is_symlink() or not results.is_dir():
         raise ValueError("PCAP result directory is unavailable or symlinked")
@@ -237,31 +234,6 @@ def verify_pcap_capture_set(
         sha = hashlib.sha256(raw).hexdigest()
         if sha != expected_hash:
             raise ValueError("PCAP raw bytes differ from archived engine evidence")
-        if not raw and permit_empty_recorder_output:
-            # INET 4.7 PcapWriter.open() creates an empty file, but delays
-            # the classic PCAP global header until its first writePacket().
-            # A zero-byte SHA-bound recorder output is NOT a valid PCAP,
-            # and is NOT independent evidence that no traffic occurred.
-            # Expose an incomplete capture instead of creating fake data.
-            replayed.append({
-                "capture": dict(item),
-                "rawSha256": sha,
-                "emptyRecorderOutput": True,
-                "claim": "HEADERLESS_EMPTY_NATIVE_RECORDER_OUTPUT_NO_TRAFFIC_PROOF",
-                "linkType": None,
-                "timePrecision": None,
-                "packetRecords": None,
-                "truncatedPacketRecords": None,
-                "arpFrames": None,
-                "observations": [],
-                "truncatedForDisplay": True,
-                "requestReplyPaired": False,
-                "packetPathVerified": False,
-                "neighborMappingVerified": False,
-                "deliveredAtDestinationVerified": False,
-                "icmpEcho": None,
-            })
-            continue
         parsed = inspect_ethernet_pcap(raw)
         echo = inspect_ethernet_ipv4_icmp_pcap(raw)
         replayed.append({
