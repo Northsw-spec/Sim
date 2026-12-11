@@ -237,7 +237,12 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                     if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
                         self._terminate_process_group(process, grace=1.0)
                         raise RuntimeError("product extension builder output exceeded its limit")
-                    if self._run_storage_bytes(run_root) + self._run_storage_bytes(self.extensions_root) > self.MAX_RUN_BYTES:
+                    run_bytes = self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES)
+                    if (run_bytes > self.MAX_RUN_BYTES
+                            or run_bytes + self._run_storage_bytes(
+                                self.extensions_root,
+                                limit=max(0, self.MAX_RUN_BYTES - run_bytes),
+                            ) > self.MAX_RUN_BYTES):
                         self._terminate_process_group(process, grace=1.0)
                         raise RuntimeError("run storage quota exceeded during extension preparation")
                     time.sleep(0.1)
@@ -371,7 +376,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                     if cancel_file.exists() or self._shutting_down.is_set():
                         reason = "cancelled"
                         cancel_started = cancel_started or time.monotonic()
-                    elif self._run_storage_bytes(run_root) > self.MAX_RUN_BYTES:
+                    elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
                         reason = "storage quota exceeded"
                         cancel_file.touch(exist_ok=True)
                         cancel_started = cancel_started or time.monotonic()
@@ -408,7 +413,7 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
                 # supervision poll; do not treat oversized stdout as JSON.
                 final_status = "RESOURCE_LIMIT"
                 final_error = "runner output limit exceeded"
-            elif self._run_storage_bytes(run_root) > self.MAX_RUN_BYTES:
+            elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
                 final_status = "RESOURCE_LIMIT"
                 final_error = "storage quota exceeded"
             else:

@@ -22,6 +22,7 @@ from .processes import terminate_group_id, terminate_process_group
 from .projects import ID_RE
 from .json_contract import loads_strict
 from .evidence_io import read_bounded_regular_bytes
+from .storage_quota import regular_tree_bytes
 from .runner_protocol import RUN_STATUSES, MAX_CONTROL_BYTES
 
 # The application passes this exact run-local token to each child process.
@@ -190,19 +191,28 @@ class RunLifecycleMixin:
         self._terminate_group_id(pgid, grace=grace)
         return True
 
-    def _run_storage_bytes(self, run_root: Path) -> int:
-        total = 0
-        for path in run_root.rglob("*"):
-            try:
-                if path.is_file() and not path.is_symlink():
-                    total += path.stat().st_size
-            except OSError:
-                continue
-        return total
+    def _run_storage_bytes(
+        self, run_root: Path, *, limit: int | None = None,
+    ) -> int:
+        return regular_tree_bytes(run_root, limit=limit)
 
     def _total_run_storage_bytes(self) -> int:
-        run_bytes = sum(self._run_storage_bytes(path) for path in self.runs_root.iterdir() if path.is_dir() and not path.is_symlink())
-        return run_bytes + self._run_storage_bytes(self.extensions_root)
+        # The admission check needs exact usage while under the quota, but
+        # only an unambiguous over-limit result above it. Avoid continuing
+        # through all retained native evidence after rejection is certain.
+        used = 0
+        for root in self.runs_root.iterdir():
+            if root.is_dir() and not root.is_symlink():
+                used += self._run_storage_bytes(
+                    root, limit=max(0, self.MAX_TOTAL_RUN_BYTES - used),
+                )
+                if used > self.MAX_TOTAL_RUN_BYTES:
+                    return used
+        used += self._run_storage_bytes(
+            self.extensions_root,
+            limit=max(0, self.MAX_TOTAL_RUN_BYTES - used),
+        )
+        return used
 
     def _active_run_count(self) -> int:
         return sum(run.get("status") in self.ACTIVE_RUN_STATUSES for run in self.runs.values())

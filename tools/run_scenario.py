@@ -41,6 +41,7 @@ from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_m
 from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
+from sim.storage_quota import regular_tree_bytes  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
@@ -315,7 +316,7 @@ def main() -> int:
                     timed_out = True
                     _stop_process_group(process)
                     break
-                run_bytes = sum(path.stat().st_size for path in run_root.rglob("*") if path.is_file() and not path.is_symlink())
+                run_bytes = regular_tree_bytes(run_root, limit=MAX_ENGINE_FILE_BYTES)
                 if run_bytes > MAX_ENGINE_FILE_BYTES:
                     resource_limited = True
                     _stop_process_group(process)

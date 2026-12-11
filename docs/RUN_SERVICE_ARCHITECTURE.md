@@ -117,6 +117,20 @@ inte ett skydd mot en illvillig process under samma Linux-konto.
 Detta är återställning av lokal körningshistorik, **inte** ett native
 protokollbevis; arkivering gör inte en avbruten körning godkänd.
 
+## Kvotkontroll utan upprepad fullständig filstatistik
+
+Både appens körningstjänst och `tools/run_scenario.py` använder nu
+`sim/storage_quota.py` för iterativ filräkning med Linux
+`os.fwalk` och `stat(follow_symlinks=False)`. Därmed räknas
+normala filer utan att följa symboliska länkar och färre
+fullständiga sökvägsuppslag krävs. Vid ett angivet kvottak avbryts
+kontrollen så snart mätta byte **överskrider** taket: under
+eller exakt på gränsen returneras det exakta värdet.
+Fel vid katalogtraversering ska inte tolkas som noll lagring.
+Appens post-exit-kontroll av runner-filer ligger kvar.
+En kvotmätning är varken ett paketbevis eller en exakt
+mätning av faktisk upptagen diskplats inklusive blockmetadata.
+
 ## Diagnostisk resursövervakning
 
 `sim/engine_memory.py` samlar passiva OS-prover av processgruppens
