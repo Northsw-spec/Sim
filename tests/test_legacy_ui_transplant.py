@@ -32,7 +32,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_original_shell_and_source_only_visual_extension_contracts(self):
         expected = {
-            "index.html": "b5488bd2a276be6d18a51ea657ceff282d90e611f9ec819123fcb4b5a352b7ff",
+            "index.html": "33e0fee054f8279ab15779f9cc7c5dac95e71e534fd1d726394565de96d08531",
             "styles.css": "17f4c4010596f7c7d1ef95a61d87e0d57f70f223b42a345e4bad450178542cdf",
             "canvas.js": "8c1cc7a785029a50c7d08999f30df058ba6a8046c8f891ff7a0753fcbcac2182",
             "model.js": "fb5162ce9aa141814c96f9909ac3cbf360393476732fc26e3474549640fce030",

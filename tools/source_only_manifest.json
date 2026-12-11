@@ -173,7 +173,6 @@
     "tests/test_pcap_icmp.py",
     "tests/test_product_only_architecture.py",
     "tests/test_protocol_plan.py",
-    "tests/test_replay_native_gate_vector_evidence.py",
     "tests/test_reviewed_ned_gate_shapes.py",
     "tests/test_source_provenance.py",
     "tests/test_ui_lifecycle.py",

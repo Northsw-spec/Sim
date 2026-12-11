@@ -15,7 +15,7 @@ from sim.source_semantic_contracts import (
     SOURCE_SEMANTIC_CONTRACTS, SourceSemanticContract,
     validate_source_semantic_contracts,
 )
-from tools.typed_v3_infrastructure_fixture import infrastructure_document
+from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
@@ -32,20 +32,23 @@ def fact(name, kind, owner, port, data):
 
 
 def source():
-    doc = infrastructure_document()
-    doc["facts"].extend([
-        fact("dhcp-server", SERVER, "access-point", "ap-eth0", {
+    # Use the same physical StandardHost/EthernetSwitch topology as the
+    # executable v3 product; this legacy @2 compatibility test ONLY changes
+    # the fact version and does not create an alternate native runner.
+    doc = typed_v3_dhcp_document(with_ping=False, second_client=False)
+    doc["facts"] = [
+        fact("dhcp-server", SERVER, "server", "server-eth0", {
             "subnet": "192.0.2.0/24", "poolStart": "192.0.2.100",
             "poolEnd": "192.0.2.199", "leaseTime": "3600s",
             "router": "192.0.2.1",
             "dnsServers": ["192.0.2.53", "203.0.113.53"],
         }),
-        fact("dhcp-client", CLIENT, "host-b", "host-b-eth0", {}),
+        fact("dhcp-client", CLIENT, "client-a", "client-a-eth0", {}),
         {"id": "server-static", "kind": "network.ipv4.address",
-         "kindVersion": 1, "ownerId": "ap-eth0",
+         "kindVersion": 1, "ownerId": "server-eth0",
          "data": {"address": "192.0.2.1", "prefixLength": 24},
          "references": []},
-    ])
+    ]
     return doc
 
 
@@ -68,8 +71,8 @@ class SourceDhcpTests(unittest.TestCase):
         self.assertEqual(plan.runtime_status, "NOT_SEMANTICALLY_BOUND")
         self.assertEqual(
             [(i.interface_id, i.mode, i.configured_address) for i in plan.addresses],
-            [("ap-eth0", "static", "192.0.2.1"),
-             ("host-b-eth0", "dhcp-unresolved", None)],
+            [("server-eth0", "static", "192.0.2.1"),
+             ("client-a-eth0", "dhcp-unresolved", None)],
         )
         self.assertEqual(plan.pools[0].start, "192.0.2.100")
         self.assertEqual(plan.pools[0].router, "192.0.2.1")
@@ -114,7 +117,7 @@ class SourceDhcpTests(unittest.TestCase):
 
     def test_dhcp_requires_explicit_same_owner_interface(self):
         for edit in (
-            lambda d: d["facts"][0].update(ownerId="host-b"),
+            lambda d: d["facts"][0].update(ownerId="client-a"),
             lambda d: d["facts"][1].update(references=[]),
             lambda d: d["facts"][1]["references"][0].update(role="server"),
         ):
@@ -139,7 +142,7 @@ class SourceDhcpTests(unittest.TestCase):
         doc = source()
         doc["facts"].append({
             "id": "static-client", "kind": "network.ipv4.address",
-            "kindVersion": 1, "ownerId": "host-b-eth0",
+            "kindVersion": 1, "ownerId": "client-a-eth0",
             "data": {"address": "192.0.2.77", "prefixLength": 24},
             "references": [],
         })
@@ -175,7 +178,7 @@ class SourceDhcpTests(unittest.TestCase):
         doc = source()
         doc["facts"].append({
             "id": "future", "kind": "network.future.time-sync",
-            "kindVersion": 1, "ownerId": "host-b",
+            "kindVersion": 1, "ownerId": "client-a",
             "data": {"unreviewed": "preserved"}, "references": [],
         })
         self.assertEqual(validate_document(doc, INV), doc)

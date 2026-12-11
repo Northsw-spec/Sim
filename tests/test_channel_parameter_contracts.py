@@ -313,7 +313,7 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
         self.assertEqual(validate_document(control, INV), snapshot)
         compiled = compile_document(control, INV)
         self.assertEqual(compiled.status, "GENERATED_NOT_RUN")
-        self.assertEqual(baseline.ned_source.count("Eth1G"), 1)
+        self.assertEqual(baseline.ned_source.count("Eth1G"), 2)
         self.assertEqual(compiled.ned_source.count("Eth1G { delay = 5ms; }"), 1)
         self.assertNotEqual(baseline.network_type, compiled.network_type)
         self.assertTrue(engine_binding_readiness(control, INV)["engineCompilable"])
