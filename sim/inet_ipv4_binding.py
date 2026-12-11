@@ -16,7 +16,9 @@ from typing import Any
 from .domain import DocumentError, validate_document
 from .physical_bindings import resolve_port
 from .inet_wlan_interface_binding import ADHOC_HOST, resolve_wlan_interface
-from .inet_dhcp_binding import CLIENT as RUNTIME_DHCP_CLIENT
+# A data-only kind key avoids a protocol-adapter import cycle here.
+# Only executable @3 DHCP clients may reserve an unaddressed IPv4 port.
+RUNTIME_DHCP_CLIENT = "network.service.dhcp-client@3"
 
 INET_VERSION = "4.7.0"
 CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
