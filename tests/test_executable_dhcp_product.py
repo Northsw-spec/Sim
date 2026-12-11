@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 import unittest
 
+from sim.assess import (
+    classify_assertion_result, evaluate_assertions,
+    evaluate_log_assertions, validate_expectations,
+)
 from sim.compiler import compile_document
 from sim.binding_registry import project_v3_network
 from sim.engine_ir import EngineIR
@@ -29,6 +34,64 @@ class ExecutableDhcpProductTests(unittest.TestCase):
             typed_v3_dhcp_document() if document is None else document,
             INV,
         )
+
+    def test_dhcp_native_extension_registry_pins_exact_cpp_and_ned_bytes(self):
+        # Catch stale product source hashes in fast static CI before the
+        # expensive compiled INET job starts. The actual engine runner
+        # independently enforces the same fail-closed source identity.
+        modules = [
+            item for item in INV["productModules"]
+            if item.get("extension") == "SimCheckedDhcp"
+        ]
+        self.assertEqual(
+            {m["type"] for m in modules},
+            {"sim.observers.CheckedDhcpServer",
+             "sim.observers.Rfc2131DhcpClient"},
+        )
+        for module in modules:
+            for field, sha_field in (
+                ("cppSource", "cppSourceSha256"),
+                ("nedSource", "nedSourceSha256"),
+            ):
+                with self.subTest(module=module["type"], field=field):
+                    source = ROOT / module[field]
+                    self.assertTrue(source.is_file())
+                    self.assertEqual(
+                        hashlib.sha256(source.read_bytes()).hexdigest(),
+                        module[sha_field],
+                        "product source SHA256 registry must be updated "
+                        "atomically with source code",
+                    )
+
+    def test_t1_renewal_evidence_requires_real_native_ack_not_only_ping(self):
+        # Client ping scalars alone cannot prove that the DHCP lease was
+        # renewed. Both producer and independent evidence verifier must
+        # require the original native RENEWING and ACK log messages.
+        expected = typed_v3_dhcp_expectations(t1_renewal=True)
+        validate_expectations(expected)
+        names = {"client-a": "clientA"}
+        sca = [
+            {"module": "Lab.clientA.app[1]", "name": "Pings sent",
+             "rawValue": "5", "line": 1},
+            {"module": "Lab.clientA.app[1]", "name": "pingRxSeq:count",
+             "rawValue": "5", "line": 2},
+        ]
+        scalars = evaluate_assertions(expected, names, sca)
+        self.assertTrue(all(x["passed"] for x in scalars))
+        renew = "RFC2131 DHCPREQUEST RENEWING unicast, ciaddr=192.0.2.100"
+        ack = "DHCPACK message arrived in RENEWING state."
+        both = evaluate_log_assertions(expected, renew + "\n" + ack)
+        self.assertEqual(
+            classify_assertion_result(expected, scalars, both),
+            "SCENARIO_VERIFIED",
+        )
+        for missing in ("", renew, ack):
+            with self.subTest(log=missing):
+                actual = evaluate_log_assertions(expected, missing)
+                self.assertEqual(
+                    classify_assertion_result(expected, scalars, actual),
+                    "SCENARIO_REJECTED",
+                )
 
     def test_exact_v3_source_compiles_to_real_checked_inet_apps(self):
         doc = typed_v3_dhcp_document()

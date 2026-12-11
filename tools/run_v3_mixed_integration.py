@@ -354,6 +354,7 @@ def _verified_case(
         "id": label, "documentId": document["id"],
         "status": manifest["status"], "commitSha": manifest["commitSha"],
         "seed": manifest["seed"], "assertions": manifest["assertions"],
+        "logAssertions": manifest["logAssertions"],
         "independentReplay": verified, "workingTreeClean": manifest["workingTreeClean"],
         "manifestSha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "rawFilesSha256": manifest["rawFilesSha256"],

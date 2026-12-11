@@ -11547,12 +11547,12 @@
     },
     {
       "cppSource": "sim/observers/cpp/Rfc2131DhcpClient.cc",
-      "cppSourceSha256": "4f33f3d44a2de714a145519bc559181461a430b922e5429fccf4f32c229c29ed",
+      "cppSourceSha256": "58513595b9b1c9df04e97eaf9936bd9feb58caddf87574bd6d8c38690f9978a6",
       "extension": "SimCheckedDhcp",
       "kind": "simple",
       "nedSource": "sim/observers/Rfc2131DhcpClient.ned",
       "nedSourceSha256": "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
-      "scope": "Bounded initial DHCPv4 DORA client, preserving RFC 2131 transaction ID through REQUESTING.",
+      "scope": "Bounded DHCPv4 DORA and T1 renewal client: preserves SELECTING transaction ID and emits state-specific RFC 2131 requests. Product T2 and expiry remain unverified.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.Rfc2131DhcpClient",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
