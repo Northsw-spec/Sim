@@ -1,6 +1,15 @@
 name: Pinned v3 engine proof
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pinned-v3-engine.yml"
+      - "sim/**"
+      - "tools/**"
+      - "tests/**"
+      - "capabilities/**"
+      - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
     paths:
@@ -21,7 +30,8 @@ concurrency:
 jobs:
   pinned-v3-engine:
     name: Real OMNeT++/INET v3 integration (not an emulator)
-    if: github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3'
+    env:
+      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -39,14 +49,15 @@ jobs:
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ env.VERIFIED_HEAD_SHA }}
           persist-credentials: false
           fetch-depth: 1
       - name: Assert source provenance and verify all six binary parts
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          printf 'tested PR head: %s\n' "$(git rev-parse HEAD)"
-          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          printf 'tested source head: %s\n' "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"
           test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
       - name: Provision exact pinned engine chunks independently from source path
