@@ -548,12 +548,14 @@
       "id": "v3-general-model-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 10,
+      "expectedCases": 12,
       "requiredCaseIds": [
         "general-source-sink-positive",
         "general-source-sink-slow-control",
         "general-thruput-metering-channel-positive",
-        "general-linear-native-icmp-positive"
+        "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-reverse-positive",
+        "general-linear-native-conditional-icmp-positive"
       ],
       "observationOnlyIds": [
         "general-inet-linear-network-module-engine-tested",
@@ -573,8 +575,55 @@
         "general-inet-linear-native-nested-child-parameters-engine-tested",
         "general-inet-linear-native-conditional-child-engine-tested",
         "general-compound-standard-host-engine-tested",
-        "general-linear-native-icmp-positive"
-      ]
+        "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-reverse-positive",
+        "general-linear-native-conditional-icmp-positive"
+      ],
+      "requiredNativeRootByCase": {
+        "general-linear-native-icmp-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-icmp-positive",
+          "source": "client",
+          "destination": "server",
+          "moduleParameters": {}
+        },
+        "general-linear-native-icmp-reverse-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-icmp-reverse-positive",
+          "source": "server",
+          "destination": "client",
+          "moduleParameters": {}
+        },
+        "general-linear-native-conditional-icmp-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-conditional-icmp-positive",
+          "source": "client",
+          "destination": "server",
+          "moduleParameters": {
+            "client": {
+              "hasStatus": true
+            },
+            "server": {
+              "numApps": 0
+            },
+            "client.interfaceTable": {
+              "displayAddresses": true
+            },
+            "client.status": {
+              "initialStatus": "UP"
+            }
+          }
+        }
+      }
     }
   ]
 }

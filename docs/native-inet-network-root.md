@@ -115,3 +115,7 @@ not imply a measured overall speedup of OMNeT++ simulation time.
 För pinnad `inet.networks.ethernet.LinearNetwork` kan `simulation.nativeRoot.icmpProbe` innehålla `{"source":"client","destination":"server","count":3}` (även omvänd riktning, 1–16 paket). Den källverifierade INET 4.7.0-strukturen har `StandardHost.app[numApps]` som `IApp`, och `PingApp` implementerar samma gränssnitt. Kompilatorn genererar därför endast en strikt granskad `PingApp` med `numApps=1`, en angiven mottagare, `startTime=1s` och `sendInterval=0.25s`. Den användarstyrda strukturen kan inte lägga in fria INI-sökvägar eller konkurrerande `source.numApps`.
 
 Det obligatoriska real-engine-fallet `general-linear-native-icmp-positive` kräver i samma native-körning `pingTxSeq:count >= 2` och `pingRxSeq:count >= 2` på exakt `client.app[0]`, verifierat mot verkliga råa INET-observationer med oberoende replay och på samma commit. Detta gäller enbart det konfigurerade ICMP-fallet; övriga native-root/compound-konstruktionsfall utan trafikassertioner är fortfarande `ENGINE_TESTED`.
+
+## Utökad verklig nätverksverifiering
+
+De obligatoriska proven omfattar nu även `server → client` och en källbunden `client → server`-konfiguration med nästlad `client.interfaceTable` och en uttryckligt aktiverad `client.status` med `initialStatus=UP`. För båda krävs samma verkliga `pingTxSeq:count >= 2` och `pingRxSeq:count >= 2` från den faktiskt konfigurerade INET `PingApp`, verifierat mot det pinnade råmaterialet. De separata konstruktionsfallen påstår fortfarande inte paketleverans.

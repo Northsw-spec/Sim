@@ -406,6 +406,24 @@ class InetModelClassificationTests(unittest.TestCase):
         self.assertIn('*.server.app[0].destAddr = "client"', reverse.ini_source)
         self.assertIn('*.server.app[0].count = 2', reverse.ini_source)
         self.assertNotIn('*.client.app[0].typename = "PingApp"', reverse.ini_source)
+        conditional = copy.deepcopy(source)
+        conditional["simulation"]["nativeRoot"]["moduleParameters"] = {
+            "client": {"hasStatus": True},
+            "server": {"numApps": 0},
+            "client.interfaceTable": {"displayAddresses": True},
+            "client.status": {"initialStatus": "UP"},
+        }
+        merged = compile_document(conditional, INVENTORY)
+        self.assertEqual(merged.module_names, {"client": "client"})
+        self.assertIn('*.client.app[0].typename = "PingApp"', merged.ini_source)
+        self.assertIn('*.client.interfaceTable.displayAddresses = true', merged.ini_source)
+        self.assertIn('*.client.hasStatus = true', merged.ini_source)
+        self.assertIn('*.client.status.initialStatus = "UP"', merged.ini_source)
+        # Requiring a second authored numApps contradicts probe ownership.
+        rejected = copy.deepcopy(conditional)
+        rejected["simulation"]["nativeRoot"]["moduleParameters"]["client"]["numApps"] = 1
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(rejected, INVENTORY)
         plan = EngineIR.from_graph(source)
         self.assertEqual(plan.native_root.icmp_probe.count, 3)
         self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["icmpProbe"]["count"], 3)
