@@ -147,6 +147,42 @@ class EngineIRBoundaryTests(unittest.TestCase):
         ))
         self.assertIs(validate_engine_ir(unrelated, INVENTORY), unrelated)
 
+    def test_bounded_ini_matcher_obeys_dotted_path_star_semantics(self):
+        from sim.ir_validation import _matches_ini_module_pattern as matches
+        path = "SimNetwork_deadbeef12.g_pod.m_host"
+        for pattern in ("**", "**.m_host", "*.g_pod.m_host",
+                        "SimNetwork_*.**", "*.g_*.m_*"):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(matches(pattern, path))
+        for pattern in ("*", "*.m_host", "*.g_pod", "**.other",
+                        "SimNetwork_deadbeef12.m_host"):
+            with self.subTest(pattern=pattern):
+                self.assertFalse(matches(pattern, path))
+
+    def test_nested_and_partial_wildcards_reject_fixed_ned_conflicts(self):
+        plan = EngineIR.from_legacy(self._fixture())
+        host = next(n for n in plan.nodes if n.identity == "host-a")
+        changed = replace(host, ned_name="hostPrimary",
+                          parameters={**host.parameters, "numApps": 1})
+        prepared = replace(plan, nodes=tuple(
+            changed if node.identity == host.identity else node
+            for node in plan.nodes
+        ), settings=tuple(s for s in plan.settings if not (
+            s.scope == "module" and s.module_id == "host-a" and s.path == "numApps"
+        )))
+        for selector in ("**.hostPrimary", "*.host*", "**.host*"):
+            with self.subTest(selector=selector):
+                conflicting = replace(prepared, settings=prepared.settings + (
+                    EngineSetting("pattern", "numApps", 0, pattern=selector),
+                ))
+                with self.assertRaisesRegex(DocumentError,
+                                            "DUPLICATE_SEMANTIC_AUTHORITY"):
+                    validate_engine_ir(conflicting, INVENTORY)
+                agreeing = replace(prepared, settings=prepared.settings + (
+                    EngineSetting("pattern", "numApps", 1, pattern=selector),
+                ))
+                self.assertIs(validate_engine_ir(agreeing, INVENTORY), agreeing)
+
     def test_unrelated_ini_path_is_not_mistaken_for_direct_ned_parameter(self):
         plan = EngineIR.from_legacy(self._fixture())
         with_ned = replace(plan, nodes=tuple(

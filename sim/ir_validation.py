@@ -20,6 +20,7 @@ from .domain import (
     validate_ini_value,
 )
 from .ir_connections import validate_connections
+from .render_literals import _canonical_json
 
 _Inventory = Mapping[str, Any]
 _Models = dict[str, Mapping[str, Any]]
@@ -246,21 +247,47 @@ def _validate_nodes(
     return nodes
 
 
-def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
-                              exact_names: Mapping[str, str], path: str) -> None:
-    """Reject only source selectors whose fixed NED target is unambiguous.
+def _matches_ini_module_pattern(pattern: str, module_path: str) -> bool:
+    """Full-string matching for the * / ** subset accepted by PATTERN_RE.
 
-    This is not a general OMNeT++ wildcard interpreter. ** targets every
-    module; *.<exact compiled path> targets one known node. Other wildcard
-    selectors require separate pinned-engine precedence verification.
+    OMNeT++ dotted-path * excludes dots and ** includes dots. Use a
+    bounded dynamic program, not backtracking regexes or approximations
+    of other OMNeT++ pattern features that the input schema disallows.
+    """
+    matches = bytearray(len(module_path) + 1)
+    matches[0] = 1
+    i = 0
+    while i < len(pattern):
+        many = pattern.startswith("**", i)
+        star = many or pattern[i] == "*"
+        following = bytearray(len(module_path) + 1)
+        if star:
+            for j in range(len(following)):
+                following[j] = matches[j] or (j > 0 and following[j - 1]
+                                             and (many or module_path[j - 1] != "."))
+            i += 2 if many else 1
+        else:
+            for j in range(1, len(following)):
+                following[j] = matches[j - 1] and module_path[j - 1] == pattern[i]
+            i += 1
+        matches = following
+    return bool(matches[-1])
+
+
+def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
+                              qualified_paths: Mapping[str, str], path: str) -> None:
+    """Reject contradictions for every selector match against an authored NED value.
+
+    Only * and ** module selectors admitted by PATTERN_RE are interpreted.
+    No unreviewed dynamic submodule parameter is inferred from this check.
     """
     if setting.scope == "module":
         candidates = (nodes[setting.module_id],)
-    elif setting.scope == "pattern" and setting.pattern == "**":
-        candidates = nodes.values()
     elif setting.scope == "pattern":
         candidates = (node for node in nodes.values()
-                      if setting.pattern == "*." + exact_names.get(node.identity, ""))
+                      if setting.path in node.parameters
+                      and _matches_ini_module_pattern(
+                          setting.pattern, qualified_paths[node.identity]))
     else:
         return
     for node in candidates:
@@ -278,13 +305,18 @@ def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
 
 def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     seen_settings: set[tuple[str, str, str]] = set()
-    # Resolve exact NED paths only when a literal-pattern collision is
-    # possible. Never approximate general OMNeT++ wildcard precedence.
-    exact_names = (plan.resolved_ned_names()[2]
-                   if any(s.scope == "pattern" and s.pattern != "**"
-                          for s in plan.settings)
-                   and any(node.parameters for node in nodes.values())
-                   else {})
+    qualified_paths: dict[str, str] = {}
+    if (any(s.scope == "pattern" for s in plan.settings)
+            and any(node.parameters for node in nodes.values())):
+        # The generated root is computed from exactly the same canonical
+        # EngineIR fingerprint used by the NED renderer.
+        digest = hashlib.sha256(_canonical_json(plan.stable_fingerprint())
+                                .encode("utf-8")).hexdigest()[:12]
+        root = "SimNetwork_" + digest
+        qualified_paths = {
+            identity: root + "." + name
+            for identity, name in plan.resolved_ned_names()[2].items()
+        }
     for index, setting in enumerate(plan.settings):
         path = f"$.settings[{index}]"
         if setting.scope == "module":
@@ -311,7 +343,7 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
         validate_ini_value(setting.value, path + ".value")
         # Direct, universal and literal exact-path selectors are provable.
         # Do not silently accept contradictory NED authority in these cases.
-        _check_fixed_ned_override(setting, nodes, exact_names, path)
+        _check_fixed_ned_override(setting, nodes, qualified_paths, path)
         if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
             for ref in MODULE_REF_RE.findall(setting.value["value"]):
                 if ref not in nodes:
