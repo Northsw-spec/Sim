@@ -33,7 +33,7 @@
 
   // Imported from the independently tested DHCP presentation module.
   const analyzeDhcpFile = window.SimV3Dhcp.create({ $, api, statusText });
-  const runController = window.SimV3Run.create({ $, api, state, clone, statusText, ensureUnchanged });
+  const runController = window.SimV3Run.create({ $, api, download: apiRequest.download, state, clone, statusText, ensureUnchanged });
   const doRun = runController.doRun;
   const openNativeRoot = window.SimV3NativeRoot.create({
     $, api, state, ensureUnchanged, showForm, createField, jsonField, commit, statusText
@@ -657,6 +657,8 @@ function createField(container, label, name, value, type="text", opts=null) {
     $("import-file").addEventListener("change",e=>doImport(e.target.files[0]));
     $("export").addEventListener("click",doExport);
     $("run").addEventListener("click",doRun);
+    $("run-observe").addEventListener("click",runController.showObservations);
+    $("run-export").addEventListener("click",runController.exportEvidence);
     $("dhcp-analyze").addEventListener("click",analyzeDhcpFile);
     $("arrange").addEventListener("click",async()=>{
       try{

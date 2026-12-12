@@ -83,16 +83,16 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
         self.assertIn("**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**", phase)
-        self.assertIn("**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**", phase)
-        self.assertIn("**Fasövergångens ändrings-PR:**", phase)
-        self.assertIn("Öppen/mergad status är avsiktligt inte hårdkodad", phase)
+        self.assertIn("**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**", phase)
+        self.assertIn("https://github.com/Northsw-spec/Sim/pull/6/checks", phase)
+        self.assertIn("15f470e85670546fb59a8fb57d0e173a073410f1", phase)
         self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", phase)
         self.assertIn("rules/29378914", phase)
         self.assertIn("48992124746", phase)
         self.assertIn("48992124696", phase)
         self.assertIn("48992124758", phase)
         self.assertIn("| `P0-CI-GOVERNANCE` | **DONE**", phase)
-        self.assertIn("| `P1-INTEGRATED-ACCEPTANCE` | NOT_STARTED", phase)
+        self.assertIn("| `P1-INTEGRATED-ACCEPTANCE` | **IN_PROGRESS**", phase)
 
         for doc, text in (
             ("STYRDOKUMENT.md", steering),

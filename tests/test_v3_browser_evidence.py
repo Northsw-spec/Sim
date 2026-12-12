@@ -122,18 +122,24 @@ context.SimRunProof = {describe: status => ({
   text: "No packet evidence"
 })};
 vm.runInNewContext(source, context);
-const elements = {run: {disabled: false}, "run-status": {textContent: ""}};
+const elements = {
+  run: {disabled: false}, "run-status": {textContent: ""},
+  "run-observe": {}, "run-export": {}, "run-observations": {}
+};
 const state = {
   document: {schemaVersion: 3, elements: []},
   readiness: {compilable: true}, busy: false, epoch: 1, run: null
 };
-let starts = 0, reads = 0, startResolve;
+let starts = 0, reads = 0, startResolve, observationResolve;
 const statuses = [];
 const api = (path, body) => {
   if (path === "/api/runs") {
     starts++;
     assert.equal(body.document.schemaVersion, 3);
     return new Promise(resolve => { startResolve = resolve; });
+  }
+  if (path === "/api/runs/run-1/observations") {
+    return new Promise(resolve => { observationResolve = resolve; });
   }
   reads++;
   assert.equal(path, "/api/runs/run-1");
@@ -163,6 +169,27 @@ const control = context.SimV3Run.create({
   assert.equal(control.isBusy(), false);
   assert.equal(elements.run.disabled, false);
 
+  assert.equal(elements["run-observe"].hidden, false);
+  assert.equal(elements["run-export"].hidden, false);
+  let reading = control.showObservations();
+  observationResolve({
+    runId: "run-1", status: "ENGINE_TESTED", claim: "ENGINE_VECTOR_OBSERVATION_ONLY",
+    observations: [{simTimeSeconds: "2", engineModule: "Test.a.app[0]", signal: "rtt:vector",
+                    rawValue: "0.001", sourceLine: 30}], matchingSamples: 1
+  });
+  await reading;
+  assert.match(elements["run-observations"].textContent, /rtt:vector = 0.001/);
+
+  reading = control.showObservations();
+  observationResolve({
+    runId: "another-run", status: "ENGINE_TESTED", claim: "ENGINE_VECTOR_OBSERVATION_ONLY",
+    observations: [{signal: "MUST_NOT_DISPLAY"}], matchingSamples: 1
+  });
+  await reading;
+  assert.match(elements["run-observations"].textContent, /kunde inte verifieras/);
+  assert.doesNotMatch(elements["run-observations"].textContent, /MUST_NOT_DISPLAY/);
+
+  reading = control.showObservations();
   const stale = control.doRun();
   assert.equal(starts, 2);
   state.epoch = 2;
@@ -170,6 +197,10 @@ const control = context.SimV3Run.create({
   state.run = null;
   startResolve({id: "run-2", status: "QUEUED"});
   await stale;
+  observationResolve({runId:"run-1", status:"ENGINE_TESTED", observations:[]});
+  await reading;
+  assert.equal(elements["run-observations"].hidden, true);
+  assert.equal(elements["run-observations"].textContent, "");
   assert.equal(reads, 1, "stale start must not poll overwritten document");
   assert.ok(!statuses.some(x => x.includes("Motorstart avvisad")),
     "stale response must not overwrite current status");

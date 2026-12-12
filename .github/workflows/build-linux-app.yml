@@ -56,7 +56,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends \
-            bash ca-certificates curl git python3 xz-utils tar gzip coreutils \
+            bash ca-certificates chromium curl git python3 python3-venv xz-utils tar gzip coreutils \
             libavcodec61 libavformat61 libavutil59 libzmq5 \
             libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
@@ -347,6 +347,19 @@ jobs:
           trap - EXIT
           SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
           echo "PASS: genuine installed engine verified; modified original and injected extra library rejected; recovery verified."
+
+      - name: Verify the packaged advanced workbench in Chromium with the real engine
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/package-browser-venv"
+          browser_python="$RUNNER_TEMP/package-browser-venv/bin/python"
+          "$browser_python" -m pip install --disable-pip-version-check playwright==1.56.0
+          "$browser_python" tests/packaged_browser_acceptance.py \
+            --distribution "$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}" \
+            --engine-root "$RUNNER_TEMP/sim-native-engine-first" \
+            --output "$RUNNER_TEMP/linux-package-engine-proof/browser" \
+            --commit "$VERIFIED_HEAD_SHA"
 
       - name: Preserve extracted-package real engine evidence for audit
         if: always()

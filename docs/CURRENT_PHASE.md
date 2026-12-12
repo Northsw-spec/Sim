@@ -1,13 +1,16 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-**Uppdaterad:** 2026-12-12  
-**Gäller:** `Northsw-spec/Sim`  
-**Senast verifierade integrerade baslinje:** `main` @ `a52bed225581fbc9bc2712317bcf1b1961e5aba5` (squash-merge av PR #4, 2026-12-12; efterföljande Static, Linux och pinned engine PASS på exakt denna SHA).  
-**Avslutade utvecklingsspår:** PR #3 och PR #4 mergade; respektive tillfälliga remote-branch raderad.  
-**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE** (verifierad efter merge och aktivt branchskydd 2026-12-12).  
-**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**; starta först efter avslutad status-PR och verifierad `main`.  
-**Fasövergångens ändrings-PR:** [#5](https://github.com/Northsw-spec/Sim/pull/5), `docs/p0-closeout-phase-sync` → `main`, dokumentation och regressionstester enbart. **Öppen/mergad status är avsiktligt inte hårdkodad:** verifiera PR och brancher live vid varje uppdrag.  
-**Produktstatus:** Teknisk baslinje integrerad; **inte produktionsklar eller Packet Tracer-ekvivalent**.
+**Uppdaterad** 2026-12-12  
+**Gäller** `Northsw-spec/Sim`  
+**Senast verifierade integrerade baslinje** `main` @ `15f470e85670546fb59a8fb57d0e173a073410f1`, squash-merge av [PR #5](https://github.com/Northsw-spec/Sim/pull/5). Den tidigare tillfälliga branchen är borttagen.  
+**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.  
+**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**.  
+**Aktiv PR** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`.  
+**Aktuell HEAD och CI** GitHub visar exakt HEAD i [commitlistan](https://github.com/Northsw-spec/Sim/pull/6/commits) och grindarnas resultat i [Checks](https://github.com/Northsw-spec/Sim/pull/6/checks). Resultat från den integrerade baslinjen tillhör basens SHA.  
+**Basens CI** [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49019636790), [Linux-bygge](https://github.com/Northsw-spec/Sim/actions/runs/49019636546) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/49019637065) exekverade och passerade på bas-SHA:n.  
+**Öppna grindar** Integrerad arkitekturacceptans, återverifiering av referenskatalogen och fullständig verifiering av aktuell P1-HEAD.  
+**Nästa prioritet** Kör det paketerade browserflödet och jämför den exporterade körningen med oberoende replay och det exakta källdokumentet. Se [P1:s integrationsrapport](P1_INTEGRATED_ACCEPTANCE.md).
+
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
 
@@ -49,14 +52,14 @@ Antalet obligatoriska godkännande-reviews är **0** (ägaren kan använda samma
 
 **Evidensgräns:** Historisk PR #3 native-acceptans omfattade 97 fall: 90 beteendeassertade och 7 `ENGINE_TESTED` konstruktion-only. En grön post-merge-matris betyder inte att ej testade protokoll eller leverantörsbeteenden fungerar. Produkten är fortfarande inte fullständig eller godkänd för kommersiell distribution; säkerhets-, licens- och omfattningsgrindar består.
 
-**PR #5 och övergång till P1:** Innan PR #5 får mergas måste de två obligatoriska Static CI-jobben passera på exakt PR-HEAD; granska diffen och kräv ägarens uttryckliga mergegodkännande. Om PR #5 redan är mergad ska dess nya `main` verifieras och dess tillfälliga branch vara borttagen. Starta först därefter **en** P1-PR för appomfattande integrerad produktacceptans. P1 är `NOT_STARTED` i denna dokumenterade revision; framtida status måste beläggas med live-GitHub och en ny fasuppdatering. Inga nya protokoll innan P1:s kritiska arkitekturgrind godkänts.
+**Övergång till P1.** PR #5 är mergad, dess tillfälliga branch är borttagen och PR #6 är det enda aktiva utvecklingsspåret. Protokollutbyggnad väntar på P1:s arkitekturgrind.
 
 ## Köordning efter P0
 
 | Fas | Status nu | Syfte | Exit-grind |
 |---|---|---|---|
 | `P0-CI-GOVERNANCE` | **DONE** | CI, styrdokument och `main`-skydd verifierade på exakt commit | Slutbevis och ruleset redovisade ovan |
-| `P1-INTEGRATED-ACCEPTANCE` | NOT_STARTED | Appomfattande verifikation av v3-UI, verkliga OMNeT++/INET-scenarier, källbundna observationer, referensscenario-katalog, Linux-installation/paket och valda negativa/skal-/säkerhetsprov | Reproducerbara resultat på exakt HEAD; tydlig matris över VERIFIED/PARTIAL/BLOCKED och åtgärdade kritiska fel |
+| `P1-INTEGRATED-ACCEPTANCE` | **IN_PROGRESS** | Appomfattande verifikation av v3-UI, verkliga OMNeT++/INET-scenarier, källbundna observationer, referensscenario-katalog, Linux-installation/paket och valda negativa/skal-/säkerhetsprov | Reproducerbara resultat på exakt HEAD; tydlig matris över VERIFIED/PARTIAL/BLOCKED och åtgärdade kritiska fel |
 | `P2-IPV6-NDP` | NOT_STARTED | Första större nya protokollfamiljen IPv6/ICMPv6/NDP genom kanonisk v3 → versionsbundna adaptrar → EngineIR → verklig native-motor | Positiva/negativa native-paket- och tillståndsassertioner, UI/API och oberoende replay; ingen fabricerad paketsemantik |
 | `P3-PROTOCOL-BREADTH` | NOT_STARTED | Prioriterad utbyggnad av DNS, NAT/PAT, ACL, DHCP, BGP m.fl. efter en funktion åt gången | Varje kapabilitet källförankrad, testad och dokumenterad; unsupported förblir fail-closed |
 | `P4-SCALE-RELEASE` | NOT_STARTED | Skalning, säkerhets-/försörjningskedjegranskning och distribution | Verkliga mätningar, hotmodell, binärproveniens, licensbeslut; **ingen automatisk kommersiell release** |

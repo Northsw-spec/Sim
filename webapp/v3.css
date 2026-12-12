@@ -12,7 +12,7 @@
 .v3-diagram{border:1px solid #314961;border-radius:8px;background:#0c1827;overflow:auto;min-height:320px}
 #graph{display:block;width:100%;height:auto;min-height:320px}
 .v3-bottom{margin-top:14px}#readiness{padding:10px;border-left:3px solid #899eb7;background:#1a2e40}
-#run-status{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;background:#0a1422;border:1px solid #314961;border-radius:6px;padding:10px;color:#cad9e8}
+#run-status,#run-observations{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;background:#0a1422;border:1px solid #314961;border-radius:6px;padding:10px;color:#cad9e8}
 .v3-modal{width:min(720px,94vw);max-width:94vw}.v3-fields{display:grid;gap:12px}
 .v3-fields textarea{width:100%;min-height:105px;background:#17283c;color:#f1f5fa;border:1px solid #607c95;border-radius:6px;padding:10px;font:13px/1.5 monospace}
 .v3-fields input,.v3-fields select{width:100%;background:#17283c;color:#f1f5fa;border:1px solid #607c95;border-radius:6px;padding:9px}

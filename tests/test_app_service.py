@@ -924,15 +924,25 @@ class AppServiceTests(unittest.TestCase):
             runner = mock.Mock(pid=800005, returncode=1)
             runner.poll.return_value = 1
             runner.wait.return_value = 1
+            state.workers[run_id] = threading.current_thread()
+
+            def check_finalizing(run_root, *, grace):
+                self.assertEqual(state.get_run(run_id)["status"], "RUNNING")
+                with self.assertRaisesRegex(RuntimeError, "finalizing"):
+                    state.archive_run_evidence(run_id)
+
             with (
                 mock.patch("sim.app.compile_document"),
                 mock.patch.object(state, "_extension_manifest_for", return_value=None),
                 mock.patch("sim.app.subprocess.Popen", return_value=runner),
-                mock.patch.object(state, "_terminate_recorded_engine_group") as cleanup,
+                mock.patch.object(state, "_terminate_recorded_engine_group",
+                                  side_effect=check_finalizing) as cleanup,
             ):
                 state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
             cleanup.assert_called_once_with(folder, grace=1.0)
             self.assertEqual(state.get_run(run_id)["status"], "NOT_OBSERVABLE")
+            with state.archive_run_evidence(run_id) as archive:
+                self.assertTrue(archive.read(2))
 
     def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -311,6 +311,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
         final_status: str | None = None
         final_error: str | None = None
         exit_code: int | None = None
+        tail: str | None = None
         runner_output = run_root / "runner-output.log"
         try:
             self._update_run(run_id, status="PREPARING", process=None, processKind=None, startedAt=now_utc())
@@ -465,7 +466,6 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                         summary["scalarCount"] = len(manifest.get("scalars", []))
                         summary["runDirectory"] = str(manifest_path.parent)
                         self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
-            self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, stdoutTail=tail, error=final_error, process=None, processKind=None)
         except InterruptedError as error:
             final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
             final_error = str(error)
@@ -498,17 +498,21 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             except (OSError, RuntimeError) as cleanup_error:
                 final_status = "ENGINE_ERROR"
                 final_error = "orphan engine cleanup failed: " + str(cleanup_error)
-            if final_status is not None:
+            # Publish terminal status and release the worker slot together so
+            # clients can immediately read or export completed evidence.
+            with self.lock:
                 try:
                     current = self.runs.get(run_id, {})
-                    if current.get("status") in self.ACTIVE_RUN_STATUSES:
-                        self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, error=final_error, process=None, processKind=None)
+                    if final_status is not None and current.get("status") in self.ACTIVE_RUN_STATUSES:
+                        self._update_run(run_id, status=final_status, finishedAt=now_utc(),
+                                         exitCode=exit_code, stdoutTail=tail, error=final_error,
+                                         process=None, processKind=None, processGroupId=None)
                     elif current.get("process") is not None:
-                        self._update_run(run_id, process=None, processKind=None)
+                        self._update_run(run_id, process=None, processKind=None, processGroupId=None)
                 except (KeyError, OSError, RuntimeError):
                     pass
-            with self.lock:
-                self.workers.pop(run_id, None)
+                finally:
+                    self.workers.pop(run_id, None)
 
     def start_link_fault_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
         candidate, metadata = prepare_link_fault_probe(payload, self.inventory)
