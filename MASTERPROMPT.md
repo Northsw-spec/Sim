@@ -1,6 +1,6 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.7<br>
+**Version:** 1.8<br>
 **Datum:** 2026-12-12<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 mergades i `main` 2026-12-12 och feature-branchen är raderad. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Äldre PR #2- och PR #3-instruktioner är historiska och kan inte återöppna en avslutad PR. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
@@ -364,7 +364,9 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 ## 8. STYRNING: AI FÅR INTE BYGGA NYTT LAPPVERK
 
-1. **En aktiv implementations-PR åt gången** i ordinarie utveckling. Innan en ny uppgift startar: inventera även draft-/beroende-PR:er och kontrollera aktuell `origin/main`. En ny produktuppgift i separat branch kräver uttryckligt tidsbundet godkännande.
+**Permanent Git-policy – användarbeslut 2026-12-12:** `main` är enda permanenta branch. Högst **en tillfällig utvecklingsbranch** och **en aktiv Draft/öppen implementations-PR** får finnas åt gången. Arbeta i den temporära branchen, kör relevanta verkliga tester och granska koden, merga **aldrig** utan användarens uttryckliga godkännande. Efter godkänd merge verifieras exakt nya `main`-SHA:n och dess tester; radera sedan den temporära branchen först när dess ändringar är säkert integrerade och inget omergat arbete kvarstår. Endast `main` ska finnas kvar mellan etapper; skapa nästa tillfälliga branch först därefter. Ingen direktpush till `main`, force-push eller skyddsregel-bypass. Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och verifiera live GitHub-status i varje ny konversation; denna policy gäller genom hela produktutvecklingen.
+
+1. **En enda permanent branch (`main`), högst en tillfällig utvecklingsbranch och en aktiv implementations-PR åt gången.** Innan ny uppgift: inventera alla brancher och draft-/öppna PR:er och kontrollera aktuell `origin/main`. Stående godkännande finns för nästa *enda* kortlivade branch/PR efter avslutad och verifierad föregående etapp; inga parallella brancher eller mergebeslut därmed godkända.
 2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
 3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
 4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.
