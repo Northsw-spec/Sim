@@ -1,0 +1,373 @@
+/* Owns legacy inventory lists and validated source-fact inspector edits. */
+export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices}){
+  function renderInventory(){
+    const view=state.view;if(!view)return;
+    $("count-nodes").textContent=view.nodes.length;
+    $("count-links").textContent=view.links.length;
+    $("count-zones").textContent=view.zones.length;
+    $("node-list-size").textContent=view.nodes.length;
+    $("link-list-size").textContent=view.links.length;
+    const renderList=(id,records,type)=>{
+      const parent=$(id);parent.replaceChildren();
+      for(const entry of records){
+        const button=document.createElement("button");
+        button.type="button";button.className="btn btn-ghost object-item";
+        button.textContent=(type==="node"?entry.label:entry.id);
+        button.title=(type==="node"?"NED: "+(entry.nedType||entry.kind)+" · ":"")+entry.id;
+        button.dataset.itemId=entry.id;
+        button.addEventListener("click",()=>select({type,id:entry.id}));
+        parent.append(button);
+      }
+    };
+    renderList("node-list",view.nodes,"node");
+    renderList("link-list",view.links,"link");
+    renderList("zone-list",view.zones,"zone");
+    const sourceSelect=$("route-source"),selectedSource=sourceSelect.value;
+    sourceSelect.replaceChildren();
+    for(const node of view.nodes){
+      const o=document.createElement("option");o.value=node.id;o.textContent=node.label;
+      sourceSelect.append(o);
+    }
+    if(view.nodes.some(n=>n.id===selectedSource))sourceSelect.value=selectedSource;
+    for(const id of ["trace-source","trace-target"]){
+      const select=$(id);const current=select.value;
+      select.replaceChildren();
+      for(const node of view.nodes){
+        const o=document.createElement("option");o.value=node.id;o.textContent=node.label;select.append(o);
+      }
+      if(view.nodes.some(n=>n.id===current))select.value=current;
+    }
+    $("empty-state").hidden=view.nodes.length>0;
+    renderInspector();
+  }
+  function paragraph(parent,text,css="muted tiny"){
+    const p=document.createElement("p");p.className=css;p.textContent=text;parent.append(p);return p;
+  }
+  function action(parent,label,callback){
+    const b=document.createElement("button");b.type="button";
+    b.className="btn btn-outline full";b.textContent=label;
+    b.addEventListener("click",()=>Promise.resolve().then(callback)
+      .catch(error=>details("Åtgärd avvisad: "+error.message)));
+    parent.append(b);return b;
+  }
+
+  function inspectorEditor(container,label,value,submit){
+    const field=document.createElement("label");field.textContent=label;
+    const input=document.createElement("input");input.className="control";
+    input.type="text";input.maxLength=200;input.value=String(value??"");
+    field.append(input);container.append(field);
+    action(container,"Spara "+label,()=>submit(input.value.trim()));
+  }
+
+  function inspectorVlanMembership(container,port){
+    if(port.properties?.mediaKind!=="network.ethernet"&&
+       port.properties?.binding?.mediaKind!=="network.ethernet"){
+      paragraph(container,"VLAN-medlemskap kräver en explicit dokumenterad Ethernetport. "+
+        "Ingen VLAN-konfiguration läggs till på PPP eller okänt medium.");
+      return;
+    }
+    const memberships=state.document.facts.filter(f=>
+      f.kind==="network.layer2.vlan"&&
+      f.references.some(r=>r.targetId===port.id));
+    const rendered=memberships.flatMap(f=>f.references
+      .filter(r=>r.targetId===port.id).map(r=>({fact:f,role:r.role})));
+    paragraph(container,"Deklarerade VLAN-medlemskap (KÄLLFAKTA, inte INET-policy): "+
+      (rendered.map(x=>x.fact.data.vlanId+" ["+x.role+"]").join(", ")||"Inga"));
+    for(const entry of rendered){
+      action(container,"Ta bort VLAN "+entry.fact.data.vlanId+" "+entry.role,
+        ()=>changeSource(d=>{
+          const f=d.facts.find(x=>x.id===entry.fact.id);
+          f.references=f.references.filter(r=>r.targetId!==port.id||
+            r.role!==entry.role);
+          if(f.references.length===0&&f.id.startsWith("ui-vlan-")){
+            d.facts=d.facts.filter(x=>x.id!==f.id);
+          }
+        }));
+    }
+    const vlanLabel=document.createElement("label");
+    vlanLabel.textContent="VLAN-ID (1–4094, deklarerat källmedlemskap)";
+    const vlanInput=document.createElement("input");vlanInput.type="number";
+    vlanInput.className="control";vlanInput.min="1";vlanInput.max="4094";
+    vlanInput.step="1";vlanInput.placeholder="42";vlanLabel.append(vlanInput);
+    const roleLabel=document.createElement("label");
+    roleLabel.textContent="Medlemskapsroll";
+    const roleSelect=document.createElement("select");roleSelect.className="control";
+    for(const [role,title] of [["member.access","Access"],["member.trunk","Trunk"]]){
+      const choice=document.createElement("option");choice.value=role;
+      choice.textContent=title;roleSelect.append(choice);
+    }
+    roleLabel.append(roleSelect);container.append(vlanLabel,roleLabel);
+    action(container,"Lägg till VLAN-medlemskap",()=>{
+      if(!/^([1-9][0-9]{0,3})$/.test(vlanInput.value)||
+         Number(vlanInput.value)>4094)throw Error("VLAN måste vara heltal 1–4094.");
+      const vlanId=Number(vlanInput.value),role=roleSelect.value;
+      if(!["member.access","member.trunk"].includes(role))
+        throw Error("Ogiltig VLAN-medlemskapsroll.");
+      // Refuse ambiguous two-mode membership or multiple access VLANs,
+      // instead of silently rewriting unrelated source facts.
+      const all=state.document.facts.filter(f=>f.kind==="network.layer2.vlan");
+      if(all.some(f=>f.references.some(r=>r.targetId===port.id&&
+          (f.data.vlanId===vlanId||role==="member.access"||
+            r.role==="member.access"&&role==="member.trunk"))))
+        throw Error("Porten har ett överlappande VLAN-medlemskap. "+
+          "Ta uttryckligen bort tidigare medlemskap före ändring.");
+      return changeSource(d=>{
+        let target=d.facts.find(f=>f.kind==="network.layer2.vlan"&&
+          f.data.vlanId===vlanId);
+        if(!target){
+          target={id:"ui-vlan-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+            kind:"network.layer2.vlan",kindVersion:1,data:{vlanId},references:[]};
+          d.facts.push(target);
+        }
+        target.references.push({role,targetId:port.id});
+      });
+    });
+  }
+  function inspectorBoundVlanPolicy(container,deviceId){
+    const policies=state.document.facts.filter(f=>
+      f.kind==="network.layer2.vlan.policy"&&f.kindVersion===1&&
+      f.ownerId===deviceId);
+    if(!policies.length){
+      paragraph(container,"Ingen explicit v3/INET VLAN-policy för denna enhet. "+
+        "Deklarerat access/trunk-medlemskap ovan är inte ett bevis för motorstyrd VLAN.");
+      return;
+    }
+    for(const policy of policies){
+      paragraph(container,"VLAN-policy "+policy.id+" · network.layer2.vlan.policy@1. "+
+        "Ändringar kräver Sim-validering och faktisk INET-bindning vid körning.");
+      for(const field of ["inboundFilter","outboundFilter","outboundMapper"]){
+        const label=document.createElement("label");
+        label.textContent=field+" (JSON enligt v3-katalogen)";
+        const textarea=document.createElement("textarea");
+        textarea.className="control";textarea.rows=4;
+        textarea.value=policy.data[field]===undefined?"":JSON.stringify(policy.data[field],null,2);
+        label.append(textarea);container.append(label);
+        action(container,"Spara VLAN-policy "+field,()=>{
+          let value;
+          if(!textarea.value.trim()&&field==="outboundMapper"){
+            return changeSource(d=>{
+              delete d.facts.find(f=>f.id===policy.id).data.outboundMapper;
+            });
+          }
+          try{value=JSON.parse(textarea.value);}
+          catch{throw Error("Ange strikt JSON för "+field+".");}
+          if(!value||Array.isArray(value)||typeof value!=="object")
+            throw Error("VLAN-policy måste vara ett JSON-objekt för "+field+".");
+          return changeSource(d=>{
+            d.facts.find(f=>f.id===policy.id).data[field]=value;
+          });
+        });
+      }
+    }
+  }
+  function editorForNode(box,node){
+    const source=state.document.elements.find(e=>e.id===node.id);
+    if(!source||source.kind==="network.group")return;
+    inspectorEditor(box,"visningsnamn",source.properties?.label||source.id,value=>{
+      if(!value||value.length>120)throw Error("Visningsnamn måste vara 1–120 tecken.");
+      return changeSource(d=>{
+        d.elements.find(e=>e.id===source.id).properties.label=value;
+      });
+    });
+    const related=state.document.elements.filter(e=>e.parentId===node.id);
+    for(const port of related.filter(e=>e.kind==="network.interface")){
+      const section=document.createElement("fieldset");section.className="panel-section";
+      const title=document.createElement("legend");
+      title.textContent="Port "+port.id;section.append(title);
+      paragraph(section,"Media: "+port.properties.mediaKind+
+        " · admin: "+port.properties.adminState);
+      const addressFacts=state.document.facts.filter(f=>
+        f.kind==="network.ipv4.address"&&f.ownerId===port.id);
+      for(const fact of addressFacts){
+        inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
+          const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);
+          if(!parts)throw Error("IPv4/CIDR krävs, t.ex. 10.77.0.1/24.");
+          return changeSource(d=>{
+            const f=d.facts.find(x=>x.id===fact.id);
+            f.data={address:parts[1],prefixLength:Number(parts[2])};
+          });
+        });
+        action(section,"Ta bort IPv4 "+fact.data.address,()=>changeSource(d=>{
+          d.facts=d.facts.filter(f=>f.id!==fact.id);
+        }));
+      }
+      action(section,"Lägg till IPv4-adress",()=>{
+        const raw=window.prompt("IPv4/CIDR, exempel 10.77.0.1/24:");
+        if(raw===null)return;
+        const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(raw.trim());
+        if(!parts)throw Error("Felaktig IPv4/CIDR.");
+        return changeSource(d=>d.facts.push({
+          id:"ui-ipv4-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+          kind:"network.ipv4.address",kindVersion:1,ownerId:port.id,
+          data:{address:parts[1],prefixLength:Number(parts[2])},references:[]
+        }));
+      });
+      action(section,port.properties.adminState==="up"?
+        "Stäng port administrativt":"Aktivera port administrativt",()=>changeSource(d=>{
+        d.elements.find(e=>e.id===port.id).properties.adminState=
+          port.properties.adminState==="up"?"down":"up";
+      }));
+      action(section,"Ta bort sista oanvända port",()=>{
+        const binding=port.properties.binding, parent=source.properties.binding;
+        if(binding?.gate!=="ethg"||binding.index!==parent?.gateSizes?.ethg-1)
+          throw Error("Endast högsta ethg-index kan tas bort utan omnumrering.");
+        if(state.document.relations.some(x=>x.sourceId===port.id||x.targetId===port.id)||
+           state.document.facts.some(x=>x.ownerId===port.id||
+             x.references?.some(ref=>ref.targetId===port.id)))
+          throw Error("Porten används av kabel eller faktum.");
+        if(!window.confirm("Ta bort port "+port.id+"?"))return;
+        return changeSource(d=>{
+          d.elements=d.elements.filter(x=>x.id!==port.id);
+          const binding=d.elements.find(x=>x.id===source.id).properties.binding;
+          binding.gateSizes.ethg--;
+          if(Object.hasOwn(binding.parameters||{},"numEthInterfaces"))
+            binding.parameters.numEthInterfaces--;
+        });
+      });
+      inspectorVlanMembership(section,port);
+      paragraph(section,"MAC: "+
+        (port.properties?.macAddress||"Ingen källdokumenterad MAC; INET kan skapa en dynamisk."));
+      box.append(section);
+    }
+    if(source.kind!=="network.device")return;
+    inspectorBoundVlanPolicy(box,source.id);
+    action(box,"Lägg till Ethernetport",()=>{
+      const binding=source.properties?.binding;
+      const count=binding?.gateSizes?.ethg;
+      if(!Number.isInteger(count)||count>=2024)
+        throw Error("Endast explicit ethg-vektor med ledigt portutrymme stöds.");
+      const id=source.id+"-ethg-"+String(count).padStart(3,"0");
+      if(state.document.elements.some(e=>e.id===id))
+        throw Error("Port-ID redan upptaget.");
+      return changeSource(d=>{
+        const b=d.elements.find(e=>e.id===source.id).properties.binding;
+        b.gateSizes.ethg=count+1;
+        if(Object.hasOwn(b.parameters||{},"numEthInterfaces"))
+          b.parameters.numEthInterfaces=count+1;
+        d.elements.push({id,kind:"network.interface",parentId:source.id,
+          properties:{mediaKind:"network.ethernet",adminState:"up",
+            binding:{gate:"ethg",index:count}}});
+      });
+    });
+    const routes=state.document.facts.filter(f=>
+      f.kind==="network.ipv4.static-route"&&f.ownerId===source.id);
+    paragraph(box,"Statiska rutter: "+routes.length);
+    for(const route of routes){
+      paragraph(box,route.data.destination+" via "+route.data.nextHop);
+      inspectorEditor(box,"destination CIDR",route.data.destination,value=>changeSource(d=>{
+        d.facts.find(f=>f.id===route.id).data.destination=value;
+      }));
+      inspectorEditor(box,"nästa hopp IPv4",route.data.nextHop,value=>changeSource(d=>{
+        d.facts.find(f=>f.id===route.id).data.nextHop=value;
+      }));
+      action(box,"Ta bort statisk route "+route.id,()=>changeSource(d=>{
+        d.facts=d.facts.filter(f=>f.id!==route.id);
+      }));
+    }
+    action(box,"Lägg till statisk route",()=>{
+      const destination=window.prompt("Destination CIDR (ex. 192.0.2.0/24):");
+      if(destination===null)return;
+      const nextHop=window.prompt("Nästa hopp IPv4 (ex. 10.0.0.1):");
+      if(nextHop===null)return;
+      return changeSource(d=>d.facts.push({
+        id:"ui-route-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+        kind:"network.ipv4.static-route",kindVersion:1,ownerId:source.id,
+        data:{destination:destination.trim(),nextHop:nextHop.trim()},references:[]
+      }));
+    });
+    action(box,"Ta bort enhet",()=>{
+      const children=state.document.elements.filter(e=>e.parentId===source.id);
+      if(children.some(e=>e.kind!=="network.interface"))
+        throw Error("Nästlade moduler/grupper får inte tas bort som en enkel enhet.");
+      const removed=new Set([source.id,...children.map(e=>e.id)]);
+      for(const f of state.document.facts.filter(f=>removed.has(f.ownerId)))
+        removed.add(f.id);
+      if(state.document.facts.some(f=>!removed.has(f.id)&&
+         f.references?.some(r=>removed.has(r.targetId))))
+        throw Error("Externa fakta refererar till enheten; åtgärden avvisades.");
+      const nLinks=state.document.relations.filter(l=>
+        removed.has(l.sourceId)||removed.has(l.targetId)).length;
+      if(!window.confirm("Ta bort enheten, "+children.length+
+        " portar och "+nLinks+" kablar?"))return;
+      return changeSource(d=>{
+        d.relations=d.relations.filter(l=>
+          !removed.has(l.sourceId)&&!removed.has(l.targetId));
+        d.facts=d.facts.filter(f=>!removed.has(f.id));
+        d.elements=d.elements.filter(e=>!removed.has(e.id));
+      });
+    });
+  }
+  function renderInspector(){
+    const box=$("inspector");box.replaceChildren();
+    const rec=state.selected;
+    if(!rec){
+      $("inspector-heading").textContent="Projekt";
+      $("inspector-subtitle").textContent="Sim NetworkDocument v3";
+      paragraph(box,"Källa: "+state.document.id);
+      paragraph(box,"Simuleringstid: "+state.document.simulation.simTimeLimit+
+        " · Seed: "+state.document.simulation.seed);
+      const documentationOnly=state.document.provenance?.documentationOverview?.scope === "DOCUMENTATION_ONLY";
+      paragraph(box,(documentationOnly?"Dokumenterade samband: ":"Relationer: ")+
+        state.document.relations.length+" · versionerade fakta: "+state.document.facts.length);
+      if(documentationOnly)paragraph(box,"DOKUMENTATION – EJ MOTOR: portidentitet och "+
+        "riktig kabelkonfiguration saknas i källan. Inga motorhändelser antas.");
+      return;
+    }
+    const el=rec.type==="node"?state.view.nodes.find(n=>n.id===rec.id):
+      rec.type==="link"?state.view.links.find(x=>x.id===rec.id):
+      state.view.zones.find(x=>x.id===rec.id);
+    if(!el)return;
+    $("inspector-heading").textContent=el.label||el.id;
+    $("inspector-subtitle").textContent=rec.type==="node"?
+      (el.nedType||el.sourceKind||el.kind):rec.type==="link"?"Deklarerad relation":"Grupp";
+    paragraph(box,"Käll-ID: "+el.id);
+    if(rec.type==="link"){
+      if(el.documentationOnly){
+        paragraph(box,"DOKUMENTERAT SAMBAND – EJ FYSISK INET-KABEL");
+        paragraph(box,"Från "+el.a.node+" till "+el.b.node);
+        paragraph(box,"Källan innehåller INGA verifierade portnummer.");
+        paragraph(box,"Medium: "+(el.medium||"Ej dokumenterat"));
+      }else{
+        paragraph(box,"Från "+el.a.node+" / "+el.a.port);
+        paragraph(box,"Till "+el.b.node+" / "+el.b.port);
+        paragraph(box,"Källtyp: "+el.sourceKind);
+      }
+    }else if(rec.type==="node"){
+      paragraph(box,"Visuell position: "+el.x+", "+el.y);
+      if(el.documentationOnly){
+        paragraph(box,"DOKUMENTATIONSNOD – inget INET-enhets- eller portbeteende infererat.");
+        const original=state.document.elements.find(x=>x.id===el.id);
+        const doc=original?.properties?.documentation;
+        if(doc?.department)paragraph(box,"Avdelning: "+doc.department);
+        if(doc?.area)paragraph(box,"Område: "+doc.area);
+        for(const row of doc?.interfaces||[]){
+          paragraph(box,"Källdokumenterat gränssnitt "+row.id+": "+
+            (row.ipv4?row.ipv4+"/"+row.prefix:"Ingen IPv4")+
+            " · fysisk INET-port ej känd","muted tiny");
+        }
+      }else{
+        for(const p of el.ports){
+          paragraph(box,p.name+" · "+p.id+
+            (p.ipv4?" · "+p.ipv4:" · ingen dokumenterad IPv4"),"muted tiny");
+        }
+      }
+      action(box,"Kopiera dokumenterade IP-adresser",async()=>{
+        const values=addressChoices(state.document,el.id);
+        if(!values.length){notice("Ingen dokumenterad IP-adress.");return;}
+        try{await navigator.clipboard.writeText(values.map(x=>x.address).join("\n"));
+          notice("Dokumenterade adresser kopierade.");}
+        catch(e){notice("Klippbord nekade: "+e.message);}
+      });
+      if(!el.documentationOnly){
+        editorForNode(box,el);
+        action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/advanced"));
+      }else{
+        paragraph(box,"För att skapa ett exekverbart labb krävs separat "+
+          "källvaliderad mappning till verkliga NED-typer och portar.");
+      }
+    }else {
+      paragraph(box,"network.group – visuell zon bygger endast på deklarerat parentId.");
+    }
+  }
+  return {renderInventory,renderInspector};
+}

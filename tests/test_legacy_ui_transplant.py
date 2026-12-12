@@ -23,7 +23,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         from sim.app import SimRequestHandler
         handler = object.__new__(SimRequestHandler)
         for name in ("documentation-layout.js", "documentation-rail-router.js",
-                     "sim-projects.js"):
+                     "sim-projects.js", "sim-run-evidence.js",
+                     "sim-run-timeline.js", "sim-inspector.js"):
             with self.subTest(asset=name):
                 supplied = handler._legacy_asset("/legacy/" + name)
                 self.assertIsNotNone(supplied)
@@ -153,25 +154,29 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_inspector_uses_validated_source_edits_for_ipv4_ports_and_routes(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        inspector=(ASSET/"sim-inspector.js").read_text(encoding="utf-8")
+        source=controller+"\n"+inspector
         for label in ("Lägg till Ethernetport", "Ta bort sista oanvända port",
                       "Lägg till IPv4-adress", "Stäng port administrativt",
                       "Lägg till statisk route", "Ta bort statisk route",
                       "Ta bort enhet"):
             with self.subTest(label=label):
-                self.assertIn(label, controller)
+                self.assertIn(label, source)
         self.assertIn("await validateSource(candidate,validLayout)", controller)
-        self.assertNotIn("network_core/", controller)
+        self.assertNotIn("network_core/", source)
 
     def test_v3_vlan_inspector_distinguishes_document_membership_from_inet_policy(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        inspector=(ASSET/"sim-inspector.js").read_text(encoding="utf-8")
+        source=controller+"\n"+inspector
         for marker in ('inspectorVlanMembership(', 'inspectorBoundVlanPolicy(',
                        'Lägg till VLAN-medlemskap', 'Ta bort VLAN ',
                        'network.layer2.vlan.policy', 'KÄLLFAKTA, inte INET-policy',
                        'Spara VLAN-policy ', 'await validateSource(candidate,validLayout)'):
             with self.subTest(marker=marker):
-                self.assertIn(marker,controller)
-        self.assertIn('Lägg till VLAN-medlemskap',controller)
-        self.assertNotIn('/api/dhcp/dora',controller)
+                self.assertIn(marker,source)
+        self.assertIn('Lägg till VLAN-medlemskap',source)
+        self.assertNotIn('/api/dhcp/dora',source)
 
     def test_isolated_inet_link_fault_lab_rejects_fabricated_packet_outcomes(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
@@ -271,43 +276,47 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_isolated_real_icmp_reply_counter_is_fail_closed(self):
         main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
-        self.assertIn('showVerifiedIcmpReplies(runId,status)',main)
-        self.assertIn('"/api/runs/"+runId+"/icmp-replies"',main)
-        self.assertIn('REAL_INET_PINGAPP_REPLY_COUNTS_ONLY',main)
-        self.assertIn('pingRepliesObserved',main)
-        self.assertIn('perRequestReplyMatched!==false',main)
-        self.assertIn('rttVerified!==false',main)
-        self.assertIn('sourceDocumentSha256!==token.sourceDocumentSha256',main)
-        self.assertIn('verified-icmp-replies-button',main)
-        self.assertIn('showVerifiedArpCounters(runId,status)',main)
-        self.assertIn('"/api/runs/"+runId+"/arp-counters"',main)
-        self.assertIn('REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY',main)
-        self.assertIn('verified-arp-counters-button',main)
-        self.assertIn('showVerifiedEthernetPcap(runId,status)',main)
-        self.assertIn('"/api/runs/"+runId+"/ethernet-pcap"',main)
-        self.assertIn('verified-pcap-button',main)
-        self.assertIn('verified.sourceIcmpPortId!==token.sourceInterfaceId',main)
-        self.assertIn('UNIQUE_ARP_REQUEST_REPLY_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY',main)
-        self.assertIn('ARP-rubrikmatchning bevisar INTE en session',main)
-        self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',main)
-        self.assertIn('cableEcho.comparisonComplete',main)
-        self.assertIn('sourceEcho.comparisonComplete',main)
-        self.assertIn('EJ VERIFIERBART – ofullständig ICMP-inspelning',main)
-        self.assertIn('cableBytes.incompleteCables',main)
-        self.assertIn('entry.truncatedPacketRecords',main)
-        self.assertIn('ingen unikhetsgaranti',main)
-        self.assertIn('matched.comparisonComplete',main)
-        self.assertIn('EJ VERIFIERBART – ofullständig ARP-inspelning',main)
-        self.assertIn('cableEcho.incompleteCables',main)
-        self.assertIn('ENDAST HELT OBSERVERADE KABLAR HAR JÄMFÖRTS',main)
-        self.assertIn('ICMP-ramarnas bytejämförelse bevisar INTE paketidentitet',main)
+        evidence=(ASSET/"sim-run-evidence.js").read_text(encoding="utf-8")
+        source=main+"\n"+evidence
+        self.assertIn('showVerifiedIcmpReplies(runId,status)',source)
+        self.assertIn('"/api/runs/"+runId+"/icmp-replies"',source)
+        self.assertIn('REAL_INET_PINGAPP_REPLY_COUNTS_ONLY',source)
+        self.assertIn('pingRepliesObserved',source)
+        self.assertIn('perRequestReplyMatched!==false',source)
+        self.assertIn('rttVerified!==false',source)
+        self.assertIn('sourceDocumentSha256!==token.sourceDocumentSha256',source)
+        self.assertIn('verified-icmp-replies-button',source)
+        self.assertIn('showVerifiedArpCounters(runId,status)',source)
+        self.assertIn('"/api/runs/"+runId+"/arp-counters"',source)
+        self.assertIn('REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY',source)
+        self.assertIn('verified-arp-counters-button',source)
+        self.assertIn('showVerifiedEthernetPcap(runId,status)',source)
+        self.assertIn('"/api/runs/"+runId+"/ethernet-pcap"',source)
+        self.assertIn('verified-pcap-button',source)
+        self.assertIn('verified.sourceIcmpPortId!==token.sourceInterfaceId',source)
+        self.assertIn('UNIQUE_ARP_REQUEST_REPLY_HEADER_CANDIDATES_IN_ONE_PCAP_ONLY',source)
+        self.assertIn('ARP-rubrikmatchning bevisar INTE en session',source)
+        self.assertIn('IDENTICAL_CHECKSUM_VALID_ICMP_ECHO_BYTES_ON_DECLARED_CABLES_ONLY',source)
+        self.assertIn('cableEcho.comparisonComplete',source)
+        self.assertIn('sourceEcho.comparisonComplete',source)
+        self.assertIn('EJ VERIFIERBART – ofullständig ICMP-inspelning',source)
+        self.assertIn('cableBytes.incompleteCables',source)
+        self.assertIn('entry.truncatedPacketRecords',source)
+        self.assertIn('ingen unikhetsgaranti',source)
+        self.assertIn('matched.comparisonComplete',source)
+        self.assertIn('EJ VERIFIERBART – ofullständig ARP-inspelning',source)
+        self.assertIn('cableEcho.incompleteCables',source)
+        self.assertIn('ENDAST HELT OBSERVERADE KABLAR HAR JÄMFÖRTS',source)
+        self.assertIn('ICMP-ramarnas bytejämförelse bevisar INTE paketidentitet',source)
         self.assertIn('mountProbeCaptureOption()',main)
         self.assertIn('actions.before(label)',main)
         self.assertIn('captureEthernetPcap:$("probe-capture-pcap").checked',main)
-        self.assertIn('verkligt observerade ICMP-ekosvar',main)
+        self.assertIn('verkligt observerade ICMP-ekosvar',source)
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        evidence=(ASSET/"sim-run-evidence.js").read_text(encoding="utf-8")
+        controller+=evidence
         self.assertIn('"/api/probes/icmp"',controller)
         self.assertIn('"/api/runs/"',controller)
         self.assertIn('acknowledgeUnboundTtl:true',controller)
@@ -355,7 +364,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
     def test_legacy_frontend_cannot_import_old_network_core(self):
         source="\n".join(p.read_text(encoding="utf-8") for p in
                          [ASSET/"sim-ui.js",ASSET/"sim-adapter.js",
-                          ASSET/"sim-projects.js"])
+                          ASSET/"sim-projects.js",ASSET/"sim-run-evidence.js",
+                          ASSET/"sim-run-timeline.js"])
         for bad in ("/api/icmp/echo","/api/dhcp/dora","network_core/",
                     "import {simulate", "legacyNetworkEngine"):
             self.assertNotIn(bad,source)
@@ -368,6 +378,15 @@ class LegacyUiTransplantTests(unittest.TestCase):
     def test_legacy_project_lifecycle_rejects_stale_open_and_import_responses(self):
         result=subprocess.run(
             ["node",str(ROOT/"tests/legacy_projects_test.mjs")],cwd=ROOT,
+            capture_output=True,text=True,timeout=15,check=False,
+        )
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(result.stdout.count("PASS "),2)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
+    def test_legacy_run_evidence_and_timeline_ignore_stale_responses(self):
+        result=subprocess.run(
+            ["node",str(ROOT/"tests/legacy_runs_test.mjs")],cwd=ROOT,
             capture_output=True,text=True,timeout=15,check=False,
         )
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)

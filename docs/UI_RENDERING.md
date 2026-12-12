@@ -129,8 +129,22 @@ The legacy entrypoint also delegates project and file lifecycles to
 `webapp/legacy/sim-projects.js`. That controller owns project import, save,
 open, migration, list refresh and spreadsheet/JSON export. It commits through
 the shell's validated `setSource` callback. Project loads use a latest-request
-generation plus workspace, document revision and captured presentation checks;
+generation plus workspace and document revision checks;
 stale project responses and file reads cannot replace the current workspace.
 Concurrent saves are coalesced, and project-list responses are generation
 checked. The legacy UI remains an ES-module entrypoint and keeps its existing
 canvas, import review, fault lab, training and kernel replay modules.
+
+`webapp/legacy/sim-inspector.js` owns legacy inventory lists and inspector
+projection for nodes, links, groups, ports, IPv4 facts, static routes and VLAN
+membership/policy. It submits source edits only through the shell's validated
+document mutation callback, then redraws from the committed projection.
+
+`webapp/legacy/sim-run-evidence.js` owns validation and presentation for ICMP
+reply counters, ARP counters, Ethernet PCAP observations and raw evidence
+downloads. It uses the shared API client's binary transport. Each result is
+checked against the current run identity, workspace epoch, source revision and
+source digest before it updates the page. `sim-run-timeline.js` owns the
+motor-vector observation panel and playback timer; workspace changes invalidate
+pending timeline reads and stop playback. Its screen timing remains separate
+from simulator time and packet-delivery claims.
