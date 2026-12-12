@@ -913,6 +913,14 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.BAD_REQUEST, "INVALID_REQUEST", str(error))
         except subprocess.TimeoutExpired as error:
             self._error(HTTPStatus.GATEWAY_TIMEOUT, "EXTENSION_BUILD_TIMEOUT", str(error))
+        except OSError:
+            # Disk exhaustion, permissions or temporary I/O faults are local
+            # service failures. Never label them as an invalid source model,
+            # and never leak internal filesystem paths in a JSON response.
+            self._error(
+                HTTPStatus.SERVICE_UNAVAILABLE, "LOCAL_IO_ERROR",
+                "local storage or native I/O is unavailable",
+            )
 
     def log_message(self, format: str, *args: Any) -> None:
         sys.stderr.write(f"[{now_utc()}] {self.address_string()} {format % args}\n")

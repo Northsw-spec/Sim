@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import io
 import json
 import multiprocessing
@@ -862,6 +863,46 @@ class AppServiceTests(unittest.TestCase):
             result = state.get_run(run_id)
             self.assertEqual(result["status"], "ENGINE_ERROR")
             self.assertIn("injected runner journal failure", result["error"])
+
+    def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            server = SimHTTPServer(("127.0.0.1", 0), state)
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", server.server_port, timeout=3
+            )
+            try:
+                origin = f"http://127.0.0.1:{server.server_port}"
+                with mock.patch.object(
+                    state, "start_run",
+                    side_effect=OSError("injected full disk at /secret/path"),
+                ):
+                    connection.request(
+                        "POST", "/api/runs", body=b"{}",
+                        headers={
+                            "Host": f"127.0.0.1:{server.server_port}",
+                            "Origin": origin,
+                            "X-Sim-Access-Key": "test-key",
+                            "X-Sim-CSRF": "test-csrf",
+                            "Content-Type": "application/json",
+                        },
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 503)
+                    raw = response.read().decode("utf-8")
+                    self.assertEqual(
+                        json.loads(raw)["error"]["code"], "LOCAL_IO_ERROR"
+                    )
+                    self.assertNotIn("/secret/path", raw)
+            finally:
+                connection.close()
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=3)
+                self.assertFalse(worker.is_alive())
 
     def test_run_state_recovers_as_interrupted_after_service_restart(self):
         with tempfile.TemporaryDirectory() as temporary:
