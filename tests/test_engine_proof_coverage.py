@@ -109,8 +109,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         general = next(s for s in MANIFEST["suites"]
                        if s["id"] == "v3-general-model-evidence")
         self.assertEqual(general["format"], "results")
-        self.assertEqual(general["expectedCases"], 12)
-        self.assertEqual(len(general["requiredCaseIds"]), 6)
+        self.assertEqual(general["expectedCases"], 13)
+        self.assertEqual(len(general["requiredCaseIds"]), 7)
         self.assertEqual(len(general["observationOnlyIds"]), 6)
         self.assertEqual(
             set(general["requiredCaseIds"] + general["observationOnlyIds"]),
@@ -121,6 +121,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn("general-linear-native-icmp-positive", general["requiredCaseIds"])
         self.assertIn("general-linear-native-icmp-reverse-positive", general["requiredCaseIds"])
         self.assertIn("general-linear-native-conditional-icmp-positive", general["requiredCaseIds"])
+        self.assertIn("general-dual-native-icmp-positive", general["requiredCaseIds"])
+        self.assertEqual(len(general["requiredNativeMultiProbeByCase"]), 1)
         self.assertEqual(len(general["requiredNativeRootByCase"]), 3)
         self.assertEqual(
             {rule["source"] for rule in general["requiredNativeRootByCase"].values()},
@@ -614,11 +616,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 scale["allCaseIds"],
             )
 
-    def test_all_93_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_94_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 93)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 94)
         self.assertEqual(len(MANIFEST["suites"]), 16)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

@@ -338,6 +338,39 @@ def main() -> int:
     print(json.dumps({"case": report["id"], "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Two independent native StandardHost PingApps on a single, real
+    # INET event timeline. The compiled v3 document owns both probe sources,
+    # and four exact raw .sca counters must survive independent replay.
+    dual_root = copy.deepcopy(ping_root)
+    dual_root["id"] = "general-dual-native-icmp-positive"
+    native_root = dual_root["simulation"]["nativeRoot"]
+    native_root.pop("icmpProbe")
+    native_root["icmpProbes"] = [
+        {"source": "client", "destination": "server", "count": 3},
+        {"source": "server", "destination": "client", "count": 3},
+    ]
+    dual_model = compile_document(dual_root, inventory)
+    if (dual_model.network_type != network_type
+            or dual_model.module_names != {"client": "client", "server": "server"}
+            or sum("app[0].typename" in line for line in dual_model.ini_source.splitlines()) != 2
+            or '*.client.app[0].destAddr = "server"' not in dual_model.ini_source
+            or '*.server.app[0].destAddr = "client"' not in dual_model.ini_source):
+        raise RuntimeError("native dual-source PingApp topology/source contract drift")
+    dual_expectations = {"schemaVersion": 1, "assertions": [
+        {"moduleId": host, "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": ">=", "value": 2}
+        for host in ("client", "server")
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]}
+    report = _verified_case(
+        "general-dual-native-icmp-positive", dual_root, dual_expectations,
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+    )
+    results.append(report)
+    print(json.dumps({"case": report["id"], "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if not all(row["workingTreeClean"] for row in results):
         raise RuntimeError("native evidence used an uncommitted source tree")
     if len({row["commitSha"] for row in results}) != 1:
@@ -359,6 +392,7 @@ def main() -> int:
         "general-linear-native-icmp-positive",
         "general-linear-native-icmp-reverse-positive",
         "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive",
     )
     if tuple(item["id"] for item in results) != expected_cases:
         raise RuntimeError("mandatory general-model native-case identities changed")
@@ -373,8 +407,8 @@ def main() -> int:
         "cases": len(results),
         "commitSha": results[0]["commitSha"],
         "results": results,
-        "claim": "6 independently replayed traffic cases including native PingApp forward, "
-                 "reverse and nested-conditional host; 6 native NED construction-only cases",
+        "claim": "7 independently replayed traffic cases including concurrent "
+                 "bidirectional native PingApps; 6 native NED construction-only cases",
     }
     (output / "suite-report.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"

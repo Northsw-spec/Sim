@@ -548,14 +548,15 @@
       "id": "v3-general-model-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 12,
+      "expectedCases": 13,
       "requiredCaseIds": [
         "general-source-sink-positive",
         "general-source-sink-slow-control",
         "general-thruput-metering-channel-positive",
         "general-linear-native-icmp-positive",
         "general-linear-native-icmp-reverse-positive",
-        "general-linear-native-conditional-icmp-positive"
+        "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive"
       ],
       "observationOnlyIds": [
         "general-inet-linear-network-module-engine-tested",
@@ -577,7 +578,8 @@
         "general-compound-standard-host-engine-tested",
         "general-linear-native-icmp-positive",
         "general-linear-native-icmp-reverse-positive",
-        "general-linear-native-conditional-icmp-positive"
+        "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive"
       ],
       "requiredNativeRootByCase": {
         "general-linear-native-icmp-positive": {
@@ -622,6 +624,27 @@
               "initialStatus": "UP"
             }
           }
+        }
+      },
+      "requiredNativeMultiProbeByCase": {
+        "general-dual-native-icmp-positive": {
+          "documentId": "general-dual-native-icmp-positive",
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "simTimeLimit": "4s",
+          "seed": 17,
+          "moduleParameters": {},
+          "probes": [
+            {
+              "source": "client",
+              "destination": "server",
+              "count": 3
+            },
+            {
+              "source": "server",
+              "destination": "client",
+              "count": 3
+            }
+          ]
         }
       }
     }
