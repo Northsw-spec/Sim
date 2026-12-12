@@ -20,23 +20,15 @@
       inetOverrides:{settings:[],status:"NO_OVERRIDES"}};
   }
 
-  async function api(path, body) {
-    const headers = {"X-Sim-Access-Key":sessionStorage.getItem(ACCESS_KEY)||""};
-    if (body !== undefined) {
-      headers["Content-Type"]="application/json";
-      headers["X-Sim-CSRF"]=document.body.dataset.csrfToken;
-    }
-    const response = await fetch(path, {
-      method:body===undefined?"GET":"POST", headers, cache:"no-store",
-      body:body===undefined?undefined:JSON.stringify(body)
-    });
-    const data = await response.json().catch(()=>({}));
-    if (!response.ok) {
-      const error = data.error || {};
-      throw Error((error.code ? error.code+": " : "") + (error.message || "HTTP "+response.status));
-    }
-    return data;
-  }
+  const apiRequest = window.SimApiClient.create({
+    getAccessKey: () => sessionStorage.getItem(ACCESS_KEY) || "",
+    csrfToken: document.body.dataset.csrfToken,
+    includeErrorCode: true,
+  });
+  const api = (path, body) => apiRequest(path, {
+    method: body === undefined ? "GET" : "POST",
+    body,
+  });
 
 
   // Imported from the independently tested DHCP presentation module.

@@ -46,24 +46,20 @@ function details(message){
   const node=$("sim-engine-info");if(node)node.textContent=String(message);
   notice(message);
 }
-function apiHeaders(body=false){
-  const headers={"X-Sim-Access-Key":sessionStorage.getItem(KEY)||""};
-  if(body){headers["X-Sim-CSRF"]=document.body.dataset.csrfToken;
-    headers["Content-Type"]="application/json";}
-  return headers;
-}
-async function api(path,body){
-  if(!/^\/api\/[a-zA-Z0-9_/-]+$/.test(path))throw Error("Ogiltig lokal API-väg.");
-  const response=await fetch(path,{method:body===undefined?"GET":"POST",
-    headers:apiHeaders(body!==undefined),cache:"no-store",
-    body:body===undefined?undefined:JSON.stringify(body)});
-  const data=await response.json().catch(()=>({}));
-  if(response.status===401){$("local-api-auth-dialog")?.showModal();
-    throw Error("Lokal API-nyckel krävs.");}
-  if(!response.ok)throw Error((data.error?.code?data.error.code+": ":"")+
-    (data.error?.message||"HTTP "+response.status));
-  return data;
-}
+const apiRequest=window.SimApiClient.create({
+  getAccessKey:()=>sessionStorage.getItem(KEY)||"",
+  csrfToken:document.body.dataset.csrfToken,
+  includeErrorCode:true,
+  validatePath:path=>/^\/api\/[a-zA-Z0-9_/-]+$/.test(path),
+  onUnauthorized:()=>{
+    $("local-api-auth-dialog")?.showModal();
+    return "Lokal API-nyckel krävs.";
+  },
+});
+const api=(path,body)=>apiRequest(path,{
+  method:body===undefined?"GET":"POST",
+  body,
+});
 function emptyDocument(){
   return {schemaVersion:3,id:"sim-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
     revision:0,elements:[],relations:[],facts:[],

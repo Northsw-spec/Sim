@@ -743,6 +743,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 )
                 raw = raw.replace(
                     '<script type="module" src="/app.js"></script>',
+                    '<script src="/api-client.js"></script>\n'
                     '<script type="module" src="/legacy/sim-ui.js"></script>'
                 )
                 raw = raw.replace(
@@ -785,7 +786,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/api-client.js": "api-client.js", "/classic-document.js": "classic-document.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()

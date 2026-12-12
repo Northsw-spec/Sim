@@ -94,6 +94,23 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(root_status, 200)
         self.assertIn(b'href="/advanced"', root)
         self.assertIn(b'DHCP-PCAP', root)
+        self.assertLess(root.index(b'src="/api-client.js"'),
+                        root.index(b'type="module" src="/legacy/sim-ui.js"'))
+        classic_status, classic = self.call("GET", "/classic", authenticated=False)
+        self.assertEqual(classic_status, 200)
+        self.assertLess(classic.index(b'src="/api-client.js"'),
+                        classic.index(b'src="/classic-document.js"'))
+        self.assertLess(classic.index(b'src="/classic-document.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(page.index(b'src="/api-client.js"'),
+                        page.index(b'src="/v3.js"'))
+        api_status, api_client = self.call("GET", "/api-client.js", authenticated=False)
+        self.assertEqual(api_status, 200)
+        self.assertIn(b"SimApiClient", api_client)
+        document_status, document_module = self.call(
+            "GET", "/classic-document.js", authenticated=False)
+        self.assertEqual(document_status, 200)
+        self.assertIn(b"SimClassicDocument", document_module)
         script_status, script = self.call("GET", "/v3.js", authenticated=False)
         self.assertEqual(script_status, 200)
         self.assertIn(b"SimV3Dhcp.create", script)

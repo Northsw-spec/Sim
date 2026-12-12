@@ -40,35 +40,23 @@ const state = {
   lastRunCount: 0,
 };
 
-function nextFreeId(prefix, items) {
-  const ids = new Set(items.map((item) => item.id));
-  let index = 1;
-  while (ids.has(`${prefix}-${index}`)) index++;
-  return `${prefix}-${index}`;
-}
-
 function freshDocument() {
   return { schemaVersion: 1, id: `network-${Math.random().toString(36).slice(2, 9)}`, revision: 0, simTimeLimit: "10s", seed: 1, modules: [], links: [], settings: [] };
 }
 
 const csrfToken = document.body.dataset.csrfToken;
 function accessKey() { return sessionStorage.getItem(accessKeyName) || ""; }
-function requestHeaders() {
-  return { "Content-Type": "application/json", "X-Sim-CSRF": csrfToken, "X-Sim-Access-Key": accessKey() };
-}
-
-async function api(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (options.body !== undefined) Object.assign(headers, requestHeaders());
-  else if (path.startsWith("/api/") && path !== "/api/health") headers["X-Sim-Access-Key"] = accessKey();
-  const response = await fetch(path, { ...options, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), cache: "no-store" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = data.error || {};
-    throw new Error(error.message || `HTTP ${response.status}`);
-  }
-  return data;
-}
+const api = window.SimApiClient.create({
+  getAccessKey: accessKey,
+  csrfToken,
+});
+const {
+  nextFreeId, moduleWithoutId, getV2Interface, reconcileInterfaces,
+} = window.SimClassicDocument;
+const isV2 = (documentValue = state.document) =>
+  window.SimClassicDocument.isV2(documentValue);
+const activeNetwork = (documentValue = state.document) =>
+  window.SimClassicDocument.activeNetwork(documentValue);
 
 function toast(message, error = false) {
   const element = $("#toast");
@@ -127,66 +115,6 @@ function selectItem(kind, id) {
   renderInspector();
 }
 
-
-function isV2(documentValue = state.document) { return documentValue?.schemaVersion === 2; }
-
-// Read-only v1-compatible view: v2 remains the sole authoritative document.
-// Editing functions must mutate v2 directly, never this projected view.
-function activeNetwork(net = state.document) {
-  if (!isV2(net)) return net;
-  const byInterface = new Map(net.interfaces.map((port) => [port.id, port]));
-  const endpoint = (id) => {
-    const port = byInterface.get(id);
-    if (!port) throw new Error("Nätverksdokumentet innehåller en okänd interface-referens.");
-    return { moduleId: port.deviceId, gate: port.binding.gate, index: port.binding.index };
-  };
-  return {
-    modules: net.devices.map((device) => ({ id: device.id, ...device.binding })),
-    links: net.links.map((link) => ({
-      id: link.id, source: endpoint(link.sourceInterfaceId),
-      destination: endpoint(link.destinationInterfaceId), ...link.binding,
-    })),
-    settings: net.inetOverrides.settings,
-  };
-}
-
-function moduleWithoutId(module) { const { id, ...binding } = module; return binding; }
-
-function getV2Interface(documentValue, deviceId, gate, index) {
-  return documentValue.interfaces.find((port) =>
-    port.deviceId === deviceId && port.binding.gate === gate && port.binding.index === index);
-}
-
-function reconcileInterfaces(candidate, deviceId, gateSizes) {
-  const existing = candidate.interfaces.filter((port) => port.deviceId === deviceId);
-  const desired = new Set();
-  for (const [gate, count] of Object.entries(gateSizes)) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(gate) || !Number.isInteger(count) || count < 0 || count > 8192) {
-      throw new Error("Gate-storlekar måste bestå av giltiga NED-gates med heltalsstorlek.");
-    }
-    for (let index = 0; index < count; index++) desired.add(gate + ":" + index);
-  }
-  for (const port of existing) {
-    if (desired.has(port.binding.gate + ":" + port.binding.index)) continue;
-    const occupied = candidate.links.some((link) => link.sourceInterfaceId === port.id || link.destinationInterfaceId === port.id);
-    const typed = candidate.ipv4Addresses.some((item) => item.interfaceId === port.id) ||
-      candidate.vlans.some((vlan) => vlan.memberships.some((member) => member.interfaceId === port.id)) ||
-      candidate.staticRoutes.some((route) => route.outgoingInterfaceId === port.id) ||
-      candidate.ospfInstances.some((instance) => instance.interfaceIds.includes(port.id)) ||
-      candidate.faults.some((fault) => fault.target.entity === "interface" && fault.target.id === port.id);
-    if (occupied || typed) throw new Error("Port " + port.id + " används av nätverksfakta. Koppla bort och ta bort referenserna innan gate-storleken ändras.");
-  }
-  candidate.interfaces = candidate.interfaces.filter((port) =>
-    port.deviceId !== deviceId || desired.has(port.binding.gate + ":" + port.binding.index));
-  for (const [gate, count] of Object.entries(gateSizes)) for (let index = 0; index < count; index++) {
-    if (getV2Interface(candidate, deviceId, gate, index)) continue;
-    candidate.interfaces.push({
-      id: nextFreeId("if", candidate.interfaces),
-      deviceId, kind: gate === "ethg" ? "ethernet" : "other",
-      adminState: "up", binding: { gate, index },
-    });
-  }
-}
 
 async function commitDocumentCandidate(candidate, intendedLayout = state.viewLayout) {
   const original = state.document;
