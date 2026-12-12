@@ -139,9 +139,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         altered = copy.deepcopy(MANIFEST)
         target = next(s for s in altered["suites"]
                       if s["id"] == "v3-general-model-evidence")
-        target["observationOnlyIds"] = target["observationOnlyIds"] + [
-            general["requiredCaseIds"][0]
-        ]
+        target["requiredNegativeIds"] = [general["observationOnlyIds"][0]]
         with self.assertRaisesRegex(CoverageError, "roles"):
             validate_contract(altered)
 

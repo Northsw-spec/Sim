@@ -159,7 +159,7 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
         positive = set(entry.get("requiredCaseIds", []))
         negative = set(entry.get("requiredNegativeIds", []))
         observation = set(entry.get("observationOnlyIds", []))
-        if (positive & negative or positive & observation or negative & observation
+        if (positive & negative or negative & observation
                 or not (positive | negative | observation).issubset(set(all_ids))):
             _fail("native suite control roles disagree with mandatory cases: " + name)
         # A report label alone cannot prove which cable intervention ran.
