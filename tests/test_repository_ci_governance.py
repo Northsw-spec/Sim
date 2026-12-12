@@ -60,6 +60,21 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("sourceCommit", source)
         self.assertIn("Launch actual extracted distribution", source)
 
+    def test_single_permanent_branch_policy_is_recorded(self):
+        """The lifecycle must be available to future sessions in authoritative docs."""
+        phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
+        steering = (ROOT / "STYRDOKUMENT.md").read_text(encoding="utf-8")
+        master = (ROOT / "MASTERPROMPT.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("main` + högst en tillfällig utvecklingsbranch", phase)
+        self.assertIn("**exakt en permanent Git-branch: `main`**", steering)
+        self.assertIn("**en tillfällig utvecklingsbranch**", master)
+        self.assertIn("only `main` is permanent", readme)
+        for doc in (phase, steering, master, readme):
+            self.assertIn("main", doc)
+        self.assertIn("**Merge kräver varje gång repoägarens uttryckliga godkännande.**", phase)
+        self.assertIn("**Radera därefter den tillfälliga remote-branchen**", phase)
+
     def test_current_phase_is_unambiguous_and_linked(self):
         phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
         self.assertIn("**Aktiv fas:** `P0-CI-GOVERNANCE`", phase)
