@@ -265,38 +265,6 @@ def resolve_parametric_submodule(
                             "selected NED module is conditionally absent: " + slot)
 
 
-def reviewed_parameter(
-    ned_type: str, name: str, inventory: Mapping[str, Any],
-    *, contracts: Sequence[NedTypeContract] = EFFECTIVE_NED_CONTRACTS,
-) -> str:
-    """Prove a single parameter even when *other* inherited fields are unknown.
-
-    We may verify a directly declared leaf field while declining to claim its
-    complete parameter set. Unknown ancestors must never be treated as proof
-    that a parameter is absent from upstream NED.
-    """
-    types = verify_types(inventory, contracts)
-    profiles = types.modules
-    current = ned_type
-    visited: set[str] = set()
-    while current is not None:
-        if current in visited:
-            raise DocumentError("INVALID_NED_CONTRACT", "cyclic NED inheritance")
-        visited.add(current)
-        profile = profiles.get(current)
-        if profile is None:
-            raise DocumentError("INCOMPLETE_NED_CONTRACT",
-                                "unreviewed inherited NED parameter: " + name)
-        if name in profile.own_parameters:
-            return profile.own_parameters[name]
-        if not profile.complete_parameter_inheritance:
-            raise DocumentError("INCOMPLETE_NED_CONTRACT",
-                                "unreviewed inherited NED parameter: " + name)
-        current = profile.parent
-    raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                        "unknown NED parameter: " + name)
-
-
 def _validate_value(kind: str, value: Any, label: str) -> None:
     if kind == "bool":
         valid = type(value) is bool
