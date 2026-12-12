@@ -1,7 +1,7 @@
 /* Owns motor-vector observation state and its cancellable screen playback. */
 export function attachSimRunTimeline({$,state,api}){
   let playbackGeneration=0;
-  let observedTimeline=null,observedIndex=-1;
+  let observedTimeline=null,observedIndex=-1,observedSourceFingerprint=null;
   function observedSampleDescription(sample,index,total){
     return "ENGINE VECTOR · "+(index+1)+"/"+total+"\n"+
       "Simuleringstid (från .vec): "+sample.simTimeSeconds+" s\n"+
@@ -24,9 +24,13 @@ export function attachSimRunTimeline({$,state,api}){
   async function loadObservedTimeline(runId,status){
     if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt INET-körnings-ID.");
     const current=state.lastRun,epoch=state.epoch;
-    if(!current||current.id!==runId)throw Error("Körningen är inte längre aktuell.");
+    const fingerprint=JSON.stringify(state.document);
+    if(!current||current.id!==runId||
+       (current.documentFingerprint&&current.documentFingerprint!==fingerprint))
+      throw Error("Körningen är inte längre aktuell.");
     const data=await api("/api/runs/"+runId+"/observations");
-    if(current!==state.lastRun||epoch!==state.epoch)return;
+    if(current!==state.lastRun||epoch!==state.epoch||
+       JSON.stringify(state.document)!==fingerprint)return;
     if(data.runId!==runId||data.status!==status||
        data.claim!=="ENGINE_VECTOR_OBSERVATION_ONLY"||
        data.packetHopObserved!==false||data.portToPortBinding!==false||
@@ -38,7 +42,7 @@ export function attachSimRunTimeline({$,state,api}){
          typeof x.signal!=="string"||typeof x.simTimeSeconds!=="string"||
          typeof x.rawValue!=="string"||!Number.isInteger(x.vectorId)))
       throw Error("Tidslinjen saknar verifierbar källa eller påstår obestyrkt paketväg.");
-    observedTimeline=data;observedIndex=-1;playbackGeneration++;
+    observedTimeline=data;observedIndex=-1;observedSourceFingerprint=fingerprint;playbackGeneration++;
     $("probe-replay").textContent="Spela upp INET-vektorsignaler";
     const prior=$("observed-timeline");prior?.remove();
     const section=document.createElement("section");section.id="observed-timeline";
@@ -87,17 +91,20 @@ export function attachSimRunTimeline({$,state,api}){
     try{
       for(let i=0;i<timeline.observations.length;i++){
         if(generation!==playbackGeneration||epoch!==state.epoch||
-           observedTimeline!==timeline)return;
+           observedTimeline!==timeline||
+           JSON.stringify(state.document)!==observedSourceFingerprint)return;
         showObservedSample(i);
         await new Promise(resolve=>setTimeout(resolve,180));
       }
     }finally{
-      if(generation===playbackGeneration&&epoch===state.epoch)
+      if(generation===playbackGeneration&&epoch===state.epoch&&
+         JSON.stringify(state.document)===observedSourceFingerprint)
         $("probe-replay").disabled=false;
     }
   }
   function reset(){
     playbackGeneration++;observedTimeline=null;observedIndex=-1;
+    observedSourceFingerprint=null;
     $("probe-replay").disabled=true;
     $("probe-replay").textContent="Spela upp igen";
     $("observed-timeline")?.remove();

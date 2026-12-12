@@ -31,6 +31,14 @@ resolveEvidence({});
 await staleEvidence;
 assert.equal(requestedPath,"/api/runs/"+runId+"/icmp-replies");
 console.log("PASS stale evidence response does not render into a newer workspace");
+// A direct edit without an epoch bump must not authorize old evidence.
+state.lastRun={id:runId,epoch:state.epoch,sourceId:"source",revision:2,
+  sourceDocumentSha256:sha};
+const sameEpochEvidence=evidence.showVerifiedIcmpReplies(runId,"ENGINE_TESTED");
+state.document={id:"source",revision:2,metadata:"changed without epoch"};
+resolveEvidence({});
+await sameEpochEvidence;
+assert.equal(requestedPath,"/api/runs/"+runId+"/icmp-replies");
 
 const timelineSource=await readFile(
   new URL("../webapp/legacy/sim-run-timeline.js",import.meta.url),"utf8");
@@ -54,6 +62,13 @@ timeline.reset();
 assert.equal(replay.disabled,true);
 assert.equal(replay.textContent,"Spela upp igen");
 console.log("PASS stale observation response is ignored and playback resets");
+timelineState.document={id:"source",revision:2};
+const sameEpochTimeline=timeline.loadObservedTimeline(runId,"ENGINE_TESTED");
+timelineState.document={id:"source",revision:2,metadata:"changed without epoch"};
+resolveTimeline({});
+await sameEpochTimeline;
+assert.equal(replay.textContent,"Spela upp igen");
+console.log("PASS same-epoch mutations cannot attach obsolete native evidence");
 
 // Regression: a response that arrives after changing projects cannot render
 // either a terminal receipt or a still-running status into the new workspace.

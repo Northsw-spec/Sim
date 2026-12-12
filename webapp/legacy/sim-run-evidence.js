@@ -1,5 +1,15 @@
 /* Validates and presents evidence returned by real Sim/INET runs. */
 export function attachSimRunEvidence({$,state,api,details,loadObservedTimeline,kernelReplay}){
+  // Detect same-epoch in-memory source mutations, not only project switches.
+  const sourceFingerprint=()=>JSON.stringify(state.document);
+  function currentEvidence(token,epoch,fingerprint){
+    return token===state.lastRun&&epoch===state.epoch&&
+      token.sourceId===state.document?.id&&
+      token.revision===state.document?.revision&&
+      token.sourceDocumentSha256===state.sourceDocumentSha256&&
+      sourceFingerprint()===fingerprint&&
+      (!token.documentFingerprint||token.documentFingerprint===fingerprint);
+  }
   async function downloadProbeEvidence(runId){
     if(!/^[a-f0-9]{32}$/.test(runId))throw Error("Ogiltigt körnings-ID.");
     const bytes=await api.download("/api/runs/"+runId+"/evidence");
@@ -12,14 +22,14 @@ export function attachSimRunEvidence({$,state,api,details,loadObservedTimeline,k
   }
 
   async function showVerifiedIcmpReplies(runId,status){
-    const token=state.lastRun,epoch=state.epoch;
+    const token=state.lastRun,epoch=state.epoch,fingerprint=sourceFingerprint();
     if(!token||token.id!==runId||token.epoch!==epoch||
        token.sourceId!==state.document?.id||
        token.revision!==state.document?.revision||
        token.sourceDocumentSha256!==state.sourceDocumentSha256)
       throw Error("ICMP-resultatet hör till en annan källrevision.");
     const verified=await api("/api/runs/"+runId+"/icmp-replies");
-    if(token!==state.lastRun||epoch!==state.epoch)return;
+    if(!currentEvidence(token,epoch,fingerprint))return;
     if(verified.runId!==runId||verified.status!==status||
        verified.sourceDocumentId!==token.sourceId||
        verified.sourceRevision!==token.revision||
@@ -63,14 +73,14 @@ export function attachSimRunEvidence({$,state,api,details,loadObservedTimeline,k
   }
 
   async function showVerifiedArpCounters(runId,status){
-    const token=state.lastRun,epoch=state.epoch;
+    const token=state.lastRun,epoch=state.epoch,fingerprint=sourceFingerprint();
     if(!token||token.id!==runId||token.epoch!==epoch||
        token.sourceId!==state.document?.id||
        token.revision!==state.document?.revision||
        token.sourceDocumentSha256!==state.sourceDocumentSha256)
       throw Error("ARP-resultatet hör till en annan källrevision.");
     const verified=await api("/api/runs/"+runId+"/arp-counters");
-    if(token!==state.lastRun||epoch!==state.epoch)return;
+    if(!currentEvidence(token,epoch,fingerprint))return;
     if(verified.runId!==runId||verified.status!==status||
        verified.sourceDocumentId!==token.sourceId||
        verified.sourceRevision!==token.revision||
@@ -127,14 +137,14 @@ export function attachSimRunEvidence({$,state,api,details,loadObservedTimeline,k
   }
 
   async function showVerifiedEthernetPcap(runId,status){
-    const token=state.lastRun,epoch=state.epoch;
+    const token=state.lastRun,epoch=state.epoch,fingerprint=sourceFingerprint();
     if(!token?.pcapRequested||token.id!==runId||token.epoch!==epoch||
        token.sourceId!==state.document?.id||
        token.revision!==state.document?.revision||
        token.sourceDocumentSha256!==state.sourceDocumentSha256)
       throw Error("PCAP tillhör inte den uttryckligen valda källrevisionen.");
     const verified=await api("/api/runs/"+runId+"/ethernet-pcap");
-    if(token!==state.lastRun||epoch!==state.epoch)return;
+    if(!currentEvidence(token,epoch,fingerprint))return;
     if(verified.runId!==runId||verified.status!==status||
        verified.sourceDocumentId!==token.sourceId||
        verified.sourceRevision!==token.revision||
