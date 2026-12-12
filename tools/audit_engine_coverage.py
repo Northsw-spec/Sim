@@ -222,6 +222,46 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     if key in seen_fact_counts:
                         _fail("duplicate native source fact multiplicity entry: " + identity)
                     seen_fact_counts.add(key)
+        native_cases = entry.get("requiredNativeRootByCase")
+        if name == "v3-general-model-evidence" and native_cases is None:
+            _fail("native-root positive behavior lacks mandatory source obligations")
+        if native_cases is not None:
+            required_native_ids = {item for item in all_ids
+                                   if item.startswith("general-linear-native-")
+                                   and item.endswith("-positive")}
+            if (name != "v3-general-model-evidence"
+                    or not isinstance(native_cases, dict)
+                    or set(native_cases) != required_native_ids
+                    or not required_native_ids.issubset(positive)
+                    or (required_native_ids & (negative | observation))):
+                _fail("native-root source obligations missing or contradictory: " + name)
+            for identity, rule in native_cases.items():
+                if (not isinstance(rule, dict) or set(rule) != {
+                        "documentId", "nedType", "source", "destination",
+                        "seed", "simTimeLimit", "count", "moduleParameters"}
+                        or rule["documentId"] != identity
+                        or rule["nedType"] != "inet.networks.ethernet.LinearNetwork"
+                        or type(rule["seed"]) is not int or rule["seed"] != 17
+                        or rule["simTimeLimit"] != "4s"
+                        or type(rule["count"]) is not int or rule["count"] != 3
+                        or rule["source"] not in {"client", "server"}
+                        or rule["destination"] not in {"client", "server"}
+                        or rule["source"] == rule["destination"]):
+                    _fail("native-root positive case has an invalid source contract: " + identity)
+                children = rule["moduleParameters"]
+                if not isinstance(children, dict) or len(children) > 16:
+                    _fail("native-root case children must be a bounded JSON object")
+                for path, values in children.items():
+                    if (not isinstance(path, str)
+                            or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*){0,3}", path)
+                            or not isinstance(values, dict) or len(values) > 16
+                            or any(not isinstance(key, str)
+                                   or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", key)
+                                   or type(value) not in {str, int, float, bool}
+                                   for key, value in values.items())):
+                        _fail("native-root case has malformed bounded child parameters")
+                if "numApps" in children.get(rule["source"], {}):
+                    _fail("native-root PingApp conflicts with authored numApps")
         indexed[name] = entry
     sources = manifest.get("proofSourceSuiteIds")
     if (not isinstance(sources, list) or not sources
@@ -269,6 +309,51 @@ def _check_case(case: Mapping[str, Any], commit: str,
         _fail("missing or malformed raw-file SHA-256 evidence: " + identity)
     if "workingTreeClean" in case and case["workingTreeClean"] is not True:
         _fail("unclean or invalid report source-tree provenance: " + identity)
+
+
+def _assert_native_root_source_case_contract(
+    case: Mapping[str, Any], document: Mapping[str, Any],
+    rule: Mapping[str, Any],
+) -> None:
+    """Bind the engine's *actual* native document and two raw ping scalars.
+
+    A green PingApp run from a different host, different NED network, or a
+    weaker counter rubric must not replace the required source-owned case.
+    Independent replay separately proves every raw observation and checksum.
+    """
+    identity = rule["documentId"]
+    root = {
+        "nedType": rule["nedType"],
+        "modelContract": "inet-ast-4.7.0",
+        "parameters": {},
+        "icmpProbe": {"source": rule["source"],
+                      "destination": rule["destination"], "count": rule["count"]},
+    }
+    if rule["moduleParameters"]:
+        root["moduleParameters"] = rule["moduleParameters"]
+    expected = {
+        "schemaVersion": 3, "id": identity, "revision": 0,
+        "elements": [], "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": rule["simTimeLimit"],
+                       "seed": rule["seed"], "nativeRoot": root},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    if document != expected or case.get("documentId") != identity:
+        _fail("native-root raw source document was replaced or weakened: " + identity)
+    asserted = case.get("assertions")
+    if not isinstance(asserted, list) or len(asserted) != 2:
+        _fail("native-root real traffic requires two nonempty raw counter assertions")
+    expected_scalars = [
+        {"moduleId": rule["source"], "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": ">=", "expected": 2}
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]
+    actual = [
+        {key: item.get(key) for key in expected_scalars[0]}
+        for item in asserted if isinstance(item, dict)
+    ]
+    if actual != expected_scalars:
+        _fail("native-root PingApp counters, source or thresholds drifted: " + identity)
 
 
 def _can_prove_fact_kind(
@@ -480,7 +565,9 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
-            if source_rule is not None or (name in proof_source_suites and identity not in negative):
+            native_rule = entry.get("requiredNativeRootByCase", {}).get(identity)
+            if (source_rule is not None or native_rule is not None
+                    or (name in proof_source_suites and identity not in negative)):
                 # A verified assertion is not enough to prove a *fact kind*:
                 # tie it to the exact source document whose SHA was preserved.
                 try:
@@ -497,6 +584,8 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if source_rule is not None:
                     _assert_source_case_contract(case, doc, source_rule)
                     _assert_same_control_family(case, doc, control_families)
+                if native_rule is not None:
+                    _assert_native_root_source_case_contract(case, doc, native_rule)
                 if not _can_prove_fact_kind(identity, negative, observation_only):
                     # Neither negative controls nor construction-only/idle
                     # engine runs can prove executable protocol semantics,

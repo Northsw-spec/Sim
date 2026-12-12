@@ -150,6 +150,84 @@ class EngineProofCoverageContracts(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, "roles"):
             validate_contract(altered)
 
+    def test_native_root_source_contract_cannot_swap_models_hosts_or_ping_rubric(self):
+        from tools.audit_engine_coverage import _assert_native_root_source_case_contract
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-general-model-evidence")
+        rules = entry["requiredNativeRootByCase"]
+        self.assertEqual(len(rules), 3)
+        for identity, rule in rules.items():
+            with self.subTest(case=identity):
+                native_root = {
+                    "nedType": rule["nedType"],
+                    "modelContract": "inet-ast-4.7.0",
+                    "parameters": {},
+                    "icmpProbe": {"source": rule["source"],
+                                  "destination": rule["destination"], "count": rule["count"]},
+                }
+                if rule["moduleParameters"]:
+                    native_root["moduleParameters"] = copy.deepcopy(rule["moduleParameters"])
+                doc = {"schemaVersion": 3, "id": identity, "revision": 0,
+                       "elements": [], "relations": [], "facts": [],
+                       "simulation": {"seed": rule["seed"],
+                                      "simTimeLimit": rule["simTimeLimit"],
+                                      "nativeRoot": native_root},
+                       "inetOverrides": {"status": "NO_OVERRIDES", "settings": []}}
+                case = {"documentId": identity, "assertions": [
+                    {"moduleId": rule["source"], "moduleSuffix": "app[0]",
+                     "scalar": scalar, "operator": ">=", "expected": 2,
+                     "matches": 1, "actual": "3", "passed": True}
+                    for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+                ]}
+                _assert_native_root_source_case_contract(case, doc, rule)
+                for attack in ("wrong_root", "wrong_source", "wrong_destination",
+                               "fewer_packets", "wrong_seed", "missing_children",
+                               "wrong_scalar", "weaker_threshold", "foreign_module",
+                               "dropped_assertion", "weaker_override"):
+                    wrong_doc = copy.deepcopy(doc)
+                    wrong_case = copy.deepcopy(case)
+                    if attack == "wrong_root":
+                        wrong_doc["simulation"]["nativeRoot"]["nedType"] = (
+                            "inet.networks.ppp.LinearNetwork")
+                    elif attack == "wrong_source":
+                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["source"] = "switch"
+                    elif attack == "wrong_destination":
+                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["destination"] = "switch"
+                    elif attack == "fewer_packets":
+                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["count"] = 1
+                    elif attack == "wrong_seed":
+                        wrong_doc["simulation"]["seed"] = 18
+                    elif attack == "missing_children":
+                        wrong_doc["simulation"]["nativeRoot"].pop("moduleParameters", None)
+                        if not rule["moduleParameters"]:
+                            wrong_doc["simulation"]["nativeRoot"]["moduleParameters"] = {}
+                    elif attack == "wrong_scalar":
+                        wrong_case["assertions"][1]["scalar"] = "simTime"
+                    elif attack == "weaker_threshold":
+                        wrong_case["assertions"][1]["expected"] = 0
+                    elif attack == "foreign_module":
+                        wrong_case["assertions"][0]["moduleId"] = "server" if rule["source"] == "client" else "client"
+                    elif attack == "dropped_assertion":
+                        wrong_case["assertions"].pop()
+                    else:
+                        wrong_doc["inetOverrides"]["settings"].append({"moduleId": "client"})
+                    with self.subTest(attack=attack):
+                        with self.assertRaises(CoverageError):
+                            _assert_native_root_source_case_contract(
+                                wrong_case, wrong_doc, rule)
+                corrupted = copy.deepcopy(MANIFEST)
+                replaced = next(s for s in corrupted["suites"]
+                                if s["id"] == "v3-general-model-evidence")
+                replaced["requiredNativeRootByCase"][identity]["count"] = 0
+                with self.assertRaisesRegex(CoverageError, "source contract"):
+                    validate_contract(corrupted)
+        missing = copy.deepcopy(MANIFEST)
+        target = next(s for s in missing["suites"]
+                      if s["id"] == "v3-general-model-evidence")
+        target["requiredNativeRootByCase"].pop(next(iter(rules)))
+        with self.assertRaisesRegex(CoverageError, "obligations"):
+            validate_contract(missing)
+
     def test_timed_fault_proof_contract_requires_all_fifteen_native_cases(self):
         # The real >400 SendHop stress is a mandatory source-bound test,
         # not an unreported sidecar. The existing fourteen controls stay.
