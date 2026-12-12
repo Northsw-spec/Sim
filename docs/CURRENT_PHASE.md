@@ -6,7 +6,7 @@
 **Avslutade utvecklingsspår:** PR #3 och PR #4 mergade; respektive tillfälliga remote-branch raderad.  
 **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE** (verifierad efter merge och aktivt branchskydd 2026-12-12).  
 **Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**; starta först efter avslutad status-PR och verifierad `main`.  
-**Aktuellt administrativa spår:** `P0-STATUS-SYNC` — **IN_PROGRESS** i en enda tillfällig dokumentations-PR [#5](https://github.com/Northsw-spec/Sim/pull/5) på `docs/p0-closeout-phase-sync` → `main`; ingen P1-produktkod ingår.  
+**Fasövergångens ändrings-PR:** [#5](https://github.com/Northsw-spec/Sim/pull/5), `docs/p0-closeout-phase-sync` → `main`, dokumentation och regressionstester enbart. **Öppen/mergad status är avsiktligt inte hårdkodad:** verifiera PR och brancher live vid varje uppdrag.  
 **Produktstatus:** Teknisk baslinje integrerad; **inte produktionsklar eller Packet Tracer-ekvivalent**.
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
@@ -24,7 +24,7 @@
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
-**Aktuell tillämpning:** PR #4 mergades på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Dess tillfälliga branch är borttagen, och GitHub visade därefter endast `main` före att denna administrativa dokumentationsbranch skapades. Nu gäller `main` + `docs/p0-closeout-phase-sync` (en enda Draft-PR #5). Skapa ingen parallell branch. Efter godkänd merge och verifiering av den nya `main`-SHA:n ska även denna branch raderas. Denna stående branchpolicy upphäver äldre påståenden om att all framtida utveckling måste ske i den gamla PR #3 eller kräver en permanent extra branch. Den upphäver **inte** förbuden mot gissade nätverksfakta, alternativa simulatorer och falsk native-evidens.
+**Tillämpning vid fasövergången:** PR #4 mergades på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Dess tillfälliga branch raderades; GitHub visade därefter endast `main`. PR #5 är ändringsspåret för denna statusövergång och får inte ha en parallell branch. **Om PR #5 fortfarande är öppen:** fortsätt bara där; **om den är mergad:** kontrollera ny `main`-SHA och att tillfällig branch raderats innan en P1-PR öppnas. Denna stående branchpolicy upphäver äldre påståenden om att all framtida utveckling måste ske i den gamla PR #3 eller kräver en permanent extra branch. Den upphäver **inte** förbuden mot gissade nätverksfakta, alternativa simulatorer och falsk native-evidens.
 
 ## P0 – avslutad CI-reparation och leveransstyrning (DONE)
 
@@ -45,11 +45,11 @@
 
 Antalet obligatoriska godkännande-reviews är **0** (ägaren kan använda samma enda-PR-flöde). Path-filtrerade Linux-/native-jobb är **inte alltid obligatoriska statuskontexter i ruleset** men måste utföras och passera för tillämpliga produkt-/motorändringar enligt styrdokumenten. Ett saknat, överhoppat eller rött relevant jobb är aldrig ett leveransbevis.
 
-**Branch-städning:** Efter PR #4 visade GitHub endast `main`, inga öppna PR och skyddad default-branch. Den nuvarande `docs/p0-closeout-phase-sync` är den enda nya tillfälliga branchen och omfattar **enbart statussynkronisering**.
+**Branch-städning:** Efter PR #4 visade GitHub endast `main`, inga öppna PR och skyddad default-branch. PR #5 använder `docs/p0-closeout-phase-sync` enbart för statussynkronisering. Läs GitHubs aktuella branchlista för att avgöra om denna branch fortfarande finns eller redan har raderats.
 
 **Evidensgräns:** Historisk PR #3 native-acceptans omfattade 97 fall: 90 beteendeassertade och 7 `ENGINE_TESTED` konstruktion-only. En grön post-merge-matris betyder inte att ej testade protokoll eller leverantörsbeteenden fungerar. Produkten är fortfarande inte fullständig eller godkänd för kommersiell distribution; säkerhets-, licens- och omfattningsgrindar består.
 
-**Efter detta dokumentations-PR:** Kontrollera att två obligatoriska Static CI-jobb passerar på exakt PR-HEAD, granska diffen och invänta ägarens uttryckliga mergegodkännande. Efter merge: verifiera ny `main` och radera tillfällig branch. Starta först därefter en **enda** P1-PR för appomfattande integrerad produktacceptans. Inga nya protokoll innan P1:s kritiska arkitekturgrind godkänts.
+**PR #5 och övergång till P1:** Innan PR #5 får mergas måste de två obligatoriska Static CI-jobben passera på exakt PR-HEAD; granska diffen och kräv ägarens uttryckliga mergegodkännande. Om PR #5 redan är mergad ska dess nya `main` verifieras och dess tillfälliga branch vara borttagen. Starta först därefter **en** P1-PR för appomfattande integrerad produktacceptans. P1 är `NOT_STARTED` i denna dokumenterade revision; framtida status måste beläggas med live-GitHub och en ny fasuppdatering. Inga nya protokoll innan P1:s kritiska arkitekturgrind godkänts.
 
 ## Köordning efter P0
 
