@@ -27,15 +27,31 @@
 |---|---|---|
 | Källdomän, layout och lagring | DELVIS VERIFIERAD | [`validate_v3`](../sim/semantic_v3.py) kontrollerar topologi, fakta och fysisk IR. [Projektlagret](../sim/projects.py) kontrollerar dokument- och layoutrevisioner separat och verifierar publicerade projekt. Browserprovet utövar författad graf, negativ validering och Save/Open. Import och migrering behöver bredare sammansatta fall med källdokument, vylayout och återläsning. |
 | EngineIR och adapterägarskap | DELVIS VERIFIERAD | [`EngineIR`](../sim/engine_ir.py) bär identiteter, riktade kopplingar och typade effekter. [Projektionen](../sim/protocol_projection.py) styr adapterordning och källägarskap. [Kompilatorn](../sim/compiler.py) har fortfarande gemensamma INET-grindar för fysiska länkar och radio. Nya medier behöver ett bevis för att de kan läggas till utan återkommande ändring av kompilatorn. |
-| Protokoll- och applikationskomposition | DELVIS VERIFIERAD | Nativefallen täcker definierade profiler för Ethernet/IPv4, RSTP, VLAN, OSPFv2, DHCPv4, TCP, UDP, ICMP, PPP och WLAN. Större OSPF-domäner, fullständig konvergens och route-/grannobservationer samt generell radio- och vendor-funktion återstår. |
+| Protokoll- och applikationskomposition | DELVIS VERIFIERAD | Nativefallen täcker definierade profiler för Ethernet/IPv4, RSTP, VLAN, OSPFv2, DHCPv4, TCP, UDP, ICMP, PPP och WLAN. Det separata OSPF-provet verifierar trafik över tre routrar och uteblivna svar efter avbrott på transitlänken. Fullständig återkonvergens och route-/grannobservationer samt generell radio- och vendor-funktion återstår. |
 | Runner, journal och bevisgräns | DELVIS VERIFIERAD | [Runnern](../tools/run_scenario.py) använder faktisk OMNeT++/INET och [replay](../tools/verify_evidence.py) läser originalutdata. Positiva observationssvar kräver en slutförd och oberoende verifierbar körning. Webbarbetarens tilläggsbygge använder fortfarande `preexec_fn`; CPython avråder från detta i flertrådade processer. Ett test måste visa att processisolering och resursgränser bevaras vid ändring. |
 | Produktpaket och UI | DELVIS VERIFIERAD | Browserflödet återanvänder de autentiserade API:erna i Debian 13 och använder den pinnade motorinstallationen. Källbevis, verifierade vektorer och konstruktionsstatus har skilda betydelser. Uppgradering, full browserkompatibilitet, extern granskning och licensbeslut återstår. |
 
 **Riktning** Fortsätt med den befintliga v3/IR/native-kedjan och rätta verifierade gränsfel. Utbyggnad till nya protokollfamiljer väntar på de appomfattande arkitekturproverna.
 
+## Kvarstående OSPF-blockerare
+
+Kör `python3 tests/three_router_ospf_acceptance.py --engine-root <pinned-motor> --output <beviskatalog>`. Provet bevarar topologi, seed och ICMP-arbetslast över tre tidsfönster. På den intakta vägen ska alla tre PingApps få svar. Med en avbruten transitlänk ska enbart det första tidsfönstret få svar. Kontrollfallet med fysisk återanslutning måste fortfarande avvisas av [den versionsbundna grinden](../sim/runtime_interactions.py). INET 4.7.0 hanterar förlorad länkstatus i `Ospfv2::receiveSignal`, medan återkommen länkstatus saknar en motsvarande återstart av det nedstängda OSPF-gränssnittet. P1:s arkitekturprov C förblir öppet tills en stödd produktväg visar grannskap, faktisk route-installation och leverans före och efter ingreppet. Se [pinnad programkälla](https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/routing/ospfv2/Ospfv2.cc).
+
+## Uppmätta kostnader
+
+Lokalt, Debian 13 och Python 3.12 på `86012817b1b409c86c7d4d4cc80d0fdb32a2b375`. Fem CPU-tidsmätningar per operation efter en uppvärmningskörning med tvåswitchdokument från `build_typed_scale_document`. Mät in-process med `time.process_time_ns()` runt varje separat anrop.
+
+| Värdar | Validering, median | Kompilering, median |
+|---:|---:|---:|
+| 25 | 1,79 ms | 27,03 ms |
+| 100 | 5,78 ms | 56,07 ms |
+| 500 | 28,42 ms | 267,43 ms |
+
+`python tools/run_v3_scale_integration.py --engine-root <pinned-motor> --output <beviskatalog> --timeout 45` körde tio nativefall på samma revision på 49,90 s sammanlagt. Fallet med 500 värdar gav 36 063 vektorer och som mest cirka 402 MiB samplad RSS i motorprocessgruppen. Det är en observerad punkt, och måttet påverkas av när utvecklingsmiljön samplar gruppen. Ingen semantik eller gräns ändrades i syfte att förbättra mätvärdena.
+
 ## Öppna granskningsområden
 
 - Fullständig källgranskning av import, migrering och projektsparande samt återhämtning vid lagringsfel.
 - Verifiera modell, adaptertäckning och observerad protokollsemantik för arkitekturproverna A–D i masterprompten.
-- Koppla referensscenarier till separata produktkörningar och negativa kontroller.
-- Mät validering, kompilation, större motorfall, resursåtgång och browserrespons. Fastställ flaskhalsar före optimering.
+- Komplettera katalogens redan körda referenser med paketerat UI-flöde för reparation och jämförelse med referens.
+- Mät långvarig och samtidig användning, inklusive upprepade bevisexporter och större importfiler.

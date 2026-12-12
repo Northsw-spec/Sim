@@ -8,8 +8,8 @@
 - **Aktiv PR** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`.
 - **Aktuell HEAD och CI** GitHub visar exakt HEAD i [commitlistan](https://github.com/Northsw-spec/Sim/pull/6/commits) och grindarnas resultat i [Checks](https://github.com/Northsw-spec/Sim/pull/6/checks). Resultat från den integrerade baslinjen tillhör basens SHA.
 - **Basens CI** [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49019636790), [Linux-bygge](https://github.com/Northsw-spec/Sim/actions/runs/49019636546) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/49019637065) exekverade och passerade på bas-SHA:n.
-- **Öppna grindar** Integrerad arkitekturacceptans, återverifiering av referenskatalogen och fullständig verifiering av aktuell P1-HEAD.
-- **Nästa prioritet** Kör det paketerade browserflödet och jämför den exporterade körningen med oberoende replay och det exakta källdokumentet. Se [P1:s integrationsrapport](P1_INTEGRATED_ACCEPTANCE.md).
+- **Öppna grindar** Fullständig arkitekturacceptans enligt masterprompt §6.1. INET 4.7.0 blockerar OSPF-återkonvergens efter fysisk återanslutning. Se PR:ns checkar för aktuell SHA och referensreplay.
+- **Nästa prioritet** Fastställ en källbunden väg för observerbar OSPF-grannstatus och installerade rutter samt återhämtning efter fysisk återanslutning. Se [P1:s integrationsrapport](P1_INTEGRATED_ACCEPTANCE.md).
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
 
