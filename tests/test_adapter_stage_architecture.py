@@ -48,6 +48,43 @@ class AdapterStageArchitectureTests(unittest.TestCase):
         self.assertEqual(first.plan.seed, plan.seed)
         self.assertNotEqual(first.plan.settings, plan.settings)
 
+    def test_renderer_cannot_mutate_shared_baseline_through_closure(self):
+        from dataclasses import replace
+        document = validate_document(three_family_document(), INV)
+        schedule = plan_graph_bindings(document, GRAPH_BINDINGS)
+        context = AdapterCompilationContext.capture(document, INV, schedule)
+        before = EngineIR.from_graph(document)
+        first = schedule[0]
+        original = INV["declarations"][0]["sourceSha256"]
+
+        def corrupt_baseline(doc, plan, private):
+            result = first.renderer(doc, plan, private)
+            context.inventory.baseline["declarations"][0]["sourceSha256"] = "modified"
+            return result
+
+        malicious = replace(first, renderer=corrupt_baseline)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            apply_adapter_stage(malicious, document, before, INV, context)
+        self.assertEqual(INV["declarations"][0]["sourceSha256"], original)
+        self.assertEqual(context.inventory.fresh_adapter_inventory(), INV)
+
+    def test_profile_includes_nested_validation_and_preserves_rendered_model(self):
+        from tools.profile_adapter_pipeline import _profile_once
+        document = three_family_document()
+        timing = _profile_once(document, INV)
+        traced = _profile_once(document, INV, memory=True)
+        self.assertEqual(timing["modelDigestSha256"], traced["modelDigestSha256"])
+        self.assertEqual(timing["modelStatus"], traced["modelStatus"])
+        self.assertNotIn("maxPeakDeltaBytes", timing)
+        self.assertGreater(traced["validateEngineIR"]["count"], 0)
+        self.assertEqual({row["operation"] for row in traced["inventoryOperations"]},
+                         {"captureInventory", "freshInventory", "verifyInventory", "verifyShared"})
+        self.assertTrue({"adapter_stage:EngineIR", "adapter_stage:document"}.issubset(
+            {row["label"] for row in traced["copies"]}))
+        for row in traced["copies"] + traced["inventoryOperations"] + [traced["validateEngineIR"]]:
+            self.assertGreaterEqual(row["cpuMs"], 0)
+            self.assertGreaterEqual(traced["maxPeakDeltaBytes"], row["maxPeakDeltaBytes"])
+
     def test_compilation_context_fixes_app_ownership_before_renderers(self):
         from tools.typed_v3_multiapp_fixture import multiapp_document
         document = validate_document(multiapp_document(), INV)
