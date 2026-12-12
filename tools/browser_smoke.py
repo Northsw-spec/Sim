@@ -181,6 +181,18 @@ def main(argv: list[str] | None = None) -> int:
                         "#field-native-root-module-parameters").input_value())
                     if persisted != {"client": {"numApps": 0}}:
                         raise AssertionError("native root child parameters lost on seed edit")
+                    # Exercise the actual editor's typed native PingApp roundtrip.
+                    v3page.locator("#field-native-root-module-parameters").fill("{}")
+                    v3page.locator("#field-native-root-icmp-probe").fill(
+                        '{"source":"client","destination":"server","count":3}')
+                    v3page.locator("#confirm-edit").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    v3page.locator("#edit-native-root").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    probe = json.loads(v3page.locator(
+                        "#field-native-root-icmp-probe").input_value())
+                    if probe != {"source": "client", "destination": "server", "count": 3}:
+                        raise AssertionError("native ICMP probe lost on editor roundtrip")
                     v3page.locator("#field-native-root-type").select_option("")
                     v3page.locator("#confirm-edit").click()
                     expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
