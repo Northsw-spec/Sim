@@ -1,7 +1,13 @@
 # Arkitekturprioritering för PR #3 (2026-12-11)
 
-Detta är en kort prioritering utifrån den aktuella koden och den pinnade
-INET 4.7.0-källan, inte ett intyg om fullständig produkt- eller protokolltäckning.
+**Historisk arkitekturprioritering från PR #3 (nu mergad).** Punkterna nedan
+beskriver då identifierade tekniska förbättringsområden och är **inte den
+aktuella arbetsordningen**. Läs [CURRENT_PHASE.md](CURRENT_PHASE.md) för
+aktiv fas, aktuell PR, färdiga/väntande grindar och nästa uppgift.
+
+Detta är en kort prioritering utifrån kod och den pinnade INET 4.7.0-källan
+vid dokumentets ursprungliga datum, inte ett intyg om fullständig produkt-
+eller protokolltäckning.
 
 1. **Behåll källinventeringen fullständig och sanningsenlig.**
    `tools/inventory_ned_ast.py` läser nu även direkta och grupperade NED-anslutningar,
