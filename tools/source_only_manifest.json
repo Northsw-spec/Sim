@@ -273,6 +273,7 @@
     "tools/ned_reference_resolution.py",
     "tools/package_offline.py",
     "tools/profile_adapter_pipeline.py",
+    "tools/relink_inet_ospfv2.py",
     "tools/run_engine_matrix.py",
     "tools/run_engine_scale_matrix.py",
     "tools/run_local.py",

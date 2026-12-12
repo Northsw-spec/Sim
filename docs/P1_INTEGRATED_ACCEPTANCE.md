@@ -48,6 +48,12 @@ I upstream INET 4.7.0 anropar `Ospfv2::receiveSignal` `handleInterfaceDown` när
 
 Kör `python3 tests/three_router_ospf_acceptance.py --engine-root <pinnad-motor> --output <beviskatalog>`. Samma topologi, seed och ICMP-arbetslast körs intakt, med avbrott vid 45 s och med avbrott vid 45 s plus fysisk återanslutning vid 90 s. Båda grannarnas faktiska tillstånd, den installerade rutten och PingApps svar kontrolleras i varje tidsfönster. Rapporten innehåller grannövergångarnas tidsstämplar och SHA-256 för den ursprungliga loggen och `.rt`-filen. Scalar-, vector- och eventlogg-filerna ingår i runnerns råmanifest och verifieras genom separat replay. De tre fallen redovisas separat från den obligatoriska 97-fallsmatrisen.
 
+Det lokala tre-routerprovet observerade att båda grannarna gick till `Down` vid 45 s och återgick till `Full` runt 90,103 s. R1 drog tillbaka rutten till `192.168.2.0/24` vid 45,000011 s och installerade den igen vid 95,102803 s. Svaren i de tre fönstren var `5 → 5 → 5` för intakt länk, `5 → 0 → 0` efter kvarstående avbrott och `5 → 0 → 5` efter återanslutning.
+
+## Import, lagring och samtidiga körningar
+
+Det paketerade Chromium-provet importerar och migrerar ett v1-projekt till v3 med bevarad dokumentidentitet och fysisk länk. Den äldre nätverks-XML:en behålls för granskning och spärrar körning tills användaren uttryckligen anger typade IPv4- och ICMP-fakta. Provet sparar, blockerar sedan skrivning genom att tillfälligt ersätta testets projektkatalog med en vanlig fil och kontrollerar ett `503 LOCAL_IO_ERROR` samt byteidentiskt sparat original. En ny sparning, återöppning och två överlappande native-körningar verifierar att rätt dokument laddas och att bägge körningarna har separata identiteter och exporter som kan återspelas oberoende.
+
 ## Uppmätta kostnader
 
 Lokalt, Debian 13 och Python 3.12 på `86012817b1b409c86c7d4d4cc80d0fdb32a2b375`. Fem CPU-tidsmätningar per operation efter en uppvärmningskörning med tvåswitchdokument från `build_typed_scale_document`. Mät in-process med `time.process_time_ns()` runt varje separat anrop.

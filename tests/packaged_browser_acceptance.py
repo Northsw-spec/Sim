@@ -32,6 +32,20 @@ def startup(process: subprocess.Popen, log: Path) -> tuple[str, str]:
     raise RuntimeError("The package did not start with the pinned engine:\n" + safe_log[-4000:])
 
 
+def submit_editor(page) -> None:
+    page.locator("#confirm-edit").click()
+    expect(page.locator("#editor-dialog")).to_be_hidden()
+
+
+def edit_fact(page, kind, identity, owner, data, references=()):
+    page.locator("#new-fact").click()
+    page.locator("#field-kind").select_option(kind)
+    page.locator("#field-id").fill(identity)
+    page.locator("#field-owner").select_option(owner)
+    page.locator("#field-data").fill(json.dumps(data))
+    page.locator("#field-references").fill(json.dumps(references))
+
+
 def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
     page.goto(origin + "/advanced", wait_until="domcontentloaded")
     expect(page.locator("#auth-dialog")).to_be_visible()
@@ -44,18 +58,6 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#auth-dialog")).to_be_hidden()
     expect(page.locator("#status")).to_contain_text("Autentiserad")
 
-    def submit_editor() -> None:
-        page.locator("#confirm-edit").click()
-        expect(page.locator("#editor-dialog")).to_be_hidden()
-
-    def fact(kind, identity, owner, data, references=()):
-        page.locator("#new-fact").click()
-        page.locator("#field-kind").select_option(kind)
-        page.locator("#field-id").fill(identity)
-        page.locator("#field-owner").select_option(owner)
-        page.locator("#field-data").fill(json.dumps(data))
-        page.locator("#field-references").fill(json.dumps(references))
-
     for identity, model in (
         ("host-a", "inet.node.inet.StandardHost"),
         ("host-b", "inet.node.inet.StandardHost"),
@@ -64,28 +66,28 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
         page.locator("#new-device").click()
         page.locator("#field-id").fill(identity)
         page.locator("#field-type").select_option(model)
-        submit_editor()
+        submit_editor(page)
 
     page.locator("#new-link").click()
     page.locator("#field-id").fill("direct-ethernet")
     page.locator("#field-source").select_option("port-host-a-ethg-0")
     page.locator("#field-target").select_option("port-host-b-ethg-0")
-    submit_editor()
+    submit_editor(page)
 
-    fact("network.ipv4.address@1", "ip-a", "port-host-a-ethg-0",
+    edit_fact(page, "network.ipv4.address@1", "ip-a", "port-host-a-ethg-0",
          {"address": "invalid", "prefixLength": 24})
     page.locator("#confirm-edit").click()
     expect(page.locator("#editor-error")).to_contain_text("INVALID_FACT_VALUE")
     expect(page.locator("#facts-list .v3-record")).to_have_count(0)
     page.locator("#field-data").fill('{"address":"192.0.2.1","prefixLength":24}')
-    submit_editor()
-    fact("network.ipv4.address@1", "ip-b", "port-host-b-ethg-0",
+    submit_editor(page)
+    edit_fact(page, "network.ipv4.address@1", "ip-b", "port-host-b-ethg-0",
          {"address": "192.0.2.2", "prefixLength": 24})
-    submit_editor()
-    fact("network.traffic.icmp@2", "icmp", "host-a",
+    submit_editor(page)
+    edit_fact(page, "network.traffic.icmp@2", "icmp", "host-a",
          {"destinationAddress": "192.0.2.2", "startTime": "1s", "stopTime": "5s"},
          [{"role": "destination", "targetId": "host-b"}])
-    submit_editor()
+    submit_editor(page)
 
     page.locator("#project-name").fill("P1 Ethernet och ICMP")
     page.locator("#project-name").press("Tab")
@@ -132,8 +134,8 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     evidence.value.save_as(output / "browser-run-evidence.tar.gz")
 
     page.once("dialog", lambda dialog: dialog.accept("network.routing.bgp@1"))
-    fact("other", "unsupported", "", {})
-    submit_editor()
+    edit_fact(page, "other", "unsupported", "", {})
+    submit_editor(page)
     expect(page.locator("#readiness")).to_contain_text("motorblockerat")
     expect(page.locator("#run")).to_be_disabled()
     expect(page.locator("#run-observations")).to_be_hidden()
@@ -158,6 +160,26 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
         link["id"] for link in fixture_data["links"]
     }
     expect(page.locator("#status")).to_contain_text("Projektfil validerad och importerad som v3")
+    expect(page.locator("#readiness")).to_contain_text("motorblockerat")
+    expect(page.locator("#run")).to_be_disabled()
+
+    # Legacy XML remains reviewable until the user supplies typed source.
+    # Preserve the migrated cable and ports while explicitly authoring
+    # the fixture's original addressing and workload through the editor.
+    page.locator("#edit-overrides").click()
+    page.locator("#field-overrides").fill('{"settings":[],"status":"NO_OVERRIDES"}')
+    submit_editor(page)
+    for host, address in (("host-a", "10.0.0.1"), ("host-b", "10.0.0.2")):
+        (port,) = [item["id"] for item in migrated["elements"]
+                  if item["kind"] == "network.interface" and item["parentId"] == host]
+        edit_fact(page, "network.ipv4.address@1", f"address-{host}", port,
+                  {"address": address, "prefixLength": 24})
+        submit_editor(page)
+    edit_fact(page, "network.traffic.icmp@2", "migration-ping", "host-a",
+              {"destinationAddress": "10.0.0.2", "startTime": "0.2s", "stopTime": "1.5s"},
+              [{"role": "destination", "targetId": "host-b"}])
+    submit_editor(page)
+    expect(page.locator("#run")).to_be_enabled()
 
     with page.expect_response("**/api/projects/save") as saved:
         page.locator("#save").click()
@@ -213,6 +235,10 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
     assert len(set(ids)) == 2
 
     auth = {"X-Sim-Access-Key": access_key}
+    active_statuses = {"QUEUED", "PREPARING", "RUNNING"}
+    active = page.request.get(f"{origin}/api/runs", headers=auth)
+    assert active.ok
+    assert {run["id"] for run in active.json()["items"] if run["status"] in active_statuses} == set(ids)
     receipts = []
     for index, run_id in enumerate(ids, 1):
         run_url = f"{origin}/api/runs/{run_id}"
@@ -221,7 +247,7 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
             response = page.request.get(run_url, headers=auth)
             assert response.ok
             summary = response.json()
-            if summary["status"] not in {"QUEUED", "PREPARING", "RUNNING"}:
+            if summary["status"] not in active_statuses:
                 break
             time.sleep(0.25)
         assert summary["id"] == run_id and summary["status"] == "ENGINE_TESTED", summary

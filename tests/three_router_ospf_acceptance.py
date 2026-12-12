@@ -107,6 +107,9 @@ def verify_routes(output, label, result, expected):
     if installed != expected:
         raise RuntimeError(f"{label}: route state {installed} differed from {expected}")
     result["routeAtProbeStart"] = installed
+    result["routeTransitions"] = [
+        {"timeSeconds": str(stamp), "operation": action} for stamp, action in updates
+    ]
     result["routeLogSha256"] = hashlib.sha256(raw).hexdigest()
 
 
@@ -224,6 +227,16 @@ def main():
         )
         verify_routes(output, label, result, list(replies))
         verify_adjacencies(output, label, result, list(replies))
+        if label == "three-router-recovered":
+            last_neighbor_full = max(
+                min(Decimal(event["timeSeconds"]) for event in peer["transitions"]
+                    if event["to"] == "Full" and Decimal(event["timeSeconds"]) >= 90)
+                for peer in result["neighborTransitions"]
+            )
+            reinstall = min(Decimal(event["timeSeconds"]) for event in result["routeTransitions"]
+                            if event["operation"] == "+R" and Decimal(event["timeSeconds"]) >= 90)
+            if not last_neighbor_full <= reinstall < Decimal(145):
+                raise RuntimeError("The route was not reinstalled after both neighbors became Full")
         results.append(result)
     if any(not entry["workingTreeClean"] or entry["seed"] != intact["simulation"]["seed"]
            for entry in results) or len({entry["commitSha"] for entry in results}) != 1:

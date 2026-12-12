@@ -148,6 +148,9 @@ INET `src` and OMNeT++ `include`). Relink using the generated INET
 `src/Makefile` release object order and the same OMNeT++, FFmpeg, Z3,
 Python and OpenMP libraries. The refreshed payload replaces the source
 and library entries in the original PAX tar inventory. It is
-compressed with `xz -T2 -6` and split into 40 MiB chunks. The manifest
+compressed with `xz -T2 -6` and split into 40 MiB chunks. For the
+original build with cached release objects, the [relink tool](../../tools/relink_inet_ospfv2.py)
+runs the same compilation and linking steps and prints the resulting
+source and binary SHA-256. The manifest
 records the new hashes, sizes and unchanged upstream source identity.
 The runtime installer verifies both the archive and each restored file.
