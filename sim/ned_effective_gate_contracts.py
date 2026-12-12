@@ -33,6 +33,17 @@ NED_EFFECTIVE_GATE_CONTRACTS: tuple[NedEffectiveGateContract, ...] = (
         ),
     ),
     NedEffectiveGateContract(
+        owner_type="inet.node.ethernet.EthernetHub",
+        reviewed_ancestry_root_first=(
+            "inet.common.ModuleMixin",
+            "inet.common.SimpleModule",
+            "inet.node.ethernet.EthernetHub",
+        ),
+        expected_effective_gates=(
+            NedGateShape("ethg", "inout", True),
+        ),
+    ),
+    NedEffectiveGateContract(
         owner_type="inet.node.inet.StandardHost",
         reviewed_ancestry_root_first=(
             "inet.common.ModuleMixin",
