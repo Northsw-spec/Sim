@@ -44,6 +44,10 @@ required suite IDs before any expensive engine run. The native
 audit then requires original evidence from the **same clean HEAD**
 and the pinned engine binaries. Missing, duplicate, malformed
 or misattributed evidence must fail closed.
+A mandatory idle or construction-only case (even one also listed under
+`requiredCaseIds`) must **never** contribute to coverage of an executable
+protocol fact kind. Fact coverage requires positive asserted native behavior;
+negative and observation-only identities are excluded before fact collection.
 
 ## Evidence integrity
 

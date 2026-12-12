@@ -271,6 +271,17 @@ def _check_case(case: Mapping[str, Any], commit: str,
         _fail("unclean or invalid report source-tree provenance: " + identity)
 
 
+def _can_prove_fact_kind(
+    identity: str, negative: set[str], observation_only: set[str],
+) -> bool:
+    """Only independently asserted native behavior may cover an adapter fact.
+
+    A required test identity is not inherently a positive traffic result:
+    e.g. the compulsory idle scale case is also observation-only.
+    """
+    return identity not in negative and identity not in observation_only
+
+
 def _extract_suite_cases(report: Mapping[str, Any], fmt: str, name: str) -> list[dict[str, Any]]:
     """Use only the declared engine evidence format, never an implicit sidecar.
 
@@ -486,8 +497,11 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if source_rule is not None:
                     _assert_source_case_contract(case, doc, source_rule)
                     _assert_same_control_family(case, doc, control_families)
-                if name in proof_source_suites and identity in negative:
-                    continue  # Negative controls may not prove executable fact kinds.
+                if not _can_prove_fact_kind(identity, negative, observation_only):
+                    # Neither negative controls nor construction-only/idle
+                    # engine runs can prove executable protocol semantics,
+                    # even when listed among mandatory requiredCaseIds.
+                    continue
                 facts = doc.get("facts")
                 if not isinstance(facts, list):
                     _fail("positive source document missing facts: " + identity)

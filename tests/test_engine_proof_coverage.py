@@ -418,6 +418,36 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 with self.assertRaises(CoverageError):
                     _extract_suite_cases(malformed, entry["format"], entry["id"])
 
+    def test_observation_only_or_negative_cannot_claim_positive_protocol_fact_coverage(self):
+        from tools.audit_engine_coverage import _can_prove_fact_kind
+
+        scale = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-scale-evidence")
+        idle = "one-switch-25-idle"
+        # This is deliberately mandatory AND observation-only. It is not
+        # evidence of packet delivery, regardless of registered fact kinds.
+        self.assertIn(idle, scale["requiredCaseIds"])
+        self.assertIn(idle, scale["observationOnlyIds"])
+        self.assertFalse(_can_prove_fact_kind(
+            idle, set(scale.get("requiredNegativeIds", [])),
+            set(scale["observationOnlyIds"]),
+        ))
+        general = next(s for s in MANIFEST["suites"]
+                       if s["id"] == "v3-general-model-evidence")
+        observer = general["observationOnlyIds"][0]
+        self.assertFalse(_can_prove_fact_kind(
+            observer, set(general.get("requiredNegativeIds", [])),
+            set(general["observationOnlyIds"]),
+        ))
+        self.assertTrue(_can_prove_fact_kind(
+            "general-linear-native-icmp-positive", set(),
+            set(general["observationOnlyIds"]),
+        ))
+        self.assertFalse(_can_prove_fact_kind("any-negative", {"any-negative"}, set()))
+        self.assertFalse(_can_prove_fact_kind(
+            "double-labeled", {"double-labeled"}, {"double-labeled"},
+        ))
+
     def test_missing_registered_fact_kind_is_not_ignored(self):
         contract = copy.deepcopy(MANIFEST)
         contract["requiredBoundFactKinds"].pop()
