@@ -69,7 +69,8 @@ def _validate_groups(plan: EngineIR) -> dict[str, EngineGroup]:
             raise DocumentError("DUPLICATE_ID", "invalid or repeated generated compound group ID")
         groups[group.identity] = group
     for group in plan.groups:
-        if group.parent_group is not None and group.parent_group not in groups:
+        if group.parent_group is not None and (
+                not isinstance(group.parent_group, str) or group.parent_group not in groups):
             raise DocumentError("MISSING_REFERENCE", "compound group parent does not exist")
         if group.scalar_gates is not None:
             if not isinstance(group.scalar_gates, Mapping):
@@ -91,6 +92,8 @@ def _validate_groups(plan: EngineIR) -> dict[str, EngineGroup]:
         visited: set[str] = set()
         current: str | None = group.identity
         while current is not None:
+            if not isinstance(current, str) or current not in groups:
+                raise DocumentError("MISSING_REFERENCE", "compound group parent does not exist")
             if current in visited:
                 raise DocumentError("CYCLIC_PARENT", "compound module hierarchy is cyclic")
             visited.add(current)

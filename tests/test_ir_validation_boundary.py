@@ -15,7 +15,7 @@ from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_directed_fixture import directed_packet_document
 
 from sim.domain import DocumentError
-from sim.engine_ir import EngineIR, validate_engine_ir
+from sim.engine_ir import EngineGroup, EngineIR, validate_engine_ir
 from sim.ir_validation import validate_engine_ir as validate_ir_contracts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +95,16 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 with self.assertRaises(DocumentError) as caught:
                     validate_engine_ir(invalid, INV)
                 self.assertEqual((caught.exception.code, caught.exception.path), (code, path))
+
+    def test_missing_ancestor_does_not_depend_on_group_order(self):
+        for missing in ("absent", []):
+            groups = (EngineGroup("child", "parent"), EngineGroup("parent", missing))
+            for order in (groups, groups[::-1]):
+                with self.subTest(groups=order):
+                    with self.assertRaises(DocumentError) as caught:
+                        validate_engine_ir(replace(self._plan(), groups=order), INV)
+                    self.assertEqual(caught.exception.code, "MISSING_REFERENCE")
+                    self.assertEqual(caught.exception.path, "$")
 
     def test_data_contract_has_no_compile_or_runtime_dependency(self):
         model = (ROOT / "sim/engine_ir.py").read_text(encoding="utf-8")
