@@ -23,10 +23,10 @@ def _device(identity: str, ned_type: str, gates: dict[str, int]) -> dict:
             }}}
 
 
-def _port(identity: str, owner: str, medium: str, gate: str) -> dict:
+def _port(identity: str, owner: str, medium: str, gate: str, index: int = 0) -> dict:
     return {"id": identity, "kind": "network.interface", "parentId": owner,
             "properties": {"mediaKind": medium, "adminState": "up",
-                           "binding": {"gate": gate, "index": 0}}}
+                           "binding": {"gate": gate, "index": index}}}
 
 
 def _link(identity: str, source: str, target: str, *, ppp: bool) -> dict:
@@ -155,3 +155,36 @@ def ppp_expectations(*, missing_route: bool = False) -> dict:
             "scalar": "packetDropNoRouteFound:count", "operator": ">", "value": 0,
         })
     return {"schemaVersion": 1, "assertions": assertions}
+
+
+def ethernet_hub_document(*, wrong_subnet: bool = False) -> dict:
+    """Source-authored physical EthernetHub between two real INET IPv4 hosts.
+
+    The hub is a layer-1 WireJunction with TWO authored ethg[] NED gates,
+    not an IPv4 host. The negative control preserves the same physical
+    topology and changes only the destination host's IPv4 address and the
+    explicitly requested PingApp destination. No implicit routing is added.
+    """
+    destination = "10.77.2.2" if wrong_subnet else "10.77.1.2"
+    return _document(
+        "typed-v3-ethernet-hub",
+        [
+            _device("host-a", HOST, {"ethg": 1}),
+            _device("ethernet-hub", "inet.node.ethernet.EthernetHub", {"ethg": 2}),
+            _device("host-b", HOST, {"ethg": 1}),
+            _device("ip-config", CONFIGURATOR, {}),
+            _port("host-a-eth", "host-a", "network.ethernet", "ethg"),
+            _port("hub-eth-0", "ethernet-hub", "network.ethernet", "ethg", 0),
+            _port("hub-eth-1", "ethernet-hub", "network.ethernet", "ethg", 1),
+            _port("host-b-eth", "host-b", "network.ethernet", "ethg"),
+        ],
+        [
+            _link("host-to-hub", "host-a-eth", "hub-eth-0", ppp=False),
+            _link("hub-to-host", "hub-eth-1", "host-b-eth", ppp=False),
+        ],
+        [
+            _address("ip-host-a", "host-a-eth", "10.77.1.1"),
+            _address("ip-host-b", "host-b-eth", destination),
+            _probe(destination),
+        ],
+    )
