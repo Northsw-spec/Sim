@@ -137,8 +137,8 @@ const api = (path, body) => {
   }
   reads++;
   assert.equal(path, "/api/runs/run-1");
-  return Promise.resolve({id: "run-1", status: "ENGINE_TESTED",
-    manifest: {assertions: []}});
+  return Promise.resolve({id: reads === 2 ? "another-run" : "run-1",
+    status: "ENGINE_TESTED", manifest: {assertions: []}});
 };
 const control = context.SimV3Run.create({
   $: id => elements[id], api, state,
@@ -182,6 +182,19 @@ const control = context.SimV3Run.create({
   await mutated;
   assert.equal(reads, 1, "same-epoch mutated source must not start polling");
   assert.equal(state.run, null, "stale run cannot attach to a different source");
+
+  // A correct transport status with another run's identity must not be
+  // presented as proof of the requested run's network behavior.
+  const crossRun = control.doRun();
+  assert.equal(starts, 4);
+  startResolve({id:"run-1",status:"QUEUED"});
+  await crossRun;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  assert.match(statuses.at(-1), /Kunde inte läsa körstatus/);
+  assert.equal(state.run.active, false);
+  assert.ok(!elements["run-status"].textContent.includes('"evidenceLevel"'),
+    "cross-run receipt cannot be displayed as engine evidence");
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
         proc = subprocess.run(

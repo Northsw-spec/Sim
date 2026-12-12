@@ -29,6 +29,9 @@
         // An unchanged epoch alone cannot authorize a receipt for source
         // content that was mutated directly while the request was pending.
         if (JSON.stringify(state.document) !== fingerprint) return;
+        if (!result || typeof result.id !== "string" || !result.id ||
+            typeof result.status !== "string")
+          throw Error("Motorstart saknar giltigt körnings-ID eller status.");
         const token = {id: result.id, epoch, fingerprint, active: true};
         state.run = token;
         $("run-status").textContent = "Körning köad: " + result.id +
@@ -52,6 +55,10 @@
       try {
         const run = await api("/api/runs/" + encodeURIComponent(token.id));
         if (!current(token)) return;
+        // A successful HTTP response is not evidence that it belongs to
+        // this run. Reject cross-run or malformed receipts before proof UI.
+        if (!run || run.id !== token.id || typeof run.status !== "string")
+          throw Error("Körningsstatus tillhör inte den begärda INET-körningen.");
         const proof = globalThis.SimRunProof.describe(run.status, run.manifest || null);
         $("run-status").textContent = JSON.stringify({
           id: run.id, status: run.status, verification: run.verificationStatus || null,
