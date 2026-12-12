@@ -396,7 +396,9 @@ class LegacyUiTransplantTests(unittest.TestCase):
             capture_output=True,text=True,timeout=15,check=False,
         )
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-        self.assertEqual(result.stdout.count("PASS "),2)
+        self.assertEqual(result.stdout.count("PASS "),3)
+        self.assertIn("PASS legacy probe status polling rejects delayed stale replies",
+                      result.stdout)
 
 
 if __name__=="__main__":

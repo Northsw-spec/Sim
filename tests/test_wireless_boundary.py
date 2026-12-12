@@ -120,7 +120,9 @@ class WirelessBoundaryTests(unittest.TestCase):
                     settings.append({"scope": "module", "moduleId": "host-a",
                                      "path": "wlan[0].radio.radioMediumModule",
                                      "value": "rogue-medium"})
-                error = ("UNBOUND_RADIO_INTERFACE" if case == "count-setting"
+                # Conflicting universal INI values are now rejected at the
+                # common fixed-NED authority boundary before WLAN policy.
+                error = ("DUPLICATE_SEMANTIC_AUTHORITY" if case == "count-setting"
                          else "UNBOUND_RADIO_MEDIUM" if case == "radio-redirect"
                          else "UNBOUND_RADIO_MOBILITY")
                 with self.assertRaisesRegex(DocumentError, error):
