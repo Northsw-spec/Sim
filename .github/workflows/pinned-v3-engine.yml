@@ -37,7 +37,7 @@ jobs:
             libavcodec61 libavformat61 libavutil59 libzmq5 \
             libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
@@ -210,9 +210,9 @@ jobs:
             --numeric-owner -czf v3-pinned-raw-evidence.tar.gz "$@"
       - name: Preserve complete real-engine evidence even on failure
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v3-pinned-raw-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30

@@ -15,7 +15,7 @@ jobs:
     name: Python contracts and static checks (no engine claimed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
@@ -34,7 +34,7 @@ jobs:
           test ! -e third_party/sim_engine_linux_x86_64/chunks
           printf 'Source-only checkout: no engine archive chunks present.\n'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Enforce product-only architecture and CI sources
@@ -53,15 +53,19 @@ jobs:
           "$tmp/forwarding-graph-test"
       - name: Compile all Python source and tool modules
         run: python -m compileall -q sim tools tests
-      - name: Check browser JavaScript syntax
-        run: node --check webapp/api-client.js && node --check webapp/classic-document.js && node --check webapp/classic-document-controller.js && node --check webapp/classic-canvas.js && node --check webapp/classic-projects.js && node --check webapp/classic-import.js && node --check webapp/classic-inspector.js && node --check webapp/classic-runs.js && node --check webapp/classic-scenarios.js && node --check webapp/classic-models.js && node --check webapp/app.js && node --check webapp/typed-editor.js && node --check webapp/v3-renderer.js && node --check webapp/v3.js && node --check webapp/v3-dhcp.js && node --check webapp/legacy/sim-ui.js && node --check webapp/legacy/sim-projects.js && node --check webapp/legacy/sim-run-evidence.js && node --check webapp/legacy/sim-run-timeline.js && node --check webapp/legacy/sim-run-controller.js && node --check webapp/legacy/sim-inspector.js && node --check webapp/legacy/sim-documentation.js && node --check webapp/run-proof-label.js
+      - name: Check syntax for every first-party browser JavaScript module
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          find webapp -type f -name '*.js' ! -path 'webapp/legacy/vendor/*' -print0 \
+            | sort -z | xargs -0 -r -n 1 node --check
 
   browser-e2e:
     name: Real supported browser UI smoke (engine unavailable on purpose)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
@@ -80,7 +84,7 @@ jobs:
           test ! -e third_party/sim_engine_linux_x86_64/chunks
           printf 'Source-only checkout: no engine archive chunks present.\n'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Install browser automation library
@@ -89,9 +93,9 @@ jobs:
         run: python tools/browser_smoke.py --browser auto
       - name: Retain UI screenshots for review
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sim-browser-smoke
           path: work/browser-e2e/*.png
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30

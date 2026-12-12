@@ -50,7 +50,7 @@ proof.
 The raw-evidence artifact contains 97 manifests plus original `.sca`, `.vec`,
 `.vci`, input and log files. The verifier checks the source commit, pinned engine
 hashes, source inputs, native outputs and declared assertions. This integrity
-check is not a third-party digital signature. CI artifacts expire after seven
+check is not a third-party digital signature. CI artifacts are retained for 30
 days, so preserve the artifact and run link with the review record if longer
 retention is needed.
 
@@ -80,6 +80,9 @@ EtherChannel/LACP, SNMP/syslog and vendor CLI.
 A green, SHA-matched technical merge candidate is not a production or
 commercial release authorization. Merge still requires independent code
 review, the owner's explicit approval, and preservation of the raw evidence.
+The workflows now pin their GitHub Actions by commit SHA, validate all first-party
+browser JavaScript syntax and retain CI artifacts for 30 days. This retention
+is still finite and must not be confused with a permanent evidence archive.
 Commercial/public distribution remains gated by licensing, threat modeling,
 dependency provenance and upstream binary authenticity. Until those decisions
 are recorded, the PR must remain Draft.
@@ -120,7 +123,7 @@ not a performance guarantee for every valid 4,096-device source.
 - The Linux PR artifact is a reproducible test package, not a published,
   signed upstream release. PR workflow conditions skip the release attestation
   step; attestations apply to the authorized branch build path.
-- CI artifacts have seven-day retention. Their hashes provide integrity
+- CI artifacts have 30-day retention. Their hashes provide integrity
   within the verification process, not proof of an independent runner.
 - The checked-in OMNeT++ Academic Public License 1.1 is non-commercial absent
   separate permission; INET is LGPL-3.0. Public or commercial redistribution

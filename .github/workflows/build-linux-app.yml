@@ -53,7 +53,7 @@ jobs:
             libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ env.VERIFIED_HEAD_SHA }}
           persist-credentials: false
@@ -341,12 +341,12 @@ jobs:
 
       - name: Preserve extracted-package real engine evidence for audit
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}
           path: ${{ runner.temp }}/linux-package-engine-proof/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30
 
       - name: Regression test app in spaced Linux path with native engine in safe user data folder
         shell: bash
@@ -394,10 +394,10 @@ jobs:
           subject-path: ${{ runner.temp }}/dist/*.tar.gz
 
       - name: Save executable Linux bundle and checksum
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
           compression-level: 0
