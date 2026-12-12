@@ -17,11 +17,11 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
-from sim.runner_protocol import MAX_MANIFEST_BYTES
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from sim.runner_protocol import MAX_MANIFEST_BYTES  # noqa: E402
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
