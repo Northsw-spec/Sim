@@ -683,7 +683,12 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         # Match the generated NED name for the authored source device.
         source = json.loads((manifest.parent / "source-document.json").read_bytes())
         assert source["schemaVersion"] == 3
-        host_module = "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
+        host = next(item for item in source["elements"]
+                    if item["kind"] == "network.device" and item["id"] == "host-a")
+        binding = host["properties"]["binding"]
+        host_module = binding.get("nedName") or (
+            "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
+        )
         if migrated:
             assert source["id"] == "g2-direct-hosts"
             assert {relation["id"] for relation in source["relations"]} == {"host-link"}
