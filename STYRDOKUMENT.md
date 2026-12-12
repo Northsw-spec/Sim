@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.8
+**Version:** 1.9
 **Datum:** 2026-12-12
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
@@ -207,12 +207,22 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 ## 8. GITHUB, CODEX OCH EN PR ÅT GÅNGEN
 
+### 8.0 Permanent branchpolicy: `main` + högst en tillfällig utvecklingsbranch
+
+**Bindande användarbeslut 2026-12-12:** Sim ska ha **exakt en permanent Git-branch: `main`**. Under aktiv utveckling får det därutöver finnas **högst en kortlivad utvecklingsbranch och en aktiv implementations-PR åt gången**. Både öppna och Draft-PR räknas. Inga parallella, staplade eller permanenta feature-/release-/experimentbrancher utan nytt uttryckligt tillstånd. **Detta är en stående policy för alla kommande konversationer och utvecklingsfaser**, inte en engångsplan för PR #4.
+
+**Sekvens:** kontrollera först live-brancher/PR och `main`-SHA → fortsätt i befintlig temporär branch/PR om sådan finns → när föregående etapp är avslutad, skapa en enda ny temporär branch från verifierad `main` och en Draft-PR → genomför kod, relevant CI, riktig native-evidens och granskning i denna PR → merga **endast efter användarens uttryckliga godkännande** → verifiera integration och CI på nya `main`-SHA:n → radera den temporära branchen först när dess ändringar säkert finns i `main` och inget omergat arbete finns → återgå till enbart `main` innan nästa etapp. Ett godkännande att skapa kortlivade brancher är **inte** ett förhandsgodkännande att merga, force-pusha eller kringgå skyddsregler.
+
+**Skydda `main`:** ingen direktutveckling/direktpush, ingen automatisk merge, ingen force-push och inga förbigångna kontroller. Kräv relevanta tester, kodgranskning och branchskydd; saknade eller `skipped` statusjobb är inte PASS. Bevara PR-historik, råbevis och testade SHA även efter branchradering. Vid misslyckad/avbruten merge eller konflikt ska den enda temporära branchen behållas tills problemet är åtgärdat; skapa ingen ersättningsbranch bredvid.
+
+**Auktoritativ aktuell fas och aktivt PR-nummer:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Vid varje ny konversation kontrolleras live-läget först. Tidigare instruktioner att för alltid använda PR #3 eller behålla flera brancher gäller inte längre.
+
 **Nytt uttryckligt användarbeslut 2026-12-12:** PR #3 är redan mergad och `feature/protocol-neutral-domain-v3` raderad. Tidigare instruktion att alltid fortsätta i PR #3 upphör därmed. Den enda aktiva implementations-PR:n är nu [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4) på `maintenance/post-merge-ci-governance`. **Arbeta där tills P0-grindarna är klara; skapa inga parallella PR:er och merga inte utan repoägarens uttryckliga godkännande.** Varje ny konversation ska läsa [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och verifiera aktuellt GitHub-tillstånd. Att filen säger DONE medan checks eller branchskydd saknas är en statuskonflikt som måste rättas, inte ett godkännande.
 
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 
 1. Innan varje ny uppgift: hämta aktuell `origin/main`, inventera alla öppna PR:er (även draft/branchberoenden), kontrollera konflikter, required checks och tidigare arbetsstatus.
-2. Endast **en aktiv Codex-implementations-PR** åt gången utan användarens explicita undantag. Fortsätt en befintlig PR för samma uppgift; skapa aldrig dubbla eller staplade PR:er som standard.
+2. Endast **en aktiv Codex-implementations-PR och en tillfällig branch** åt gången. Fortsätt ett befintligt aktivt spår; skapa nästa branch/PR först när föregående är avslutat och nya `main` verifierats. Nya temporära brancher följer stående beslut §8.0; merge är fortsatt separat godkännandekrävande.
 3. En PR ska ha ett enda konkret vertikalt mål med begränsad diff, negativt testfall, tydliga beroenden, verifieringsnivå och relevanta säkerhetskontroller.
 4. En PR får inte kallas levererad förrän den är integrerad i skyddad `main` och den uppdaterade `main` har granskats. Skapad branch, öppnad PR och grön statisk CI är inte leverans.
 5. Merga inte med röd eller saknad required check. Ändra inte branch protection, forcera inte referenser och hoppa inte över granskning. Agenten får inte beskriva egen review som oberoende extern granskning.
@@ -260,7 +270,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
 
-**Övrigt oförändrat:** Bevara den fulla appvisionen, den permanenta gissningsspärren, research-/sidomotorförbudet, oberoende evidens och ingen merge utan godkännande. Historiska PR #1/#2/#3- och R0–R8-resultat får inte återanvändas som färska bevis.
+**Övrigt oförändrat:** Bevara den fulla appvisionen, den permanenta gissningsspärren, research-/sidomotorförbudet, oberoende evidens och ingen merge utan godkännande. **Permanent Git-modell: endast `main` mellan etapper och max en temporär branch/PR under utvecklingen enligt §8.0.** Historiska PR #1/#2/#3- och R0–R8-resultat får inte återanvändas som färska bevis.
 
 ---
 
