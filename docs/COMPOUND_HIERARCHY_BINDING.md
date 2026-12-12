@@ -1,0 +1,247 @@
+# Generated NED compound-module hierarchy (2026-12-06)
+
+Same Draft PR #3. This is **production architecture code**, not a
+documentation or presentation hierarchy. Independent network/INET runs
+are required to call the implementation ENGINE_TESTED.
+
+## New canonical graph and EngineIR representation
+
+- Source identity `network.group` with `properties: {}` is an explicit
+  generated NED compound *container*, not an existing INET network device.
+  Nested groups use `parentId` pointing to another `network.group`.
+- Functional `network.module` and physical `network.device` resources may
+  reference a generated group with `parentId`, provided that each actual
+  connection stays inside its direct owning group. `EngineNode.parent_group` and
+  `EngineIR.groups` retain the hierarchy; legacy/v1/v2 and all ungrouped
+  v3 models preserve their existing NED hash and root structure.
+- The NED renderer emits **actual separately declared `module SimGroup_…`**
+  compound types, with child compound instances and real INET functional
+  submodules. Each `connections:` block contains only connections whose
+  two endpoint modules are direct children of that compound, or one endpoint
+  is an explicit gate of the owning group (inside) / a direct child compound
+  instance (outside). Both sides are separately validated.
+- `EngineIR.resolved_ned_names()` supplies **one shared, full dotted
+  nested path** to the NED compiler and protocol adapters, including
+  `Ipv4NodeConfigurator.networkConfiguratorModule`. This avoids the
+  incorrect short-name reference to a configurator inside a pod.
+  A source `site→west-pod→source`
+  is compiled as a true `g_site.g_west.m_source` hierarchy rather than
+  emitted as a root module.
+- Source graph ownership and link topology participate in canonical naming,
+  while generation is deterministic under permutation of input collections.
+- No new packet engine, no virtual machine, no newly invented protocol state.
+
+## Strict scope and prohibited shortcuts
+
+Executable bindings now include **functional modules with verified directed
+INET gates** and **physical network devices with version-bound Ethernet/PPP
+interfaces and channels**. A physical cable between two devices directly
+owned by the same generated compound is a normal local NED `<-->`
+connection. Direct cross-group links without explicit source-declared
+boundary gates **still fail** with `HIERARCHY_BOUNDARY`.
+
+The new `network.gate` on a generated `network.group` declares a
+*scalar*, NED `input`, `output` or physically-typed `inout`
+**compound boundary** port.
+Every directed `network.directed-connection` touching a group gate must
+declare `properties.scopeGroupId` (group ID, or null for root).
+Exactly one inside and one outside arc must connect each boundary port.
+The inside direction is the inverse of the exterior direction, according
+to OMNeT++ NED semantics. A group gate can **never** silently become an
+Ethernet/PPP port, have an index, synthesize a channel or skip an owning
+compound level. Both source schema and post-adapter EngineIR enforce this.
+
+Generated physical `inout` boundary gates carry exactly one
+`properties.binding.mediaKind` from the pinned physical port family
+registry (`network.ppp` or `network.ethernet`); they cannot be used as
+functional input/output gates. A physical connection path crossing generated gates must contain **exactly
+one** version-verified transmission channel: `inet.common.Cable` with
+explicit `datarate`/`delay` for PPP, or `inet.node.ethernet.Eth100M`
+for Ethernet. The two inner NED arcs must be explicitly channel-less.
+This is **not** a synthetic cable through hierarchy: three local
+connection records exist in the source, but only one is a physical
+transmission channel. This follows the OMNeT++ kernel invariant prohibiting
+two datarate channels on the same connection path. Missing or
+duplicate gate-side connections, unverified media and cross-level
+shortcuts are rejected. Only physical ports actually exercised in
+same-SHA motor evidence may be called ENGINE_TESTED. Timed fault events
+on generated physical boundary cables stay fail-closed until ScenarioManager
+is independently verified for this port shape. Nested placement inside
+arbitrary existing INET device types remains blocked.
+
+Group parent/ownership cycles, invalid owners, fabricated INET types in
+group metadata and modifications of hierarchy by protocol adapters are
+blocked. This is not a claim that arbitrary INET compound internals can
+be extended.
+
+## Same-SHA pinned engine test
+
+`tools/run_v3_compound_integration.py` contains twelve source-driven
+cases for real OMNeT++ 6.4.0 / INET 4.7.0 verification, including
+a specific scoped-name regression (subject to exact-HEAD engine proof):
+
+- `compound-two-pods-positive`: a generated site compound containing
+  nested *west* and *east* compound modules. Both contain an independently
+  bound real `ActivePacketSource.out --> PassivePacketSink.in`.
+- `compound-east-slow-control`: same source graph and seed, except east
+  source is explicitly slowed from 0.7 seconds to 5 seconds.
+- `compound-two-pods-scoped-names`: two *different* generated compound
+  scopes each contain `source` and `sink` as repeated **local**
+  NED instance names. The full INET/scalar module paths must remain
+  different (`g_site.g_west.source` vs `g_site.g_east.source`).
+  Duplicate names *within one scope* still fail before compilation.
+  Previously, an overly global uniqueness check wrongly rejected
+  these perfectly valid hierarchical models.
+- `compound-ppp-direct-positive`: two INET hosts and a typed IPv4 configurator
+  nested beneath site/physical-pod; a real PPP Cable and ICMP ping.
+- `compound-ethernet-ppp-positive`: nested INET hosts/router with explicit
+  IPv4 routes, Ethernet and PPP cables, plus actual end-to-end ICMP.
+- `compound-cross-pod-positive`: a real INET ActivePacketSource feeds an
+  east-pod PassivePacketSink via west output and east input boundary gates,
+  each source-declared connection scoped at its correct NED compound.
+- `compound-cross-pod-slow-control`: same source topology with an explicitly
+  slower west source; independent packet observations must change.
+- `compound-cross-ppp-positive`: cross-group real INET PPP host-to-host ping,
+  via one explicit `Cable` transmission channel at site scope and two
+  channel-less local NED boundary arcs.
+- `compound-cross-mixed-positive`: real INET Ethernet-router-PPP ping, with
+  the routed PPP leg passing through two generated inout group boundaries
+  with only one Cable transmission channel on the full physical path.
+- `compound-cross-mixed-missing-route`: identical explicit mixed-media
+  hierarchy but an absent static route; negative L3 observations must fail
+  rather than silently autoconfigure connectivity.
+- `compound-cross-ethernet-positive`: real Ethernet inout gates across
+  site-level east/west compounds, with the PPP router-to-server leg local
+  inside west; one Eth100M transmission channel is explicitly authored
+  at site scope and boundary arcs remain channel-less.
+- `compound-cross-ethernet-missing-route`: the Ethernet cross-compound
+  topology remains intact, but host A lacks a needed static route, so the
+  independent engine assertions must record packet drops.
+
+All cases must have independent raw replay, positive scalar assertions against
+the full nested module paths, identical engine binaries and clean SHA.
+They enter the same evidence release gate as the other registered proofs.
+A source-only PASS does not count as engine verification.
+
+The first real-engine attempt with three PPP Cable datarate channels
+**FAILED** with `More than one channel with data rate found in the
+connection path`. This was a real model defect, not an asserted PASS.
+The boundary transmission-path validator now rejects this source topology
+before execution and allows one explicit transmission channel only.
+
+Sources: [OMNeT++ packet transmissions](https://doc.omnetpp.org/manual/ch-simple-modules#sec:simple-modules:packet-transmissions),
+[OMNeT++ NED language – modules and connections](https://doc.omnetpp.org/manual/ch-ned-lang),
+[OMNeT++ NED appendix – connection hierarchy](https://doc.omnetpp.org/manual/appendix-ned-ref),
+[INET 4.7 queueing modules](https://inet.omnetpp.org/docs/4.7/users-guide/ch-queueing.html).
+
+## 2026-12-07 – Scope-korrekt modulnamngivning
+
+`EngineIR.validate_engine_ir` and the shared NED compiler formerly
+rejected any repeated `nedName`, even when the modules lived under
+different generated compound ancestors. OMNeT++ NED module names are
+unique **within their parent compound scope**. This restriction
+unnecessarily prevented reusable nested physical/functional subnetworks.
+
+The validator now keys explicit names on `(parentGroup, nedName)`.
+The renderer performs the final namespace check **per compound**,
+including collisions with generated subcompound names. Absolute
+`module_names` remain distinct and are still used for INI scopes,
+INET configurator paths and native engine scalar evidence. Legacy
+flat v1/v2 modules still share `parentGroup=None` and thus retain
+their old global uniqueness rule. Naming-policy hashes, graph IDs
+and source-document values are not rewritten.
+
+**Falsification:** source-level tests in
+`tests/test_compound_hierarchy.py` verify positive two-scope reuse
+and negative same-scope duplicates, deterministic NED/INI after
+reordering, full-path uniqueness and exact original graph preservation.
+The added real-engine case
+`compound-two-pods-scoped-names` requires complete run-identity
+and independent raw scalar replay **on the commit that contains this
+change**. Do not claim engine acceptance before that run passes.
+
+Upstream: [OMNeT++ NED connections and module scopes](https://doc.omnetpp.org/manual/ch-ned-lang)
+and [NED reference – submodules](https://doc.omnetpp.org/manual/appendix-ned-ref).
+
+
+
+## 2026-12-08 – Explicit engine-side NED position, not UI coordinates
+
+The canonical v3 `network.device` / `network.module` binding may now
+declare an optional `nedPosition: {x, y}`, where both values must be
+explicit bounded nonnegative integers (0–100000). The typed `EngineIR`
+preserves the position as versioned **engine input** and the compiler
+emits the exact NED annotation `@display("p=x,y");` for that submodule.
+It participates in the canonical model naming hash. Changing drag/zoom/
+zone layout in the graphical user interface **must not** change this
+physical model input.
+
+This lays a principled groundwork for physical wireless mobility and
+radio placement, because INET modules may optionally initialize mobility
+from NED `@display` position. It is **not** by itself a functioning Wi-Fi
+radio, a declared PHY, a wireless association, a coverage prediction, or
+an automatically inferred radio connection. INET requires an explicitly
+configured radio-medium model for shared wireless connectivity; a
+wireless device never acquires an Ethernet/PPP physical cable by virtue
+of display proximity. A future real radio-model binding must provide
+the medium/interface/mobility configuration and independently replay
+real OMNeT++/INET runs with negative controls before receiving any
+wireless capability claim.
+
+Typed validation rejects malformed/missing/extra coordinate fields,
+booleans, decimals, negative and unbounded values, and attempted NED
+annotation injection. The adapter effect guard rejects mutation of
+these source-owned coordinates by protocol plugins. Tests cover
+source determinism, changed canonical model hash and unchanged
+absolute module paths. The pinned real-engine `compound-two-pods-scoped-names`
+case now also requires real INET acceptance of four explicitly authored
+position annotations, under the **same-HEAD evidence gate**.
+
+Sources: [INET 4.7 network configuration](https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html),
+[INET 4.7 interface differences](https://inet.omnetpp.org/docs/4.7/users-guide/ch-network-interfaces.html).
+
+
+## 2026-12-08 – First stationary WLAN compilation contract
+
+\`sim/inet_wireless_boundary.py\` now performs **source-only**,
+fail-closed validation of a deliberately small INET 4.7.0 model:
+\`WirelessHost\`, \`AdhocHost\`, and \`AccessPoint\` require one
+root \`Ieee80211ScalarRadioMedium\` named \`radioMedium\`,
+one explicitly configured \`numWlanInterfaces = 1\` each, a
+source-authored \`nedPosition\`, and explicit per-node
+\`StationaryMobility\` with \`initFromDisplayString = true\` **and**
+\`updateFromDisplayString = false\`. Wildcard mobility settings,
+alternate medium paths, unbound positions and nested/multi-radio
+arrangements fail before NED emission. UI movement is not model movement.
+
+This check never asserts association, RF path loss, received ICMP,
+802.11 frame fidelity, or a supported executable wireless fact.
+Typed IPv4/ICMP WLAN adapters and matched real-engine **positive and
+negative** radio packet cases with independently replayed raw files
+remain mandatory before any WLAN execution claim. Neither source
+compilation nor a passing test of non-wireless engine scenarios
+substitutes for these proofs.
+
+References:
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-networks.html
+- https://inet.omnetpp.org/docs/4.7/users-guide/ch-80211.html
+- https://inet.omnetpp.org/docs/4.7/api/types/inet.mobility.static.StationaryMobility.html
+
+
+## Kanonisk v3-WLAN-produkt och NED-namngivning
+
+Det finns enbart den typade WLAN/IPv4/ICMP-produktvägen för ad-hoc
+`wlan0`. Den definieras som explicita `network.interface`-objekt,
+manuella `network.ipv4.address@1`-fakta och
+`network.traffic.icmp@2`. Varken kablar eller IP-adresser skapas från
+skärmpositioner. `tools/run_v3_wireless_integration.py` kör två riktiga
+produktfall (nära: leverans, långt bort: negativ kontroll) med
+originala PingApp-skalärer och oberoende motorreplay. Dessa två fall
+intygar inte AP-association, autentisering, Wi-Fi-säkerhet eller
+generell radiofidelitet.
+
+## Projected local NED-name collisions (2026-12-08)
+
+`EngineIR` uses explicit `nedName` when supplied and otherwise derives a local instance name `m_<sha256(identity)[:12]>`. Generated compound instances use `g_<sha256(group identity)[:12]>`. Both classes occupy **the same child-name namespace in their immediate NED scope**. Previously, validation checked only conflicts between two explicit module names and missed an explicit module shadowing an implicit module alias or a generated group alias. This could accept a source graph that compiles into conflicting OMNeT++ NED instance names. The model now validates all **projected** module aliases and generated compound aliases together by `(parentGroup, projectedName)`, fail-closed with `DUPLICATE_NED_NAME`. An identical leaf alias in two different NED scopes remains valid; IDs, source facts, vendor bindings and protocol behavior are unchanged.
+
+New adversarial tests cover legacy-flat automatic versus explicit aliases, nested module alias shadowing, generated compound alias shadowing, and positive re-use of an identical leaf alias in a separate NED scope. This is a source/EngineIR structural correction, **not** by itself native engine-delivery evidence or a change to the OSPF physical-reconnect blocker.

@@ -1,0 +1,6332 @@
+{
+  "schemaVersion": 3,
+  "id": "sim-100-hosts-2-switches-icmp-demo",
+  "revision": 0,
+  "elements": [
+    {
+      "id": "switch-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "switcha",
+          "gateSizes": {
+            "ethg": 51
+          },
+          "parameters": {
+            "numEthInterfaces": 51
+          }
+        }
+      }
+    },
+    {
+      "id": "switch-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "switchb",
+          "gateSizes": {
+            "ethg": 51
+          },
+          "parameters": {
+            "numEthInterfaces": 51
+          }
+        }
+      }
+    },
+    {
+      "id": "ip-config",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-000",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-001",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-002",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 2
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-003",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 3
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-004",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-005",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 5
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-006",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 6
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-007",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 7
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-008",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 8
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-009",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 9
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-010",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 10
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-011",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 11
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-012",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 12
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-013",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 13
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-014",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 14
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-015",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 15
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-016",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 16
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-017",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 17
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-018",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 18
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-019",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 19
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-020",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 20
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-021",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 21
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-022",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 22
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-023",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 23
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-024",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 24
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-025",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 25
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-026",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 26
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-027",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 27
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-028",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 28
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-029",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 29
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-030",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 30
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-031",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 31
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-032",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 32
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-033",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 33
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-034",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 34
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-035",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 35
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-036",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 36
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-037",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 37
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-038",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 38
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-039",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 39
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-040",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 40
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-041",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 41
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-042",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 42
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-043",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 43
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-044",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 44
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-045",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 45
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-046",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 46
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-047",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 47
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-048",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 48
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-049",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 49
+        }
+      }
+    },
+    {
+      "id": "switch-a-ethg-050",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 50
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-000",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-001",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-002",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 2
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-003",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 3
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-004",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-005",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 5
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-006",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 6
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-007",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 7
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-008",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 8
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-009",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 9
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-010",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 10
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-011",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 11
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-012",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 12
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-013",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 13
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-014",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 14
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-015",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 15
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-016",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 16
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-017",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 17
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-018",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 18
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-019",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 19
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-020",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 20
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-021",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 21
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-022",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 22
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-023",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 23
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-024",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 24
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-025",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 25
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-026",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 26
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-027",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 27
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-028",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 28
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-029",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 29
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-030",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 30
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-031",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 31
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-032",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 32
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-033",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 33
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-034",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 34
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-035",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 35
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-036",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 36
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-037",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 37
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-038",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 38
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-039",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 39
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-040",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 40
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-041",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 41
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-042",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 42
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-043",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 43
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-044",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 44
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-045",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 45
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-046",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 46
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-047",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 47
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-048",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 48
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-049",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 49
+        }
+      }
+    },
+    {
+      "id": "switch-b-ethg-050",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 50
+        }
+      }
+    },
+    {
+      "id": "host-000",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host000",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-000-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-000",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-001",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host001",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-001-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-001",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-002",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host002",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-002-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-002",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-003",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host003",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-003-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-003",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-004",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host004",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-004-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-004",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-005",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host005",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-005-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-005",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-006",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host006",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-006-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-006",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-007",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host007",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-007-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-007",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-008",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host008",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-008-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-008",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-009",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host009",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-009-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-009",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-010",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host010",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-010-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-010",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-011",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host011",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-011-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-011",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-012",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host012",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-012-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-012",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-013",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host013",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-013-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-013",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-014",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host014",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-014-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-014",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-015",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host015",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-015-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-015",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-016",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host016",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-016-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-016",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-017",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host017",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-017-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-017",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-018",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host018",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-018-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-018",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-019",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host019",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-019-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-019",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-020",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host020",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-020-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-020",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-021",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host021",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-021-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-021",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-022",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host022",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-022-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-022",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-023",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host023",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-023-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-023",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-024",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host024",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-024-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-024",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-025",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host025",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-025-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-025",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-026",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host026",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-026-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-026",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-027",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host027",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-027-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-027",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-028",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host028",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-028-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-028",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-029",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host029",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-029-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-029",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-030",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host030",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-030-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-030",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-031",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host031",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-031-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-031",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-032",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host032",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-032-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-032",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-033",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host033",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-033-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-033",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-034",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host034",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-034-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-034",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-035",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host035",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-035-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-035",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-036",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host036",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-036-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-036",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-037",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host037",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-037-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-037",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-038",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host038",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-038-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-038",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-039",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host039",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-039-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-039",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-040",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host040",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-040-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-040",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-041",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host041",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-041-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-041",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-042",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host042",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-042-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-042",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-043",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host043",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-043-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-043",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-044",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host044",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-044-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-044",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-045",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host045",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-045-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-045",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-046",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host046",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-046-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-046",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-047",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host047",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-047-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-047",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-048",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host048",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-048-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-048",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-049",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host049",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-049-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-049",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-050",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host050",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-050-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-050",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-051",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host051",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-051-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-051",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-052",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host052",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-052-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-052",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-053",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host053",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-053-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-053",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-054",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host054",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-054-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-054",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-055",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host055",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-055-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-055",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-056",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host056",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-056-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-056",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-057",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host057",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-057-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-057",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-058",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host058",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-058-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-058",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-059",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host059",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-059-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-059",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-060",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host060",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-060-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-060",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-061",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host061",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-061-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-061",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-062",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host062",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-062-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-062",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-063",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host063",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-063-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-063",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-064",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host064",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-064-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-064",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-065",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host065",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-065-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-065",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-066",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host066",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-066-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-066",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-067",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host067",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-067-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-067",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-068",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host068",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-068-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-068",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-069",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host069",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-069-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-069",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-070",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host070",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-070-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-070",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-071",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host071",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-071-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-071",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-072",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host072",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-072-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-072",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-073",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host073",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-073-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-073",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-074",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host074",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-074-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-074",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-075",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host075",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-075-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-075",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-076",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host076",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-076-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-076",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-077",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host077",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-077-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-077",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-078",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host078",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-078-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-078",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-079",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host079",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-079-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-079",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-080",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host080",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-080-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-080",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-081",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host081",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-081-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-081",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-082",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host082",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-082-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-082",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-083",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host083",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-083-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-083",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-084",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host084",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-084-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-084",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-085",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host085",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-085-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-085",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-086",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host086",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-086-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-086",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-087",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host087",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-087-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-087",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-088",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host088",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-088-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-088",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-089",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host089",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-089-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-089",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-090",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host090",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-090-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-090",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-091",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host091",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-091-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-091",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-092",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host092",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-092-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-092",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-093",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host093",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-093-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-093",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-094",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host094",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-094-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-094",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-095",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host095",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-095-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-095",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-096",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host096",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-096-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-096",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-097",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host097",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-097-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-097",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-098",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host098",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-098-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-098",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-099",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "host099",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-099-ethg-000",
+      "kind": "network.interface",
+      "parentId": "host-099",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "core-switch-a-switch-b",
+      "kind": "network.physical-link",
+      "sourceId": "switch-a-ethg-050",
+      "targetId": "switch-b-ethg-050",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-000",
+      "kind": "network.physical-link",
+      "sourceId": "host-000-ethg-000",
+      "targetId": "switch-a-ethg-000",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-001",
+      "kind": "network.physical-link",
+      "sourceId": "host-001-ethg-000",
+      "targetId": "switch-a-ethg-001",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-002",
+      "kind": "network.physical-link",
+      "sourceId": "host-002-ethg-000",
+      "targetId": "switch-a-ethg-002",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-003",
+      "kind": "network.physical-link",
+      "sourceId": "host-003-ethg-000",
+      "targetId": "switch-a-ethg-003",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-004",
+      "kind": "network.physical-link",
+      "sourceId": "host-004-ethg-000",
+      "targetId": "switch-a-ethg-004",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-005",
+      "kind": "network.physical-link",
+      "sourceId": "host-005-ethg-000",
+      "targetId": "switch-a-ethg-005",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-006",
+      "kind": "network.physical-link",
+      "sourceId": "host-006-ethg-000",
+      "targetId": "switch-a-ethg-006",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-007",
+      "kind": "network.physical-link",
+      "sourceId": "host-007-ethg-000",
+      "targetId": "switch-a-ethg-007",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-008",
+      "kind": "network.physical-link",
+      "sourceId": "host-008-ethg-000",
+      "targetId": "switch-a-ethg-008",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-009",
+      "kind": "network.physical-link",
+      "sourceId": "host-009-ethg-000",
+      "targetId": "switch-a-ethg-009",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-010",
+      "kind": "network.physical-link",
+      "sourceId": "host-010-ethg-000",
+      "targetId": "switch-a-ethg-010",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-011",
+      "kind": "network.physical-link",
+      "sourceId": "host-011-ethg-000",
+      "targetId": "switch-a-ethg-011",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-012",
+      "kind": "network.physical-link",
+      "sourceId": "host-012-ethg-000",
+      "targetId": "switch-a-ethg-012",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-013",
+      "kind": "network.physical-link",
+      "sourceId": "host-013-ethg-000",
+      "targetId": "switch-a-ethg-013",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-014",
+      "kind": "network.physical-link",
+      "sourceId": "host-014-ethg-000",
+      "targetId": "switch-a-ethg-014",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-015",
+      "kind": "network.physical-link",
+      "sourceId": "host-015-ethg-000",
+      "targetId": "switch-a-ethg-015",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-016",
+      "kind": "network.physical-link",
+      "sourceId": "host-016-ethg-000",
+      "targetId": "switch-a-ethg-016",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-017",
+      "kind": "network.physical-link",
+      "sourceId": "host-017-ethg-000",
+      "targetId": "switch-a-ethg-017",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-018",
+      "kind": "network.physical-link",
+      "sourceId": "host-018-ethg-000",
+      "targetId": "switch-a-ethg-018",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-019",
+      "kind": "network.physical-link",
+      "sourceId": "host-019-ethg-000",
+      "targetId": "switch-a-ethg-019",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-020",
+      "kind": "network.physical-link",
+      "sourceId": "host-020-ethg-000",
+      "targetId": "switch-a-ethg-020",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-021",
+      "kind": "network.physical-link",
+      "sourceId": "host-021-ethg-000",
+      "targetId": "switch-a-ethg-021",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-022",
+      "kind": "network.physical-link",
+      "sourceId": "host-022-ethg-000",
+      "targetId": "switch-a-ethg-022",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-023",
+      "kind": "network.physical-link",
+      "sourceId": "host-023-ethg-000",
+      "targetId": "switch-a-ethg-023",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-024",
+      "kind": "network.physical-link",
+      "sourceId": "host-024-ethg-000",
+      "targetId": "switch-a-ethg-024",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-025",
+      "kind": "network.physical-link",
+      "sourceId": "host-025-ethg-000",
+      "targetId": "switch-a-ethg-025",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-026",
+      "kind": "network.physical-link",
+      "sourceId": "host-026-ethg-000",
+      "targetId": "switch-a-ethg-026",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-027",
+      "kind": "network.physical-link",
+      "sourceId": "host-027-ethg-000",
+      "targetId": "switch-a-ethg-027",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-028",
+      "kind": "network.physical-link",
+      "sourceId": "host-028-ethg-000",
+      "targetId": "switch-a-ethg-028",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-029",
+      "kind": "network.physical-link",
+      "sourceId": "host-029-ethg-000",
+      "targetId": "switch-a-ethg-029",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-030",
+      "kind": "network.physical-link",
+      "sourceId": "host-030-ethg-000",
+      "targetId": "switch-a-ethg-030",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-031",
+      "kind": "network.physical-link",
+      "sourceId": "host-031-ethg-000",
+      "targetId": "switch-a-ethg-031",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-032",
+      "kind": "network.physical-link",
+      "sourceId": "host-032-ethg-000",
+      "targetId": "switch-a-ethg-032",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-033",
+      "kind": "network.physical-link",
+      "sourceId": "host-033-ethg-000",
+      "targetId": "switch-a-ethg-033",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-034",
+      "kind": "network.physical-link",
+      "sourceId": "host-034-ethg-000",
+      "targetId": "switch-a-ethg-034",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-035",
+      "kind": "network.physical-link",
+      "sourceId": "host-035-ethg-000",
+      "targetId": "switch-a-ethg-035",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-036",
+      "kind": "network.physical-link",
+      "sourceId": "host-036-ethg-000",
+      "targetId": "switch-a-ethg-036",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-037",
+      "kind": "network.physical-link",
+      "sourceId": "host-037-ethg-000",
+      "targetId": "switch-a-ethg-037",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-038",
+      "kind": "network.physical-link",
+      "sourceId": "host-038-ethg-000",
+      "targetId": "switch-a-ethg-038",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-039",
+      "kind": "network.physical-link",
+      "sourceId": "host-039-ethg-000",
+      "targetId": "switch-a-ethg-039",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-040",
+      "kind": "network.physical-link",
+      "sourceId": "host-040-ethg-000",
+      "targetId": "switch-a-ethg-040",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-041",
+      "kind": "network.physical-link",
+      "sourceId": "host-041-ethg-000",
+      "targetId": "switch-a-ethg-041",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-042",
+      "kind": "network.physical-link",
+      "sourceId": "host-042-ethg-000",
+      "targetId": "switch-a-ethg-042",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-043",
+      "kind": "network.physical-link",
+      "sourceId": "host-043-ethg-000",
+      "targetId": "switch-a-ethg-043",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-044",
+      "kind": "network.physical-link",
+      "sourceId": "host-044-ethg-000",
+      "targetId": "switch-a-ethg-044",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-045",
+      "kind": "network.physical-link",
+      "sourceId": "host-045-ethg-000",
+      "targetId": "switch-a-ethg-045",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-046",
+      "kind": "network.physical-link",
+      "sourceId": "host-046-ethg-000",
+      "targetId": "switch-a-ethg-046",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-047",
+      "kind": "network.physical-link",
+      "sourceId": "host-047-ethg-000",
+      "targetId": "switch-a-ethg-047",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-048",
+      "kind": "network.physical-link",
+      "sourceId": "host-048-ethg-000",
+      "targetId": "switch-a-ethg-048",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-049",
+      "kind": "network.physical-link",
+      "sourceId": "host-049-ethg-000",
+      "targetId": "switch-a-ethg-049",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-050",
+      "kind": "network.physical-link",
+      "sourceId": "host-050-ethg-000",
+      "targetId": "switch-b-ethg-000",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-051",
+      "kind": "network.physical-link",
+      "sourceId": "host-051-ethg-000",
+      "targetId": "switch-b-ethg-001",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-052",
+      "kind": "network.physical-link",
+      "sourceId": "host-052-ethg-000",
+      "targetId": "switch-b-ethg-002",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-053",
+      "kind": "network.physical-link",
+      "sourceId": "host-053-ethg-000",
+      "targetId": "switch-b-ethg-003",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-054",
+      "kind": "network.physical-link",
+      "sourceId": "host-054-ethg-000",
+      "targetId": "switch-b-ethg-004",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-055",
+      "kind": "network.physical-link",
+      "sourceId": "host-055-ethg-000",
+      "targetId": "switch-b-ethg-005",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-056",
+      "kind": "network.physical-link",
+      "sourceId": "host-056-ethg-000",
+      "targetId": "switch-b-ethg-006",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-057",
+      "kind": "network.physical-link",
+      "sourceId": "host-057-ethg-000",
+      "targetId": "switch-b-ethg-007",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-058",
+      "kind": "network.physical-link",
+      "sourceId": "host-058-ethg-000",
+      "targetId": "switch-b-ethg-008",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-059",
+      "kind": "network.physical-link",
+      "sourceId": "host-059-ethg-000",
+      "targetId": "switch-b-ethg-009",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-060",
+      "kind": "network.physical-link",
+      "sourceId": "host-060-ethg-000",
+      "targetId": "switch-b-ethg-010",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-061",
+      "kind": "network.physical-link",
+      "sourceId": "host-061-ethg-000",
+      "targetId": "switch-b-ethg-011",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-062",
+      "kind": "network.physical-link",
+      "sourceId": "host-062-ethg-000",
+      "targetId": "switch-b-ethg-012",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-063",
+      "kind": "network.physical-link",
+      "sourceId": "host-063-ethg-000",
+      "targetId": "switch-b-ethg-013",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-064",
+      "kind": "network.physical-link",
+      "sourceId": "host-064-ethg-000",
+      "targetId": "switch-b-ethg-014",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-065",
+      "kind": "network.physical-link",
+      "sourceId": "host-065-ethg-000",
+      "targetId": "switch-b-ethg-015",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-066",
+      "kind": "network.physical-link",
+      "sourceId": "host-066-ethg-000",
+      "targetId": "switch-b-ethg-016",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-067",
+      "kind": "network.physical-link",
+      "sourceId": "host-067-ethg-000",
+      "targetId": "switch-b-ethg-017",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-068",
+      "kind": "network.physical-link",
+      "sourceId": "host-068-ethg-000",
+      "targetId": "switch-b-ethg-018",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-069",
+      "kind": "network.physical-link",
+      "sourceId": "host-069-ethg-000",
+      "targetId": "switch-b-ethg-019",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-070",
+      "kind": "network.physical-link",
+      "sourceId": "host-070-ethg-000",
+      "targetId": "switch-b-ethg-020",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-071",
+      "kind": "network.physical-link",
+      "sourceId": "host-071-ethg-000",
+      "targetId": "switch-b-ethg-021",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-072",
+      "kind": "network.physical-link",
+      "sourceId": "host-072-ethg-000",
+      "targetId": "switch-b-ethg-022",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-073",
+      "kind": "network.physical-link",
+      "sourceId": "host-073-ethg-000",
+      "targetId": "switch-b-ethg-023",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-074",
+      "kind": "network.physical-link",
+      "sourceId": "host-074-ethg-000",
+      "targetId": "switch-b-ethg-024",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-075",
+      "kind": "network.physical-link",
+      "sourceId": "host-075-ethg-000",
+      "targetId": "switch-b-ethg-025",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-076",
+      "kind": "network.physical-link",
+      "sourceId": "host-076-ethg-000",
+      "targetId": "switch-b-ethg-026",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-077",
+      "kind": "network.physical-link",
+      "sourceId": "host-077-ethg-000",
+      "targetId": "switch-b-ethg-027",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-078",
+      "kind": "network.physical-link",
+      "sourceId": "host-078-ethg-000",
+      "targetId": "switch-b-ethg-028",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-079",
+      "kind": "network.physical-link",
+      "sourceId": "host-079-ethg-000",
+      "targetId": "switch-b-ethg-029",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-080",
+      "kind": "network.physical-link",
+      "sourceId": "host-080-ethg-000",
+      "targetId": "switch-b-ethg-030",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-081",
+      "kind": "network.physical-link",
+      "sourceId": "host-081-ethg-000",
+      "targetId": "switch-b-ethg-031",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-082",
+      "kind": "network.physical-link",
+      "sourceId": "host-082-ethg-000",
+      "targetId": "switch-b-ethg-032",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-083",
+      "kind": "network.physical-link",
+      "sourceId": "host-083-ethg-000",
+      "targetId": "switch-b-ethg-033",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-084",
+      "kind": "network.physical-link",
+      "sourceId": "host-084-ethg-000",
+      "targetId": "switch-b-ethg-034",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-085",
+      "kind": "network.physical-link",
+      "sourceId": "host-085-ethg-000",
+      "targetId": "switch-b-ethg-035",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-086",
+      "kind": "network.physical-link",
+      "sourceId": "host-086-ethg-000",
+      "targetId": "switch-b-ethg-036",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-087",
+      "kind": "network.physical-link",
+      "sourceId": "host-087-ethg-000",
+      "targetId": "switch-b-ethg-037",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-088",
+      "kind": "network.physical-link",
+      "sourceId": "host-088-ethg-000",
+      "targetId": "switch-b-ethg-038",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-089",
+      "kind": "network.physical-link",
+      "sourceId": "host-089-ethg-000",
+      "targetId": "switch-b-ethg-039",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-090",
+      "kind": "network.physical-link",
+      "sourceId": "host-090-ethg-000",
+      "targetId": "switch-b-ethg-040",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-091",
+      "kind": "network.physical-link",
+      "sourceId": "host-091-ethg-000",
+      "targetId": "switch-b-ethg-041",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-092",
+      "kind": "network.physical-link",
+      "sourceId": "host-092-ethg-000",
+      "targetId": "switch-b-ethg-042",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-093",
+      "kind": "network.physical-link",
+      "sourceId": "host-093-ethg-000",
+      "targetId": "switch-b-ethg-043",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-094",
+      "kind": "network.physical-link",
+      "sourceId": "host-094-ethg-000",
+      "targetId": "switch-b-ethg-044",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-095",
+      "kind": "network.physical-link",
+      "sourceId": "host-095-ethg-000",
+      "targetId": "switch-b-ethg-045",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-096",
+      "kind": "network.physical-link",
+      "sourceId": "host-096-ethg-000",
+      "targetId": "switch-b-ethg-046",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-097",
+      "kind": "network.physical-link",
+      "sourceId": "host-097-ethg-000",
+      "targetId": "switch-b-ethg-047",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-098",
+      "kind": "network.physical-link",
+      "sourceId": "host-098-ethg-000",
+      "targetId": "switch-b-ethg-048",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-099",
+      "kind": "network.physical-link",
+      "sourceId": "host-099-ethg-000",
+      "targetId": "switch-b-ethg-049",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ipv4-host-000",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-000-ethg-000",
+      "data": {
+        "address": "10.77.0.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-001",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-001-ethg-000",
+      "data": {
+        "address": "10.77.0.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-002",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-002-ethg-000",
+      "data": {
+        "address": "10.77.0.3",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-003",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-003-ethg-000",
+      "data": {
+        "address": "10.77.0.4",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-004",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-004-ethg-000",
+      "data": {
+        "address": "10.77.0.5",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-005",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-005-ethg-000",
+      "data": {
+        "address": "10.77.0.6",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-006",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-006-ethg-000",
+      "data": {
+        "address": "10.77.0.7",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-007",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-007-ethg-000",
+      "data": {
+        "address": "10.77.0.8",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-008",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-008-ethg-000",
+      "data": {
+        "address": "10.77.0.9",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-009",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-009-ethg-000",
+      "data": {
+        "address": "10.77.0.10",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-010",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-010-ethg-000",
+      "data": {
+        "address": "10.77.0.11",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-011",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-011-ethg-000",
+      "data": {
+        "address": "10.77.0.12",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-012",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-012-ethg-000",
+      "data": {
+        "address": "10.77.0.13",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-013",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-013-ethg-000",
+      "data": {
+        "address": "10.77.0.14",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-014",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-014-ethg-000",
+      "data": {
+        "address": "10.77.0.15",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-015",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-015-ethg-000",
+      "data": {
+        "address": "10.77.0.16",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-016",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-016-ethg-000",
+      "data": {
+        "address": "10.77.0.17",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-017",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-017-ethg-000",
+      "data": {
+        "address": "10.77.0.18",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-018",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-018-ethg-000",
+      "data": {
+        "address": "10.77.0.19",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-019",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-019-ethg-000",
+      "data": {
+        "address": "10.77.0.20",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-020",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-020-ethg-000",
+      "data": {
+        "address": "10.77.0.21",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-021",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-021-ethg-000",
+      "data": {
+        "address": "10.77.0.22",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-022",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-022-ethg-000",
+      "data": {
+        "address": "10.77.0.23",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-023",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-023-ethg-000",
+      "data": {
+        "address": "10.77.0.24",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-024",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-024-ethg-000",
+      "data": {
+        "address": "10.77.0.25",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-025",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-025-ethg-000",
+      "data": {
+        "address": "10.77.0.26",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-026",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-026-ethg-000",
+      "data": {
+        "address": "10.77.0.27",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-027",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-027-ethg-000",
+      "data": {
+        "address": "10.77.0.28",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-028",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-028-ethg-000",
+      "data": {
+        "address": "10.77.0.29",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-029",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-029-ethg-000",
+      "data": {
+        "address": "10.77.0.30",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-030",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-030-ethg-000",
+      "data": {
+        "address": "10.77.0.31",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-031",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-031-ethg-000",
+      "data": {
+        "address": "10.77.0.32",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-032",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-032-ethg-000",
+      "data": {
+        "address": "10.77.0.33",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-033",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-033-ethg-000",
+      "data": {
+        "address": "10.77.0.34",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-034",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-034-ethg-000",
+      "data": {
+        "address": "10.77.0.35",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-035",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-035-ethg-000",
+      "data": {
+        "address": "10.77.0.36",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-036",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-036-ethg-000",
+      "data": {
+        "address": "10.77.0.37",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-037",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-037-ethg-000",
+      "data": {
+        "address": "10.77.0.38",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-038",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-038-ethg-000",
+      "data": {
+        "address": "10.77.0.39",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-039",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-039-ethg-000",
+      "data": {
+        "address": "10.77.0.40",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-040",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-040-ethg-000",
+      "data": {
+        "address": "10.77.0.41",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-041",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-041-ethg-000",
+      "data": {
+        "address": "10.77.0.42",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-042",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-042-ethg-000",
+      "data": {
+        "address": "10.77.0.43",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-043",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-043-ethg-000",
+      "data": {
+        "address": "10.77.0.44",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-044",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-044-ethg-000",
+      "data": {
+        "address": "10.77.0.45",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-045",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-045-ethg-000",
+      "data": {
+        "address": "10.77.0.46",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-046",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-046-ethg-000",
+      "data": {
+        "address": "10.77.0.47",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-047",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-047-ethg-000",
+      "data": {
+        "address": "10.77.0.48",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-048",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-048-ethg-000",
+      "data": {
+        "address": "10.77.0.49",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-049",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-049-ethg-000",
+      "data": {
+        "address": "10.77.0.50",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-050",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-050-ethg-000",
+      "data": {
+        "address": "10.77.0.51",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-051",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-051-ethg-000",
+      "data": {
+        "address": "10.77.0.52",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-052",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-052-ethg-000",
+      "data": {
+        "address": "10.77.0.53",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-053",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-053-ethg-000",
+      "data": {
+        "address": "10.77.0.54",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-054",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-054-ethg-000",
+      "data": {
+        "address": "10.77.0.55",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-055",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-055-ethg-000",
+      "data": {
+        "address": "10.77.0.56",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-056",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-056-ethg-000",
+      "data": {
+        "address": "10.77.0.57",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-057",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-057-ethg-000",
+      "data": {
+        "address": "10.77.0.58",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-058",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-058-ethg-000",
+      "data": {
+        "address": "10.77.0.59",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-059",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-059-ethg-000",
+      "data": {
+        "address": "10.77.0.60",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-060",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-060-ethg-000",
+      "data": {
+        "address": "10.77.0.61",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-061",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-061-ethg-000",
+      "data": {
+        "address": "10.77.0.62",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-062",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-062-ethg-000",
+      "data": {
+        "address": "10.77.0.63",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-063",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-063-ethg-000",
+      "data": {
+        "address": "10.77.0.64",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-064",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-064-ethg-000",
+      "data": {
+        "address": "10.77.0.65",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-065",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-065-ethg-000",
+      "data": {
+        "address": "10.77.0.66",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-066",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-066-ethg-000",
+      "data": {
+        "address": "10.77.0.67",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-067",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-067-ethg-000",
+      "data": {
+        "address": "10.77.0.68",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-068",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-068-ethg-000",
+      "data": {
+        "address": "10.77.0.69",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-069",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-069-ethg-000",
+      "data": {
+        "address": "10.77.0.70",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-070",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-070-ethg-000",
+      "data": {
+        "address": "10.77.0.71",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-071",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-071-ethg-000",
+      "data": {
+        "address": "10.77.0.72",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-072",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-072-ethg-000",
+      "data": {
+        "address": "10.77.0.73",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-073",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-073-ethg-000",
+      "data": {
+        "address": "10.77.0.74",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-074",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-074-ethg-000",
+      "data": {
+        "address": "10.77.0.75",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-075",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-075-ethg-000",
+      "data": {
+        "address": "10.77.0.76",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-076",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-076-ethg-000",
+      "data": {
+        "address": "10.77.0.77",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-077",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-077-ethg-000",
+      "data": {
+        "address": "10.77.0.78",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-078",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-078-ethg-000",
+      "data": {
+        "address": "10.77.0.79",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-079",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-079-ethg-000",
+      "data": {
+        "address": "10.77.0.80",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-080",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-080-ethg-000",
+      "data": {
+        "address": "10.77.0.81",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-081",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-081-ethg-000",
+      "data": {
+        "address": "10.77.0.82",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-082",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-082-ethg-000",
+      "data": {
+        "address": "10.77.0.83",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-083",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-083-ethg-000",
+      "data": {
+        "address": "10.77.0.84",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-084",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-084-ethg-000",
+      "data": {
+        "address": "10.77.0.85",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-085",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-085-ethg-000",
+      "data": {
+        "address": "10.77.0.86",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-086",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-086-ethg-000",
+      "data": {
+        "address": "10.77.0.87",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-087",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-087-ethg-000",
+      "data": {
+        "address": "10.77.0.88",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-088",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-088-ethg-000",
+      "data": {
+        "address": "10.77.0.89",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-089",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-089-ethg-000",
+      "data": {
+        "address": "10.77.0.90",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-090",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-090-ethg-000",
+      "data": {
+        "address": "10.77.0.91",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-091",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-091-ethg-000",
+      "data": {
+        "address": "10.77.0.92",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-092",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-092-ethg-000",
+      "data": {
+        "address": "10.77.0.93",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-093",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-093-ethg-000",
+      "data": {
+        "address": "10.77.0.94",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-094",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-094-ethg-000",
+      "data": {
+        "address": "10.77.0.95",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-095",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-095-ethg-000",
+      "data": {
+        "address": "10.77.0.96",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-096",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-096-ethg-000",
+      "data": {
+        "address": "10.77.0.97",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-097",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-097-ethg-000",
+      "data": {
+        "address": "10.77.0.98",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-098",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-098-ethg-000",
+      "data": {
+        "address": "10.77.0.99",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ipv4-host-099",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-099-ethg-000",
+      "data": {
+        "address": "10.77.0.100",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ping-host-000-to-host-099",
+      "kind": "network.traffic.icmp",
+      "kindVersion": 2,
+      "ownerId": "host-000",
+      "data": {
+        "destinationAddress": "10.77.0.100",
+        "startTime": "0.2s",
+        "stopTime": "1.5s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "host-099"
+        }
+      ]
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "2s",
+    "seed": 13
+  },
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "fcsMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      }
+    ]
+  }
+}

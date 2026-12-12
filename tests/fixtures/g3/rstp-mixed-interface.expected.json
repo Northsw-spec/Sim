@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpObservationComplete",
+      "operator": "=",
+      "value": 0
+    }
+  ],
+  "logContains": []
+}

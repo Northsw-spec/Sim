@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": "packetSent:count", "operator": ">=", "value": 5},
+    {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": "packetReceived:count", "operator": ">=", "value": 5},
+    {"moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "echoedPk:count", "operator": ">=", "value": 5}
+  ]
+}

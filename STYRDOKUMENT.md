@@ -1,9 +1,52 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.0  
-**Datum:** 2026-12-05  
-**Gäller för:** det nystartade, tomma repositoryt `Northsw-spec/Sim`  
-**Status:** bindande arbets- och leveransstyrning; dokumentet innebär **inte** att någon funktion är implementerad.
+**Version:** 1.7
+**Datum:** 2026-12-07
+**Gäller för:** `Northsw-spec/Sim`, inklusive aktuell draft-implementation i PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad)
+**Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
+
+**Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; vissa avgränsade dokumentationsflöden är testade i Draft-PR #3, men det generella produktmålet, arkitekturgrindarna och verklig INET-körbarhet för importerade källdokument är **inte** därmed verifierade. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
+
+## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
+
+**Användarbeslut 2026-12-11. Gäller före samtliga äldre avsnitt, kommentarer, planer och historiska undantag.**
+
+1. **Forskning är absolut förbjuden i Sim.** Repositoryt, dess körbara kod, dataformat, UI, verktyg, tester, documentation, paketering och GitHub Actions får inte innehålla forskningslägen, research-only-varianter, forskningsfixturer, sidospår, temporära experimentmotorer eller fristående försök som inte är en del av den verkliga, användaråtkomliga produkten.
+2. **All funktionalitet måste vara produktfunktionalitet** genom kanonisk `NetworkDocument v3`, ägd och versionsbunden motoradapter, samma kompilator/runner som appen och råreproducerbar faktisk OMNeT++/INET-verifiering. Ingen ny isolerad NED/INI-bana, separat C++-observatör, extra forsknings-CLI, alternativt dataplan eller simulering vid sidan av produktmotorn får tillkomma.
+3. **Testning är obligatorisk och är inte forskning.** Endast negativa och positiva regressioner, kompatibilitetsprov, säkerhetsprov, belastningsprov och acceptanstester som bevisar verkliga produktkrav får införas. Testfall får inte användas som undantag för att behålla fristående forskningsimplementationer. Tester ska använda samma faktiska produktkod och aldrig utge historiska sidospår för produktstöd.
+4. **Borttagning, inte namnbyte:** redan existerande forskningsfiler, forskningskörningar, särskilda CI-jobb, forskningsberoenden, arkivposter och dokumentkapitel ska avlägsnas ur den aktuella källträdsrevisionen. Att dölja, inaktivera eller byta namn på ett forskningsspår utan att ta bort den fristående arkitekturen uppfyller inte kravet.
+5. **Maskinell spärr:** statisk CI ska kontinuerligt kontrollera det aktiva källträdet och avvisa återinförda förbjudna forskningsnamn eller forskningsspecifika artefakter. Nya ändringar måste passera denna spärr och oförändrade produktgrindar. Produktstöd får aldrig försvagas för att få ett grönt resultat.
+6. **Källhistorik är inte aktuell arkitektur:** äldre Git-commits och redan publicerade CI-loggar är historiska; inga gamla försök får återintroduceras genom cherry-pick, återställning eller framtida PR. Förbudet gäller alltid nya och nuvarande källträd.
+
+## OBLIGATORISK KÄLLTROGEN OCH BOUNDED V3-RENDERING
+
+- `webapp/v3.js` ska undvika onödig rekonstruktion av oförändrade källkort och SVG; omritningar ska grundas på hela dokumentets och layoutens verkliga aktuella värden, inte på osäkra antaganden om objektidentitet.
+- Stora objektlistor får vara stegvis renderade men alla objekt måste förbli åtkomliga och de ursprungliga `NetworkDocument v3`-data får aldrig trunkeras för UI-prestanda.
+- Nya optimeringar måste verifieras i verklig browser-smoke med många källobjekt, bevarad DOM-identitet vid presentationsändringar, och samma servervalidering/körningsgrindar. Källdokumentet, länkar, interface, adresser och paket får inte ändras eller hittas på av ritmotorn.
+
+## OBLIGATORISK TJÄNSTEUppDELNING FÖR KÖRNING OCH BEVIS
+
+- `sim/run_lifecycle.py` är enda ägare för journal, omstart, kapacitet, skyddade run-operationer och kontrollerat processavslut.
+- `sim/run_evidence_store.py` är enda ägare för listning, explicit radering och bounded arkivering av originalfiler. Råevidensens innehåll får aldrig omtolkas till en körnings-PASS i detta lager.
+- `sim/run_observations.py` är enda ägare för separat, SHA-bunden verifierad läsning av originala ICMP/ARP-, PCAP-, kernel-eventlog- och vektorobservationer. Ingen oavslutad eller overifierad körning får returnera positiva observationsanspråk. Ingen HTTP-, simulerings- eller livscykellogik får flyttas hit.
+- `AppState` sammansätter de tre tjänsterna utan att duplicera deras metoder. Inga nya importcykler, nya sidomotorer, oskyddade filsystemvägar, eller alternativa HTTP-rutter får införas.
+- Regressioner måste omfatta säker export/radering, atomisk persistens, återhämtning efter omstart och samma verkliga motorbevis på aktuell commit.
+
+## BINDANDE HTTP-TRANSPORTGRÄNS FÖR ALLA PRODUKTAPI:ER
+
+- `sim/app.py` äger säkerhetskontroller, HTTP-transport och behörigt strömmad evidens. `sim/app_routes.py` äger strikt matchade JSON-produktrutter och deras källkontrakt. Inga nya JSON-endpoints får utvecklas direkt i transportklassen eller koppla bort Host-, Origin-, access key- eller CSRF-grindarna.
+- Varje dynamisk GET-/POST-route ska matcha **hela** sökvägen, inte ett godtyckligt prefix. Okända och manipulerade sökvägar måste avvisas innan projekt- och körningsmetoder anropas.
+- Råmotorevidens får endast streamas i den existerande auktoriserade binärvägen; API-dispatch får inte skapa alternativa beviskällor. Alla ändringar kräver reella HTTP-regressioner och oförändrade produkt-motorgrindar.
+
+## BINDANDE MODULGRÄNS FÖR ALL NY PROTOKOLLUTVECKLING (2026-12-11)
+
+- `NetworkDocument v3` och `EngineIR` förblir helt protokollneutrala. Nya protokoll får inte skapa villkorsgrenar i det centrala dokument-, projekt-, kompilerings- eller körningslagret.
+- `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
+- `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
+- `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
+- Viktiga framtida familjer som IPv6/NDP, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+
+Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 
 ## 1. AUKTORITET OCH BESLUTSORDNING
 
@@ -13,9 +56,13 @@
 4. Dokumentation, tester och diagram är inte bevis för levererad funktion. Endast faktisk kod, kontrollerad integration och rätt slags reproducerbara tester kan styrka respektive nivå.
 5. Agenten ska vid osäkerhet formulera tekniska alternativ, evidensbrist och konsekvenser. Den får inte fylla luckor med hallucinerade INET-parametrar, påstådd licensrätt, falska kördata eller ogrundade löften.
 
+**Permanenta, absoluta förbudet mot gissningar:** `MASTERPROMPT.md` §1.2 gäller utan undantag i varje arbetsuppgift, även om en agent bedömer en automatisk konstruktion som "sannolik", "rimlig", "smart" eller "praktisk". Ingen agent får skapa, föreslå som faktum, lägga till eller dölja saknade kablar, portar, portindex, kabeländpunkter, MAC-/IP-adresser, gateways, VLAN, routes, protokoll- eller andra nätverksinställningar. **INGA GISSNINGAR FÅR SKE.** Saknad/otydlig källa innebär `UNKNOWN`/`MISSING_SOURCE`/`CONFLICT` och blockering för den berörda konstruktionen. Ett uttryckligt användarbeslut eller en entydig källstyrkt transformation är inte en gissning, men måste journalföras och valideras. Automatisk layout får endast förändra presentationsgeometri för dokumenterade objekt.
+
 ## 2. UPPDRAG OCH SLUTMÅL — FÅR INTE KRYMPAS
 
-Bygg en högkvalitativ, praktiskt användbar **Linux-nätverkssimulator för utbildning och felsökning**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+Bygg en högkvalitativ, praktiskt användbar **lokal Linux-webbapplikation för nätverkssimulering i Google Chrome, Chromium och Mozilla Firefox**, utan VM-/firmwareemulering som normal drift, med **OMNeT++ och INET som enda nätverksexekveringsmotor**. Backend, projektfiler och motor körs lokalt; native desktoppaketering är inte ett krav för denna leverans. Ett centralt mål är mycket bred tillgång till verkligt installerade, kompatibla INET-modeller, inklusive protokollkombinationer och varierande topologier; långsiktig Packet Tracer-jämförelse ska mätas *funktion för funktion*.
+
+**Bindande webbläsarpolicy (gäller även Codex Cloud):** Sim ska fungera i **Google Chrome, Chromium och Mozilla Firefox** på Linux. En gemensam lokal GUI-/E2E-grind är **PASS när ett (1) verkligt E2E-prov har godkänts i någon av de tre webbläsare som finns att köra i testmiljön**. Codex måste inventera tillgängliga webbläsare och välja en fungerande; saknas Google Chrome men Chromium eller Firefox finns ska testet **köras där**, inte hoppas över eller markeras `BLOCKED`. Chrome-exklusiva testskript/CI ska göras miljöanpassade på samma PR när de annars hindrar provet. Testad webbläsare/version och faktisk täckning ska redovisas. Ett enskilt PASS visar inte automatiskt kompatibilitet i de andra två; slutligt produktkrav är fortfarande stöd i samtliga tre. Saknas alla tre (eller fungerande automatiseringsmöjlighet efter rimlig felsökning), rapportera exakt `BLOCKED_ENVIRONMENT` med provade alternativ. DOM-/syntaxprov är inte ersättning för browser-E2E; browser-E2E är inte ersättning för verkliga motortester. Se `MASTERPROMPT.md` §1.1.
 
 **Princip:** `funktion beskriven` ≠ `modul finns upstream` ≠ `kompilatorbindning finns` ≠ `riktig körning fungerar` ≠ `hela GUI-arbetsflödet fungerar`.
 
@@ -42,7 +89,7 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 
 - `NetworkDocument` är neutral, versionerad, typad och koordinatfri. Nätverksfakta, källa/proveniens och användarens layout är separata ansvarsområden.
 - Objektidentitet, ägande, interfacehierarki, relationsgraf, routinginstans, protokollinstans, application/traffic configuration och mediarelationer ska kunna representeras utan att vara bunden till en viss demonstrationsövning.
-- Validering får aldrig skapa saknade kablar, IP-adresser, VLAN, routes, protokollinstanser eller nätverkstillstånd. Dokument utan exekverbart INET-stöd ska fortfarande kunna sparas som dokumentation med synlig begränsning.
+- Validering, import, AI, automatisk mappning, layout, migrering och kompilering får aldrig gissa eller skapa saknade kablar, portar, gränssnitt, IP-adresser, gateways, VLAN, routes, protokollinstanser eller nätverkstillstånd. Detta är ett **absolut och permanent förbud**, inte en justerbar heuristik. Ofullständig information ska synliggöras, inte tyst kompletteras. Dokument utan fullständigt INET-stöd ska fortfarande kunna sparas som tydligt märkt dokumentation med synlig begränsning.
 - Schema och semantik utvecklas tillsammans med migrations- och bakåtkompatibilitetstester. Nya fält motiveras av verkliga fall, inte en lista med tomma framtidsord.
 
 **4.2 Kapabilitetsupptäckt och bindningar**
@@ -66,6 +113,34 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 - Felinjektion får endast förändra explicit tillåten konfiguration eller stödd motorparameter och måste ge spårbar revision.
 - Save/Open, rapport och export måste bevara korrelation mellan dokumentrevision, kompilerad modell, köridentitet, motoridentitet och råbevis.
 
+### 4.5 GENOMFÖRANDEKONTRAKT: BESLUTAD AUTOMATISK DOKUMENTIMPORT OCH TOPOLOGIVISUALISERING
+
+**Detta är en beställd produktfunktion – inte en dokumentationsidé eller filspecifik fix.** Bindande `MASTERPROMPT.md` §4.9 och §1.2 gäller för varje Codex-uppgift, arkitektur-PR, implementation, review och release. **INGA GISSNINGAR FÅR SKE.** Saknade tekniska uppgifter får inte ersättas med antaganden.
+
+**En sammanhängande implementationskedja:** (1) återanvänd säker CSV/XLSX/ODS-`inspect_document` och flera ark/filer; (2) deterministisk, versionerad kolumn-/tabellmappning utan intern JSON i vanlig UI, endast entydig autoigenkänning och uttryckligt godkända ValueMaps; (3) källspårbar, temporär `ImportCandidate`, fel/konflikter och användargranskning; (4) atomisk revision till enda kanoniska `NetworkDocument v3`; (5) automatisk första, rent visuell ELK/elkjs-layout i separat `ViewLayout`, utan autosparande; (6) separat, strängt verifierad `EngineIR`/OMNeT++/INET-körning enbart när explicit fysisk underlagskompletthet finns. Ingen extra persistent grafmodell, parsermotor, simuleringsmotor eller specialfall i central controller.
+
+**Kravet på dokumenterad enhetsrelation:** när originalet uttryckligen anger A–B men saknar portändpunkter ska dokumentationsgrafen kunna visa en tydligt märkt icke-exekverbar länk med källspår. Gör en schema-/migrationstestgranskning av en typad v3-relation (förslag `network.documented-connection`, inte ett slutligt fastställt namn). Detta är ALDRIG automatiskt `network.physical-link` och får ALDRIG konverteras till INET-kabel. Visa `MISSING_SOURCE`/`DOCUMENT_ONLY`, håll körning `BLOCKED` och förhindra att inkompletta relationsfakta tyst tappas i kompilatorn. Dokumentationsvy och körbar topologi är två olika produktförmågor.
+
+**Presentation:** nätverksdokument utan X/Y ska få automatisk första layout efter Apply och utan separat klick, men med separat Save. Layout får bara flytta befintliga bekräftade objekt och linjer, aldrig skapa nätverksfakta. Förklara i visningen skillnaden mellan streckad dokumentationsrelation och fysisk portbunden kabel via etikett/legend och källhänvisning, inte enbart färg. Följ revisions-/stale-kontroll, bevara manuell layout tills omlayout uttryckligen begärs och låt layoutfel lämna kanoniskt dokument oskadat.
+
+**Faser:** **Fas A** – tabeller med entydiga explicita ID:n och relationer, dokumentationsgraf, förstavy, Save/Open och negativprov; **Fas B** – flexibla rubriker, flera källor, mappningsprofiler, zoner/etiketter, komplexa grafer, prestanda och riktig browser-E2E; **Fas C** – godtyckliga PDF-/fritext-/bilddokument omfattas **inte** av någon generell garanti och får bara påbörjas efter nytt användarbeslut. Återanvänd `YadiLab_legacy` som UX/layoutreferens först efter käll-/licensgranskning, men inte dess simulator. Andra granskade precedensprojekt: N2G, diagrams.net/draw.io, NetBox Topology Views och ELK – inget av dem bevisar denna Sim-implementation.
+
+**Uttryckligen förbjudet lappverk:** automatisk kabel- eller portgissning, inferens från IP/subnet/närhet/zon/namn, tysta semantiska defaults, kund-/testfilsspecifika undantag, "smart" AI som skapar fakta, obunden dokumentationslänk som körbar fysisk kabel, dold partiell exekvering, en parallell importdomänmodell, egen duplicerad protokollsimulator, massor av smala ad hoc-adaptrar eller påståenden om stöd utan källbevis.
+
+**Två nivåer av förkunskapsgrind, i fast ordning:** (1) **först hela appvisionens arkitekturberedskap** enligt `MASTERPROMPT.md` §6.1 med adversariell prövning, riktad grundkomplettering och verkliga breddbevis; (2) **först därefter** importens specifika designgrind: godkänd versionerad relations-/proveniensmodell, dokumentationsrelation kontra fysisk EngineIR, atomisk kandidat-Apply, entydig mappning, ELK-invarians och negativa G5-DOC/G5-SIM-fall. Fas A får inte påbörjas före nivå 1. Implementera inte Fas B ovanpå en röd Fas A. Den här dokumentuppdateringen **levererar inte** själva funktionen.
+
+**4.6 GENOMFÖRANDEREGEL: DOKUMENTATIONSILLUSTRATION ÄR INTE PAKETANIMATION (beslut 2026-12-07)**
+
+Följ det överordnade, permanenta `MASTERPROMPT.md` §4.9.1 i **varje** import-, canvas-, probe-, replay-, UI-, adapter- och verifieringsändring:
+
+- **Två avgränsade funktioner:** `DOCUMENTED_CONNECTIVITY_ONLY` får enbart visa/stegvis markera deklarerade källrelationer och benämnas *illustration* eller *dokumentationsväg*. Motorbaserad paketanimation får endast återge konkret, revisions- och run-bunden OMNeT++/INET-observation av just de paket-/länkhändelser som faktiskt finns. Dela inte evidensstatus, trafikmarkörer, playback-flaggor eller testorakel på ett sätt som kan ge falska paketresultat.
+- **UI-kontrakt:** visa alltid skillnaden i text/legend, inte bara färg. Dokumentationsläge ska ange *inga paket skickade / ingen motorkörning*, och får inte visa en rörlig paketikon, RTT, förlust, lyckad ping eller simulerad forwarding. En grafväg är aldrig ett ICMP-bevis. Riktiga paket får inte animeras utan kontrollerad motoridentitet, modell-/dokumentrevision, tids-/tracekälla samt exakt mappning av berörda enheter/ändpunkter. Om observationer saknas, markera `UNKNOWN`/`BLOCKED` och erbjud inte en låtsasuppspelning.
+- **Tillståndslivscykel:** dokumentbyte, omimport, käll-/målval, drag/omlayout, ny dokumentrevision, avbrott och stale async-svar måste avsluta eller ogiltigförklara aktuell illustration. Stegvis genomgång är en ren presentationsfunktion och får inte mutera `NetworkDocument`, motorinställningar eller kör-/bevisarkiv.
+- **Testgrind med positiva och negativa fall:** (a) browser-E2E av dokumentationsgraf med flera led, stegvis framhävning, stop/restart, korrekt source relation-ID och oförändrad semantisk hash; (b) bevis att inga motor-/probe-anrop, INET-paketmarkörer, fabricerade tider eller falska leveranspåståenden uppkommer; (c) avslag på borttappad/stale/saknad källrelation; (d) **separat** riktig motorkörning för att tillåta paketanimation, plus negativa prov av saknad trace, fel run-ID, fel ändpunktsmappning och otillräcklig dataprecision. Statisk CI/browser-PASS för (a)–(c) får inte redovisas som motor-PASS för (d).
+- **Review-/stopregel:** underkänn PR-delen om dokumentationslänkar behandlas som körbara INET-portar, användaren kan förväxla en illustrerad grafkedja med faktiskt skickat ICMP, eller paket-/leveransdata interpoleras utan motorevidens. Begär teknisk komplettering av den fysiska modellen innan riktig simulering, inte automatiska gissningar.
+
+Detta avser även framtida avancerade animationer och andra protokoll än ICMP; det är **inte** en ny motor eller ett avsteg från full INET-räckvidd.
+
 ## 5. KAPABILITETSMATRIS OCH SANNINGSNIVÅER
 
 Använd statusnamnen från `MASTERPROMPT.md`: `DISCOVERED_UPSTREAM`, `BINDING_IMPLEMENTED`, `MODEL_COMPILES`, `ENGINE_TESTED`, `SCENARIO_VERIFIED`, `UI_TRAINING_VERIFIED` och de ärliga blockeringsstatusarna `UNSUPPORTED`, `INCOMPATIBLE`, `UNKNOWN`, `BLOCKED`.
@@ -88,8 +163,22 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 2. Kompilatortester: NED/INI-semantik, determinism, faktisk möjlighet att ladda/skapa modellen, varierande identiteter och godtycklig giltig topologi inom deklarerat scope.
 3. Verkliga OMNeT++/INET-prov: positivt och avsiktligt negativt beteende, observationer, routing/protokolltillstånd och en irrelevant kontrolländring när orsaksanspråk görs.
 4. Evidens-/felvägstester: saknade/korrupta/duplicerade/trunkerade resultat, inkonsekventa räknare, fel version, fel SHA, stale revision, exitkod, timeout och dataförlust.
-5. Verkliga Linux-GUI-E2E: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta.
+5. Verkliga Linux-browser-E2E i valfri tillgänglig Google Chrome, Chromium eller Mozilla Firefox: skapa eller importera, konfigurera, kör, observera, diagnostisera, spara, öppna och återköra med samma semantiska fakta. Ett (1) PASS i någon av de tre uppfyller den gemensamma lokala webbläsargrinden. Välj miljöns tillgängliga webbläsare och byt till Chromium/Firefox om Chrome saknas; logga den faktiskt testade webbläsaren. Blanda inte ihop PASS i en med verifierat stöd i alla tre.
 6. Säkerhetsprov: fientlig filimport, filvägar, symlänkar, ZIP/XML, minnesgränser, processavbrott och kontroll av lokala API-/filoperationer.
+
+**Obligatorisk negativ import- och konstruktionstestmatris:** G5 och varje ändring i import/automatisk mappning/layout/migrering/kompilering måste visa att saknade portändpunkter, saknade kablar, okänd gateway/VLAN, tvetydiga kolumner och motstridiga originalrader **inte** genererar eller antyder nya nätverksfakta. Kontrollera source SHA, blad/rad/cell, dokumentstatus `DOCUMENT_ONLY`/`BLOCKED`, oförändrad aktiv arbetsyta vid avslag, atomisk Apply och att endast bekräftade objekt läggs ut visuellt. Negativa kontroller ska underkänna gissning även när resultatet ser rimligt ut. Påstå inte att testmatrisen är implementerad innan relevant kod och CI har verifierats.
+
+**Ny bindande import-/layout-/motoracceptansmatris för §4.5 (får inte rapporteras PASS utan faktiska tester på exakt SHA):**
+
+- **Positiv enkel/flexibel import:** verkliga CSV/XLSX/ODS med olika rubriker och kolumnordning, flera ark/filer, explicit enhets-/relations-ID, källhash+blad/rad/cell, Unicode, zoner, ValueMaps och tydliga saknade fält. Testa flera **oberoende** dokumentstrukturer, inte bara två likartade arbetsböcker. Enbart källbelagda objekt får skapas; ingen X/Y-kolumn krävs.
+- **Dokumenterad länk utan portar:** ritad, märkt enhetsrelation och bevarad källspårning, **ingen** port/gate/NED-kabel; import och Save/Open fungerar; `engineCompilable` måste inte bli true. INET-exekvering ska blockeras med konkret orsak.
+- **Negativa sanningsprov:** saknat/duplicerat enhets-ID, fel ändpunktsreferens, portindex saknas, fysisk port saknas, okänd gateway, VLAN/route/protokollparameter, tvetydig rubrik, motstridiga källrader, liknande IP/subnet, zon och namn. Systemet får **aldrig** fylla i, dölja, maskera eller härleda gissade fakta.
+- **Transaktionsprov:** preview/Cancel, stale-revision, valideringsfel och misslyckad layout lämnar original arbetsyta/disk intakt; godkänd Apply skapar exakt väntad semantisk revision; separat Save/Open bevarar identiteter, ursprung och användargodkända vypositioner.
+- **Layout och stora grafer:** identisk semantisk hash, nod-/relationsmängd och käll-ID före/efter layout; ringar, redundanta korskopplingar, långa etiketter, zoner, felaktiga Worker-svar och timeouts; ingen dold "rättning" genom skapad kabel eller borttagen relation.
+- **Separat simuleringsprov:** endast ett **fullständigt uttryckligt** fysiskt dokument körs i verklig INET och kontrolleras mot råbevis. Enbart renderat diagram, grön browser-smoke eller parservärde får inte beskrivas som motorverifiering.
+- **Säkerhets-/E2E-prov:** korrupta/överstora ZIP/XML/CSV, formler, externa referenser, filvägar, resursgränser samt äkta import→preview→Apply→layout→Save/Open i en faktiskt tillgänglig Chrome/Chromium/Firefox enligt browserpolicyn.
+
+Rapportera alltid **G5-DOC och G5-SIM separat** som PASS/FAIL/BLOCKED. Underkänn om någon port/kabel/inställning gissas, ett dokumentationsstreck misstas för INET-kabel eller data tyst faller bort.
 
 **Bevismanifest per verklig körning** bör minst ange: Sim commit och ren/oren status; versions- och byggidentitet för OMNeT++/INET; relevanta hashvärden och verifierad biblioteksladdning där möjligt; dokument-/modellhash; seed; körkommando; exitkod; resultat- och loggfiler; explicit förväntat och observerat utfall; verifierarens revision och resultat. Filer som inte kan inspekteras är inte oberoende bevis.
 
@@ -99,7 +188,7 @@ Att modulen finns, kan importeras eller kan byggas får aldrig ensam höja den t
 
 ## 7. ARKITEKTURGRINDAR FÖRE SKALNING
 
-Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett faktiskt beslut på evidens, inte en godkänd dokumentrubrik.
+Följ etapperna **G0–G6 i `MASTERPROMPT.md`** med **§6.1 som överordnad, appomfattande arkitekturprövning innan G5-DOC/import-Fas A**. Grinden efter en fas är ett faktiskt beslut på evidens, inte en godkänd dokumentrubrik.
 
 | Grind | Vad som ska vara visat innan vidare expansion | Underkänn när |
 |---|---|---|
@@ -107,8 +196,9 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 | G1 | Reell kompatibel OMNeT++/INET-miljö, upstream-referensfall, råresultat, exakt identitet | Motor saknas, används med fel version eller resultat fabriceras |
 | G2 | Neutral modell, deterministisk kompilering, två olika verkliga topologier, fail-closed | Samma demonstration är hårdkodad i kärnan eller källfakta ignoreras |
 | G3 | Fyra väsentligt olika **verkliga** modell-/protokollkategorier enligt `MASTERPROMPT.md` §6 | En ny kategori kräver parallell motor eller ändring av kärnans tids-/identitetslogik |
-| G4 | Linux-GUI, flera verkliga scenarier, inspektörer, Save/Open, end-to-end-verifiering | GUI visar syntetiska effekter som verkligt motorutfall |
-| G5 | Källtrogen CSV/XLSX/ODS-import utan koordinatkrav, konflikter, atomisk Apply, verklig e2e | Saker gissas fram, källvärden tappas eller importen ändrar aktivt projekt halvvägs |
+| G4 | Lokal Linux-app för Chrome/Chromium/Firefox, flera verkliga scenarier, inspektörer, Save/Open, ett godkänt E2E i valfri tillgänglig stödd webbläsare | GUI visar syntetiska effekter som verkligt motorutfall |
+| G5-DOC | Koordinatfri källtrogen dokumentimport, normal UI utan intern JSON, explicit enhetsrelationsgraf, tydlig DOCUMENT_ONLY-status, säker automatisk ELK-layout, atomisk Apply, separat Save/Open, riktig browser-E2E och hela §6:s negativmatris | FAIL vid gissad nätverksfakta, dokumentationsrelation som fysisk kabel, bortfall av källfakta, layoutmutation av topologin, felaktigt gröna simuleringspåståenden eller delvis arbetsyteändring |
+| G5-SIM | **Separat** källkomplett uttrycklig fysisk topologi → EngineIR → verklig OMNeT++/INET med råbevis för flera topologier | FAIL när portar/kablar/inställningar gissas, dokumentationslänkar tyst tas bort eller diagramprov används som motorbevis |
 | G6 | Bredd, interoperabilitet, belastning, livscykel och avancerad runtime med mätbar effekt | Påstått stöd överstiger verifierad kapabilitet |
 
 **G3 är den centrala antidoten mot förra misstaget:** en enkel pingkedja godkänner **inte** framtidsarkitekturen. Arkitektur ska testas även mot switching/VLAN/STP, dynamisk routing och en ytterligare annorlunda INET-familj enligt masterpromptens exakta villkor. Om en vald INET-modul inte finns eller inte stöder tänkt funktion ska det upptäckas och redovisas, inte ersättas med en egenskriven låtsasmodell.
@@ -116,6 +206,14 @@ Följ etapperna **G0–G6 i `MASTERPROMPT.md`**. Grinden efter en fas är ett fa
 Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av arkitekturens utbyggbarhet, inte färdig funktionsbredd.
 
 ## 8. GITHUB, CODEX OCH EN PR ÅT GÅNGEN
+
+**Stående användarbeslut 2026-12-07 (projekt Sim):** Fortsatt utveckling och
+arkitekturhärdning ska ALLTID ske i den befintliga Draft PR #3 på branchen
+`feature/protocol-neutral-domain-v3` medan användaren inte uttryckligen
+beslutar något annat. Skapa ingen ny branch eller PR, merga inte, ändra inte
+`main` och force-pusha inte. Denna projektregel gäller även när ett nytt
+chatt-/Codex-uppdrag återupptar arbetet: kontrollera först aktuell PR-HEAD.
+
 
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 
@@ -126,7 +224,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 5. Merga inte med röd eller saknad required check. Ändra inte branch protection, forcera inte referenser och hoppa inte över granskning. Agenten får inte beskriva egen review som oberoende extern granskning.
 6. En PR som lämnas öppen måste innehålla exakt blockerare, nästa åtgärd, ägare/beslutsbehov och testad HEAD. Vid nästa uppdrag kontrolleras gamla PR:er före nya features. **Stäng inte automatiskt en PR på grund av ålder**, men lämna inte tysta backloggar; avveckla obsoleta spår individuellt med bevarad historik och motivering.
 7. Inga massraderingar, destruktiva ändringar, force-push, ändrade skyddsregler eller merges utan relevant mandat. Ett stängt utvecklingsspår är inte en raderad historik.
-8. Ingen passiv väntan på Actions, täta poll-loopar, onödiga ombyggnader av OMNeT++/INET eller kostsam CI för rena textändringar. Saknas relevant testmiljö: rapportera `BLOCKED` och fortsätt endast med produktivt arbete som inte förfalskar verifieringen.
+8. Ingen passiv väntan på Actions, täta poll-loopar, onödiga ombyggnader av OMNeT++/INET eller kostsam CI för rena textändringar. Saknas relevant testmiljö: rapportera `BLOCKED` och fortsätt endast med produktivt arbete som inte förfalskar verifieringen. **För GUI-E2E måste samtliga tillgängliga alternativ Chrome/Chromium/Firefox kontrolleras innan browsermiljön får kallas blockerad; avsaknad av Chrome ensam är inte ett stoppvillkor.**
 
 ## 9. KODKVALITET, GRANSKNINGSREGLER OCH STOPPVILLKOR
 
@@ -136,6 +234,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 - **Inga otestade kompatibilitetslöften.** Stöd måste vara versionsbundet, negativt testat och observerat.
 - **Inga handskrivna bevis.** Råresultat och verifiering ska kunna återskapas eller granskas; tyst interpolation, syntetiska paketantal eller raderade fel är förbjudna.
 - **Ingen oavsiktlig dataförlust.** Save/Open, import, uppgraderingar, kraschåterhämtning och körarkiv ska ha negativtestad integritet.
+- **Absolut gissningsförbud.** Stoppa berörd funktion och underkänn PR/grind om någon automatisk eller AI-baserad nätverkskonstruktion uppfinner, antar eller fyller i saknade kablar, portar eller nätverksinställningar. Ingen bekvämlighetsfallback tillåts. Se `MASTERPROMPT.md` §1.2.
 - **Ingen licensgissning.** Rättigheter för OMNeT++, INET och andra komponenter utreds mot exakt version och tänkt användning före distribution.
 - **Inga ogrundade betyg.** Skilj källkodsgående granskning, faktisk exekvering, verkliga INET-prov och produktacceptans; betygsätt inte oprövad funktion som verifierad.
 
@@ -151,18 +250,36 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. VAD DET FÖRSTA CODEX-UPPDRAGET SKA VARA
+## 11. AKTUELL ARBETSORDNING – APPARKITEKTUR MOT HELA VISIONEN FÖRST
 
-**Börja i G0–G1 — inte med en treenhetsapp.** Efter att detta styrpaket finns i `main` ska Codex:
+**Gäller 2026-12-06:** PR #1 och renoveringens PR #2/v2 är historiska. Aktiv sammanhållen kandidat är draft-PR #3 på `feature/protocol-neutral-domain-v3`. `NetworkDocument v3` är föreslagen kanonisk graf och `EngineIR` är den befintliga typade motorgränsen, men **arkitekturens tillräckliga generalitet för hela produktvisionen är ännu inte slutligt godkänd**. `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` innehåller kandidat/obekräftade begränsningar; tidigare R0–R8/PR #2-rapporter är historiska kvalitetsreferenser.
 
-1. verifiera att mål, licenser, versioner och kapabilitetskrav i `MASTERPROMPT.md` är möjliga att testa,
-2. inspektera faktisk installerad OMNeT++/INET-källa och skapa en reproducerbar, versionsbunden inventering av upptäckta kapabiliteter,
-3. köra riktiga upstream-referensfall med råa loggar/skalärer/vektorer och dokumenterad käll-/motoridentitet,
-4. dokumentera de viktigaste arkitekturalternativen och hur G2–G3 kan falsifiera dem,
-5. avsluta med ett tydligt `PASS`, `FAIL` eller `BLOCKED_ENVIRONMENT` för G1 utan att hävda att en egen nätverkssimulator redan är byggd.
+**Nästa enda huvuduppdrag är INTE att granska importens fundament:** genomför en **appomfattande adversariell arkitekturprövning enligt `MASTERPROMPT.md` §6.1**, med spårbar täckning av hela visionen (bred OMNeT++/INET-modell- och protokollkomposition, neutral domän, fysiska/logiska/trådlösa medier, verktyg och enheter, motorstyrning, probes, felsökning, träning/felinjektion, data-/projektlivscykel, observationer/evidens, Linux-UI och dokumentimport som **en av flera framtida funktioner**). Granska *faktisk* källkod mot mål, och publicera evidensgrundad gapmatris, beroendeordning, falsifierande tester och beslut `BEHÅLL / OMFORMA / ERSÄTT GRUNDEN`. Alla arkitekturkritiska brister som gör grunden olämplig för visionen ska korrigeras och motbevisas innan bred funktionskod byggs. Bygg inte fler INET-/UI-specialfall som maskerar grundproblemen.
 
-**Förbjudet första steg:** att skapa ett GUI med tre hårdkodade enheter och därefter kalla integrationsarkitekturen färdig.
+**Ordning efter globalt beslut:** (1) appomfattande prövning och nödvändig arkitekturförbättring; (2) varierade verkliga multiprotokoll- och gränsprov som visar utbyggbarhet, korrekt felhantering och separat status för ännu oprövade förmågor; (3) först efter positiv arkitekturberedskap, importens specifika designgrind §4.5; (4) dokumentimportens Fas A och godkänd G5-DOC; (5) Fas B när A är grön; (6) separat G5-SIM för verkligt körbara källkompletta nät och därefter annan produktbredd efter tillämpliga grindar. **Ingen uppgift att först färdigimplementera alla protokoll eller hela Packet Tracer-pariteten**: kravet gäller hållbar, falsifierbar arkitektur, inte produktens slutliga funktionsfullständighet.
+
+**STOPPREGEL:** Om §6.1:s kritiska arkitekturgrind är röd eller obestyrkt får inga stora nya funktionslager, inklusive automatisk dokumentimport, byggas ovanpå denna grund; identifiera och rätta arkitekturens rotorsak först. Enbart godkänd importspecifik modell/validering får **inte** åsidosätta ett appomfattande arkitekturfel. Undvik samtidigt falska PASS och oändlig "planering" utan riktiga tester. Varken detta eller annan dokumentation är bevis för färdig arkitektur.
+
+**Samma PR och spårbar disciplin:** PR #3 förblir Draft; inga nya konkurrerande implementations-PR, merges, force-push eller skyddsregeländringar utan uttryckligt mandat. Varje kodinkrement: rotorsak/designkontrakt, positiva/negativa tester, exakt testad SHA, dokument-/layout-/motortest separerade, blockerare och granskbar ändringsmängd. Ingen passiv väntan på GitHub Actions och inga dyra motorkörningar för rena textändringar.
+
+**Historiska verifieringar får inte återanvändas som aktuella bevis:** PR #2:s 10 referensfall/148 tester på `d602b14`, inklusive skalningsproblem vid 100/200 värdar, bevisar inte PR #3. `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll.
 
 ---
 
-**Överordnad regel:** `MASTERPROMPT.md` definierar **vad** produkten ska bli; `STYRDOKUMENT.md` definierar **hur vi säkert bevisar att vi bygger rätt produkt**. De ska inte reducera eller motsäga varandra.
+**Permanent säkerhets- och sanningsgräns:** Inga nätverksfakta får gissas, vare sig av programmet, AI, importlogik eller Codex. Endast användarens nya uttryckliga beslut kan ompröva detta förbud.
+
+**Överordnad regel:** `MASTERPROMPT.md` definierar den fullständiga produkten, det permanenta gissningsförbudet och §6.1:s **appomfattande arkitekturgrind före import**. Detta styrdokument styr genomförandet; gamla renoveringsplaner är historiska referenser, inte parallella instruktioner. Inga nya funktionslager får byggas på en för fulla visionen otillräcklig/obestyrkt arkitektur, falsk evidens eller växande specialfall.
+
+
+### Dokumentationsanimering får aldrig förväxlas med INET-paket
+
+Två tydligt märkta mekanismer måste förbli åtskilda: **dokumenterad
+väg/animation från importerade källnät** visar en källbelagd uppgift
+utan bevisad trafik; **verklig paketanimation** kräver råverifierade
+OMNeT++/INET-observationer från relevant körning, med exakt käll-SHA
+och matchad proveniens. GUI, API, loggar och utbildningsresultat
+får aldrig uppgradera dokumenterade relationer eller ritade
+highlight-linjer till faktisk sändning, mottagning eller paketväg.
+För Wi-Fi fordras dessutom explicit radiointerface, radiomedium,
+fysisk INET-position och mobilitet samt både positiva och negativa
+motorpaketfall innan exekveringsstöd markeras som verifierat.

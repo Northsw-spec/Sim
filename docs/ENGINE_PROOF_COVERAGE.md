@@ -1,0 +1,99 @@
+# Sim – mandatory executable product coverage
+
+**Status:** Active product-only acceptance. The source of truth is
+`capabilities/engine-proof-coverage-v1.json`. This document describes
+the current product requirements; test or binary provenance must always
+refer to the exact commit on which the tests actually ran.
+
+## Only one product execution path
+
+`NetworkDocument v3` → `EngineIR` → source-owned versioned
+`GraphBindingContract` → `compile_document` → pinned native
+OMNeT++/INET → original `.sca/.vec/.vci` and optional PCAP →
+independent replay.
+
+No separate packet engine, hidden feature mode, unregistered
+adapters, alternate NED/INI runner, or isolated demonstration
+is an executable product feature.
+
+## Required CI acceptance
+
+At this revision the signed-off acceptance contract contains
+**17 executable fact kinds**, **16 source-owned suites** and
+**97 mandatory native cases**. Each suite has named case identities,
+an original source document, reproducible native output and an
+independent verification report. The authoritative numbers and
+identities are machine-readable in the manifest, not inferred from
+test-file names.
+
+- Typed IPv4, static routes, ICMP and network scenarios.
+- OSPFv2, RSTP, VLAN and end-to-end TCP/UDP.
+- Timed link-down/link-up and restored-control cases.
+- Physical PPP, directed gate connections and compound hierarchy.
+- Product WLAN IPv4/ICMP near/far acceptance on explicit `wlan0`
+  interfaces using the stationary INET `AdhocHost` profile. Neither case
+  asserts AP association, WPA, multi-radio operation or dynamic mobility.
+- Native bounded v3 scale profiles, including 500 hosts and ten
+  simultaneous ICMP sources. The additional scale cases require 50 hosts
+  with ten simultaneous ICMP sources plus native UDP and TCP traffic
+  on the same OMNeT++/INET event timeline (35 separate assertions).
+- Seven mandatory product DHCPv4 @3 cases: DORA and timing/negative
+  controls, final usable /24 address, T1 renewal, bounded T2 rebinding
+  after a server-link outage, and independent two-client T1 renewal.
+
+The static audit checks the exact set of registered fact kinds and
+required suite IDs before any expensive engine run. The native
+audit then requires original evidence from the **same clean HEAD**
+and the pinned engine binaries. Missing, duplicate, malformed
+or misattributed evidence must fail closed.
+A mandatory idle or construction-only case (even one also listed under
+`requiredCaseIds`) must **never** contribute to coverage of an executable
+protocol fact kind. Fact coverage requires positive asserted native behavior;
+negative and observation-only identities are excluded before fact collection.
+
+## Evidence integrity
+
+A positive claim requires the actual compiled engine to run the
+authored product document, expected native scalars to be observed,
+and independently replayed hashes covering original raw output.
+The verifier checks source and engine identity, raw file containment,
+exact case IDs and declared assertions. A source-only unit test or
+passing browser smoke is never a substitute for engine behavior.
+
+Hash matching protects archive consistency; it is not an external
+digital signature attesting that a third party ran the engine.
+
+## Scope of verification
+
+The existence of a type or an INET upstream model does not prove
+production fidelity. In particular, the tested stationary ad-hoc WLAN
+profile is not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
+automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
+cases do not imply a complete lease lifecycle. Relay, multi-server,
+general lease expiry and DHCPv6 remain outside the accepted DHCP scope.
+Cisco IOS, FortiOS,
+BGP, MPLS and other unregistered product functions remain
+unsupported unless separately implemented and accepted in the
+canonical product flow.
+
+## Permanent architectural policy
+
+Both governance documents forbid standalone feature prototypes,
+sidecars and independent execution paths. Static CI runs
+`tools/audit_product_scope.py` to reject prohibited
+first-party source or workflow labels. Actual product code,
+its integration tests and its genuine native acceptance are
+retained; non-product paths cannot be treated as coverage.
+
+## General INET / native-root release coverage
+
+The pinned general-model native workflow now creates `v3-general-model-evidence/suite-report.json` and is a required input to the same-commit release auditor. The thirteen exact source-owned case identities include three directed/channel cases and four native LinearNetwork PingApp cases (forward, reverse, nested-conditional) with independently replayed traffic scalar assertions, plus six *observation-only* NED construction cases (`ENGINE_TESTED`) with deliberately empty behavior rubrics. All thirteen original raw engine manifests must be present, uniquely accounted for, and traceable to the same engine build and source commit. A missing, extra, renamed, incorrectly promoted or un-replayed native-root case blocks release. This is **not** a claim of packet delivery by the six native root/compound construction cases. The remaining native-root and standalone compound construction cases require separate source-bound traffic generation and assertions; the native PingApp cases cover only the selected source-bound hosts and one nested-conditional configuration.
+
+The three single-source native PingApp positive cases must also match immutable per-case source and scalar assertion contracts (`requiredNativeRootByCase`): endpoint direction, INET root type, simulation length, seed, packet count, and exact nested NED child parameters. A different passing model or scalar rubric is not interchangeable evidence.
+
+The additional `general-dual-native-icmp-positive` case requires two simultaneous
+pinned native PingApp sources on the same real INET timeline and independently
+replayed `pingTxSeq:count >= 2` and `pingRxSeq:count >= 2` for **each** host;
+the exact two-source document and four scalar rubrics are mandated by
+`requiredNativeMultiProbeByCase`. Neither the three single-source cases nor
+`ENGINE_TESTED` construction cases substitute for this evidence.

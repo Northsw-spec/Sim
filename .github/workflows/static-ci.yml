@@ -1,0 +1,101 @@
+name: Static CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - codex/network-simulator-foundation
+      - feature/protocol-neutral-domain-v3
+
+permissions:
+  contents: read
+
+jobs:
+  source-only:
+    name: Python contracts and static checks (no engine claimed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Source-only checks never execute the bundled runtime. A blobless
+          # partial clone avoids fetching the six ~231 MB engine archive
+          # chunks from Git while retaining source, fixture and restore code.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/third_party/sim_engine_linux_x86_64/chunks/
+          sparse-checkout-cone-mode: false
+      - name: Assert source-only checkout has no compiled engine blob payload
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -f third_party/sim_engine_linux_x86_64/restore_engine.py
+          test -f third_party/sim_engine_linux_x86_64/manifest.json
+          test ! -e third_party/sim_engine_linux_x86_64/chunks
+          printf 'Source-only checkout: no engine archive chunks present.\n'
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Enforce product-only architecture and CI sources
+        run: python tools/audit_product_scope.py
+      - name: Require each registered executable fact kind in source proof contract
+        run: python tools/audit_engine_coverage.py --mode static
+      - name: Run source-only tests
+        run: python -m unittest discover -s tests -v
+      - name: Profile actual v3 adapter copy costs (source-only, bounded)
+        run: python tools/profile_adapter_pipeline.py --case mixed-3 --case scale-25
+      - name: Compile and execute observer's real C++ forwarding graph
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/cpp/test_forwarding_graph.cc -o "$tmp/forwarding-graph-test"
+          "$tmp/forwarding-graph-test"
+      - name: Compile all Python source and tool modules
+        run: python -m compileall -q sim tools tests
+      - name: Check syntax for every first-party browser JavaScript module
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          find webapp -type f -name '*.js' ! -path 'webapp/legacy/vendor/*' -print0 \
+            | sort -z | xargs -0 -r -n 1 node --check
+
+  browser-e2e:
+    name: Real supported browser UI smoke (engine unavailable on purpose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Source-only checks never execute the bundled runtime. A blobless
+          # partial clone avoids fetching the six ~231 MB engine archive
+          # chunks from Git while retaining source, fixture and restore code.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/third_party/sim_engine_linux_x86_64/chunks/
+          sparse-checkout-cone-mode: false
+      - name: Assert source-only checkout has no compiled engine blob payload
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -f third_party/sim_engine_linux_x86_64/restore_engine.py
+          test -f third_party/sim_engine_linux_x86_64/manifest.json
+          test ! -e third_party/sim_engine_linux_x86_64/chunks
+          printf 'Source-only checkout: no engine archive chunks present.\n'
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install browser automation library
+        run: python -m pip install --disable-pip-version-check playwright==1.56.0
+      - name: Exercise local Sim UI through an installed supported browser
+        run: python tools/browser_smoke.py --browser auto
+      - name: Retain UI screenshots for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sim-browser-smoke
+          path: work/browser-e2e/*.png
+          if-no-files-found: warn
+          retention-days: 30

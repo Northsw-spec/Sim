@@ -1,0 +1,2567 @@
+min_0 = ch_0 - 48;
+          while (off < this$static.regexlen && (ch_0 = $charAt(this$static.regex, off++)) >= 48 && ch_0 <= 57) {
+            min_0 = min_0 * 10 + ch_0 - 48;
+            if (min_0 < 0)
+              throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.5'))));
+          }
+        }
+         else {
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.1'))));
+        }
+        max_0 = min_0;
+        if (ch_0 == 44) {
+          if (off >= this$static.regexlen) {
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.3'))));
+          }
+           else if ((ch_0 = $charAt(this$static.regex, off++)) >= 48 && ch_0 <= 57) {
+            max_0 = ch_0 - 48;
+            while (off < this$static.regexlen && (ch_0 = $charAt(this$static.regex, off++)) >= 48 && ch_0 <= 57) {
+              max_0 = max_0 * 10 + ch_0 - 48;
+              if (max_0 < 0)
+                throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.5'))));
+            }
+            if (min_0 > max_0)
+              throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.4'))));
+          }
+           else {
+            max_0 = -1;
+          }
+        }
+        if (ch_0 != 125)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.quantifier.2'))));
+        if (this$static.checkQuestion(off)) {
+          tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(9, tok));
+          this$static.offset = off + 1;
+        }
+         else {
+          tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(3, tok));
+          this$static.offset = off;
+        }
+        tok.setMin(min_0);
+        tok.setMax(max_0);
+        $next_16(this$static);
+      }
+
+  }
+  return tok;
+}
+
+function $parseRegex(this$static){
+  var parent_0, tok;
+  tok = $parseTerm(this$static);
+  parent_0 = null;
+  while (this$static.nexttoken == 2) {
+    $next_16(this$static);
+    if (!parent_0) {
+      parent_0 = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$UnionToken(2));
+      $addChild_0(parent_0, tok);
+      tok = parent_0;
+    }
+    tok.addChild($parseTerm(this$static));
+  }
+  return tok;
+}
+
+function $parseTerm(this$static){
+  var ch_0, concat, tok;
+  ch_0 = this$static.nexttoken;
+  if (ch_0 == 2 || ch_0 == 7 || ch_0 == 1) {
+    return $clinit_RegEx$Token() , $clinit_RegEx$Token() , token_empty;
+  }
+   else {
+    tok = $parseFactor(this$static);
+    concat = null;
+    while ((ch_0 = this$static.nexttoken) != 2 && ch_0 != 7 && ch_0 != 1) {
+      if (!concat) {
+        concat = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$UnionToken(1));
+        $addChild_0(concat, tok);
+        tok = concat;
+      }
+      $addChild_0(concat, $parseFactor(this$static));
+    }
+    return tok;
+  }
+}
+
+function $processBacksolidus_pP(this$static, c){
+  var nameend, namestart, pname, positive;
+  $next_16(this$static);
+  if (this$static.nexttoken != 0 || this$static.chardata != 123)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.atom.2'))));
+  positive = c == 112;
+  namestart = this$static.offset;
+  nameend = $indexOf_0(this$static.regex, 125, namestart);
+  if (nameend < 0)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.atom.3'))));
+  pname = $substring_1(this$static.regex, namestart, nameend);
+  this$static.offset = nameend + 1;
+  return getRange_1(pname, positive, (this$static.options_0 & 512) == 512);
+}
+
+function RegEx$RegexParser(){
+}
+
+function hexChar(ch_0){
+  if (ch_0 < 48)
+    return -1;
+  if (ch_0 > 102)
+    return -1;
+  if (ch_0 <= 57)
+    return ch_0 - 48;
+  if (ch_0 < 65)
+    return -1;
+  if (ch_0 <= 70)
+    return ch_0 - 65 + 10;
+  if (ch_0 < 97)
+    return -1;
+  return ch_0 - 97 + 10;
+}
+
+defineClass(847, 1, {}, RegEx$RegexParser);
+_.checkQuestion = function checkQuestion(off){
+  return off < this.regexlen && $charAt(this.regex, off) == 63;
+}
+;
+_.decodeEscaped = function decodeEscaped(){
+  var c, uv, uv0, v1, v10;
+  if (this.nexttoken != 10)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.next.1'))));
+  c = this.chardata;
+  switch (c) {
+    case 101:
+      c = 27;
+      break;
+    case 102:
+      c = 12;
+      break;
+    case 110:
+      c = 10;
+      break;
+    case 114:
+      c = 13;
+      break;
+    case 116:
+      c = 9;
+      break;
+    case 120:
+      $next_16(this);
+      if (this.nexttoken != 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      if (this.chardata == 123) {
+        v10 = 0;
+        uv0 = 0;
+        do {
+          $next_16(this);
+          if (this.nexttoken != 0)
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+          if ((v10 = hexChar(this.chardata)) < 0)
+            break;
+          if (uv0 > uv0 * 16)
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.2'))));
+          uv0 = uv0 * 16 + v10;
+        }
+         while (true);
+        if (this.chardata != 125)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.3'))));
+        if (uv0 > $intern_168)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.4'))));
+        c = uv0;
+      }
+       else {
+        v10 = 0;
+        if (this.nexttoken != 0 || (v10 = hexChar(this.chardata)) < 0)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+        uv0 = v10;
+        $next_16(this);
+        if (this.nexttoken != 0 || (v10 = hexChar(this.chardata)) < 0)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+        uv0 = uv0 * 16 + v10;
+        c = uv0;
+      }
+
+      break;
+    case 117:
+      v1 = 0;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      c = uv;
+      break;
+    case 118:
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      $next_16(this);
+      if (this.nexttoken != 0 || (v1 = hexChar(this.chardata)) < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.1'))));
+      uv = uv * 16 + v1;
+      if (uv > $intern_168)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descappe.4'))));
+      c = uv;
+      break;
+    case 65:
+    case 90:
+    case 122:
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.descape.5'))));
+  }
+  return c;
+}
+;
+_.getTokenForShorthand = function getTokenForShorthand(ch_0){
+  var number, tok;
+  switch (ch_0) {
+    case 100:
+      tok = (this.options_0 & 32) == 32?getRange_0('Nd', true):($clinit_RegEx$Token() , token_0to9);
+      break;
+    case 68:
+      tok = (this.options_0 & 32) == 32?getRange_0('Nd', false):($clinit_RegEx$Token() , token_not_0to9);
+      break;
+    case 119:
+      tok = (this.options_0 & 32) == 32?getRange_0('IsWord', true):($clinit_RegEx$Token() , token_wordchars);
+      break;
+    case 87:
+      tok = (this.options_0 & 32) == 32?getRange_0('IsWord', false):($clinit_RegEx$Token() , token_not_wordchars);
+      break;
+    case 115:
+      tok = (this.options_0 & 32) == 32?getRange_0('IsSpace', true):($clinit_RegEx$Token() , token_spaces);
+      break;
+    case 83:
+      tok = (this.options_0 & 32) == 32?getRange_0('IsSpace', false):($clinit_RegEx$Token() , token_not_spaces);
+      break;
+    default:throw toJs(new RuntimeException_0((number = ch_0 , 'Internal Error: shorthands: \\u' + number.toString(16))));
+  }
+  return tok;
+}
+;
+_.parseCharacterClass = function parseCharacterClass(useNrange){
+  var base, c, end, firstloop, name_0, nameend, positive, range, rangeend, tok, tok2, type_0;
+  this.context = 1;
+  $next_16(this);
+  base = null;
+  if (this.nexttoken == 0 && this.chardata == 94) {
+    $next_16(this);
+    if (useNrange) {
+      tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(5));
+    }
+     else {
+      base = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(4));
+      $addRange(base, 0, $intern_168);
+      tok = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    }
+  }
+   else {
+    tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(4));
+  }
+  firstloop = true;
+  while ((type_0 = this.nexttoken) != 1) {
+    if (type_0 == 0 && this.chardata == 93 && !firstloop)
+      break;
+    firstloop = false;
+    c = this.chardata;
+    end = false;
+    if (type_0 == 10) {
+      switch (c) {
+        case 100:
+        case 68:
+        case 119:
+        case 87:
+        case 115:
+        case 83:
+          $mergeRanges(tok, this.getTokenForShorthand(c));
+          end = true;
+          break;
+        case 105:
+        case 73:
+        case 99:
+        case 67:
+          c = this.processCIinCharacterClass(tok, c);
+          c < 0 && (end = true);
+          break;
+        case 112:
+        case 80:
+          tok2 = $processBacksolidus_pP(this, c);
+          if (!tok2)
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.atom.5'))));
+          $mergeRanges(tok, tok2);
+          end = true;
+          break;
+        default:c = this.decodeEscaped();
+      }
+    }
+     else if (type_0 == 20) {
+      nameend = $indexOf_0(this.regex, 58, this.offset);
+      if (nameend < 0)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.1'))));
+      positive = true;
+      if ($charAt(this.regex, this.offset) == 94) {
+        ++this.offset;
+        positive = false;
+      }
+      name_0 = $substring_1(this.regex, this.offset, nameend);
+      range = getRange_1(name_0, positive, (this.options_0 & 512) == 512);
+      if (!range)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.3'))));
+      $mergeRanges(tok, range);
+      end = true;
+      if (nameend + 1 >= this.regexlen || $charAt(this.regex, nameend + 1) != 93)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.1'))));
+      this.offset = nameend + 2;
+    }
+    $next_16(this);
+    if (!end) {
+      if (this.nexttoken != 0 || this.chardata != 45) {
+        $addRange(tok, c, c);
+      }
+       else {
+        $next_16(this);
+        if ((type_0 = this.nexttoken) == 1)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.2'))));
+        if (type_0 == 0 && this.chardata == 93) {
+          $addRange(tok, c, c);
+          $addRange(tok, 45, 45);
+        }
+         else {
+          rangeend = this.chardata;
+          type_0 == 10 && (rangeend = this.decodeEscaped());
+          $next_16(this);
+          $addRange(tok, c, rangeend);
+        }
+      }
+    }
+    (this.options_0 & $intern_37) == $intern_37 && this.nexttoken == 0 && this.chardata == 44 && $next_16(this);
+  }
+  if (this.nexttoken == 1)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.2'))));
+  if (base) {
+    $subtractRanges(base, tok);
+    tok = base;
+  }
+  $sortRanges(tok);
+  $compactRanges(tok);
+  this.context = 0;
+  $next_16(this);
+  return tok;
+}
+;
+_.parseSetOperations = function parseSetOperations(){
+  var ch_0, t2, tok, type_0;
+  tok = this.parseCharacterClass(false);
+  while ((type_0 = this.nexttoken) != 7) {
+    ch_0 = this.chardata;
+    if (type_0 == 0 && (ch_0 == 45 || ch_0 == 38) || type_0 == 4) {
+      $next_16(this);
+      if (this.nexttoken != 9)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.ope.1'))));
+      t2 = this.parseCharacterClass(false);
+      if (type_0 == 4)
+        $mergeRanges(tok, t2);
+      else if (ch_0 == 45)
+        $subtractRanges(tok, t2);
+      else if (ch_0 == 38)
+        $intersectRanges(tok, t2);
+      else 
+        throw toJs(new RuntimeException_0('ASSERT'));
+    }
+     else {
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.ope.2'))));
+    }
+  }
+  $next_16(this);
+  return tok;
+}
+;
+_.processBackreference = function processBackreference(){
+  var refnum, tok;
+  refnum = this.chardata - 48;
+  tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$StringToken(12, null, refnum));
+  !this.references && (this.references = new Vector);
+  $addElement(this.references, new RegEx$RegexParser$ReferencePosition(refnum));
+  $next_16(this);
+  return tok;
+}
+;
+_.processBacksolidus_A = function processBacksolidus_A(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_stringbeginning;
+}
+;
+_.processBacksolidus_B = function processBacksolidus_B(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_not_wordedge;
+}
+;
+_.processBacksolidus_C = function processBacksolidus_C(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_I = function processBacksolidus_I(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_X = function processBacksolidus_X(){
+  $next_16(this);
+  return getCombiningCharacterSequence();
+}
+;
+_.processBacksolidus_Z = function processBacksolidus_Z(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_stringend2;
+}
+;
+_.processBacksolidus_b = function processBacksolidus_b(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_wordedge;
+}
+;
+_.processBacksolidus_c = function processBacksolidus_c(){
+  var ch2;
+  if (this.offset >= this.regexlen || ((ch2 = $charAt(this.regex, this.offset++)) & 65504) != 64)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.atom.1'))));
+  $next_16(this);
+  return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$CharToken(0, ch2 - 64);
+}
+;
+_.processBacksolidus_g = function processBacksolidus_g(){
+  $next_16(this);
+  return getGraphemePattern();
+}
+;
+_.processBacksolidus_gt = function processBacksolidus_gt(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_wordend;
+}
+;
+_.processBacksolidus_i = function processBacksolidus_i(){
+  var tok;
+  tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$CharToken(0, 105));
+  $next_16(this);
+  return tok;
+}
+;
+_.processBacksolidus_lt = function processBacksolidus_lt(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_wordbeginning;
+}
+;
+_.processBacksolidus_z = function processBacksolidus_z(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_stringend;
+}
+;
+_.processCIinCharacterClass = function processCIinCharacterClass(tok, c){
+  return this.decodeEscaped();
+}
+;
+_.processCaret = function processCaret(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_linebeginning;
+}
+;
+_.processCondition = function processCondition(){
+  var ch_0, condition, noPattern, refno, yesPattern;
+  if (this.offset + 1 >= this.regexlen)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.4'))));
+  refno = -1;
+  condition = null;
+  ch_0 = $charAt(this.regex, this.offset);
+  if (49 <= ch_0 && ch_0 <= 57) {
+    refno = ch_0 - 48;
+    !this.references && (this.references = new Vector);
+    $addElement(this.references, new RegEx$RegexParser$ReferencePosition(refno));
+    ++this.offset;
+    if ($charAt(this.regex, this.offset) != 41)
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+    ++this.offset;
+  }
+   else {
+    ch_0 == 63 && --this.offset;
+    $next_16(this);
+    condition = $parseFactor(this);
+    switch (condition.type_0) {
+      case 20:
+      case 21:
+      case 22:
+      case 23:
+        break;
+      case 8:
+        if (this.nexttoken != 7)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+        break;
+      default:throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.5'))));
+    }
+  }
+  $next_16(this);
+  yesPattern = $parseRegex(this);
+  noPattern = null;
+  if (yesPattern.type_0 == 2) {
+    if (yesPattern.size_2() != 2)
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.6'))));
+    noPattern = yesPattern.getChild(1);
+    yesPattern = yesPattern.getChild(0);
+  }
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ConditionToken(refno, condition, yesPattern, noPattern);
+}
+;
+_.processDollar = function processDollar(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , token_lineend;
+}
+;
+_.processIndependent = function processIndependent(){
+  var tok;
+  $next_16(this);
+  tok = createLook(24, $parseRegex(this));
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processLookahead = function processLookahead(){
+  var tok;
+  $next_16(this);
+  tok = createLook(20, $parseRegex(this));
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processLookbehind = function processLookbehind(){
+  var tok;
+  $next_16(this);
+  tok = createLook(22, $parseRegex(this));
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processModifiers = function processModifiers(){
+  var add_0, ch_0, mask, tok, v;
+  add_0 = 0;
+  mask = 0;
+  ch_0 = -1;
+  while (this.offset < this.regexlen) {
+    ch_0 = $charAt(this.regex, this.offset);
+    v = getOptionValue(ch_0);
+    if (v == 0)
+      break;
+    add_0 |= v;
+    ++this.offset;
+  }
+  if (this.offset >= this.regexlen)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.2'))));
+  if (ch_0 == 45) {
+    ++this.offset;
+    while (this.offset < this.regexlen) {
+      ch_0 = $charAt(this.regex, this.offset);
+      v = getOptionValue(ch_0);
+      if (v == 0)
+        break;
+      mask |= v;
+      ++this.offset;
+    }
+    if (this.offset >= this.regexlen)
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.2'))));
+  }
+  if (ch_0 == 58) {
+    ++this.offset;
+    $next_16(this);
+    tok = createModifierGroup($parseRegex(this), add_0, mask);
+    if (this.nexttoken != 7)
+      throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+    $next_16(this);
+  }
+   else if (ch_0 == 41) {
+    ++this.offset;
+    $next_16(this);
+    tok = createModifierGroup($parseRegex(this), add_0, mask);
+  }
+   else 
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.3'))));
+  return tok;
+}
+;
+_.processNegativelookahead = function processNegativelookahead(){
+  var tok;
+  $next_16(this);
+  tok = createLook(21, $parseRegex(this));
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processNegativelookbehind = function processNegativelookbehind(){
+  var tok;
+  $next_16(this);
+  tok = createLook(23, $parseRegex(this));
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processParen = function processParen(){
+  var p, tok;
+  $next_16(this);
+  p = this.parennumber++;
+  tok = createParen($parseRegex(this), p);
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processParen2 = function processParen2(){
+  var tok;
+  $next_16(this);
+  tok = createParen($parseRegex(this), 0);
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processPlus = function processPlus(tok){
+  $next_16(this);
+  if (this.nexttoken == 5) {
+    $next_16(this);
+    return createConcat(tok, ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(9, tok)));
+  }
+   else 
+    return createConcat(tok, ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(3, tok)));
+}
+;
+_.processQuestion = function processQuestion(tok){
+  var par;
+  $next_16(this);
+  par = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$UnionToken(2));
+  if (this.nexttoken == 5) {
+    $next_16(this);
+    $addChild_0(par, (null , token_empty));
+    $addChild_0(par, tok);
+  }
+   else {
+    $addChild_0(par, tok);
+    $addChild_0(par, (null , token_empty));
+  }
+  return par;
+}
+;
+_.processStar = function processStar(tok){
+  $next_16(this);
+  if (this.nexttoken == 5) {
+    $next_16(this);
+    return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(9, tok);
+  }
+   else 
+    return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(3, tok);
+}
+;
+_.chardata = 0;
+_.context = 0;
+_.nexttoken = 0;
+_.offset = 0;
+_.options_0 = 0;
+_.parennumber = 1;
+_.references = null;
+_.regexlen = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$RegexParser_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/RegexParser', 847);
+function $decodeEscaped(this$static){
+  var c;
+  if (this$static.nexttoken != 10)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.next.1'))));
+  c = this$static.chardata;
+  switch (c) {
+    case 110:
+      c = 10;
+      break;
+    case 114:
+      c = 13;
+      break;
+    case 116:
+      c = 9;
+      break;
+    case 92:
+    case 124:
+    case 46:
+    case 94:
+    case 45:
+    case 63:
+    case 42:
+    case 43:
+    case 123:
+    case 125:
+    case 40:
+    case 41:
+    case 91:
+    case 93:
+      break;
+    default:throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+  }
+  return c;
+}
+
+function $getTokenForShorthand(ch_0){
+  var number;
+  switch (ch_0) {
+    case 100:
+      return getRange('xml:isDigit', true);
+    case 68:
+      return getRange('xml:isDigit', false);
+    case 119:
+      return getRange('xml:isWord', true);
+    case 87:
+      return getRange('xml:isWord', false);
+    case 115:
+      return getRange('xml:isSpace', true);
+    case 83:
+      return getRange('xml:isSpace', false);
+    case 99:
+      return getRange('xml:isNameChar', true);
+    case 67:
+      return getRange('xml:isNameChar', false);
+    case 105:
+      return getRange('xml:isInitialNameChar', true);
+    case 73:
+      return getRange('xml:isInitialNameChar', false);
+    default:throw toJs(new RuntimeException_0((number = ch_0 , 'Internal Error: shorthands: \\u' + number.toString(16))));
+  }
+}
+
+function $parseCharacterClass(this$static){
+  var base, c, end, firstloop, range2, rangeend, tok, tok2, type_0;
+  this$static.context = 1;
+  $next_16(this$static);
+  base = null;
+  if (this$static.nexttoken == 0 && this$static.chardata == 94) {
+    $next_16(this$static);
+    base = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(4));
+    $addRange(base, 0, $intern_168);
+    tok = (null , ++tokens_0 , new RegEx$RangeToken(4));
+  }
+   else {
+    tok = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(4));
+  }
+  firstloop = true;
+  while ((type_0 = this$static.nexttoken) != 1) {
+    if (type_0 == 0 && this$static.chardata == 93 && !firstloop) {
+      if (base) {
+        $subtractRanges(base, tok);
+        tok = base;
+      }
+      break;
+    }
+    c = this$static.chardata;
+    end = false;
+    if (type_0 == 10) {
+      switch (c) {
+        case 100:
+        case 68:
+        case 119:
+        case 87:
+        case 115:
+        case 83:
+          $mergeRanges(tok, $getTokenForShorthand(c));
+          end = true;
+          break;
+        case 105:
+        case 73:
+        case 99:
+        case 67:
+          c = ($mergeRanges(tok, $getTokenForShorthand(c)) , -1);
+          c < 0 && (end = true);
+          break;
+        case 112:
+        case 80:
+          tok2 = $processBacksolidus_pP(this$static, c);
+          if (!tok2)
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.atom.5'))));
+          $mergeRanges(tok, tok2);
+          end = true;
+          break;
+        default:c = $decodeEscaped(this$static);
+      }
+    }
+     else if (type_0 == 24 && !firstloop) {
+      if (base) {
+        $subtractRanges(base, tok);
+        tok = base;
+      }
+      range2 = $parseCharacterClass(this$static);
+      $subtractRanges(tok, range2);
+      if (this$static.nexttoken != 0 || this$static.chardata != 93)
+        throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.5'))));
+      break;
+    }
+    $next_16(this$static);
+    if (!end) {
+      if (type_0 == 0) {
+        if (c == 91)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.6'))));
+        if (c == 93)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.7'))));
+        if (c == 45 && !firstloop && this$static.chardata != 93)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.8'))));
+      }
+      if (this$static.nexttoken != 0 || this$static.chardata != 45 || c == 45 && firstloop) {
+        $addRange(tok, c, c);
+      }
+       else {
+        $next_16(this$static);
+        if ((type_0 = this$static.nexttoken) == 1)
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.2'))));
+        if (type_0 == 0 && this$static.chardata == 93) {
+          $addRange(tok, c, c);
+          $addRange(tok, 45, 45);
+        }
+         else if (type_0 == 0 && this$static.chardata == 93 || type_0 == 24) {
+          throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.8'))));
+        }
+         else {
+          rangeend = this$static.chardata;
+          if (type_0 == 0) {
+            if (rangeend == 91)
+              throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.6'))));
+            if (rangeend == 93)
+              throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.7'))));
+            if (rangeend == 45)
+              throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.8'))));
+          }
+           else 
+            type_0 == 10 && (rangeend = $decodeEscaped(this$static));
+          $next_16(this$static);
+          if (c > rangeend)
+            throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.ope.3'))));
+          $addRange(tok, c, rangeend);
+        }
+      }
+    }
+    firstloop = false;
+  }
+  if (this$static.nexttoken == 1)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.cc.2'))));
+  $sortRanges(tok);
+  $compactRanges(tok);
+  this$static.context = 0;
+  $next_16(this$static);
+  return tok;
+}
+
+function RegEx$ParserForXMLSchema(){
+  RegEx$RegexParser.call(this);
+}
+
+function getRange(name_0, positive){
+  var tok, tok0;
+  if (!ranges_0) {
+    ranges_0 = new HashMap;
+    ranges2 = new HashMap;
+    tok0 = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, '\t\n\r\r  ');
+    $putStringValue(ranges_0, 'xml:isSpace', tok0);
+    $putStringValue(ranges2, 'xml:isSpace', complementRanges(tok0));
+    tok0 = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, '09\u0660\u0669\u06F0\u06F9\u0966\u096F\u09E6\u09EF\u0A66\u0A6F\u0AE6\u0AEF\u0B66\u0B6F\u0BE7\u0BEF\u0C66\u0C6F\u0CE6\u0CEF\u0D66\u0D6F\u0E50\u0E59\u0ED0\u0ED9\u0F20\u0F29');
+    $putStringValue(ranges_0, 'xml:isDigit', tok0);
+    $putStringValue(ranges2, 'xml:isDigit', complementRanges(tok0));
+    tok0 = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, '09\u0660\u0669\u06F0\u06F9\u0966\u096F\u09E6\u09EF\u0A66\u0A6F\u0AE6\u0AEF\u0B66\u0B6F\u0BE7\u0BEF\u0C66\u0C6F\u0CE6\u0CEF\u0D66\u0D6F\u0E50\u0E59\u0ED0\u0ED9\u0F20\u0F29');
+    $putStringValue(ranges_0, 'xml:isDigit', tok0);
+    $putStringValue(ranges2, 'xml:isDigit', complementRanges(tok0));
+    tok0 = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, 'AZaz\xC0\xD6\xD8\xF6\xF8\u0131\u0134\u013E\u0141\u0148\u014A\u017E\u0180\u01C3\u01CD\u01F0\u01F4\u01F5\u01FA\u0217\u0250\u02A8\u02BB\u02C1\u0386\u0386\u0388\u038A\u038C\u038C\u038E\u03A1\u03A3\u03CE\u03D0\u03D6\u03DA\u03DA\u03DC\u03DC\u03DE\u03DE\u03E0\u03E0\u03E2\u03F3\u0401\u040C\u040E\u044F\u0451\u045C\u045E\u0481\u0490\u04C4\u04C7\u04C8\u04CB\u04CC\u04D0\u04EB\u04EE\u04F5\u04F8\u04F9\u0531\u0556\u0559\u0559\u0561\u0586\u05D0\u05EA\u05F0\u05F2\u0621\u063A\u0641\u064A\u0671\u06B7\u06BA\u06BE\u06C0\u06CE\u06D0\u06D3\u06D5\u06D5\u06E5\u06E6\u0905\u0939\u093D\u093D\u0958\u0961\u0985\u098C\u098F\u0990\u0993\u09A8\u09AA\u09B0\u09B2\u09B2\u09B6\u09B9\u09DC\u09DD\u09DF\u09E1\u09F0\u09F1\u0A05\u0A0A\u0A0F\u0A10\u0A13\u0A28\u0A2A\u0A30\u0A32\u0A33\u0A35\u0A36\u0A38\u0A39\u0A59\u0A5C\u0A5E\u0A5E\u0A72\u0A74\u0A85\u0A8B\u0A8D\u0A8D\u0A8F\u0A91\u0A93\u0AA8\u0AAA\u0AB0\u0AB2\u0AB3\u0AB5\u0AB9\u0ABD\u0ABD\u0AE0\u0AE0\u0B05\u0B0C\u0B0F\u0B10\u0B13\u0B28\u0B2A\u0B30\u0B32\u0B33\u0B36\u0B39\u0B3D\u0B3D\u0B5C\u0B5D\u0B5F\u0B61\u0B85\u0B8A\u0B8E\u0B90\u0B92\u0B95\u0B99\u0B9A\u0B9C\u0B9C\u0B9E\u0B9F\u0BA3\u0BA4\u0BA8\u0BAA\u0BAE\u0BB5\u0BB7\u0BB9\u0C05\u0C0C\u0C0E\u0C10\u0C12\u0C28\u0C2A\u0C33\u0C35\u0C39\u0C60\u0C61\u0C85\u0C8C\u0C8E\u0C90\u0C92\u0CA8\u0CAA\u0CB3\u0CB5\u0CB9\u0CDE\u0CDE\u0CE0\u0CE1\u0D05\u0D0C\u0D0E\u0D10\u0D12\u0D28\u0D2A\u0D39\u0D60\u0D61\u0E01\u0E2E\u0E30\u0E30\u0E32\u0E33\u0E40\u0E45\u0E81\u0E82\u0E84\u0E84\u0E87\u0E88\u0E8A\u0E8A\u0E8D\u0E8D\u0E94\u0E97\u0E99\u0E9F\u0EA1\u0EA3\u0EA5\u0EA5\u0EA7\u0EA7\u0EAA\u0EAB\u0EAD\u0EAE\u0EB0\u0EB0\u0EB2\u0EB3\u0EBD\u0EBD\u0EC0\u0EC4\u0F40\u0F47\u0F49\u0F69\u10A0\u10C5\u10D0\u10F6\u1100\u1100\u1102\u1103\u1105\u1107\u1109\u1109\u110B\u110C\u110E\u1112\u113C\u113C\u113E\u113E\u1140\u1140\u114C\u114C\u114E\u114E\u1150\u1150\u1154\u1155\u1159\u1159\u115F\u1161\u1163\u1163\u1165\u1165\u1167\u1167\u1169\u1169\u116D\u116E\u1172\u1173\u1175\u1175\u119E\u119E\u11A8\u11A8\u11AB\u11AB\u11AE\u11AF\u11B7\u11B8\u11BA\u11BA\u11BC\u11C2\u11EB\u11EB\u11F0\u11F0\u11F9\u11F9\u1E00\u1E9B\u1EA0\u1EF9\u1F00\u1F15\u1F18\u1F1D\u1F20\u1F45\u1F48\u1F4D\u1F50\u1F57\u1F59\u1F59\u1F5B\u1F5B\u1F5D\u1F5D\u1F5F\u1F7D\u1F80\u1FB4\u1FB6\u1FBC\u1FBE\u1FBE\u1FC2\u1FC4\u1FC6\u1FCC\u1FD0\u1FD3\u1FD6\u1FDB\u1FE0\u1FEC\u1FF2\u1FF4\u1FF6\u1FFC\u2126\u2126\u212A\u212B\u212E\u212E\u2180\u2182\u3007\u3007\u3021\u3029\u3041\u3094\u30A1\u30FA\u3105\u312C\u4E00\u9FA5\uAC00\uD7A3');
+    $mergeRanges(tok0, castTo($getStringValue(ranges_0, 'xml:isDigit'), 123));
+    $putStringValue(ranges_0, 'xml:isWord', tok0);
+    $putStringValue(ranges2, 'xml:isWord', complementRanges(tok0));
+    tok0 = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, '-.0:AZ__az\xB7\xB7\xC0\xD6\xD8\xF6\xF8\u0131\u0134\u013E\u0141\u0148\u014A\u017E\u0180\u01C3\u01CD\u01F0\u01F4\u01F5\u01FA\u0217\u0250\u02A8\u02BB\u02C1\u02D0\u02D1\u0300\u0345\u0360\u0361\u0386\u038A\u038C\u038C\u038E\u03A1\u03A3\u03CE\u03D0\u03D6\u03DA\u03DA\u03DC\u03DC\u03DE\u03DE\u03E0\u03E0\u03E2\u03F3\u0401\u040C\u040E\u044F\u0451\u045C\u045E\u0481\u0483\u0486\u0490\u04C4\u04C7\u04C8\u04CB\u04CC\u04D0\u04EB\u04EE\u04F5\u04F8\u04F9\u0531\u0556\u0559\u0559\u0561\u0586\u0591\u05A1\u05A3\u05B9\u05BB\u05BD\u05BF\u05BF\u05C1\u05C2\u05C4\u05C4\u05D0\u05EA\u05F0\u05F2\u0621\u063A\u0640\u0652\u0660\u0669\u0670\u06B7\u06BA\u06BE\u06C0\u06CE\u06D0\u06D3\u06D5\u06E8\u06EA\u06ED\u06F0\u06F9\u0901\u0903\u0905\u0939\u093C\u094D\u0951\u0954\u0958\u0963\u0966\u096F\u0981\u0983\u0985\u098C\u098F\u0990\u0993\u09A8\u09AA\u09B0\u09B2\u09B2\u09B6\u09B9\u09BC\u09BC\u09BE\u09C4\u09C7\u09C8\u09CB\u09CD\u09D7\u09D7\u09DC\u09DD\u09DF\u09E3\u09E6\u09F1\u0A02\u0A02\u0A05\u0A0A\u0A0F\u0A10\u0A13\u0A28\u0A2A\u0A30\u0A32\u0A33\u0A35\u0A36\u0A38\u0A39\u0A3C\u0A3C\u0A3E\u0A42\u0A47\u0A48\u0A4B\u0A4D\u0A59\u0A5C\u0A5E\u0A5E\u0A66\u0A74\u0A81\u0A83\u0A85\u0A8B\u0A8D\u0A8D\u0A8F\u0A91\u0A93\u0AA8\u0AAA\u0AB0\u0AB2\u0AB3\u0AB5\u0AB9\u0ABC\u0AC5\u0AC7\u0AC9\u0ACB\u0ACD\u0AE0\u0AE0\u0AE6\u0AEF\u0B01\u0B03\u0B05\u0B0C\u0B0F\u0B10\u0B13\u0B28\u0B2A\u0B30\u0B32\u0B33\u0B36\u0B39\u0B3C\u0B43\u0B47\u0B48\u0B4B\u0B4D\u0B56\u0B57\u0B5C\u0B5D\u0B5F\u0B61\u0B66\u0B6F\u0B82\u0B83\u0B85\u0B8A\u0B8E\u0B90\u0B92\u0B95\u0B99\u0B9A\u0B9C\u0B9C\u0B9E\u0B9F\u0BA3\u0BA4\u0BA8\u0BAA\u0BAE\u0BB5\u0BB7\u0BB9\u0BBE\u0BC2\u0BC6\u0BC8\u0BCA\u0BCD\u0BD7\u0BD7\u0BE7\u0BEF\u0C01\u0C03\u0C05\u0C0C\u0C0E\u0C10\u0C12\u0C28\u0C2A\u0C33\u0C35\u0C39\u0C3E\u0C44\u0C46\u0C48\u0C4A\u0C4D\u0C55\u0C56\u0C60\u0C61\u0C66\u0C6F\u0C82\u0C83\u0C85\u0C8C\u0C8E\u0C90\u0C92\u0CA8\u0CAA\u0CB3\u0CB5\u0CB9\u0CBE\u0CC4\u0CC6\u0CC8\u0CCA\u0CCD\u0CD5\u0CD6\u0CDE\u0CDE\u0CE0\u0CE1\u0CE6\u0CEF\u0D02\u0D03\u0D05\u0D0C\u0D0E\u0D10\u0D12\u0D28\u0D2A\u0D39\u0D3E\u0D43\u0D46\u0D48\u0D4A\u0D4D\u0D57\u0D57\u0D60\u0D61\u0D66\u0D6F\u0E01\u0E2E\u0E30\u0E3A\u0E40\u0E4E\u0E50\u0E59\u0E81\u0E82\u0E84\u0E84\u0E87\u0E88\u0E8A\u0E8A\u0E8D\u0E8D\u0E94\u0E97\u0E99\u0E9F\u0EA1\u0EA3\u0EA5\u0EA5\u0EA7\u0EA7\u0EAA\u0EAB\u0EAD\u0EAE\u0EB0\u0EB9\u0EBB\u0EBD\u0EC0\u0EC4\u0EC6\u0EC6\u0EC8\u0ECD\u0ED0\u0ED9\u0F18\u0F19\u0F20\u0F29\u0F35\u0F35\u0F37\u0F37\u0F39\u0F39\u0F3E\u0F47\u0F49\u0F69\u0F71\u0F84\u0F86\u0F8B\u0F90\u0F95\u0F97\u0F97\u0F99\u0FAD\u0FB1\u0FB7\u0FB9\u0FB9\u10A0\u10C5\u10D0\u10F6\u1100\u1100\u1102\u1103\u1105\u1107\u1109\u1109\u110B\u110C\u110E\u1112\u113C\u113C\u113E\u113E\u1140\u1140\u114C\u114C\u114E\u114E\u1150\u1150\u1154\u1155\u1159\u1159\u115F\u1161\u1163\u1163\u1165\u1165\u1167\u1167\u1169\u1169\u116D\u116E\u1172\u1173\u1175\u1175\u119E\u119E\u11A8\u11A8\u11AB\u11AB\u11AE\u11AF\u11B7\u11B8\u11BA\u11BA\u11BC\u11C2\u11EB\u11EB\u11F0\u11F0\u11F9\u11F9\u1E00\u1E9B\u1EA0\u1EF9\u1F00\u1F15\u1F18\u1F1D\u1F20\u1F45\u1F48\u1F4D\u1F50\u1F57\u1F59\u1F59\u1F5B\u1F5B\u1F5D\u1F5D\u1F5F\u1F7D\u1F80\u1FB4\u1FB6\u1FBC\u1FBE\u1FBE\u1FC2\u1FC4\u1FC6\u1FCC\u1FD0\u1FD3\u1FD6\u1FDB\u1FE0\u1FEC\u1FF2\u1FF4\u1FF6\u1FFC\u20D0\u20DC\u20E1\u20E1\u2126\u2126\u212A\u212B\u212E\u212E\u2180\u2182\u3005\u3005\u3007\u3007\u3021\u302F\u3031\u3035\u3041\u3094\u3099\u309A\u309D\u309E\u30A1\u30FA\u30FC\u30FE\u3105\u312C\u4E00\u9FA5\uAC00\uD7A3');
+    $putStringValue(ranges_0, 'xml:isNameChar', tok0);
+    $putStringValue(ranges2, 'xml:isNameChar', complementRanges(tok0));
+    tok0 = (null , ++tokens_0 , new RegEx$RangeToken(4));
+    setupRange(tok0, 'AZaz\xC0\xD6\xD8\xF6\xF8\u0131\u0134\u013E\u0141\u0148\u014A\u017E\u0180\u01C3\u01CD\u01F0\u01F4\u01F5\u01FA\u0217\u0250\u02A8\u02BB\u02C1\u0386\u0386\u0388\u038A\u038C\u038C\u038E\u03A1\u03A3\u03CE\u03D0\u03D6\u03DA\u03DA\u03DC\u03DC\u03DE\u03DE\u03E0\u03E0\u03E2\u03F3\u0401\u040C\u040E\u044F\u0451\u045C\u045E\u0481\u0490\u04C4\u04C7\u04C8\u04CB\u04CC\u04D0\u04EB\u04EE\u04F5\u04F8\u04F9\u0531\u0556\u0559\u0559\u0561\u0586\u05D0\u05EA\u05F0\u05F2\u0621\u063A\u0641\u064A\u0671\u06B7\u06BA\u06BE\u06C0\u06CE\u06D0\u06D3\u06D5\u06D5\u06E5\u06E6\u0905\u0939\u093D\u093D\u0958\u0961\u0985\u098C\u098F\u0990\u0993\u09A8\u09AA\u09B0\u09B2\u09B2\u09B6\u09B9\u09DC\u09DD\u09DF\u09E1\u09F0\u09F1\u0A05\u0A0A\u0A0F\u0A10\u0A13\u0A28\u0A2A\u0A30\u0A32\u0A33\u0A35\u0A36\u0A38\u0A39\u0A59\u0A5C\u0A5E\u0A5E\u0A72\u0A74\u0A85\u0A8B\u0A8D\u0A8D\u0A8F\u0A91\u0A93\u0AA8\u0AAA\u0AB0\u0AB2\u0AB3\u0AB5\u0AB9\u0ABD\u0ABD\u0AE0\u0AE0\u0B05\u0B0C\u0B0F\u0B10\u0B13\u0B28\u0B2A\u0B30\u0B32\u0B33\u0B36\u0B39\u0B3D\u0B3D\u0B5C\u0B5D\u0B5F\u0B61\u0B85\u0B8A\u0B8E\u0B90\u0B92\u0B95\u0B99\u0B9A\u0B9C\u0B9C\u0B9E\u0B9F\u0BA3\u0BA4\u0BA8\u0BAA\u0BAE\u0BB5\u0BB7\u0BB9\u0C05\u0C0C\u0C0E\u0C10\u0C12\u0C28\u0C2A\u0C33\u0C35\u0C39\u0C60\u0C61\u0C85\u0C8C\u0C8E\u0C90\u0C92\u0CA8\u0CAA\u0CB3\u0CB5\u0CB9\u0CDE\u0CDE\u0CE0\u0CE1\u0D05\u0D0C\u0D0E\u0D10\u0D12\u0D28\u0D2A\u0D39\u0D60\u0D61\u0E01\u0E2E\u0E30\u0E30\u0E32\u0E33\u0E40\u0E45\u0E81\u0E82\u0E84\u0E84\u0E87\u0E88\u0E8A\u0E8A\u0E8D\u0E8D\u0E94\u0E97\u0E99\u0E9F\u0EA1\u0EA3\u0EA5\u0EA5\u0EA7\u0EA7\u0EAA\u0EAB\u0EAD\u0EAE\u0EB0\u0EB0\u0EB2\u0EB3\u0EBD\u0EBD\u0EC0\u0EC4\u0F40\u0F47\u0F49\u0F69\u10A0\u10C5\u10D0\u10F6\u1100\u1100\u1102\u1103\u1105\u1107\u1109\u1109\u110B\u110C\u110E\u1112\u113C\u113C\u113E\u113E\u1140\u1140\u114C\u114C\u114E\u114E\u1150\u1150\u1154\u1155\u1159\u1159\u115F\u1161\u1163\u1163\u1165\u1165\u1167\u1167\u1169\u1169\u116D\u116E\u1172\u1173\u1175\u1175\u119E\u119E\u11A8\u11A8\u11AB\u11AB\u11AE\u11AF\u11B7\u11B8\u11BA\u11BA\u11BC\u11C2\u11EB\u11EB\u11F0\u11F0\u11F9\u11F9\u1E00\u1E9B\u1EA0\u1EF9\u1F00\u1F15\u1F18\u1F1D\u1F20\u1F45\u1F48\u1F4D\u1F50\u1F57\u1F59\u1F59\u1F5B\u1F5B\u1F5D\u1F5D\u1F5F\u1F7D\u1F80\u1FB4\u1FB6\u1FBC\u1FBE\u1FBE\u1FC2\u1FC4\u1FC6\u1FCC\u1FD0\u1FD3\u1FD6\u1FDB\u1FE0\u1FEC\u1FF2\u1FF4\u1FF6\u1FFC\u2126\u2126\u212A\u212B\u212E\u212E\u2180\u2182\u3007\u3007\u3021\u3029\u3041\u3094\u30A1\u30FA\u3105\u312C\u4E00\u9FA5\uAC00\uD7A3');
+    $addRange(tok0, 95, 95);
+    $addRange(tok0, 58, 58);
+    $putStringValue(ranges_0, 'xml:isInitialNameChar', tok0);
+    $putStringValue(ranges2, 'xml:isInitialNameChar', complementRanges(tok0));
+  }
+  tok = positive?castTo($getStringValue(ranges_0, name_0), 143):castTo($getStringValue(ranges2, name_0), 143);
+  return tok;
+}
+
+function setupRange(range, src_0){
+  var i, len;
+  len = src_0.length;
+  for (i = 0; i < len; i += 2)
+    $addRange(range, (checkCriticalStringElementIndex(i, src_0.length) , src_0.charCodeAt(i)), (checkCriticalStringElementIndex(i + 1, src_0.length) , src_0.charCodeAt(i + 1)));
+}
+
+defineClass(1978, 847, {}, RegEx$ParserForXMLSchema);
+_.checkQuestion = function checkQuestion_0(off){
+  return false;
+}
+;
+_.decodeEscaped = function decodeEscaped_0(){
+  return $decodeEscaped(this);
+}
+;
+_.getTokenForShorthand = function getTokenForShorthand_0(ch_0){
+  return $getTokenForShorthand(ch_0);
+}
+;
+_.parseCharacterClass = function parseCharacterClass_0(useNrange){
+  return $parseCharacterClass(this);
+}
+;
+_.parseSetOperations = function parseSetOperations_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBackreference = function processBackreference_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_A = function processBacksolidus_A_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_B = function processBacksolidus_B_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_C = function processBacksolidus_C_0(){
+  $next_16(this);
+  return $getTokenForShorthand(67);
+}
+;
+_.processBacksolidus_I = function processBacksolidus_I_0(){
+  $next_16(this);
+  return $getTokenForShorthand(73);
+}
+;
+_.processBacksolidus_X = function processBacksolidus_X_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_Z = function processBacksolidus_Z_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_b = function processBacksolidus_b_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_c = function processBacksolidus_c_0(){
+  $next_16(this);
+  return $getTokenForShorthand(99);
+}
+;
+_.processBacksolidus_g = function processBacksolidus_g_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_gt = function processBacksolidus_gt_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_i = function processBacksolidus_i_0(){
+  $next_16(this);
+  return $getTokenForShorthand(105);
+}
+;
+_.processBacksolidus_lt = function processBacksolidus_lt_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processBacksolidus_z = function processBacksolidus_z_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processCIinCharacterClass = function processCIinCharacterClass_0(tok, c){
+  return $mergeRanges(tok, $getTokenForShorthand(c)) , -1;
+}
+;
+_.processCaret = function processCaret_0(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$CharToken(0, 94);
+}
+;
+_.processCondition = function processCondition_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processDollar = function processDollar_0(){
+  $next_16(this);
+  return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$CharToken(0, 36);
+}
+;
+_.processIndependent = function processIndependent_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processLookahead = function processLookahead_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processLookbehind = function processLookbehind_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processModifiers = function processModifiers_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processNegativelookahead = function processNegativelookahead_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processNegativelookbehind = function processNegativelookbehind_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processParen = function processParen_0(){
+  var tok;
+  $next_16(this);
+  tok = createParen($parseRegex(this), 0);
+  if (this.nexttoken != 7)
+    throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.factor.1'))));
+  $next_16(this);
+  return tok;
+}
+;
+_.processParen2 = function processParen2_0(){
+  throw toJs(new RegEx$ParseException($getString(($clinit_EcorePlugin() , 'parser.process.1'))));
+}
+;
+_.processPlus = function processPlus_0(tok){
+  $next_16(this);
+  return createConcat(tok, ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(3, tok)));
+}
+;
+_.processQuestion = function processQuestion_0(tok){
+  var par;
+  $next_16(this);
+  par = ($clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$UnionToken(2));
+  $addChild_0(par, tok);
+  $addChild_0(par, (null , token_empty));
+  return par;
+}
+;
+_.processStar = function processStar_0(tok){
+  $next_16(this);
+  return $clinit_RegEx$Token() , $clinit_RegEx$Token() , ++tokens_0 , new RegEx$Token$ClosureToken(3, tok);
+}
+;
+var ranges_0 = null, ranges2 = null;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$ParserForXMLSchema_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/ParserForXMLSchema', 1978);
+function createOptionString(options){
+  var sb;
+  sb = new StringBuffer_0;
+  (options & 256) != 0 && (sb.string += 'F' , sb);
+  (options & 128) != 0 && (sb.string += 'H' , sb);
+  (options & 512) != 0 && (sb.string += 'X' , sb);
+  (options & 2) != 0 && (sb.string += 'i' , sb);
+  (options & 8) != 0 && (sb.string += 'm' , sb);
+  (options & 4) != 0 && (sb.string += 's' , sb);
+  (options & 32) != 0 && (sb.string += 'u' , sb);
+  (options & 64) != 0 && (sb.string += 'w' , sb);
+  (options & 16) != 0 && (sb.string += 'x' , sb);
+  (options & $intern_37) != 0 && (sb.string += ',' , sb);
+  return $intern(sb.string);
+}
+
+function decomposeToSurrogates(ch_0){
+  var chs;
+  chs = initUnidimensionalArray(C_classLit, $intern_46, 29, 2, 15, 1);
+  ch_0 -= $intern_65;
+  chs[0] = (ch_0 >> 10) + $intern_66 & $intern_48;
+  chs[1] = (ch_0 & 1023) + 56320 & $intern_48;
+  return valueOf_8(chs, 0, chs.length);
+}
+
+function getOptionValue(ch_0){
+  var ret;
+  ret = 0;
+  switch (ch_0) {
+    case 105:
+      ret = 2;
+      break;
+    case 109:
+      ret = 8;
+      break;
+    case 115:
+      ret = 4;
+      break;
+    case 120:
+      ret = 16;
+      break;
+    case 117:
+      ret = 32;
+      break;
+    case 119:
+      ret = 64;
+      break;
+    case 70:
+      ret = 256;
+      break;
+    case 72:
+      ret = 128;
+      break;
+    case 88:
+      ret = 512;
+      break;
+    case 44:
+      ret = $intern_37;
+  }
+  return ret;
+}
+
+function parseOptions(){
+  var i, options, v;
+  options = 0;
+  for (i = 0; i < 'X'.length; i++) {
+    v = getOptionValue((checkCriticalStringElementIndex(i, 'X'.length) , 'X'.charCodeAt(i)));
+    if (v == 0)
+      throw toJs(new RegEx$ParseException((checkCriticalStringElementIndex(i, 'X'.length + 1) , 'Unknown Option: ' + 'X'.substr(i))));
+    options |= v;
+  }
+  return options;
+}
+
+function quoteMeta(literal){
+  var buffer, ch_0, i, len;
+  len = literal.length;
+  buffer = null;
+  for (i = 0; i < len; i++) {
+    ch_0 = (checkCriticalStringElementIndex(i, literal.length) , literal.charCodeAt(i));
+    if ('.*+?{[()|\\^$'.indexOf(fromCodePoint(ch_0)) >= 0) {
+      if (!buffer) {
+        buffer = new StringBuffer_0;
+        i > 0 && $append_3(buffer, (checkCriticalStringBounds(0, i, literal.length) , literal.substr(0, i)));
+      }
+      buffer.string += '\\';
+      $append(buffer, ch_0 & $intern_48);
+    }
+     else 
+      !!buffer && $append(buffer, ch_0 & $intern_48);
+  }
+  return buffer?buffer.string:literal;
+}
+
+function stripExtendedComment(regex){
+  var buffer, ch_0, len, next, offset;
+  len = regex.length;
+  buffer = new StringBuffer_0;
+  offset = 0;
+  while (offset < len) {
+    ch_0 = $charAt(regex, offset++);
+    if (ch_0 == 9 || ch_0 == 10 || ch_0 == 12 || ch_0 == 13 || ch_0 == 32)
+      continue;
+    if (ch_0 == 35) {
+      while (offset < len) {
+        ch_0 = $charAt(regex, offset++);
+        if (ch_0 == 13 || ch_0 == 10)
+          break;
+      }
+      continue;
+    }
+    if (ch_0 == 92 && offset < len) {
+      if ((next = (checkCriticalStringElementIndex(offset, regex.length) , regex.charCodeAt(offset))) == 35 || next == 9 || next == 10 || next == 12 || next == 13 || next == 32) {
+        $append(buffer, next & $intern_48);
+        ++offset;
+      }
+       else {
+        buffer.string += '\\';
+        $append(buffer, next & $intern_48);
+        ++offset;
+      }
+    }
+     else 
+      $append(buffer, ch_0 & $intern_48);
+  }
+  return buffer.string;
+}
+
+function $clinit_RegEx$Token(){
+  $clinit_RegEx$Token = emptyMethod;
+  token_empty = new RegEx$Token(7);
+  token_linebeginning = (++tokens_0 , new RegEx$Token$CharToken(8, 94));
+  ++tokens_0;
+  new RegEx$Token$CharToken(8, 64);
+  token_lineend = (++tokens_0 , new RegEx$Token$CharToken(8, 36));
+  token_stringbeginning = (++tokens_0 , new RegEx$Token$CharToken(8, 65));
+  token_stringend = (++tokens_0 , new RegEx$Token$CharToken(8, 122));
+  token_stringend2 = (++tokens_0 , new RegEx$Token$CharToken(8, 90));
+  token_wordedge = (++tokens_0 , new RegEx$Token$CharToken(8, 98));
+  token_not_wordedge = (++tokens_0 , new RegEx$Token$CharToken(8, 66));
+  token_wordbeginning = (++tokens_0 , new RegEx$Token$CharToken(8, 60));
+  token_wordend = (++tokens_0 , new RegEx$Token$CharToken(8, 62));
+  token_dot = new RegEx$Token(11);
+  token_0to9 = (++tokens_0 , new RegEx$RangeToken(4));
+  $addRange(token_0to9, 48, 57);
+  token_wordchars = (++tokens_0 , new RegEx$RangeToken(4));
+  $addRange(token_wordchars, 48, 57);
+  $addRange(token_wordchars, 65, 90);
+  $addRange(token_wordchars, 95, 95);
+  $addRange(token_wordchars, 97, 122);
+  token_spaces = (++tokens_0 , new RegEx$RangeToken(4));
+  $addRange(token_spaces, 9, 9);
+  $addRange(token_spaces, 10, 10);
+  $addRange(token_spaces, 12, 12);
+  $addRange(token_spaces, 13, 13);
+  $addRange(token_spaces, 32, 32);
+  token_not_0to9 = complementRanges(token_0to9);
+  token_not_wordchars = complementRanges(token_wordchars);
+  token_not_spaces = complementRanges(token_spaces);
+  categories = new HashMap;
+  categories2 = new HashMap;
+  categoryNames = stampJavaTypeInfo(getClassLiteralForArray(Ljava_lang_String_2_classLit, 1), $intern_16, 2, 6, ['Cn', 'Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Me', 'Mc', 'Nd', 'Nl', 'No', 'Zs', 'Zl', 'Zp', 'Cc', 'Cf', null, 'Co', 'Cs', 'Pd', 'Ps', 'Pe', 'Pc', 'Po', 'Sm', 'Sc', 'Sk', 'So', 'Pi', 'Pf', 'L', 'M', 'N', 'Z', 'C', 'P', 'S']);
+  blockNames = stampJavaTypeInfo(getClassLiteralForArray(Ljava_lang_String_2_classLit, 1), $intern_16, 2, 6, ['Basic Latin', 'Latin-1 Supplement', 'Latin Extended-A', 'Latin Extended-B', 'IPA Extensions', 'Spacing Modifier Letters', 'Combining Diacritical Marks', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Thai', 'Lao', 'Tibetan', 'Myanmar', 'Georgian', 'Hangul Jamo', 'Ethiopic', 'Cherokee', 'Unified Canadian Aboriginal Syllabics', 'Ogham', 'Runic', 'Khmer', 'Mongolian', 'Latin Extended Additional', 'Greek Extended', 'General Punctuation', 'Superscripts and Subscripts', 'Currency Symbols', 'Combining Marks for Symbols', 'Letterlike Symbols', 'Number Forms', 'Arrows', 'Mathematical Operators', 'Miscellaneous Technical', 'Control Pictures', 'Optical Character Recognition', 'Enclosed Alphanumerics', 'Box Drawing', 'Block Elements', 'Geometric Shapes', 'Miscellaneous Symbols', 'Dingbats', 'Braille Patterns', 'CJK Radicals Supplement', 'Kangxi Radicals', 'Ideographic Description Characters', 'CJK Symbols and Punctuation', 'Hiragana', 'Katakana', 'Bopomofo', 'Hangul Compatibility Jamo', 'Kanbun', 'Bopomofo Extended', 'Enclosed CJK Letters and Months', 'CJK Compatibility', 'CJK Unified Ideographs Extension A', 'CJK Unified Ideographs', 'Yi Syllables', 'Yi Radicals', 'Hangul Syllables', 'Private Use', 'CJK Compatibility Ideographs', 'Alphabetic Presentation Forms', 'Arabic Presentation Forms-A', 'Combining Half Marks', 'CJK Compatibility Forms', 'Small Form Variants', 'Arabic Presentation Forms-B', 'Specials', 'Halfwidth and Fullwidth Forms', 'Old Italic', 'Gothic', 'Deseret', 'Byzantine Musical Symbols', 'Musical Symbols', 'Mathematical Alphanumeric Symbols', 'CJK Unified Ideographs Extension B', 'CJK Compatibility Ideographs Supplement', 'Tags']);
+  nonBMPBlockRanges = stampJavaTypeInfo(getClassLiteralForArray(I_classLit, 1), $intern_50, 29, 15, [66304, 66351, 66352, 66383, 66560, 66639, 118784, 119039, 119040, 119295, 119808, 120831, 131072, 173782, 194560, 195103, 917504, 917631]);
+}
+
+function RegEx$Token(type_0){
+  this.type_0 = type_0;
+}
+
+function createChar(ch_0){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$CharToken(0, ch_0);
+}
+
+function createClosure(tok){
+  ++tokens_0;
+  return new RegEx$Token$ClosureToken(3, tok);
+}
+
+function createConcat(tok1, tok2){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$ConcatToken(tok1, tok2);
+}
+
+function createLook(type_0, child){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$ParenToken(type_0, child, 0);
+}
+
+function createModifierGroup(child, add_0, mask){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$ModifierToken(child, add_0, mask);
+}
+
+function createParen(child, pnumber){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$ParenToken(6, child, pnumber);
+}
+
+function createString_0(str){
+  $clinit_RegEx$Token();
+  ++tokens_0;
+  return new RegEx$Token$StringToken(10, str, 0);
+}
+
+function getCombiningCharacterSequence(){
+  $clinit_RegEx$Token();
+  var foo;
+  if (token_ccs)
+    return token_ccs;
+  foo = createClosure(getRange_0('M', true));
+  foo = createConcat(getRange_0('M', false), foo);
+  token_ccs = foo;
+  return token_ccs;
+}
+
+function getGraphemePattern(){
+  $clinit_RegEx$Token();
+  var base_char, combiner_wo_virama, foo, i, left, virama;
+  if (token_grapheme)
+    return token_grapheme;
+  base_char = (++tokens_0 , new RegEx$RangeToken(4));
+  $mergeRanges(base_char, getRange_0('ASSIGNED', true));
+  $subtractRanges(base_char, getRange_0('M', true));
+  $subtractRanges(base_char, getRange_0('C', true));
+  virama = (++tokens_0 , new RegEx$RangeToken(4));
+  for (i = 0; i < 11; i++) {
+    $addRange(virama, i, i);
+  }
+  combiner_wo_virama = (++tokens_0 , new RegEx$RangeToken(4));
+  $mergeRanges(combiner_wo_virama, getRange_0('M', true));
+  $addRange(combiner_wo_virama, 4448, 4607);
+  $addRange(combiner_wo_virama, 65438, 65439);
+  left = (++tokens_0 , new RegEx$Token$UnionToken(2));
+  $addChild_0(left, base_char);
+  $addChild_0(left, token_empty);
+  foo = (++tokens_0 , new RegEx$Token$UnionToken(2));
+  foo.addChild(createConcat(virama, getRange_0('L', true)));
+  foo.addChild(combiner_wo_virama);
+  foo = (++tokens_0 , new RegEx$Token$ClosureToken(3, foo));
+  foo = (++tokens_0 , new RegEx$Token$ConcatToken(left, foo));
+  token_grapheme = foo;
+  return token_grapheme;
+}
+
+function getRange_0(name_0, positive){
+  $clinit_RegEx$Token();
+  var all, buffer, ci, i, i0, location_0, n, oldLength, r1, ranges, rend, rstart, tok;
+  if ($size_2(categories) == 0) {
+    ranges = initUnidimensionalArray(Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token_2_classLit, $intern_16, 123, categoryNames.length, 0, 1);
+    for (i0 = 0; i0 < ranges.length; i0++) {
+      ranges[i0] = (++tokens_0 , new RegEx$RangeToken(4));
+    }
+    buffer = new StringBuffer_0;
+    for (i = 0; i < blockNames.length; i++) {
+      r1 = (++tokens_0 , new RegEx$RangeToken(4));
+      if (i < 84) {
+        location_0 = i * 2;
+        rstart = (checkCriticalStringElementIndex(location_0, '\x00\x7F\x80\xFF\u0100\u017F\u0180\u024F\u0250\u02AF\u02B0\u02FF\u0300\u036F\u0370\u03FF\u0400\u04FF\u0530\u058F\u0590\u05FF\u0600\u06FF\u0700\u074F\u0780\u07BF\u0900\u097F\u0980\u09FF\u0A00\u0A7F\u0A80\u0AFF\u0B00\u0B7F\u0B80\u0BFF\u0C00\u0C7F\u0C80\u0CFF\u0D00\u0D7F\u0D80\u0DFF\u0E00\u0E7F\u0E80\u0EFF\u0F00\u0FFF\u1000\u109F\u10A0\u10FF\u1100\u11FF\u1200\u137F\u13A0\u13FF\u1400\u167F\u1680\u169F\u16A0\u16FF\u1780\u17FF\u1800\u18AF\u1E00\u1EFF\u1F00\u1FFF\u2000\u206F\u2070\u209F\u20A0\u20CF\u20D0\u20FF\u2100\u214F\u2150\u218F\u2190\u21FF\u2200\u22FF\u2300\u23FF\u2400\u243F\u2440\u245F\u2460\u24FF\u2500\u257F\u2580\u259F\u25A0\u25FF\u2600\u26FF\u2700\u27BF\u2800\u28FF\u2E80\u2EFF\u2F00\u2FDF\u2FF0\u2FFF\u3000\u303F\u3040\u309F\u30A0\u30FF\u3100\u312F\u3130\u318F\u3190\u319F\u31A0\u31BF\u3200\u32FF\u3300\u33FF\u3400\u4DB5\u4E00\u9FFF\uA000\uA48F\uA490\uA4CF\uAC00\uD7A3\uE000\uF8FF\uF900\uFAFF\uFB00\uFB4F\uFB50\uFDFF\uFE20\uFE2F\uFE30\uFE4F\uFE50\uFE6F\uFE70\uFEFE\uFEFF\uFEFF\uFF00\uFFEF'.length) , '\x00\x7F\x80\xFF\u0100\u017F\u0180\u024F\u0250\u02AF\u02B0\u02FF\u0300\u036F\u0370\u03FF\u0400\u04FF\u0530\u058F\u0590\u05FF\u0600\u06FF\u0700\u074F\u0780\u07BF\u0900\u097F\u0980\u09FF\u0A00\u0A7F\u0A80\u0AFF\u0B00\u0B7F\u0B80\u0BFF\u0C00\u0C7F\u0C80\u0CFF\u0D00\u0D7F\u0D80\u0DFF\u0E00\u0E7F\u0E80\u0EFF\u0F00\u0FFF\u1000\u109F\u10A0\u10FF\u1100\u11FF\u1200\u137F\u13A0\u13FF\u1400\u167F\u1680\u169F\u16A0\u16FF\u1780\u17FF\u1800\u18AF\u1E00\u1EFF\u1F00\u1FFF\u2000\u206F\u2070\u209F\u20A0\u20CF\u20D0\u20FF\u2100\u214F\u2150\u218F\u2190\u21FF\u2200\u22FF\u2300\u23FF\u2400\u243F\u2440\u245F\u2460\u24FF\u2500\u257F\u2580\u259F\u25A0\u25FF\u2600\u26FF\u2700\u27BF\u2800\u28FF\u2E80\u2EFF\u2F00\u2FDF\u2FF0\u2FFF\u3000\u303F\u3040\u309F\u30A0\u30FF\u3100\u312F\u3130\u318F\u3190\u319F\u31A0\u31BF\u3200\u32FF\u3300\u33FF\u3400\u4DB5\u4E00\u9FFF\uA000\uA48F\uA490\uA4CF\uAC00\uD7A3\uE000\uF8FF\uF900\uFAFF\uFB00\uFB4F\uFB50\uFDFF\uFE20\uFE2F\uFE30\uFE4F\uFE50\uFE6F\uFE70\uFEFE\uFEFF\uFEFF\uFF00\uFFEF'.charCodeAt(location_0));
+        rend = (checkCriticalStringElementIndex(location_0 + 1, '\x00\x7F\x80\xFF\u0100\u017F\u0180\u024F\u0250\u02AF\u02B0\u02FF\u0300\u036F\u0370\u03FF\u0400\u04FF\u0530\u058F\u0590\u05FF\u0600\u06FF\u0700\u074F\u0780\u07BF\u0900\u097F\u0980\u09FF\u0A00\u0A7F\u0A80\u0AFF\u0B00\u0B7F\u0B80\u0BFF\u0C00\u0C7F\u0C80\u0CFF\u0D00\u0D7F\u0D80\u0DFF\u0E00\u0E7F\u0E80\u0EFF\u0F00\u0FFF\u1000\u109F\u10A0\u10FF\u1100\u11FF\u1200\u137F\u13A0\u13FF\u1400\u167F\u1680\u169F\u16A0\u16FF\u1780\u17FF\u1800\u18AF\u1E00\u1EFF\u1F00\u1FFF\u2000\u206F\u2070\u209F\u20A0\u20CF\u20D0\u20FF\u2100\u214F\u2150\u218F\u2190\u21FF\u2200\u22FF\u2300\u23FF\u2400\u243F\u2440\u245F\u2460\u24FF\u2500\u257F\u2580\u259F\u25A0\u25FF\u2600\u26FF\u2700\u27BF\u2800\u28FF\u2E80\u2EFF\u2F00\u2FDF\u2FF0\u2FFF\u3000\u303F\u3040\u309F\u30A0\u30FF\u3100\u312F\u3130\u318F\u3190\u319F\u31A0\u31BF\u3200\u32FF\u3300\u33FF\u3400\u4DB5\u4E00\u9FFF\uA000\uA48F\uA490\uA4CF\uAC00\uD7A3\uE000\uF8FF\uF900\uFAFF\uFB00\uFB4F\uFB50\uFDFF\uFE20\uFE2F\uFE30\uFE4F\uFE50\uFE6F\uFE70\uFEFE\uFEFF\uFEFF\uFF00\uFFEF'.length) , '\x00\x7F\x80\xFF\u0100\u017F\u0180\u024F\u0250\u02AF\u02B0\u02FF\u0300\u036F\u0370\u03FF\u0400\u04FF\u0530\u058F\u0590\u05FF\u0600\u06FF\u0700\u074F\u0780\u07BF\u0900\u097F\u0980\u09FF\u0A00\u0A7F\u0A80\u0AFF\u0B00\u0B7F\u0B80\u0BFF\u0C00\u0C7F\u0C80\u0CFF\u0D00\u0D7F\u0D80\u0DFF\u0E00\u0E7F\u0E80\u0EFF\u0F00\u0FFF\u1000\u109F\u10A0\u10FF\u1100\u11FF\u1200\u137F\u13A0\u13FF\u1400\u167F\u1680\u169F\u16A0\u16FF\u1780\u17FF\u1800\u18AF\u1E00\u1EFF\u1F00\u1FFF\u2000\u206F\u2070\u209F\u20A0\u20CF\u20D0\u20FF\u2100\u214F\u2150\u218F\u2190\u21FF\u2200\u22FF\u2300\u23FF\u2400\u243F\u2440\u245F\u2460\u24FF\u2500\u257F\u2580\u259F\u25A0\u25FF\u2600\u26FF\u2700\u27BF\u2800\u28FF\u2E80\u2EFF\u2F00\u2FDF\u2FF0\u2FFF\u3000\u303F\u3040\u309F\u30A0\u30FF\u3100\u312F\u3130\u318F\u3190\u319F\u31A0\u31BF\u3200\u32FF\u3300\u33FF\u3400\u4DB5\u4E00\u9FFF\uA000\uA48F\uA490\uA4CF\uAC00\uD7A3\uE000\uF8FF\uF900\uFAFF\uFB00\uFB4F\uFB50\uFDFF\uFE20\uFE2F\uFE30\uFE4F\uFE50\uFE6F\uFE70\uFEFE\uFEFF\uFEFF\uFF00\uFFEF'.charCodeAt(location_0 + 1));
+        $addRange(r1, rstart, rend);
+      }
+       else {
+        location_0 = (i - 84) * 2;
+        $addRange(r1, nonBMPBlockRanges[location_0], nonBMPBlockRanges[location_0 + 1]);
+      }
+      n = blockNames[i];
+      $equals_5(n, 'Specials') && $addRange(r1, 65520, 65533);
+      if ($equals_5(n, 'Private Use')) {
+        $addRange(r1, 983040, 1048573);
+        $addRange(r1, 1048576, 1114109);
+      }
+      $putStringValue(categories, n, r1);
+      $putStringValue(categories2, n, complementRanges(r1));
+      oldLength = buffer.string.length;
+      0 < oldLength?(buffer.string = $substring_1(buffer.string, 0, 0)):0 > oldLength && (buffer.string += valueOf_7(initUnidimensionalArray(C_classLit, $intern_46, 29, -oldLength, 15, 1)));
+      buffer.string += 'Is';
+      if (n.indexOf(fromCodePoint(32)) >= 0) {
+        for (ci = 0; ci < n.length; ci++) {
+          checkCriticalStringElementIndex(ci, n.length);
+          n.charCodeAt(ci) != 32 && $append(buffer, (checkCriticalStringElementIndex(ci, n.length) , n.charCodeAt(ci)));
+        }
+      }
+       else {
+        buffer.string += '' + n;
+      }
+      setAlias(buffer.string, n, true);
+    }
+    setAlias('ASSIGNED', 'Cn', false);
+    setAlias('UNASSIGNED', 'Cn', true);
+    all = (++tokens_0 , new RegEx$RangeToken(4));
+    $addRange(all, 0, $intern_168);
+    $putStringValue(categories, 'ALL', all);
+    $putStringValue(categories2, 'ALL', complementRanges(all));
+    !nonxs && (nonxs = new HashMap);
+    $putStringValue(nonxs, 'ASSIGNED', 'ASSIGNED');
+    !nonxs && (nonxs = new HashMap);
+    $putStringValue(nonxs, 'UNASSIGNED', 'UNASSIGNED');
+    !nonxs && (nonxs = new HashMap);
+    $putStringValue(nonxs, 'ALL', 'ALL');
+  }
+  tok = positive?castTo($getStringValue(categories, name_0), 143):castTo($getStringValue(categories2, name_0), 143);
+  return tok;
+}
+
+function getRange_1(name_0, positive, xs){
+  $clinit_RegEx$Token();
+  var range;
+  range = getRange_0(name_0, positive);
+  xs && !!range && isRegisterNonXS(name_0) && (range = null);
+  return range;
+}
+
+function isRegisterNonXS(name_0){
+  if (!nonxs)
+    return false;
+  return $hasStringValue(nonxs, name_0);
+}
+
+function setAlias(newName, name_0, positive){
+  var t1, t2;
+  t1 = castTo($getStringValue(categories, name_0), 123);
+  t2 = castTo($getStringValue(categories2, name_0), 123);
+  if (positive) {
+    $putStringValue(categories, newName, t1);
+    $putStringValue(categories2, newName, t2);
+  }
+   else {
+    $putStringValue(categories2, newName, t1);
+    $putStringValue(categories, newName, t2);
+  }
+}
+
+defineClass(123, 1, $intern_169, RegEx$Token);
+_.addChild = function addChild(tok){
+  throw toJs(new RuntimeException_0('Not supported.'));
+}
+;
+_.getChar = function getChar(){
+  return -1;
+}
+;
+_.getChild = function getChild(index_0){
+  return null;
+}
+;
+_.getString = function getString(){
+  return null;
+}
+;
+_.setMax = function setMax(max_0){
+}
+;
+_.setMin = function setMin(min_0){
+}
+;
+_.size_2 = function size_82(){
+  return 0;
+}
+;
+_.toString_0 = function toString_162(){
+  return this.toString_1(0);
+}
+;
+_.toString_1 = function toString_163(options){
+  return this.type_0 == 11?'.':'';
+}
+;
+_.type_0 = 0;
+var blockNames, categories, categories2, categoryNames, nonBMPBlockRanges, nonxs = null, token_0to9, token_ccs = null, token_dot, token_empty, token_grapheme = null, token_linebeginning, token_lineend, token_not_0to9, token_not_spaces, token_not_wordchars, token_not_wordedge, token_spaces, token_stringbeginning, token_stringend, token_stringend2, token_wordbeginning, token_wordchars, token_wordedge, token_wordend, tokens_0 = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token', 123);
+function $addRange(this$static, start_0, end){
+  var pos, r1, r2, temp;
+  if (start_0 <= end) {
+    r1 = start_0;
+    r2 = end;
+  }
+   else {
+    r1 = end;
+    r2 = start_0;
+  }
+  pos = 0;
+  if (this$static.ranges == null) {
+    this$static.ranges = initUnidimensionalArray(I_classLit, $intern_50, 29, 2, 15, 1);
+    this$static.ranges[0] = r1;
+    this$static.ranges[1] = r2;
+    this$static.sorted = true;
+  }
+   else {
+    pos = this$static.ranges.length;
+    if (this$static.ranges[pos - 1] + 1 == r1) {
+      this$static.ranges[pos - 1] = r2;
+      return;
+    }
+    temp = initUnidimensionalArray(I_classLit, $intern_50, 29, pos + 2, 15, 1);
+    arraycopy(this$static.ranges, 0, temp, 0, pos);
+    this$static.ranges = temp;
+    this$static.ranges[pos - 1] >= r1 && (this$static.sorted = false , this$static.compacted = false);
+    this$static.ranges[pos++] = r1;
+    this$static.ranges[pos] = r2;
+    this$static.sorted || $sortRanges(this$static);
+  }
+}
+
+function $compactRanges(this$static){
+  var base, baseend, result, target;
+  if (this$static.ranges == null || this$static.ranges.length <= 2)
+    return;
+  if (this$static.compacted)
+    return;
+  base = 0;
+  target = 0;
+  while (target < this$static.ranges.length) {
+    if (base != target) {
+      this$static.ranges[base] = this$static.ranges[target++];
+      this$static.ranges[base + 1] = this$static.ranges[target++];
+    }
+     else 
+      target += 2;
+    baseend = this$static.ranges[base + 1];
+    while (target < this$static.ranges.length) {
+      if (baseend + 1 < this$static.ranges[target])
+        break;
+      if (baseend + 1 == this$static.ranges[target]) {
+        this$static.ranges[base + 1] = this$static.ranges[target + 1];
+        baseend = this$static.ranges[base + 1];
+        target += 2;
+      }
+       else if (baseend >= this$static.ranges[target + 1]) {
+        target += 2;
+      }
+       else if (baseend < this$static.ranges[target + 1]) {
+        this$static.ranges[base + 1] = this$static.ranges[target + 1];
+        baseend = this$static.ranges[base + 1];
+        target += 2;
+      }
+       else {
+        throw toJs(new RuntimeException_0('Token#compactRanges(): Internel Error: [' + this$static.ranges[base] + ',' + this$static.ranges[base + 1] + '] [' + this$static.ranges[target] + ',' + this$static.ranges[target + 1] + ']'));
+      }
+    }
+    base += 2;
+  }
+  if (base != this$static.ranges.length) {
+    result = initUnidimensionalArray(I_classLit, $intern_50, 29, base, 15, 1);
+    arraycopy(this$static.ranges, 0, result, 0, base);
+    this$static.ranges = result;
+  }
+  this$static.compacted = true;
+}
+
+function $intersectRanges(this$static, token){
+  var result, src1, src1begin, src1end, src2, src2begin, src2end, tok, wp;
+  tok = token;
+  if (tok.ranges == null || this$static.ranges == null)
+    return;
+  $sortRanges(this$static);
+  $compactRanges(this$static);
+  $sortRanges(tok);
+  $compactRanges(tok);
+  result = initUnidimensionalArray(I_classLit, $intern_50, 29, this$static.ranges.length + tok.ranges.length, 15, 1);
+  wp = 0;
+  src1 = 0;
+  src2 = 0;
+  while (src1 < this$static.ranges.length && src2 < tok.ranges.length) {
+    src1begin = this$static.ranges[src1];
+    src1end = this$static.ranges[src1 + 1];
+    src2begin = tok.ranges[src2];
+    src2end = tok.ranges[src2 + 1];
+    if (src1end < src2begin) {
+      src1 += 2;
+    }
+     else if (src1end >= src2begin && src1begin <= src2end) {
+      if (src2begin <= src1begin && src1end <= src2end) {
+        result[wp++] = src1begin;
+        result[wp++] = src1end;
+        src1 += 2;
+      }
+       else if (src2begin <= src1begin) {
+        result[wp++] = src1begin;
+        result[wp++] = src2end;
+        this$static.ranges[src1] = src2end + 1;
+        src2 += 2;
+      }
+       else if (src1end <= src2end) {
+        result[wp++] = src2begin;
+        result[wp++] = src1end;
+        src1 += 2;
+      }
+       else {
+        result[wp++] = src2begin;
+        result[wp++] = src2end;
+        this$static.ranges[src1] = src2end + 1;
+      }
+    }
+     else if (src2end < src1begin) {
+      src2 += 2;
+    }
+     else {
+      throw toJs(new RuntimeException_0('Token#intersectRanges(): Internal Error: [' + this$static.ranges[src1] + ',' + this$static.ranges[src1 + 1] + '] & [' + tok.ranges[src2] + ',' + tok.ranges[src2 + 1] + ']'));
+    }
+  }
+  while (src1 < this$static.ranges.length) {
+    result[wp++] = this$static.ranges[src1++];
+    result[wp++] = this$static.ranges[src1++];
+  }
+  this$static.ranges = initUnidimensionalArray(I_classLit, $intern_50, 29, wp, 15, 1);
+  arraycopy(result, 0, this$static.ranges, 0, wp);
+}
+
+function $mergeRanges(this$static, token){
+  var i, j, k, result, tok;
+  tok = castTo(token, 143);
+  $sortRanges(this$static);
+  $sortRanges(tok);
+  if (tok.ranges == null)
+    return;
+  this$static.sorted = true;
+  if (this$static.ranges == null) {
+    this$static.ranges = initUnidimensionalArray(I_classLit, $intern_50, 29, tok.ranges.length, 15, 1);
+    arraycopy(tok.ranges, 0, this$static.ranges, 0, tok.ranges.length);
+    return;
+  }
+  result = initUnidimensionalArray(I_classLit, $intern_50, 29, this$static.ranges.length + tok.ranges.length, 15, 1);
+  for (i = 0 , j = 0 , k = 0; i < this$static.ranges.length || j < tok.ranges.length;) {
+    if (i >= this$static.ranges.length) {
+      result[k++] = tok.ranges[j++];
+      result[k++] = tok.ranges[j++];
+    }
+     else if (j >= tok.ranges.length) {
+      result[k++] = this$static.ranges[i++];
+      result[k++] = this$static.ranges[i++];
+    }
+     else if (tok.ranges[j] < this$static.ranges[i] || tok.ranges[j] === this$static.ranges[i] && tok.ranges[j + 1] < this$static.ranges[i + 1]) {
+      result[k++] = tok.ranges[j++];
+      result[k++] = tok.ranges[j++];
+    }
+     else {
+      result[k++] = this$static.ranges[i++];
+      result[k++] = this$static.ranges[i++];
+    }
+  }
+  this$static.ranges = result;
+}
+
+function $sortRanges(this$static){
+  var i, j, tmp;
+  if (this$static.sorted)
+    return;
+  if (this$static.ranges == null)
+    return;
+  for (i = this$static.ranges.length - 4; i >= 0; i -= 2) {
+    for (j = 0; j <= i; j += 2) {
+      if (this$static.ranges[j] > this$static.ranges[j + 2] || this$static.ranges[j] === this$static.ranges[j + 2] && this$static.ranges[j + 1] > this$static.ranges[j + 3]) {
+        tmp = this$static.ranges[j + 2];
+        this$static.ranges[j + 2] = this$static.ranges[j];
+        this$static.ranges[j] = tmp;
+        tmp = this$static.ranges[j + 3];
+        this$static.ranges[j + 3] = this$static.ranges[j + 1];
+        this$static.ranges[j + 1] = tmp;
+      }
+    }
+  }
+  this$static.sorted = true;
+}
+
+function $subtractRanges(this$static, token){
+  var result, src_0, srcbegin, srcend, sub_0, subbegin, subend, tok, wp;
+  if (token.type_0 == 5) {
+    $intersectRanges(this$static, token);
+    return;
+  }
+  tok = token;
+  if (tok.ranges == null || this$static.ranges == null)
+    return;
+  $sortRanges(this$static);
+  $compactRanges(this$static);
+  $sortRanges(tok);
+  $compactRanges(tok);
+  result = initUnidimensionalArray(I_classLit, $intern_50, 29, this$static.ranges.length + tok.ranges.length, 15, 1);
+  wp = 0;
+  src_0 = 0;
+  sub_0 = 0;
+  while (src_0 < this$static.ranges.length && sub_0 < tok.ranges.length) {
+    srcbegin = this$static.ranges[src_0];
+    srcend = this$static.ranges[src_0 + 1];
+    subbegin = tok.ranges[sub_0];
+    subend = tok.ranges[sub_0 + 1];
+    if (srcend < subbegin) {
+      result[wp++] = this$static.ranges[src_0++];
+      result[wp++] = this$static.ranges[src_0++];
+    }
+     else if (srcend >= subbegin && srcbegin <= subend) {
+      if (subbegin <= srcbegin && srcend <= subend) {
+        src_0 += 2;
+      }
+       else if (subbegin <= srcbegin) {
+        this$static.ranges[src_0] = subend + 1;
+        sub_0 += 2;
+      }
+       else if (srcend <= subend) {
+        result[wp++] = srcbegin;
+        result[wp++] = subbegin - 1;
+        src_0 += 2;
+      }
+       else {
+        result[wp++] = srcbegin;
+        result[wp++] = subbegin - 1;
+        this$static.ranges[src_0] = subend + 1;
+        sub_0 += 2;
+      }
+    }
+     else if (subend < srcbegin) {
+      sub_0 += 2;
+    }
+     else {
+      throw toJs(new RuntimeException_0('Token#subtractRanges(): Internal Error: [' + this$static.ranges[src_0] + ',' + this$static.ranges[src_0 + 1] + '] - [' + tok.ranges[sub_0] + ',' + tok.ranges[sub_0 + 1] + ']'));
+    }
+  }
+  while (src_0 < this$static.ranges.length) {
+    result[wp++] = this$static.ranges[src_0++];
+    result[wp++] = this$static.ranges[src_0++];
+  }
+  this$static.ranges = initUnidimensionalArray(I_classLit, $intern_50, 29, wp, 15, 1);
+  arraycopy(result, 0, this$static.ranges, 0, wp);
+}
+
+function RegEx$RangeToken(type_0){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, type_0);
+  this.sorted = false;
+  this.compacted = false;
+}
+
+function complementRanges(token){
+  $clinit_RegEx$Token();
+  var i, last, len, ret, tok, wp;
+  if (token.type_0 != 4 && token.type_0 != 5)
+    throw toJs(new IllegalArgumentException_0('Token#complementRanges(): must be RANGE: ' + token.type_0));
+  tok = token;
+  $sortRanges(tok);
+  $compactRanges(tok);
+  len = tok.ranges.length + 2;
+  tok.ranges[0] == 0 && (len -= 2);
+  last = tok.ranges[tok.ranges.length - 1];
+  last == $intern_168 && (len -= 2);
+  ret = (++tokens_0 , new RegEx$RangeToken(4));
+  ret.ranges = initUnidimensionalArray(I_classLit, $intern_50, 29, len, 15, 1);
+  wp = 0;
+  if (tok.ranges[0] > 0) {
+    ret.ranges[wp++] = 0;
+    ret.ranges[wp++] = tok.ranges[0] - 1;
+  }
+  for (i = 1; i < tok.ranges.length - 2; i += 2) {
+    ret.ranges[wp++] = tok.ranges[i] + 1;
+    ret.ranges[wp++] = tok.ranges[i + 1] - 1;
+  }
+  if (last != $intern_168) {
+    ret.ranges[wp++] = last + 1;
+    ret.ranges[wp] = $intern_168;
+  }
+  ret.compacted = true;
+  return ret;
+}
+
+function escapeCharInCharClass(ch_0){
+  var number, pre, ret;
+  switch (ch_0) {
+    case 91:
+    case 93:
+    case 45:
+    case 94:
+    case 44:
+    case 92:
+      ret = '\\' + String.fromCharCode(ch_0 & $intern_48);
+      break;
+    case 12:
+      ret = '\\f';
+      break;
+    case 10:
+      ret = '\\n';
+      break;
+    case 13:
+      ret = '\\r';
+      break;
+    case 9:
+      ret = '\\t';
+      break;
+    case 27:
+      ret = '\\e';
+      break;
+    default:if (ch_0 < 32) {
+        pre = (number = ch_0 >>> 0 , '0' + number.toString(16));
+        ret = '\\x' + $substring_1(pre, pre.length - 2, pre.length);
+      }
+       else if (ch_0 >= $intern_65) {
+        pre = (number = ch_0 >>> 0 , '0' + number.toString(16));
+        ret = '\\v' + $substring_1(pre, pre.length - 6, pre.length);
+      }
+       else 
+        ret = '' + String.fromCharCode(ch_0 & $intern_48);
+  }
+  return ret;
+}
+
+defineClass(143, 123, {3:1, 143:1, 123:1}, RegEx$RangeToken);
+_.toString_1 = function toString_164(options){
+  var i, ret, sb;
+  if (this.type_0 == 4) {
+    if (this == token_dot)
+      ret = '.';
+    else if (this == token_0to9)
+      ret = '\\d';
+    else if (this == token_wordchars)
+      ret = '\\w';
+    else if (this == token_spaces)
+      ret = '\\s';
+    else {
+      sb = new StringBuffer;
+      sb.string += '[';
+      for (i = 0; i < this.ranges.length; i += 2) {
+        (options & $intern_37) != 0 && i > 0 && (sb.string += ',' , sb);
+        if (this.ranges[i] === this.ranges[i + 1]) {
+          $append_3(sb, escapeCharInCharClass(this.ranges[i]));
+        }
+         else {
+          $append_3(sb, escapeCharInCharClass(this.ranges[i]));
+          sb.string += '-';
+          $append_3(sb, escapeCharInCharClass(this.ranges[i + 1]));
+        }
+      }
+      sb.string += ']';
+      ret = sb.string;
+    }
+  }
+   else {
+    if (this == token_not_0to9)
+      ret = '\\D';
+    else if (this == token_not_wordchars)
+      ret = '\\W';
+    else if (this == token_not_spaces)
+      ret = '\\S';
+    else {
+      sb = new StringBuffer;
+      sb.string += '[^';
+      for (i = 0; i < this.ranges.length; i += 2) {
+        (options & $intern_37) != 0 && i > 0 && (sb.string += ',' , sb);
+        if (this.ranges[i] === this.ranges[i + 1]) {
+          $append_3(sb, escapeCharInCharClass(this.ranges[i]));
+        }
+         else {
+          $append_3(sb, escapeCharInCharClass(this.ranges[i]));
+          sb.string += '-';
+          $append_3(sb, escapeCharInCharClass(this.ranges[i + 1]));
+        }
+      }
+      sb.string += ']';
+      ret = sb.string;
+    }
+  }
+  return ret;
+}
+;
+_.compacted = false;
+_.sorted = false;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$RangeToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/RangeToken', 143);
+function RegEx$RegexParser$ReferencePosition(n){
+  this.refNumber = n;
+}
+
+defineClass(603, 1, {603:1}, RegEx$RegexParser$ReferencePosition);
+_.refNumber = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$RegexParser$ReferencePosition_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/RegexParser/ReferencePosition', 603);
+function $setPattern(this$static, newPattern, options){
+  var rp;
+  this$static.regex = newPattern;
+  this$static.options_0 = options;
+  rp = (this$static.options_0 & 512) == 512?new RegEx$ParserForXMLSchema:new RegEx$RegexParser;
+  this$static.tokentree = $parse_3(rp, this$static.regex, this$static.options_0);
+}
+
+function RegEx$RegularExpression(regex){
+  $setPattern(this, regex, parseOptions());
+}
+
+defineClass(602, 1, {3:1, 602:1}, RegEx$RegularExpression);
+_.equals_0 = function equals_228(obj){
+  var r;
+  if (obj == null)
+    return false;
+  if (!instanceOf(obj, 602))
+    return false;
+  r = castTo(obj, 602);
+  return $equals_5(this.regex, r.regex) && this.options_0 == r.options_0;
+}
+;
+_.hashCode_1 = function hashCode_86(){
+  return $hashCode_1(this.regex + '/' + createOptionString(this.options_0));
+}
+;
+_.toString_0 = function toString_165(){
+  return this.tokentree.toString_1(this.options_0);
+}
+;
+_.options_0 = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$RegularExpression_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/RegularExpression', 602);
+function RegEx$Token$CharToken(type_0, ch_0){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, type_0);
+  this.chardata = ch_0;
+}
+
+defineClass(229, 123, $intern_169, RegEx$Token$CharToken);
+_.getChar = function getChar_0(){
+  return this.chardata;
+}
+;
+_.toString_1 = function toString_166(options){
+  var number, pre, ret;
+  switch (this.type_0) {
+    case 0:
+      switch (this.chardata) {
+        case 124:
+        case 42:
+        case 43:
+        case 63:
+        case 40:
+        case 41:
+        case 46:
+        case 91:
+        case 123:
+        case 92:
+          ret = '\\' + charToString(this.chardata & $intern_48);
+          break;
+        case 12:
+          ret = '\\f';
+          break;
+        case 10:
+          ret = '\\n';
+          break;
+        case 13:
+          ret = '\\r';
+          break;
+        case 9:
+          ret = '\\t';
+          break;
+        case 27:
+          ret = '\\e';
+          break;
+        default:if (this.chardata >= $intern_65) {
+            pre = (number = this.chardata >>> 0 , '0' + number.toString(16));
+            ret = '\\v' + $substring_1(pre, pre.length - 6, pre.length);
+          }
+           else 
+            ret = '' + charToString(this.chardata & $intern_48);
+      }
+
+      break;
+    case 8:
+      this == token_linebeginning || this == token_lineend?(ret = '' + charToString(this.chardata & $intern_48)):(ret = '\\' + charToString(this.chardata & $intern_48));
+      break;
+    default:ret = null;
+  }
+  return ret;
+}
+;
+_.chardata = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$CharToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/CharToken', 229);
+function RegEx$Token$ClosureToken(type_0, tok){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, type_0);
+  this.child = tok;
+  this.min_0 = -1;
+  this.max_0 = -1;
+}
+
+defineClass(326, 123, $intern_169, RegEx$Token$ClosureToken);
+_.getChild = function getChild_0(index_0){
+  return this.child;
+}
+;
+_.setMax = function setMax_0(max_0){
+  this.max_0 = max_0;
+}
+;
+_.setMin = function setMin_0(min_0){
+  this.min_0 = min_0;
+}
+;
+_.size_2 = function size_83(){
+  return 1;
+}
+;
+_.toString_1 = function toString_167(options){
+  var ret;
+  if (this.type_0 == 3) {
+    if (this.min_0 < 0 && this.max_0 < 0) {
+      ret = this.child.toString_1(options) + '*';
+    }
+     else if (this.min_0 == this.max_0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + '}';
+    }
+     else if (this.min_0 >= 0 && this.max_0 >= 0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + ',' + this.max_0 + '}';
+    }
+     else if (this.min_0 >= 0 && this.max_0 < 0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + ',}';
+    }
+     else 
+      throw toJs(new RuntimeException_0('Token#toString(): CLOSURE ' + this.min_0 + ', ' + this.max_0));
+  }
+   else {
+    if (this.min_0 < 0 && this.max_0 < 0) {
+      ret = this.child.toString_1(options) + '*?';
+    }
+     else if (this.min_0 == this.max_0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + '}?';
+    }
+     else if (this.min_0 >= 0 && this.max_0 >= 0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + ',' + this.max_0 + '}?';
+    }
+     else if (this.min_0 >= 0 && this.max_0 < 0) {
+      ret = this.child.toString_1(options) + '{' + this.min_0 + ',}?';
+    }
+     else 
+      throw toJs(new RuntimeException_0('Token#toString(): NONGREEDYCLOSURE ' + this.min_0 + ', ' + this.max_0));
+  }
+  return ret;
+}
+;
+_.max_0 = 0;
+_.min_0 = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$ClosureToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/ClosureToken', 326);
+function RegEx$Token$ConcatToken(t1, t2){
+  RegEx$Token.call(this, 1);
+  this.child = t1;
+  this.child2 = t2;
+}
+
+defineClass(848, 123, $intern_169, RegEx$Token$ConcatToken);
+_.getChild = function getChild_1(index_0){
+  return index_0 == 0?this.child:this.child2;
+}
+;
+_.size_2 = function size_84(){
+  return 2;
+}
+;
+_.toString_1 = function toString_168(options){
+  var ret;
+  this.child2.type_0 == 3 && this.child2.getChild(0) == this.child?(ret = this.child.toString_1(options) + '+'):this.child2.type_0 == 9 && this.child2.getChild(0) == this.child?(ret = this.child.toString_1(options) + '+?'):(ret = this.child.toString_1(options) + ('' + this.child2.toString_1(options)));
+  return ret;
+}
+;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$ConcatToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/ConcatToken', 848);
+function RegEx$Token$ConditionToken(refno, cond, yespat, nopat){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, 26);
+  this.refNumber = refno;
+  this.condition = cond;
+  this.yes = yespat;
+  this.no = nopat;
+}
+
+defineClass(1976, 123, $intern_169, RegEx$Token$ConditionToken);
+_.getChild = function getChild_2(index_0){
+  if (index_0 == 0)
+    return this.yes;
+  if (index_0 == 1)
+    return this.no;
+  throw toJs(new RuntimeException_0('Internal Error: ' + index_0));
+}
+;
+_.size_2 = function size_85(){
+  return !this.no?1:2;
+}
+;
+_.toString_1 = function toString_169(options){
+  var ret;
+  this.refNumber > 0?(ret = '(?(' + this.refNumber + ')'):this.condition.type_0 == 8?(ret = '(?(' + this.condition + ')'):(ret = '(?' + this.condition);
+  !this.no?(ret += this.yes + ')'):(ret += this.yes + '|' + this.no + ')');
+  return ret;
+}
+;
+_.refNumber = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$ConditionToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/ConditionToken', 1976);
+function RegEx$Token$ModifierToken(tok, add_0, mask){
+  RegEx$Token.call(this, 25);
+  this.child = tok;
+  this.add_0 = add_0;
+  this.mask = mask;
+}
+
+defineClass(1977, 123, $intern_169, RegEx$Token$ModifierToken);
+_.getChild = function getChild_3(index_0){
+  return this.child;
+}
+;
+_.size_2 = function size_86(){
+  return 1;
+}
+;
+_.toString_1 = function toString_170(options){
+  return '(?' + (this.add_0 == 0?'':createOptionString(this.add_0)) + (this.mask == 0?'':createOptionString(this.mask)) + ':' + this.child.toString_1(options) + ')';
+}
+;
+_.add_0 = 0;
+_.mask = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$ModifierToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/ModifierToken', 1977);
+function RegEx$Token$ParenToken(type_0, tok, paren){
+  RegEx$Token.call(this, type_0);
+  this.child = tok;
+  this.parennumber = paren;
+}
+
+defineClass(849, 123, $intern_169, RegEx$Token$ParenToken);
+_.getChild = function getChild_4(index_0){
+  return this.child;
+}
+;
+_.size_2 = function size_87(){
+  return 1;
+}
+;
+_.toString_1 = function toString_171(options){
+  var ret;
+  ret = null;
+  switch (this.type_0) {
+    case 6:
+      this.parennumber == 0?(ret = '(?:' + this.child.toString_1(options) + ')'):(ret = '(' + this.child.toString_1(options) + ')');
+      break;
+    case 20:
+      ret = '(?=' + this.child.toString_1(options) + ')';
+      break;
+    case 21:
+      ret = '(?!' + this.child.toString_1(options) + ')';
+      break;
+    case 22:
+      ret = '(?<=' + this.child.toString_1(options) + ')';
+      break;
+    case 23:
+      ret = '(?<!' + this.child.toString_1(options) + ')';
+      break;
+    case 24:
+      ret = '(?>' + this.child.toString_1(options) + ')';
+  }
+  return ret;
+}
+;
+_.parennumber = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$ParenToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/ParenToken', 849);
+function RegEx$Token$StringToken(type_0, str, n){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, type_0);
+  this.string = str;
+  this.refNumber = n;
+}
+
+defineClass(537, 123, {3:1, 123:1, 537:1}, RegEx$Token$StringToken);
+_.getString = function getString_0(){
+  return this.string;
+}
+;
+_.toString_1 = function toString_172(options){
+  return this.type_0 == 12?'\\' + this.refNumber:quoteMeta(this.string);
+}
+;
+_.refNumber = 0;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$StringToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/StringToken', 537);
+function $addChild_0(this$static, tok){
+  var buffer, ch_0, i, nextMaxLength, previous, size_0;
+  if (!tok)
+    return;
+  !this$static.children && (this$static.children = new Vector);
+  if (this$static.type_0 == 2) {
+    $addElement(this$static.children, tok);
+    return;
+  }
+  if (tok.type_0 == 1) {
+    for (i = 0; i < tok.size_2(); i++)
+      $addChild_0(this$static, tok.getChild(i));
+    return;
+  }
+  size_0 = this$static.children.arrayList.array.length;
+  if (size_0 == 0) {
+    $addElement(this$static.children, tok);
+    return;
+  }
+  previous = castTo($elementAt(this$static.children, size_0 - 1), 123);
+  if (!((previous.type_0 == 0 || previous.type_0 == 10) && (tok.type_0 == 0 || tok.type_0 == 10))) {
+    $addElement(this$static.children, tok);
+    return;
+  }
+  nextMaxLength = tok.type_0 == 0?2:tok.getString().length;
+  if (previous.type_0 == 0) {
+    buffer = new StringBuffer_0;
+    ch_0 = previous.getChar();
+    ch_0 >= $intern_65?$append_3(buffer, decomposeToSurrogates(ch_0)):$append(buffer, ch_0 & $intern_48);
+    previous = (++tokens_0 , new RegEx$Token$StringToken(10, null, 0));
+    $setElementAt(this$static.children, previous, size_0 - 1);
+  }
+   else {
+    buffer = (previous.getString().length + nextMaxLength , new StringBuffer_0);
+    $append_3(buffer, previous.getString());
+  }
+  if (tok.type_0 == 0) {
+    ch_0 = tok.getChar();
+    ch_0 >= $intern_65?$append_3(buffer, decomposeToSurrogates(ch_0)):$append(buffer, ch_0 & $intern_48);
+  }
+   else {
+    $append_3(buffer, tok.getString());
+  }
+  castTo(previous, 537).string = buffer.string;
+}
+
+function RegEx$Token$UnionToken(type_0){
+  $clinit_RegEx$Token();
+  RegEx$Token.call(this, type_0);
+}
+
+defineClass(484, 123, $intern_169, RegEx$Token$UnionToken);
+_.addChild = function addChild_0(tok){
+  $addChild_0(this, tok);
+}
+;
+_.getChild = function getChild_5(index_0){
+  return castTo($elementAt(this.children, index_0), 123);
+}
+;
+_.size_2 = function size_88(){
+  return !this.children?0:this.children.arrayList.array.length;
+}
+;
+_.toString_1 = function toString_173(options){
+  var ch_0, ch2, i, ret, sb;
+  if (this.type_0 == 1) {
+    if (this.children.arrayList.array.length == 2) {
+      ch_0 = castTo($elementAt(this.children, 0), 123);
+      ch2 = castTo($elementAt(this.children, 1), 123);
+      ch2.type_0 == 3 && ch2.getChild(0) == ch_0?(ret = ch_0.toString_1(options) + '+'):ch2.type_0 == 9 && ch2.getChild(0) == ch_0?(ret = ch_0.toString_1(options) + '+?'):(ret = ch_0.toString_1(options) + ('' + ch2.toString_1(options)));
+    }
+     else {
+      sb = new StringBuffer;
+      for (i = 0; i < this.children.arrayList.array.length; i++) {
+        $append_3(sb, castTo($elementAt(this.children, i), 123).toString_1(options));
+      }
+      ret = sb.string;
+    }
+    return ret;
+  }
+  if (this.children.arrayList.array.length == 2 && castTo($elementAt(this.children, 1), 123).type_0 == 7) {
+    ret = castTo($elementAt(this.children, 0), 123).toString_1(options) + '?';
+  }
+   else if (this.children.arrayList.array.length == 2 && castTo($elementAt(this.children, 0), 123).type_0 == 7) {
+    ret = castTo($elementAt(this.children, 1), 123).toString_1(options) + '??';
+  }
+   else {
+    sb = new StringBuffer;
+    $append_3(sb, castTo($elementAt(this.children, 0), 123).toString_1(options));
+    for (i = 1; i < this.children.arrayList.array.length; i++) {
+      sb.string += '|';
+      $append_3(sb, castTo($elementAt(this.children, i), 123).toString_1(options));
+    }
+    ret = sb.string;
+  }
+  return ret;
+}
+;
+var Lorg_eclipse_emf_ecore_xml_type_internal_RegEx$Token$UnionToken_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.internal', 'RegEx/Token/UnionToken', 484);
+function normalize(value_0, collapse){
+  var buffer, c, i, length_0, offset, skipSpace, valueArray;
+  if (value_0 == null) {
+    return null;
+  }
+  length_0 = value_0.length;
+  if (length_0 == 0) {
+    return '';
+  }
+  valueArray = initUnidimensionalArray(C_classLit, $intern_46, 29, length_0, 15, 1);
+  checkCriticalStringBounds(0, length_0, value_0.length);
+  checkCriticalStringBounds(0, length_0, valueArray.length);
+  $getChars0(value_0, 0, length_0, valueArray, 0);
+  buffer = null;
+  skipSpace = collapse;
+  for (i = 0 , offset = 0; i < length_0; i++) {
+    c = valueArray[i];
+    $clinit_DataValue$XMLChar();
+    if (c <= 32 && (CHARS[c] & 2) != 0) {
+      if (skipSpace) {
+        !buffer && (buffer = new StringBuffer_1(value_0));
+        $deleteCharAt(buffer, i - offset++);
+      }
+       else {
+        skipSpace = collapse;
+        if (c != 32) {
+          !buffer && (buffer = new StringBuffer_1(value_0));
+          $replace0(buffer, i - offset, i - offset + 1, String.fromCharCode(32));
+        }
+      }
+    }
+     else {
+      skipSpace = false;
+    }
+  }
+  if (skipSpace) {
+    if (!buffer) {
+      return checkCriticalStringBounds(0, length_0 - 1, value_0.length) , value_0.substr(0, length_0 - 1);
+    }
+     else {
+      length_0 = buffer.string.length;
+      return length_0 > 0?$substring_1(buffer.string, 0, length_0 - 1):'';
+    }
+  }
+   else {
+    return !buffer?value_0:buffer.string;
+  }
+}
+
+function XMLTypeUtil$PatternMatcherImpl(pattern){
+  this.regularExpression = new RegEx$RegularExpression(pattern);
+}
+
+defineClass(534, 1, {611:1}, XMLTypeUtil$PatternMatcherImpl);
+_.toString_0 = function toString_174(){
+  return this.regularExpression.regex;
+}
+;
+var Lorg_eclipse_emf_ecore_xml_type_util_XMLTypeUtil$PatternMatcherImpl_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.util', 'XMLTypeUtil/PatternMatcherImpl', 534);
+function $clinit_XMLTypeValidator(){
+  $clinit_XMLTypeValidator = emptyMethod;
+  $clinit_EObjectValidator();
+  INSTANCE_12 = new XMLTypeValidator;
+  stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 2), $intern_16, 387, 0, [stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 1), $intern_170, 611, 0, [new XMLTypeUtil$PatternMatcherImpl('[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*')])]);
+  stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 2), $intern_16, 387, 0, [stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 1), $intern_170, 611, 0, [new XMLTypeUtil$PatternMatcherImpl('\\i\\c*')])]);
+  stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 2), $intern_16, 387, 0, [stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 1), $intern_170, 611, 0, [new XMLTypeUtil$PatternMatcherImpl('[\\i-[:]][\\c-[:]]*')]), stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 1), $intern_170, 611, 0, [new XMLTypeUtil$PatternMatcherImpl('\\i\\c*')])]);
+  new BigInteger_3('-1');
+  stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 2), $intern_16, 387, 0, [stampJavaTypeInfo(getClassLiteralForArray(Lorg_eclipse_emf_ecore_EValidator$PatternMatcher_2_classLit, 1), $intern_170, 611, 0, [new XMLTypeUtil$PatternMatcherImpl('\\c+')])]);
+  new BigInteger_3('0');
+  new BigInteger_3('0');
+  new BigInteger_3('1');
+  new BigInteger_3('0');
+  new BigInteger_3('18446744073709551615');
+}
+
+function XMLTypeValidator(){
+}
+
+defineClass(1741, 1554, {}, XMLTypeValidator);
+var INSTANCE_12;
+var Lorg_eclipse_emf_ecore_xml_type_util_XMLTypeValidator_2_classLit = createForClass('org.eclipse.emf.ecore.xml.type.util', 'XMLTypeValidator', 1741);
+function newArrayList_2(initial){
+  if (initial.length > 0)
+    return newArrayList_1(initial);
+  return new ArrayList;
+}
+
+function $clinit_ExclusiveRange(){
+  $clinit_ExclusiveRange = emptyMethod;
+  EMPTY_LIST_ITERATOR = new ExclusiveRange$1;
+}
+
+function ExclusiveRange(end){
+  $clinit_ExclusiveRange();
+  this.first = 0;
+  this.last = end - 1;
+  this.step = 1;
+}
+
+defineClass(277, 1, $intern_24, ExclusiveRange);
+_.forEach_0 = function forEach_41(action){
+  $forEach_0(this, action);
+}
+;
+_.iterator_0 = function iterator_91(){
+  return (this.last - this.first) * this.step < 0?EMPTY_LIST_ITERATOR:new ExclusiveRange$RangeIterator(this);
+}
+;
+_.first = 0;
+_.last = 0;
+_.step = 0;
+var EMPTY_LIST_ITERATOR;
+var Lorg_eclipse_xtext_xbase_lib_ExclusiveRange_2_classLit = createForClass('org.eclipse.xtext.xbase.lib', 'ExclusiveRange', 277);
+function $add_35(){
+  throw toJs(new UnsupportedOperationException_0('Cannot add elements to a Range'));
+}
+
+function $next_17(){
+  throw toJs(new NoSuchElementException);
+}
+
+function $previous_1(){
+  throw toJs(new NoSuchElementException);
+}
+
+function $set_19(){
+  throw toJs(new UnsupportedOperationException_0('Cannot set elements in a Range'));
+}
+
+function ExclusiveRange$1(){
+}
+
+defineClass(1112, 1, $intern_14, ExclusiveRange$1);
+_.add_1 = function add_73(e){
+  castTo(e, 14);
+  $add_35();
+}
+;
+_.forEachRemaining = function forEachRemaining_61(consumer){
+  $forEachRemaining(this, consumer);
+}
+;
+_.next_1 = function next_51(){
+  return $next_17();
+}
+;
+_.previous_0 = function previous_12(){
+  return $previous_1();
+}
+;
+_.set_1 = function set_45(e){
+  castTo(e, 14);
+  $set_19();
+}
+;
+_.hasNext_0 = function hasNext_52(){
+  return false;
+}
+;
+_.hasPrevious = function hasPrevious_12(){
+  return false;
+}
+;
+_.nextIndex_0 = function nextIndex_12(){
+  return -1;
+}
+;
+_.previousIndex = function previousIndex_11(){
+  return -1;
+}
+;
+_.remove = function remove_133(){
+  throw toJs(new UnsupportedOperationException_0('Cannot remove elements from a Range'));
+}
+;
+var Lorg_eclipse_xtext_xbase_lib_ExclusiveRange$1_2_classLit = createForClass('org.eclipse.xtext.xbase.lib', 'ExclusiveRange/1', 1112);
+function $add_36(){
+  throw toJs(new UnsupportedOperationException_0('Cannot add elements to a Range'));
+}
+
+function $next_18(this$static){
+  var value_0;
+  if (!(this$static.this$01.step < 0?this$static.next_0 >= this$static.this$01.last:this$static.next_0 <= this$static.this$01.last)) {
+    throw toJs(new NoSuchElementException);
+  }
+  value_0 = this$static.next_0;
+  this$static.next_0 += this$static.this$01.step;
+  ++this$static.nextIndex;
+  return valueOf_3(value_0);
+}
+
+function $previous_2(this$static){
+  if (this$static.nextIndex <= 0)
+    throw toJs(new NoSuchElementException);
+  --this$static.nextIndex;
+  this$static.next_0 -= this$static.this$01.step;
+  return valueOf_3(this$static.next_0);
+}
+
+function $set_20(){
+  throw toJs(new UnsupportedOperationException_0('Cannot set elements in a Range'));
+}
+
+function ExclusiveRange$RangeIterator(this$0){
+  this.this$01 = this$0;
+  this.next_0 = this.this$01.first;
+}
+
+defineClass(261, 1, $intern_14, ExclusiveRange$RangeIterator);
+_.add_1 = function add_74(e){
+  castTo(e, 14);
+  $add_36();
+}
+;
+_.forEachRemaining = function forEachRemaining_62(consumer){
+  $forEachRemaining(this, consumer);
+}
+;
+_.next_1 = function next_52(){
+  return $next_18(this);
+}
+;
+_.previous_0 = function previous_13(){
+  return $previous_2(this);
+}
+;
+_.set_1 = function set_46(e){
+  castTo(e, 14);
+  $set_20();
+}
+;
+_.hasNext_0 = function hasNext_53(){
+  return this.this$01.step < 0?this.next_0 >= this.this$01.last:this.next_0 <= this.this$01.last;
+}
+;
+_.hasPrevious = function hasPrevious_13(){
+  return this.nextIndex > 0;
+}
+;
+_.nextIndex_0 = function nextIndex_13(){
+  return this.nextIndex;
+}
+;
+_.previousIndex = function previousIndex_12(){
+  return this.nextIndex - 1;
+}
+;
+_.remove = function remove_134(){
+  throw toJs(new UnsupportedOperationException_0('Cannot remove elements from a Range'));
+}
+;
+_.next_0 = 0;
+_.nextIndex = 0;
+var Lorg_eclipse_xtext_xbase_lib_ExclusiveRange$RangeIterator_2_classLit = createForClass('org.eclipse.xtext.xbase.lib', 'ExclusiveRange/RangeIterator', 261);
+function forEach_42(iterable, procedure){
+  forEach_44(new AbstractEList$EIterator(iterable), procedure);
+}
+
+function isEmpty_35(iterable){
+  if (iterable)
+    return iterable.isEmpty();
+  return !iterable.iterator_0().hasNext_0();
+}
+
+function isNullOrEmpty(iterable){
+  return !iterable || isEmpty_35(iterable);
+}
+
+function forEach_43(iterator, procedure){
+  while (iterator.data_0 == null && !iterator.includeRoot?$hasAnyChildren(iterator):iterator.data_0 == null || iterator.size_0 != 0 && castTo(iterator.data_0[iterator.size_0 - 1], 52).hasNext_0()) {
+    procedure.apply_5($next_13(iterator));
+  }
+}
+
+function forEach_44(iterator, procedure){
+  var i;
+  i = 0;
+  while (iterator.cursor != iterator.this$01_2.size_1()) {
+    $apply_28(procedure, $doNext(iterator), valueOf_3(i));
+    i != $intern_0 && ++i;
+  }
+}
+
+var C_classLit = createForPrimitive('char', 'C');
+var I_classLit = createForPrimitive('int', 'I');
+var Z_classLit = createForPrimitive('boolean', 'Z');
+var J_classLit = createForPrimitive('long', 'J');
+var B_classLit = createForPrimitive('byte', 'B');
+var D_classLit = createForPrimitive('double', 'D');
+var F_classLit = createForPrimitive('float', 'F');
+var S_classLit = createForPrimitive('short', 'S');
+var Lorg_eclipse_elk_core_labels_ILabelManager_2_classLit = createForInterface('org.eclipse.elk.core.labels', 'ILabelManager');
+var Lorg_eclipse_emf_common_util_DiagnosticChain_2_classLit = createForInterface('org.eclipse.emf.common.util', 'DiagnosticChain');
+var Lorg_eclipse_emf_ecore_resource_ResourceSet_2_classLit = createForInterface('org.eclipse.emf.ecore.resource', 'ResourceSet');
+var Lorg_eclipse_emf_common_util_InvocationTargetException_2_classLit = createForClass('org.eclipse.emf.common.util', 'InvocationTargetException', null);
+var $entry = entry_2;
+var gwtOnLoad = gwtOnLoad_0;
+addInitFunctions(init);
+setGwtProperty('permProps', [[['locale', 'default'], ['user.agent', 'gecko1_8']], [['locale', 'default'], ['user.agent', 'safari']]]);
+
+// --------------    RUN GWT INITIALIZATION CODE    -------------- 
+gwtOnLoad(null, 'elk', null);

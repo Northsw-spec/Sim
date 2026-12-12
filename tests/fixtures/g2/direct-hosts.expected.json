@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "Pings sent",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "ping loss rate (%)",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "pingRxSeq:count",
+      "operator": ">",
+      "value": 0
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "ipv4.ip",
+      "scalar": "packetDropNoRouteFound:count",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

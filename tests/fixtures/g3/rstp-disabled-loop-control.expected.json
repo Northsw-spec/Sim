@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpNodeCount",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpPortCount",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpObservationComplete",
+      "operator": "=",
+      "value": 0
+    }
+  ],
+  "logContains": []
+}

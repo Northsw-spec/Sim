@@ -1,0 +1,133 @@
+"""Canonical v3 import is source-faithful, atomic and non-inferential."""
+from __future__ import annotations
+
+import base64
+import csv
+import io
+import json
+import unittest
+from pathlib import Path
+
+from sim.import_service import apply_import
+from sim.domain import DocumentError
+from sim.importers import ImportError as DocumentImportError
+
+ROOT=Path(__file__).resolve().parents[1]
+INV=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+
+
+def graph():
+    return {"schemaVersion":3,"id":"import-v3","revision":0,"elements":[],
+            "relations":[],"facts":[],"simulation":{"seed":2,"simTimeLimit":"10s"},
+            "inetOverrides":{"settings":[],"status":"NO_OVERRIDES"}}
+
+
+def csv_file(name, columns, rows):
+    stream=io.StringIO()
+    writer=csv.writer(stream)
+    writer.writerow(columns)
+    writer.writerows(rows)
+    return {"fileName":name,
+            "contentBase64":base64.b64encode(stream.getvalue().encode("utf-8")).decode("ascii")}
+
+
+def mapping(name,target,columns):
+    return {"fileName":name,"tableIndex":0,"target":target,
+            "columns":{col:index for index,col in enumerate(columns)}}
+
+
+class GraphImportTests(unittest.TestCase):
+    def test_explicit_v3_graph_rows_preserve_source_provenance(self):
+        item=csv_file("devices.csv",["id","kind","properties"],[
+            ["host","network.device",json.dumps({"binding":{
+                "engine":"inet","nedType":"inet.node.inet.StandardHost",
+                "gateSizes":{},"parameters":{}}
+            })],
+        ])
+        source=graph()
+        result=apply_import({"document":source,"files":[item],
+                             "mappings":[mapping("devices.csv","elements",["id","kind","properties"])]},INV)
+        self.assertEqual(source["elements"],[])
+        self.assertEqual(result["added"]["elements"],1)
+        self.assertEqual(result["document"]["elements"][0]["id"],"host")
+        self.assertEqual(result["document"]["provenance"]["imports"][0]["objects"][0]["sourceCells"]["id"],"devices.csv:R2C1")
+        self.assertEqual(result["document"]["relations"],[])
+        self.assertEqual(result["engineCompilable"],True)
+
+    def test_unknown_protocol_facts_are_preserved_but_not_executed(self):
+        source=graph()
+        item=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["bgp-1","network.routing.bgp",1,json.dumps({"asn":64512}),"[]"]
+        ])
+        result=apply_import({"document":source,"files":[item],
+                             "mappings":[mapping("facts.csv","facts",
+                                        ["id","kind","kindVersion","data","references"])]},INV)
+        self.assertEqual(result["document"]["facts"][0]["kind"],"network.routing.bgp")
+        self.assertFalse(result["engineCompilable"])
+        self.assertEqual(result["engineBlocker"]["code"],"NOT_SEMANTICALLY_BOUND")
+
+    def test_duplicate_identity_is_rejected_without_mutating_workspace(self):
+        source=graph()
+        item=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["fact","network.routing.bgp",1,"{}","[]"],
+            ["fact","network.routing.bgp",1,"{}","[]"]
+        ])
+        with self.assertRaisesRegex(DocumentError,"DUPLICATE_ID"):
+            apply_import({"document":source,"files":[item],
+                          "mappings":[mapping("facts.csv","facts",
+                                     ["id","kind","kindVersion","data","references"])]},INV)
+        self.assertEqual(source["facts"],[])
+
+    def test_source_formula_cannot_be_executed_as_json_fact(self):
+        source=graph()
+        item=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["formula","network.routing.bgp",1,"=2+2","[]"],
+        ])
+        with self.assertRaises((DocumentImportError,ValueError)):
+            apply_import({"document":source,"files":[item],
+                          "mappings":[mapping("facts.csv","facts",
+                                     ["id","kind","kindVersion","data","references"])]},INV)
+
+
+    def test_explicit_row_exclusions_are_atomic_and_retained_in_receipt(self):
+        source=graph()
+        incoming=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["unique","network.routing.bgp",1,"{}","[]"],
+            ["unique","network.routing.bgp",1,"{}","[]"],
+        ])
+        base={"document":source,"files":[incoming],
+              "mappings":[mapping("facts.csv","facts",
+                          ["id","kind","kindVersion","data","references"])]}
+        candidate=apply_import({**base,"rowDecisions":[
+            {"mappingIndex":0,"rowNumber":3,"action":"exclude"}]},INV)
+        self.assertEqual(len(candidate["document"]["facts"]),1)
+        self.assertEqual(candidate["excluded"],1)
+        self.assertEqual(candidate["receipt"]["objects"][0]["sourceRow"],2)
+        excluded=candidate["receipt"]["excludedRows"][0]
+        self.assertEqual((excluded["sourceRow"],excluded["decision"]),
+                         (3,"EXCLUDED_BY_USER"))
+        self.assertEqual(source["facts"],[])
+        for bad in (
+            [{"mappingIndex":0,"rowNumber":4,"action":"exclude"}],
+            [{"mappingIndex":0,"rowNumber":3,"action":"include"}],
+            [{"mappingIndex":0,"rowNumber":True,"action":"exclude"}],
+            [{"mappingIndex":0,"rowNumber":3,"action":"exclude"}]*2,
+            [{"mappingIndex":1,"rowNumber":3,"action":"exclude"}],
+        ):
+            with self.subTest(bad=bad), self.assertRaisesRegex(
+                    DocumentImportError,"INVALID_ROW_DECISION"):
+                apply_import({**base,"rowDecisions":bad},INV)
+            self.assertEqual(source["facts"],[])
+
+    def test_invalid_missing_mapping_rejected(self):
+        source=graph()
+        item=csv_file("facts.csv",["id","kind","kindVersion","data","references"],[
+            ["fact","network.routing.bgp",1,"{}","[]"],
+        ])
+        with self.assertRaisesRegex(DocumentImportError,"INVALID_MAPPING"):
+            apply_import({"document":source,"files":[item],
+                          "mappings":[mapping("facts.csv","facts",["id","kind"])]},INV)
+
+
+if __name__=="__main__":
+    unittest.main()
