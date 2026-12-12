@@ -1,11 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.7
-**Datum:** 2026-12-07
-**Gäller för:** `Northsw-spec/Sim`, inklusive aktuell draft-implementation i PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad)
-**Status:** bindande arbets- och leveransstyrning; PR #1 är stängd utan merge. Ingen renoveringsgrind får antas godkänd utan relevant evidens på aktuell HEAD.
+**Version:** 1.9
+**Datum:** 2026-12-12
+**Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
+**Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
-**Aktuell statusreferens:** draft-PR #3, exakt testad SHA och [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md) bestämmer v3-status; vissa avgränsade dokumentationsflöden är testade i Draft-PR #3, men det generella produktmålet, arkitekturgrindarna och verklig INET-körbarhet för importerade källdokument är **inte** därmed verifierade. Gamla PR #2-resultat på `d602b14` är historiska och bevisar inte den aktuella PR:n. Fortsätt i PR #3 utan parallellt lappverk. Nya kod-/runtimepåståenden kräver relevant test på exakt HEAD; ren dokumentation kan verifieras statiskt utan onödiga OMNeT++-körningar.
+**Aktuell statusreferens:** `P0-CI-GOVERNANCE` `IN_PROGRESS`, [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4) `maintenance/post-merge-ci-governance` → `main`. Baslinje `main` `538753d56858ea62556aaa27cf5a20bf63d157f6`. Först återställ CI, styrdokument och skyddad `main`; sedan integrerad produktacceptans; därefter ett avgränsat IPv6/ICMPv6/NDP-produktsteg om arkitekturgrindarna medger. **Inga andra nya PR:er och ingen merge utan uttryckligt tillstånd.** Historiska testresultat på PR #3 HEAD är inte bevis på squash-SHA:n.
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
 
@@ -207,18 +207,22 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 ## 8. GITHUB, CODEX OCH EN PR ÅT GÅNGEN
 
-**Stående användarbeslut 2026-12-07 (projekt Sim):** Fortsatt utveckling och
-arkitekturhärdning ska ALLTID ske i den befintliga Draft PR #3 på branchen
-`feature/protocol-neutral-domain-v3` medan användaren inte uttryckligen
-beslutar något annat. Skapa ingen ny branch eller PR, merga inte, ändra inte
-`main` och force-pusha inte. Denna projektregel gäller även när ett nytt
-chatt-/Codex-uppdrag återupptar arbetet: kontrollera först aktuell PR-HEAD.
+### 8.0 Permanent branchpolicy: `main` + högst en tillfällig utvecklingsbranch
 
+**Bindande användarbeslut 2026-12-12:** Sim ska ha **exakt en permanent Git-branch: `main`**. Under aktiv utveckling får det därutöver finnas **högst en kortlivad utvecklingsbranch och en aktiv implementations-PR åt gången**. Både öppna och Draft-PR räknas. Inga parallella, staplade eller permanenta feature-/release-/experimentbrancher utan nytt uttryckligt tillstånd. **Detta är en stående policy för alla kommande konversationer och utvecklingsfaser**, inte en engångsplan för PR #4.
+
+**Sekvens:** kontrollera först live-brancher/PR och `main`-SHA → fortsätt i befintlig temporär branch/PR om sådan finns → när föregående etapp är avslutad, skapa en enda ny temporär branch från verifierad `main` och en Draft-PR → genomför kod, relevant CI, riktig native-evidens och granskning i denna PR → merga **endast efter användarens uttryckliga godkännande** → verifiera integration och CI på nya `main`-SHA:n → radera den temporära branchen först när dess ändringar säkert finns i `main` och inget omergat arbete finns → återgå till enbart `main` innan nästa etapp. Ett godkännande att skapa kortlivade brancher är **inte** ett förhandsgodkännande att merga, force-pusha eller kringgå skyddsregler.
+
+**Skydda `main`:** ingen direktutveckling/direktpush, ingen automatisk merge, ingen force-push och inga förbigångna kontroller. Kräv relevanta tester, kodgranskning och branchskydd; saknade eller `skipped` statusjobb är inte PASS. Bevara PR-historik, råbevis och testade SHA även efter branchradering. Vid misslyckad/avbruten merge eller konflikt ska den enda temporära branchen behållas tills problemet är åtgärdat; skapa ingen ersättningsbranch bredvid.
+
+**Auktoritativ aktuell fas och aktivt PR-nummer:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Vid varje ny konversation kontrolleras live-läget först. Tidigare instruktioner att för alltid använda PR #3 eller behålla flera brancher gäller inte längre.
+
+**Nytt uttryckligt användarbeslut 2026-12-12:** PR #3 är redan mergad och `feature/protocol-neutral-domain-v3` raderad. Tidigare instruktion att alltid fortsätta i PR #3 upphör därmed. Den enda aktiva implementations-PR:n är nu [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4) på `maintenance/post-merge-ci-governance`. **Arbeta där tills P0-grindarna är klara; skapa inga parallella PR:er och merga inte utan repoägarens uttryckliga godkännande.** Varje ny konversation ska läsa [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och verifiera aktuellt GitHub-tillstånd. Att filen säger DONE medan checks eller branchskydd saknas är en statuskonflikt som måste rättas, inte ett godkännande.
 
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 
 1. Innan varje ny uppgift: hämta aktuell `origin/main`, inventera alla öppna PR:er (även draft/branchberoenden), kontrollera konflikter, required checks och tidigare arbetsstatus.
-2. Endast **en aktiv Codex-implementations-PR** åt gången utan användarens explicita undantag. Fortsätt en befintlig PR för samma uppgift; skapa aldrig dubbla eller staplade PR:er som standard.
+2. Endast **en aktiv Codex-implementations-PR och en tillfällig branch** åt gången. Fortsätt ett befintligt aktivt spår; skapa nästa branch/PR först när föregående är avslutat och nya `main` verifierats. Nya temporära brancher följer stående beslut §8.0; merge är fortsatt separat godkännandekrävande.
 3. En PR ska ha ett enda konkret vertikalt mål med begränsad diff, negativt testfall, tydliga beroenden, verifieringsnivå och relevanta säkerhetskontroller.
 4. En PR får inte kallas levererad förrän den är integrerad i skyddad `main` och den uppdaterade `main` har granskats. Skapad branch, öppnad PR och grön statisk CI är inte leverans.
 5. Merga inte med röd eller saknad required check. Ändra inte branch protection, forcera inte referenser och hoppa inte över granskning. Agenten får inte beskriva egen review som oberoende extern granskning.
@@ -250,19 +254,23 @@ chatt-/Codex-uppdrag återupptar arbetet: kontrollera först aktuell PR-HEAD.
 
 **Minst en gång före en ny större fas:** presentera användaren ett tydligt **FORTSÄTT / OMFORMA / ERSÄTT GRUNDEN**-beslut baserat på faktiska arkitekturprov. Det ska inte bygga på agentens egen tidigare försäkran.
 
-## 11. AKTUELL ARBETSORDNING – APPARKITEKTUR MOT HELA VISIONEN FÖRST
+## 11. AKTUELL ARBETSORDNING – FASREGISTRERING EFTER MERGE AV PR #3
 
-**Gäller 2026-12-06:** PR #1 och renoveringens PR #2/v2 är historiska. Aktiv sammanhållen kandidat är draft-PR #3 på `feature/protocol-neutral-domain-v3`. `NetworkDocument v3` är föreslagen kanonisk graf och `EngineIR` är den befintliga typade motorgränsen, men **arkitekturens tillräckliga generalitet för hela produktvisionen är ännu inte slutligt godkänd**. `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` innehåller kandidat/obekräftade begränsningar; tidigare R0–R8/PR #2-rapporter är historiska kvalitetsreferenser.
+**Statuskälla för varje ny konversation:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), följd av verklig kontroll av GitHub. Detta avsnitt ger bindande arbetsregler men är **inte en parallell statuslista**.
 
-**Nästa enda huvuduppdrag är INTE att granska importens fundament:** genomför en **appomfattande adversariell arkitekturprövning enligt `MASTERPROMPT.md` §6.1**, med spårbar täckning av hela visionen (bred OMNeT++/INET-modell- och protokollkomposition, neutral domän, fysiska/logiska/trådlösa medier, verktyg och enheter, motorstyrning, probes, felsökning, träning/felinjektion, data-/projektlivscykel, observationer/evidens, Linux-UI och dokumentimport som **en av flera framtida funktioner**). Granska *faktisk* källkod mot mål, och publicera evidensgrundad gapmatris, beroendeordning, falsifierande tester och beslut `BEHÅLL / OMFORMA / ERSÄTT GRUNDEN`. Alla arkitekturkritiska brister som gör grunden olämplig för visionen ska korrigeras och motbevisas innan bred funktionskod byggs. Bygg inte fler INET-/UI-specialfall som maskerar grundproblemen.
+**P0 (AKTIV):** En enda underhålls-PR, [#4](https://github.com/Northsw-spec/Sim/pull/4), återställer Static CI, Linux-bygge, pinnad native OMNeT++/INET-verifiering och dokumentstatus efter att `main` mottagit PR #3 och feature-branchen raderats. CI ska köras på faktisk PR-head SHA, inte en namnbunden historisk feature-branch. Utförd dokumentredigering eller öppnad PR innebär inte DONE. PR #4 får inte innehålla ny protokollkod. Aktiv status: `IN_PROGRESS`.
 
-**Ordning efter globalt beslut:** (1) appomfattande prövning och nödvändig arkitekturförbättring; (2) varierade verkliga multiprotokoll- och gränsprov som visar utbyggbarhet, korrekt felhantering och separat status för ännu oprövade förmågor; (3) först efter positiv arkitekturberedskap, importens specifika designgrind §4.5; (4) dokumentimportens Fas A och godkänd G5-DOC; (5) Fas B när A är grön; (6) separat G5-SIM för verkligt körbara källkompletta nät och därefter annan produktbredd efter tillämpliga grindar. **Ingen uppgift att först färdigimplementera alla protokoll eller hela Packet Tracer-pariteten**: kravet gäller hållbar, falsifierbar arkitektur, inte produktens slutliga funktionsfullständighet.
+**P0-exit:** verifierade jobb inklusive real engine och råevidens på rätt commit, kodgranskning och uttryckligt mergegodkännande; efter merge ny kontroll mot aktuell `main`-SHA, plus fungerande branchskydd och obligatorisk PR-granskning. Om en check uteblir eller branchskydd inte är på plats: `BLOCKED`, inte DONE. Ägaren måste uttryckligen godkänna merge och eventuella skyddsinställningar.
 
-**STOPPREGEL:** Om §6.1:s kritiska arkitekturgrind är röd eller obestyrkt får inga stora nya funktionslager, inklusive automatisk dokumentimport, byggas ovanpå denna grund; identifiera och rätta arkitekturens rotorsak först. Enbart godkänd importspecifik modell/validering får **inte** åsidosätta ett appomfattande arkitekturfel. Undvik samtidigt falska PASS och oändlig "planering" utan riktiga tester. Varken detta eller annan dokumentation är bevis för färdig arkitektur.
+**P1 (VÄNTAR):** integrerad produktacceptans av v3-UI, faktisk OMNeT++/INET, evidens/observationer, referenskatalog, Linux-start/paketering, negativa och representativa skalfall. Markera exakt vilka egenskaper som är verifierade, partiella eller blockerade. Bedöm §6.1:s appomfattande arkitekturgrind; om röd måste rotorsaker åtgärdas innan ny protokollbredd.
 
-**Samma PR och spårbar disciplin:** PR #3 förblir Draft; inga nya konkurrerande implementations-PR, merges, force-push eller skyddsregeländringar utan uttryckligt mandat. Varje kodinkrement: rotorsak/designkontrakt, positiva/negativa tester, exakt testad SHA, dokument-/layout-/motortest separerade, blockerare och granskbar ändringsmängd. Ingen passiv väntan på GitHub Actions och inga dyra motorkörningar för rena textändringar.
+**P2 (VÄNTAR):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
-**Historiska verifieringar får inte återanvändas som aktuella bevis:** PR #2:s 10 referensfall/148 tester på `d602b14`, inklusive skalningsproblem vid 100/200 värdar, bevisar inte PR #3. `main` förblir oförändrad tills uttrycklig merge och post-merge-kontroll.
+**P3 och P4 (VÄNTAR):** stegvis DNS, NAT/PAT, ACL, DHCP, BGP m.fl. följt av skalning, säkerhets- och licensfrågor för distribution. Omprioritering kräver uttryckligt användarbeslut och uppdaterad statusfil.
+
+**Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
+
+**Övrigt oförändrat:** Bevara den fulla appvisionen, den permanenta gissningsspärren, research-/sidomotorförbudet, oberoende evidens och ingen merge utan godkännande. **Permanent Git-modell: endast `main` mellan etapper och max en temporär branch/PR under utvecklingen enligt §8.0.** Historiska PR #1/#2/#3- och R0–R8-resultat får inte återanvändas som färska bevis.
 
 ---
 

@@ -1,0 +1,89 @@
+"""Regression gates for post-merge GitHub Actions and authoritative project phase.
+
+This verifies repository configuration only; it is not native engine evidence.
+"""
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = {
+    "static": ROOT / ".github/workflows/static-ci.yml",
+    "native": ROOT / ".github/workflows/pinned-v3-engine.yml",
+    "linux": ROOT / ".github/workflows/build-linux-app.yml",
+}
+
+
+class RepositoryCIGovernanceTests(unittest.TestCase):
+    def test_workflows_target_main_not_deleted_branch(self):
+        for name, path in WORKFLOWS.items():
+            with self.subTest(workflow=name):
+                source = path.read_text(encoding="utf-8")
+                trigger_section = source.split("\npermissions:", 1)[0]
+                self.assertIn("on:\n  workflow_dispatch:", trigger_section)
+                self.assertRegex(trigger_section, r"(?m)^  pull_request:\s*\n    branches: \[main\]")
+                self.assertRegex(trigger_section, r"(?m)^  push:\s*\n    branches: \[main\]")
+                self.assertNotIn("feature/protocol-neutral-domain-v3", source)
+                self.assertNotIn("codex/network-simulator-foundation", source)
+                # A PR from a different branch/fork still checks its own source,
+                # rather than silently testing a synthetic merge commit.
+                self.assertIn("github.event.pull_request.head.sha || github.sha", source)
+                self.assertIn(
+                    "github.event.pull_request.head.repo.full_name || github.repository",
+                    source,
+                )
+
+    def test_static_ci_checks_exact_head_in_both_jobs(self):
+        source = WORKFLOWS["static"].read_text(encoding="utf-8")
+        self.assertEqual(source.count('test "$(git rev-parse HEAD)" = '), 2)
+        self.assertIn("Run source-only tests", source)
+        self.assertIn("Real supported browser UI smoke", source)
+        self.assertIn("python tools/audit_product_scope.py", source)
+
+    def test_native_engine_gate_is_not_tied_to_a_branch_name(self):
+        source = WORKFLOWS["native"].read_text(encoding="utf-8")
+        self.assertIn("VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}", source)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"', source)
+        self.assertNotRegex(
+            source,
+            r"(?ms)^  pinned-v3-engine:\n(?:    [^\n]*\n)*?    if:",
+        )
+        self.assertIn("python3 tools/audit_engine_coverage.py", source)
+        self.assertIn("v3-pinned-raw-evidence.tar.gz", source)
+
+    def test_linux_build_and_attestation_provenance(self):
+        source = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        self.assertIn("VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}", source)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"', source)
+        self.assertIn("github.ref == 'refs/heads/main'", source)
+        self.assertIn("sourceCommit", source)
+        self.assertIn("Launch actual extracted distribution", source)
+
+    def test_single_permanent_branch_policy_is_recorded(self):
+        """The lifecycle must be available to future sessions in authoritative docs."""
+        phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
+        steering = (ROOT / "STYRDOKUMENT.md").read_text(encoding="utf-8")
+        master = (ROOT / "MASTERPROMPT.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("main` + högst en tillfällig utvecklingsbranch", phase)
+        self.assertIn("**exakt en permanent Git-branch: `main`**", steering)
+        self.assertIn("**en tillfällig utvecklingsbranch**", master)
+        self.assertIn("only `main` is permanent", readme)
+        for doc in (phase, steering, master, readme):
+            self.assertIn("main", doc)
+        self.assertIn("**Merge kräver varje gång repoägarens uttryckliga godkännande.**", phase)
+        self.assertIn("**Radera därefter den tillfälliga remote-branchen**", phase)
+
+    def test_current_phase_is_unambiguous_and_linked(self):
+        phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
+        self.assertIn("**Aktiv fas:** `P0-CI-GOVERNANCE`", phase)
+        self.assertIn("**Fasstatus:** `IN_PROGRESS`", phase)
+        self.assertIn("PR #4", phase)
+        for doc in ("README.md", "MASTERPROMPT.md", "STYRDOKUMENT.md"):
+            with self.subTest(document=doc):
+                self.assertIn("docs/CURRENT_PHASE.md", (ROOT / doc).read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

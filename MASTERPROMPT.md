@@ -1,11 +1,11 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.6<br>
-**Datum:** 2026-12-07<br>
-**Status:** Överordnat produkt- och arkitekturkontrakt; den aktuella sammanhållna kandidaten är draft-PR #3 på `feature/protocol-neutral-domain-v3` (ej mergad). Äldre PR #2-status är historisk. Kraven är mål och grindar, inte påståenden om färdig produkt.
+**Version:** 1.8<br>
+**Datum:** 2026-12-12<br>
+**Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 mergades i `main` 2026-12-12 och feature-branchen är raderad. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Äldre PR #2- och PR #3-instruktioner är historiska och kan inte återöppna en avslutad PR. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
-**Implementeringsstatus:** Draft-PR #3 innehåller en koordinatfri kanonisk v3-graf, separata layoutdata samt testade, avgränsade CSV/XLSX/ODS-inspektions- och dokumentationsgraf-/UI-flöden, inklusive en källbaserad stegvis illustration. Detta **är inte** bevis för generellt automatisk dokumenttolkning, arkitekturens fullständiga bärkraft, fysisk körbarhet hos importerade dokument eller fungerande ICMP-prober för dem. Faktiskt protokollbevis gäller endast exakt testad revision; se [`docs/ARCHITECTURE_AUDIT_2026-12-06.md`](docs/ARCHITECTURE_AUDIT_2026-12-06.md). Historiska PR #2-siffror på `d602b14` (10 motorfall, 148 tester, misslyckade 100/200-värdsprover med `std::bad_alloc`) ger inte stödbevis för PR #3; se [`docs/RENOVATION_STATUS_2026-12-05.md`](docs/RENOVATION_STATUS_2026-12-05.md).
+**Implementeringsstatus:** Den kanoniska v3-grafen, separata layoutdata, EngineIR och avgränsade CSV/XLSX/ODS-flöden integrerades med PR #3. Det finns historisk exakt-SHA-bunden native OMNeT++/INET-evidens, men den bevisar inte full nätverkssimulator, generell importkörbarhet, generell Packet Tracer-paritet eller det nya squash-commitets verifiering. Produktens aktuella status och ordning för P0 → P1 → P2 anges i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md); återstående kapabiliteter i [docs/CAPABILITY_STATUS_2026-12-12.md](docs/CAPABILITY_STATUS_2026-12-12.md).
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
 
@@ -243,7 +243,7 @@ Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återh�
 
 ### 4.9 BINDANDE BESLUT: AUTOMATISK DOKUMENTIMPORT OCH KOORDINATFRI TOPOLOGIVISUALISERING (2026-12-06)
 
-**BESTÄLLT PRODUKTMÅL – endast avgränsat delvis implementerat i Draft PR #3; inte generellt färdigställt.** **Prioritets- och startvillkor:** den automatiska importen är en framtida avtalad produktfunktion, men nästa uppdrag är först en **appomfattande arkitekturprövning och nödvändig komplettering mot hela visionen enligt §6.1**, INTE en importcentrerad arkitekturgranskning. Import-Fas A/B påbörjas först efter att det övergripande fundamentet visats tillräckligt generellt och arkitekturkritiska blockerare rättats. Arkitekturacceptans betyder **inte** att alla planerade protokoll redan är färdigimplementerade. Sim ska automatiskt kunna tolka **entydigt dokumenterade** nätverksobjekt och förbindelser i strukturerade dokument (initialt CSV/XLSX/ODS, inklusive flera ark och filer), föreslå en källspårbar importkandidat och **efter användarens godkännande automatiskt visa en graf med noder och endast dokumenterade länkar, utan X/Y-koordinater i källdokumentet**. Detta är ett generellt produktkrav, inte specialkod för två Excel-arbetsböcker och inte en ny simulator.
+**BESTÄLLT PRODUKTMÅL – avgränsade delar integrerade genom PR #3; inte generellt färdigställt.** **Prioritets- och startvillkor:** den automatiska importen är en framtida avtalad produktfunktion, men nästa uppdrag är först en **appomfattande arkitekturprövning och nödvändig komplettering mot hela visionen enligt §6.1**, INTE en importcentrerad arkitekturgranskning. Import-Fas A/B påbörjas först efter att det övergripande fundamentet visats tillräckligt generellt och arkitekturkritiska blockerare rättats. Arkitekturacceptans betyder **inte** att alla planerade protokoll redan är färdigimplementerade. Sim ska automatiskt kunna tolka **entydigt dokumenterade** nätverksobjekt och förbindelser i strukturerade dokument (initialt CSV/XLSX/ODS, inklusive flera ark och filer), föreslå en källspårbar importkandidat och **efter användarens godkännande automatiskt visa en graf med noder och endast dokumenterade länkar, utan X/Y-koordinater i källdokumentet**. Detta är ett generellt produktkrav, inte specialkod för två Excel-arbetsböcker och inte en ny simulator.
 
 **Tre funktioner får ALDRIG förväxlas:**
 
@@ -337,7 +337,7 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 
 ### 6.1 ÖVERORDNAD GRIND FÖRE IMPORT OCH ANNAN STÖRRE FUNKTIONSBREDD: ARKITEKTUR FÖR HELA APPVISIONEN (användarbeslut 2026-12-06)
 
-**NÄSTA HUVUDUPPDRAG, INTE IMPORTGRANSKNING:** Granska nuvarande PR #3:s faktiska källkod, motorgränser, befintliga testbevis och ännu öppna arkitekturbrister **mot Sim som hel produkt**: en långsiktigt omfattande Linux-nätverkssimulator med funktionell bredd jämförbar med och på sikt större än Cisco Packet Tracer, utan VM-/GNS3-emulering och med en enda verklig OMNeT++/INET-simuleringsmotor. Nuvarande arkitektur får **inte** betraktas som tillräckligt komplett/generaliserbar bara därför att v3, `EngineIR`, några protokollbindningar eller en fungerande demo finns.
+**Permanent kvalitetsgrind, ursprungligt beslut 2026-12-06 (inte längre ett öppet PR #3-uppdrag):** Granska vid ny större funktionsfas faktisk källkod, motorgränser, testbevis och öppna arkitekturbrister **mot Sim som hel produkt**: en långsiktigt omfattande Linux-nätverkssimulator med funktionell bredd jämförbar med och på sikt större än Cisco Packet Tracer, utan VM-/GNS3-emulering och med en enda verklig OMNeT++/INET-simuleringsmotor. Arkitekturen får inte betraktas som generellt verifierad enbart för att v3, `EngineIR` och vissa protokollbindningar fungerar. **Dagens uppgift hämtas från [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md): först P0-CI-GOVERNANCE, därefter P1-INTEGRATED-ACCEPTANCE och sedan eventuellt P2-IPV6-NDP.**
 
 **Krav på en appomfattande arkitekturprövning och kompletteringsplan:**
 
@@ -364,7 +364,9 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 ## 8. STYRNING: AI FÅR INTE BYGGA NYTT LAPPVERK
 
-1. **En aktiv implementations-PR åt gången** i ordinarie utveckling. Innan en ny uppgift startar: inventera även draft-/beroende-PR:er och kontrollera aktuell `origin/main`. En ny produktuppgift i separat branch kräver uttryckligt tidsbundet godkännande.
+**Permanent Git-policy – användarbeslut 2026-12-12:** `main` är enda permanenta branch. Högst **en tillfällig utvecklingsbranch** och **en aktiv Draft/öppen implementations-PR** får finnas åt gången. Arbeta i den temporära branchen, kör relevanta verkliga tester och granska koden, merga **aldrig** utan användarens uttryckliga godkännande. Efter godkänd merge verifieras exakt nya `main`-SHA:n och dess tester; radera sedan den temporära branchen först när dess ändringar är säkert integrerade och inget omergat arbete kvarstår. Endast `main` ska finnas kvar mellan etapper; skapa nästa tillfälliga branch först därefter. Ingen direktpush till `main`, force-push eller skyddsregel-bypass. Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och verifiera live GitHub-status i varje ny konversation; denna policy gäller genom hela produktutvecklingen.
+
+1. **En enda permanent branch (`main`), högst en tillfällig utvecklingsbranch och en aktiv implementations-PR åt gången.** Innan ny uppgift: inventera alla brancher och draft-/öppna PR:er och kontrollera aktuell `origin/main`. Stående godkännande finns för nästa *enda* kortlivade branch/PR efter avslutad och verifierad föregående etapp; inga parallella brancher eller mergebeslut därmed godkända.
 2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
 3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
 4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.
@@ -373,13 +375,13 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 7. **Arkitekturbeslut:** små ADR:er beskriver problem, minst två verkliga alternativ, evidens, tradeoffs, val och villkor för omprövning. Dokumentera falsifierbara antaganden, inte självbekräftande bedömningar.
 8. **Sluta vid rött:** när ett fundamentalt integrationsprov misslyckas, bygg inte nästa funktionslager ovanpå det. Lokalisera grundorsaken. Om hela arkitekturen inte bär testfallen ska alternativet omstart bedömas öppet.
 
-### 8.1 Historisk renovering och AKTUELL kandidat (2026-12-06)
+### 8.1 Historisk renovering och fasstyrd fortsatt utveckling (uppdaterad 2026-12-12)
 
-PR #1 är stängd utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är **historiska referenser**, inte auktoritet att återinföra v2 som kanonisk modell eller påstå aktuell motorverifiering. **Draft-PR #3** på `feature/protocol-neutral-domain-v3` är aktuell sammanhållen v3/EngineIR-kandidat. `main` ändras endast genom separat godkänd merge. Se `docs/ARCHITECTURE_DECISIONS.md` och `docs/ARCHITECTURE_AUDIT_2026-12-06.md` för v3-gränser, befintliga verifieringar och blockerare.
+PR #1 stängdes utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är historiska referenser. **PR #3 mergades i `main` 2026-12-12 genom squash-commit `538753d56858ea62556aaa27cf5a20bf63d157f6`; den gamla feature-branchen raderades.** Det tidigare sista testade PR-headets källträd var identiskt men commit-SHA skilde sig. Historiska evidensresultat gäller därför inte automatiskt den nya `main`-SHA:n.
 
-**Aktuell prioritering (användarkorrigering 2026-12-06): FÖRST full appvisionsbaserad adversariell arkitekturprövning, nödvändig arkitekturkomplettering och verkliga falsifierande breddprov enligt §6.1; INTE först importens kritiska fundament.** Den befintliga v3/EngineIR-kandidaten är inte generellt arkitekturgodkänd för visionen enbart därför att några delprov eller importkontrakt finns. **Sedan**, efter godkänd appomfattande arkitekturgrind, den beslutade automatiska importen §4.9 i Fas A/B med G5-DOC och separat G5-SIM. Behåll en enda OMNeT++/INET-motor, koordinatfri neutral dokumentmodell, strikt sanningsgräns och inga gissningar. Ingen historisk PR #2-instruktion eller snäv importgrind får övertrumfa prioriteringen; ingen parallell implementations-PR eller automatisk merge.
+**Auktoritativt aktuellt arbete:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Den inledande fasen `P0-CI-GOVERNANCE` reparerar workflow-triggers, verifierar GitHub Actions och fastställer styrningen via [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4). Därefter följer `P1-INTEGRATED-ACCEPTANCE`; först efter tillämpliga grindar ska `P2-IPV6-NDP` inledas. Historiska direktiv att fortsätta i PR #3 eller på dess borttagna branch gäller inte längre. **En aktiv implementations-PR åt gången, ingen merge utan explicit godkännande.**
 
-**G0–G6 är kvalitetsgrindar, inte instruktion att radera repositoryt.** Historiska R0–R8-krav behåller sitt kvalitetsvärde endast i den mån de är förenliga med nuvarande v3-beslut. En dokumentcommitt bevisar inte att import, UI, motor eller protokolltester är färdiga.
+§6.1 och G0–G6 är fortsatta krav och kvalitetsgrindar, inte bevis för färdig arkitektur. Nya protokoll måste gå samma kanoniska v3→EngineIR→OMNeT++/INET-produktväg; ingen parallell motor, tyst antagande eller falskt paketbevis tillåts. Dokumentimportens Fas A/B/C är en **annan** fasindelning än aktuell utvecklingsplan; kontrollera statusfilen innan nästa uppgift väljs.
 
 ## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
 

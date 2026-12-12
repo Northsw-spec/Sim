@@ -1,10 +1,12 @@
 # Sim
 
-Sim is a local network lab built around a coordinate-free network document and real OMNeT++/INET runs. Draft PR #3 adds a canonical v3 graph and typed EngineIR compiler boundary; it is **not a complete network simulator or a vendor emulator**. The original browser editor remains available for v1/v2, and the authenticated v3 workbench is at `/advanced`. Current capability scope, exact evidence categories, known limits and review gates are in [the PR #3 capability status](docs/CAPABILITY_STATUS_2026-12-12.md). Older verification and architecture reports are historical snapshots; their results do not transfer to a different source commit. `docs/verification.md` preserves historical PR #1 observations.
+Sim is a local network lab built around a coordinate-free network document and real OMNeT++/INET runs. The canonical v3 graph, typed EngineIR compiler boundary and authenticated v3 workbench (`/advanced`) were integrated into `main` by [PR #3](https://github.com/Northsw-spec/Sim/pull/3) on 2026-12-12. The original v1/v2 editor remains for compatibility. **This is not yet a complete network simulator, a vendor emulator or a production release.**
+
+**Current work phase, open PR, next action and acceptance gates:** **[docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md)** (read first, then verify live GitHub state). **Permanent Git policy:** only `main` is permanent; at most one temporary working branch and one active PR at a time; merge requires explicit owner approval, and the temporary branch is deleted only after verified integration into `main`. Current post-merge maintenance is [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4): branch-independent CI, documentation synchronization and `main` governance. [2026-12-12 capability status](docs/CAPABILITY_STATUS_2026-12-12.md) records the historical PR #3 acceptance scope; its result counts do not automatically verify a new commit. `docs/verification.md` preserves historical PR #1 observations.
 
 For changes **after** the historical R0 10/10 evidence, see [R1+ architecture renovation and remaining blockers](docs/ARCHITECTURE_RENOVATION_POST_R0.md). The historical 10/10 engine result must not be presented as a verified result on the current source revision. Source-only and browser CI do not run OMNeT++/INET.
 
-## PR #3: canonical v3 workbench and protocol acceptance
+## Integrated canonical v3 workbench and protocol acceptance (from PR #3)
 
 The v3-native browser workbench is available at `http://127.0.0.1:8765/advanced`.
 It provides direct versioned graph/fact CRUD, save/open, explicit v1/v2-to-v3
@@ -18,7 +20,7 @@ area/router/interface configuration, typed RSTP switch configuration, and
 INET-specific `network.layer2.vlan.policy@1` per-port policy. Unsupported
 facts and variants remain preservable but never executable. A versioned
 adapter and source-only tests do **not** establish working engine behavior.
-Current engine acceptance, unresolved risks and the explicit merge gates are
+Historical engine acceptance and unresolved risks from the PR #3 review are
 in [the 2026-12-06 architecture audit](docs/ARCHITECTURE_AUDIT_2026-12-06.md)
 and [security and release assessment](docs/SECURITY_AND_RELEASE_ACCEPTANCE_2026-12-06.md).
 This candidate is **not** a complete substitute for Cisco Packet Tracer.

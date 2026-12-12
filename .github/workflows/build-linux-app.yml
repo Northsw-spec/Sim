@@ -1,8 +1,9 @@
 name: Build executable Linux application archive
 
 on:
+  workflow_dispatch:
   push:
-    branches: [feature/protocol-neutral-domain-v3]
+    branches: [main]
     paths:
       - ".github/workflows/build-linux-app.yml"
       - "packaging/linux/**"
@@ -11,11 +12,19 @@ on:
       - "sim/**"
       - "webapp/**"
       - "capabilities/**"
+      - "tests/**"
+      - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/build-linux-app.yml"
       - "packaging/linux/**"
+      - "sim/**"
+      - "tools/**"
+      - "webapp/**"
+      - "capabilities/**"
+      - "tests/**"
+      - "third_party/sim_engine_linux_x86_64/**"
 
 permissions:
   contents: read
@@ -31,7 +40,6 @@ concurrency:
 jobs:
   linux-archive:
     name: Linux x86_64 app + pinned compiled INET (Debian 13)
-    if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -55,6 +63,7 @@ jobs:
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ env.VERIFIED_HEAD_SHA }}
           persist-credentials: false
           fetch-depth: 1
@@ -388,7 +397,7 @@ jobs:
       # This is branch-build provenance, NOT an upstream vendor attestation
       # or approval to publish a permanent release.
       - name: Attest both release archives with GitHub OIDC and Sigstore
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/protocol-neutral-domain-v3'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/dist/*.tar.gz

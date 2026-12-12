@@ -1,11 +1,11 @@
 name: Static CI
 
 on:
+  workflow_dispatch:
   pull_request:
+    branches: [main]
   push:
-    branches:
-      - codex/network-simulator-foundation
-      - feature/protocol-neutral-domain-v3
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
           # chunks from Git while retaining source, fixture and restore code.
@@ -25,6 +28,8 @@ jobs:
             /*
             !/third_party/sim_engine_linux_x86_64/chunks/
           sparse-checkout-cone-mode: false
+      - name: Assert exact workflow source revision
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
       - name: Assert source-only checkout has no compiled engine blob payload
         shell: bash
         run: |
@@ -67,6 +72,9 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
           # chunks from Git while retaining source, fixture and restore code.
@@ -75,6 +83,8 @@ jobs:
             /*
             !/third_party/sim_engine_linux_x86_64/chunks/
           sparse-checkout-cone-mode: false
+      - name: Assert exact workflow source revision
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
       - name: Assert source-only checkout has no compiled engine blob payload
         shell: bash
         run: |
