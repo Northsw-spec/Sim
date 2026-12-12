@@ -253,8 +253,42 @@ def main() -> int:
         raise RuntimeError("native evidence used an uncommitted source tree")
     if len({row["commitSha"] for row in results}) != 1:
         raise RuntimeError("native evidence spans different commits")
-    print(json.dumps({"status": "ENGINE_EXECUTED", "cases": len(results),
-                      "commitSha": results[0]["commitSha"]}, sort_keys=True))
+    # General model and native-root cases are mandatory release evidence, not
+    # a sidecar invoked by CI but invisible to the same-commit proof ledger.
+    # ENGINE_TESTED rows prove only construction; never promote them to
+    # assertions-passed merely because the native subprocess exited zero.
+    expected_cases = (
+        "general-source-sink-positive",
+        "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive",
+        "general-inet-linear-network-module-engine-tested",
+        "general-inet-linear-network-native-root-engine-tested",
+        "general-inet-linear-native-child-parameters-engine-tested",
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "general-inet-linear-native-conditional-child-engine-tested",
+        "general-compound-standard-host-engine-tested",
+    )
+    if tuple(item["id"] for item in results) != expected_cases:
+        raise RuntimeError("mandatory general-model native-case identities changed")
+    if any((row["status"] != ("CUSTOM_ASSERTIONS_PASSED" if i < 3 else "ENGINE_TESTED")
+            or bool(row["assertions"]) != (i < 3))
+           for i, row in enumerate(results)):
+        raise RuntimeError("general-model evidence status/behavior boundary drift")
+    report = {
+        "schemaVersion": 1,
+        "suite": "v3-general-model-evidence",
+        "status": "PASS",
+        "cases": len(results),
+        "commitSha": results[0]["commitSha"],
+        "results": results,
+        "claim": "3 independently replayed directed/channel traffic cases; "
+                 "6 native NED construction-only cases without behavior evidence",
+    }
+    (output / "suite-report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(json.dumps({"status": report["status"], "cases": report["cases"],
+                      "commitSha": report["commitSha"]}, sort_keys=True))
     return 0
 
 

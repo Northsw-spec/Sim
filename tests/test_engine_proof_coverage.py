@@ -46,7 +46,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 15)
+        self.assertEqual(len(suites), 16)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 6)
@@ -102,6 +102,47 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertEqual(compound["expectedCases"], 12)
         self.assertIn("compound-two-pods-scoped-names", compound["requiredCaseIds"])
 
+
+    def test_general_native_root_and_source_bound_models_are_mandatory_release_cases(self):
+        # The real native general-model job used to exit zero without creating
+        # a report checked by audit_engine. It must now be a release blocker.
+        general = next(s for s in MANIFEST["suites"]
+                       if s["id"] == "v3-general-model-evidence")
+        self.assertEqual(general["format"], "results")
+        self.assertEqual(general["expectedCases"], 9)
+        self.assertEqual(len(general["requiredCaseIds"]), 3)
+        self.assertEqual(len(general["observationOnlyIds"]), 6)
+        self.assertEqual(
+            set(general["requiredCaseIds"] + general["observationOnlyIds"]),
+            set(general["allCaseIds"]),
+        )
+        self.assertTrue(all(case.endswith("-engine-tested")
+                            for case in general["observationOnlyIds"]))
+        from tools.run_v3_general_model_integration import main
+        source = (ROOT / "tools/run_v3_general_model_integration.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"v3-general-model-evidence"', source)
+        self.assertIn('(output / "suite-report.json").write_text(', source)
+        self.assertIn('"results": results', source)
+        workflow = (ROOT / ".github/workflows/pinned-v3-engine.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('--output "$RUNNER_TEMP/v3-general-model-evidence"', workflow)
+        # Exact identity counts + source-owned collection and raw inventory
+        # are enforced by the same auditor as the other 15 product suites.
+        with self.assertRaises(CoverageError):
+            _assert_exact_suite_case_ids(
+                general["id"], general["allCaseIds"][:-1], general["allCaseIds"]
+            )
+        altered = copy.deepcopy(MANIFEST)
+        target = next(s for s in altered["suites"]
+                      if s["id"] == "v3-general-model-evidence")
+        target["observationOnlyIds"] = target["observationOnlyIds"] + [
+            general["requiredCaseIds"][0]
+        ]
+        with self.assertRaisesRegex(CoverageError, "roles"):
+            validate_contract(altered)
 
     def test_timed_fault_proof_contract_requires_all_fifteen_native_cases(self):
         # The real >400 SendHop stress is a mandatory source-bound test,
@@ -459,12 +500,12 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 scale["allCaseIds"],
             )
 
-    def test_all_81_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_90_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 81)
-        self.assertEqual(len(MANIFEST["suites"]), 15)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 90)
+        self.assertEqual(len(MANIFEST["suites"]), 16)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]

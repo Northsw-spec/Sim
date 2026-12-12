@@ -38,8 +38,8 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 15)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"]), 81)
+        self.assertEqual(len(required["suites"]), 16)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"]), 90)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)

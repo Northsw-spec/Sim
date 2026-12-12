@@ -543,6 +543,36 @@
         "typed-v3-executable-dhcp-t1-renewal",
         "typed-v3-executable-dhcp-dual-t1-renewal"
       ]
+    },
+    {
+      "id": "v3-general-model-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 9,
+      "requiredCaseIds": [
+        "general-source-sink-positive",
+        "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive"
+      ],
+      "observationOnlyIds": [
+        "general-inet-linear-network-module-engine-tested",
+        "general-inet-linear-network-native-root-engine-tested",
+        "general-inet-linear-native-child-parameters-engine-tested",
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "general-inet-linear-native-conditional-child-engine-tested",
+        "general-compound-standard-host-engine-tested"
+      ],
+      "allCaseIds": [
+        "general-source-sink-positive",
+        "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive",
+        "general-inet-linear-network-module-engine-tested",
+        "general-inet-linear-network-native-root-engine-tested",
+        "general-inet-linear-native-child-parameters-engine-tested",
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "general-inet-linear-native-conditional-child-engine-tested",
+        "general-compound-standard-host-engine-tested"
+      ]
     }
   ]
 }
