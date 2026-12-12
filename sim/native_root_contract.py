@@ -60,6 +60,22 @@ class NativeIcmpProbe:
                 "count": self.count, "sourceSha256": list(self.source_hashes)}
 
 
+def validate_native_icmp_probes(
+    root_type: str, raw: Any, children: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Bounded two-source native PingApp plan; each host owns at most one app."""
+    if type(raw) is not list or not 1 <= len(raw) <= 2:
+        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
+                            "native ICMP probes require a list of 1-2 host plans")
+    seen: set[str] = set()
+    for probe in raw:
+        validate_native_icmp_probe(root_type, probe, children)
+        if probe["source"] in seen:
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "only one native PingApp may own each host's numApps")
+        seen.add(probe["source"])
+
+
 def validate_native_icmp_probe(root_type: str, raw: Any,
                                children: Mapping[str, Mapping[str, Any]]) -> None:
     """Only explicit PingApp through pinned StandardHost app[numApps] is supported."""
@@ -107,6 +123,7 @@ class EngineNativeRoot:
     parameters: Mapping[str, Any]
     module_bindings: tuple[NativeRootModuleBinding, ...] = ()
     icmp_probe: NativeIcmpProbe | None = None
+    icmp_probes: tuple[NativeIcmpProbe, ...] = ()
 
     def stable_fingerprint(self) -> dict[str, Any]:
         result = {
@@ -122,6 +139,10 @@ class EngineNativeRoot:
             ]
         if self.icmp_probe is not None:
             result["icmpProbe"] = self.icmp_probe.fingerprint()
+        if self.icmp_probes:
+            result["icmpProbes"] = [
+                probe.fingerprint() for probe in sorted(self.icmp_probes, key=lambda x: x.source)
+            ]
         return result
 
 
@@ -281,19 +302,28 @@ def native_root_from_graph(
             slot, model_type, source_hashes.get(model_type),
             copy.deepcopy(parameters), steps,
         ))
+    if "icmpProbe" in root and "icmpProbes" in root:
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                            "legacy and multi-probe native ICMP cannot be combined")
+    hashes = (source_hashes.get(_NATIVE_ICMP_PING),
+              source_hashes.get(_NATIVE_ICMP_APP_LAYER),
+              source_hashes.get(_NATIVE_ICMP_HOST))
+    def make_probe(item: Mapping[str, Any]) -> NativeIcmpProbe:
+        return NativeIcmpProbe(item["source"], item["destination"], item["count"], hashes)
+
     probe = None
     if "icmpProbe" in root:
         item = root["icmpProbe"]
         validate_native_icmp_probe(root["nedType"], item, authored)
-        probe = NativeIcmpProbe(item["source"], item["destination"], item["count"], (
-            source_hashes.get(_NATIVE_ICMP_PING),
-            source_hashes.get(_NATIVE_ICMP_APP_LAYER),
-            source_hashes.get(_NATIVE_ICMP_HOST),
-        ))
+        probe = make_probe(item)
+    probes: tuple[NativeIcmpProbe, ...] = ()
+    if "icmpProbes" in root:
+        validate_native_icmp_probes(root["nedType"], root["icmpProbes"], authored)
+        probes = tuple(make_probe(item) for item in root["icmpProbes"])
     return EngineNativeRoot(
         root["nedType"], root["modelContract"],
         source_hashes.get(root["nedType"]),
-        copy.deepcopy(root.get("parameters", {})), tuple(bindings), probe,
+        copy.deepcopy(root.get("parameters", {})), tuple(bindings), probe, probes,
     )
 
 
@@ -363,8 +393,19 @@ def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any]
             if binding.source_contract_sha256 != model["genericSourceContractSha256"]:
                 raise DocumentError("MODEL_SOURCE_DRIFT", "native child source lineage changed")
             _validate_generic_parameters(model, binding.parameters)
-    if root.icmp_probe is not None:
-        probe = root.icmp_probe
+    if root.icmp_probe is not None and root.icmp_probes:
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                            "legacy and multi-probe native ICMP cannot be combined")
+    if type(root.icmp_probes) is not tuple:
+        raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "IR probes must be an immutable tuple")
+    all_probes = (() if root.icmp_probe is None else (root.icmp_probe,)) + root.icmp_probes
+    if root.icmp_probes:
+        if not 1 <= len(root.icmp_probes) <= 2:
+            raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "1-2 native ICMP sources supported")
+        if len({probe.source for probe in root.icmp_probes
+                if isinstance(probe, NativeIcmpProbe)}) != len(root.icmp_probes):
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "duplicate source host PingApp")
+    for probe in all_probes:
         if not isinstance(probe, NativeIcmpProbe):
             raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "invalid IR probe")
         validate_native_icmp_probe(root.ned_type, {

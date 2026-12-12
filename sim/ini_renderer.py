@@ -93,9 +93,12 @@ def render_ini(
                 # An exact, source-bound direct child, never a free-form INI
                 # wildcard or an inferred dynamic module location.
                 ini.append(f"*.{child.slot}.{name} = {_literal(value)}")
-        if plan.native_root.icmp_probe is not None:
-            # Pinned StandardHost app[numApps] like IApp; no arbitrary native INI.
-            probe = plan.native_root.icmp_probe
+        # Pinned StandardHost app[numApps] like IApp; never arbitrary INI.
+        # Sort by source so equivalent two-source lists compile identically.
+        probes = ((plan.native_root.icmp_probe,)
+                  if plan.native_root.icmp_probe is not None
+                  else plan.native_root.icmp_probes)
+        for probe in sorted(probes, key=lambda item: item.source):
             source = "*." + probe.source
             ini.extend([
                 f"{source}.numApps = 1",

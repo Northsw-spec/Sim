@@ -171,10 +171,13 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     network_name, ned_source, module_names = (
         topology.network_name, topology.ned_source, topology.module_names
     )
-    if plan.native_root is not None and plan.native_root.icmp_probe is not None:
-        # Bind the authored native host to its exact .sca observation path.
-        probe = plan.native_root.icmp_probe
-        module_names = {**module_names, probe.source: probe.source}
+    if plan.native_root is not None:
+        # Bind each authored native host to its exact .sca observation path.
+        probes = ((plan.native_root.icmp_probe,)
+                  if plan.native_root.icmp_probe is not None
+                  else plan.native_root.icmp_probes)
+        module_names = {**module_names,
+                        **{probe.source: probe.source for probe in probes}}
 
     settings_render = render_ini(
         plan, network_name, module_names, document, inventory, modules, links,
