@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
+from sim.runner_protocol import MAX_MANIFEST_BYTES
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -64,12 +66,12 @@ def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
             path.relative_to(folder)
         except (OSError, ValueError) as error:
             raise CoverageError("raw manifest escaped its evidence suite") from error
-        # Pinned 100-host, 10-source native cases legitimately yield
-        # ~4.2 MiB raw manifests with actual vector/route observations.
-        # Keep a generous but bounded 16 MiB ceiling instead of rejecting
-        # genuine large INET evidence as if it were malformed.
-        if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
-            _fail("raw engine manifest is missing or over 16 MiB")
+        # Match the publisher and independent verifier's common bounded
+        # manifest limit. Real 500-host runs may exceed the old 16 MiB
+        # audit-only ceiling; they are still subject to the 32 MiB
+        # persistence/verifier cap, SHA binding and full raw-file checks.
+        if not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
+            _fail("raw engine manifest is missing or exceeds the shared bounded limit")
         sha = _sha(path)
         if sha in indexed:
             _fail("ambiguous identical raw engine manifests in " + folder.name)

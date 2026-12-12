@@ -874,20 +874,28 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     case, COMMIT, _index_original_raw_manifests(directory),
                 )
 
-    def test_100_host_manifest_size_is_allowed_and_still_bounded(self):
+    def test_native_manifest_uses_publisher_and_verifier_size_limit(self):
+        from sim.runner_protocol import MAX_MANIFEST_BYTES
+        from tools.verify_evidence import MAX_MANIFEST_BYTES as VERIFY_LIMIT
+        self.assertEqual(MAX_MANIFEST_BYTES, 32 * 1024 * 1024)
+        self.assertEqual(MAX_MANIFEST_BYTES, VERIFY_LIMIT)
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root)
-            run = directory / "scenario-100-host"
+            run = directory / "scenario-500-host"
             run.mkdir()
-            # A real 100-host 10-source INET run can generate ~4.2 MiB
-            # original JSON manifest; 1 MiB was a false negative.
             path = run / "manifest.json"
-            path.write_text(json.dumps({"padding": "x" * (5 * 1024 * 1024)}),
-                            encoding="utf-8")
-            self.assertEqual(len(_index_original_raw_manifests(directory)), 1)
-            path.write_text(json.dumps({"padding": "x" * (17 * 1024 * 1024)}),
-                            encoding="utf-8")
-            with self.assertRaisesRegex(CoverageError, "over 16 MiB"):
+            # Native 500-host runs can legitimately exceed 16 MiB,
+            # but the raw ledger remains capped at the same limit as
+            # publisher and independent verifier.
+            for payload_bytes in (5 * 1024 * 1024, 20 * 1024 * 1024):
+                with self.subTest(payload_bytes=payload_bytes):
+                    path.write_text(json.dumps({"padding": "x" * payload_bytes}),
+                                    encoding="utf-8")
+                    indexed = _index_original_raw_manifests(directory)
+                    self.assertEqual(len(indexed), 1)
+                    self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), indexed)
+            path.write_bytes(b"x" * (MAX_MANIFEST_BYTES + 1))
+            with self.assertRaisesRegex(CoverageError, "bounded limit"):
                 _index_original_raw_manifests(directory)
 
     def test_ci_uploads_complete_raw_archive_not_json_only_evidence(self):
