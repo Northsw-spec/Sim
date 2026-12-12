@@ -173,6 +173,15 @@ const control = context.SimV3Run.create({
   assert.equal(reads, 1, "stale start must not poll overwritten document");
   assert.ok(!statuses.some(x => x.includes("Motorstart avvisad")),
     "stale response must not overwrite current status");
+
+  const mutated = control.doRun();
+  assert.equal(starts, 3);
+  state.document = {schemaVersion: 3, elements: [{id: "direct-source-change"}]};
+  state.run = null;
+  startResolve({id: "run-3", status: "QUEUED"});
+  await mutated;
+  assert.equal(reads, 1, "same-epoch mutated source must not start polling");
+  assert.equal(state.run, null, "stale run cannot attach to a different source");
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
         proc = subprocess.run(

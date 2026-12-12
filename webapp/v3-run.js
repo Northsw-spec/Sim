@@ -20,11 +20,15 @@
       const epoch = state.epoch;
       submitting = true;
       updateButton();
+      let fingerprint;
       try {
         const documentSnapshot = clone(state.document);
-        const fingerprint = JSON.stringify(documentSnapshot);
+        fingerprint = JSON.stringify(documentSnapshot);
         const result = await api("/api/runs", {document: documentSnapshot});
         ensureUnchanged(epoch);
+        // An unchanged epoch alone cannot authorize a receipt for source
+        // content that was mutated directly while the request was pending.
+        if (JSON.stringify(state.document) !== fingerprint) return;
         const token = {id: result.id, epoch, fingerprint, active: true};
         state.run = token;
         $("run-status").textContent = "Körning köad: " + result.id +
@@ -33,7 +37,9 @@
         // The native engine is asynchronous. Status is not proof of traffic.
         void pollRun(token);
       } catch (error) {
-        if (state.epoch === epoch) {
+        if (state.epoch === epoch &&
+            (fingerprint === undefined ||
+             JSON.stringify(state.document) === fingerprint)) {
           statusText("Motorstart avvisad: " + error.message);
         }
       } finally {

@@ -326,21 +326,44 @@ function createField(container, label, name, value, type="text", opts=null) {
     const name=$("project-name").value.trim();
     if(!name) {statusText("Projektnamn saknas.");return;}
     const epoch=state.epoch;
+    // A server save may complete after a newer presentation edit. Send
+    // immutable snapshot data, never live mutable document/layout objects.
+    const payload={name,document:clone(state.document),viewLayout:clone(state.layout)};
+    const sourceSnapshot=JSON.stringify(payload.document);
+    const layoutSnapshot=JSON.stringify(payload.viewLayout);
+    const originalProjectId=state.projectId;
+    if(state.projectId){
+      payload.projectId=state.projectId;payload.baseRevision=state.baseRevision;
+      payload.baseLayoutRevision=state.layout.layoutRevision ?? 0;
+    }
     state.busy=true;
     try{
-      const payload={name,document:state.document,viewLayout:state.layout};
-      if(state.projectId){
-        payload.projectId=state.projectId;payload.baseRevision=state.baseRevision;
-        payload.baseLayoutRevision=state.layout.layoutRevision ?? 0;
-      }
       const result=await api("/api/projects/save",payload);
       ensureUnchanged(epoch);
+      if(state.projectId!==originalProjectId)
+        throw Error("Projektidentiteten ändrades under sparningen.");
+      const sourceUnchanged=JSON.stringify(state.document)===sourceSnapshot;
+      const layoutUnchanged=JSON.stringify(state.layout)===layoutSnapshot;
+      const nameUnchanged=state.name===name&&$("project-name").value.trim()===name;
+      // Preserve the newer local edit, but adopt the server's committed
+      // optimistic-concurrency tokens so the next save updates this project.
       state.projectId=result.id;state.baseRevision=result.revision;
-      state.document=result.document;state.layout=result.viewLayout;
-      state.name=result.name;state.dirty=false;state.epoch++;
-      render();statusText("Sparat atomiskt: revision "+result.revision);
+      if(sourceUnchanged)state.document=result.document;
+      if(layoutUnchanged)state.layout=result.viewLayout;
+      else state.layout={...state.layout,
+        layoutRevision:result.viewLayout.layoutRevision??0};
+      if(nameUnchanged)state.name=result.name;
+      state.dirty=!(sourceUnchanged&&layoutUnchanged&&nameUnchanged);
+      state.epoch++;
+      state.run=null;
+      replacementGeneration++;
+      projectListGeneration++;
+      render();
+      statusText(state.dirty
+        ? "Servern sparade en äldre ögonblicksbild; senare ändringar finns kvar som osparade. Spara igen."
+        : "Sparat atomiskt: revision "+result.revision);
     }catch(error){statusText("Sparning avvisad: "+error.message);}
-    finally{state.busy=false;}
+    finally{state.busy=false;runController.updateButton();}
   }
 
   async function doOpen(){

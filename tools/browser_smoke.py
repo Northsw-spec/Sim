@@ -2036,6 +2036,50 @@ def main(argv: list[str] | None = None) -> int:
                     graph_page.locator("#projects").select_option(value=saved_project_id, timeout=12000)
                     graph_page.locator("#confirm-open").click()
                     expect(graph_page.locator("#status")).to_contain_text("V3-projekt öppnat",timeout=12000)
+                    # Hold the HTTP response only AFTER the server commits.
+                    # Editing the title during the request must leave it dirty,
+                    # and the subsequent save must update the original project.
+                    save_race = graph_page.evaluate("""async () => {
+                        const realFetch=window.fetch;
+                        let announce, release;
+                        const started=new Promise(resolve=>announce=resolve);
+                        const status=document.getElementById("status");
+                        try {
+                            window.fetch=(...args)=>{
+                                if(String(args[0])==="/api/projects/save"){
+                                    return realFetch(...args).then(response=>new Promise(resolve=>{
+                                        release=()=>resolve(response); announce();
+                                    }));
+                                }
+                                return realFetch(...args);
+                            };
+                            document.getElementById("save").click();
+                            await started;
+                            const title=document.getElementById("project-name");
+                            title.value="Ändrat medan servern sparade";
+                            title.dispatchEvent(new Event("change",{bubbles:true}));
+                            release();
+                            for(let n=0;n<200;n++){
+                                if(status.textContent.includes("senare ändringar finns kvar som osparade"))break;
+                                await new Promise(resolve=>setTimeout(resolve,20));
+                            }
+                            if(!status.textContent.includes("senare ändringar finns kvar som osparade"))
+                                throw Error("in-flight title edit was marked saved or discarded");
+                            if(!document.getElementById("project-title").textContent.includes("osparad") ||
+                               title.value!=="Ändrat medan servern sparade")
+                                throw Error("later local title was not preserved dirty");
+                            return "PASS";
+                        } finally {
+                            release?.();
+                            window.fetch=realFetch;
+                        }
+                    }""")
+                    if save_race!="PASS":
+                        raise AssertionError("in-flight v3 save discarded a title edit")
+                    graph_page.locator("#save").click()
+                    expect(graph_page.locator("#status")).to_contain_text("Sparat atomiskt",timeout=12000)
+                    if state.load_project(saved_project_id)["name"] != "Ändrat medan servern sparade":
+                        raise AssertionError("v3 re-save failed to persist the latest title")
                     # Verify actual persisted content, not only a transient
                     # toast. A legacy migration must never satisfy this test.
                     expect(graph_page.locator("#elements-list .v3-record")).to_have_count(4)
