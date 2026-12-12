@@ -1,0 +1,1078 @@
+"""Local Chrome application service for Sim.
+
+The web process owns projects, validation, imports and OMNeT++ process control.
+It has no network protocol simulator: every run is delegated to the real
+version-pinned OMNeT++/INET runner.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import copy
+import errno
+import fcntl
+import hashlib
+import html
+import json
+import math
+import os
+import re
+import resource
+import shutil
+import secrets
+import shlex
+import signal
+import stat
+import subprocess
+import tarfile
+import tempfile
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from contextlib import contextmanager
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from .compiler import compile_document
+from .projects import ProjectStoreMixin, ID_RE, _project_layout, _document_device_ids
+from .import_service import apply_import
+from .icmp_probes import prepare_icmp_probe
+from .dhcp_capture_analysis import decode_dhcp_pcap_upload, analyze_dhcp_pcap
+from .link_fault_probes import prepare_link_fault_probe
+from .semantic import migrate_v1_to_v2, engine_binding_readiness
+from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
+from .model_binding import executable_ned_types_for_document
+from .domain import DocumentError, validate_document
+from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .assess import validate_expectations
+from tools.verify_evidence import EvidenceVerificationError, verify_evidence
+from .processes import terminate_group_id, terminate_process_group
+from .ui_lifecycle import BrowserTabLeases
+from .repair import validate_repair_candidate
+from .model_catalogue import DEVICE_PROFILES, MODEL_PROFILES, ModelCatalogueMixin
+from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
+from .run_lifecycle import RunLifecycleMixin, now_utc, PROCESS_RUN_ROOT_ENV
+from .run_evidence_store import RunEvidenceStoreMixin
+from .run_observations import RunObservationsMixin
+from .evidence_io import read_bounded_regular_bytes
+from .json_contract import loads_strict
+from .runner_protocol import (
+    ASSERTION_FAILURE_STATUSES,
+    MAX_CONTROL_BYTES,
+    RUN_STATUSES,
+    SUCCESS_STATUSES,
+    read_runner_control_file,
+    read_published_manifest,
+)
+from .engine_artifacts import engine_hash_is_pinned
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INVENTORY_PATH = ROOT / "capabilities" / "inet-4.7.0.json"
+SCENARIOS_PATH = ROOT / "capabilities" / "scenarios.json"
+SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
+# The import API carries files as base64 within one JSON request. Allow the
+# encoded form of its 16 MiB combined raw-file limit plus normal JSON overhead.
+MAX_JSON_BYTES = 24 * 1024 * 1024
+
+
+class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin):
+
+    def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
+        self.engine_root = engine_root.resolve()
+        self.data_root = data_root.resolve()
+        self.projects_root = self.data_root / "projects"
+        self.runs_root = self.data_root / "runs"
+        self.extensions_root = self.data_root / "extensions"
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        for storage_root in (self.projects_root, self.runs_root, self.extensions_root):
+            if storage_root.is_symlink():
+                raise RuntimeError(f"application storage directory must not be a symlink: {storage_root.name}")
+            storage_root.mkdir(parents=True, exist_ok=True)
+        self.access_key = access_key
+        self.csrf_token = csrf_token
+        self.inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+        self.scenarios = SCENARIO_INDEX["scenarios"]
+        self.runs: dict[str, dict[str, Any]] = {}
+        self.workers: dict[str, threading.Thread] = {}
+        self.extensions: dict[str, Path] = {}
+        self.lock = threading.RLock()
+        self._run_operation_lock_guard = threading.Lock()
+        self._run_operation_locks: dict[str, dict[str, Any]] = {}
+        self.extension_lock = threading.Lock()
+        self._shutting_down = threading.Event()
+        self._recover_runs()
+
+    def engine_info(self) -> dict[str, Any]:
+        inet_root = self.engine_root / "inet-4.7.0"
+        library = inet_root / self.inventory["inet"]["sharedLibrary"]["path"]
+        pin = self.inventory.get("engineArtifacts", {})
+        opp_run = self.engine_root / pin.get("oppRunPath", "omnetpp-6.4.0/bin/opp_run")
+        opp_env = self.engine_root / pin.get("oppEnvPath", "opp-env-venv/bin/opp_env")
+        activation = self.engine_root / "activate.sh"
+        import hashlib
+
+        artifact_specs = {
+            "libINET.so": (library, "inetLibrarySha256"),
+            "opp_run": (opp_run, "oppRunSha256"),
+            "opp_env": (opp_env, "oppEnvSha256"),
+            "activate.sh": (activation, "activateScriptSha256"),
+        }
+        artifact_hashes: dict[str, str | None] = {}
+        for name, (path, _) in artifact_specs.items():
+            actual_hash = None
+            if path.is_file():
+                digest = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                actual_hash = digest.hexdigest()
+            artifact_hashes[name] = actual_hash
+        actual = artifact_hashes["libINET.so"]
+        artifacts_match = bool(pin) and all(
+            isinstance(artifact_hashes[name], str)
+            and engine_hash_is_pinned(pin, key, artifact_hashes[name])
+            for name, (_, key) in artifact_specs.items()
+        )
+        library_inventory_hash = self.inventory.get("inet", {}).get("sharedLibrary", {}).get("sha256")
+        available = all(path.is_file() for path, _ in artifact_specs.values()) and os.access(opp_run, os.X_OK)
+        return {
+            "available": available,
+            "verifiedLibraryHash": actual == library_inventory_hash,
+            "engineArtifactsMatchInventory": artifacts_match and actual == library_inventory_hash,
+            "engineArtifactHashes": artifact_hashes,
+            "engineRoot": str(self.engine_root),
+            "omnetpp": "6.4.0",
+            "inet": self.inventory.get("inet", {}).get("version"),
+            "inetVersionMetadata": self.inventory.get("inet", {}).get("versionFile"),
+            "inetLibrary": str(library),
+            "inetLibrarySha256": actual,
+            "libraryHashMatchesInventory": actual == library_inventory_hash,
+        }
+
+    def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
+        with self.lock:
+            existing = self.extensions.get(extension_name)
+        if existing and existing.is_file():
+            return existing
+        if extension_name not in {"SimStpObserver", "SimCheckedDhcp"}:
+            raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
+        while not self.extension_lock.acquire(timeout=0.1):
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while waiting to prepare the product extension")
+        try:
+            with self.lock:
+                existing = self.extensions.get(extension_name)
+            if existing and existing.is_file():
+                return existing
+            command = [sys.executable, str(ROOT / "tools" / "build_product_extension.py"),
+                       "--extension", extension_name,
+                       "--engine-root", str(self.engine_root),
+                       "--output", str(self.extensions_root)]
+            run_root = Path(self.runs[run_id]["runDirectory"])
+            stdout_path = run_root / "extension-builder.stdout"
+            stderr_path = run_root / "extension-builder.stderr"
+            started = time.monotonic()
+            with stdout_path.open("wb") as stdout_stream, stderr_path.open("wb") as stderr_stream:
+                process = subprocess.Popen(
+                    command, cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream,
+                    start_new_session=True, preexec_fn=self._set_preparation_process_resources,
+                    env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
+                )
+                try:
+                    with self.lock:
+                        self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
+                        self._persist_run(self.runs[run_id])
+                    while process.poll() is None:
+                        if cancel_file.exists() or self._shutting_down.is_set():
+                            self._terminate_process_group(process, grace=1.0)
+                            raise InterruptedError("run cancelled while preparing the product extension")
+                        if time.monotonic() - started > 180:
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("product extension build timed out")
+                        if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("product extension builder output exceeded its limit")
+                        run_bytes = self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES)
+                        if (run_bytes > self.MAX_RUN_BYTES
+                                or run_bytes + self._run_storage_bytes(
+                                    self.extensions_root,
+                                    limit=max(0, self.MAX_RUN_BYTES - run_bytes),
+                                ) > self.MAX_RUN_BYTES):
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("run storage quota exceeded during extension preparation")
+                        time.sleep(0.1)
+                    with self.lock:
+                        self.runs[run_id].update({"process": None, "processKind": None, "processGroupId": None})
+                        self._persist_run(self.runs[run_id])
+                finally:
+                    # An interrupted journal, quota check or unexpected I/O
+                    # failure must never leave the native extension compiler
+                    # running after this owning worker abandons preparation.
+                    if process.poll() is None:
+                        self._terminate_process_group(process, grace=1.0)
+                    with self.lock:
+                        if self.runs[run_id].get("process") is process:
+                            self.runs[run_id].update({
+                                "process": None, "processKind": None,
+                                "processGroupId": None,
+                            })
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing the product extension")
+            if process.returncode != 0:
+                error = self._tail_text(stderr_path, 3000)
+                raise RuntimeError("product extension build failed: " + error)
+            if (stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES
+                    or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES):
+                raise RuntimeError("product extension builder output exceeded its limit")
+            try:
+                data = json.loads(read_bounded_regular_bytes(
+                    stdout_path, self.MAX_RUNNER_OUTPUT_BYTES).decode("utf-8"))
+                path = Path(data["manifest"]).resolve()
+            except (ValueError, UnicodeError, OSError, KeyError, TypeError) as error:
+                # A UTF-8 error or bounded file-read failure is a builder
+                # execution failure, never an invalid network document.
+                raise RuntimeError(
+                    "product extension builder did not return a valid manifest"
+                ) from error
+            if not path.is_file() or path.parent.parent.resolve() != self.extensions_root.resolve():
+                raise RuntimeError("product extension manifest is outside the configured application work directory")
+            with self.lock:
+                self.extensions[extension_name] = path
+            return path
+        finally:
+            self.extension_lock.release()
+
+    def _extension_manifest_for(self, document: dict[str, Any], run_id: str, cancel_file: Path) -> Path | None:
+        used = executable_ned_types_for_document(document)
+        products = {item["type"]: item for item in self.inventory.get("productModules", [])}
+        extensions = {products[model].get("extension") for model in used if model in products}
+        if not extensions:
+            return None
+        if len(extensions) != 1:
+            raise RuntimeError("one run cannot combine product extensions until their compatibility is explicitly verified")
+        return self._ensure_extension(next(iter(extensions)), run_id, cancel_file)
+
+    @staticmethod
+    def _tail_text(path: Path, limit: int = 4000) -> str:
+        try:
+            with path.open("rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                size = stream.tell()
+                stream.seek(max(0, size - limit))
+                return stream.read(limit).decode("utf-8", errors="replace")
+        except OSError:
+            return ""
+
+    def _materialize_run_inputs(self, request: dict[str, Any], run_root: Path) -> tuple[dict[str, Any], Path, Path]:
+        """Snapshot the *actual* workspace and trusted rubric before launching the engine.
+
+        Reference runs use the immutable catalogue fixture. Student runs compile
+        their modified document and compare against a separate repair rubric.
+        """
+        scenario_id = request.get("scenarioId")
+        if scenario_id:
+            scenario = next((entry for entry in self.scenarios if entry["id"] == scenario_id), None)
+            if scenario is None:
+                raise ValueError("unknown training scenario")
+            repair = "document" in request
+            if repair and not scenario.get("repairExpectations"):
+                raise ValueError("this scenario does not have a supported repair rubric")
+            expected_name = scenario["repairExpectations"] if repair else scenario["expectations"]
+            expectations = json.loads((ROOT / expected_name).read_text(encoding="utf-8"))
+            source_document = request["document"] if repair else json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8"))
+        else:
+            source_document = request["document"]
+            expectations = request.get("expectations", {"schemaVersion": 1, "assertions": []})
+        document = validate_document(source_document, self.inventory)
+        if scenario_id and repair:
+            validate_repair_candidate(scenario, document, root=ROOT, inventory=self.inventory)
+        validate_expectations(expectations)
+        document_path = run_root / "document.json"
+        expectations_path = run_root / "expectations.json"
+        with document_path.open("x", encoding="utf-8") as output:
+            json.dump(document, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        with expectations_path.open("x", encoding="utf-8") as output:
+            json.dump(expectations, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        return document, document_path, expectations_path
+
+    def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path,
+                    record_eventlog: bool = False, record_pcap: bool = False) -> None:
+        cancel_file = run_root / "cancel.request"
+        process: subprocess.Popen[Any] | None = None
+        final_status: str | None = None
+        final_error: str | None = None
+        exit_code: int | None = None
+        runner_output = run_root / "runner-output.log"
+        try:
+            self._update_run(run_id, status="PREPARING", process=None, processKind=None, startedAt=now_utc())
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
+            document, document_path, expectations_path = self._materialize_run_inputs(request, run_root)
+            compile_document(document, self.inventory, record_pcap=record_pcap)
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
+            extension_manifest = self._extension_manifest_for(document, run_id, cancel_file)
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled while preparing")
+            run_args = [
+                sys.executable, str(ROOT / "tools" / "run_scenario.py"), str(document_path), str(expectations_path),
+                "--engine-root", str(self.engine_root), "--inventory", str(INVENTORY_PATH),
+                "--output", str(run_root / "engine-evidence"), "--timeout", "180", "--cancel-file", str(cancel_file),
+                "--process-pgid-file", str(run_root / "engine-process-group"),
+            ]
+            if extension_manifest:
+                run_args.extend(["--extensions", str(extension_manifest)])
+            if record_eventlog:
+                run_args.append("--record-eventlog")
+            if record_pcap:
+                run_args.append("--record-pcap")
+            runner_output.parent.mkdir(parents=True, exist_ok=True)
+            reason: str | None = None
+            started = time.monotonic()
+            with runner_output.open("wb") as output_stream:
+                process = subprocess.Popen(
+                    run_args, cwd=ROOT, stdout=output_stream,
+                    stderr=subprocess.STDOUT, start_new_session=True,
+                    env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
+                )
+                self._update_run(run_id, status="RUNNING", updatedAt=now_utc(), process=process, processKind="runner", processGroupId=process.pid, extensionManifest=str(extension_manifest) if extension_manifest else None)
+                cancel_started: float | None = None
+                while process.poll() is None:
+                    if cancel_file.exists() or self._shutting_down.is_set():
+                        reason = "cancelled"
+                        cancel_started = cancel_started or time.monotonic()
+                    elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
+                        reason = "storage quota exceeded"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                        reason = "runner output limit exceeded"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    elif time.monotonic() - started > 210:
+                        reason = "run exceeded its total time limit"
+                        cancel_file.touch(exist_ok=True)
+                        cancel_started = cancel_started or time.monotonic()
+                    if cancel_started is not None and time.monotonic() - cancel_started > 3:
+                        self._terminate_recorded_engine_group(run_root, grace=0.5)
+                        self._terminate_process_group(process, grace=0.5)
+                        break
+                    time.sleep(0.1)
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        self._terminate_process_group(process, grace=0.5)
+                exit_code = process.wait()
+            tail = self._tail_text(runner_output)
+            if reason == "cancelled":
+                final_status = "CANCELLED"
+            elif reason in {"storage quota exceeded", "runner output limit exceeded"}:
+                final_status = "RESOURCE_LIMIT"
+                final_error = reason
+            elif reason:
+                final_status = "TIMEOUT"
+                final_error = reason
+            elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                # The runner might already have exited before the first
+                # supervision poll; do not treat oversized stdout as JSON.
+                final_status = "RESOURCE_LIMIT"
+                final_error = "runner output limit exceeded"
+            elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
+                final_status = "RESOURCE_LIMIT"
+                final_error = "storage quota exceeded"
+            else:
+                try:
+                    control = read_runner_control_file(runner_output)
+                except (OSError, ValueError) as error:
+                    final_status = "NOT_OBSERVABLE"
+                    final_error = "runner did not return a valid versioned control response: " + str(error)
+                else:
+                    try:
+                        manifest_path, manifest = read_published_manifest(
+                            run_root / "engine-evidence",
+                            control["runDirectory"],
+                            control["manifestSha256"],
+                        )
+                    except (OSError, ValueError) as error:
+                        final_status = "NOT_OBSERVABLE"
+                        final_error = "runner manifest could not be opened and matched to its control response: " + str(error)
+                    else:
+                        claimed_status = control["status"]
+                        if control["runnerExitCode"] != process.returncode:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "runner process exit code differs from its control response"
+                        elif manifest.get("status") != claimed_status:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "runner control status differs from the published manifest"
+                        elif manifest.get("runStatus") != claimed_status:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "manifest status aliases disagree"
+                        else:
+                            source_hashes_match = (
+                                manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
+                                and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
+                            )
+                            if not source_hashes_match:
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "runner inputs do not match the immutable run snapshots"
+                            elif claimed_status in SUCCESS_STATUSES:
+                                if process.returncode != 0 or manifest.get("exitCode") != 0:
+                                    final_status = "ENGINE_ERROR"
+                                    final_error = "runner reported success despite a failed process"
+                                else:
+                                    try:
+                                        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                    except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                        final_status = "NOT_OBSERVABLE"
+                                        final_error = "independent raw-evidence verification failed: " + str(error)
+                                    else:
+                                        final_status = verified["status"]
+                            elif claimed_status in ASSERTION_FAILURE_STATUSES | {"ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
+                                if claimed_status in ASSERTION_FAILURE_STATUSES:
+                                    if process.returncode != 1 or manifest.get("exitCode") != 0:
+                                        final_status = "NOT_OBSERVABLE"
+                                        final_error = "assertion failure lacks a successful, complete engine run"
+                                    else:
+                                        try:
+                                            verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                        except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                            final_status = "NOT_OBSERVABLE"
+                                            final_error = "failed assertions could not be independently replayed: " + str(error)
+                                        else:
+                                            if verified["status"] != claimed_status:
+                                                final_status = "NOT_OBSERVABLE"
+                                                final_error = "independent assertion replay disagrees with runner status"
+                                            else:
+                                                final_status = verified["status"]
+                                else:
+                                    final_status = claimed_status
+                            else:
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "runner supplied an unknown terminal status"
+                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
+                        summary["assertions"] = manifest.get("assertions", [])[:200]
+                        summary["assertionCount"] = len(manifest.get("assertions", []))
+                        summary["scalars"] = manifest.get("scalars", [])[:200]
+                        summary["scalarCount"] = len(manifest.get("scalars", []))
+                        summary["runDirectory"] = str(manifest_path.parent)
+                        self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
+            self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, stdoutTail=tail, error=final_error, process=None, processKind=None)
+        except InterruptedError as error:
+            final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
+            final_error = str(error)
+        except (ValueError, KeyError, DocumentError, DocumentImportError) as error:
+            final_status = "INVALID_MODEL"
+            final_error = str(error)
+        except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+            # Disk exhaustion, process-start failures and native I/O errors
+            # are execution faults, never evidence of invalid network facts.
+            final_status = "ENGINE_ERROR"
+            final_error = str(error)
+        except Exception as error:
+            final_status = "ENGINE_ERROR"
+            final_error = f"unexpected run failure: {type(error).__name__}: {error}"
+        finally:
+            # Popen may have succeeded before journal persistence failed.
+            # Always reap our own still-running process before publishing a
+            # terminal status or relinquishing this run's worker slot.
+            if process is not None and process.poll() is None:
+                try:
+                    self._terminate_process_group(process, grace=1.0)
+                except OSError as cleanup_error:
+                    final_status = "ENGINE_ERROR"
+                    final_error = "native process cleanup failed: " + str(cleanup_error)
+            # The Python runner can exit before a separately-sessioned
+            # OMNeT++ child. If an engine PGID journal survived, reap only
+            # the process group positively bound to this run's owner token.
+            try:
+                self._terminate_recorded_engine_group(run_root, grace=1.0)
+            except (OSError, RuntimeError) as cleanup_error:
+                final_status = "ENGINE_ERROR"
+                final_error = "orphan engine cleanup failed: " + str(cleanup_error)
+            if final_status is not None:
+                try:
+                    current = self.runs.get(run_id, {})
+                    if current.get("status") in self.ACTIVE_RUN_STATUSES:
+                        self._update_run(run_id, status=final_status, finishedAt=now_utc(), exitCode=exit_code, error=final_error, process=None, processKind=None)
+                    elif current.get("process") is not None:
+                        self._update_run(run_id, process=None, processKind=None)
+                except (KeyError, OSError, RuntimeError):
+                    pass
+            with self.lock:
+                self.workers.pop(run_id, None)
+
+    def start_link_fault_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
+        candidate, metadata = prepare_link_fault_probe(payload, self.inventory)
+        # Reuse the one existing preflight compiler and INET worker; never a
+        # legacy/Python transport emulator. An accepted run is not evidence.
+        binding = {key: metadata[key] for key in (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")}
+        run = self.start_run({"document": candidate},
+                             source_binding={"kind": "LINK_FAULT", **binding},
+                             record_eventlog=True)
+        return {**run, **metadata}
+
+    def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
+        candidate, metadata = prepare_icmp_probe(payload, self.inventory)
+        # Existing source-only compile and runner resource limits apply.
+        binding = {key: metadata[key] for key in (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
+            "probeDestinationIPv4", "claim")}
+        run = self.start_run({"document": candidate},
+                             source_binding={"kind": "ICMP", **binding},
+                             record_eventlog=True,
+                             record_pcap=metadata["captureEthernetPcapRequested"])
+        return {**run, **metadata}
+
+    def start_run(self, request: dict[str, Any],
+                  *, source_binding: dict[str, Any] | None = None,
+                  record_eventlog: bool = False,
+                  record_pcap: bool = False) -> dict[str, Any]:
+        if type(record_eventlog) is not bool:
+            raise ValueError("only a private explicit probe can request kernel event logging")
+        if type(record_pcap) is not bool:
+            raise ValueError("PCAP capture request must be a boolean")
+        if record_pcap and (not record_eventlog or source_binding is None
+                            or source_binding.get("kind") != "ICMP"):
+            raise ValueError("PCAP capture reserved for explicit source-bound ICMP probes")
+        if record_eventlog and (source_binding is None or
+            source_binding.get("kind") not in {"ICMP", "LINK_FAULT"}):
+            raise ValueError("kernel eventlog reserved for source-bound isolated probes")
+        if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
+            raise ValueError("unsupported simulation request fields")
+        has_scenario, has_document = "scenarioId" in request, "document" in request
+        if not (has_scenario or has_document):
+            raise ValueError("provide scenarioId, a document, or both for a repair")
+        if has_scenario:
+            if not isinstance(request["scenarioId"], str):
+                raise ValueError("scenarioId must be a string")
+            scenario = next((item for item in self.scenarios if item["id"] == request["scenarioId"]), None)
+            if scenario is None:
+                raise ValueError("unknown training scenario")
+            if "expectations" in request:
+                raise ValueError("catalogue rubrics cannot be supplied by a client")
+            if has_document and not scenario.get("repairExpectations"):
+                raise ValueError("scenario lacks a validated repair rubric")
+        # Reject malformed models and unbound v2 protocol facts BEFORE allocating
+        # run storage, starting a worker, or launching an expensive external engine.
+        # This source-only compilation is not evidence that the protocol works.
+        if has_document:
+            requested_document = validate_document(request["document"], self.inventory)
+        elif "expectations" in request:
+            raise ValueError("custom expectations require a document")
+        else:
+            requested_document = validate_document(
+                json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
+            )
+        generated = compile_document(requested_document, self.inventory,
+                                     record_pcap=record_pcap)
+        if has_scenario and has_document:
+            validate_repair_candidate(scenario, requested_document, root=ROOT, inventory=self.inventory)
+        if has_scenario:
+            rubric = scenario["repairExpectations"] if has_document else scenario["expectations"]
+            expected = json.loads((ROOT / rubric).read_text(encoding="utf-8"))
+        else:
+            expected = request.get("expectations", {"schemaVersion": 1, "assertions": []})
+        validate_expectations(expected)
+        unknown = {item["moduleId"] for item in expected["assertions"]} - set(generated.module_names)
+        if unknown:
+            raise DocumentError("INVALID_ASSERTION_TARGET",
+                                f"rubric references absent device IDs: {sorted(unknown)}")
+        evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "CUSTOM_RUN"
+        with self.lock:
+            if self._shutting_down.is_set():
+                raise RuntimeError("run manager is shutting down")
+            active_count = self._active_run_count()
+            if active_count >= self.MAX_ACTIVE_RUNS:
+                raise RuntimeError("run capacity reached; wait for an active run to finish")
+            if len(self.runs) >= self.MAX_TOTAL_RUNS:
+                raise RuntimeError("run count capacity reached; remove unreferenced evidence before starting another run")
+            if self._total_run_storage_bytes() + (active_count + 1) * self.MAX_RUN_BYTES + self.MAX_RUN_METADATA_BYTES > self.MAX_TOTAL_RUN_BYTES:
+                raise RuntimeError("run storage capacity reached; remove unreferenced evidence before starting another run")
+            run_id = uuid.uuid4().hex
+            run_root = self.runs_root / run_id
+            run_root.mkdir(mode=0o700)
+            record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
+            if source_binding is not None:
+                # The UI cannot submit a run sourceBinding directly. Only
+                # internally generated, validated probe receipts are recorded.
+                record["sourceBinding"] = copy.deepcopy(source_binding)
+                record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
+                record["sourceBinding"]["pcapCaptureRequested"] = record_pcap
+            self.runs[run_id] = record
+            try:
+                self._persist_run(record)
+            except BaseException:
+                # A failed first journal write must never leave a QUEUED run
+                # with no worker. It would otherwise consume capacity and
+                # reappear as an orphan after a service restart. The directory
+                # was created exclusively for this unaccepted run.
+                self.runs.pop(run_id, None)
+                try:
+                    if run_root.is_dir() and not run_root.is_symlink() and shutil.rmtree.avoids_symlink_attacks:
+                        shutil.rmtree(run_root)
+                except OSError:
+                    # Preserve the original storage error; recovery already
+                    # treats any remaining malformed journal as interrupted.
+                    pass
+                raise
+            # Preserve the three-argument worker contract for ordinary
+            # runs; only explicit, source-bound probes need the opt-in flag.
+            worker_args = (run_id, copy.deepcopy(request), run_root)
+            if record_eventlog:
+                worker_args += (True,)
+            if record_pcap:
+                worker_args += (True,)
+            worker = threading.Thread(target=self._run_worker, args=worker_args,
+                                      name=f"sim-run-{run_id[:8]}", daemon=False)
+            self.workers[run_id] = worker
+            accepted_response = {key: value for key, value in record.items() if key != "process"}
+        try:
+            worker.start()
+        except RuntimeError as error:
+            self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(), error=f"worker could not start: {error}")
+            with self.lock:
+                self.workers.pop(run_id, None)
+            raise
+        return accepted_response
+
+
+
+class SimRequestHandler(BaseHTTPRequestHandler):
+    server_version = "SimLocal/0.1"
+    sys_version = ""
+
+    @property
+    def state(self) -> AppState:
+        return self.server.app_state  # type: ignore[attr-defined]
+
+    def _headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'")
+
+    def _json(self, status: int, data: Any) -> None:
+        raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self._headers()
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _error(self, status: int, code: str, message: str) -> None:
+        self._json(status, {"error": {"code": code, "message": message}})
+
+    def _host_allowed(self) -> bool:
+        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
+    def _origin_allowed(self) -> bool:
+        return self.headers.get("Origin") == f"http://127.0.0.1:{self.server.server_port}"
+
+    def _authorized(self) -> bool:
+        return secrets.compare_digest(self.headers.get("X-Sim-Access-Key", ""), self.state.access_key)
+
+    def _csrf_valid(self) -> bool:
+        return secrets.compare_digest(self.headers.get("X-Sim-CSRF", ""), self.state.csrf_token)
+
+    def _body(self) -> dict[str, Any]:
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("Content-Type must be application/json")
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError as error:
+            raise ValueError("invalid Content-Length") from error
+        if size < 1 or size > MAX_JSON_BYTES:
+            raise ValueError(f"request body must be from 1 byte to {MAX_JSON_BYTES} bytes")
+        raw = self.rfile.read(size)
+        result = loads_strict(raw)
+        if not isinstance(result, dict):
+            raise ValueError("request JSON must be an object")
+        return result
+
+    @staticmethod
+    def _legacy_worker_bytes() -> bytes:
+        """Serve the exact vendored ELK worker, split only for Git transport.
+
+        No download or CDN occurs at runtime. The assembled bytes are checked
+        against the SHA-256 of the user-supplied YadiLab legacy worker.
+        """
+        parts = [
+            ROOT / "webapp" / "legacy" / "vendor" / f"elk-worker-part-{i:02d}.txt"
+            for i in range(25)
+        ]
+        if not all(path.is_file() and not path.is_symlink() for path in parts):
+            raise FileNotFoundError("complete pinned ELK worker is unavailable")
+        body = b"".join(path.read_bytes() for path in parts)
+        if hashlib.sha256(body).hexdigest() != (
+            "275e6caf4af71c06f5afd673939bdb4c9a0edf6ad97b32476cb7bc6cfdc09d86"
+        ):
+            raise RuntimeError("local ELK worker SHA256 mismatch")
+        return body
+
+    def _legacy_asset(self, path: str) -> tuple[bytes, str] | None:
+        """Explicit same-origin legacy UI assets; no arbitrary path traversal."""
+        allowed = {
+            "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
+            "documentation-layout.js", "documentation-rail-router.js",
+            "sim-import.js", "sim-projects.js", "sim-run-evidence.js",
+            "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
+            "sim-documentation.js", "sim-fault-lab.js",
+            "sim-kernel-replay.js", "sim-training.js",
+            "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
+            "features/layout/elk.js", "vendor/elk-api.js",
+            "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",
+        }
+        relative = path.removeprefix("/legacy/")
+        if path == "/legacy/vendor/elk-worker.js":
+            return self._legacy_worker_bytes(), "text/javascript; charset=utf-8"
+        if relative not in allowed:
+            return None
+        file_path = ROOT / "webapp" / "legacy" / relative
+        if file_path.is_symlink() or not file_path.is_file():
+            raise FileNotFoundError("missing declared local UI asset")
+        mime = {
+            ".css": "text/css; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".md": "text/plain; charset=utf-8",
+        }[file_path.suffix]
+        return file_path.read_bytes(), mime
+
+    def do_GET(self) -> None:  # noqa: N802
+        if not self._host_allowed():
+            self._error(HTTPStatus.FORBIDDEN, "HOST_REJECTED", "Sim accepts requests only through 127.0.0.1")
+            return
+        path = urlsplit(self.path).path
+        if path in {"/", "/v3", "/legacy", "/classic", "/advanced"}:
+            if path in {"/", "/v3", "/legacy"}:
+                # Original YadiLab HTML and CSS are loaded intact. Only
+                # same-origin URLs, product branding, CSRF and the module
+                # entrypoint are rebound to Sim (never the Python legacy API).
+                raw = (ROOT / "webapp" / "legacy" / "index.html").read_text(
+                    encoding="utf-8"
+                )
+                raw = raw.replace("{{APP_NAME}}", "Sim")
+                # The reference HTML remains byte-identical on disk, but its
+                # legacy file-format claim would be false with Sim v3's
+                # source-validated project store and .sim JSON export.
+                raw = raw.replace(
+                    'accept=".yadilab,application/json,.json,',
+                    'accept=".sim,application/json,.json,'
+                )
+                raw = raw.replace(
+                    "Spara skriver riktiga <code>.yadilab</code>-filer på din dator via den lokala servern.",
+                    "Spara lagrar v3-projekt i Sims lokala projektarkiv. "
+                    "Exportera JSON hämtar en .sim-kopia till datorn."
+                )
+                # The faithful legacy source HTML stays untouched on disk.
+                # Add a discoverable link to the real, operational DHCP
+                # capture tool in the advanced workspace at response time.
+                original_save = '<button id="save-project" class="btn btn-primary" type="button">Spara projekt</button>'
+                if raw.count(original_save) != 1:
+                    raise RuntimeError("legacy application toolbar source changed")
+                raw = raw.replace(
+                    original_save,
+                    '<a class="btn btn-outline" href="/advanced" '
+                    'title="Analysera verklig DHCP-trafik från PCAP">DHCP-PCAP</a>'
+                    + original_save,
+                )
+                raw = raw.replace('href="/styles.css"', 'href="/legacy/styles.css"')
+                raw = raw.replace(
+                    '<script src="/vendor/elk-api.js"></script>',
+                    '<script src="/legacy/vendor/elk-api.js"></script>'
+                )
+                raw = raw.replace(
+                    '<script type="module" src="/app.js"></script>',
+                    '<script src="/api-client.js"></script>\n'
+                    '<script type="module" src="/legacy/sim-ui.js"></script>'
+                )
+                raw = raw.replace(
+                    "</head>",
+                    '<link rel="stylesheet" href="/legacy/sim-overrides.css">\n'
+                    '<link rel="icon" type="image/svg+xml" href="/favicon.svg">\n</head>'
+                )
+                raw = raw.replace(
+                    "<body>",
+                    '<body data-csrf-token="{{CSRF_TOKEN}}">'
+                )
+            else:
+                page = "v3.html" if path == "/advanced" else "index.html"
+                raw = (ROOT / "webapp" / page).read_text(encoding="utf-8")
+            # Same-origin, source-pinned lifecycle script, independent of the
+            # original Legacy HTML. Every editor tab owns its own lease.
+            raw = raw.replace("</body>",
+                '<script defer src="/ui-lifecycle.js"></script>\n</body>')
+            raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
+            body = raw.encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/legacy/"):
+            try:
+                legacy = self._legacy_asset(path)
+            except (FileNotFoundError, RuntimeError) as error:
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "LEGACY_ASSET_INVALID", str(error))
+                return
+            if legacy is not None:
+                body, mime = legacy
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(body)))
+                self._headers()
+                self.end_headers()
+                self.wfile.write(body)
+                return
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/api-client.js": "api-client.js", "/classic-document.js": "classic-document.js", "/classic-document-controller.js": "classic-document-controller.js", "/classic-canvas.js": "classic-canvas.js", "/classic-projects.js": "classic-projects.js", "/classic-import.js": "classic-import.js", "/classic-inspector.js": "classic-inspector.js", "/classic-runs.js": "classic-runs.js", "/classic-scenarios.js": "classic-scenarios.js", "/classic-models.js": "classic-models.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-renderer.js": "v3-renderer.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
+        if path in assets:
+            asset = ROOT / "webapp" / assets[path]
+            body = asset.read_bytes()
+            content_type = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}[asset.suffix]
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self._headers()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if not path.startswith("/api/"):
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
+            return
+        if path != "/api/health" and not self._authorized():
+            self._error(HTTPStatus.UNAUTHORIZED, "ACCESS_KEY_REQUIRED", "enter the temporary key printed by the local server")
+            return
+        try:
+            # Evidence archives are streamed by HTTP transport; JSON routes
+            # are exclusively resolved in the authenticated product API layer.
+            evidence = re.fullmatch(r"/api/runs/([^/]+)/evidence", path)
+            if evidence:
+                run_id = evidence.group(1)
+                with self.state.archive_run_evidence(run_id) as archive:
+                    archive.seek(0, os.SEEK_END)
+                    byte_count = archive.tell()
+                    archive.seek(0)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/gzip")
+                    self.send_header("Content-Disposition",
+                                     f'attachment; filename="sim-evidence-{run_id}.tar.gz"')
+                    self.send_header("Content-Length", str(byte_count))
+                    self._headers()
+                    self.end_headers()
+                    shutil.copyfileobj(archive, self.wfile, length=65536)
+            else:
+                result = dispatch_get(
+                    self.state, path, self.path,
+                    root=ROOT, scenario_index=SCENARIO_INDEX,
+                )
+                self._json(HTTPStatus.OK, result)
+        except UnknownApiRoute:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
+        except KeyError as error:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", str(error))
+        except RuntimeError as error:
+            self._error(HTTPStatus.CONFLICT, "EVIDENCE_UNAVAILABLE", str(error))
+        except (ValueError, DocumentError) as error:
+            self._error(HTTPStatus.BAD_REQUEST, getattr(error, "code", "INVALID_REQUEST"), str(error))
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._host_allowed() or not self._origin_allowed():
+            self._error(HTTPStatus.FORBIDDEN, "ORIGIN_REJECTED", "mutating API calls must originate from this local Sim page")
+            return
+        if not self._csrf_valid():
+            self._error(HTTPStatus.FORBIDDEN, "CSRF_REJECTED", "missing or invalid local request token")
+            return
+        if not self._authorized():
+            self._error(HTTPStatus.UNAUTHORIZED, "ACCESS_KEY_REQUIRED", "enter the temporary key printed by the local server")
+            return
+        path = urlsplit(self.path).path
+        try:
+            payload = self._body()
+            status, response = dispatch_post(
+                self.state, self.server.ui_tabs, path, payload,
+            )
+            self._json(status, response)
+        except UnknownApiRoute:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "route not found")
+        except RuntimeError as error:
+            self._error(HTTPStatus.CONFLICT, "REVISION_CONFLICT", str(error))
+        except KeyError as error:
+            self._error(HTTPStatus.NOT_FOUND, "NOT_FOUND", str(error))
+        except DocumentError as error:
+            self._error(HTTPStatus.UNPROCESSABLE_ENTITY, error.code, error.message)
+        except DocumentImportError as error:
+            self._error(HTTPStatus.UNPROCESSABLE_ENTITY, error.code, error.message)
+        except (ValueError, TypeError, json.JSONDecodeError) as error:
+            self._error(HTTPStatus.BAD_REQUEST, "INVALID_REQUEST", str(error))
+        except subprocess.TimeoutExpired as error:
+            self._error(HTTPStatus.GATEWAY_TIMEOUT, "EXTENSION_BUILD_TIMEOUT", str(error))
+        except OSError:
+            # Disk exhaustion, permissions or temporary I/O faults are local
+            # service failures. Never label them as an invalid source model,
+            # and never leak internal filesystem paths in a JSON response.
+            self._error(
+                HTTPStatus.SERVICE_UNAVAILABLE, "LOCAL_IO_ERROR",
+                "local storage or native I/O is unavailable",
+            )
+
+    def log_message(self, format: str, *args: Any) -> None:
+        sys.stderr.write(f"[{now_utc()}] {self.address_string()} {format % args}\n")
+
+
+class SimHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address: tuple[str, int], state: AppState):
+        self.app_state = state
+        self.ui_tabs = BrowserTabLeases()
+        self._ui_watcher_stop = threading.Event()
+        self._ui_watcher: threading.Thread | None = None
+        super().__init__(address, SimRequestHandler)
+
+    def watch_last_tab(self) -> None:
+        """Opt in only for packaged local ./Sim, never web tests by default."""
+        if self._ui_watcher is not None:
+            return
+
+        def run() -> None:
+            while not self._ui_watcher_stop.wait(1.0):
+                with self.app_state.lock:
+                    active = self.app_state._active_run_count()
+                if self.ui_tabs.claim_exit_if_idle(active_runs=active):
+                    print("Last Sim browser tab closed; stopping owned service and runs.",
+                          flush=True)
+                    # Called from a DIFFERENT thread from serve_forever, as
+                    # required by BaseServer.shutdown's threading contract.
+                    self.shutdown()
+                    return
+
+        self._ui_watcher = threading.Thread(target=run,
+            daemon=True, name="sim-last-tab-watch")
+        self._ui_watcher.start()
+
+    def server_close(self) -> None:
+        self._ui_watcher_stop.set()
+        try:
+            self.app_state.shutdown()
+        finally:
+            super().server_close()
+
+    def shutdown(self) -> None:
+        super().shutdown()
+        self.app_state.shutdown()
+
+
+def bind_local_server(host: str, port: int, state: AppState, *,
+                      auto_port: bool = False) -> SimHTTPServer:
+    """Only try binding local ports; never inspect or terminate another process.
+
+    Auto-selection is opt-in from the packaged ./Sim launcher and only when
+    the user did not select an explicit --port. A competing old Sim may hold
+    8765, but it does not own any right to force the new app to exit.
+    """
+    if host != "127.0.0.1":
+        raise ValueError("the local application binds only to 127.0.0.1")
+    if type(port) is not int or not (1 <= port <= 65535):
+        raise ValueError("port must be an integer from 1 through 65535")
+    last_port = min(65535, port + 9) if auto_port else port
+    for candidate in range(port, last_port + 1):
+        try:
+            server = SimHTTPServer((host, candidate), state)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE or candidate == last_port:
+                if error.errno == errno.EADDRINUSE and auto_port:
+                    raise OSError(errno.EADDRINUSE,
+                        f"all localhost ports {port}–{last_port} are occupied; "
+                        "close an unused instance or supply --port manually") from error
+                raise
+            continue
+        if candidate != port:
+            print(f"Local port {port} is occupied. Sim selected {candidate} "
+                  "without stopping the existing service.", flush=True)
+        return server
+    raise AssertionError("bounded localhost bind loop exhausted unexpectedly")
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765,
+          engine_root: Path | None = None, data_root: Path | None = None,
+          *, auto_port: bool = False) -> None:
+    if host != "127.0.0.1":
+        raise ValueError("the local application binds only to 127.0.0.1")
+    engine = engine_root or Path(os.environ.get("SIM_ENGINE_ROOT", "/workspace/Sim-engine"))
+    storage = data_root or Path(os.environ.get("SIM_DATA_DIR", str(ROOT / "work" / "app-data")))
+    access_key = secrets.token_urlsafe(36)
+    csrf_token = secrets.token_urlsafe(32)
+    state = AppState(engine, storage, access_key, csrf_token)
+    server = bind_local_server(host, port, state, auto_port=auto_port)
+    # A forked/test server must not stop itself merely because a browser tab
+    # visited it. Only the trusted packaged Linux launcher opts in.
+    if os.environ.get("SIM_EXIT_WITH_LAST_TAB") == "1":
+        server.watch_last_tab()
+    print(f"Sim local URL: http://127.0.0.1:{server.server_port}", flush=True)
+    print(f"Sim temporary access key: {access_key}", flush=True)
+    print(f"Sim data directory: {state.data_root}", flush=True)
+    print(f"Sim engine available: {state.engine_info()['available']}", flush=True)
+    # Closing a Linux terminal delivers SIGHUP; service managers usually
+    # deliver SIGTERM. Default Python termination would skip server_close()
+    # and strand the native runner's process group. Convert both to a normal
+    # unwind, restoring previous signal handlers before returning.
+    previous_handlers = {}
+    if threading.current_thread() is threading.main_thread():
+        def stop_from_terminal(_signal_number: int, _frame: Any) -> None:
+            raise KeyboardInterrupt
+
+        for signum in (signal.SIGHUP, signal.SIGTERM):
+            previous_handlers[signum] = signal.getsignal(signum)
+            signal.signal(signum, stop_from_terminal)
+    try:
+        server.serve_forever(poll_interval=0.25)
+    except KeyboardInterrupt:
+        print("\nStopping Sim local service and its owned subprocesses.", flush=True)
+    finally:
+        for signum, previous in previous_handlers.items():
+            signal.signal(signum, previous)
+        server.server_close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=None,
+                        help="force a specific local port; disables automatic fallback")
+    parser.add_argument("--auto-port", action="store_true",
+                        help="if default port is busy, try 9 subsequent localhost ports")
+    parser.add_argument("--engine-root", type=Path)
+    parser.add_argument("--data-dir", type=Path)
+    args = parser.parse_args(argv)
+    selected_port = args.port if args.port is not None else 8765
+    if not (1 <= selected_port <= 65535):
+        parser.error("--port must be from 1 to 65535")
+    try:
+        serve(args.host, selected_port, args.engine_root, args.data_dir,
+              auto_port=args.auto_port and args.port is None)
+    except OSError as error:
+        print(f"Sim could not start: {error}", file=sys.stderr)
+        return 2
+    except ValueError as error:
+        parser.error(str(error))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

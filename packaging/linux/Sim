@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Executable Sim Linux launcher; its engine payload is version-pinned.
+set -Eeuo pipefail
+
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# The shipped archive contains only hash-verified Python source, no .pyc
+# caches. Do not generate unmanifested importable bytecode during startup.
+export PYTHONDONTWRITEBYTECODE=1
+if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
+  printf '%s\n' "Sim requires Linux x86_64." >&2; exit 2
+fi
+if ! command -v python3 >/dev/null 2>&1 ||
+   [[ "$(python3 -c 'import sys; print(sys.version_info >= (3, 12))')" != "True" ]]; then
+  printf '%s\n' "Sim requires host Python >=3.12." >&2; exit 2
+fi
+# The upstream opp_env shell cannot reliably run when the ENGINE root path
+# contains whitespace or '&'. Keep native binaries in a stable app-independent
+# data folder, so the extracted app itself may live in 'Documents & Files'.
+ENGINE="${SIM_ENGINE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/Sim-engine-omnetpp6.4-inet4.7-976591ff}"
+PAYLOAD="$HERE/third_party/sim_engine_linux_x86_64"
+test -f "$HERE/package-manifest.json" || { echo "Missing Sim source manifest" >&2; exit 2; }
+
+prepare_engine() {
+  if [[ "$ENGINE" != /* || "$ENGINE" == *[[:space:]]* || "$ENGINE" == *'&'* ]]; then
+    echo "Engine root must be an absolute path without whitespace or &: $ENGINE" >&2
+    echo "Set SIM_ENGINE_ROOT to a writable directory without those characters." >&2
+    exit 2
+  fi
+  if [[ -f "$ENGINE/activate.sh" && -x "$ENGINE/opp-env-venv/bin/opp_env" ]]; then
+    # Presence of entrypoints is NOT integrity or an engine-version proof.
+    # Re-check all declared installed files against the shipped pinned
+    # manifest, including the deterministic relocation transformations.
+    # Any mutation fails closed; never silently reinstall or reuse it.
+    python3 "$PAYLOAD/restore_engine.py" --verify-existing "$ENGINE"
+    return 0
+  fi
+  if [[ -e "$ENGINE" || -L "$ENGINE" ]]; then
+    echo "Engine directory exists but is incomplete; move it before retrying: $ENGINE" >&2
+    exit 3
+  fi
+  # Supplying a directory never silently falls back to bundled Git
+  # blobs. It must contain exactly the hash-pinned parts specified by the
+  # adjacent engine manifest; restore_engine checks all part/archive bytes.
+  # A thin package needs this explicit, separately provisioned directory
+  # on first install. No automatic network fetching is performed.
+  if [[ -z "${SIM_ENGINE_CHUNKS_DIR:-}" && ! -d "$PAYLOAD/chunks" ]]; then
+    echo "Engine chunks are not bundled. Set SIM_ENGINE_CHUNKS_DIR to an absolute, verified, local chunks directory." >&2
+    exit 3
+  fi
+  mkdir -p -- "$(dirname -- "$ENGINE")"
+  echo "Restoring the precompiled OMNeT++ 6.4.0 / INET 4.7.0 runtime into $ENGINE..."
+  if [[ -n "${SIM_ENGINE_CHUNKS_DIR:-}" ]]; then
+    python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE" \
+      --chunks-dir "$SIM_ENGINE_CHUNKS_DIR"
+  else
+    python3 "$PAYLOAD/restore_engine.py" --destination "$ENGINE"
+  fi
+}
+
+
+# Verify the extracted application on *every* normal startup, including
+# --editor-only and --prepare-engine, before any app or engine code executes.
+# External OIDC/Sigstore archive attestation is still required initially:
+# a maliciously replaced verifier/launcher cannot authenticate itself.
+if [[ "${1:-}" != "--verify-package" ]]; then
+  python3 "$HERE/packaging/linux/verify_bundle.py" "$HERE"
+fi
+
+case "${1:-}" in
+  --verify-package)
+    python3 "$HERE/packaging/linux/verify_bundle.py" "$HERE"
+    exit 0 ;;
+  --prepare-engine)
+    prepare_engine
+    exit 0 ;;
+  --editor-only)
+    shift ;;
+  *)
+    prepare_engine ;;
+esac
+if [[ -n "${SIM_DATA_DIR:-}" ]]; then
+  DATA_DIR="$SIM_DATA_DIR"
+elif [[ -n "${XDG_DATA_HOME:-}" ]]; then
+  DATA_DIR="$XDG_DATA_HOME/Sim"
+else
+  DATA_DIR="$HOME/.local/share/Sim"
+fi
+mkdir -p -- "$DATA_DIR"
+export SIM_ENGINE_ROOT="$ENGINE" SIM_DATA_DIR="$DATA_DIR"
+# Only the packaged local launcher opts into last-tab shutdown. The source
+# development server and CI browser harness remain explicitly persistent.
+export SIM_EXIT_WITH_LAST_TAB=1
+echo "Starting local Sim; use the actual localhost URL and temporary key printed below." >&2
+# The default port may belong to a previous Sim build or another service.
+# Retry only local bind ports 8765–8774, without killing any process.
+# An explicitly supplied --port disables automatic fallback.
+exec python3 "$HERE/tools/run_local.py" --host 127.0.0.1 --auto-port \
+  --engine-root "$ENGINE" --data-dir "$DATA_DIR" "$@"

@@ -1,0 +1,218 @@
+name: Pinned v3 engine proof
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/pinned-v3-engine.yml"
+      - "sim/**"
+      - "tools/**"
+      - "tests/**"
+      - "capabilities/**"
+      - "third_party/sim_engine_linux_x86_64/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v3-real-engine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pinned-v3-engine:
+    name: Real OMNeT++/INET v3 integration (not an emulator)
+    if: github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3'
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 18
+    steps:
+      - name: Install pinned-runtime Linux dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            bash ca-certificates curl git python3 xz-utils coreutils file build-essential pkg-config \
+            libavcodec61 libavformat61 libavutil59 libzmq5 \
+            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Assert source provenance and verify all six binary parts
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          printf 'tested PR head: %s\n' "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test -z "$(git status --porcelain)"
+          ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
+      - name: Provision exact pinned engine chunks independently from source path
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # Bootstrap from today's checked-in payload without assuming that
+          # restoration must read the chunks out of the Git worktree. A
+          # future immutable, authenticated artifact may populate THIS
+          # directory without changing the engine reader or evidence code.
+          source="third_party/sim_engine_linux_x86_64"
+          target="$RUNNER_TEMP/preprovisioned-engine-chunks"
+          mkdir -p "$target"
+          for part in "$source"/chunks/engine.tar.xz.part???; do
+            test -f "$part" && test ! -L "$part"
+            cp -- "$part" "$target/"
+          done
+          test "$(find "$target" -maxdepth 1 -type f -name 'engine.tar.xz.part???' | wc -l)" -eq 6
+          ( cd "$source" && sha256sum --check SHA256SUMS )
+          printf 'PASS: six pinned engine chunks provisioned outside Git checkout.\n'
+      - name: Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0 from supplied chunks
+        run: |
+          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
+            --destination "$RUNNER_TEMP/sim-engine" \
+            --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Export pinned OMNeT++ NEDXML source AST into discovery-only structure index
+        run: |
+          python3 tools/inventory_ned_ast.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --inventory capabilities/inet-4.7.0.json \
+            --output "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json"
+      - name: Audit reviewed NED source contracts against native upstream AST
+        run: |
+          python3 tools/audit_ned_contracts.py \
+            --index "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json" \
+            --output "$RUNNER_TEMP/v3-ned-ast-evidence/reviewed-contract-audit.json"
+      - name: Verify deterministic pinned model classification against native AST
+        run: |
+          python3 tools/classify_inet_models.py \
+            --index "$RUNNER_TEMP/v3-ned-ast-evidence/ned-structure-index.json" \
+            --inventory capabilities/inet-4.7.0.json \
+            --output "$RUNNER_TEMP/v3-ned-ast-evidence/model-classification.json"
+          cmp capabilities/inet-4.7.0-model-classification.json \
+            "$RUNNER_TEMP/v3-ned-ast-evidence/model-classification.json"
+      # Run the executable DHCP product adapter first to fail fast before
+      # the other required product integration scenarios.
+      - name: Execute actual v3 DHCP product source with compiled native server/client and ICMP
+        run: |
+          python3 tools/run_v3_dhcp_product_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcp-product-evidence" \
+            --timeout 55
+      - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
+        run: |
+          python3 tools/run_v3_fault_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-fault-evidence" \
+            --timeout 55
+      - name: Run real multi-application ICMP and UDP on one host with negative control
+        run: |
+          python3 tools/run_v3_multiapp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-multiapp-evidence" \
+            --timeout 55
+      - name: Run typed v3 IPv4, static-route and ICMP traffic matrix with evidence replay
+        run: |
+          python3 tools/run_typed_v2_integration.py \
+            --document-version 3 \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-engine-evidence" \
+            --timeout 25
+      - name: Run real typed PPP and mixed Ethernet/PPP with explicit speed/delay
+        run: |
+          python3 tools/run_v3_ppp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ppp-evidence" \
+            --timeout 45
+      - name: Run real directed INET packet source/sink modules with raw replay
+        run: |
+          python3 tools/run_v3_directed_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-directed-evidence" \
+            --timeout 40
+      - name: Run opt-in general model contract through real INET with raw replay
+        run: |
+          python3 tools/run_v3_general_model_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-general-model-evidence" \
+            --timeout 40
+      - name: Run real nested NED compound module paths and local packet flows
+        run: |
+          python3 tools/run_v3_compound_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-compound-evidence" \
+            --timeout 45
+      - name: Run typed v3 WLAN IPv4 and ICMP near/far product acceptance
+        run: |
+          python3 tools/run_v3_wireless_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-wireless-evidence" \
+            --timeout 45
+      - name: Run real typed OSPFv2 topology and replay evidence
+        run: |
+          python3 tools/run_v3_ospf_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ospf-evidence" \
+            --timeout 45
+      - name: Run real v3-typed RSTP ring with compiled C++ observer and evidence replay
+        run: |
+          python3 tools/run_v3_stp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-rstp-evidence" \
+            --timeout 45
+      - name: Run real v3-typed VLAN-policy TCP transfer and evidence replay
+        run: |
+          python3 tools/run_v3_vlan_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-vlan-evidence" \
+            --timeout 45
+      - name: Run bounded real-engine v3-native topology scale and raw evidence replay
+        run: |
+          python3 tools/run_v3_scale_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-scale-evidence" \
+            --timeout 45
+      - name: Run real typed UDP echo client-server OSPF with replay
+        run: |
+          python3 tools/run_v3_udp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-udp-evidence" \
+            --timeout 55
+      - name: Run real typed TCP session/echo across VLAN and bad-tag control
+        run: |
+          python3 tools/run_v3_tcp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-tcp-evidence" \
+            --timeout 55
+      - name: Run real mixed IPv4 OSPF ICMP VLAN RSTP with negative controls and replay
+        run: |
+          python3 tools/run_v3_mixed_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-mixed-evidence" \
+            --timeout 55
+      - name: Reject any executable v3 fact without positive same-commit raw engine proof
+        run: |
+          python3 tools/audit_engine_coverage.py \
+            --mode engine \
+            --evidence-root "$RUNNER_TEMP" \
+            --commit "$(git rev-parse HEAD)" \
+            --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
+      - name: Package actual raw INET observations for independent offline verification
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          # The earlier upload glob only retained .json, not .sca/.vec/.vci,
+          # raw .xml or the compiled C++ observer. A complete tar archive
+          # preserves the evidence bytes validated by the proof gate.
+          set -- v3-*-evidence
+          test -d "$1"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 \
+            --numeric-owner -czf v3-pinned-raw-evidence.tar.gz "$@"
+      - name: Preserve complete real-engine evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v3-pinned-raw-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
+          if-no-files-found: warn
+          retention-days: 30

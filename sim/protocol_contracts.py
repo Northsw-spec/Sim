@@ -1,0 +1,370 @@
+"""Protocol-neutral registry contracts, ownership and dependency planning.
+
+Trusted built-in adapters supply source-derived projections and effect claims.
+This module owns zero protocol implementations and cannot import the concrete
+product registry. A future protocol is an explicit registered capability, not
+a change to the EngineIR schema or the native event scheduler.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import heapq
+import re
+from typing import Any, Callable, Mapping, Sequence
+
+from .domain import DocumentError
+from .engine_ir import EngineIR, EngineNode, EngineConnection, EngineSetting
+
+
+@dataclass(frozen=True)
+class GraphBindingContract:
+    """Versioned, owned effects of one trusted, source-controlled adapter.
+
+    Registration is source-controlled. User-provided or downloaded Python
+    plug-ins are never executed by the graph compiler.
+    """
+    id: str
+    inet_version: str
+    kinds: frozenset[str]
+    renderer: Callable[[dict[str, Any], EngineIR, Mapping[str, Any]], EngineIR]
+    requires: frozenset[str] = frozenset()
+    setting_claims: frozenset[str] = frozenset()
+    setting_prefixes: frozenset[str] = frozenset()
+    node_parameter_claims: frozenset[str] = frozenset()
+    setting_source_contract: Callable[
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineSetting],
+    ] | None = None
+    node_source_contract: Callable[
+        [Mapping[str, Any]], Mapping[str, Mapping[str, Any]],
+    ] | None = None
+    # INET also has network-level configurators, radio media, environments
+    # and coordinators. A source-owned adapter may append *complete* NED
+    # modules, not just configure nodes already present in the graph.
+    # This independent projection is computed before any renderer runs.
+    module_source_contract: Callable[
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineNode],
+    ] | None = None
+    # Derived subgraphs also require cables or directed NED gate connections.
+    # These are explicit, independently source-accounted IR contributions.
+    connection_source_contract: Callable[
+        [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineConnection],
+    ] | None = None
+    emits_host_apps: bool = False
+    app_source_contract: Callable[
+        [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
+    ] | None = None
+    allowed_setting_scopes: frozenset[str] = frozenset()
+    allowed_setting_patterns: frozenset[str] = frozenset()
+    module_targets_must_own_facts: bool = False
+    allowed_setting_node_types: frozenset[str] = frozenset()
+    # Compiled product NED app classes required for executable source facts.
+    product_types: frozenset[str] = frozenset()
+
+
+def _topological_order(
+    dependencies: Mapping[str, frozenset[str]], *, missing_code: str,
+) -> tuple[str, ...]:
+    """Stable O((V+E) log V) ordering over explicit protocol dependencies.
+
+    Every dependency must be present in the passed scope. In particular,
+    runtime scheduling cannot silently activate a registered adapter whose
+    own source facts were not authored by the user.
+    """
+    identities = set(dependencies)
+    missing = sorted({
+        dep for requires in dependencies.values() for dep in requires
+        if dep not in identities
+    })
+    if missing:
+        raise DocumentError(
+            missing_code, "protocol adapter dependencies are not satisfied: "
+            + ", ".join(missing),
+        )
+    indegree = {identity: len(dependencies[identity]) for identity in identities}
+    dependents: dict[str, list[str]] = {identity: [] for identity in identities}
+    for identity, requires in dependencies.items():
+        for dependency in requires:
+            dependents[dependency].append(identity)
+    ready = [identity for identity, count in indegree.items() if count == 0]
+    heapq.heapify(ready)
+    ordered: list[str] = []
+    while ready:
+        identity = heapq.heappop(ready)
+        ordered.append(identity)
+        for consumer in dependents[identity]:
+            indegree[consumer] -= 1
+            if indegree[consumer] == 0:
+                heapq.heappush(ready, consumer)
+    if len(ordered) != len(identities):
+        raise DocumentError(
+            "CYCLIC_BINDING_DEPENDENCY",
+            "protocol adapter dependency graph contains a cycle",
+        )
+    return tuple(ordered)
+
+
+def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]) -> None:
+    """Fail closed before reading a document or executing any adapter.
+
+    This checks dormant registrations too: a new protocol must not introduce
+    a dangling dependency, hidden cycle, non-callable oracle or ambiguous
+    value type that becomes an uncaught error only on its first live use.
+    """
+    if any(not isinstance(item, GraphBindingContract) for item in registrations):
+        raise DocumentError("INVALID_BINDING_REGISTRY",
+                            "all protocol registrations must be typed contracts")
+    ids = {item.id for item in registrations if type(item.id) is str}
+    callback_names = (
+        "renderer", "setting_source_contract", "node_source_contract",
+        "module_source_contract", "connection_source_contract",
+        "app_source_contract",
+    )
+    field_names = (
+        "setting_claims", "setting_prefixes", "node_parameter_claims",
+        "allowed_setting_scopes", "allowed_setting_patterns",
+        "allowed_setting_node_types", "product_types",
+    )
+    for item in registrations:
+        if (type(item.id) is not str
+                or re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", item.id) is None
+                or type(item.inet_version) is not str
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", item.inet_version) is None
+                or type(item.kinds) is not frozenset
+                or not item.kinds
+                or any(type(kind) is not str or re.fullmatch(
+                    r"[a-z][a-z0-9_.-]*@[1-9][0-9]*", kind,
+                ) is None for kind in item.kinds)
+                or type(item.requires) is not frozenset
+                or any(type(dep) is not str or not dep for dep in item.requires)):
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                "invalid protocol identity, version, fact kinds or dependencies")
+        for name in field_names:
+            values = getattr(item, name)
+            if (type(values) is not frozenset
+                    or any(type(value) is not str or not value for value in values)):
+                raise DocumentError("INVALID_BINDING_REGISTRY",
+                                    item.id + " has an invalid ownership declaration: " + name)
+        if (item.allowed_setting_scopes - {"module", "pattern"}
+                or type(item.emits_host_apps) is not bool
+                or type(item.module_targets_must_own_facts) is not bool):
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                item.id + " has invalid scope or composition flags")
+        for name in callback_names:
+            callback = getattr(item, name)
+            if (callback is None and name == "renderer"
+                    or callback is not None and not callable(callback)):
+                raise DocumentError("INVALID_BINDING_REGISTRY",
+                                    item.id + " has a non-callable adapter contract: " + name)
+        unknown = item.requires - ids
+        if unknown:
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                item.id + " depends on unregistered adapters: "
+                                + ", ".join(sorted(unknown)))
+    # Validate dormant as well as active registrations. Never wait for a
+    # particular document before discovering a registered dependency cycle.
+    _topological_order(
+        {item.id: item.requires for item in registrations},
+        missing_code="INVALID_BINDING_REGISTRY",
+    )
+
+
+def plan_graph_bindings(
+    document: Mapping[str, Any],
+    bindings: Sequence[GraphBindingContract],
+) -> tuple[GraphBindingContract, ...]:
+    """Deterministic dependency DAG; never infer protocol enablement.
+
+    Dependencies and declared effects travel with independently registered
+    adapters, not with the canonical graph schema or runner.
+    """
+    registrations = tuple(bindings)
+    _validate_registry_structure(registrations)
+    ids = [item.id for item in registrations]
+    kinds = [kind for item in registrations for kind in item.kinds]
+    if (len(ids) != len(set(ids)) or len(kinds) != len(set(kinds))
+            or any(not item.id or not item.kinds for item in registrations)):
+        raise DocumentError("INVALID_BINDING_REGISTRY",
+                            "duplicate adapter ID, fact ownership or empty adapter")
+    # A registered effect is not a trusted implementation merely because
+    # its INI paths or node parameter names are whitelisted. Require the
+    # independent, source-authored oracle at the registration boundary,
+    # including for adapters that are not active in this particular document.
+    for item in registrations:
+        owned_ini = bool(item.setting_claims or item.setting_prefixes)
+        if item.emits_host_apps and item.app_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " emits host apps without a source app contract",
+            )
+        if (owned_ini and not item.emits_host_apps
+                and item.setting_source_contract is None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns INI fields without an exact source contract",
+            )
+        if (item.emits_host_apps
+                and (item.setting_claims - {"numApps"}
+                     or item.setting_prefixes - {"app["})
+                and item.setting_source_contract is None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns non-app INI fields without a source contract",
+            )
+        if item.node_parameter_claims and item.node_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns NED node fields without a source contract",
+            )
+        if (item.module_source_contract is not None
+                and not callable(item.module_source_contract)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has an invalid source-created module contract",
+            )
+        if (item.connection_source_contract is not None
+                and not callable(item.connection_source_contract)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has an invalid source-created connection contract",
+            )
+        if (item.setting_source_contract is not None and not owned_ini
+                or item.node_source_contract is not None
+                and not item.node_parameter_claims
+                or item.app_source_contract is not None
+                and not item.emits_host_apps):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " registered an unowned or inactive source contract",
+            )
+    # A source oracle proves what one renderer emits; it does not confer
+    # exclusive ownership when two different adapters declare the *same*
+    # INI field or overlapping path prefixes. Detect those conflicts even
+    # for currently inactive protocol families, before any renderer runs.
+    #
+    # Only the host-application namespace is intentionally shared between
+    # app-producing adapters. Its numApps/app[i] effects are accounted for,
+    # individually checked, and assigned final slots by the separate
+    # source-bound host app compositor.
+    def shared_app_claim(owner: GraphBindingContract, key: str) -> bool:
+        return (owner.emits_host_apps
+                and key in {"numApps", "app["})
+
+    def overlaps(a: GraphBindingContract, b: GraphBindingContract) -> bool:
+        for name in a.setting_claims:
+            if (name in b.setting_claims
+                    and not (shared_app_claim(a, name)
+                             and shared_app_claim(b, name))):
+                return True
+            if any(name.startswith(prefix) for prefix in b.setting_prefixes):
+                return True
+        for name in b.setting_claims:
+            if any(name.startswith(prefix) for prefix in a.setting_prefixes):
+                return True
+        for left in a.setting_prefixes:
+            for right in b.setting_prefixes:
+                if (left.startswith(right) or right.startswith(left)):
+                    if not (left == right == "app["
+                            and a.emits_host_apps and b.emits_host_apps):
+                        return True
+        return False
+
+    # OMNeT++ fixes a non-default parameter assigned in NED before
+    # looking at omnetpp.ini. A source-correct INI adapter can therefore
+    # become a silent no-op if another adapter owns the same NED field.
+    # This registry has no type-scoped cross-channel composition mechanism:
+    # conservatively reject overlapping NED/INI authority even when the
+    # source fact families are currently inactive or mutually exclusive.
+    def ini_covers_node_field(writer: GraphBindingContract, field: str) -> bool:
+        return (field in writer.setting_claims
+                or any(field.startswith(prefix)
+                       for prefix in writer.setting_prefixes))
+
+    for item in registrations:
+        if (any(type(name) is not str or not name
+                for name in item.setting_claims)
+                or any(type(prefix) is not str or not prefix
+                       for prefix in item.setting_prefixes)
+                or any(type(name) is not str or not name
+                       for name in item.node_parameter_claims)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " declared an empty or malformed parameter ownership key",
+            )
+        if any(ini_covers_node_field(item, field)
+               for field in item.node_parameter_claims):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns a parameter in both NED and INI channels",
+            )
+    for index, owner in enumerate(registrations):
+        for other in registrations[index + 1:]:
+            if overlaps(owner, other):
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " declare overlapping INI parameter authority",
+                )
+            # No generic cross-adapter NED-node parameter compositor exists.
+            # Even dormant or mutually exclusive source kinds must not claim
+            # identical node fields and silently depend on scheduling order.
+            shared_nodes = owner.node_parameter_claims & other.node_parameter_claims
+            if shared_nodes:
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " claim the same NED node fields: "
+                    + ", ".join(sorted(shared_nodes)),
+                )
+            if (any(ini_covers_node_field(owner, field)
+                    for field in other.node_parameter_claims)
+                    or any(ini_covers_node_field(other, field)
+                           for field in owner.node_parameter_claims)):
+                raise DocumentError(
+                    "INVALID_BINDING_REGISTRY",
+                    owner.id + " and " + other.id
+                    + " claim the same NED/INI parameter through separate channels",
+                )
+    owners = {kind: item for item in registrations for kind in item.kinds}
+    facts = {fact["kind"] + "@" + str(fact["kindVersion"]) for fact in document["facts"]}
+    unknown = facts - owners.keys()
+    if unknown:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "no verified INET adapter for " + ", ".join(sorted(unknown)))
+    active = {owners[kind].id: owners[kind] for kind in facts}
+    order = _topological_order(
+        {identity: item.requires for identity, item in active.items()},
+        missing_code="MISSING_BINDING",
+    )
+    return tuple(active[identity] for identity in order)
+
+
+
+def describe_protocol_capabilities(
+    bindings: Sequence[GraphBindingContract],
+) -> list[dict[str, Any]]:
+    """Deterministic, source-only declaration of expandable protocol support.
+
+    This metadata never claims that native packets were observed. Actual
+    acceptance requires the independent, same-commit pinned engine gate.
+    """
+    registrations = tuple(bindings)
+    plan_graph_bindings({"facts": []}, registrations)
+    return [
+        {
+            "id": item.id,
+            "inetVersion": item.inet_version,
+            "factKinds": sorted(item.kinds),
+            "requires": sorted(item.requires),
+            "hostApps": item.emits_host_apps,
+            "productNedTypes": sorted(item.product_types),
+            "effectOwnership": {
+                "iniExact": sorted(item.setting_claims),
+                "iniPrefixes": sorted(item.setting_prefixes),
+                "nedNodeParameters": sorted(item.node_parameter_claims),
+                "mayAddModules": item.module_source_contract is not None,
+                "mayAddConnections": item.connection_source_contract is not None,
+            },
+            "status": "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED",
+        }
+        for item in sorted(registrations, key=lambda binding: binding.id)
+    ]

@@ -1,0 +1,221 @@
+/* Only the three original inline style attributes are moved here so Sim's
+   strict CSP (style-src 'self') keeps working. All original legacy CSS stays. */
+#local-api-auth-dialog{
+  max-width:min(440px,92vw);padding:1.5rem;border-radius:12px;
+  background:#18253c;color:#f4f7ff;border:1px solid #60728d
+}
+#preview-dialog{max-width:min(900px,95vw);max-height:85vh;overflow:auto}
+#external-dialog{width:min(1000px,96vw);max-height:90vh;overflow:auto}
+/* Non-simulation readiness message does not cover the original toolbar. */
+#sim-engine-info{max-width:min(55vw,680px);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+@media(max-width:650px){#sim-engine-info{max-width:90vw}}
+/* Keep auto-generated inventory lists usable with 100+ hosts. */
+.object-list .object-item{text-align:left;overflow-wrap:anywhere}
+#topology [data-node-id]{cursor:grab}
+#topology [data-node-id]:active{cursor:grabbing}
+
+/* Native Sim v3 import reports projected in the original YadiLab panels. */
+.sim-source-preview{border-collapse:collapse;width:100%;font-size:.77rem;
+  table-layout:fixed;margin:8px 0;max-width:100%;overflow:auto}
+.sim-source-preview td,.sim-source-preview th{
+  border:1px solid #53667c;padding:5px;text-align:left;
+  word-break:break-word;vertical-align:top}
+.sim-source-preview th{background:#243953;font-weight:600}
+.sim-mapping-view{border:1px solid #55708b;border-radius:8px;margin:10px 0;padding:13px;
+  max-width:100%;display:grid;gap:8px}
+.sim-mapping-view .v3-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.sim-mapping-view label{display:block;font-size:.81rem}
+.sim-mapping-view label select{display:block;width:100%}
+
+/* Unbound source-document connections are NOT physical INET cables. */
+#topology .network-edge.documentation-edge {stroke-dasharray:6 5;opacity:.72}
+#topology .port-dot.documentation-port {fill:#8cabc5;stroke:#122b40}
+.sim-documentation-import {margin:12px 0;padding:12px;border:1px solid #6784a4;border-radius:8px}
+.sim-documentation-import button {margin:6px 6px 3px 0}
+.sim-documentation-import .source-note {font-size:.84rem;line-height:1.55}
+
+/* Source-only overview: visual scope is independent of Sim's real engine. */
+.sim-overview-bar{padding:14px 18px 12px;background:#0d2130;
+  border-bottom:1px solid #34516a;display:grid;gap:8px}
+.sim-overview-bar[hidden]{display:none}
+.sim-overview-bar h2{margin:0;font-size:19px;color:#d9ecf6;letter-spacing:-.02em}
+.sim-overview-bar .source-note{margin:0;color:#9ebaca;font-size:11px}
+.sim-overview-controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.sim-overview-controls label{font-size:11px;color:#acc6d8;display:block}
+.sim-overview-controls .control{display:block;margin-top:4px}
+.sim-overview-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#documentation-filter-count{font-size:11px;color:#a6c1d5}
+.workspace.documentation-overview-mode{display:grid;grid-template-columns:minmax(0,1fr)}
+.workspace.documentation-overview-mode>.left-panel,
+.workspace.documentation-overview-mode>.right-panel{display:none}
+.workspace.documentation-overview-mode>.canvas-column{min-height:730px}
+#topology .documentation-filtered{opacity:.13}
+@media (max-width:950px){.sim-overview-controls{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.sim-overview-controls{grid-template-columns:1fr}}
+
+/* Adaptive source-documentation overview (does not style executable INET nodes). */
+#topology .zone-background.documentation-zone{
+  fill:#071c2b; fill-opacity:.93; stroke:#2b7994;stroke-width:1.55;
+  stroke-dasharray:none;
+}
+#topology .documentation-zone-header{fill:#12354c;fill-opacity:.96;pointer-events:none}
+#topology .documentation-zone-count{font-size:11px;fill:#9ac4da;pointer-events:none}
+#topology .documentation-zone + .zone-label{fill:#d7effb;font-size:13px;font-weight:650}
+#topology .network-node.documentation-node .node-box{
+  fill:#102c40;stroke:#42819e;stroke-width:1.3;rx:8;
+}
+#topology .network-node.documentation-node .node-kind-badge{
+  fill:#15374e;stroke:#208ca8;stroke-width:1;
+}
+#topology .network-node.documentation-node .node-badge-label{fill:#3de9ec;font-size:12px}
+#topology .network-node.documentation-node .node-title{fill:#e2f5fc;font-size:12.5px}
+#topology .network-node.documentation-node .node-kind{fill:#8cacc0;font-size:10px}
+#topology .network-node.documentation-node.selected .node-box{
+  stroke:#36f2e7;stroke-width:2.5;filter:drop-shadow(0 0 5px #13cde6);
+}
+#topology .port-dot.documentation-port{fill:#2beed6;stroke:#084053;stroke-width:1}
+#topology .network-edge.documentation-edge{
+  fill:none;stroke:#2ddde5;stroke-width:2.6;stroke-dasharray:7 4;
+  stroke-linejoin:round;stroke-linecap:round;opacity:.82;
+}
+#topology .network-edge.documentation-edge.highlight,
+#topology .network-edge.documentation-edge.selected{
+  stroke:#97ffee;stroke-width:4.2;opacity:1;stroke-dasharray:none;
+  filter:drop-shadow(0 0 4px #15eddd);
+}
+#topology .network-edge.documentation-edge.documentation-unrelated,
+#topology .network-node.documentation-node.documentation-unrelated{opacity:.22}
+#topology .network-node.documentation-node:hover .node-box{
+  stroke:#64dbe7;stroke-width:2;
+}
+
+/* Source-only connection grammar: the bright inward socket + perpendicular
+   stem denote an ACTUAL documented link endpoint; parallel pass-by rails do
+   not get a socket. Nothing is painted on executable INET interfaces. */
+#topology .network-node.documentation-node .node-box{
+  filter:drop-shadow(0 0 7px #03131f);
+}
+#topology .documentation-junction-lead{
+  stroke:#d4ffff;stroke-width:2.6;stroke-linecap:round;
+}
+#topology .documentation-junction-socket{
+  fill:#baffff;stroke:#07405c;stroke-width:1.65;
+}
+#topology .documentation-port{
+  fill:#8fffee;stroke:#06192b;stroke-width:2.2;
+}
+#topology path.documentation-edge.documentation-hover-muted,
+#topology .documentation-junction.documentation-hover-muted{opacity:.13}
+#topology path.documentation-edge.documentation-hover-active{
+  stroke:#ffffff;stroke-width:4.7;opacity:1;stroke-dasharray:none;
+  filter:drop-shadow(0 0 3px #4be7f6)
+}
+#topology .documentation-junction.documentation-hover-active{
+  opacity:1;stroke:#e6ffff;stroke-width:2.7;
+}
+#topology g.documentation-node.documentation-hover-active .node-box{
+  stroke:#b0ffff;stroke-width:2.3;
+}
+
+/* Keep the status bar single-height when import/drag messages change. A
+   wrapping status tag shifts the SVG screen CTM mid-gesture and makes nodes
+   jump in the user's view. The complete message remains in element.title. */
+.subbar .system-tag{white-space:nowrap;flex-shrink:0}
+.subbar #save-indicator{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:min(45vw,430px);flex-shrink:1}
+.subbar #breadcrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:40vw}
+.subbar #sim-engine-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;max-width:min(36vw,480px);flex:0 1 auto}
+
+/* Direct source-document import within the original Legacy dialog.
+   The approval path is visible ABOVE advanced MappingViews/history so a
+   user never needs to scroll into unrelated disabled technical controls. */
+#external-documentation-guide{
+  background:#102a40;
+  border:1px solid #3ca3be;
+  box-shadow:inset 0 0 0 1px #163c55;
+  color:#e7f6fc;
+  padding:15px 18px;
+}
+#external-documentation-guide h3{
+  color:#f1fcff;
+  font-size:1.04rem;
+  margin:0 0 10px;
+}
+#external-documentation-guide .source-note{
+  color:#d5e7f3;
+  font-size:.86rem;
+  line-height:1.5;
+}
+#external-documentation-build,
+#external-documentation-approve{
+  display:inline-block;
+  max-width:100%;
+  min-height:40px;
+  padding:10px 15px;
+  font-weight:650;
+  white-space:normal;
+}
+#external-documentation-build:disabled,
+#external-documentation-approve:disabled{
+  opacity:.56;
+  cursor:not-allowed;
+}
+#external-documentation-approve:not(:disabled){
+  background:#12728b;
+  border-color:#5ce8e7;
+  color:#fff;
+}
+#external-documentation-result h4{margin:12px 0 5px}
+#external-documentation-result p{margin:6px 0}
+
+
+/* Documentation-only graph probe: never expose the actual INET PingApp
+   controls for a topology without physical port/NED/cable bindings. */
+#probe-panel.documentation-probe-mode > :not(#documentation-probe-panel){
+  display:none !important;
+}
+#documentation-probe-panel[hidden]{display:none !important}
+#documentation-probe-panel{display:grid;gap:12px;max-width:100%;
+  padding:12px 4px;color:#e0f2fc}
+#documentation-probe-panel h3{margin:0;color:#e5fcff}
+#documentation-probe-panel .source-note{margin:0;color:#b2cad9;
+  line-height:1.55;font-size:.86rem}
+.documentation-probe-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.documentation-probe-selectors label{display:grid;gap:5px;font-size:.85rem}
+.documentation-probe-selectors .control{width:100%;min-width:0}
+#documentation-probe-send{min-height:40px}
+#documentation-probe-result{white-space:pre-wrap;overflow-wrap:anywhere;
+  border:1px solid #32758d;background:#071c2b;color:#e0f6fc;
+  padding:12px;border-radius:8px;line-height:1.65}
+@media(max-width:700px){.documentation-probe-selectors{grid-template-columns:1fr}}
+
+
+/* Optional STEP-BY-STEP READING of documented relations only.
+   These classes never draw a packet glyph, latency, TTL or ICMP events.
+   The source-based physical port/junction symbols remain unchanged. */
+#documentation-walk-play,#documentation-walk-stop{min-height:40px}
+#documentation-walk-status{min-height:1.55em}
+#topology path.documentation-edge.documentation-walk-active{
+  stroke:#f5fdff;stroke-width:5.3;stroke-dasharray:none;opacity:1;
+  filter:drop-shadow(0 0 5px #46e8ff);
+}
+#topology path.documentation-edge.documentation-walk-completed{
+  stroke:#5cddd2;stroke-width:3.3;opacity:.82;
+}
+#topology path.documentation-edge.documentation-walk-waiting{
+  opacity:.22;stroke-width:2;
+}
+#topology g.documentation-node.documentation-walk-active .node-box{
+  stroke:#fcffff;stroke-width:3.2;
+  filter:drop-shadow(0 0 5px #54ddea);
+}
+#topology .documentation-junction.documentation-walk-active{
+  opacity:1;stroke:#ffffff;stroke-width:3;
+}
+@media (prefers-reduced-motion: reduce){
+  #topology .documentation-walk-active,
+  #topology .documentation-walk-completed{transition:none!important;animation:none!important}
+}

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpObservationComplete",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpNodeCount",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpDiscardingPorts",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpForwardingLinkCount",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpLoopFree",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpConnected",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "stp-observer",
+      "scalar": "stpTree",
+      "operator": "=",
+      "value": 1
+    }
+  ],
+  "logContains": []
+}

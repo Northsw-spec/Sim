@@ -1,0 +1,403 @@
+name: Build executable Linux application archive
+
+on:
+  push:
+    branches: [feature/protocol-neutral-domain-v3]
+    paths:
+      - ".github/workflows/build-linux-app.yml"
+      - "packaging/linux/**"
+      - "tools/source_only_manifest.json"
+      - "tools/package_offline.py"
+      - "sim/**"
+      - "webapp/**"
+      - "capabilities/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-linux-app.yml"
+      - "packaging/linux/**"
+
+permissions:
+  contents: read
+  # The Sigstore/GitHub OIDC identity authenticates the CI build's origin;
+  # no private signing keys are stored in the repository or release archive.
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: sim-linux-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-archive:
+    name: Linux x86_64 app + pinned compiled INET (Debian 13)
+    if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'feature/protocol-neutral-domain-v3' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 18
+    # pull_request GITHUB_SHA is a synthetic merge commit, not the source
+    # actually exercised by the pinned v3 engine proof. Use the same exact
+    # head SHA on both push and PR, including package identity and artifact.
+    env:
+      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Install pinned Debian 13 native runtime and basic build tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            bash ca-certificates curl git python3 xz-utils tar gzip coreutils \
+            libavcodec61 libavformat61 libavutil59 libzmq5 \
+            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.VERIFIED_HEAD_SHA }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Require clean pinned PR source and native chunk hashes
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"
+          test -z "$(git status --porcelain)"
+          bash -n packaging/linux/Sim
+          python3 -m py_compile packaging/linux/verify_bundle.py
+          (cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS)
+
+      - name: Build offline source and native Linux release archive
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 tools/package_offline.py --output "$RUNNER_TEMP/Sim-source.tar.gz"
+          version="${VERIFIED_HEAD_SHA:0:12}"
+          stage="$RUNNER_TEMP/stage/Sim-Linux-x86_64-$version"
+          mkdir -p "$stage/packaging/linux" "$stage/third_party"
+          tar -xzf "$RUNNER_TEMP/Sim-source.tar.gz" -C "$stage"
+          cp packaging/linux/Sim packaging/linux/verify_bundle.py "$stage/packaging/linux/"
+          cp packaging/linux/README-LINUX.txt "$stage/README-LINUX.txt"
+          # The compiled native engine remains compressed to avoid a fixed
+          # installation path; first local startup relocates it on target.
+          cp -a third_party/sim_engine_linux_x86_64 "$stage/third_party/"
+          cp packaging/linux/Sim "$stage/Sim"
+          chmod 0755 "$stage/Sim" "$stage/packaging/linux/Sim"
+          printf '{"schemaVersion":1,"sourceCommit":"%s","engine":"OMNeT++ 6.4.0 / INET 4.7.0","buildHost":"Debian 13 x86_64","entrypoint":"./Sim","enginePayloadMode":"EMBEDDED_CHUNKS"}\n' \
+            "$VERIFIED_HEAD_SHA" > "$stage/build-info.json"
+          python3 -m compileall -q "$stage/sim" "$stage/tools" "$stage/packaging"
+          # Validate syntax but NEVER ship executable bytecode outside the
+          # source SHA256 allowlist. PYTHONDONTWRITEBYTECODE is also set by
+          # the launcher for all subsequently started app/runner processes.
+          find "$stage/sim" "$stage/tools" "$stage/packaging" \
+            -type d -name '__pycache__' -prune -exec rm -rf {} +
+          "$stage/Sim" --verify-package
+          mkdir -p "$RUNNER_TEMP/dist"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            "Sim-Linux-x86_64-$version"
+          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            | tee "$RUNNER_TEMP/dist/SHA256SUMS"
+          tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
+            | grep -F "Sim-Linux-x86_64-$version/Sim" >/dev/null
+
+          # A second, genuinely thin distribution contains NO compiled
+          # engine chunks. Its code/engine manifest remains byte-identical
+          # to the full release; only the declared payload mode differs.
+          thin="$RUNNER_TEMP/stage/Sim-Linux-thin-x86_64-$version"
+          cp -a "$stage" "$thin"
+          rm -rf -- "$thin/third_party/sim_engine_linux_x86_64/chunks"
+          python3 - "$thin/build-info.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          assert data["enginePayloadMode"] == "EMBEDDED_CHUNKS"
+          data["enginePayloadMode"] = "EXTERNAL_PINNED_CHUNKS"
+          path.write_text(json.dumps(data, sort_keys=True) + "\n", encoding="utf-8")
+          PY
+          "$thin/Sim" --verify-package
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            "Sim-Linux-thin-x86_64-$version"
+          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            >> "$RUNNER_TEMP/dist/SHA256SUMS"
+          tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            | grep -F "Sim-Linux-thin-x86_64-$version/Sim" >/dev/null
+
+      - name: Launch actual extracted distribution with compiled engine
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/extracted"
+          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}.tar.gz" \
+            -C "$RUNNER_TEMP/extracted"
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
+          export SIM_ENGINE_ROOT="$RUNNER_TEMP/sim-native-engine-first"
+          "$app/Sim" --verify-package
+          "$app/Sim" --prepare-engine
+          test -x "$SIM_ENGINE_ROOT/opp-env-venv/bin/opp_env"
+          "$app/Sim" --port 18765 > "$RUNNER_TEMP/sim-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ok=0
+          for i in $(seq 1 25); do
+            if curl --fail --silent --show-error --max-time 2 \
+              http://127.0.0.1:18765/v3 -o "$RUNNER_TEMP/v3.html" 2>/dev/null; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [[ "$ok" != 1 ]]; then
+            cat "$RUNNER_TEMP/sim-launch.log"
+            exit 1
+          fi
+          grep -q -i 'v3' "$RUNNER_TEMP/v3.html"
+          echo "PASS: extracted ./Sim serves actual v3 UI with restored pinned INET engine."
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+
+      - name: Execute AND independently replay real INET from the extracted Linux distribution
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
+          engine="$RUNNER_TEMP/sim-native-engine-first"
+          work="$RUNNER_TEMP/linux-package-engine-proof"
+          mkdir -p "$work"
+          # The installed application has no Git directory. Its entire
+          # source manifest must verify as a release, not pretend to be a
+          # clean Git worktree. Source, runner and independent replay all
+          # execute from the UNPACKED distribution rather than checkout.
+          export PYTHONPATH="$app" PYTHONDONTWRITEBYTECODE=1
+          python3 - "$app" "$work" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from sim.source_provenance import source_provenance
+          from tools.typed_v3_ppp_fixture import (
+              ppp_direct_document, ethernet_ppp_document, ppp_expectations,
+          )
+          app, work, expected = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          source = source_provenance(app)
+          assert source["sourceStateVerified"] is True, source
+          assert source["provenanceMode"] == "VERIFIED_LINUX_BUNDLE", source
+          assert source["workingTreeClean"] is False, source
+          assert source["commitSha"] == expected, source
+          cases = (
+              ("positive-direct-ppp", ppp_direct_document(), ppp_expectations()),
+              ("negative-missing-routes", ethernet_ppp_document(no_static_routes=True),
+               ppp_expectations(missing_route=True)),
+          )
+          for label, document, expectations in cases:
+              (work / (label + ".json")).write_text(
+                  json.dumps(document, sort_keys=True), encoding="utf-8"
+              )
+              (work / (label + "-expectations.json")).write_text(
+                  json.dumps(expectations, sort_keys=True), encoding="utf-8"
+              )
+          print("PASS: verified the complete extracted package source identity", flush=True)
+          PY
+          for label in positive-direct-ppp negative-missing-routes; do
+            mkdir -p "$work/$label-evidence"
+            python3 "$app/tools/run_scenario.py" \
+              "$work/$label.json" "$work/$label-expectations.json" \
+              --engine-root "$engine" \
+              --inventory "$app/capabilities/inet-4.7.0.json" \
+              --output "$work/$label-evidence" --timeout 45 \
+              > "$work/$label-run-output.json"
+            manifest="$(find "$work/$label-evidence" -maxdepth 2 -name manifest.json -print -quit)"
+            test -n "$manifest"
+            python3 "$app/tools/verify_evidence.py" "$manifest" \
+              --inventory "$app/capabilities/inet-4.7.0.json" \
+              --engine-root "$engine" \
+              > "$work/$label-independent-replay.json"
+            python3 - "$manifest" "$work/$label-independent-replay.json" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          replay = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          expected = sys.argv[3]
+          assert result["status"] == "CUSTOM_ASSERTIONS_PASSED", result["status"]
+          assert result["commitSha"] == expected, result.get("commitSha")
+          assert result["provenanceMode"] == "VERIFIED_LINUX_BUNDLE", result
+          assert result["sourceStateVerified"] is True, result
+          assert result["workingTreeClean"] is False, result
+          assert replay["verified"] is True and replay["commitSha"] == expected, replay
+          assert replay["status"] == result["status"], replay
+          assert result["vectorObservation"]["positivePacketSamples"] > 0
+          print("PASS: real OMNeT++/INET run + independently replayed raw package evidence", flush=True)
+          PY
+          done
+
+      - name: Run actual pinned INET from the thin Linux release using only external chunks
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          version="${VERIFIED_HEAD_SHA:0:12}"
+          mkdir -p "$RUNNER_TEMP/thin-extracted"
+          tar -xzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
+            -C "$RUNNER_TEMP/thin-extracted"
+          thin="$RUNNER_TEMP/thin-extracted/Sim-Linux-thin-x86_64-$version"
+          full="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-$version"
+          external="$RUNNER_TEMP/provisioned-thin-chunks"
+          mkdir -p "$external"
+          for part in "$full"/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part???; do
+            test -f "$part" && test ! -L "$part"
+            cp -- "$part" "$external/"
+          done
+          test "$(find "$external" -maxdepth 1 -type f | wc -l)" -eq 6
+          test ! -e "$thin/third_party/sim_engine_linux_x86_64/chunks"
+          "$thin/Sim" --verify-package
+          # No installed engine and no explicit external source: fail closed.
+          if env -u SIM_ENGINE_CHUNKS_DIR \
+              SIM_ENGINE_ROOT="$RUNNER_TEMP/thin-engine-without-source" \
+              "$thin/Sim" --prepare-engine > "$RUNNER_TEMP/thin-absent.log" 2>&1; then
+            echo "FAIL: a thin distribution installed an engine without supplied chunks" >&2
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/thin-engine-without-source"
+          grep -q 'SIM_ENGINE_CHUNKS_DIR' "$RUNNER_TEMP/thin-absent.log"
+
+          export SIM_ENGINE_CHUNKS_DIR="$external"
+          export SIM_ENGINE_ROOT="$RUNNER_TEMP/thin-native-engine"
+          "$thin/Sim" --prepare-engine
+          test -x "$SIM_ENGINE_ROOT/opp-env-venv/bin/opp_env"
+          # The ACTUAL extracted thin code and ACTUAL provisioned engine must
+          # run a real PPP PingApp and independently verify its native result.
+          work="$RUNNER_TEMP/linux-package-engine-proof"
+          proof="$work/thin-positive-direct-ppp-evidence"
+          mkdir -p "$proof"
+          export PYTHONPATH="$thin" PYTHONDONTWRITEBYTECODE=1
+          python3 "$thin/tools/run_scenario.py" \
+            "$work/positive-direct-ppp.json" "$work/positive-direct-ppp-expectations.json" \
+            --engine-root "$SIM_ENGINE_ROOT" \
+            --inventory "$thin/capabilities/inet-4.7.0.json" \
+            --output "$proof" --timeout 45 \
+            > "$work/thin-positive-direct-ppp-run-output.json"
+          manifest="$(find "$proof" -maxdepth 2 -name manifest.json -print -quit)"
+          test -n "$manifest"
+          python3 "$thin/tools/verify_evidence.py" "$manifest" \
+            --inventory "$thin/capabilities/inet-4.7.0.json" \
+            --engine-root "$SIM_ENGINE_ROOT" \
+            > "$work/thin-positive-direct-ppp-independent-replay.json"
+          python3 - "$manifest" "$work/thin-positive-direct-ppp-independent-replay.json" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json,sys
+          from pathlib import Path
+          manifest,replay,expected=(json.loads(Path(path).read_text(encoding="utf-8"))
+                                    if i<2 else path
+                                    for i,path in enumerate(sys.argv[1:4]))
+          assert manifest["status"]=="CUSTOM_ASSERTIONS_PASSED",manifest
+          assert manifest["commitSha"]==expected,manifest
+          assert manifest["provenanceMode"]=="VERIFIED_LINUX_BUNDLE",manifest
+          assert manifest["sourceStateVerified"] is True,manifest
+          assert replay["verified"] is True and replay["commitSha"]==expected,replay
+          assert manifest["vectorObservation"]["positivePacketSamples"]>0,manifest
+          print("PASS: genuine thin-release native INET PingApp and independent replay")
+          PY
+
+      - name: Independently reverify installed native engine and reject post-install tampering
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          version="${VERIFIED_HEAD_SHA:0:12}"
+          thin="$RUNNER_TEMP/thin-extracted/Sim-Linux-thin-x86_64-$version"
+          root="$RUNNER_TEMP/thin-native-engine"
+          test -x "$root/opp-env-venv/bin/opp_env"
+          # The installed engine has now already run genuine INET traffic.
+          # Reusing it must verify the archive's ORIGINAL canonical hashes
+          # while accounting for exactly the declared path relocations.
+          SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
+          original="$root/sim-extension/source/ForwardingGraph.h"
+          saved="$RUNNER_TEMP/original-ForwardingGraph.h"
+          test -f "$original" && test ! -L "$original"
+          cp -- "$original" "$saved"
+          restore_file() { cp -- "$saved" "$original"; }
+          trap restore_file EXIT
+          printf '\n// deliberate post-install integrity mutation\n' >> "$original"
+          if SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine \
+              > "$RUNNER_TEMP/corrupted-engine-verification.log" 2>&1; then
+            echo "FAIL: altered installed engine was reused" >&2
+            exit 1
+          fi
+          grep -q 'installed engine file' "$RUNNER_TEMP/corrupted-engine-verification.log"
+          restore_file
+          # A new library may be loaded even though every original engine file
+          # still matches its hash. The directory inventory must reject it.
+          extra="$root/inet-4.7.0/src/libUnexpected.so"
+          trap 'restore_file; rm -f -- "$extra"' EXIT
+          printf 'int injected(void) { return 1; }\n' > "$extra"
+          if SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine \
+              > "$RUNNER_TEMP/extra-engine-code-verification.log" 2>&1; then
+            echo "FAIL: an undeclared installed native library was accepted" >&2
+            exit 1
+          fi
+          grep -q 'undeclared installed engine entry' "$RUNNER_TEMP/extra-engine-code-verification.log"
+          rm -- "$extra"
+          trap - EXIT
+          SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
+          echo "PASS: genuine installed engine verified; modified original and injected extra library rejected; recovery verified."
+
+      - name: Preserve extracted-package real engine evidence for audit
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}
+          path: ${{ runner.temp }}/linux-package-engine-proof/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Regression test app in spaced Linux path with native engine in safe user data folder
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          app="$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}"
+          nested="$RUNNER_TEMP/Documents & Files/IT/Dan proj"
+          mkdir -p "$nested"
+          cp -a "$app" "$nested/Sim"
+          export HOME="$RUNNER_TEMP/home-spaced-app-test"
+          mkdir -p "$HOME"
+          unset SIM_ENGINE_ROOT XDG_DATA_HOME
+          "$nested/Sim/Sim" --prepare-engine
+          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-976591ff"
+          test -x "$engine/opp-env-venv/bin/opp_env"
+          test ! -e "$nested/Sim/engine"
+          "$nested/Sim/Sim" --port 18766 > "$RUNNER_TEMP/spaced-app-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ok=0
+          for i in $(seq 1 25); do
+            if curl --fail --silent --show-error --max-time 2 \
+              http://127.0.0.1:18766/v3 -o "$RUNNER_TEMP/spaced-v3.html" 2>/dev/null; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [[ "$ok" != 1 ]]; then
+            cat "$RUNNER_TEMP/spaced-app-launch.log"
+            exit 1
+          fi
+          grep -q -i 'v3' "$RUNNER_TEMP/spaced-v3.html"
+          echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+
+      # Bind BOTH actual release archives (including their verifier and
+      # manifest bytes) to this GitHub workflow, repository and source ref.
+      # This is branch-build provenance, NOT an upstream vendor attestation
+      # or approval to publish a permanent release.
+      - name: Attest both release archives with GitHub OIDC and Sigstore
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/protocol-neutral-domain-v3'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/*.tar.gz
+
+      - name: Save executable Linux bundle and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -1,0 +1,658 @@
+{
+  "schemaVersion": 1,
+  "engine": "OMNeT++ 6.4.0 / INET 4.7.0 (SHA256-verified pinned binaries)",
+  "description": "Release-blocking evidence coverage. Registering a fact adapter is not proof; a matching same-commit, replay-verified positive engine case with source document must exercise every executable fact kind. A green report does not imply Cisco/Fortinet or all Packet Tracer behaviors.",
+  "requiredBoundFactKinds": [
+    "network.fault.link-down@2",
+    "network.fault.link-up@1",
+    "network.ipv4.address@1",
+    "network.ipv4.static-route@1",
+    "network.layer2.stp.instance@1",
+    "network.layer2.vlan.policy@1",
+    "network.routing.ospfv2.area@1",
+    "network.routing.ospfv2.instance@1",
+    "network.routing.ospfv2.instance@2",
+    "network.routing.ospfv2.interface@1",
+    "network.service.dhcp-client@3",
+    "network.service.dhcp-server@3",
+    "network.service.tcp-echo@1",
+    "network.service.udp-echo@1",
+    "network.traffic.icmp@2",
+    "network.traffic.tcp-session@1",
+    "network.traffic.udp-echo@1"
+  ],
+  "proofSourceSuiteIds": [
+    "v3-mixed-evidence",
+    "v3-multiapp-evidence",
+    "v3-udp-evidence",
+    "v3-tcp-evidence",
+    "v3-fault-evidence",
+    "v3-ppp-evidence",
+    "v3-compound-evidence",
+    "v3-dhcp-product-evidence"
+  ],
+  "suites": [
+    {
+      "id": "v3-engine-evidence",
+      "report": "suite-report.json",
+      "format": "matrix",
+      "expectedCases": 9,
+      "requiredCaseIds": [
+        "two-router-positive",
+        "missing-route-baseline",
+        "missing-route-repaired",
+        "native-v3-icmp-traffic"
+      ],
+      "allCaseIds": [
+        "two-router-positive",
+        "three-interface-router-positive",
+        "three-router-chain-positive",
+        "missing-route-baseline",
+        "missing-route-irrelevant-change",
+        "missing-route-repaired",
+        "wrong-next-hop",
+        "wrong-egress-interface",
+        "native-v3-icmp-traffic"
+      ]
+    },
+    {
+      "id": "v3-ospf-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative-nested",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ospfv2-area-mismatch"
+      ],
+      "allCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers",
+        "typed-v3-ospfv2-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-rstp-evidence",
+      "report": "suite-report.json",
+      "format": "primary",
+      "expectedCases": 1,
+      "allCaseIds": [
+        "typed-v3-rstp-ring"
+      ]
+    },
+    {
+      "id": "v3-vlan-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative",
+      "expectedCases": 2,
+      "allCaseIds": [
+        "typed-v3-vlan-two-switch",
+        "typed-v3-vlan-bad-tag"
+      ]
+    },
+    {
+      "id": "v3-scale-evidence",
+      "report": "scale-report.json",
+      "format": "results",
+      "expectedCases": 10,
+      "observationOnlyIds": [
+        "one-switch-25-idle"
+      ],
+      "requiredCaseIds": [
+        "two-switch-100-ping10",
+        "two-switch-100-ping",
+        "one-switch-25-idle",
+        "two-switch-50-mixed-icmp-udp-tcp",
+        "two-switch-250-ping",
+        "two-switch-500-ping"
+      ],
+      "allCaseIds": [
+        "one-switch-10-ping",
+        "one-switch-25-ping",
+        "two-switch-50-ping",
+        "one-switch-25-idle",
+        "two-switch-100-ping",
+        "two-switch-50-ping10",
+        "two-switch-100-ping10",
+        "two-switch-250-ping",
+        "two-switch-500-ping",
+        "two-switch-50-mixed-icmp-udp-tcp"
+      ]
+    },
+    {
+      "id": "v3-udp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "udp-ospf-area-mismatch"
+      ],
+      "allCaseIds": [
+        "udp-ospf-positive",
+        "udp-ospf-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-tcp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "tcp-vlan-bad-tag"
+      ],
+      "allCaseIds": [
+        "tcp-vlan-positive",
+        "tcp-vlan-bad-tag"
+      ]
+    },
+    {
+      "id": "v3-mixed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredNegativeIds": [
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-bad-tag"
+      ],
+      "requiredCaseIds": [
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ],
+      "allCaseIds": [
+        "ospf-icmp-positive",
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-positive",
+        "vlan-rstp-icmp-bad-tag",
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ]
+    },
+    {
+      "id": "v3-multiapp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 5,
+      "requiredNegativeIds": [
+        "shared-host-ospf-area-mismatch",
+        "shared-host-two-pings-udp-area-mismatch"
+      ],
+      "requiredCaseIds": [
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive"
+      ],
+      "allCaseIds": [
+        "shared-host-positive",
+        "shared-host-ospf-area-mismatch",
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive",
+        "shared-host-two-pings-udp-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-fault-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 15,
+      "requiredCaseIds": [
+        "link-down-at-39s",
+        "direct-link-high-volume-405plus",
+        "direct-link-down-at-39s",
+        "link-up-direct-at-41s",
+        "parallel-secondary-down-at-39s",
+        "parallel-secondary-up-at-41s",
+        "cross-pod-local-down-at-39s",
+        "cross-pod-local-up-at-41s",
+        "directed-physical-down-at-39s",
+        "directed-physical-up-at-41s"
+      ],
+      "requiredNegativeIds": [
+        "link-intact-baseline",
+        "direct-link-intact-baseline",
+        "parallel-intact-baseline",
+        "cross-pod-local-intact-baseline",
+        "directed-physical-intact-baseline"
+      ],
+      "requiredSourceByCase": {
+        "link-intact-baseline": {
+          "documentId": "typed-v3-timed-link-down",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "link-down-at-39s": {
+          "documentId": "typed-v3-timed-link-down",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "break-host-a-router-a-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-a",
+              "at": "39s"
+            }
+          ]
+        },
+        "direct-link-intact-baseline": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "direct-link-down-at-39s": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "link-up-direct-at-41s": {
+          "documentId": "typed-v3-direct-link",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            },
+            {
+              "id": "direct-cable-restore-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "access-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "parallel-intact-baseline": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "parallel-secondary-down-at-39s": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "parallel-secondary-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "secondary-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "parallel-secondary-up-at-41s": {
+          "documentId": "typed-v3-parallel",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "parallel-secondary-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "secondary-cable",
+              "at": "39s"
+            },
+            {
+              "id": "parallel-secondary-reconnect-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "secondary-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "cross-pod-local-intact-baseline": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "cross-pod-local-down-at-39s": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "cross-pod-local-eth-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ethernet-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "cross-pod-local-up-at-41s": {
+          "documentId": "typed-v3-cross-pod-local-ethernet-fault",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "cross-pod-local-eth-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ethernet-cable",
+              "at": "39s"
+            },
+            {
+              "id": "cross-pod-local-eth-restore-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "ethernet-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "directed-physical-intact-baseline": {
+          "documentId": "typed-v3-fault-with-directed-arc",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": []
+        },
+        "directed-physical-down-at-39s": {
+          "documentId": "typed-v3-fault-with-directed-arc",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            }
+          ]
+        },
+        "directed-physical-up-at-41s": {
+          "documentId": "typed-v3-fault-with-directed-arc",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [
+            {
+              "id": "direct-cable-break-at-39s",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "access-cable",
+              "at": "39s"
+            },
+            {
+              "id": "direct-cable-restore-at-41s",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "access-cable",
+              "at": "41s"
+            }
+          ]
+        },
+        "direct-link-high-volume-405plus": {
+          "documentId": "typed-v3-high-volume-cable-evidence",
+          "seed": 17,
+          "simTimeLimit": "110s",
+          "events": [],
+          "requiredFactCounts": [
+            {
+              "kind": "network.traffic.icmp",
+              "kindVersion": 2,
+              "ownerId": "host-a",
+              "count": 6
+            }
+          ]
+        }
+      },
+      "allCaseIds": [
+        "link-down-at-39s",
+        "direct-link-down-at-39s",
+        "link-up-direct-at-41s",
+        "parallel-secondary-down-at-39s",
+        "parallel-secondary-up-at-41s",
+        "cross-pod-local-down-at-39s",
+        "cross-pod-local-up-at-41s",
+        "directed-physical-down-at-39s",
+        "directed-physical-up-at-41s",
+        "link-intact-baseline",
+        "direct-link-intact-baseline",
+        "direct-link-high-volume-405plus",
+        "parallel-intact-baseline",
+        "cross-pod-local-intact-baseline",
+        "directed-physical-intact-baseline"
+      ]
+    },
+    {
+      "id": "v3-ppp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive"
+      ],
+      "requiredNegativeIds": [
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
+      ],
+      "allCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive",
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
+      ]
+    },
+    {
+      "id": "v3-directed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "source-sink-forward-positive",
+        "dual-source-mux-positive"
+      ],
+      "requiredNegativeIds": [
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
+      ],
+      "allCaseIds": [
+        "source-sink-forward-positive",
+        "dual-source-mux-positive",
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
+      ]
+    },
+    {
+      "id": "v3-compound-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 12,
+      "requiredCaseIds": [
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive",
+        "compound-cross-ethernet-positive",
+        "compound-two-pods-scoped-names"
+      ],
+      "requiredNegativeIds": [
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route",
+        "compound-cross-ethernet-missing-route"
+      ],
+      "allCaseIds": [
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive",
+        "compound-cross-ethernet-positive",
+        "compound-two-pods-scoped-names",
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route",
+        "compound-cross-ethernet-missing-route"
+      ]
+    },
+    {
+      "id": "v3-wireless-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "wireless-typed-icmp-near-positive"
+      ],
+      "requiredNegativeIds": [
+        "wireless-typed-icmp-far-negative"
+      ],
+      "allCaseIds": [
+        "wireless-typed-icmp-near-positive",
+        "wireless-typed-icmp-far-negative"
+      ]
+    },
+    {
+      "id": "v3-dhcp-product-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 7,
+      "requiredCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start",
+        "typed-v3-executable-dhcp-last-usable-host",
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-executable-dhcp-no-offer-before-ping"
+      ],
+      "allCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start",
+        "typed-v3-executable-dhcp-no-offer-before-ping",
+        "typed-v3-executable-dhcp-last-usable-host",
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
+      ]
+    },
+    {
+      "id": "v3-general-model-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 13,
+      "requiredCaseIds": [
+        "general-source-sink-positive",
+        "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive",
+        "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-reverse-positive",
+        "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive"
+      ],
+      "observationOnlyIds": [
+        "general-inet-linear-network-module-engine-tested",
+        "general-inet-linear-network-native-root-engine-tested",
+        "general-inet-linear-native-child-parameters-engine-tested",
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "general-inet-linear-native-conditional-child-engine-tested",
+        "general-compound-standard-host-engine-tested"
+      ],
+      "allCaseIds": [
+        "general-source-sink-positive",
+        "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive",
+        "general-inet-linear-network-module-engine-tested",
+        "general-inet-linear-network-native-root-engine-tested",
+        "general-inet-linear-native-child-parameters-engine-tested",
+        "general-inet-linear-native-nested-child-parameters-engine-tested",
+        "general-inet-linear-native-conditional-child-engine-tested",
+        "general-compound-standard-host-engine-tested",
+        "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-reverse-positive",
+        "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive"
+      ],
+      "requiredNativeRootByCase": {
+        "general-linear-native-icmp-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-icmp-positive",
+          "source": "client",
+          "destination": "server",
+          "moduleParameters": {}
+        },
+        "general-linear-native-icmp-reverse-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-icmp-reverse-positive",
+          "source": "server",
+          "destination": "client",
+          "moduleParameters": {}
+        },
+        "general-linear-native-conditional-icmp-positive": {
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "count": 3,
+          "documentId": "general-linear-native-conditional-icmp-positive",
+          "source": "client",
+          "destination": "server",
+          "moduleParameters": {
+            "client": {
+              "hasStatus": true
+            },
+            "server": {
+              "numApps": 0
+            },
+            "client.interfaceTable": {
+              "displayAddresses": true
+            },
+            "client.status": {
+              "initialStatus": "UP"
+            }
+          }
+        }
+      },
+      "requiredNativeMultiProbeByCase": {
+        "general-dual-native-icmp-positive": {
+          "documentId": "general-dual-native-icmp-positive",
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "simTimeLimit": "4s",
+          "seed": 17,
+          "moduleParameters": {},
+          "probes": [
+            {
+              "source": "client",
+              "destination": "server",
+              "count": 3
+            },
+            {
+              "source": "server",
+              "destination": "client",
+              "count": 3
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

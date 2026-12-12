@@ -1,0 +1,713 @@
+{
+  "schemaVersion": 1,
+  "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
+  "kinds": {
+    "network.ipv4.address@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "required": [
+        "address",
+        "prefixLength"
+      ],
+      "fields": {
+        "address": {
+          "type": "ipv4"
+        },
+        "prefixLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        }
+      },
+      "roles": {}
+    },
+    "network.ipv4.static-route@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destination",
+        "nextHop"
+      ],
+      "fields": {
+        "destination": {
+          "type": "cidr4"
+        },
+        "nextHop": {
+          "type": "ipv4"
+        },
+        "metric": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "roles": {
+        "outgoing-interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "maximum": 1,
+          "sameOwner": true
+        }
+      }
+    },
+    "network.layer2.vlan@1": {
+      "ownerKinds": [],
+      "required": [
+        "vlanId"
+      ],
+      "fields": {
+        "vlanId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4094
+        }
+      },
+      "uniqueFields": [
+        [
+          "vlanId"
+        ]
+      ],
+      "roles": {
+        "member.access": {
+          "targetKinds": [
+            "network.interface"
+          ]
+        },
+        "member.trunk": {
+          "targetKinds": [
+            "network.interface"
+          ]
+        }
+      },
+      "exclusiveRoles": [
+        {
+          "role": "member.access",
+          "conflictsWith": "member.trunk"
+        },
+        {
+          "role": "member.access",
+          "conflictsWith": "member.access"
+        }
+      ]
+    },
+    "network.routing.ospfv2@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "routerId",
+        "areaId"
+      ],
+      "fields": {
+        "routerId": {
+          "type": "ipv4"
+        },
+        "areaId": {
+          "type": "ipv4"
+        }
+      },
+      "roles": {
+        "participating-interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true
+        }
+      }
+    },
+    "network.service.dhcp-server@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.dhcp-server@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "subnet",
+        "poolStart",
+        "poolEnd",
+        "leaseTime"
+      ],
+      "fields": {
+        "subnet": {
+          "type": "cidr4"
+        },
+        "poolStart": {
+          "type": "ipv4"
+        },
+        "poolEnd": {
+          "type": "ipv4"
+        },
+        "leaseTime": {
+          "type": "duration"
+        },
+        "router": {
+          "type": "ipv4"
+        },
+        "dnsServers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "ipv4"
+          }
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.service.dhcp-client@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.dhcp-client@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [],
+      "fields": {},
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.service.dns-server@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.service.ntp-server@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.traffic.icmp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.traffic.tcp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.traffic.udp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.fault.interface-down@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.wrong-ipv4@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.wrong-vlan@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.route-missing@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.ospf-area-mismatch@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.fault.link-down@1": {
+      "ownerKinds": [
+        "network.physical-link"
+      ],
+      "arbitraryData": true,
+      "roles": {}
+    },
+    "network.traffic.icmp@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destinationAddress",
+        "startTime",
+        "stopTime"
+      ],
+      "fields": {
+        "destinationAddress": {
+          "type": "ipv4"
+        },
+        "startTime": {
+          "type": "duration"
+        },
+        "stopTime": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.routing.ospfv2.area@1": {
+      "ownerKinds": [],
+      "required": [
+        "areaId",
+        "ranges"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "ranges": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "cidr4"
+          }
+        }
+      },
+      "uniqueFields": [
+        [
+          "areaId"
+        ]
+      ],
+      "roles": {}
+    },
+    "network.routing.ospfv2.instance@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "areaId",
+        "rfc1583Compatible"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "rfc1583Compatible": {
+          "type": "boolean"
+        }
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv2.interface@1": {
+      "ownerKinds": [
+        "network.interface"
+      ],
+      "required": [
+        "areaId",
+        "networkType",
+        "cost"
+      ],
+      "fields": {
+        "areaId": {
+          "type": "ipv4"
+        },
+        "networkType": {
+          "type": "string",
+          "enum": [
+            "broadcast",
+            "point-to-point"
+          ]
+        },
+        "cost": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "roles": {}
+    },
+    "network.layer2.stp.instance@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "protocol"
+      ],
+      "fields": {
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "rstp"
+          ]
+        }
+      },
+      "roles": {}
+    },
+    "network.layer2.vlan.policy@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "inboundFilter",
+        "outboundFilter"
+      ],
+      "fields": {
+        "inboundFilter": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 256,
+          "values": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4094
+            }
+          }
+        },
+        "outboundFilter": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 256,
+          "values": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4094
+            }
+          }
+        },
+        "outboundMapper": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 256,
+          "values": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 256,
+            "values": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4094
+            }
+          }
+        }
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv2.instance@2": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "rfc1583Compatible"
+      ],
+      "fields": {
+        "rfc1583Compatible": {
+          "type": "boolean"
+        }
+      },
+      "roles": {}
+    },
+    "network.service.udp-echo@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "listenPort"
+      ],
+      "fields": {
+        "listenPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "roles": {}
+    },
+    "network.traffic.udp-echo@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destinationAddress",
+        "destinationPort",
+        "messageBytes",
+        "sendInterval",
+        "startTime",
+        "stopTime"
+      ],
+      "fields": {
+        "destinationAddress": {
+          "type": "ipv4"
+        },
+        "destinationPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "messageBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sendInterval": {
+          "type": "duration"
+        },
+        "startTime": {
+          "type": "duration"
+        },
+        "stopTime": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.service.tcp-echo@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "listenPort"
+      ],
+      "fields": {
+        "listenPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "roles": {}
+    },
+    "network.traffic.tcp-session@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "destinationAddress",
+        "destinationPort",
+        "sendBytes",
+        "tOpen",
+        "tSend"
+      ],
+      "fields": {
+        "destinationAddress": {
+          "type": "ipv4"
+        },
+        "destinationPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sendBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "tOpen": {
+          "type": "duration"
+        },
+        "tSend": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.fault.link-down@2": {
+      "ownerKinds": [
+        "network.physical-link"
+      ],
+      "required": [
+        "at"
+      ],
+      "fields": {
+        "at": {
+          "type": "duration"
+        }
+      },
+      "roles": {}
+    },
+    "network.fault.link-up@1": {
+      "ownerKinds": [
+        "network.physical-link"
+      ],
+      "required": [
+        "at"
+      ],
+      "fields": {
+        "at": {
+          "type": "duration"
+        }
+      },
+      "roles": {}
+    },
+    "network.service.dhcp-server@3": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "subnet",
+        "poolStart",
+        "poolEnd",
+        "leaseTime"
+      ],
+      "fields": {
+        "subnet": {
+          "type": "cidr4"
+        },
+        "poolStart": {
+          "type": "ipv4"
+        },
+        "poolEnd": {
+          "type": "ipv4"
+        },
+        "leaseTime": {
+          "type": "duration"
+        },
+        "startTime": {
+          "type": "duration"
+        },
+        "router": {
+          "type": "ipv4"
+        },
+        "dnsServers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "ipv4"
+          }
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.service.dhcp-client@3": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [],
+      "fields": {
+        "startTime": {
+          "type": "duration"
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

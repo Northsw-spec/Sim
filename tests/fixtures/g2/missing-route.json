@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "g2-missing-route",
+  "revision": 1,
+  "simTimeLimit": "2s",
+  "seed": 1,
+  "modules": [
+    {"id": "source-node", "nedType": "inet.node.inet.StandardHost", "gateSizes": {"ethg": 1}, "parameters": {}},
+    {"id": "destination-node", "nedType": "inet.node.inet.StandardHost", "gateSizes": {"ethg": 1}, "parameters": {}},
+    {"id": "configuration-node", "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator", "nedName": "configurator", "gateSizes": {}, "parameters": {"addStaticRoutes": false, "addDefaultRoutes": false, "addSubnetRoutes": false, "addDirectRoutes": false, "addRemoteRoutes": false}}
+  ],
+  "links": [
+    {"id": "single-layer2-link", "source": {"moduleId": "source-node", "gate": "ethg", "index": 0}, "destination": {"moduleId": "destination-node", "gate": "ethg", "index": 0}, "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {}}
+  ],
+  "settings": [
+    {"scope": "module", "moduleId": "configuration-node", "path": "config", "value": {"type": "xml", "value": "<config><interface hosts='{{module:source-node}}' address='10.30.0.1' netmask='255.255.255.0'/><interface hosts='{{module:destination-node}}' address='10.40.0.2' netmask='255.255.255.0'/></config>"}},
+    {"scope": "module", "moduleId": "source-node", "path": "numApps", "value": 1},
+    {"scope": "module", "moduleId": "source-node", "path": "app[0].typename", "value": "PingApp"},
+    {"scope": "module", "moduleId": "source-node", "path": "app[0].destAddr", "value": "10.40.0.2"},
+    {"scope": "module", "moduleId": "source-node", "path": "app[0].startTime", "value": {"type": "duration", "value": "0.2s"}},
+    {"scope": "module", "moduleId": "source-node", "path": "app[0].stopTime", "value": {"type": "duration", "value": "1.5s"}},
+    {"scope": "module", "moduleId": "destination-node", "path": "numApps", "value": 0},
+    {"scope": "pattern", "pattern": "**", "path": "fcsMode", "value": "computed"},
+    {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"}
+  ]
+}

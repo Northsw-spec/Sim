@@ -1,0 +1,48 @@
+"""Version-pinned Wi-Fi interface INDEX binding (not a wired NED gate).
+
+INET AdhocHost has logical wlan[0] and an unrelated physical radioIn[]
+receive gate. Binding them as an Ethernet/PPP cable would invent a medium.
+An engine run and raw evidence are required before claiming radio delivery.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from .domain import DocumentError
+
+INET_VERSION = "4.7.0"
+BINDING_ID = "inet-4.7.0-adhoc-logical-wlan-interface-v1"
+ADHOC_HOST = "inet.node.inet.AdhocHost"
+WLAN_MEDIA = "network.wlan"
+
+
+def resolve_wlan_interface(
+    node_type: str, port_binding: Mapping[str, Any],
+    node_binding: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> str:
+    """Map only explicit AdhocHost wlanIndex=0 to native INET wlan0.
+
+    No radio gate, wire, MAC/IP address, or RF connectivity is inferred.
+    WLAN support for other NED node types or multiple radios is intentionally
+    rejected until independently demonstrated on the pinned engine.
+    """
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", BINDING_ID + " requires pinned INET")
+    if node_type != ADHOC_HOST:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "no verified logical WLAN index adapter for " + node_type)
+    if (not isinstance(port_binding, Mapping)
+            or set(port_binding) != {"wlanIndex"}
+            or type(port_binding["wlanIndex"]) is not int
+            or port_binding["wlanIndex"] != 0):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "first WLAN binding requires an explicit wlanIndex=0")
+    count = node_binding.get("parameters", {}).get("numWlanInterfaces")
+    if type(count) is not int or count != 1:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "wlan0 requires exactly one source-declared INET WLAN interface")
+    if node_binding.get("gateSizes", {}):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                            "WLAN index must not masquerade as an INET physical gate vector")
+    return "wlan0"
