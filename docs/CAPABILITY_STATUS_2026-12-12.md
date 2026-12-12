@@ -80,7 +80,7 @@ EtherChannel/LACP, SNMP/syslog and vendor CLI.
 A green, SHA-matched technical merge candidate is not a production or
 commercial release authorization. Merge still requires independent code
 review, the owner's explicit approval, and preservation of the raw evidence.
-The workflows now pin their GitHub Actions by commit SHA, validate all first-party
+The workflows now pin Node 24-based GitHub Actions by commit SHA, validate all first-party
 browser JavaScript syntax and retain CI artifacts for 30 days. This retention
 is still finite and must not be confused with a permanent evidence archive.
 Commercial/public distribution remains gated by licensing, threat modeling,
@@ -88,7 +88,7 @@ dependency provenance and upstream binary authenticity. Until those decisions
 are recorded, the PR must remain Draft.
 
 The v3 browser graph now initially renders at most 256 authored node/group
-objects, with an explicit button to show more. The underlying source and
+objects and 512 drawable relations, with an explicit button to show more. The underlying source and
 native-engine input remain complete; browser smoke checks the 300-node
 progressive view and its full expansion. This is a DOM scalability control,
 not a performance guarantee for every valid 4,096-device source.

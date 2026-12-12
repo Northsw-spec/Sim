@@ -2356,6 +2356,14 @@ def main(argv: list[str] | None = None) -> int:
                                  "kind": "network.group", "properties": {}}
                                 for i in range(300)
                             ],
+                            "relations": [
+                                {"id": "paged-relation-" + str(i).zfill(3),
+                                 "kind": "network.documentation-link",
+                                 "sourceId": "paged-group-000",
+                                 "targetId": "paged-group-001",
+                                 "properties": {}}
+                                for i in range(700)
+                            ],
                         }
                         paged_project = state.save_project({
                             "name": "300 explicit SVG groups",
@@ -2372,12 +2380,16 @@ def main(argv: list[str] | None = None) -> int:
                             "V3-projekt öppnat", timeout=12000)
                         expect(large_page.locator("#graph g[data-node-id]")).to_have_count(
                             256, timeout=12000)
+                        expect(large_page.locator("#graph [data-relation-id]")).to_have_count(
+                            512, timeout=12000)
                         expect(large_page.locator("#graph-load-more")).to_be_visible()
                         expect(large_page.locator("#graph-coverage")).to_contain_text(
                             "256/300 noder/grupper ritade")
                         large_page.locator("#graph-load-more").click()
                         expect(large_page.locator("#graph g[data-node-id]")).to_have_count(
                             300, timeout=12000)
+                        expect(large_page.locator("#graph [data-relation-id]")).to_have_count(
+                            700, timeout=12000)
                         expect(large_page.locator("#graph-load-more")).to_be_hidden()
                         expect(large_page.locator("#graph-coverage")).to_contain_text(
                             "300/300 noder/grupper ritade")

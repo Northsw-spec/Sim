@@ -30,12 +30,15 @@
     // source objects, so the optimization cannot hide an edited record.
     const RECORD_PAGE_SIZE=160;
     const GRAPH_PAGE_SIZE=256;
+    const GRAPH_RELATION_PAGE_SIZE=512;
     const visibleRecords={elements:RECORD_PAGE_SIZE,relations:RECORD_PAGE_SIZE,facts:RECORD_PAGE_SIZE};
     const renderCache={lists:new Map(),graph:null,documentId:null};
     let visibleGraphObjects=GRAPH_PAGE_SIZE;
+    let visibleGraphRelations=GRAPH_RELATION_PAGE_SIZE;
     const graphMore=$("graph-load-more");
     graphMore.addEventListener("click",()=>{
       visibleGraphObjects+=GRAPH_PAGE_SIZE;
+      visibleGraphRelations+=GRAPH_RELATION_PAGE_SIZE;
       // The full canonical source remains unchanged; only the SVG window expands.
       renderCache.graph=null;
       render();
@@ -59,6 +62,7 @@
       }
       if(renderCache.documentId!==d.id){
         visibleGraphObjects=GRAPH_PAGE_SIZE;
+        visibleGraphRelations=GRAPH_RELATION_PAGE_SIZE;
         for(const key of Object.keys(visibleRecords))visibleRecords[key]=RECORD_PAGE_SIZE;
         renderCache.lists.clear();
         renderCache.graph=null;
@@ -279,10 +283,13 @@
       };
       // Filter before sorting so 100k source relations need not all be sorted
       // or turned into SVG nodes when only the first graph page is visible.
-      const visibleRelations=d.relations.filter(link=>
+      const renderableRelations=d.relations.filter(link=>
         positionForPort(link.sourceId)&&positionForPort(link.targetId));
+      renderableRelations.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+      const visibleRelations=renderableRelations.slice(0,visibleGraphRelations);
       const hiddenRelations=d.relations.length-visibleRelations.length;
-      for(const link of visibleRelations.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)){
+      const pendingRelations=renderableRelations.length-visibleRelations.length;
+      for(const link of visibleRelations){
         const left=positionForPort(link.sourceId),right=positionForPort(link.targetId);
         const a=left.box,b=right.box;
         const centerA={x:a.x+a.w/2,y:a.y+(a.kind==="network.group"?34:a.h/2)};
@@ -391,9 +398,11 @@
             ". Den interna NED-topologin ägs av INET; ingen intern nod eller länk har ritats upp utifrån antaganden."
           : ". Ritat från källdokumentet; motorresultat visas separat.");
       svg.replaceChildren(scene);
-      graphMore.hidden=hiddenDrawable===0;
-      graphMore.textContent=hiddenDrawable
-        ?"Visa fler i grafen ("+drawable.length+"/"+drawableAll.length+" visade)"
+      graphMore.hidden=hiddenDrawable===0&&pendingRelations===0;
+      graphMore.textContent=hiddenDrawable||pendingRelations
+        ?"Visa fler i grafen ("+drawable.length+"/"+drawableAll.length+
+          " noder/grupper, "+visibleRelations.length+"/"+renderableRelations.length+
+          " ritbara relationer)"
         :"";
     }
     return Object.freeze({render});

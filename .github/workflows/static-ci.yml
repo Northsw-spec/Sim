@@ -15,7 +15,7 @@ jobs:
     name: Python contracts and static checks (no engine claimed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
@@ -34,7 +34,7 @@ jobs:
           test ! -e third_party/sim_engine_linux_x86_64/chunks
           printf 'Source-only checkout: no engine archive chunks present.\n'
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Enforce product-only architecture and CI sources
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Source-only checks never execute the bundled runtime. A blobless
           # partial clone avoids fetching the six ~231 MB engine archive
@@ -84,7 +84,7 @@ jobs:
           test ! -e third_party/sim_engine_linux_x86_64/chunks
           printf 'Source-only checkout: no engine archive chunks present.\n'
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Install browser automation library
