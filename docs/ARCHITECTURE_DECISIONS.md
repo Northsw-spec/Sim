@@ -26,7 +26,7 @@
 | A18 | **Runnerns kontrollkanal är liten; manifestet är en fil** | Fulla scalarobservationer på stdout kunde överskrida appens runner-outputbudget | Versionerad kontrollpost innehåller bara körkatalog-ID, status, exitkod och manifesthash; manifestet skrivs atomiskt och öppnas via dirfd utan symlinkföljning |
 | A19 | **Okänt STP-porttillstånd är inte forwarding** | Saknad portdata tolkades som aktiv länk och kunde ge ett påhittat loopfritt träd | Observatören skiljer känd forwarding, blockerat, icke-STP och okänt; loop-/trädskalärer publiceras endast för en komplett observerad forwarding-graf |
 | A20 | **En typad, protokollneutral EngineIR** | V3 får inte bero på v1-strukturen för validering, kompilering eller protokollbindning | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; v1/v2 går via sin enda kompatibilitetsport; äldre format finns endast i ett kompatibilitetsfingeravtryck och explicita migrationsregressioner |
-| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | V3-native arbetsyta finns på `/v3` med separat browser-E2E. PR #3 stannar Draft tills verkliga INET-grindar för VLAN/STP, OSPF och annan familj bevisats på samma HEAD och produktgrindar prövats |
+| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | V3-native arbetsyta finns på `/advanced` med separat browser-E2E. Den aktuella scope- och evidensstatusen finns i `docs/CAPABILITY_STATUS_2026-12-12.md`; PR #3 förblir Draft tills ägaren fattat ett uttryckligt mergebeslut |
 
 ## Beslut A22 – separerat protokollkontrakt och exekveringsprojektion
 

@@ -119,9 +119,9 @@
     "network.traffic.udp-echo@1"
   ],
   "familiesRequiringFutureAdapters": [
-    "802.11 wireless",
+    "General Wi-Fi beyond the stationary AdhocHost profile; AP association, WPA, multi-radio operation and dynamic mobility",
     "IPv6 and ICMPv6",
-    "DHCPv4 lease lifecycle/relay and DHCPv6 (beyond bounded initial DHCPv4 DORA)",
+    "DHCPv4 behavior beyond bounded accepted DORA/T1/T2 cases, including general RFC 2131 lease expiry, relay, multi-server operation and DHCPv6",
     "DNS",
     "NTP",
     "BGP",

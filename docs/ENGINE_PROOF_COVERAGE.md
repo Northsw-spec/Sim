@@ -31,13 +31,15 @@ test-file names.
 - Timed link-down/link-up and restored-control cases.
 - Physical PPP, directed gate connections and compound hierarchy.
 - Product WLAN IPv4/ICMP near/far acceptance on explicit `wlan0`
-  interfaces. Neither case asserts full AP association or WPA.
+  interfaces using the stationary INET `AdhocHost` profile. Neither case
+  asserts AP association, WPA, multi-radio operation or dynamic mobility.
 - Native bounded v3 scale profiles, including 500 hosts and ten
   simultaneous ICMP sources. The additional scale cases require 50 hosts
   with ten simultaneous ICMP sources plus native UDP and TCP traffic
   on the same OMNeT++/INET event timeline (35 separate assertions).
-- Six mandatory product DHCPv4 @3 cases, including exact interface
-  bindings and independent two-client T1 renewal.
+- Seven mandatory product DHCPv4 @3 cases: DORA and timing/negative
+  controls, final usable /24 address, T1 renewal, bounded T2 rebinding
+  after a server-link outage, and independent two-client T1 renewal.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
@@ -64,10 +66,12 @@ digital signature attesting that a third party ran the engine.
 ## Scope of verification
 
 The existence of a type or an INET upstream model does not prove
-production fidelity. In particular, tested ad-hoc WLAN IPv4 is not
-a comprehensive Wi-Fi implementation, typed OSPFv2 is not
-automatically multi-area/ABR correctness, and DHCPv4 T1 does not
-imply support for a complete lease lifecycle. Cisco IOS, FortiOS,
+production fidelity. In particular, the tested stationary ad-hoc WLAN
+profile is not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
+automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
+cases do not imply a complete lease lifecycle. Relay, multi-server,
+general lease expiry and DHCPv6 remain outside the accepted DHCP scope.
+Cisco IOS, FortiOS,
 BGP, MPLS and other unregistered product functions remain
 unsupported unless separately implemented and accepted in the
 canonical product flow.

@@ -2,6 +2,11 @@
 
 Status: arkitekturkandidat i separat Draft-PR. Detta är inte ett påstående om generell INET-funktionsbredd.
 
+Aktuell scope, native acceptans och kvarvarande begränsningar finns i
+[PR #3 capability status](CAPABILITY_STATUS_2026-12-12.md). Detta dokument
+behåller den ursprungliga arkitekturdesignens historik; körbevis är alltid
+commit-bundet.
+
 ## Kanonisk modell
 
 `NetworkDocument` v3 har endast generella rotfält: `schemaVersion`, `id`, `revision`, `elements`, `relations`, `facts`, `simulation`, `inetOverrides` och valfri `provenance`. Nätverksprotokoll har inga speciallistor på dokumentroten. Alla referenser har stabila explicita ID:n och grafens objekt delar ett ID-utrymme.
@@ -26,7 +31,7 @@ Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i
 
 V1 och v2 fortsätter att läsas enligt sina tidigare kontrakt. `migrate_v1_to_v3` och `migrate_v2_to_v3` bevarar topologi, namngivna binds och de sju befintliga familjerna av typade fakta. Den gamla v1/v2-modellen är inte den nya kanoniska datamodellen, utan en kompatibilitetsgräns. `POST /api/projects/migrate` med `targetVersion: 3` migrerar till v3; standard utan `targetVersion` är fortsatt v2 för befintligt UI.
 
-API, projektlagring och körserver kan ta emot v3. `/v3` är en separat v3-native arbetsyta med graf-/faktaredigering, source-faithful projekt- och CSV/XLSX/ODS-import, explicita kolumnmappningar, atomisk validering och körinitiering. Den gamla v1/v2-redigeraren har egen kompatibilitetsgrind och har inte förvandlats till en v3-projektion.
+API, projektlagring och körserver kan ta emot v3. `/advanced` är en separat v3-native arbetsyta med graf-/faktaredigering, source-faithful projekt- och CSV/XLSX/ODS-import, explicita kolumnmappningar, atomisk validering och körinitiering. Den gamla v1/v2-redigeraren har egen kompatibilitetsgrind och har inte förvandlats till en v3-projektion.
 
 ## Testgrindar
 
