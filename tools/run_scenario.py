@@ -107,6 +107,19 @@ def _stop_process_group(process: subprocess.Popen[str]) -> None:
     terminate_process_group(process, grace=5.0)
 
 
+def _write_process_group_or_reap(process: subprocess.Popen[str], path: Path) -> None:
+    """Never abandon a launched detached native engine on a failed PID journal.
+
+    The app's parent process cannot infer this PGID if publication fails;
+    cleanup therefore belongs to the spawning runner itself.
+    """
+    try:
+        _save_process_group(path, process.pid)
+    except BaseException:
+        _stop_process_group(process)
+        raise
+
+
 def engine_run_exceeds_storage_limit(run_root: Path) -> bool:
     """Check native output quota without following symlinks.
 
@@ -305,12 +318,13 @@ def main() -> int:
     log_text = ""
     process_group_written = False
     memory_series = MemorySeries()
+    process: subprocess.Popen[str] | None = None
     try:
         launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
         with tempfile.TemporaryFile() as output_stream:
             process = subprocess.Popen(["bash", "-lc", launch], cwd=engine_root, stdout=output_stream, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=lambda: _set_engine_limits(args.timeout))
             if args.process_pgid_file:
-                _save_process_group(args.process_pgid_file.resolve(), process.pid)
+                _write_process_group_or_reap(process, args.process_pgid_file.resolve())
                 process_group_written = True
             started = time.monotonic()
             next_memory_sample = 0.0
@@ -348,6 +362,10 @@ def main() -> int:
     except OSError as error:
         log_text, exit_code, timed_out = str(error), None, False
     finally:
+        # A detached OMNeT++ group must not survive early runner errors
+        # (including failed PID publication, log or quota I/O).
+        if process is not None and process.poll() is None:
+            _stop_process_group(process)
         if process_group_written and args.process_pgid_file:
             args.process_pgid_file.unlink(missing_ok=True)
     log_path = run_root / "run.log"

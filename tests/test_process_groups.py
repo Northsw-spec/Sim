@@ -9,11 +9,43 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from sim.processes import terminate_process_group
+from tools.run_scenario import _write_process_group_or_reap
 
 
 class ProcessGroupTests(unittest.TestCase):
+    def test_failed_native_pid_publication_reaps_spawned_group(self):
+        process = mock.Mock(pid=7654321)
+        with (
+            mock.patch("tools.run_scenario._save_process_group",
+                       side_effect=OSError("injected full disk")) as writer,
+            mock.patch("tools.run_scenario._stop_process_group") as terminator,
+        ):
+            with self.assertRaisesRegex(OSError, "injected full disk"):
+                _write_process_group_or_reap(
+                    process, Path("/tmp/sim-injected-group-id")
+                )
+        writer.assert_called_once_with(
+            Path("/tmp/sim-injected-group-id"), process.pid
+        )
+        terminator.assert_called_once_with(process)
+
+    def test_successful_native_pid_publication_does_not_stop_engine(self):
+        process = mock.Mock(pid=7654322)
+        with (
+            mock.patch("tools.run_scenario._save_process_group") as writer,
+            mock.patch("tools.run_scenario._stop_process_group") as terminator,
+        ):
+            _write_process_group_or_reap(
+                process, Path("/tmp/sim-pid-publication-ok")
+            )
+        writer.assert_called_once_with(
+            Path("/tmp/sim-pid-publication-ok"), process.pid
+        )
+        terminator.assert_not_called()
+
     def test_leader_exits_but_ignoring_child_is_still_terminated(self):
         if not Path("/proc").is_dir():
             self.skipTest("Linux procfs is required")
