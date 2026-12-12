@@ -333,6 +333,7 @@
     "webapp/typed-editor.js",
     "webapp/ui-lifecycle.js",
     "webapp/v3-dhcp.js",
+    "webapp/v3-native-root.js",
     "webapp/v3-run.js",
     "webapp/v3.css",
     "webapp/v3.html",

@@ -111,6 +111,13 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(run_status, 200)
         self.assertIn(b"/api/runs", run_module)
         self.assertIn(b"SimRunProof.describe", run_module)
+        native_status, native_module = self.call(
+            "GET", "/v3-native-root.js", authenticated=False)
+        self.assertEqual(native_status, 200)
+        self.assertIn(b"SimV3NativeRoot", native_module)
+        self.assertIn(b"native-root-icmp-probe", native_module)
+        self.assertLess(page.index(b'src="/v3-native-root.js"'),
+                        page.index(b'src="/v3.js"'))
         self.assertLess(page.index(b'src="/v3-run.js"'), page.index(b'src="/v3.js"'))
 
     def test_authentication_cors_and_real_web_assets(self):
