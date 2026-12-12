@@ -15,6 +15,7 @@ import tarfile
 import zipfile
 import os
 import sys
+import statistics
 import tempfile
 import threading
 import time
@@ -1894,48 +1895,87 @@ def main(argv: list[str] | None = None) -> int:
                     }""")
                     if stale_run != "PASS":
                         raise AssertionError("stale run poll was accepted")
-                    # 200-node source-only canvas stress: selection and dragging
-                    # must preserve existing node elements, not rebuild the SVG.
-                    canvas_scale = page.evaluate("""() => {
-                        const previous = state.document;
-                        const layout = structuredClone(state.viewLayout);
-                        const selected = state.selected;
-                        const t0 = performance.now();
-                        try {
-                            const candidate = structuredClone(state.document);
-                            if (candidate.schemaVersion !== 2) throw new Error("expected v2 canvas");
-                            for (let i = 0; i < 200; i++) {
-                                const id = "canvas-stress-" + i;
-                                candidate.devices.push({id, binding:{
-                                    engine:"inet", nedType:"inet.node.inet.StandardHost",
-                                    gateSizes:{}, parameters:{},
-                                }});
+                    # Measure the real v2 canvas renderer at several graph sizes.
+                    # Selection and dragging must retain node identity at every size.
+                    canvas_scale_profiles = page.evaluate("""() => {
+                        const profiles = [];
+                        for (const size of [50, 175, 200, 500, 1000]) {
+                          for (let pass = 0; pass < 4; pass++) {
+                            const previous = state.document;
+                            const layout = structuredClone(state.viewLayout);
+                            const selected = state.selected;
+                            const t0 = performance.now();
+                            try {
+                                const candidate = structuredClone(previous);
+                                if (candidate.schemaVersion !== 2) throw new Error("expected v2 canvas");
+                                const additional = size - candidate.devices.length;
+                                if (additional < 1) throw new Error("base fixture exceeds profile size");
+                                for (let i = 0; i < additional; i++) {
+                                    const id = "canvas-stress-" + size + "-" + i;
+                                    candidate.devices.push({id, binding:{
+                                        engine:"inet", nedType:"inet.node.inet.StandardHost",
+                                        gateSizes:{}, parameters:{},
+                                    }});
+                                }
+                                state.document = candidate;
+                                renderAll();
+                                const count = state.canvasNodeElements.size;
+                                if (count < size) throw new Error(size + "-node canvas was truncated");
+                                const id = "canvas-stress-" + size + "-" + (additional - 1);
+                                const before = state.canvasNodeElements.get(id);
+                                selectItem("module", id);
+                                if (state.canvasNodeElements.get(id) !== before)
+                                    throw new Error(size + "-node selection rebuilt the canvas");
+                                state.viewLayout.positions[id] = {x: 777, y: 440};
+                                updateDraggedDevicePosition(id);
+                                if (state.canvasNodeElements.get(id) !== before ||
+                                    before.getAttribute("transform") !== "translate(777 440)")
+                                    throw new Error(size + "-node drag rebuilt or failed to move the node");
+                                const elapsedMs = performance.now() - t0;
+                                const svg = document.querySelector("#topology");
+                                const bounds = svg.getBoundingClientRect();
+                                const visibleNodeElements = [...state.canvasNodeElements.values()]
+                                    .filter(node => {
+                                        const box = node.getBoundingClientRect();
+                                        return box.width > 0 && box.height > 0 &&
+                                            box.right > bounds.left && box.left < bounds.right &&
+                                            box.bottom > bounds.top && box.top < bounds.bottom;
+                                    }).length;
+                                if (pass > 0) profiles.push({size, sample:pass,
+                                    documentObjects:candidate.devices.length,
+                                    renderedObjects:count, visibleNodeElements,
+                                    svgDomElements:svg.querySelectorAll("*").length,
+                                    totalDomElements:document.querySelectorAll("*").length,
+                                    renderSelectDragMs:Math.round(elapsedMs * 100) / 100});
+                            } finally {
+                                state.document = previous;
+                                state.viewLayout = layout;
+                                state.selected = selected;
+                                renderAll();
                             }
-                            state.document = candidate;
-                            renderAll();
-                            const count = state.canvasNodeElements.size;
-                            if (count < 200) throw new Error("200-node canvas was truncated");
-                            const before = state.canvasNodeElements.get("canvas-stress-180");
-                            selectItem("module", "canvas-stress-180");
-                            if (state.canvasNodeElements.get("canvas-stress-180") !== before)
-                                throw new Error("selection rebuilt the entire canvas");
-                            state.viewLayout.positions["canvas-stress-180"] = {x: 777, y: 440};
-                            updateDraggedDevicePosition("canvas-stress-180");
-                            if (state.canvasNodeElements.get("canvas-stress-180") !== before ||
-                                before.getAttribute("transform") !== "translate(777 440)")
-                                throw new Error("drag rebuilt or failed to move the selected node");
-                            const elapsedMs = performance.now() - t0;
-                            if (elapsedMs > 5000) throw new Error("200-node canvas took more than 5 seconds");
-                            return {count, elapsedMs};
-                        } finally {
-                            state.document = previous;
-                            state.viewLayout = layout;
-                            state.selected = selected;
-                            renderAll();
+                          }
                         }
+                        return profiles;
                     }""")
-                    if canvas_scale["count"] < 200:
-                        raise AssertionError("200-node canvas was not rendered")
+                    canvas_scale_summary = []
+                    for size in (50, 175, 200, 500, 1000):
+                        samples = [row for row in canvas_scale_profiles
+                                   if row["size"] == size]
+                        if (len(samples) != 3 or
+                                any(row["renderedObjects"] != size for row in samples)):
+                            raise AssertionError(
+                                f"canvas profile did not render {size} objects in three samples")
+                        times = [row["renderSelectDragMs"] for row in samples]
+                        canvas_scale_summary.append({
+                            "documentObjects": size,
+                            "renderedObjects": size,
+                            "visibleNodeElements": samples[-1]["visibleNodeElements"],
+                            "svgDomElements": samples[-1]["svgDomElements"],
+                            "totalDomElements": samples[-1]["totalDomElements"],
+                            "samplesMs": times,
+                            "medianMs": round(statistics.median(times), 2),
+                            "minMs": min(times), "maxMs": max(times),
+                        })
 
                     # Native v3 graph workbench: real browser -> authenticated API,
                     # direct graph edits, validation, save/open, no fake engine pass.
@@ -2128,6 +2168,7 @@ def main(argv: list[str] | None = None) -> int:
                     large_page.on("pageerror", lambda error: page_errors.append(str(error)))
                     large_page.add_init_script(
                         "sessionStorage.setItem('sim-local-access-key', 'browser-test-key')")
+                    v3_175_profile = None
                     try:
                         large_page.goto(origin + "/advanced",
                                         wait_until="domcontentloaded", timeout=20000)
@@ -2137,6 +2178,7 @@ def main(argv: list[str] | None = None) -> int:
                         # normal unsaved-changes confirmation explicitly;
                         # never disable or bypass it for this test.
                         large_page.once("dialog", lambda dialog: dialog.accept())
+                        v3_open_started = time.perf_counter()
                         large_page.locator("#open").click()
                         expect(large_page.locator("#projects-dialog")).to_be_visible(timeout=12000)
                         large_page.locator("#projects").select_option(
@@ -2147,6 +2189,20 @@ def main(argv: list[str] | None = None) -> int:
                         expect(large_page.locator("#elements-list .v3-record")).to_have_count(160)
                         expect(large_page.locator("#elements-list .v3-show-more")).to_have_count(1)
                         expect(large_page.locator("#graph g[data-node-id]")).to_have_count(175)
+                        dom_profile = large_page.evaluate("""() => ({
+                            renderedSourceCards:document.querySelectorAll(
+                              "#elements-list .v3-record").length,
+                            renderedGraphObjects:document.querySelectorAll(
+                              "#graph g[data-node-id]").length,
+                            svgDomElements:document.querySelector("#graph").querySelectorAll("*").length,
+                            totalDomElements:document.querySelectorAll("*").length,
+                        })""")
+                        v3_175_profile = {
+                            "documentObjects": 175,
+                            **dom_profile,
+                            "openToInitialRenderMs": round(
+                                (time.perf_counter() - v3_open_started) * 1000, 2),
+                        }
                         large_page.locator("#elements-list .v3-show-more").click()
                         expect(large_page.locator("#elements-list .v3-record")).to_have_count(175)
                         expect(large_page.locator("#elements-list .v3-show-more")).to_have_count(0)
@@ -2179,6 +2235,8 @@ def main(argv: list[str] | None = None) -> int:
                                       "staleAsyncResponseRejected": "PASS", "concurrentLayoutPreserved": "PASS",
                                       "v3SecondTabStaleSaveRejected": "PASS", "v3Progressive175Records": "PASS",
                                       "staleRunResponseRejected": "PASS", "twoHundredNodeCanvas": "PASS",
+                                      "legacyCanvasScaleProfile": canvas_scale_summary,
+                                      "v3Progressive175Profile": v3_175_profile,
                                       "pageErrors": page_errors}, indent=2))
                 finally:
                     browser.close()

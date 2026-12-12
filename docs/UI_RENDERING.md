@@ -1,6 +1,6 @@
 # Källtrogen v3-rendering och stora topologier
 
-Datum: 2026-12-11. Detta dokument beskriver webbläsarens
+Datum: 2026-12-12. Detta dokument beskriver webbläsarens
 presentationsarkitektur, inte simuleringsmotorns prestanda.
 
 ## Produktgräns
@@ -64,11 +64,45 @@ befintligt objekt tyst hoppa över en nödvändig omritning.
    bevarar identiteten på oförändrade DOM-noder.
 
 Detta är en faktisk DOM-/funktionalitetstest och
-inte en mätning av maximalt antal INET-enheter,
-grafikkortsminne eller tidsåtgång i millisekunder.
+inte en mätning av maximalt antal INET-enheter eller
+grafikkortsminne.
 För mycket stora nät kan ytterligare culling,
 viewport-rendering och profilerad layout behövas,
 men aldrig med förlust av käll- eller motordata.
+
+### Mätprofil för webbläsarens UI
+
+`tools/browser_smoke.py` mäter också legacy-canvasen i Chromium
+156.0.8078.79 vid 1440×900. Varje storlek körs en gång som uppvärmning
+och därefter tre gånger. Tiden omfattar kloning av källdokumentet,
+full SVG-rendering, val av enhet och en positionsuppdatering via samma
+UI-funktion som används vid drag. Ingen simulering startas. Tabellen visar
+median och min–max för de tre mätningarna; det är observationer från en
+lokal miljö, inte en jämförelse med en äldre revision eller en generell
+prestandagaranti.
+
+| Källdokumentets enheter | Renderade enheter | Noder som skär viewporten | SVG-element | DOM-element totalt | Klon + render + val + flytt (median; min–max) |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 50 | 49 | 409 | 1 399 | 9,8 ms; 9,7–11,1 ms |
+| 175 | 175 | 138 | 1 409 | 3 149 | 47,3 ms; 34,2–50,6 ms |
+| 200 | 200 | 154 | 1 609 | 3 499 | 28,2 ms; 25,0–46,4 ms |
+| 500 | 500 | 366 | 4 009 | 7 699 | 85,6 ms; 58,6–86,4 ms |
+| 1 000 | 1 000 | 718 | 8 009 | 14 699 | 134,8 ms; 117,1–159,3 ms |
+
+`rendered` räknar aktiva SVG-nodobjekt. `Noder som skär viewporten`
+räknar nodkort vars skärmrektangel korsar canvasens rektangel; det är ingen
+viewport-culling. DOM-räkningen omfattar hela dokumentet, inte bara grafen.
+En separat v3-mätning öppnade ett sparat dokument med 175 grupper via den
+vanliga projektväljaren: 160 listkort och 175 SVG-grupper var synliga i den
+första uppdateringen, med 878 element under graf-SVG:n och 2 158 DOM-element
+totalt. Uppackningen från klick på Öppna till detta DOM-tillstånd tog 317,5 ms
+i samma körning; den tiden inkluderar API-anrop och validering och är därför
+inte en isolerad renderartid.
+
+Profilen belastar den befintliga v2-canvasrenderaren. Den ger ingen före/efter-
+jämförelse och motiverar inte i sig en optimering. De separata v3-kontrollerna
+fortsätter att verifiera stegvis listvisning, fullständig grafrepresentation
+och identitetsbevarande för oförändrade DOM-element.
 
 
 ## Explicit native construction vs observed behavior
