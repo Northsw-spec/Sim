@@ -39,6 +39,19 @@
     $, api, state, ensureUnchanged, showForm, createField, jsonField, commit, statusText
   });
 
+  let replacementGeneration = 0;
+  let projectListGeneration = 0;
+  function beginReplacement() {
+    return {epoch:state.epoch, generation:++replacementGeneration};
+  }
+  function isCurrentReplacement(token) {
+    return token.epoch===state.epoch &&
+      token.generation===replacementGeneration;
+  }
+  function requireCurrentReplacement(token) {
+    if (!isCurrentReplacement(token))
+      throw Error("Ett senare arbetsytebyte ersatte det pågående svaret.");
+  }
   function ensureUnchanged(epoch) {
     if (state.epoch !== epoch) throw Error("Arbetsytan ändrades under förfrågan; inget skrevs över.");
   }
@@ -69,6 +82,10 @@
       state.document = verified.document;
       state.layout = verified.viewLayout;
       state.epoch++;
+      // A committed document change also invalidates pending project lists
+      // and replacement operations that were started from the old revision.
+      replacementGeneration++;
+      projectListGeneration++;
       state.dirty = true;
       state.run = null;
       $("run-status").textContent = "Dokumentet har ändrats. Tidigare motorresultat gäller inte denna revision.";
@@ -91,6 +108,8 @@
     state.dirty = !options.saved;
     state.run = null;
     state.epoch++;
+    replacementGeneration++;
+    projectListGeneration++;
     updateReadiness(verified);
     $("run-status").textContent = "Ingen motorkörning för aktuell dokumentrevision.";
     render();
@@ -325,9 +344,11 @@ function createField(container, label, name, value, type="text", opts=null) {
   }
 
   async function doOpen(){
-    if(!checkAbandon())return;
+    if(state.busy||!checkAbandon())return;
+    const epoch=state.epoch,generation=++projectListGeneration;
     try{
       const items=(await api("/api/projects")).items;
+      if(epoch!==state.epoch||generation!==projectListGeneration||state.busy)return;
       const select=$("projects");select.replaceChildren();
       for(const project of items){
         const option=document.createElement("option");
@@ -335,48 +356,61 @@ function createField(container, label, name, value, type="text", opts=null) {
         select.append(option);
       }
       $("projects-error").textContent="";
+      $("confirm-open").disabled=false;
       $("projects-dialog").showModal();
-    }catch(e){statusText(e.message);}
+    }catch(e){
+      if(epoch===state.epoch&&generation===projectListGeneration)
+        statusText(e.message);
+    }
   }
 
   async function confirmOpen(){
+    if(state.busy)return;
     const id=$("projects").value;if(!id)return;
-    const epoch=state.epoch;$("confirm-open").disabled=true;
+    const token=beginReplacement();$("confirm-open").disabled=true;
     try{
       const project=await api("/api/projects/"+encodeURIComponent(id));
+      requireCurrentReplacement(token);
       let d=project.document, saved=d.schemaVersion===3;
       if(!saved){
         const migrated=await api("/api/projects/migrate",{document:d,targetVersion:3});
+        requireCurrentReplacement(token);
         d=migrated.document;
       }
       const verified=await validate(d,project.viewLayout);
-      ensureUnchanged(epoch);
+      requireCurrentReplacement(token);
       setDocument(verified,{id:saved?id:null,revision:saved?project.document.revision:null,
         name:project.name,saved});
       $("projects-dialog").close();
       statusText(saved?"V3-projekt öppnat.":"Äldre projekt migrerat till v3 som ny osparad kopia.");
-    }catch(e){$("projects-error").textContent=e.message;}
-    finally{$("confirm-open").disabled=false;}
+    }catch(e){
+      if(isCurrentReplacement(token))$("projects-error").textContent=e.message;
+    }finally{
+      if(isCurrentReplacement(token))$("confirm-open").disabled=false;
+    }
   }
 
   async function doImport(file){
-    if(!file||!checkAbandon())return;
-    const epoch=state.epoch;
+    if(!file||state.busy||!checkAbandon())return;
+    const token=beginReplacement();
     try{
       if(file.size>4*1024*1024)throw Error("Projektfilen överskrider 4 MiB.");
       const parsed=JSON.parse(await file.text());
+      requireCurrentReplacement(token);
       const project=parsed.document?parsed:{document:parsed,viewLayout:{}};
       if(!project.document || typeof project.document!=="object")throw Error("Saknar dokument.");
       let d=project.document;
       if(d.schemaVersion!==3){
         d=(await api("/api/projects/migrate",{document:d,targetVersion:3})).document;
+        requireCurrentReplacement(token);
       }
       const result=await validate(d,project.viewLayout||{});
-      ensureUnchanged(epoch);
+      requireCurrentReplacement(token);
       setDocument(result,{name:project.name||file.name.replace(/\.(sim|json)$/i,""),saved:false});
       statusText("Projektfil validerad och importerad som v3. Inga nätverksfakta infererades.");
-    }catch(e){statusText("Import avvisad: "+e.message);}
-    finally{$("import-file").value="";}
+    }catch(e){
+      if(isCurrentReplacement(token))statusText("Import avvisad: "+e.message);
+    }finally{$("import-file").value="";}
   }
 
   function doExport(){
@@ -541,10 +575,16 @@ function createField(container, label, name, value, type="text", opts=null) {
       state.name=$("project-name").value.trim();state.dirty=true;render();
     });
     $("new").addEventListener("click",async()=>{
-      if(!checkAbandon())return;
-      try{const result=await validate(newGraph(),{positions:{},zoom:1});
-        setDocument(result,{name:"Nytt v3-nätverk"});statusText("Ny v3-graf skapad.");}
-      catch(e){statusText(e.message);}
+      if(state.busy||!checkAbandon())return;
+      const token=beginReplacement();
+      try{
+        const result=await validate(newGraph(),{positions:{},zoom:1});
+        requireCurrentReplacement(token);
+        setDocument(result,{name:"Nytt v3-nätverk"});
+        statusText("Ny v3-graf skapad.");
+      }catch(e){
+        if(isCurrentReplacement(token))statusText(e.message);
+      }
     });
     $("validate").addEventListener("click",validateCurrent);
     $("save").addEventListener("click",doSave);

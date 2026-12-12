@@ -2142,6 +2142,49 @@ def main(argv: list[str] | None = None) -> int:
                                != base_view.get("layoutRevision", 0) + 1):
                         raise AssertionError(
                             "conflict overwrote source or failed to preserve peer layout")
+                    # A queued old project list must not reopen an obsolete
+                    # modal after a new v3 document has been validated.
+                    stale_list = graph_page.evaluate("""async () => {
+                        const previousFetch = window.fetch;
+                        const previousConfirm = window.confirm;
+                        let opened, release;
+                        const started = new Promise(resolve => opened = resolve);
+                        const status = document.getElementById("status");
+                        try {
+                            window.confirm = () => true;
+                            window.fetch = (...args) => {
+                                if (String(args[0]) === "/api/projects") {
+                                    opened();
+                                    return new Promise(resolve => {
+                                        release = () => resolve(previousFetch(...args));
+                                    });
+                                }
+                                return previousFetch(...args);
+                            };
+                            document.getElementById("open").click();
+                            await started;
+                            document.getElementById("new").click();
+                            for (let n = 0; n < 180; n++) {
+                                if (status.textContent.includes("Ny v3-graf skapad.")) break;
+                                await new Promise(resolve => setTimeout(resolve, 25));
+                            }
+                            if (!status.textContent.includes("Ny v3-graf skapad."))
+                                throw Error("new document was not committed");
+                            release();
+                            for (let n = 0; n < 180; n++) {
+                                await new Promise(resolve => setTimeout(resolve, 25));
+                                if (document.getElementById("projects-dialog").open)
+                                    throw Error("stale project list reopened over a newer document");
+                            }
+                            return "PASS";
+                        } finally {
+                            release?.();
+                            window.fetch = previousFetch;
+                            window.confirm = previousConfirm;
+                        }
+                    }""")
+                    if stale_list != "PASS":
+                        raise AssertionError("stale v3 project list was accepted")
                     graph_page.close()
 
                     # Progressive source-list rendering with a real persisted
