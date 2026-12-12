@@ -6,7 +6,7 @@
 **Föregående utvecklingsspår:** PR #3 mergad; `feature/protocol-neutral-domain-v3` raderad.  
 **Aktiv fas:** `P0-CI-GOVERNANCE`  
 **Fasstatus:** `IN_PROGRESS` – **inte levererad**.  
-**Aktivt implementationsspår:** `maintenance/post-merge-ci-governance` (en enda underhålls-PR mot `main`).  
+**Aktivt implementationsspår:** [PR #4](https://github.com/Northsw-spec/Sim/pull/4) (Draft), `maintenance/post-merge-ci-governance` → `main`.  
 **Produktstatus:** Teknisk baslinje integrerad; **inte produktionsklar eller Packet Tracer-ekvivalent**.
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
