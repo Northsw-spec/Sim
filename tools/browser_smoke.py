@@ -2121,6 +2121,43 @@ def main(argv: list[str] | None = None) -> int:
                     expect(graph_page.locator("#run")).to_be_disabled()
                     expect(graph_page.locator("#status")).to_contain_text(
                         "Källtroget v3-importkvitto",timeout=12000)
+                    # A previously started real file inspection is no longer
+                    # authorized to populate the dialog after it is closed.
+                    graph_page.locator("#table-import").click()
+                    graph_page.locator("#table-files").set_input_files({
+                        "name": "stale-inspect.csv", "mimeType": "text/csv",
+                        "buffer": b"id,kind,kindVersion,data,references\n"
+                                  b"stale,network.routing.bgp,1,{},[]\n",
+                    })
+                    stale_inspect = graph_page.evaluate("""async () => {
+                        const realFetch=window.fetch;
+                        let announce,release;
+                        const started=new Promise(resolve=>announce=resolve);
+                        try{
+                            window.fetch=(...args)=>{
+                                if(String(args[0])==="/api/import/inspect"){
+                                    return realFetch(...args).then(response=>new Promise(resolve=>{
+                                        release=()=>resolve(response); announce();
+                                    }));
+                                }
+                                return realFetch(...args);
+                            };
+                            document.getElementById("table-inspect").click();
+                            await started;
+                            document.getElementById("table-close").click();
+                            release();
+                            for(let n=0;n<40;n++)await new Promise(resolve=>setTimeout(resolve,20));
+                            const dialog=document.getElementById("table-dialog");
+                            if(dialog.open||!document.getElementById("table-mapping").hidden||
+                               document.getElementById("table-receipt").textContent)
+                                throw Error("closed import dialog accepted obsolete inspection");
+                            return "PASS";
+                        }finally{
+                            release?.();window.fetch=realFetch;
+                        }
+                    }""")
+                    if stale_inspect!="PASS":
+                        raise AssertionError("obsolete v3 import inspection was accepted")
                     graph_page.screenshot(path=str(screenshot_dir / "v3-native-workbench.png"))
                     # Two-tab adversarial conflict: another real browser tab
                     # saves a presentation-only change while the v3 editor has

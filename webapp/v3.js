@@ -446,7 +446,7 @@ function createField(container, label, name, value, type="text", opts=null) {
     statusText("Källtroget v3-projekt exporterat.");
   }
 
-  const sourceImport = {uploads:[],reports:[],candidate:null,epoch:null};
+  const sourceImport = {uploads:[],reports:[],candidate:null,epoch:null,generation:0};
   const sourceRequired = {
     elements:["id","kind","properties"],
     relations:["id","kind","sourceId","targetId","properties"],
@@ -458,9 +458,16 @@ function createField(container, label, name, value, type="text", opts=null) {
   };
 
   function resetTablePreview(){
+    // Every mapping, input or dialog change invalidates earlier async
+    // inspection/preview receipts, including responses from an old document.
+    sourceImport.generation++;
     sourceImport.candidate=null;sourceImport.epoch=null;
     $("table-apply").disabled=true;
     $("table-receipt").textContent="";
+  }
+  function currentTableOperation(epoch,generation){
+    return epoch===state.epoch&&generation===sourceImport.generation&&
+      $("table-dialog").open;
   }
 
   function tableSource(){
@@ -511,34 +518,43 @@ function createField(container, label, name, value, type="text", opts=null) {
     $("table-error").textContent="";
     $("table-mapping").hidden=true;
     resetTablePreview();
-    const files=[...$("table-files").files];
-    if(!files.length||files.length>20)throw Error("Välj 1–20 källfiler.");
-    const total=files.reduce((sum,f)=>sum+f.size,0);
-    if(total>10*1024*1024)throw Error("Välj högst 10 MiB i webbläsaren för säker begäransstorlek.");
-    sourceImport.uploads=await Promise.all(files.map(async file=>({
-      fileName:file.name,contentBase64:await fileToBase64(file)
-    })));
-    const inspected=await api("/api/import/inspect",{files:sourceImport.uploads});
-    sourceImport.reports=inspected.files||[];
-    const options=$("table-source");
-    options.replaceChildren();
-    for(let i=0;i<sourceImport.reports.length;i++){
-      const report=sourceImport.reports[i];
-      report.tables.forEach((table,j)=>{
-        if(!table.headers.length)return;
-        const option=document.createElement("option");option.value=i+":"+j;
-        option.textContent=report.fileName+" · "+table.name+
-          " ("+table.rows.length+" datarader)";
-        options.append(option);
-      });
+    const epoch=state.epoch,generation=sourceImport.generation;
+    try{
+      const files=[...$("table-files").files];
+      if(!files.length||files.length>20)throw Error("Välj 1–20 källfiler.");
+      const total=files.reduce((sum,f)=>sum+f.size,0);
+      if(total>10*1024*1024)throw Error("Välj högst 10 MiB i webbläsaren för säker begäransstorlek.");
+      const uploads=await Promise.all(files.map(async file=>({
+        fileName:file.name,contentBase64:await fileToBase64(file)
+      })));
+      if(!currentTableOperation(epoch,generation))return;
+      const inspected=await api("/api/import/inspect",{files:uploads});
+      if(!currentTableOperation(epoch,generation))return;
+      sourceImport.uploads=uploads;
+      sourceImport.reports=inspected.files||[];
+      const options=$("table-source");
+      options.replaceChildren();
+      for(let i=0;i<sourceImport.reports.length;i++){
+        const report=sourceImport.reports[i];
+        report.tables.forEach((table,j)=>{
+          if(!table.headers.length)return;
+          const option=document.createElement("option");option.value=i+":"+j;
+          option.textContent=report.fileName+" · "+table.name+
+            " ("+table.rows.length+" datarader)";
+          options.append(option);
+        });
+      }
+      if(!options.options.length)throw Error("Inga läsbara tabeller med rubriker hittades.");
+      $("table-mapping").hidden=false;
+      renderTableFields();
+    }catch(error){
+      if(currentTableOperation(epoch,generation))throw error;
     }
-    if(!options.options.length)throw Error("Inga läsbara tabeller med rubriker hittades.");
-    $("table-mapping").hidden=false;
-    renderTableFields();
   }
 
   async function previewTableImport(){
     resetTablePreview();
+    const epoch=state.epoch,generation=sourceImport.generation;
     const source=tableSource(),target=$("table-target").value;
     const columns={};
     for(const selection of $("table-fields").querySelectorAll("[data-map]")){
@@ -549,12 +565,11 @@ function createField(container, label, name, value, type="text", opts=null) {
     const unique=new Set(Object.values(columns));
     if(unique.size!==Object.values(columns).length)
       throw Error("Samma källkolumn får inte användas för flera olika v3-fält.");
-    const epoch=state.epoch;
     const result=await api("/api/import/apply",{
-      document:state.document,files:sourceImport.uploads,
+      document:clone(state.document),files:sourceImport.uploads,
       mappings:[{fileName:source.report.fileName,tableIndex:source.index,target,columns}]
     });
-    ensureUnchanged(epoch);
+    if(!currentTableOperation(epoch,generation))return;
     sourceImport.candidate=result;
     sourceImport.epoch=epoch;
     $("table-apply").disabled=false;
@@ -618,6 +633,12 @@ function createField(container, label, name, value, type="text", opts=null) {
       $("table-dialog").showModal();
     });
     $("table-close").addEventListener("click",()=>$("table-dialog").close());
+    $("table-dialog").addEventListener("close",resetTablePreview);
+    $("table-files").addEventListener("change",()=>{
+      sourceImport.uploads=[];sourceImport.reports=[];
+      $("table-mapping").hidden=true;
+      resetTablePreview();
+    });
     $("table-inspect").addEventListener("click",async()=>{
       try{await inspectTableFiles();}
       catch(e){$("table-error").textContent=e.message;}
