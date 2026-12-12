@@ -1,8 +1,9 @@
-# Sim PR #3 – capability status and merge readiness
+# Sim PR #3 – historical capability status at merge
 
 **Review date:** 2026-12-12  
-**PR:** `Northsw-spec/Sim` #3, `feature/protocol-neutral-domain-v3` → `main`  
-**Disposition:** Keep as Draft; do not merge until the owner approves.
+**Historical PR:** [#3](https://github.com/Northsw-spec/Sim/pull/3), `feature/protocol-neutral-domain-v3` → `main` (squash-merged 2026-12-12; feature branch deleted).  
+**Baseline:** PR head `6fe549c57d36e0189aa0d02ba8500a7faa71165d` (last passing Static/Linux/native) → `main` squash commit `538753d56858ea62556aaa27cf5a20bf63d157f6`. Both snapshots have identical Git trees but different commit SHAs.  
+**Current phase/PR:** See **[CURRENT_PHASE.md](CURRENT_PHASE.md)**. This file is historical acceptance evidence, **not an instruction to keep PR #3 open**.
 
 This document states what the product and its evidence demonstrate. A schema,
 adapter, discovered INET type or passing source test alone does not establish
@@ -77,15 +78,15 @@ EtherChannel/LACP, SNMP/syslog and vendor CLI.
 
 ## Scope of merge versus release
 
-A green, SHA-matched technical merge candidate is not a production or
-commercial release authorization. Merge still requires independent code
-review, the owner's explicit approval, and preservation of the raw evidence.
+The historical green, SHA-matched merge candidate was **merged** on 2026-12-12.
+That merge is not a production or commercial release authorization. Further
+release approval still requires independent review and preserved raw evidence.
 The workflows now pin Node 24-based GitHub Actions by commit SHA, validate all first-party
 browser JavaScript syntax and retain CI artifacts for 30 days. This retention
 is still finite and must not be confused with a permanent evidence archive.
 Commercial/public distribution remains gated by licensing, threat modeling,
-dependency provenance and upstream binary authenticity. Until those decisions
-are recorded, the PR must remain Draft.
+dependency provenance and upstream binary authenticity. These gates remain
+open **despite the historical PR having been merged**.
 
 The v3 browser graph now initially renders at most 256 authored node/group
 objects and 512 drawable relations, with an explicit button to show more. The underlying source and
@@ -93,7 +94,7 @@ native-engine input remain complete; browser smoke checks the 300-node
 progressive view and its full expansion. This is a DOM scalability control,
 not a performance guarantee for every valid 4,096-device source.
 
-## Merge gates
+## Historical PR #3 merge gates (not a current open PR)
 
 1. **CI:** Static source/browser checks, the Linux archive build/smoke and the
    pinned native engine workflow must all pass on the current PR head. Confirm
@@ -112,11 +113,10 @@ not a performance guarantee for every valid 4,096-device source.
    pinned engine bundle. The review commit adds this status document and
    corrects stale capability descriptions. Changes were classified and
    critical execution/evidence paths inspected; this does not replace a
-   second human review. Keep Draft while review is outstanding. The branch
-   carried 1004 commits before this review commit, so a squash merge is the
-   cleaner history if approved. Record the verified PR-head SHA separately
-   from the resulting squash SHA; rerun proof after merge if evidence for the
-   exact `main` commit is required. Do not rewrite or force-push the branch.
+   second human review. The branch carried 1004 commits before this review;
+   a squash merge was performed on 2026-12-12. Its resulting `main` SHA is
+   different from the last tested PR head, so new exact-`main` CI is required
+   for post-merge evidence. See [CURRENT_PHASE.md](CURRENT_PHASE.md).
 
 ## Release and operational limits
 
@@ -128,5 +128,6 @@ not a performance guarantee for every valid 4,096-device source.
 - The checked-in OMNeT++ Academic Public License 1.1 is non-commercial absent
   separate permission; INET is LGPL-3.0. Public or commercial redistribution
   needs an upstream license review and any required permission.
-- Main has no required branch-protection checks configured. PR check success
-  does not replace the owner's merge policy or an independent review.
+- At the 2026-12-12 P0 baseline, `main` had no required branch-protection
+  checks. Enabling/enforcing these is an open P0 task; verify live settings
+  before treating that condition as current.
