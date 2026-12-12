@@ -83,6 +83,8 @@ analyzer().then(() => {
         self.assertIn('"/v3-native-root.js": "v3-native-root.js"', app)
         native_editor = (ROOT / "webapp/v3-native-root.js").read_text(encoding="utf-8")
         self.assertIn('"native-root-icmp-probe"', native_editor)
+        self.assertIn('"native-root-icmp-probes"', native_editor)
+        self.assertIn('d.simulation.nativeRoot.icmpProbes=icmpProbes', native_editor)
         self.assertIn("d.simulation.nativeRoot.icmpProbe=icmpProbe", native_editor)
 
 

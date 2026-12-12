@@ -201,6 +201,23 @@ def main(argv: list[str] | None = None) -> int:
                         "#field-native-root-icmp-probe").input_value())
                     if probe != {"source": "client", "destination": "server", "count": 3}:
                         raise AssertionError("native ICMP probe lost on editor roundtrip")
+                    # Both host PingApps must survive the same real UI save/read
+                    # cycle, while the legacy single-probe authority is cleared.
+                    v3page.locator("#field-native-root-icmp-probe").fill("{}")
+                    v3page.locator("#field-native-root-icmp-probes").fill(
+                        '[{"source":"client","destination":"server","count":3},'
+                        '{"source":"server","destination":"client","count":3}]')
+                    v3page.locator("#confirm-edit").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)
+                    v3page.locator("#edit-native-root").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    multi = json.loads(v3page.locator(
+                        "#field-native-root-icmp-probes").input_value())
+                    if multi != [
+                        {"source": "client", "destination": "server", "count": 3},
+                        {"source": "server", "destination": "client", "count": 3},
+                    ]:
+                        raise AssertionError("two concurrent native PingApps lost on editor roundtrip")
                     v3page.locator("#field-native-root-type").select_option("")
                     v3page.locator("#confirm-edit").click()
                     expect(v3page.locator("#editor-dialog")).to_be_hidden(timeout=12000)

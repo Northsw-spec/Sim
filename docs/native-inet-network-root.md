@@ -119,3 +119,7 @@ Det obligatoriska real-engine-fallet `general-linear-native-icmp-positive` kräv
 ## Utökad verklig nätverksverifiering
 
 De obligatoriska proven omfattar nu även `server → client` och en källbunden `client → server`-konfiguration med nästlad `client.interfaceTable` och en uttryckligt aktiverad `client.status` med `initialStatus=UP`. För båda krävs samma verkliga `pingTxSeq:count >= 2` och `pingRxSeq:count >= 2` från den faktiskt konfigurerade INET `PingApp`, verifierat mot det pinnade råmaterialet. De separata konstruktionsfallen påstår fortfarande inte paketleverans.
+
+## Samtidiga ICMP-källor i native-root
+
+`simulation.nativeRoot.icmpProbes` accepterar en källverifierad lista med en eller två separata `PingApp`, en per värd: `[{"source":"client","destination":"server","count":3},{"source":"server","destination":"client","count":3}]`. Detta använder samma verkliga INET `LinearNetwork` och dess gemensamma OMNeT++-tidlinje. Det äldre `icmpProbe`-formatet stöds oförändrat men får aldrig kombineras med `icmpProbes`. Dubbla källor, konkurrerande `numApps`, okända endpoints och fler än två källor avvisas innan kompilering. Beteendeverifieringen måste genomgå ett nytt obligatoriskt native-fall och oberoende kontroll av rådata.

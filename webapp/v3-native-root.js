@@ -24,16 +24,20 @@
                     "native-root-module-parameters",current?.moduleParameters||{},"textarea");
         createField(container,"Källbunden ICMP-prob (source, destination, count; {} = ingen)",
                     "native-root-icmp-probe",current?.icmpProbe||{},"textarea");
+        createField(container,"Samtidiga ICMP-prober (JSON-lista, 1–2 källor; [] = ingen)",
+                    "native-root-icmp-probes",current?.icmpProbes||[],"textarea");
         $("field-native-root-type").addEventListener("change",()=>{
           $("field-native-root-parameters").value="{}";
           $("field-native-root-module-parameters").value="{}";
           $("field-native-root-icmp-probe").value="{}";
+          $("field-native-root-icmp-probes").value="[]";
         });
         const note=document.createElement("p");note.className="v3-note";
         note.textContent="Native root kräver en tom v3-graf. Befintliga resurser raderas inte. "+
           "Exempel: client med numApps=0 eller client.interfaceTable med displayAddresses=true. "+
           "Skalära INET-slots (1–4 steg) kräver källkontrakt; enkla villkor kräver uttryckligt true-värde på förälderns booleska parameter. "+
-          "En källbunden ICMP-prob stöds bara för Ethernet LinearNetwork client/server. "+
+          "Källbundna ICMP-prober stöds bara för Ethernet LinearNetwork client/server; "+
+          "välj en äldre enkel prob eller en lista med 1–2 olika avsändare. "+
           "NED-källschema innebär inte observerad paketleverans.";
         container.append(note);
       },async()=>{
@@ -41,12 +45,17 @@
         const params=jsonField("native-root-parameters");
         const moduleParams=jsonField("native-root-module-parameters");
         const icmpProbe=jsonField("native-root-icmp-probe");
+        const icmpProbes=jsonField("native-root-icmp-probes");
         if(!params || typeof params!=="object" || Array.isArray(params))
           throw Error("Rootparametrar måste vara ett JSON-objekt.");
         if(!moduleParams || typeof moduleParams!=="object" || Array.isArray(moduleParams))
           throw Error("Undermodulparametrar måste vara ett JSON-objekt.");
         if(!icmpProbe || typeof icmpProbe!=="object" || Array.isArray(icmpProbe))
           throw Error("ICMP-proben måste vara ett JSON-objekt.");
+        if(!Array.isArray(icmpProbes))
+          throw Error("Samtidiga ICMP-prober måste vara en JSON-lista.");
+        if(Object.keys(icmpProbe).length && icmpProbes.length)
+          throw Error("Välj antingen en enkel ICMP-prob eller flera samtidiga prober.");
         await commit(d=>{
           if(type){
             if(d.elements.length||d.relations.length||d.facts.length)
@@ -59,6 +68,8 @@
             };
             if(Object.keys(icmpProbe).length)
               d.simulation.nativeRoot.icmpProbe=icmpProbe;
+            if(icmpProbes.length)
+              d.simulation.nativeRoot.icmpProbes=icmpProbes;
           }else{
             delete d.simulation.nativeRoot;
           }
