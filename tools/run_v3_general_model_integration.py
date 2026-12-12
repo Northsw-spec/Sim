@@ -249,6 +249,36 @@ def main() -> int:
     print(json.dumps({"case": "general-compound-standard-host-engine-tested",
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+    # The pinned INET network root now has a real source-bound PingApp.
+    # This is behavior proof, unlike the six empty-rubric construction runs.
+    ping_root = copy.deepcopy(direct_root)
+    ping_root["id"] = "general-linear-native-icmp-positive"
+    ping_root["simulation"]["simTimeLimit"] = "4s"
+    ping_root["simulation"]["nativeRoot"]["icmpProbe"] = {
+        "source": "client", "destination": "server", "count": 3,
+    }
+    ping_model = compile_document(ping_root, inventory)
+    if (ping_model.network_type != network_type
+            or ping_model.module_names.get("client") != "client"
+            or '*.client.app[0].typename = "PingApp"' not in ping_model.ini_source
+            or '*.client.app[0].destAddr = "server"' not in ping_model.ini_source):
+        raise RuntimeError("pinned native root lost source-bound PingApp")
+    ping_expectations = {"schemaVersion": 1, "assertions": [
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": "pingTxSeq:count", "operator": ">=", "value": 2},
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": "pingRxSeq:count", "operator": ">=", "value": 2},
+    ]}
+    report = _verified_case(
+        "general-linear-native-icmp-positive", ping_root, ping_expectations,
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+    )
+    results.append(report)
+    print(json.dumps({"case": "general-linear-native-icmp-positive",
+                      "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     if not all(row["workingTreeClean"] for row in results):
         raise RuntimeError("native evidence used an uncommitted source tree")
     if len({row["commitSha"] for row in results}) != 1:
@@ -267,11 +297,12 @@ def main() -> int:
         "general-inet-linear-native-nested-child-parameters-engine-tested",
         "general-inet-linear-native-conditional-child-engine-tested",
         "general-compound-standard-host-engine-tested",
+        "general-linear-native-icmp-positive",
     )
     if tuple(item["id"] for item in results) != expected_cases:
         raise RuntimeError("mandatory general-model native-case identities changed")
-    if any((row["status"] != ("CUSTOM_ASSERTIONS_PASSED" if i < 3 else "ENGINE_TESTED")
-            or bool(row["assertions"]) != (i < 3))
+    if any((row["status"] != ("CUSTOM_ASSERTIONS_PASSED" if i < 3 or i == 9 else "ENGINE_TESTED")
+            or bool(row["assertions"]) != (i < 3 or i == 9))
            for i, row in enumerate(results)):
         raise RuntimeError("general-model evidence status/behavior boundary drift")
     report = {
@@ -281,7 +312,7 @@ def main() -> int:
         "cases": len(results),
         "commitSha": results[0]["commitSha"],
         "results": results,
-        "claim": "3 independently replayed directed/channel traffic cases; "
+        "claim": "4 independently replayed traffic cases including native PingApp; "
                  "6 native NED construction-only cases without behavior evidence",
     }
     (output / "suite-report.json").write_text(

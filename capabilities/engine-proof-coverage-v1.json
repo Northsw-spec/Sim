@@ -548,11 +548,12 @@
       "id": "v3-general-model-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 9,
+      "expectedCases": 10,
       "requiredCaseIds": [
         "general-source-sink-positive",
         "general-source-sink-slow-control",
-        "general-thruput-metering-channel-positive"
+        "general-thruput-metering-channel-positive",
+        "general-linear-native-icmp-positive"
       ],
       "observationOnlyIds": [
         "general-inet-linear-network-module-engine-tested",
@@ -571,7 +572,8 @@
         "general-inet-linear-native-child-parameters-engine-tested",
         "general-inet-linear-native-nested-child-parameters-engine-tested",
         "general-inet-linear-native-conditional-child-engine-tested",
-        "general-compound-standard-host-engine-tested"
+        "general-compound-standard-host-engine-tested",
+        "general-linear-native-icmp-positive"
       ]
     }
   ]

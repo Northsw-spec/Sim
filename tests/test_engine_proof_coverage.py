@@ -109,8 +109,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         general = next(s for s in MANIFEST["suites"]
                        if s["id"] == "v3-general-model-evidence")
         self.assertEqual(general["format"], "results")
-        self.assertEqual(general["expectedCases"], 9)
-        self.assertEqual(len(general["requiredCaseIds"]), 3)
+        self.assertEqual(general["expectedCases"], 10)
+        self.assertEqual(len(general["requiredCaseIds"]), 4)
         self.assertEqual(len(general["observationOnlyIds"]), 6)
         self.assertEqual(
             set(general["requiredCaseIds"] + general["observationOnlyIds"]),
@@ -118,6 +118,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         )
         self.assertTrue(all(case.endswith("-engine-tested")
                             for case in general["observationOnlyIds"]))
+        self.assertIn("general-linear-native-icmp-positive", general["requiredCaseIds"])
         from tools.run_v3_general_model_integration import main
         source = (ROOT / "tools/run_v3_general_model_integration.py").read_text(
             encoding="utf-8"
@@ -500,11 +501,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 scale["allCaseIds"],
             )
 
-    def test_all_90_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_91_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 90)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 91)
         self.assertEqual(len(MANIFEST["suites"]), 16)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
