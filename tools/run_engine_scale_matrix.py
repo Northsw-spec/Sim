@@ -22,9 +22,16 @@ if str(ROOT) not in sys.path:
 from sim.runner_protocol import evidence_directory_relative_to_output  # noqa: E402
 
 
+def scale_host_address(index: int) -> str:
+    """Unique usable hosts across /24-size boundaries without .0/.255."""
+    if type(index) is not int or index < 0 or index >= 1000:
+        raise ValueError("scale host index is outside the bounded address pool")
+    return f"10.77.{index // 254}.{index % 254 + 1}"
+
+
 def build_topology(host_count: int, *, topology: str, traffic: bool, label: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    if type(host_count) is not int or host_count < 2 or host_count > 200:
-        raise ValueError("scale probes support 2..200 hosts")
+    if type(host_count) is not int or host_count < 2 or host_count > 1000:
+        raise ValueError("scale probes support 2..1000 hosts")
     if topology not in {"one-switch", "two-switch"}:
         raise ValueError("topology must be one-switch or two-switch")
     doc_id = f"scale-{label}-{topology}-{host_count}"
@@ -66,6 +73,9 @@ def build_topology(host_count: int, *, topology: str, traffic: bool, label: str)
             "gateSizes": {"ethg": 1}, "parameters": {},
         })
     xml_rows = []
+    # The earlier /24 fixtures and all their hashes remain unchanged up to
+    # 200 hosts; larger bounded cases use one explicit /16 and valid addresses.
+    subnet_mask = "255.255.255.0" if host_count <= 200 else "255.255.0.0"
     for index, (host_id, switch_id, switch_port) in enumerate(
         ( (host_ids[row[0]], row[1], row[2]) for row in assignments )
     ):
@@ -76,7 +86,7 @@ def build_topology(host_count: int, *, topology: str, traffic: bool, label: str)
             "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {},
         })
         xml_rows.append(
-            f'<interface hosts="{{{{module:{host_id}}}}}" address="10.77.0.{index + 1}" netmask="255.255.255.0" />'
+            f'<interface hosts="{{{{module:{host_id}}}}}" address="{scale_host_address(index)}" netmask="{subnet_mask}" />'
         )
     settings: list[dict[str, Any]] = [
         {"scope": "module", "moduleId": config_id, "path": "config",
@@ -88,7 +98,8 @@ def build_topology(host_count: int, *, topology: str, traffic: bool, label: str)
         settings.extend([
             {"scope": "module", "moduleId": host_ids[0], "path": "numApps", "value": 1},
             {"scope": "module", "moduleId": host_ids[0], "path": "app[0].typename", "value": "PingApp"},
-            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].destAddr", "value": f"10.77.0.{host_count}"},
+            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].destAddr",
+             "value": scale_host_address(host_count - 1)},
             {"scope": "module", "moduleId": host_ids[0], "path": "app[0].startTime", "value": {"type": "duration", "value": "0.2s"}},
             {"scope": "module", "moduleId": host_ids[0], "path": "app[0].stopTime", "value": {"type": "duration", "value": "1.5s"}},
         ])

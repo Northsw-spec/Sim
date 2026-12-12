@@ -16,6 +16,9 @@ råa XML-konfigurator och råa PingApp-inställningar **tas bort före kompileri
 - Två switchar med 100 hosts och en aktiv ICMP-källa.
 - Två switchar med 50 respektive 100 hosts och **10 samtidiga, separat
   versionsbundna PingApp-källor**, med tre råskalarassertioner per källa.
+- Två switchar med **250 värdar och en aktiv ICMP-källa**; varje faktiskt
+  körd native-körning måste passera tre trafikassertioner och oberoende replay.
+  Detta är en ny obligatorisk körning, inte ett allmänt skalbarhetslöfte.
 - **Utökad, samtidig blandad körning**: två switchar, 50 hosts, 10
   oberoende ICMP-källor samt en UDP-echo och TCP-echo från host-000
   till host-049 i **samma INET-körning**. Utöver 30 ICMP-assertioner
@@ -31,6 +34,13 @@ samplad processminnesinformation. Minnesprov är **inte exakta toppvärden**.
 
 Kör lokalt med utpekad, versionslåst motor:
 `python3 tools/run_v3_scale_integration.py --engine-root /path/to/sim-engine --output /path/to/evidence`
+
+Med flaggan `--extended` kan separata native-provkörningar göras med
+500 och 1 000 värdar. Dessa är **inte obligatoriska CI-fall eller
+verifierad produktkapacitet** förrän verkliga körningar har passerat på
+exakt aktuell commit. För fler än 200 värdar används unika adresser inom
+10.77.0.0/16, utan .0- eller .255-värdadresser. Äldre småfixturer
+behåller sin ursprungliga /24-konfiguration och kompilatordigest.
 
 Varje trafikavsändare kräver observerad leverans och noll paketförlust.
 Detta är en **begränsad topologi-/trafikgrind**, inte ett godkännande av

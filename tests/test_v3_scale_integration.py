@@ -114,6 +114,36 @@ class V3NativeScaleTests(unittest.TestCase):
         self.assertIn('app[1].typename = "UdpEchoApp"', first.ini_source)
         self.assertEqual(len(first.module_names), 53)
 
+    def test_250_host_v3_topology_has_unique_native_ipv4_and_assertions(self):
+        doc, expected = self._build(250, "two-switch", sources=1)
+        addresses = [f["data"]["address"] for f in doc["facts"]
+                     if f["kind"] == "network.ipv4.address"]
+        self.assertEqual(len(addresses), 250)
+        self.assertEqual(len(set(addresses)), 250)
+        self.assertEqual(addresses[0], "10.77.0.1")
+        self.assertEqual(addresses[-1], "10.77.0.250")
+        self.assertTrue(all(f["data"]["prefixLength"] == 16 for f in doc["facts"]
+                            if f["kind"] == "network.ipv4.address"))
+        self.assertEqual(len(expected["assertions"]), 3)
+        self.assertEqual(doc["facts"][-1]["data"]["destinationAddress"],
+                         "10.77.0.250")
+        compiled = compile_document(doc, INV)
+        self.assertEqual(len(compiled.module_names), 253)
+        self.assertIn('app[0].destAddr = "10.77.0.250"', compiled.ini_source)
+
+    def test_extended_500_and_1000_host_source_documents_cross_octet(self):
+        for count, destination in ((500, "10.77.1.246"), (1000, "10.77.3.238")):
+            with self.subTest(count=count):
+                doc, expected = self._build(count, "two-switch", sources=1)
+                addresses = [f["data"]["address"] for f in doc["facts"]
+                             if f["kind"] == "network.ipv4.address"]
+                self.assertEqual(len(addresses), count)
+                self.assertEqual(len(set(addresses)), count)
+                self.assertEqual(addresses[-1], destination)
+                self.assertEqual(doc["facts"][-1]["data"]["destinationAddress"],
+                                 destination)
+                self.assertEqual(len(expected["assertions"]), 3)
+
     def test_invalid_traffic_source_cardinality_is_rejected(self):
         with self.assertRaises(ValueError):
             self._build(25, sources=17)
@@ -123,7 +153,7 @@ class V3NativeScaleTests(unittest.TestCase):
             self._build(25, sources=0)
 
     def test_invalid_scale_request_fails_before_engine(self):
-        for count in (0, 1, 201):
+        for count in (0, 1, 1001):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 self._build(count)
 
