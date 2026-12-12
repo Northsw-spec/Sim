@@ -7,12 +7,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from sim.binding_registry import GRAPH_BINDINGS
 from sim.domain import validate_document
 from tools.audit_engine_coverage import (
     CoverageError, _check_case, _check_original_raw,
-    _extract_suite_cases, _index_original_raw_manifests,
+    _extract_suite_cases, _index_original_raw_manifests, _sha,
     audit_engine, validate_contract, _assert_source_case_contract,
     _assert_same_control_family, _assert_original_run_inventory_complete,
     _assert_exact_suite_case_ids,
@@ -873,6 +874,29 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 _check_original_raw(
                     case, COMMIT, _index_original_raw_manifests(directory),
                 )
+
+    def test_native_raw_hashing_does_not_read_entire_file_into_memory(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "raw-packet-observations.vec"
+            path.write_bytes(b"INET native vector sample\\n" * 131072)
+            expected = hashlib.sha256(path.read_bytes()).hexdigest()
+            with mock.patch.object(Path, "read_bytes",
+                                   side_effect=AssertionError("unbounded read")):
+                self.assertEqual(_sha(path), expected)
+
+    def test_raw_manifest_symlink_inside_evidence_suite_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            true_run = folder / "scenario-true"
+            alias_run = folder / "scenario-alias"
+            true_run.mkdir()
+            alias_run.mkdir()
+            (true_run / "manifest.json").write_text(
+                '{"workingTreeClean":true}', encoding="utf-8")
+            (alias_run / "manifest.json").symlink_to(
+                true_run / "manifest.json")
+            with self.assertRaisesRegex(CoverageError, "symlink"):
+                _index_original_raw_manifests(folder)
 
     def test_native_manifest_uses_publisher_and_verifier_size_limit(self):
         from sim.runner_protocol import MAX_MANIFEST_BYTES

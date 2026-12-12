@@ -47,7 +47,13 @@ def _json(path: Path) -> dict[str, Any]:
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Raw vector/scalar files can be large in 500+ host runs. Hash them in
+    # bounded chunks rather than materializing every evidence file in RAM.
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
@@ -61,6 +67,8 @@ def _index_original_raw_manifests(folder: Path) -> dict[str, Path]:
         _fail("missing or unbounded raw engine manifests: " + folder.name)
     indexed: dict[str, Path] = {}
     for file in matches:
+        if file.is_symlink():
+            _fail("raw engine manifest cannot be a symlink")
         try:
             path = file.resolve(strict=True)
             path.relative_to(folder)

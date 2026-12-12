@@ -8,7 +8,10 @@ from pathlib import Path
 
 from sim.sca import expectations_require_packet_activity, inspect_result_set, inspect_vector_results
 from tools.run_scenario import build_engine_command
-from tools.verify_evidence import EvidenceVerificationError, verify_evidence, verify_engine_identity, verify_raw_artifacts
+from tools.verify_evidence import (
+    EvidenceVerificationError, verify_evidence, verify_engine_identity,
+    verify_raw_artifacts, verify_scalar_manifest,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +97,33 @@ def make_engine_manifest(engine_root: Path, inventory: dict, declared_root: Path
 
 
 class RunEvidenceTests(unittest.TestCase):
+    def test_compact_scalar_manifest_preserves_raw_replay_and_legacy_fail_closed(self):
+        scalars = [
+            {"module": "net.hostA.app[0]", "name": "Pings sent",
+             "value": 4.0, "rawValue": "4"},
+            {"module": "net.hostA.app[0]", "name": "pingRxSeq:count",
+             "value": 4.0, "rawValue": "4"},
+        ]
+        # New manifests carry one copy, old published archives may have two.
+        verify_scalar_manifest(scalars, {"scalars": scalars})
+        verify_scalar_manifest(scalars, {"scalars": scalars, "observations": scalars})
+        for altered in (
+            {}, {"scalars": []},
+            {"scalars": scalars[:-1]},
+            {"observations": scalars},
+            {"scalars": scalars, "observations": scalars[:-1]},
+            {"scalars": scalars, "observations": None},
+        ):
+            with self.subTest(altered=altered):
+                with self.assertRaises(EvidenceVerificationError):
+                    verify_scalar_manifest(scalars, altered)
+        # Keep the publisher compact; only the raw .sca file is an
+        # authoritative source of every scalar record.
+        publisher = (ROOT / "tools/run_scenario.py").read_text(encoding="utf-8")
+        self.assertIn('"scalars": scalars,', publisher)
+        self.assertNotIn('"observations": scalars,', publisher)
+
+
     def test_strict_manifest_parser_rejects_duplicate_and_nonfinite_json(self):
         with tempfile.TemporaryDirectory() as temp:
             path=Path(temp)/"manifest.json"

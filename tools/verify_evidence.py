@@ -44,6 +44,19 @@ MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
+def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
+    """Compare original .sca records with the sole canonical scalar claim.
+
+    Pre-compaction archives may still carry an 'observations' alias. Accept
+    that legacy alias only if it matches the independently parsed source,
+    never let it override the canonical 'scalars' claim.
+    """
+    if not scalars or scalars != manifest.get("scalars"):
+        raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
+    if "observations" in manifest and scalars != manifest["observations"]:
+        raise EvidenceVerificationError("legacy scalar observation alias contradicts raw .sca")
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -277,8 +290,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("scenario rubric requires traffic but vector output has no packet activity")
     sca_paths = result_paths[".sca"]
     scalars = parse_scalars(sca_paths[0])
-    if not scalars or scalars != manifest.get("scalars") or scalars != manifest.get("observations"):
-        raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
+    verify_scalar_manifest(scalars, manifest)
     if manifest.get("networkNedSha256") != manifest.get("nedSha256") or manifest.get("configIniSha256") != manifest.get("iniSha256"):
         raise EvidenceVerificationError("generated configuration hashes disagree")
     eventlog_flag = manifest.get("kernelEventlogRequested", False)

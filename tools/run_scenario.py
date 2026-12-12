@@ -543,8 +543,10 @@ def main() -> int:
         "assertions": assertions,
         "assertionResults": assertions,
         "logAssertions": log_assertions,
+        # One canonical copy of the raw .sca-derived scalar records.
+        # The independent verifier rereads .sca bytes rather than trusting
+        # duplicated JSON aliases in multi-hundred-host engine manifests.
         "scalars": scalars,
-        "observations": scalars,
         "vectorObservation": vector_observation,
         "resultSetError": result_set_error,
         "rawFilesSha256": raw_hashes,
