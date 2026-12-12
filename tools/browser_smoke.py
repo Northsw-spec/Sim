@@ -1115,7 +1115,8 @@ def main(argv: list[str] | None = None) -> int:
                     # Test both entrypoints, including replacing an inspected
                     # source and never enabling a stale approval.
                     from tools.documentation_source_fixture import workbook_bytes
-                    source_bytes=workbook_bytes(report_wrapper=True,hub_topology=True)
+                    source_bytes=workbook_bytes(report_wrapper=True,hub_topology=True,
+                        unmapped_column=True)
                     source_ui=browser.new_page(viewport={"width": 1440, "height": 900})
                     source_ui.on("pageerror",lambda error:page_errors.append(str(error)))
                     source_ui.add_init_script(
@@ -1130,10 +1131,28 @@ def main(argv: list[str] | None = None) -> int:
                         "mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         "buffer":source_bytes
                     })
+                    expect(source_ui.locator("#preview-documentation-build")).to_be_disabled(timeout=12000)
+                    # The 16 report sheets and one unknown field are not
+                    # silently dropped. Each needs an explicit exclusion.
+                    preview_exclusions=source_ui.locator(
+                        "#preview-documentation-decisions input[data-documentation-exclusion='table']")
+                    preview_column_exclusions=source_ui.locator(
+                        "#preview-documentation-decisions input[data-documentation-exclusion='column']")
+                    if preview_exclusions.count()!=16:
+                        raise AssertionError("documentation preview did not expose every wrapper sheet")
+                    if preview_column_exclusions.count()!=1:
+                        raise AssertionError("documentation preview did not expose the unmapped column")
+                    for checkbox in preview_exclusions.all():checkbox.check()
+                    expect(source_ui.locator("#preview-documentation-build")).to_be_disabled()
+                    preview_column_exclusions.first.check()
                     expect(source_ui.locator("#preview-documentation-build")).to_be_enabled(timeout=12000)
                     source_ui.locator("#preview-documentation-build").click()
                     expect(source_ui.locator("#preview-import-result")).to_contain_text(
                         "47 noder, 46 dokumenterade samband och 15 zoner",timeout=15000)
+                    expect(source_ui.locator("#preview-import-result")).to_contain_text(
+                        "Exkluderade blad: Report 00")
+                    expect(source_ui.locator("#preview-import-result")).to_contain_text(
+                        "Exkluderade kolumner: SRC Nodes · analystNote")
                     expect(source_ui.locator("#preview-documentation-approve")).to_be_enabled(timeout=12000)
                     # Preview candidate is NOT applied here. Open the dialog
                     # the user actually used in the screenshot and approve
@@ -1148,13 +1167,28 @@ def main(argv: list[str] | None = None) -> int:
                         "buffer":source_bytes
                     })
                     source_ui.locator("#external-inspect-files").click()
-                    expect(source_ui.locator("#external-documentation-build")).to_be_enabled(timeout=12000)
                     expect(source_ui.locator("#external-documentation-status")).to_contain_text(
                         "Komplett XLSX-källprofil",timeout=10000)
+                    external_exclusions=source_ui.locator(
+                        "#external-documentation-decisions input[data-documentation-exclusion='table']")
+                    external_column_exclusions=source_ui.locator(
+                        "#external-documentation-decisions input[data-documentation-exclusion='column']")
+                    if external_exclusions.count()!=16:
+                        raise AssertionError("external import did not expose every wrapper sheet")
+                    if external_column_exclusions.count()!=1:
+                        raise AssertionError("external import did not expose the unmapped column")
+                    for checkbox in external_exclusions.all():checkbox.check()
+                    expect(source_ui.locator("#external-documentation-build")).to_be_disabled()
+                    external_column_exclusions.first.check()
+                    expect(source_ui.locator("#external-documentation-build")).to_be_enabled(timeout=12000)
                     expect(source_ui.locator("#external-apply")).to_be_disabled()
                     source_ui.locator("#external-documentation-build").click()
                     expect(source_ui.locator("#external-documentation-result")).to_contain_text(
                         "47 noder, 46 dokumenterade samband och 15 zoner",timeout=15000)
+                    expect(source_ui.locator("#external-documentation-result")).to_contain_text(
+                        "Exkluderade blad: Report 00")
+                    expect(source_ui.locator("#external-documentation-result")).to_contain_text(
+                        "Exkluderade kolumner: SRC Nodes · analystNote")
                     expect(source_ui.locator("#external-documentation-approve")).to_be_enabled(timeout=12000)
                     # A different newly-selected file invalidates the first
                     # candidate before any document can be overwritten.
@@ -1170,6 +1204,19 @@ def main(argv: list[str] | None = None) -> int:
                         "buffer":source_bytes
                     })
                     source_ui.locator("#external-inspect-files").click()
+                    expect(source_ui.locator("#external-documentation-status")).to_contain_text(
+                        "Komplett XLSX-källprofil",timeout=10000)
+                    external_exclusions=source_ui.locator(
+                        "#external-documentation-decisions input[data-documentation-exclusion='table']")
+                    external_column_exclusions=source_ui.locator(
+                        "#external-documentation-decisions input[data-documentation-exclusion='column']")
+                    if external_exclusions.count()!=16:
+                        raise AssertionError("re-inspection lost explicit wrapper decisions")
+                    if external_column_exclusions.count()!=1:
+                        raise AssertionError("re-inspection lost the unmapped column decision")
+                    for checkbox in external_exclusions.all():checkbox.check()
+                    expect(source_ui.locator("#external-documentation-build")).to_be_disabled()
+                    external_column_exclusions.first.check()
                     expect(source_ui.locator("#external-documentation-build")).to_be_enabled(timeout=12000)
                     source_ui.locator("#external-documentation-build").click()
                     expect(source_ui.locator("#external-documentation-approve")).to_be_enabled(timeout=15000)
@@ -1710,10 +1757,14 @@ def main(argv: list[str] | None = None) -> int:
                         "name": "VLAN.csv", "mimeType": "text/csv", "buffer": second_source,
                     })
                     page.locator("#inspect-import").click()
-                    expect(page.locator("#import-mappings .import-target")).to_have_value("vlans", timeout=12000)
+                    import_target=page.locator("#import-mappings .import-target")
+                    expect(import_target).to_have_value("",timeout=12000)
+                    import_target.select_option("vlans")
                     for name, value in (("vlanId", "0"), ("interfaceId", "1"), ("mode", "2")):
-                        if page.locator("#import-mappings .mapping-select[data-field='" + name + "']").input_value() != value:
-                            raise AssertionError("mapping did not select the explicit source column " + name)
+                        field=page.locator("#import-mappings .mapping-select[data-field='" + name + "']")
+                        field.select_option(value)
+                        if field.input_value() != value:
+                            raise AssertionError("manual source mapping was not retained for " + name)
                     page.locator("#apply-import").click()
                     expect(page.locator("#import-candidate-preview")).to_be_visible(timeout=12000)
                     expect(page.locator("#apply-import")).to_contain_text("Tillämpa 1 poster")

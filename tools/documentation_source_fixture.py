@@ -12,13 +12,17 @@ from xml.sax.saxutils import escape
 
 def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
                    formula_cell: bool = False, worksheet_count: int | None = None,
-                   hub_topology: bool = False) -> bytes:
+                   hub_topology: bool = False, unmapped_column: bool = False) -> bytes:
     zones = [["zoneId", "displayName", "kind", "Illustrative Subnet"]] + [
         [f"zone{i:02d}", f"Department {i:02d}", "department", ""] for i in range(15)]
     nodes = [["nodeId", "displayName", "type", "zoneId"]] + [
         [f"node{i:03d}", f"Documented device {i:03d}",
          "network.switch" if i % 4 == 0 else "endpoint.windows",
          f"zone{i % 15:02d}"] for i in range(47)]
+    if unmapped_column:
+        nodes[0].append("analystNote")
+        for i, row in enumerate(nodes[1:]):
+            row.append(f"review-only note {i:03d}")
     interfaces = [["nodeId", "interfaceId", "name", "IPv4", "prefix"]] + [
         [f"node{i:03d}", "primary", "primary", f"10.77.0.{i+1}", "24"]
         for i in range(47)]
