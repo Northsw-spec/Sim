@@ -245,12 +245,17 @@ def validate_physical_execution(
                     raise DocumentError("INVALID_BOUNDARY_GATE", "generated group gate missing binding")
                 if direction == "inout":
                     if (set(binding) != {"gate", "mediaKind"}
-                            or binding["mediaKind"] not in {"network.ethernet", "network.ppp"}):
+                            or not isinstance(binding.get("mediaKind"), str)):
                         raise DocumentError("INVALID_BOUNDARY_GATE",
-                                            "generated physical gate must declare a supported medium")
+                                            "generated physical gate must declare a namespaced medium")
                     family = [contract for contract in contracts
                               if contract.media_kind == binding["mediaKind"]
                               and contract.inet_version == inventory.get("inet", {}).get("version")]
+                    if not family:
+                        raise DocumentError(
+                            "NOT_SEMANTICALLY_BOUND",
+                            "no pinned physical-media adapter for " + binding["mediaKind"],
+                        )
                     # All registered adapters for one physical medium must
                     # agree on their channel requirements; do not infer a
                     # contract from a neighboring host's model.
@@ -413,13 +418,8 @@ def validate_physical_execution(
     # A generated compound gate is a transparent inout pair. Collapse these
     # source-identified passage ports to reconstruct each end-to-end physical
     # NED connection path. NED's kernel permits at most ONE datarate channel
-    # along such a path. Explicitly pin the only supported transmission
-    # channel per physical media family, instead of guessing its location,
-    # quietly dropping delay parameters or relying on a runtime exception.
-    transmission_channels = {
-        "network.ppp": "inet.common.Cable",
-        "network.ethernet": "inet.node.ethernet.Eth100M",
-    }
+    # along such a path. Require that channel to match the endpoint media
+    # adapters' declared contracts instead of switching on family names here.
     cables = [item for item in document["relations"]
               if item["kind"] == "network.physical-link"]
     by_port: dict[str, list[dict]] = {}
@@ -455,7 +455,11 @@ def validate_physical_execution(
                                 "physical compound path crosses media families")
         carrying = [segment for segment in component
                     if segment["properties"].get("channelType") is not None]
-        if (len(carrying) != 1
-                or carrying[0]["properties"]["channelType"] != transmission_channels[family]):
+        boundary_contracts = [resolved_ports[port] for port in ports if port in resolved_ports]
+        channel_type = carrying[0]["properties"]["channelType"] if len(carrying) == 1 else None
+        if (len(carrying) != 1 or not boundary_contracts
+                or any(contract.channel_types is not None
+                       and channel_type not in contract.channel_types
+                       for contract in boundary_contracts)):
             raise DocumentError("INVALID_CHANNEL_PATH",
                                 "exactly one version-verified datarate channel is required per NED path")

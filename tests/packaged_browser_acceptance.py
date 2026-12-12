@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import html
 import hashlib
+import io
 import json
 import os
 import re
@@ -13,7 +16,12 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -44,6 +52,141 @@ def edit_fact(page, kind, identity, owner, data, references=()):
     page.locator("#field-owner").select_option(owner)
     page.locator("#field-data").fill(json.dumps(data))
     page.locator("#field-references").fill(json.dumps(references))
+
+
+def _column_name(index: int) -> str:
+    result = ""
+    while index >= 0:
+        result = chr(index % 26 + 65) + result
+        index = index // 26 - 1
+    return result
+
+
+def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
+    workbook_sheets, relationships, files = [], [], {}
+    for index, (name, rows) in enumerate(tables, 1):
+        workbook_sheets.append(
+            f'<sheet name="{html.escape(name)}" sheetId="{index}" r:id="rId{index}"/>'
+        )
+        relationships.append(
+            f'<Relationship Id="rId{index}" Target="worksheets/sheet{index}.xml"/>'
+        )
+        xml_rows = []
+        for row_number, row in enumerate(rows, 1):
+            cells = []
+            for col_index, value in enumerate(row):
+                reference = f"{_column_name(col_index)}{row_number}"
+                cells.append(
+                    f'<c r="{reference}" t="inlineStr"><is><t>{html.escape(str(value))}'
+                    f'</t></is></c>'
+                )
+            xml_rows.append(f'<row r="{row_number}">{"".join(cells)}</row>')
+        files[f"xl/worksheets/sheet{index}.xml"] = (
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f'<sheetData>{"".join(xml_rows)}</sheetData></worksheet>'
+        ).encode()
+    files["xl/workbook.xml"] = (
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets>{"".join(workbook_sheets)}</sheets></workbook>'
+    ).encode()
+    files["xl/_rels/workbook.xml.rels"] = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'{"".join(relationships)}</Relationships>'
+    ).encode()
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in files.items():
+            archive.writestr(name, value)
+    return output.getvalue()
+
+
+def _ods(table_name: str, rows: list[list[str]]) -> bytes:
+    xml_rows = []
+    for row in rows:
+        cells = "".join(
+            '<table:table-cell office:value-type="string"><text:p>'
+            + escape(str(value)) + '</text:p></table:table-cell>' for value in row
+        )
+        xml_rows.append(f'<table:table-row>{cells}</table:table-row>')
+    content = (
+        '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        '<office:body><office:spreadsheet>'
+        f'<table:table table:name="{escape(table_name)}">{"".join(xml_rows)}</table:table>'
+        '</office:spreadsheet></office:body></office:document-content>'
+    )
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("content.xml", content)
+    return output.getvalue()
+
+
+def _write_tabular_sources(directory: Path) -> tuple[dict, dict]:
+    from tools.typed_v3_icmp_fixture import typed_traffic_document
+
+    directory.mkdir(parents=True, exist_ok=True)
+    source, _legacy = typed_traffic_document()
+    elements_headers = ["id", "kind", "properties", "parentId"]
+    elements_rows = [[item.get(name, "") if name not in {"properties", "sourceIdentity"}
+                      else json.dumps(item[name], ensure_ascii=False)
+                      for name in elements_headers] for item in source["elements"]]
+    csv_buffer = io.StringIO(newline="")
+    writer = csv.writer(csv_buffer)
+    writer.writerow(elements_headers)
+    writer.writerows(elements_rows)
+
+    relation_headers = ["id", "kind", "sourceId", "targetId", "properties", "analystComment"]
+    relation_rows = [[
+        *(json.dumps(item[name], ensure_ascii=False) if name == "properties"
+          else item.get(name, "") for name in relation_headers[:-1]),
+        "Review-only source note",
+    ] for item in source["relations"]]
+    workbook = _xlsx([
+        ("Links", [relation_headers, *relation_rows]),
+        ("Notes", [["comment"], ["keep this in the original workbook"]]),
+    ])
+
+    fact_headers = ["id", "kind", "kindVersion", "ownerId", "data", "references"]
+    fact_rows = [[
+        json.dumps(item[name], ensure_ascii=False) if name in {"data", "references"}
+        else item.get(name, "") for name in fact_headers
+    ] for item in source["facts"]]
+    files = {
+        "elements.csv": csv_buffer.getvalue().encode("utf-8"),
+        "relations.xlsx": workbook,
+        "facts.ods": _ods("Facts", [fact_headers, *fact_rows]),
+    }
+    for name, raw in files.items():
+        (directory / name).write_bytes(raw)
+    return source, files
+
+
+def _import_table(page, files: list[Path], source_value: str, target: str,
+                  field_columns: dict[str, int]) -> dict:
+    page.locator("#table-import").click()
+    page.locator("#table-files").set_input_files([str(path) for path in files])
+    page.locator("#table-inspect").click()
+    expect(page.locator("#table-mapping")).to_be_visible(timeout=20_000)
+    page.locator("#table-source").select_option(source_value)
+    page.locator("#table-target").select_option(target)
+    for field, column in field_columns.items():
+        page.locator(f"#table-map-{field}").select_option(str(column))
+    for checkbox in page.locator("#table-source-decisions input[data-exclude-table]").all():
+        checkbox.check()
+    for checkbox in page.locator("#table-source-decisions input[data-exclude-column]").all():
+        checkbox.check()
+    page.locator("#table-preview").click()
+    expect(page.locator("#table-receipt")).to_contain_text('"previewOnly": true', timeout=30_000)
+    receipt = json.loads(page.locator("#table-receipt").inner_text())
+    assert receipt["sourceFiles"] and receipt["sourceFiles"][0]["sha256"]
+    assert len(receipt["excludedTables"]) == 3, receipt
+    if target == "relations":
+        assert receipt["excludedColumns"][0]["header"] == "analystComment"
+    page.locator("#table-apply").click()
+    expect(page.locator("#table-dialog")).to_be_hidden()
+    return receipt
 
 
 def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
@@ -151,8 +294,64 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
                   fixture: Path, output: Path) -> list[tuple[str, str]]:
     """Import an on-disk v1 project, fault its saves, then run two saved copies."""
     fixture_data = json.loads(fixture.read_bytes())
+    # Exercise the documented v2 project path as well. This v2 input is the
+    # actual product migration of the checked-in v1 fixture, not a separately
+    # synthesized network model.
+    from sim.semantic import migrate_v1_to_v2
+    repo = Path(__file__).resolve().parents[1]
+    inventory = json.loads((repo / "capabilities/inet-4.7.0.json").read_bytes())
+    legacy_v2 = migrate_v1_to_v2(fixture_data, inventory)
+    v2_path = output / "legacy-v2-project.sim"
+    expected_layout = {"positions": {
+        "host-a": {"x": 55, "y": 99}, "host-b": {"x": 415, "y": 132},
+        "ip-config": {"x": 226, "y": 292},
+    }, "zoom": 1.4}
+    v2_path.write_text(json.dumps({
+        "schemaVersion": 1, "name": "Derived v2 migration source",
+        "document": legacy_v2, "viewLayout": expected_layout,
+    }, indent=2) + "\n", encoding="utf-8")
+    with page.expect_response("**/api/projects/migrate") as migration_v2:
+        page.locator("#import-file").set_input_files(v2_path)
+    assert migration_v2.value.ok, migration_v2.value.json()
+    migrated_v2 = migration_v2.value.json()["document"]
+    assert migrated_v2["schemaVersion"] == 3 and migrated_v2["id"] == fixture_data["id"]
+    with page.expect_download() as v2_export:
+        page.locator("#export").click()
+    v2_import_path = output / "legacy-v2-imported-v3.sim"
+    v2_export.value.save_as(v2_import_path)
+    v2_import = json.loads(v2_import_path.read_bytes())
+    assert v2_import["document"]["id"] == fixture_data["id"]
+    assert v2_import["document"]["schemaVersion"] == 3
+    assert v2_import["viewLayout"] == {
+        "positions": {"host-a": {"x": 55, "y": 99},
+                      "host-b": {"x": 415, "y": 132},
+                      "ip-config": {"x": 226, "y": 292}},
+        "zoom": 1.4,
+    }
+    with page.expect_response("**/api/projects/save") as saved_v2:
+        page.locator("#save").click()
+    assert saved_v2.value.ok, saved_v2.value.json()
+    v2_project_id = saved_v2.value.json()["id"]
+    with page.expect_response(f"**/api/projects/{v2_project_id}") as opened_v2:
+        page.locator("#open").click()
+        page.locator("#projects").select_option(v2_project_id)
+        page.locator("#confirm-open").click()
+    assert opened_v2.value.ok, opened_v2.value.json()
+    assert opened_v2.value.json()["document"]["relations"] == migrated_v2["relations"]
+    assert opened_v2.value.json()["viewLayout"] == saved_v2.value.json()["viewLayout"]
+
+    wrapped_path = output / "legacy-v1-project.sim"
+    wrapped_path.write_text(json.dumps({
+        "schemaVersion": 1, "name": "Legacy source identity and layout",
+        "document": fixture_data,
+        "viewLayout": {"positions": {
+            "host-a": {"x": 31, "y": 44},
+            "host-b": {"x": 401, "y": 88},
+            "ip-config": {"x": 208, "y": 250},
+        }, "zoom": 1.25},
+    }, indent=2) + "\n", encoding="utf-8")
     with page.expect_response("**/api/projects/migrate") as migration:
-        page.locator("#import-file").set_input_files(fixture)
+        page.locator("#import-file").set_input_files(wrapped_path)
     assert migration.value.ok, migration.value.json()
     migrated = migration.value.json()["document"]
     assert migrated["schemaVersion"] == 3 and migrated["id"] == fixture_data["id"]
@@ -162,6 +361,28 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
     expect(page.locator("#status")).to_contain_text("Projektfil validerad och importerad som v3")
     expect(page.locator("#readiness")).to_contain_text("motorblockerat")
     expect(page.locator("#run")).to_be_disabled()
+    expect(page.locator("#elements-list .v3-record")).to_have_count(len(migrated["elements"]))
+
+    # A corrupt project file is rejected without replacing the open document,
+    # its identity, or its imported layout.
+    corrupt = output / "corrupt-project.sim"
+    corrupt.write_text('{"document": [broken}', encoding="utf-8")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#import-file").set_input_files(corrupt)
+    expect(page.locator("#status")).to_contain_text("Import avvisad:")
+    assert page.locator("#elements-list .v3-record").count() == len(migrated["elements"])
+    with page.expect_download() as exported:
+        page.locator("#export").click()
+    export_path = output / "legacy-import-after-corrupt.sim"
+    exported.value.save_as(export_path)
+    unchanged = json.loads(export_path.read_bytes())
+    assert unchanged["document"]["id"] == fixture_data["id"]
+    assert unchanged["viewLayout"] == {
+        "positions": {"host-a": {"x": 31, "y": 44},
+                      "host-b": {"x": 401, "y": 88},
+                      "ip-config": {"x": 208, "y": 250}},
+        "zoom": 1.25,
+    }
 
     # Legacy XML remains reviewable until the user supplies typed source.
     # Preserve the migrated cable and ports while explicitly authoring
@@ -266,6 +487,168 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
     return receipts
 
 
+def tabular_import_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
+    """Import CSV/XLSX/ODS rows, retain decisions, save/open, run, and export."""
+    source, raw_files = _write_tabular_sources(output / "source-files")
+    files = [output / "source-files" / name for name in ("elements.csv", "relations.xlsx", "facts.ods")]
+    source_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+    (output / "source-sha256.json").write_text(json.dumps({
+        "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "sha256": source_hashes,
+    }, indent=2) + "\n", encoding="utf-8")
+
+    page.locator("#new").click()
+    expect(page.locator("#status")).to_contain_text("Ny v3-graf skapad")
+    with page.expect_download() as initial_export:
+        page.locator("#export").click()
+    initial_path = output / "tabular-empty-target.sim"
+    initial_export.value.save_as(initial_path)
+    destination_id = json.loads(initial_path.read_bytes())["document"]["id"]
+
+    receipts = []
+    receipts.append(_import_table(page, files, "0:0", "elements", {
+        "id": 0, "kind": 1, "properties": 2, "parentId": 3,
+    }))
+    receipts.append(_import_table(page, files, "1:0", "relations", {
+        "id": 0, "kind": 1, "sourceId": 2, "targetId": 3, "properties": 4,
+    }))
+    receipts.append(_import_table(page, files, "2:0", "facts", {
+        "id": 0, "kind": 1, "kindVersion": 2, "ownerId": 3, "data": 4,
+        "references": 5,
+    }))
+    assert len(raw_files) == 3
+
+    # Document level execution inputs are retained from the reviewed source
+    # NetworkDocument; the import never synthesizes facts or routes.
+    page.locator("#time-limit").fill(source["simulation"]["simTimeLimit"])
+    page.locator("#seed").fill(str(source["simulation"]["seed"]))
+    page.locator("#apply-simulation").click()
+    page.locator("#edit-overrides").click()
+    page.locator("#field-overrides").fill(json.dumps(source["inetOverrides"]))
+    submit_editor(page)
+    page.locator("#arrange").click()
+    expect(page.locator("#readiness")).to_contain_text("kan kompilera")
+    expect(page.locator("#run")).to_be_enabled()
+
+    with page.expect_download() as imported_export:
+        page.locator("#export").click()
+    imported_path = output / "tabular-import-before-save.sim"
+    imported_export.value.save_as(imported_path)
+    imported = json.loads(imported_path.read_bytes())
+    document = imported["document"]
+    assert document["id"] == destination_id
+
+    def semantic_projection(value: dict) -> dict:
+        result = {key: value[key] for key in ("simulation", "inetOverrides")}
+        for collection in ("elements", "relations", "facts"):
+            result[collection] = [
+                {key: field for key, field in record.items() if key != "sourceIdentity"}
+                for record in value[collection]
+            ]
+        return result
+
+    assert semantic_projection(document) == semantic_projection(source)
+    assert [len(document[key]) for key in ("elements", "relations", "facts")] == [
+        len(source[key]) for key in ("elements", "relations", "facts")
+    ]
+    assert len(document["provenance"]["imports"]) == 3
+    assert all(len(receipt["sourceFiles"]) == 3
+               for receipt in document["provenance"]["imports"])
+    assert all(receipt["excludedTables"] for receipt in document["provenance"]["imports"])
+    assert all(receipt["excludedColumns"] for receipt in document["provenance"]["imports"]
+               if any(item["target"] == "relations" for item in receipt["objects"]))
+
+    page.locator("#project-name").fill("P1 tabulär import till motor")
+    page.locator("#project-name").press("Tab")
+    with page.expect_response("**/api/projects/save") as saved:
+        page.locator("#save").click()
+    assert saved.value.ok, saved.value.json()
+    project_id = saved.value.json()["id"]
+    saved_project = saved.value.json()
+    assert saved_project["document"]["id"] == destination_id
+    assert saved_project["viewLayout"]["positions"]
+    project_imports = saved_project["document"]["provenance"]["imports"]
+    assert len(project_imports) == 3
+    for imported_receipt, target_name in zip(project_imports, ("elements", "relations", "facts")):
+        mapped = imported_receipt["objects"]
+        assert [item["objectId"] for item in mapped] == [item["id"] for item in source[target_name]]
+        assert all(item["sourceCells"]["id"] for item in mapped)
+        for item in imported_receipt["sourceFiles"]:
+            assert source_hashes[item["fileName"]] == item["sha256"]
+    assert any(item["table"] == "Notes" and item["decision"] == "EXCLUDED_BY_USER"
+               for receipt in project_imports for item in receipt["excludedTables"])
+    assert any(item["header"] == "analystComment" and item["decision"] == "EXCLUDED_BY_USER"
+               for receipt in project_imports for item in receipt["excludedColumns"])
+
+    with page.expect_response(f"**/api/projects/{project_id}") as opened:
+        page.locator("#open").click()
+        page.locator("#projects").select_option(project_id)
+        page.locator("#confirm-open").click()
+    assert opened.value.ok, opened.value.json()
+    reopened = opened.value.json()
+    assert reopened["document"]["id"] == destination_id
+    assert semantic_projection(reopened["document"]) == semantic_projection(source)
+    assert reopened["viewLayout"] == saved_project["viewLayout"]
+    expect(page.locator("#run")).to_be_enabled()
+
+    with page.expect_response("**/api/runs") as accepted:
+        page.locator("#run").click()
+    assert accepted.value.status == 202, accepted.value.json()
+    run_id = accepted.value.json()["id"]
+    expect(page.locator("#run-status")).to_contain_text("ENGINE_TESTED", timeout=90_000)
+    expect(page.locator("#run-status")).to_contain_text(run_id)
+    with page.expect_response(f"**/api/runs/{run_id}/observations", timeout=30_000) as observation:
+        page.locator("#run-observe").click()
+    assert observation.value.ok, observation.value.json()
+    evidence_receipt = observation.value.json()
+    assert evidence_receipt["runId"] == run_id and evidence_receipt["matchingSamples"] > 0
+    (output / "browser-observations.json").write_text(
+        json.dumps(evidence_receipt, indent=2) + "\n", encoding="utf-8")
+    with page.expect_download(timeout=30_000) as download:
+        page.locator("#run-export").click()
+    primary_archive = output / "browser-run-evidence.tar.gz"
+    download.value.save_as(primary_archive)
+
+    def archive_members(raw: bytes) -> dict[str, bytes]:
+        with tarfile.open(fileobj=BytesIO(raw), mode="r:gz") as archive:
+            return {member.name: archive.extractfile(member).read()
+                    for member in archive.getmembers() if member.isfile()}
+
+    def fetch_archive(_index: int) -> bytes:
+        request = urllib.request.Request(
+            f"{origin}/api/runs/{run_id}/evidence",
+            headers={"X-Sim-Access-Key": access_key},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            assert response.status == 200
+            return response.read()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        repeated_archives = list(pool.map(fetch_archive, range(2)))
+    primary_files = archive_members(primary_archive.read_bytes())
+    primary_manifest_paths = [name for name in primary_files if name.endswith("/manifest.json")]
+    assert len(primary_manifest_paths) == 1
+    primary_manifest = primary_files[primary_manifest_paths[0]]
+    assert hashlib.sha256(primary_manifest).hexdigest() == evidence_receipt["manifestSha256"]
+    for index, raw in enumerate(repeated_archives, 1):
+        (output / f"repeated-evidence-export-{index}.tar.gz").write_bytes(raw)
+        repeated_files = archive_members(raw)
+        assert {name: hashlib.sha256(value).hexdigest()
+                for name, value in repeated_files.items()} == {
+                    name: hashlib.sha256(value).hexdigest()
+                    for name, value in primary_files.items()
+                }
+    (output / "acceptance-receipt.json").write_text(json.dumps({
+        "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "projectId": project_id, "documentId": destination_id, "runId": run_id,
+        "manifestSha256": evidence_receipt["manifestSha256"],
+        "sourceFileSha256": source_hashes,
+        "simultaneousRepeatedExports": 2,
+        "importReceipts": receipts,
+    }, indent=2) + "\n", encoding="utf-8")
+    return run_id, evidence_receipt["manifestSha256"]
+
+
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
            run_id: str, manifest_hash: str, *, migrated: bool = False) -> None:
     with tempfile.TemporaryDirectory() as temporary:
@@ -337,6 +720,9 @@ def main() -> None:
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     run_id, manifest_hash = browser_flow(page, origin, key, output)
+                    tabular_output = output / "tabular-import"
+                    tabular_output.mkdir(exist_ok=True)
+                    tabular = tabular_import_flow(page, origin, key, tabular_output)
                     migrated = migrated_flow(page, origin, key, scratch / "data",
                                              distribution / "tests/fixtures/g2/direct-hosts.json", output)
                     assert not errors, errors
@@ -344,6 +730,7 @@ def main() -> None:
                 finally:
                     browser.close()
             replay(distribution, engine, output, args.commit, run_id, manifest_hash)
+            replay(distribution, engine, tabular_output, args.commit, tabular[0], tabular[1])
             for index, (migrated_id, migrated_hash) in enumerate(migrated, 1):
                 replay(distribution, engine, output / f"migrated-concurrent-{index}",
                        args.commit, migrated_id, migrated_hash, migrated=True)

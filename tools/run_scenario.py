@@ -82,13 +82,6 @@ def build_engine_command(
     return command
 
 
-def _set_engine_limits(timeout_seconds: int) -> None:
-    cpu_seconds = max(2, timeout_seconds + 5)
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_ENGINE_FILE_BYTES, MAX_ENGINE_FILE_BYTES))
-    resource.setrlimit(resource.RLIMIT_AS, (MAX_ENGINE_ADDRESS_SPACE_BYTES, MAX_ENGINE_ADDRESS_SPACE_BYTES))
-
-
 def _set_runner_limits(timeout_seconds: int) -> None:
     cpu_seconds = max(60, timeout_seconds + 30)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
@@ -151,8 +144,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.engine_root is None:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
-    if args.timeout < 1:
-        parser.error("--timeout must be positive")
+    if not 1 <= args.timeout <= 86_400:
+        parser.error("--timeout must be from 1 to 86400 seconds")
     if args.record_pcap and not args.record_eventlog:
         parser.error("--record-pcap requires explicit --record-eventlog")
 
@@ -323,10 +316,14 @@ def main() -> int:
         launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
         with tempfile.TemporaryFile() as output_stream:
             process = subprocess.Popen(
-                ["bash", "-lc", launch], cwd=engine_root, stdout=output_stream,
-                stderr=subprocess.STDOUT, start_new_session=True,
-                preexec_fn=lambda: _set_engine_limits(args.timeout),
-                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                [sys.executable, "-m", "sim.processes", "--profile", "engine",
+                 "--timeout", str(args.timeout), "--", "bash", "-lc", launch],
+                cwd=engine_root, stdout=output_stream, stderr=subprocess.STDOUT,
+                start_new_session=True,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
+                     "PYTHONPATH": os.pathsep.join(
+                         item for item in (str(ROOT), os.environ.get("PYTHONPATH", "")) if item
+                     )},
             )
             if args.process_pgid_file:
                 _write_process_group_or_reap(process, args.process_pgid_file.resolve())

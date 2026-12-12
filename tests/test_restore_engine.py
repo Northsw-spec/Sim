@@ -175,6 +175,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_rechecks_all_original_files_not_a_local_receipt(self):
         root = self.package / "installed"
         (root / "bin").mkdir(parents=True)
+        (root / "bin").chmod(0o755)
         executable = root / "bin/opp_run"
         original = b"ELF pinned bytes"
         executable.write_bytes(original)
@@ -214,6 +215,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_rejects_all_unmanifested_runtime_paths(self):
         root = self.package / "closed-inventory"
         (root / "bin").mkdir(parents=True)
+        (root / "bin").chmod(0o755)
         executable = root / "bin/opp_run"
         original = b"pinned native binary"
         executable.write_bytes(original)
@@ -258,6 +260,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_reverses_only_declared_relocations_before_hashing(self):
         root = self.package / "restored"
         (root / "config").mkdir(parents=True)
+        (root / "config").chmod(0o755)
         originals = {
             "config/python.cfg": b"home=@ENGINE_ROOT@\ninclude=@ENGINE_ROOT@\n",
             "config/desktop.txt": b"prefix=/workspace/Sim-engine\n",
@@ -271,7 +274,9 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         ]
         for name, raw in originals.items():
             token = b"@ENGINE_ROOT@" if name.endswith(".cfg") else b"/workspace/Sim-engine"
-            (root / name).write_bytes(raw.replace(token, str(root).encode("utf-8")))
+            path = root / name
+            path.write_bytes(raw.replace(token, str(root).encode("utf-8")))
+            path.chmod(0o644)
         entries = [{"path": "config", "type": "directory", "mode": 0o755}]
         for name, raw in originals.items():
             entries.append({"path": name, "type": "file", "mode": 0o644,
@@ -291,8 +296,10 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_generated_extension_manifest_must_match_pinned_template(self):
         root = self.package / "rendered"
         (root / "ext").mkdir(parents=True)
+        (root / "ext").chmod(0o755)
         template = b'{"schemaVersion":1,"extensions":[],"library":"@ENGINE_ROOT@"}\n'
         (root / "ext/template.json").write_bytes(template)
+        (root / "ext/template.json").chmod(0o644)
         model = {"tree": {"entryCount": 2, "entries": [
             {"path": "ext", "type": "directory", "mode": 0o755},
             {"path": "ext/template.json", "type": "file", "mode": 0o644,
@@ -310,6 +317,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         import json
         generated = root / "ext/manifest.json"
         generated.write_text(json.dumps(rendered, indent=2, sort_keys=True) + "\n")
+        generated.chmod(0o644)
         self.assertEqual(
             restore_engine.verify_installed_engine(root, model)["generatedManifestsVerified"], 1)
         generated.write_text(generated.read_text().replace("6.4.0", "6.4.1"))

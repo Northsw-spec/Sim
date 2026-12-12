@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
 import json
 import unittest
+import zipfile
 from pathlib import Path
 
 from sim.import_service import apply_import
@@ -29,13 +31,54 @@ def payload(xlsx:bytes,source=None):
             'files':[{'fileName':'consultant-training.xlsx',
                       'contentBase64':base64.b64encode(xlsx).decode('ascii')}]}
 
+
+def add_unmapped_source_information(raw:bytes)->bytes:
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        files={name:archive.read(name) for name in archive.namelist()}
+    nodes=files['xl/worksheets/sheet17.xml'].decode('utf-8')
+    nodes=nodes.replace('</row>','<c r="E1" t="inlineStr"><is><t>analystNote</t></is></c></row>',1)
+    first_end=nodes.find('</row>')+len('</row>')
+    nodes=nodes[:first_end]+nodes[first_end:].replace(
+        '</row>','<c r="E2" t="inlineStr"><is><t>review-only</t></is></c></row>',1)
+    files['xl/worksheets/sheet17.xml']=nodes.encode('utf-8')
+    workbook=files['xl/workbook.xml'].decode('utf-8')
+    workbook=workbook.replace('</sheets>','<sheet name="SRC Extras" sheetId="23" r:id="rId23"/></sheets>')
+    files['xl/workbook.xml']=workbook.encode('utf-8')
+    rels=files['xl/_rels/workbook.xml.rels'].decode('utf-8')
+    rels=rels.replace('</Relationships>',
+        '<Relationship Id="rId23" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet23.xml"/></Relationships>')
+    files['xl/_rels/workbook.xml.rels']=rels.encode('utf-8')
+    files['xl/worksheets/sheet23.xml']=(
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>reviewNote</t></is></c></row>'
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>keep in workbook</t></is></c></row>'
+        '</sheetData></worksheet>').encode('utf-8')
+    output=io.BytesIO()
+    with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as result:
+        for name,value in files.items():result.writestr(name,value)
+    return output.getvalue()
+
+
+def duplicate_source_worksheet_name(raw:bytes)->bytes:
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        files={name:archive.read(name) for name in archive.namelist()}
+    workbook=files['xl/workbook.xml'].decode('utf-8')
+    workbook=workbook.replace('name="Interfaces"','name="Nodes"',1)
+    files['xl/workbook.xml']=workbook.encode('utf-8')
+    output=io.BytesIO()
+    with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as result:
+        for name,value in files.items():result.writestr(name,value)
+    return output.getvalue()
+
 class DocumentationTopologyTests(unittest.TestCase):
     def test_22_sheet_report_and_47_node_source_are_non_executable(self):
         source=blank()
         original=copy.deepcopy(source)
         raw=workbook_bytes(report_wrapper=True)
         self.assertEqual(len(inspect_document('source.xlsx',raw)['tables']),22)
-        result=apply_import(payload(raw,source),INVENTORY)
+        decisions=[{'fileName':'consultant-training.xlsx','tableIndex':i,
+                    'action':'exclude'} for i in range(16)]
+        result=apply_import({**payload(raw,source),'tableDecisions':decisions},INVENTORY)
         self.assertEqual(source,original)
         self.assertEqual(result['added'],{'elements':47,'relations':46,'facts':0})
         self.assertEqual(result['zoneCount'],15)
@@ -50,6 +93,22 @@ class DocumentationTopologyTests(unittest.TestCase):
         self.assertTrue(all('binding' not in x['properties'] for x in d['elements']))
         self.assertEqual(len(d['elements'][0]['properties']['documentation']['interfaces']),1)
         self.assertEqual(validate_document(d,INVENTORY),d)
+
+    def test_unknown_documentation_columns_and_sheets_need_explicit_receipt(self):
+        raw=add_unmapped_source_information(workbook_bytes(report_wrapper=True))
+        request=payload(raw)
+        with self.assertRaisesRegex(DocumentImportError,'UNMAPPED_SOURCE_INFORMATION'):
+            apply_import(request,INVENTORY)
+        decisions=[{'fileName':'consultant-training.xlsx','tableIndex':i,
+                    'action':'exclude'} for i in [*range(16),22]]
+        result=apply_import({**request,'tableDecisions':decisions,
+            'columnDecisions':[{'fileName':'consultant-training.xlsx','tableIndex':16,
+                                'columnIndex':4,'action':'exclude'}]},INVENTORY)
+        self.assertEqual(len(result['receipt']['excludedTables']),17)
+        excluded=result['receipt']['excludedColumns'][0]
+        self.assertEqual(excluded['header'],'analystNote')
+        self.assertEqual(excluded['firstSourceCell'],'SRC Nodes!E2')
+        self.assertEqual(excluded['decision'],'EXCLUDED_BY_USER')
 
     def test_six_sheet_profile_works_as_well(self):
         result=apply_import(payload(workbook_bytes(report_wrapper=False)),INVENTORY)
@@ -71,6 +130,11 @@ class DocumentationTopologyTests(unittest.TestCase):
     def test_bounded_workbook_sheet_limit(self):
         with self.assertRaisesRegex(DocumentImportError,'WORKSHEET_LIMIT'):
             inspect_document('overflow.xlsx',workbook_bytes(worksheet_count=33))
+
+    def test_duplicate_source_worksheet_names_are_rejected_as_ambiguous(self):
+        with self.assertRaisesRegex(DocumentImportError,'duplicate worksheet names'):
+            apply_import(payload(duplicate_source_worksheet_name(
+                workbook_bytes(report_wrapper=False))),INVENTORY)
 
     def test_legacy_import_path_remains_unmodified(self):
         with self.assertRaises((DocumentImportError,ValueError)):

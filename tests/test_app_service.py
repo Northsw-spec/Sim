@@ -658,9 +658,10 @@ class AppServiceTests(unittest.TestCase):
     def test_preparation_child_inherits_resource_limits_before_exec(self):
         code = "import json,resource; print(json.dumps({name: resource.getrlimit(getattr(resource, name)) for name in ('RLIMIT_CPU','RLIMIT_AS','RLIMIT_FSIZE')}))"
         output = subprocess.check_output(
-            [sys.executable, "-c", code],
+            [sys.executable, "-m", "sim.processes", "--profile", "preparation",
+             "--", sys.executable, "-c", code],
+            cwd=ROOT,
             text=True,
-            preexec_fn=AppState._set_preparation_process_resources,
         )
         limits = json.loads(output)
         self.assertEqual(limits["RLIMIT_CPU"], [185, 186])

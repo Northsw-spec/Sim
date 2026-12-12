@@ -12,7 +12,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .domain import ID_RE, validate_document
-from .importers import decode_upload, inspect_document, ImportError as SourceImportError
+from .importers import (
+    decode_upload, inspect_document, review_import_coverage,
+    ImportError as SourceImportError,
+)
 from .semantic import engine_binding_readiness
 
 MODE = "documentation-topology-v1"
@@ -24,6 +27,14 @@ REQUIRED_HEADERS = {
     "Zones": ("zoneId", "displayName", "kind"),
     "Layout": ("nodeId", "rank"),
     "Metadata": ("scenarioId", "title", "notice"),
+}
+SOURCE_HEADERS = {
+    "Nodes": frozenset((*REQUIRED_HEADERS["Nodes"], "Department", "Floor / Area", "Function")),
+    "Interfaces": frozenset(REQUIRED_HEADERS["Interfaces"]),
+    "Links": frozenset((*REQUIRED_HEADERS["Links"], "Medium", "Training Note")),
+    "Zones": frozenset((*REQUIRED_HEADERS["Zones"], "Illustrative Subnet")),
+    "Layout": frozenset(REQUIRED_HEADERS["Layout"]),
+    "Metadata": frozenset(REQUIRED_HEADERS["Metadata"]),
 }
 MAX_SOURCE_RECORDS = 3000
 MAX_TEXT = 512
@@ -64,7 +75,10 @@ def _positive_prefix(value: str) -> int:
 
 def apply_documentation_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
     """Return a validated candidate; the caller must explicitly approve it."""
-    if not isinstance(payload, dict) or set(payload) != {"document", "files", "mode"} or payload["mode"] != MODE:
+    required_keys = {"document", "files", "mode"}
+    optional_keys = {"tableDecisions", "columnDecisions"}
+    if (not isinstance(payload, dict) or not required_keys.issubset(payload)
+            or set(payload) - (required_keys | optional_keys) or payload["mode"] != MODE):
         _reject("explicit documentation-only import mode is required")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
     if document["schemaVersion"] != 3 or document["elements"] or document["relations"] or document["facts"]:
@@ -76,6 +90,8 @@ def apply_documentation_import(payload: dict[str, Any], inventory: dict[str, Any
     if not name.lower().endswith(".xlsx"):
         _reject("this validated workbook profile supports .xlsx only")
     report = inspect_document(name, raw)
+    if len({table["name"] for table in report["tables"]}) != len(report["tables"]):
+        _reject("duplicate worksheet names are ambiguous for the documented source profile")
     tables = {t["name"]: t for t in report["tables"]}
     profile = ("SRC " if all("SRC " + t in tables for t in SOURCE_TABLES)
                else "" if all(t in tables for t in SOURCE_TABLES) else None)
@@ -83,6 +99,7 @@ def apply_documentation_import(payload: dict[str, Any], inventory: dict[str, Any
         _reject("expected the complete Nodes/Interfaces/Links/Zones/Layout/Metadata source profile; no positional inference")
     sources = {key: tables[profile + key] for key in SOURCE_TABLES}
     columns = {}
+    table_mappings = []
     for key, table in sources.items():
         headers = table["headers"]
         if len(set(headers)) != len(headers):
@@ -90,6 +107,16 @@ def apply_documentation_import(payload: dict[str, Any], inventory: dict[str, Any
         columns[key] = {head: i for i, head in enumerate(headers)}
         if any(header not in columns[key] for header in REQUIRED_HEADERS[key]):
             _reject("missing mandatory documented columns in " + table["name"])
+        table_index = report["tables"].index(table)
+        table_mappings.append({
+            "fileName": name, "tableIndex": table_index,
+            "columns": {header: index for header, index in columns[key].items()
+                        if header in SOURCE_HEADERS[key]},
+        })
+    excluded_tables, excluded_columns = review_import_coverage(
+        {name: report}, table_mappings, payload.get("tableDecisions"),
+        payload.get("columnDecisions"),
+    )
     if sum(len(t["rows"]) for t in sources.values()) > MAX_SOURCE_RECORDS:
         _reject("too many source documentation records")
 
@@ -209,7 +236,9 @@ def apply_documentation_import(payload: dict[str, Any], inventory: dict[str, Any
     receipt = {"sourceFiles": [{"fileName": name, "sha256": report["sha256"],
                                 "sizeBytes": report["sizeBytes"]}],
                "appliedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-               "mode": MODE, "objects": receipts}
+               "mode": MODE, "objects": receipts,
+               "excludedTables": excluded_tables,
+               "excludedColumns": excluded_columns}
     provenance = copy.deepcopy(document.get("provenance", {}))
     if not isinstance(provenance, dict):
         _reject("existing import provenance must be an object")

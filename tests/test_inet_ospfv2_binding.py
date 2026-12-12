@@ -20,6 +20,17 @@ INV=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8")
 
 
 class OspfSourceBindingTests(unittest.TestCase):
+    def test_pinned_reconnect_patch_gates_interface_up_on_down_state(self):
+        patch = (ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch").read_text(encoding="utf-8")
+        recovery_branch = patch.split("+            else if (ospfRouter != nullptr)", 1)[1]
+        guard = "intf->getState() == Ospfv2Interface::DOWN_STATE"
+        event = "intf->processEvent(Ospfv2Interface::INTERFACE_UP)"
+        self.assertIn(guard, recovery_branch)
+        self.assertIn(event, recovery_branch)
+        self.assertLess(recovery_branch.index(guard), recovery_branch.index(event))
+        # Only DOWN may re-enter the OSPF interface state machine; a repeated
+        # UP notification when Full/active cannot initialize it a second time.
+
     def test_explicit_ospf_xml_and_source_compilation(self):
         doc=typed_ospf_document()
         validated=validate_document(doc,INV)

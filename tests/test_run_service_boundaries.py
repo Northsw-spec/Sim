@@ -27,7 +27,7 @@ class RunServiceBoundariesTests(unittest.TestCase):
         for name in (
             "_persist_run", "_update_run", "_recover_runs", "_owned_sim_process_group",
             "_terminate_recorded_engine_group", "_run_storage_bytes", "_total_run_storage_bytes", "_active_run_count",
-            "_run_operation", "_set_preparation_process_resources",
+            "_run_operation",
             "_terminate_group_id", "_terminate_process_group", "shutdown",
             "get_run", "cancel_run",
         ):

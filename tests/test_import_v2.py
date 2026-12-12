@@ -313,6 +313,31 @@ class V2ImportTests(unittest.TestCase):
         self.assertFalse(result["engineCompilable"])
         self.assertEqual(result["document"]["staticRoutes"][0]["destination"], "203.0.113.0/24")
 
+    def test_v1_and_v2_imports_receipt_explicit_unmapped_column_exclusions(self):
+        text = (
+            "id,nedType,gateSizes,parameters,notes\n"
+            'extra-host,inet.node.inet.StandardHost,"{}","{}",not-a-network-fact\n'
+        )
+        plan = mapping("Devices.csv", "devices", [
+            "id", "nedType", "gateSizes", "parameters",
+        ])
+        v1 = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        v2 = new_document()
+        for document in (v1, v2):
+            snapshot = copy.deepcopy(document)
+            request = {"document": document, "files": [upload("Devices.csv", text)],
+                       "mappings": [plan]}
+            with self.assertRaisesRegex(DocumentImportError, "UNMAPPED_SOURCE_INFORMATION"):
+                apply_import(request, INVENTORY)
+            self.assertEqual(document, snapshot)
+            result = apply_import({**request, "columnDecisions": [{
+                "fileName": "Devices.csv", "tableIndex": 0,
+                "columnIndex": 4, "action": "exclude",
+            }]}, INVENTORY)
+            self.assertEqual(result["receipt"]["excludedColumns"][0]["header"], "notes")
+            self.assertEqual(result["receipt"]["excludedColumns"][0]["decision"],
+                             "EXCLUDED_BY_USER")
+
 
 if __name__ == "__main__":
     unittest.main()

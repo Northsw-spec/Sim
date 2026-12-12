@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import resource
 import secrets
 import subprocess
 import threading
@@ -249,12 +248,6 @@ class RunLifecycleMixin:
     # Retain this API for existing callers while keeping exactly one process
     # shutdown algorithm shared by preparation, engine and service recovery.
     _terminate_process_group = staticmethod(terminate_process_group)
-
-    @staticmethod
-    def _set_preparation_process_resources() -> None:
-        resource.setrlimit(resource.RLIMIT_CPU, (185, 186))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
-        resource.setrlimit(resource.RLIMIT_AS, (4 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024))
 
     _terminate_group_id = staticmethod(terminate_group_id)
 

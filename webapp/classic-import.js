@@ -65,7 +65,6 @@
       option.textContent = `${header || `(kolumn ${index + 1})`} · ${index + 1}`;
       select.append(option);
     });
-    select.value = suggestedColumn(headers, candidates);
     return select;
   }
 
@@ -112,15 +111,13 @@
 
         const targetSelect = document.createElement("select");
         targetSelect.className = "text-input import-target";
-        targetSelect.innerHTML = `<option value="ignore">Ignorera tabell</option><option value="devices">Mappa till Devices</option><option value="links">Mappa till Links</option>`;
+        targetSelect.innerHTML = `<option value="">Välj uttryckligen…</option><option value="ignore">Exkludera hela tabellen</option><option value="devices">Mappa till Devices</option><option value="links">Mappa till Links</option>`;
         if (isV2()) for (const [value, label] of Object.entries({ ipv4Addresses: "IPv4-adresser", vlans: "VLAN-medlemskap", staticRoutes: "Statiska routes", ospfInstances: "OSPF-instans" })) {
           const option = document.createElement("option");
           option.value = value;
           option.textContent = "Mappa till " + label;
           targetSelect.append(option);
         }
-        const tableNormalized = normalizedHeader(table.name);
-        targetSelect.value = tableNormalized.includes("device") || tableNormalized.includes("node") ? "devices" : tableNormalized.includes("link") || tableNormalized.includes("cable") ? "links" : isV2() && (tableNormalized.includes("vlan")) ? "vlans" : isV2() && (tableNormalized.includes("ipv4") || tableNormalized.includes("address")) ? "ipv4Addresses" : isV2() && (tableNormalized.includes("route")) ? "staticRoutes" : isV2() && tableNormalized.includes("ospf") ? "ospfInstances" : "ignore";
         const mapping = document.createElement("section");
         mapping.className = "mapping-card mapping-row";
         mapping.dataset.fileName = report.fileName;
@@ -131,19 +128,53 @@
         mapHeader.append(left, right);
         mapping.append(mapHeader);
         const grid = document.createElement("div"); grid.className = "mapping-grid";
+        const exclusions = document.createElement("div");
+        exclusions.className = "mapping-column-exclusions";
         function populateMap() {
           grid.replaceChildren();
-          if (targetSelect.value === "ignore") return;
+          exclusions.replaceChildren();
+          if (targetSelect.value === "ignore" || !targetSelect.value) return;
           for (const [field, candidates] of mappingFields(targetSelect.value)) {
             const label = document.createElement("label");
             label.textContent = field;
-            label.append(makeColumnSelect(table.headers, field, candidates));
+            const select = makeColumnSelect(table.headers, field, candidates);
+            select.addEventListener("change", renderColumnExclusions);
+            label.append(select);
             grid.append(label);
           }
+          renderColumnExclusions();
+        }
+        function renderColumnExclusions() {
+          const previouslyExcluded = new Set(JSON.parse(mapping.dataset.excludedColumns || "[]"));
+          const mapped = new Set($$(".mapping-select", mapping)
+            .filter(select => select.value !== "").map(select => Number(select.value)));
+          for (const column of mapped) previouslyExcluded.delete(column);
+          mapping.dataset.excludedColumns = JSON.stringify([...previouslyExcluded]);
+          exclusions.replaceChildren();
+          table.headers.forEach((header, columnIndex) => {
+            const populated = table.rows.filter(row => row.values[columnIndex] !== null
+              && row.values[columnIndex] !== ""
+              || Object.hasOwn(row.formulas || {}, columnIndex)).length;
+            if (mapped.has(columnIndex) || (!header && !populated)) return;
+            const label = document.createElement("label");
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox"; checkbox.dataset.exclusion = "column";
+            checkbox.dataset.columnIndex = String(columnIndex);
+            checkbox.checked = previouslyExcluded.has(columnIndex);
+            checkbox.addEventListener("change", () => {
+              const next = new Set(JSON.parse(mapping.dataset.excludedColumns || "[]"));
+              checkbox.checked ? next.add(columnIndex) : next.delete(columnIndex);
+              mapping.dataset.excludedColumns = JSON.stringify([...next]);
+            });
+            label.append(checkbox, document.createTextNode(
+              `Exkludera kolumn ${columnIndex + 1} · ${header || "utan rubrik"} (${populated} celler)`));
+            exclusions.append(label);
+          });
         }
         targetSelect.addEventListener("change", populateMap);
         populateMap();
         mapping.append(grid);
+        mapping.append(exclusions);
         mappings.append(mapping);
       }
     }
@@ -154,12 +185,29 @@
     const mappings = [];
     for (const row of $$(".mapping-row", $("#import-mappings"))) {
       const target = $(".import-target", row).value;
-      if (target === "ignore") continue;
+      if (target === "ignore" || !target) continue;
       const columns = {};
       for (const select of $$(".mapping-select", row)) if (select.value !== "") columns[select.dataset.field] = Number(select.value);
       mappings.push({ fileName: row.dataset.fileName, tableIndex: Number(row.dataset.tableIndex), target, columns });
     }
     return mappings;
+  }
+
+  function sourceDecisions() {
+    const tableDecisions = [], columnDecisions = [];
+    for (const row of $$(".mapping-row", $("#import-mappings"))) {
+      const target = $(".import-target", row).value;
+      const fileName = row.dataset.fileName, tableIndex = Number(row.dataset.tableIndex);
+      if (!target) throw new Error("Välj uttryckligen en måltyp eller exkludera hela källtabellen.");
+      if (target === "ignore") {
+        tableDecisions.push({fileName, tableIndex, action:"exclude"});
+        continue;
+      }
+      for (const columnIndex of JSON.parse(row.dataset.excludedColumns || "[]")) {
+        columnDecisions.push({fileName, tableIndex, columnIndex, action:"exclude"});
+      }
+    }
+    return {tableDecisions, columnDecisions};
   }
 
   async function previewOrApplyImport() {
@@ -183,16 +231,17 @@
     const mappings = currentMappings();
     if (!mappings.length) { $("#import-error").textContent = "Välj minst en tabell och mappa den till Devices eller Links."; return; }
     try {
+      const decisions = sourceDecisions();
       $("#import-error").textContent = "Validerar hela importkandidaten…";
       const source = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(source);
-      const result = await api("/api/import/apply", { method: "POST", body: { document: source, files: state.encodedImportFiles, mappings } });
+      const result = await api("/api/import/apply", { method: "POST", body: { document: source, files: state.encodedImportFiles, mappings, ...decisions } });
       if (source !== state.document || epoch !== state.workspaceEpoch || fingerprint !== JSON.stringify(state.document)) throw new Error("Arbetsytan ändrades under inspektionen. Förhandsgranska importen igen.");
       state.pendingImport = { ...result, baseDocumentFingerprint: fingerprint };
       const count = Object.values(result.added).reduce((sum, amount) => sum + amount, 0);
       renderImportCandidate(result);
-      $("#import-error").textContent = "Granskad kandidat: " + count + " importerade poster. Inget har ändrats ännu. Granska varje rad och alla portreferenser." + (result.engineCompilable === false ? " INET-bindning saknas för en eller flera poster." : "");
+      $("#import-error").textContent = "Granskad kandidat: " + count + " importerade poster, " + (result.receipt.excludedTables || []).length + " exkluderade tabeller och " + (result.receipt.excludedColumns || []).length + " exkluderade kolumner. Inget har ändrats ännu. Granska varje rad och alla portreferenser." + (result.engineCompilable === false ? " INET-bindning saknas för en eller flera poster." : "");
       $("#apply-import").textContent = "Tillämpa " + count + " poster";
-      for (const select of $$(".mapping-select, .import-target", $("#import-mappings"))) select.disabled = true;
+      for (const control of $$(".mapping-select, .import-target, [data-exclusion]", $("#import-mappings"))) control.disabled = true;
       toast("Importkandidat validerad. Granska objekten och källcellerna innan Apply.");
     } catch (error) { $("#import-error").textContent = error.message; }
   }
@@ -238,7 +287,7 @@
     const candidatePreview = $("#import-candidate-preview");
     candidatePreview.replaceChildren();
     candidatePreview.hidden = true;
-    for (const select of $$(".mapping-select, .import-target", $("#import-mappings"))) select.disabled = false;
+    for (const control of $$(".mapping-select, .import-target, [data-exclusion]", $("#import-mappings"))) control.disabled = false;
     $("#apply-import").textContent = "Förhandsgranska import";
   }
     return Object.freeze({

@@ -15,7 +15,10 @@ from typing import Any
 from .compiler import compile_document
 from .domain import DocumentError, validate_document
 from .semantic import engine_binding_readiness
-from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .importers import (
+    ImportError as DocumentImportError, decode_upload, inspect_document,
+    review_import_coverage, validate_mapping_shapes,
+)
 from .import_service import _json_field, _mapped_value
 
 REQUIRED: dict[str, set[str]] = {
@@ -166,13 +169,17 @@ def _process_record(doc: dict[str, Any], target: str, row: dict[str, Any]) -> st
 
 
 def apply_import_v2(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(payload, dict) or set(payload) != {"document", "files", "mappings"}:
+    required_keys = {"document", "files", "mappings"}
+    optional_keys = {"tableDecisions", "columnDecisions"}
+    if (not isinstance(payload, dict) or not required_keys.issubset(payload)
+            or set(payload) - (required_keys | optional_keys)):
         raise DocumentImportError("INVALID_IMPORT", "v2 import requires document, files and explicit mappings")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
     if document["schemaVersion"] != 2:
         raise DocumentImportError("INVALID_IMPORT", "expected NetworkDocument v2")
     files, mappings = payload["files"], payload["mappings"]
-    if not isinstance(files, list) or not 1 <= len(files) <= 20 or not isinstance(mappings, list) or not mappings:
+    if (not isinstance(files, list) or not 1 <= len(files) <= 20
+            or not isinstance(mappings, list) or not 1 <= len(mappings) <= 50):
         raise DocumentImportError("INVALID_IMPORT", "provide 1–20 files and at least one mapping")
     inspected: dict[str, dict[str, Any]] = {}
     total_bytes = 0
@@ -184,6 +191,11 @@ def apply_import_v2(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         if name in inspected:
             raise DocumentImportError("DUPLICATE_FILENAME", f"source name {name!r} occurs twice")
         inspected[name] = inspect_document(name, raw)
+    validate_mapping_shapes(inspected, mappings, REQUIRED, ALLOWED)
+    excluded_tables, excluded_columns = review_import_coverage(
+        inspected, mappings, payload.get("tableDecisions"),
+        payload.get("columnDecisions"),
+    )
     parsed: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
     for mapping in mappings:
         if not isinstance(mapping, dict) or set(mapping) != {"fileName", "tableIndex", "target", "columns"}:
@@ -239,6 +251,8 @@ def apply_import_v2(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         ],
         "appliedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "objects": receipts,
+        "excludedTables": excluded_tables,
+        "excludedColumns": excluded_columns,
     }
     imports.append(receipt)
     candidate["provenance"] = provenance

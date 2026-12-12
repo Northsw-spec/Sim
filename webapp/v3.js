@@ -446,7 +446,10 @@ function createField(container, label, name, value, type="text", opts=null) {
     statusText("Källtroget v3-projekt exporterat.");
   }
 
-  const sourceImport = {uploads:[],reports:[],candidate:null,epoch:null,generation:0};
+  const sourceImport = {
+    uploads:[],reports:[],candidate:null,epoch:null,generation:0,
+    excludedTables:new Set(),excludedColumns:new Set()
+  };
   const sourceRequired = {
     elements:["id","kind","properties"],
     relations:["id","kind","sourceId","targetId","properties"],
@@ -480,7 +483,7 @@ function createField(container, label, name, value, type="text", opts=null) {
   function renderTableFields(){
     resetTablePreview();
     const fields=$("table-fields");fields.replaceChildren();
-    if(!$("table-source").value)return;
+    if(!$("table-source").value){renderSourceCoverageDecisions();return;}
     const source=tableSource(),target=$("table-target").value;
     for(const field of [...sourceRequired[target],...sourceOptional[target]]){
       const label=document.createElement("label");label.textContent=
@@ -495,9 +498,72 @@ function createField(container, label, name, value, type="text", opts=null) {
         option.value=String(i);option.textContent=(value||"(utan rubrik)")+" [kolumn "+(i+1)+"]";
         selection.append(option);
       });
-      selection.addEventListener("change",resetTablePreview);
+      selection.addEventListener("change",()=>{
+        resetTablePreview();renderSourceCoverageDecisions();
+      });
       fields.append(label,selection);
     }
+    const tableKey=source.report.fileName+":"+source.index;
+    sourceImport.excludedTables.delete(tableKey);
+    const mapped=new Set([...fields.querySelectorAll("[data-map]")]
+      .filter(select=>select.value!=="").map(select=>Number(select.value)));
+    for(const column of mapped)
+      sourceImport.excludedColumns.delete(tableKey+":"+column);
+    renderSourceCoverageDecisions();
+  }
+
+  function renderSourceCoverageDecisions(){
+    const container=$("table-source-decisions");container.replaceChildren();
+    if(!sourceImport.reports.length)return;
+    const selected=$("table-source").value;
+    const selectedPair=selected?selected.split(":").map(Number):null;
+    const selectedReport=selectedPair?sourceImport.reports[selectedPair[0]]:null;
+    const selectedTable=selectedReport?.tables[selectedPair[1]];
+    const selectedKey=selectedReport?selectedReport.fileName+":"+selectedPair[1]:null;
+    const mapped=new Set([...$("table-fields").querySelectorAll("[data-map]")]
+      .filter(select=>select.value!=="").map(select=>Number(select.value)));
+    const choices=[];
+    for(let fileIndex=0;fileIndex<sourceImport.reports.length;fileIndex++){
+      const report=sourceImport.reports[fileIndex];
+      report.tables.forEach((table,tableIndex)=>{
+        const key=report.fileName+":"+tableIndex;
+        if(!table.headers.length&&!table.rows.length)return;
+        if(key!==selectedKey){
+          const label=document.createElement("label"),check=document.createElement("input");
+          check.type="checkbox";check.dataset.excludeTable="";
+          check.checked=sourceImport.excludedTables.has(key);
+          check.addEventListener("change",()=>{
+            check.checked?sourceImport.excludedTables.add(key):sourceImport.excludedTables.delete(key);
+            resetTablePreview();
+          });
+          label.append(check,document.createTextNode(
+            `Exkludera tabellen ${report.fileName} · ${table.name} (${table.rows.length} datarader)`));
+          choices.push(label);return;
+        }
+        table.headers.forEach((header,columnIndex)=>{
+          const populated=table.rows.filter(row=>row.values[columnIndex]!==null
+            &&row.values[columnIndex]!==""
+            ||Object.hasOwn(row.formulas||{},columnIndex)).length;
+          if(mapped.has(columnIndex)||(!header&&!populated))return;
+          const columnKey=key+":"+columnIndex;
+          const label=document.createElement("label"),check=document.createElement("input");
+          check.type="checkbox";check.dataset.excludeColumn=String(columnIndex);
+          check.checked=sourceImport.excludedColumns.has(columnKey);
+          check.addEventListener("change",()=>{
+            check.checked?sourceImport.excludedColumns.add(columnKey):sourceImport.excludedColumns.delete(columnKey);
+            resetTablePreview();
+          });
+          label.append(check,document.createTextNode(
+            `Exkludera källkolumn ${columnIndex+1} · ${header||"utan rubrik"} (${populated} celler)`));
+          choices.push(label);
+        });
+      });
+    }
+    if(!choices.length)return;
+    const heading=document.createElement("p");
+    heading.className="v3-note";
+    heading.textContent="Varje tabell och kolumn med källinnehåll måste mappas eller uttryckligen exkluderas. Exkludering sparas i importkvittot med källfilens SHA-256 och källplats.";
+    container.append(heading,...choices);
   }
 
   function fileToBase64(file){
@@ -532,6 +598,7 @@ function createField(container, label, name, value, type="text", opts=null) {
       if(!currentTableOperation(epoch,generation))return;
       sourceImport.uploads=uploads;
       sourceImport.reports=inspected.files||[];
+      sourceImport.excludedTables.clear();sourceImport.excludedColumns.clear();
       const options=$("table-source");
       options.replaceChildren();
       for(let i=0;i<sourceImport.reports.length;i++){
@@ -567,7 +634,16 @@ function createField(container, label, name, value, type="text", opts=null) {
       throw Error("Samma källkolumn får inte användas för flera olika v3-fält.");
     const result=await api("/api/import/apply",{
       document:clone(state.document),files:sourceImport.uploads,
-      mappings:[{fileName:source.report.fileName,tableIndex:source.index,target,columns}]
+      mappings:[{fileName:source.report.fileName,tableIndex:source.index,target,columns}],
+      tableDecisions:[...sourceImport.excludedTables].map(key=>{
+        const split=key.lastIndexOf(":");
+        return {fileName:key.slice(0,split),tableIndex:Number(key.slice(split+1)),action:"exclude"};
+      }),
+      columnDecisions:[...sourceImport.excludedColumns].map(key=>{
+        const parts=key.split(":");
+        return {fileName:parts.slice(0,-2).join(":"),tableIndex:Number(parts.at(-2)),
+          columnIndex:Number(parts.at(-1)),action:"exclude"};
+      })
     });
     if(!currentTableOperation(epoch,generation))return;
     sourceImport.candidate=result;
@@ -577,6 +653,8 @@ function createField(container, label, name, value, type="text", opts=null) {
       previewOnly:true,added:result.added,
       sourceFiles:result.receipt?.sourceFiles,
       sourceCells:result.receipt?.objects?.slice(0,20),
+      excludedTables:result.receipt?.excludedTables,
+      excludedColumns:result.receipt?.excludedColumns,
       engineCompilable:result.engineCompilable,
       engineBlocker:result.engineBlocker,
       note:"Förhandsgranskningen har INTE ändrat ditt v3-dokument."
@@ -636,7 +714,9 @@ function createField(container, label, name, value, type="text", opts=null) {
     $("table-dialog").addEventListener("close",resetTablePreview);
     $("table-files").addEventListener("change",()=>{
       sourceImport.uploads=[];sourceImport.reports=[];
+      sourceImport.excludedTables.clear();sourceImport.excludedColumns.clear();
       $("table-mapping").hidden=true;
+      $("table-source-decisions").replaceChildren();
       resetTablePreview();
     });
     $("table-inspect").addEventListener("click",async()=>{
@@ -644,7 +724,9 @@ function createField(container, label, name, value, type="text", opts=null) {
       catch(e){$("table-error").textContent=e.message;}
     });
     $("table-target").addEventListener("change",renderTableFields);
-    $("table-source").addEventListener("change",renderTableFields);
+    $("table-source").addEventListener("change",()=>{
+      sourceImport.excludedColumns.clear();renderTableFields();
+    });
     $("table-preview").addEventListener("click",async()=>{
       try{await previewTableImport();}
       catch(e){$("table-error").textContent=e.message;}

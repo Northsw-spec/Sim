@@ -21,6 +21,7 @@ from .domain import (
 )
 from .ir_connections import validate_connections
 from .render_literals import _canonical_json
+from .v3_structure import _kind
 
 _Inventory = Mapping[str, Any]
 _Models = dict[str, Mapping[str, Any]]
@@ -86,10 +87,11 @@ def _validate_groups(plan: EngineIR) -> dict[str, EngineGroup]:
         media = group.physical_gate_media or {}
         if (set(media) != {gate for gate, direction in (group.scalar_gates or {}).items()
                            if direction == "inout"}
-                or any(kind not in {"network.ethernet", "network.ppp"}
-                       for kind in media.values())):
+                or any(not isinstance(kind, str) or not kind for kind in media.values())):
             raise DocumentError("INVALID_BOUNDARY_GATE",
-                                "each physical inout boundary needs one verified media family")
+                                "each physical inout boundary needs one explicit media family")
+        for gate, kind in media.items():
+            _kind(kind, "$.groups." + group.identity + ".physicalGateMedia." + gate)
         visited: set[str] = set()
         current: str | None = group.identity
         while current is not None:

@@ -1,74 +1,84 @@
 # P1 – integrerad acceptans
 
-[Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6) samlar arbetet på `feature/p1-integrated-acceptance`. Basen är `15f470e85670546fb59a8fb57d0e173a073410f1`.
+**Aktiv ändring:** [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`. Basen är `15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är fortfarande `IN_PROGRESS`; denna rapport är avgränsad till verkligt verifierade produktflöden och kvarvarande hinder. Aktuell head och kontroller finns i [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
-## Prioriterade fynd
+## Resultatstatus
 
-| Prioritet | Område | Reproduktion och orsak | Åtgärd |
-|---|---|---|---|
-| P0 | Native routeevidens | INET:s `RoutingTableRecorder` kunde få filnamn från ett författat dokument genom NED-parametrar eller INI. Filsökvägen hör till körningens egen resultatkatalog. | Tillåt en recorder per genererad topologi och behåll upstreams pinnade standardväg. Blockera författade filnamnsöverskrivningar före exekvering. Nativeprovet verifierar `.rt` tillsammans med paketräknare och råfilens SHA-256. |
-| P0 | Motorinstallation | Återställ motorn direkt med `restore_engine.py` utan launcherns miljö. Upprepad installerad verifiering underkände bytekoden för `opp_env/__init__.py` efter första körningen. | Inaktivera skrivning av Python-bytecode hos restaureringens verifierare, scenariorunner och tilläggsbyggare. Pinned CI verifierar hela installationen igen efter native-matris och tilläggsbyggen. |
-| P1 | Avstängning | Starta avstängning mellan registrering och start av ett körningsjobb. `shutdown()` försökte vänta på en ännu ostartad tråd. | Starta tråden under registreringslåset och ta en låst ögonblicksbild vid avstängning. Testet håller isär registrering och start. |
-| P1 | Journal vid slutstatus | Ett skrivfel vid sista journaluppdateringen kunde lämna en aktiv körning utan worker. | Visa exekveringsfelet i tjänsten, frigör platsen och återta den senaste skrivna journalen som avbruten vid omstart. |
-| P1 | Körningsstatus | I [`AppState._run_worker`](../sim/app.py) signalerar övervakaren stopp via samma fil som avbrytning från UI. Vid två övervakningspollningar hann nästa poll klassificera resurs- och tidsstopp som `CANCELLED`. | Behåll första stopporsaken. Regressionen provocerar diskgräns, utdata­gräns och tidsgräns, med användaravbrott som kontroll. |
-| P1 | Slutförande och råbevis | Anropa export så snart körningen blir terminal. Statusen kunde publiceras före processstädning och borttagning ur worker-registret, medan [bevislagret](../sim/run_evidence_store.py) fortfarande avvisade export. | Publicera terminal status och frigör worker-platsen under samma lås efter processstädningen. Regressionen kontrollerar att export blockeras under städningen och går igenom efter terminalstatus. |
-| P1 | Avancerad arbetsyta | Kör ett giltigt v3-projekt i [`/advanced`](../webapp/v3.html). Vyn visade status men saknade åtkomst till API:ts motorobservationer och råbevis. | Läs verifierade motorvektorer och ladda ned råbevis från den aktuella körningen genom befintliga autentiserade API:er. Svar för en annan körning, misslyckade och gamla svar visas utan observationsanspråk. |
-| P1 | Acceptansgrind | Det paketerade Linux-jobbet kontrollerade start och körde native-prover från paketet via kommandorad. Det följde inte samma projekt genom browser, API och separat replay. | [Paketerad browseracceptans](../tests/packaged_browser_acceptance.py) går via `/advanced`, redigerar, sparar och öppnar ett projekt, kör pinned INET, hämtar observationer och återspelar den exporterade körningen. |
-
-## Evidens och avgränsning
-
-- Körstatus `ENGINE_TESTED` innebär att paketet körde native-modellen. Browserprovet kontrollerar den specifika ICMP-topologins svar separat från UI-statusen.
-- Den befintliga pinned-matrisen omfattar 16 sviter med 97 obligatoriska fall. 90 har beteendeassertioner och 7 är `ENGINE_TESTED`. Resultat och råbevis gäller på exakt körd SHA.
-- De tio katalogscenarierna körs separat från de 97 obligatoriska v3-fallen. `tools/run_engine_matrix.py` använder respektive katalogkälla och rubricering, verifierar originalfilerna och sparar ett SHA-bundet index. Katalogens deklarerade status kräver aktuell omverifiering.
-- Den lokala paketprovningen på `910836bce960087309254aedac313d84008cad92` använde Chromium 156.0.8078.79. Den exporterade körningen kunde återspelas oberoende och `pingRxSeq:count` var 4. Samma källrevision gav 10/10 verifierade katalogscenarier. Slutlig PR-HEAD verifieras separat.
-
-## Arkitekturbedömning
-
-| Gräns | Bedömning | Bevis och kvarstående arbete |
+| Status | Område | Underlag och avgränsning |
 |---|---|---|
-| Källdomän, layout och lagring | DELVIS VERIFIERAD | [`validate_v3`](../sim/semantic_v3.py) kontrollerar topologi, fakta och fysisk IR. [Projektlagret](../sim/projects.py) kontrollerar dokument- och layoutrevisioner separat och verifierar publicerade projekt. Browserprovet utövar författad graf, negativ validering och Save/Open. Import och migrering behöver bredare sammansatta fall med källdokument, vylayout och återläsning. |
-| EngineIR och adapterägarskap | DELVIS VERIFIERAD | [`EngineIR`](../sim/engine_ir.py) bär identiteter, riktade kopplingar och typade effekter. [Projektionen](../sim/protocol_projection.py) styr adapterordning och källägarskap. [Kompilatorn](../sim/compiler.py) har fortfarande gemensamma INET-grindar för fysiska länkar och radio. Nya medier behöver ett bevis för att de kan läggas till utan återkommande ändring av kompilatorn. |
-| Protokoll- och applikationskomposition | DELVIS VERIFIERAD | Nativefallen täcker definierade profiler för Ethernet/IPv4, RSTP, VLAN, OSPFv2, DHCPv4, TCP, UDP, ICMP, PPP och WLAN. Det separata OSPF-provet verifierar trafik över tre routrar och uteblivna svar efter avbrott på transitlänken. Grannskap, rutt och ICMP efter återanslutning ingår i tre-routerprovet. Bredare OSPF-profiler samt generell radio- och vendor-funktion återstår. |
-| Runner, journal och bevisgräns | DELVIS VERIFIERAD | [Runnern](../tools/run_scenario.py) använder faktisk OMNeT++/INET och [replay](../tools/verify_evidence.py) läser originalutdata. Positiva observationssvar kräver en slutförd och oberoende verifierbar körning. Webbarbetarens tilläggsbygge använder fortfarande `preexec_fn`; CPython avråder från detta i flertrådade processer. Ett test måste visa att processisolering och resursgränser bevaras vid ändring. |
-| Produktpaket och UI | DELVIS VERIFIERAD | Browserflödet återanvänder de autentiserade API:erna i Debian 13 och använder den pinnade motorinstallationen. Källbevis, verifierade vektorer och konstruktionsstatus har skilda betydelser. Uppgradering, full browserkompatibilitet, extern granskning och licensbeslut återstår. |
+| **VERIFIED** | Källimport till v3 | Browserprovet importerar explicita element, länkar och fakta från CSV, XLSX och ODS; hash, blad, rader, celler och användarens exkluderingar bevaras. Importerad graf jämförs semantiskt med den granskade källgrafen. |
+| **VERIFIED** | Migrering och återläsning | v1- och v2-projekt migreras till giltig v3. Dokument-ID, fysiska länkar och `ViewLayout` bevaras genom export/import och Save/Open. Importerat körbart v3-projekt går via ordinarie EngineIR, kompilator och pinned OMNeT++/INET. |
+| **VERIFIED** | Lagring, samtidighet och replay | Browserprovet avvisar korrupt projekt utan arbetsyteförlust, provar `503 LOCAL_IO_ERROR` och lyckad omförsökning, kör två samtidigt antagna native-runs med separata journaler och återspelar råbevis separat. Två samtidiga exporter jämför varje arkivmedlems SHA-256 med originalexporten. |
+| **VERIFIED** | Process- och återhämtningsgränser | Source CI regressionsprov täcker säkra flertrådade launcher-anrop, arvda resursgränser, processgruppsavbrytning, återtag av avbrutna journaler, rollback vid `fsync`/valideringsfel, begränsningar och autentiserad evidensåtkomst. Produktlaunchers använder inte `preexec_fn`. |
+| **VERIFIED** | §6 A–D, för de angivna profilerna | A–D körs genom samma v3 → EngineIR → verkliga INET → råbevis/replay-väg. Det obligatoriska pinned-underlaget har 97 fall: **90 beteendeassertade och 7 konstruktionstestade (`ENGINE_TESTED`)**. De senare räknas inte som beteendebevis. |
+| **PARTIAL** | Adapterutbyggnad | Registreringar för protokollfakta, beroenden, gate-/media- och kanalvillkor är dataägda; generisk komposition i kärnlagren är arkitekturtestad. Nya adapters kräver fortfarande källgranskade NED-kontrakt och positiv/negativ native-verifiering. Ingen ny alternativ eller syntetisk motor används. En ny mediefamilj har ännu inte bevisats med en egen native-adapter. |
+| **PARTIAL** | Importbredd och långvarig användning | Importen är begränsad och explicit mappad; automatisk mappningsförslagstjänst, omfattande verkliga arbetsböcker, import-/körningssoak över längre tid och Chrome/Firefox-körningar saknas. Browsergrinden kör Chromium. |
+| **PARTIAL** | Upprepade OSPF-bärvågscykler | Nativeprovet kontrollerar två verkliga länk-ned/upp-cykler och högst en ny `Full`-grannövergång och ruttinstallation per cykel. INET:s ordinarie `setCarrier` skickar endast signal vid tillståndsändring; samma-tillstånds dubbelnotifiering kan inte skapas via den verifierade `ScenarioManager`-API:n. Källpatchens `DOWN_STATE`-vakt testas separat. |
+| **BLOCKED** | Live pause/step, allmän vendor-fidelitet och kommersiell distribution | Appen har ännu inte en verifierad OMNeT++-styrbrygga för pause/step/live-inspektion. Cisco/Juniper/Fortinet-beteende kan inte härledas från generiska INET-modeller. Den inkluderade OMNeT++ Academic Public License 1.1 är icke-kommersiell; kommersiell distribution kräver separat licensbeslut. |
+| **BLOCKED** | Ännu obundna protokoll/modeller | IPv6/NDP, BGP, godtyckliga INET-kompositioner och PDF-dokument får inte exekveras via dessa bevis. Okända källfakta bevaras eller avvisas, aldrig konverteras till fungerande topologi genom antaganden. |
 
-**Riktning** Fortsätt med den befintliga v3/IR/native-kedjan och rätta verifierade gränsfel. Utbyggnad till nya protokollfamiljer väntar på de appomfattande arkitekturproverna.
+Resultat för den här revisionen är giltiga först när de relevanta jobben har exekverat och passerat på PR:ns exakta aktuella head. PR:ns checkar är auktoritativa; saknat, hoppat över eller rött relevant jobb är `BLOCKED`. Pinned-jobbets artefakt `v3-pinned-raw-evidence` bevarar råa `.sca`, `.vec`, `.vci`, `.rt`, `.elog`, körloggar, manifest och rapporter. Linux-jobbet sparar dessutom paketerat Chromium-bevis. Varje native-manifest innehåller källrevision, seed, motoridentitet, råfils-SHA-256 och replaystatus.
 
-## OSPF efter fysisk återanslutning
+## §6 – varierade arkitekturprov
 
-I upstream INET 4.7.0 anropar `Ospfv2::receiveSignal` `handleInterfaceDown` när `F_STATE` eller `F_CARRIER` går ned. Det rensar anslutna rutter och skickar `INTERFACE_DOWN` till OSPF-gränssnittet. `reset()` stoppar Hello-, Wait- och ACK-timers och skickar `KILL_NEIGHBOR`. Retursignalen för uppkommen bärvåg saknar `INTERFACE_UP`. På en återansluten transitlänk har båda ändar därför avslutat sina Hello-timers.
+| Prov | Verklig produktkomposition och orakel | Resultatgräns |
+|---|---|---|
+| **A. Ethernet, IPv4, statiska rutter** | `tools/run_typed_v2_integration.py --document-version 3`: två- och tre-routertopologier, tre-interface-router, korrekt väg, saknad route, irrelevant ändring, reparation, fel next-hop och fel egress. Native PingApp-utdata jämförs med installerade ruttabeller; käll- och bevisidentitet replayas. |
+| **B. VLAN, bryggning, RSTP** | `tools/run_v3_vlan_integration.py`: TCP-data över två switchar och negativ fel-taggsvariant med riktiga drop-räknare. `tools/run_v3_stp_integration.py`: tre-switch-ring och produktens kompilerade observer bekräftar tre noder, minst en discarding-port, två forwarding-länkar och sammanhängande loopfritt träd. |
+| **C. OSPF och fysiskt fel** | `tests/three_router_ospf_acceptance.py`: tre routrar, faktiska OSPF-grannövergångar, R1:s `.rt`, ICMP före/under/efter avbrott och en extra andra ned/upp-cykel. Logg och ruttfilens SHA-256 måste stämma med det oberoende replay-manifestet. Upstreamhash och ostödd broadcast-profil avvisas före motorkörning. |
+| **D. Breddprobe** | `tools/run_v3_wireless_integration.py` verifierar WLAN-när/avlägsen ICMP-fall. `tools/run_v3_multiapp_integration.py`, DHCP-, TCP-, UDP- och blandad native-svit kombinerar routing, applikationer och negativa kontroller. WLAN-resultatet gäller den angivna ad-hoc-profilen, inte AP-association eller generell Wi-Fi-fidelitet. |
+| **Fail-closed-kontroll** | Oregistrerad namespaced media bevaras i dokumentet men stoppas som `NOT_SEMANTICALLY_BOUND`; okända fakta blir inte körbara. Medvetet obundna vendor-profiler och OSPF-sammansättningar får namngivna blockerare. |
 
-| Väg | Bedömning |
-|---|---|
-| Använda befintliga INET-API:er från Sim | `Ospfv2Interface::processEvent(INTERFACE_UP)` har rätt semantik, men `Ospfv2` exponerar inget stödd API som förmedlar en länks återkomst till sitt privata routerobjekt. En omstart av OSPF-modulen eller hela noden ändrar även övriga gränssnitt. |
-| Versionsbunden produktadapter | Sim:s adapter begränsar den verifierade profilen. En fristående C++-adapter skulle behöva duplicera OSPF-modulens livscykel eller bero på dess privata lagring för att få tillgång till tillståndsmaskinen. |
-| Källkorrigering i den pinnade motorn | `Ospfv2::receiveSignal` skickar INET:s ordinarie `INTERFACE_UP` när det matchande fysiska INET-gränssnittet har adminstatus up och bärvåg och dess OSPF-tillstånd är `Down`. Det återstartar timers och låter Hello, databasväxling och SPF återbygga grannskap och rutter. Upprepade signaler till ett redan aktivt gränssnitt ger ingen ny upphändelse. |
+Matrisens omfattning är de explicit listade profilerna, inte alla INET-moduler eller alla möjliga interoperabiliteter. `capabilities/engine-proof-coverage-v1.json` och `tools/audit_engine_coverage.py` håller de obligatoriska 97 fallen åtskilda från tio referenskatalogfall och de separata OSPF-transitfallen. De sju konstruktionstesterade fallen behåller statusen `ENGINE_TESTED`; de räknas aldrig in bland 90 beteendeassertioner.
 
-[Granskningsbar källpatch](../tools/inet-4.7.0-ospfv2-carrier.patch) mot INET `dfe270b21f38856874e3ba50ef964bd557e4bb99`. Den återställda motorn, inventariet och runnern använder samma nya binärhash `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7`. Sim öppnar sammansättningsgrinden enbart för den binären och en tvåsidig point-to-point Ethernet-länk i backbone-arean. Upstreambinären, ensidig konfiguration och andra nätprofiler förblir spärrade.
+## Import, proveniens och återhämtning
 
-Kör `python3 tests/three_router_ospf_acceptance.py --engine-root <pinnad-motor> --output <beviskatalog>`. Samma topologi, seed och ICMP-arbetslast körs intakt, med avbrott vid 45 s och med avbrott vid 45 s plus fysisk återanslutning vid 90 s. Båda grannarnas faktiska tillstånd, den installerade rutten och PingApps svar kontrolleras i varje tidsfönster. Rapporten innehåller grannövergångarnas tidsstämplar och SHA-256 för den ursprungliga loggen och `.rt`-filen. Scalar-, vector- och eventlogg-filerna ingår i runnerns råmanifest och verifieras genom separat replay. De tre fallen redovisas separat från den obligatoriska 97-fallsmatrisen.
+Browserprovet i [tests/packaged_browser_acceptance.py](../tests/packaged_browser_acceptance.py) använder den paketerade applikationen i Chromium. Tre inlästa filer ger ett v3-dokument: CSV för element, XLSX för relationer och ODS för fakta. Provet sparar indatafilerna, inspektionstid och SHA-256 i `source-sha256.json`; importkvittona innehåller dokument-ID, källfil, källhash, blad, rad/cell, objektidentitet och explicit beslut. En separat `Notes`-flik och okänd kolumn kräver `EXCLUDED_BY_USER`. Den semantiska jämförelsen ignorerar endast importens provenance-fält och kräver oförändrade element, relationer, fakta, simuleringsparametrar och INET-inställningar. Layout skapas och sparas separat.
 
-Det lokala tre-routerprovet observerade att båda grannarna gick till `Down` vid 45 s och återgick till `Full` runt 90,103 s. R1 drog tillbaka rutten till `192.168.2.0/24` vid 45,000011 s och installerade den igen vid 95,102803 s. Svaren i de tre fönstren var `5 → 5 → 5` för intakt länk, `5 → 0 → 0` efter kvarstående avbrott och `5 → 0 → 5` efter återanslutning.
+v1- och v2-formaten i detta prov är dokumenterade projektformat. v2-fixturen skapas av den riktiga v1→v2-migratorn, inte av en separat nätverksmodell. Båda migreras till giltig `NetworkDocument v3`; källidentitet, länk-ID:n och vykoordinater round-trippar genom Save/Open. Ett gammalt XML-konfigurationsfält hålls granskningsbar källdata; motorstart blockeras tills användaren uttryckligen anger typade IPv4- och ICMP-fakta. CSV/XLSX/ODS-importen jämförs sedan mot motorn genom den vanliga EngineIR/INET-vägen och råutdata verifieras av separat replay.
 
-## Import, lagring och samtidiga körningar
+Parsern exekverar inte kalkylbladsformler och avvisar makro-/extern entitetsunderlag och osäkra ZIP/XML-strukturer. Tabeller är begränsade till 5 000 rader och 200 kolumner; arkiv, filer, mappningar och den samlade v3-recordbudgetten har kodade gränser. Överskridanden ger fel före kandidatutökning. Dokument som saknar verifierade portar, ändpunkter eller bindningar blir inte en exekverbar länk. Importen är fortfarande en expert-/kolumnmappad väg, inte generell automatisk tolkning av godtyckliga arbetsböcker.
 
-Det paketerade Chromium-provet importerar och migrerar ett v1-projekt till v3 med bevarad dokumentidentitet och fysisk länk. Den äldre nätverks-XML:en behålls för granskning och spärrar körning tills användaren uttryckligen anger typade IPv4- och ICMP-fakta. Provet sparar, blockerar sedan skrivning genom att tillfälligt ersätta testets projektkatalog med en vanlig fil och kontrollerar ett `503 LOCAL_IO_ERROR` samt byteidentiskt sparat original. En ny sparning, återöppning och två överlappande native-körningar verifierar att rätt dokument laddas och att bägge körningarna har separata identiteter och exporter som kan återspelas oberoende.
+Felprov bevarar aktiv arbetsyta vid korrupt fil; skrivfel ger `503 LOCAL_IO_ERROR` utan att skriva om den sparade revisionen och lyckad retry följs av återöppning. Lagringsregressionerna provar även `fsync`-fel, ogiltig publicerad post, revisionskonflikt, symlänk, korrupt journal och återstart med `INTERRUPTED`. Samtidiga körningar får skilda run-ID:n, journaler, arbetskataloger och manifest. Upprepade samtidiga evidensexporter hashas medlem för medlem mot samma original.
 
-## Uppmätta kostnader
+## Arkitekturval och korrigerade rotorsaker
 
-Lokalt, Debian 13 och Python 3.12 på `86012817b1b409c86c7d4d4cc80d0fdb32a2b375`. Fem CPU-tidsmätningar per operation efter en uppvärmningskörning med tvåswitchdokument från `build_typed_scale_document`. Mät in-process med `time.process_time_ns()` runt varje separat anrop.
+**Behåll v3/EngineIR och utöka adapterregistren.** Att hårdkoda fler medietyper i den centrala kompilatorn skulle återinföra en familjeswitch och bryta separeringen. Att låta godtycklig NED/INI-text bli en adapter skulle däremot inte bevisa semantik. Den valda gränsen bevarar nya namespaced dokumentationsfakta, men exekverar endast media- och protokolladaptrar med versionsbundna port-/kanal-, faktakäll- och NED-kontrakt. Oberoende NED-källgranskning och riktiga motorassertioner krävs fortfarande innan en adapter registreras som produktstöd.
 
-| Värdar | Validering, median | Kompilering, median |
-|---:|---:|---:|
-| 25 | 1,79 ms | 27,03 ms |
-| 100 | 5,78 ms | 56,07 ms |
-| 500 | 28,42 ms | 267,43 ms |
+Rotorsaksfixar i denna PR:
 
-`python tools/run_v3_scale_integration.py --engine-root <pinned-motor> --output <beviskatalog> --timeout 45` körde tio nativefall på samma revision på 49,90 s sammanlagt. Fallet med 500 värdar gav 36 063 vektorer och som mest cirka 402 MiB samplad RSS i motorprocessgruppen. Det är en observerad punkt, och måttet påverkas av när utvecklingsmiljön samplar gruppen. Ingen semantik eller gräns ändrades i syfte att förbättra mätvärdena.
+- Okända, välformade fysiska media kunde inte ens sparas i kapslade grupper på grund av en schema-/IR-whitelist. Nu bevaras source-modellen; den fysiska adaptergränsen avvisar okänt medium som `NOT_SEMANTICALLY_BOUND` före kompilering.
+- Den centrala `physical_bindings`-koden hade en medietyp → kanaltyp-switch. Kanalvalidering delegeras nu till registrerade adapterkontrakt.
+- Importkontrollen upptäckte tidigare okända fält/ark först efter att tabellrader byggts ut. Mappingform, exkluderingar och total recordbudget kontrolleras före kandidatbyggande; exkluderingar kvitteras i provenance.
+- `preexec_fn` satte resursgränser i flertrådad processlaunch. Resursgränserna sätts nu i ett kortlivat session-ledarprogram som `exec`-ersätts med samma PID/processgrupp; grupptömning, timeout och quota-grindar är oförändrade och regressionstestade.
 
-## Öppna granskningsområden
+## OSPF: fysisk återanslutning
 
-- Fullständig källgranskning av import, migrering och projektsparande samt återhämtning vid lagringsfel.
-- Verifiera modell, adaptertäckning och observerad protokollsemantik för arkitekturproverna A–D i masterprompten.
-- Komplettera katalogens redan körda referenser med paketerat UI-flöde för reparation och jämförelse med referens.
-- Mät långvarig och samtidig användning, inklusive upprepade bevisexporter och större importfiler.
+I INET 4.7.0 stänger `Ospfv2::receiveSignal` ned OSPF-interface och `reset()` stoppar Hello-/Wait-/ACK-timers samt avlägsnar grannar när `F_CARRIER` faller. Upstream-grenen vid carrier-retur återstartar inte den nedstängda OSPF-gränssnittsmaskinen. Granskade alternativ:
+
+1. **Produktadapter mot befintlig publik API:** `Ospfv2Interface::processEvent(INTERFACE_UP)` har rätt tillståndsmaskinssemantik, men `Ospfv2` exponerar inget offentligt API som ger Sim åtkomst till rätt privata interface. Modul-/nodomstart skulle också påverka övriga protokolltillstånd.
+2. **Versionsbunden Sim-kod runt motorn:** att leta upp privata router-/area-/interface-objekt skulle kopiera INET:s interna livscykel och knyta Sim hårdare till intern struktur utan att lösa API-glappet.
+3. **Granskningsbar patch i den pinnade upstream-källan (vald):** när den fysiska INET-interfacenheten har administrativt up-läge och bärvåg skickas INET:s ordinarie `INTERFACE_UP` endast till matchande OSPF-interface i `DOWN_STATE`. INET startar då normala timers, Hello, grannskapsuppbyggnad och routinguppdateringar.
+
+Patchen är [tools/inet-4.7.0-ospfv2-carrier.patch](../tools/inet-4.7.0-ospfv2-carrier.patch) mot INET `dfe270b21f38856874e3ba50ef964bd557e4bb99`. Den återställda/inlästa `libINET.so` måste ha SHA-256 `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7`; `restore_engine.py --verify-existing` verifierar hela installationen och tillåtna relocationer. Applikationens kompositionsgrind öppnar bara tvåsidig point-to-point Ethernet i OSPF backbone-arean. Upstreamhashen `89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096` och ostödda profiler som broadcast förblir blockerade som `UNVERIFIED_PROTOCOL_COMPOSITION`.
+
+Det separata OSPF-provet bevarar varje körnings ursprungliga logg, `.rt`, scalars/vectors, manifest, seed, tidsstämplar och SHA-256. Det andra ned/upp-förloppet kräver två återetableringar av grannskapet och exakt sekvens av installera/ta bort/installera/ta bort/installera rutt. Fysisk återställning är därmed verifierad i den avgränsade profilen. Produkten exponerar inte någon generisk mekanism för att tvinga fram en identisk `F_CARRIER=true`-signal; INET:s `setCarrier` undertrycker same-state-notifieringar och `ScenarioManager`-kontraktet avvisar samma-tillstånds återanslutning. Den testade tvåcykelkörningen bevisar dubbla **riktiga** återhämtningsförlopp, inte en separat injektion av en omöjlig same-state-signal. Källpatchens `DOWN_STATE`-vakt är regressionstestad.
+
+**Underhåll och distribution:** INET:s LGPLv3-notis och motsvarande fullständiga källa ligger i motordistributionen. Modifierad delad INET-biblioteksfil behöver fortsätta kunna identifieras och ersättas/relänkas i en licensenlig distribution; den nuvarande strikt hashpinnade motorn har ännu ingen slutlig användarväg för extern ersättning. OMNeT++ är inkluderat under Academic Public License 1.1 med icke-kommersiellt användningsvillkor; detta hindrar kommersiell distribution utan separat kommersiell licens. Varje framtida uppdatering kräver återapplicering och granskning av patchen, ren ombyggnad, verifiering av den verkliga laddatun `libINET.so`, samt uppdatering av installerat motorinventarium, hashmanifest och paketerade segment. Distribueringsbeslutet är blockerat tills licens-/relänkningsvillkoren är godkända.
+
+## §6.1 – visionstäckning och nästa grind
+
+| Visionens del | Status | Kod-/bevisgrund och nästa falsifierande prov |
+|---|---|---|
+| Kanonisk identitet, layout, projekt, migrering | **VERIFIED för v1/v2 och v3-flödena ovan** | `NetworkDocument v3`, separat `ViewLayout`, atomiskt projektlager och browser Save/Open. Lägg till fler historiska revisioner innan bred migrationsgaranti. |
+| Interface, gates, kapsling och fysiska medier | **PARTIAL** | Kapslad NED-komposition och explicit Ethernet/PPP verifieras; okänd media bevaras men stoppas. Kör framtida ny medieadapter positivt/negativt på native-motor innan dess stöd öppnas. |
+| L2, L3, routing och protokoll/applikationskomposition | **PARTIAL** | A–D och 97-fallsmatrisen påvisar varierad verklig trafik och fel. IPv6/NDP, BGP, bred OSPF, allmän AP/WLAN och andra kombinationer återstår. |
+| Adapter-/kompilatorgräns | **PARTIAL** | Protokollkontraktets beroende-DAG och ordningsoberoende registrering testas; kärnlagren importerar inte konkreta adaptrar. Bevisa nästa protokoll och ny enhets/mediafamilj utan central kompilatorändring. |
+| UI, import, autentisering, Save/Open, inspektör och evidens | **VERIFIED för Chromium-flödet** | Browser E2E går genom autentiserade API:er. Chrome/Firefox och generell auto-mappning är inte verifierade. |
+| Körning, avbrott, resurser, journal, replay | **VERIFIED för run/stop/restart och specificerade gränser** | Riktig motorprocess, processgrupp, bounded CPU/minne/filutdata, råbevis och replay. Live pause/step/inspect återstår. |
+| Scenarier, felinjektion och skalning | **PARTIAL** | Typade länkhändelser och kontrollerade native negativa fall; observerad 500-värdsskalning är en mätpunkt, inte generell garanti. Soak/långvarig användning återstår. |
+| Vendor-fidelitet, licens och uppgradering | **BLOCKED för extern produkt-/kommersiell bredd** | Generisk INET får inte påstå vendorbeteende. Kommersiell motordistribution och utbytbar modifierad INET behöver licens- och paketeringsbeslut. |
+
+### P1-exitbedömning
+
+Den här ändringen åtgärdar verifierade brister och täcker §6 A–D:s minimiprover i angivna profiler. Det räcker inte för att markera P1 `DONE`: samma-state carrier-dubbelnotifiering har ingen direkt runtime-injektionsväg, bred medie-/enhetsadapter har ännu ingen ny native-positiv komposition, och §6.1:s runtime-styrning, importbredd, soak samt licens-/relänkningsgrind återstår. P1 förblir `IN_PROGRESS` tills samtliga relevanta slutjobb passerar exakt head, OSPF:s gränser är accepterade och ägaren beslutar nästa arkitekturprov. Merga inte utan uttryckligt godkännande.

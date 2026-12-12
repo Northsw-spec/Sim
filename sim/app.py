@@ -18,7 +18,6 @@ import json
 import math
 import os
 import re
-import resource
 import shutil
 import secrets
 import shlex
@@ -181,8 +180,10 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             started = time.monotonic()
             with stdout_path.open("wb") as stdout_stream, stderr_path.open("wb") as stderr_stream:
                 process = subprocess.Popen(
-                    command, cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream,
-                    start_new_session=True, preexec_fn=self._set_preparation_process_resources,
+                    [sys.executable, "-m", "sim.processes", "--profile", "preparation",
+                     "--", *command],
+                    cwd=ROOT, stdout=stdout_stream, stderr=stderr_stream,
+                    start_new_session=True,
                     env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
                 )
                 try:

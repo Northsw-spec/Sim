@@ -81,7 +81,7 @@ def transit_network():
     return source
 
 
-def verify_routes(output, label, result, expected):
+def verify_routes(output, label, result, expected, probe_times=(35, 80, 145)):
     routes = list((output / label).glob("scenario-*/results/*.rt"))
     if len(routes) != 1:
         raise RuntimeError(f"{label}: expected exactly one original routing-table log")
@@ -99,7 +99,7 @@ def verify_routes(output, label, result, expected):
                 and fields[5:] == ["192.168.2.0/24", "192.168.60.2", "eth1"]):
             updates.append((Decimal(fields[2].removesuffix("s")), fields[0]))
     installed = []
-    for at in (Decimal(35), Decimal(80), Decimal(145)):
+    for at in map(Decimal, probe_times):
         observed = [action for stamp, action in updates if stamp <= at]
         if not observed:
             raise RuntimeError(f"{label}: route still unobserved by {at} s")
@@ -119,7 +119,7 @@ ADJACENCY_LINE = re.compile(
 )
 
 
-def verify_adjacencies(output, label, result, expected):
+def verify_adjacencies(output, label, result, expected, probe_times=(35, 80, 145)):
     (log,) = (output / label).glob("scenario-*/run.log")
     native = log.read_bytes()
     digest = hashlib.sha256(native).hexdigest()
@@ -136,7 +136,7 @@ def verify_adjacencies(output, label, result, expected):
             peers[node, peer].append({"timeSeconds": time, "from": before, "to": after})
     for (node, peer), transitions in peers.items():
         state = []
-        for at in (Decimal(35), Decimal(80), Decimal(145)):
+        for at in map(Decimal, probe_times):
             before_probe = [event for event in transitions if Decimal(event["timeSeconds"]) <= at]
             state.append(bool(before_probe and before_probe[-1]["to"] == "Full"))
         if state != expected:
@@ -146,6 +146,37 @@ def verify_adjacencies(output, label, result, expected):
         for (router, peer), transitions in peers.items()
     ]
     result["neighborLogSha256"] = digest
+
+
+def verify_repeated_reconnects(result):
+    """Require one real OSPF adjacency and route reinstall per carrier cycle."""
+    for peer in result["neighborTransitions"]:
+        full = [event for event in peer["transitions"] if event["to"] == "Full"]
+        after_first_reconnect = [event for event in full
+                                 if Decimal(event["timeSeconds"]) >= 90]
+        if len(after_first_reconnect) != 2:
+            raise RuntimeError(
+                "repeated carrier cycles produced an unexpected number of Full transitions "
+                f"for {peer['router']}/{peer['peerRouterId']}: {after_first_reconnect}"
+            )
+
+    operations = [event["operation"] for event in result["routeTransitions"]]
+    if operations != ["+R", "-R", "+R", "-R", "+R"]:
+        raise RuntimeError(
+            "repeated carrier cycles should install, withdraw, reinstall, withdraw and "
+            f"reinstall the route exactly once per real transition: {operations}"
+        )
+    second_neighbor_full = max(
+        min(Decimal(event["timeSeconds"]) for event in peer["transitions"]
+            if event["to"] == "Full" and Decimal(event["timeSeconds"]) >= 120)
+        for peer in result["neighborTransitions"]
+    )
+    second_route_install = min(
+        Decimal(event["timeSeconds"]) for event in result["routeTransitions"]
+        if event["operation"] == "+R" and Decimal(event["timeSeconds"]) >= 120
+    )
+    if not second_neighbor_full <= second_route_install < Decimal(145):
+        raise RuntimeError("the second route was not reinstalled after both neighbors became Full")
 
 
 def verify_recorder_boundary(source, inventory):
@@ -194,6 +225,28 @@ def main():
     restored = copy.deepcopy(cut)
     restored["facts"].append({"id": "restore-core", "kind": "network.fault.link-up", "kindVersion": 1,
                               "ownerId": "router-core-east", "data": {"at": "90s"}, "references": []})
+    repeated = copy.deepcopy(restored)
+    repeated["simulation"]["simTimeLimit"] = "160s"
+    repeated["facts"].extend((
+        {"id": "break-core-again", "kind": "network.fault.link-down", "kindVersion": 2,
+         "ownerId": "router-core-east", "data": {"at": "110s"}, "references": []},
+        {"id": "restore-core-again", "kind": "network.fault.link-up", "kindVersion": 1,
+         "ownerId": "router-core-east", "data": {"at": "125s"}, "references": []},
+    ))
+    repeated["facts"] = [fact for fact in repeated["facts"]
+                         if fact["id"] not in {"a-before", "b-during", "c-after"}]
+    template = next(fact for fact in intact["facts"] if fact["id"] == "a-before")
+    repeated["facts"].extend(
+        {**copy.deepcopy(template), "id": identity,
+         "data": {**template["data"], "startTime": f"{start}s", "stopTime": f"{stop}s"}}
+        for identity, start, stop in (
+            ("cycle-a-before", 35, 40),
+            ("cycle-b-during-first-cut", 80, 85),
+            ("cycle-c-after-first-reconnect", 103, 107),
+            ("cycle-d-during-second-cut", 112, 116),
+            ("cycle-e-after-second-reconnect", 145, 150),
+        )
+    )
     # The stock hash and an unqualified OSPF profile must still fail closed.
     stock = copy.deepcopy(inventory)
     stock["engineArtifacts"]["inetLibrarySha256"] = (
@@ -219,14 +272,16 @@ def main():
         ("three-router-intact", intact, (True, True, True)),
         ("three-router-cut", cut, (True, False, False)),
         ("three-router-recovered", restored, (True, False, True)),
+        ("three-router-recovered-twice", repeated, (True, False, True, False, True)),
     ):
         result = _verified_case(
             label, source, ping_expectations(replies), output=output,
             engine_root=args.engine_root.resolve(), inventory_path=inventory_path,
             timeout=40, record_eventlog=True,
         )
-        verify_routes(output, label, result, list(replies))
-        verify_adjacencies(output, label, result, list(replies))
+        probe_times = (35, 80, 103, 112, 145) if label == "three-router-recovered-twice" else (35, 80, 145)
+        verify_routes(output, label, result, list(replies), probe_times)
+        verify_adjacencies(output, label, result, list(replies), probe_times)
         if label == "three-router-recovered":
             last_neighbor_full = max(
                 min(Decimal(event["timeSeconds"]) for event in peer["transitions"]
@@ -237,14 +292,20 @@ def main():
                             if event["operation"] == "+R" and Decimal(event["timeSeconds"]) >= 90)
             if not last_neighbor_full <= reinstall < Decimal(145):
                 raise RuntimeError("The route was not reinstalled after both neighbors became Full")
+        if label == "three-router-recovered-twice":
+            verify_repeated_reconnects(result)
         results.append(result)
     if any(not entry["workingTreeClean"] or entry["seed"] != intact["simulation"]["seed"]
            for entry in results) or len({entry["commitSha"] for entry in results}) != 1:
         raise RuntimeError("OSPF evidence differs in seed or source revision")
     (output / "reconnect-source.json").write_text(json.dumps(restored, indent=2) + "\n", encoding="utf-8")
+    (output / "repeated-reconnect-source.json").write_text(
+        json.dumps(repeated, indent=2) + "\n", encoding="utf-8")
     (output / "report.json").write_text(
         json.dumps({"commitSha": results[0]["commitSha"], "nativeCases": results,
-                    "reconnect": "CUSTOM_ASSERTIONS_PASSED"}, indent=2) + "\n", encoding="utf-8",
+                    "reconnect": "CUSTOM_ASSERTIONS_PASSED",
+                    "repeatedReconnects": "CUSTOM_ASSERTIONS_PASSED"},
+                   indent=2) + "\n", encoding="utf-8",
     )
 
 

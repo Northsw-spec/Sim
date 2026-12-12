@@ -12,7 +12,10 @@ from typing import Any
 
 from .compiler import compile_document
 from .domain import DocumentError, validate_document
-from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .importers import (
+    ImportError as DocumentImportError, decode_upload, inspect_document,
+    review_import_coverage, validate_mapping_shapes,
+)
 
 
 def now_utc() -> str:
@@ -51,8 +54,9 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
         from .import_documentation import apply_documentation_import
         return apply_documentation_import(payload, inventory)
     required = {"document", "files", "mappings"}
+    decisions = {"rowDecisions", "tableDecisions", "columnDecisions"}
     if (not isinstance(payload, dict) or not required.issubset(payload)
-            or set(payload) - (required | {"rowDecisions"})):
+            or set(payload) - (required | decisions)):
         raise ValueError("import apply requires document, files, and explicit mappings")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
     if document["schemaVersion"] == 3:
@@ -67,6 +71,8 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     mappings = payload["mappings"]
     if not isinstance(files, list) or not files or len(files) > 20 or not isinstance(mappings, list) or not mappings:
         raise ValueError("select 1–20 files and at least one explicit mapping")
+    allowed_device_fields = {"id", "nedType", "nedName", "gateSizes", "parameters"}
+    allowed_link_fields = {"id", "sourceModuleId", "sourceGate", "sourceIndex", "destinationModuleId", "destinationGate", "destinationIndex", "channelType", "channelParameters"}
     inspected: dict[str, dict[str, Any]] = {}
     total_bytes = 0
     for item in files:
@@ -77,12 +83,24 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
         if name in inspected:
             raise DocumentImportError("DUPLICATE_FILENAME", f"source file name {name!r} occurs more than once")
         inspected[name] = inspect_document(name, raw)
+    validate_mapping_shapes(
+        inspected, mappings,
+        {"devices": {"id", "nedType"}, "links": {
+            "id", "sourceModuleId", "sourceGate", "sourceIndex",
+            "destinationModuleId", "destinationGate", "destinationIndex",
+        }},
+        {"devices": allowed_device_fields, "links": allowed_link_fields},
+    )
+    # Enforce the total object limit before expanding inspected source rows
+    # into candidate records and provenance receipts.
+    excluded_tables, excluded_columns = review_import_coverage(
+        inspected, mappings, payload.get("tableDecisions"),
+        payload.get("columnDecisions"),
+    )
     candidate = copy.deepcopy(document)
     imported_modules: list[dict[str, Any]] = []
     imported_links: list[dict[str, Any]] = []
     receipt_rows: list[dict[str, Any]] = []
-    allowed_device_fields = {"id", "nedType", "nedName", "gateSizes", "parameters"}
-    allowed_link_fields = {"id", "sourceModuleId", "sourceGate", "sourceIndex", "destinationModuleId", "destinationGate", "destinationIndex", "channelType", "channelParameters"}
     for mapping in mappings:
         if not isinstance(mapping, dict) or set(mapping) != {"fileName", "tableIndex", "target", "columns"}:
             raise ValueError("each mapping must contain fileName, tableIndex, target, and columns")
@@ -147,7 +165,14 @@ def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str
     receipts = provenance.setdefault("imports", [])
     if not isinstance(receipts, list):
         raise ValueError("project provenance.imports must be an array")
-    receipt = {"sourceFiles": [{"fileName": name, "sha256": report["sha256"], "sizeBytes": report["sizeBytes"]} for name, report in inspected.items()], "appliedAt": now_utc(), "objects": receipt_rows}
+    receipt = {
+        "sourceFiles": [{"fileName": name, "sha256": report["sha256"],
+                          "sizeBytes": report["sizeBytes"]}
+                         for name, report in inspected.items()],
+        "appliedAt": now_utc(), "objects": receipt_rows,
+        "excludedTables": excluded_tables,
+        "excludedColumns": excluded_columns,
+    }
     receipts.append(receipt)
     candidate["provenance"] = provenance
     candidate = validate_document(candidate, inventory)

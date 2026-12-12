@@ -80,11 +80,13 @@ class _Ports:
             _error("INVALID_GATE", "invalid explicit NED gate binding")
         if group_boundary and direction == "inout":
             # NED inout is a matched pair of physical input/output halves.
-            # Media is explicitly authored; no guessed Ethernet or PPP.
-            if (set(binding) != {"gate", "mediaKind"}
-                    or binding["mediaKind"] not in {"network.ethernet", "network.ppp"}):
+            # Preserve a well-formed declared medium in the source model.
+            # The pinned physical adapter registry, not the graph schema,
+            # decides whether it can compile into an executable path.
+            if set(binding) != {"gate", "mediaKind"}:
                 _error("INVALID_BOUNDARY_GATE",
-                       "inout compound gate requires an explicit verified media family")
+                       "inout compound gate requires an explicit namespaced media family")
+            _kind(binding["mediaKind"], "$.elements.properties.binding.mediaKind")
         elif set(binding) not in ({"gate"}, {"gate", "index"}):
             _error("INVALID_GATE", "functional NED gate cannot claim a physical media family")
         has_index = "index" in binding
