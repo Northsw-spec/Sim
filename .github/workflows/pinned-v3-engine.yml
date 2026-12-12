@@ -209,7 +209,7 @@ jobs:
             --evidence-root "$RUNNER_TEMP" \
             --commit "$(git rev-parse HEAD)" \
             --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
-      - name: Verify the three-router OSPF transit cut and pinned reconnect guard
+      - name: Verify three-router OSPF neighbor, route and packet recovery
         run: |
           python3 tests/three_router_ospf_acceptance.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \

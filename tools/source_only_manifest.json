@@ -265,6 +265,7 @@
     "tools/build_product_extension.py",
     "tools/classify_inet_models.py",
     "tools/documentation_source_fixture.py",
+    "tools/inet-4.7.0-ospfv2-carrier.patch",
     "tools/inventory_inet.py",
     "tools/inventory_ned_ast.py",
     "tools/legacy_ui_100_fixture.py",

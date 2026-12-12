@@ -37,6 +37,30 @@ COMPOSITION_BLOCKS: tuple[UnverifiedComposition, ...] = (
 )
 
 
+# SHA-256 of INET 4.7.0 with tools/inet-4.7.0-ospfv2-carrier.patch,
+# independently pinned again when the native runner opens libINET.so.
+OSPF_CARRIER_INET_LIBRARY_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
+
+
+def _verified_ospf_reconnect(document: Mapping[str, Any], link: Mapping[str, Any],
+                             node_types: Mapping[str, str], elements: Mapping[str, Any]) -> bool:
+    """Limit native recovery to the tested two-sided point-to-point Ethernet profile."""
+    ports = (link["sourceId"], link["targetId"])
+    if any(node_types.get(elements[port].get("parentId")) != "inet.node.ospfv2.OspfRouter"
+           or elements[port]["properties"].get("mediaKind") != "network.ethernet"
+           for port in ports):
+        return False
+    interfaces = [fact for fact in document["facts"]
+                  if fact["kind"] == "network.routing.ospfv2.interface"
+                  and fact.get("ownerId") in ports]
+    return (len(interfaces) == len(ports)
+            and {interface["ownerId"] for interface in interfaces} == set(ports)
+            and all(interface["kindVersion"] == 1
+                    and interface["data"].get("networkType") == "point-to-point"
+                    and interface["data"].get("areaId") == "0.0.0.0"
+                    for interface in interfaces))
+
+
 def require_verified_compositions(
     document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
     *, guards: Sequence[UnverifiedComposition] = COMPOSITION_BLOCKS,
@@ -81,9 +105,15 @@ def require_verified_compositions(
             elements[link["targetId"]].get("parentId"),
         }
         for rule in by_kind[kind]:
-            if any(node_types.get(node_id) in rule.endpoint_ned_types
-                   for node_id in endpoint_nodes):
-                raise DocumentError(
-                    "UNVERIFIED_PROTOCOL_COMPOSITION",
-                    rule.identity + ": " + rule.reason,
-                )
+            if not any(node_types.get(node_id) in rule.endpoint_ned_types
+                       for node_id in endpoint_nodes):
+                continue
+            if (rule.identity == "inet-4.7.0-ospfv2-physical-reconnect-v1"
+                    and inventory.get("engineArtifacts", {}).get("inetLibrarySha256")
+                    == OSPF_CARRIER_INET_LIBRARY_SHA256
+                    and _verified_ospf_reconnect(document, link, node_types, elements)):
+                continue
+            raise DocumentError(
+                "UNVERIFIED_PROTOCOL_COMPOSITION",
+                rule.identity + ": " + rule.reason,
+            )

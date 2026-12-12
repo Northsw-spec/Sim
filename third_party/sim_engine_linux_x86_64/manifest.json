@@ -8,41 +8,46 @@
     "parts": [
       {
         "path": "chunks/engine.tar.xz.part000",
-        "sha256": "00c254e9fb822afec91fb34c806a47ce45d77caa84c7f3a688224b009c36d9bb",
+        "sha256": "c092c70c13a24ab9564099c3e38f55a2650c587166aa6e2f78fa66e5d69f7836",
         "sizeBytes": 41943040
       },
       {
         "path": "chunks/engine.tar.xz.part001",
-        "sha256": "4f486c0e553381da566dc52678d07ca418a320e72b75acb82c5207ddd21e472b",
+        "sha256": "bdcafe2612cdcbafdb5cc3d98473c8a5368bf468d54c8f3c6f42fed1aeffc732",
         "sizeBytes": 41943040
       },
       {
         "path": "chunks/engine.tar.xz.part002",
-        "sha256": "3e930c411a51eaa13ae57b814c26295bdd172543fe044579ea9afe53ef937898",
+        "sha256": "8a1891b084fd8e4bb88951217df8209e80c921875b57994b8b976af2bf6b14a9",
         "sizeBytes": 41943040
       },
       {
         "path": "chunks/engine.tar.xz.part003",
-        "sha256": "52f6e1ab07490b39ad8407e946e7901087962ca54f5bb197b9869e87960af0e1",
+        "sha256": "f025485906968ecdd32416a3ce342d9b8700ab14259a8589befb955c01ec97ad",
         "sizeBytes": 41943040
       },
       {
         "path": "chunks/engine.tar.xz.part004",
-        "sha256": "6f3f5aafbd9ccaa7fad0544c0c6e4399ad80f391f199533f0dcf86b7f2bd5fd7",
+        "sha256": "6fab71893f4434fe7cd3992c605c6be1f5b87ee70ed9397af8396552d4f3c81c",
         "sizeBytes": 41943040
       },
       {
         "path": "chunks/engine.tar.xz.part005",
-        "sha256": "7fcf96e8c45da50ec1b5b733e299fa039e672f95a8b5522168c51f0780e0f55c",
-        "sizeBytes": 21668040
+        "sha256": "b8676c7c71de90f6b1d275be3d231c4fefe8bea72bba4bb72fb9f573d464be94",
+        "sizeBytes": 23691760
       }
     ],
-    "sha256": "976591ff807fb968144b93b919dbd6050bc926b3af82acbd2b385cadcec80fc6",
-    "sizeBytes": 231383240
+    "sha256": "053d39bca767ff551bf8b52a135b66aaf5e1be2ce7461b4e3a53fe3a5f43c024",
+    "sizeBytes": 233406960
   },
   "branch": "review/architecture-renovation-2026-12-05",
   "components": {
     "inet": {
+      "localPatch": {
+        "path": "tools/inet-4.7.0-ospfv2-carrier.patch",
+        "sha256": "293307fbb713e2db0177c1908360036e1deb0d629e8823d4c535b8565d71b7ff",
+        "upstreamLibrarySha256": "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096"
+      },
       "sourceCommit": "dfe270b21f38856874e3ba50ef964bd557e4bb99",
       "sourcePath": "inet-4.7.0/",
       "version": "4.7.0"
@@ -866,7 +871,7 @@
   },
   "schemaVersion": 1,
   "sha256": {
-    "libINET.so": "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096",
+    "libINET.so": "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7",
     "libSimStpObserver.so": "d3a507357477fb5a165aea6e2464825bf306f6b17354e2d0abe1b72f02ceb1ee",
     "opp_run": "ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913"
   },
@@ -46001,8 +46006,8 @@
       {
         "mode": 384,
         "path": "inet-4.7.0/src/inet/routing/ospfv2/Ospfv2.cc",
-        "sha256": "b5cbc416fea139730d71892d64b1f6f037410bbbba96ba44b2eb533d90b0d126",
-        "sizeBytes": 7930,
+        "sha256": "c506bb263393fb647f3676698c09d3ac70f97a691b70ef5e22273c85b04dd4cd",
+        "sizeBytes": 8499,
         "type": "file"
       },
       {
@@ -53615,8 +53620,8 @@
       {
         "mode": 448,
         "path": "inet-4.7.0/src/libINET.so",
-        "sha256": "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096",
-        "sizeBytes": 220970984,
+        "sha256": "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7",
+        "sizeBytes": 220972504,
         "type": "file"
       },
       {
@@ -242867,7 +242872,7 @@
       }
     ],
     "entryCount": 35437,
-    "regularFileBytes": 964410017,
+    "regularFileBytes": 964412106,
     "regularFileCount": 32323,
     "root": "engine root directory contents"
   }

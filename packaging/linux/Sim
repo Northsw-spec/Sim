@@ -16,7 +16,7 @@ fi
 # The upstream opp_env shell cannot reliably run when the ENGINE root path
 # contains whitespace or '&'. Keep native binaries in a stable app-independent
 # data folder, so the extracted app itself may live in 'Documents & Files'.
-ENGINE="${SIM_ENGINE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/Sim-engine-omnetpp6.4-inet4.7-976591ff}"
+ENGINE="${SIM_ENGINE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/Sim-engine-omnetpp6.4-inet4.7-f8f85c03}"
 PAYLOAD="$HERE/third_party/sim_engine_linux_x86_64"
 test -f "$HERE/package-manifest.json" || { echo "Missing Sim source manifest" >&2; exit 2; }
 

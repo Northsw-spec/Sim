@@ -145,8 +145,103 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     return run_id, receipt["manifestSha256"]
 
 
+def migrated_flow(page, origin: str, access_key: str, data: Path,
+                  fixture: Path, output: Path) -> list[tuple[str, str]]:
+    """Import an on-disk v1 project, fault its saves, then run two saved copies."""
+    fixture_data = json.loads(fixture.read_bytes())
+    with page.expect_response("**/api/projects/migrate") as migration:
+        page.locator("#import-file").set_input_files(fixture)
+    assert migration.value.ok, migration.value.json()
+    migrated = migration.value.json()["document"]
+    assert migrated["schemaVersion"] == 3 and migrated["id"] == fixture_data["id"]
+    assert {relation["id"] for relation in migrated["relations"]} == {
+        link["id"] for link in fixture_data["links"]
+    }
+    expect(page.locator("#status")).to_contain_text("Projektfil validerad och importerad som v3")
+
+    with page.expect_response("**/api/projects/save") as saved:
+        page.locator("#save").click()
+    assert saved.value.ok, saved.value.json()
+    project_id = saved.value.json()["id"]
+    expect(page.locator("#status")).to_contain_text("Sparat atomiskt")
+
+    project_directory = data / "projects"
+    original = project_directory / f"{project_id}.json"
+    committed_bytes = original.read_bytes()
+    parked = project_directory.with_name("parked-projects")
+    project_directory.rename(parked)
+    project_directory.write_text("test storage obstruction")
+    try:
+        page.locator("#project-name").fill("Migrerad efter lagringsfel")
+        page.locator("#project-name").press("Tab")
+        with page.expect_response("**/api/projects/save") as failed:
+            page.locator("#save").click()
+        assert failed.value.status == 503 and failed.value.json()["error"]["code"] == "LOCAL_IO_ERROR"
+        assert (parked / original.name).read_bytes() == committed_bytes
+    finally:
+        project_directory.unlink()
+        parked.rename(project_directory)
+
+    with page.expect_response("**/api/projects/save") as retried:
+        page.locator("#save").click()
+    assert retried.value.ok and retried.value.json()["id"] == project_id
+    expect(page.locator("#status")).to_contain_text("Sparat atomiskt")
+    with page.expect_response(f"**/api/projects/{project_id}") as opened:
+        page.locator("#open").click()
+        page.locator("#projects").select_option(project_id)
+        page.locator("#confirm-open").click()
+    expect(page.locator("#status")).to_contain_text("V3-projekt öppnat")
+    assert opened.value.ok
+    project = opened.value.json()
+    assert project["name"] == "Migrerad efter lagringsfel"
+    assert project["document"]["id"] == migrated["id"]
+    assert project["document"]["relations"] == migrated["relations"]
+
+    # Both requests enter the real threaded service with the same persisted
+    # source. Each must own a separate journal, evidence root and receipt.
+    admitted = page.evaluate("""async ({document, key}) => {
+        const headers = {"Content-Type": "application/json", "X-Sim-Access-Key": key,
+                         "X-Sim-CSRF": window.document.body.dataset.csrfToken};
+        return Promise.all([0, 1].map(async () => {
+            const response = await fetch("/api/runs", {method:"POST", headers,
+                body: JSON.stringify({document})});
+            return [response.status, await response.json()];
+        }));
+    }""", {"document": project["document"], "key": access_key})
+    assert [code for code, _ in admitted] == [202, 202], admitted
+    ids = [record["id"] for _, record in admitted]
+    assert len(set(ids)) == 2
+
+    auth = {"X-Sim-Access-Key": access_key}
+    receipts = []
+    for index, run_id in enumerate(ids, 1):
+        run_url = f"{origin}/api/runs/{run_id}"
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            response = page.request.get(run_url, headers=auth)
+            assert response.ok
+            summary = response.json()
+            if summary["status"] not in {"QUEUED", "PREPARING", "RUNNING"}:
+                break
+            time.sleep(0.25)
+        assert summary["id"] == run_id and summary["status"] == "ENGINE_TESTED", summary
+        observation = page.request.get(run_url + "/observations", headers=auth)
+        assert observation.ok, observation.json()
+        observation = observation.json()
+        assert observation["runId"] == run_id and observation["matchingSamples"] > 0
+        archive = page.request.get(run_url + "/evidence", headers=auth)
+        assert archive.ok
+        run_output = output / f"migrated-concurrent-{index}"
+        run_output.mkdir()
+        (run_output / "browser-run-evidence.tar.gz").write_bytes(archive.body())
+        (run_output / "browser-observations.json").write_text(json.dumps(observation, indent=2) + "\n")
+        receipts.append((run_id, observation["manifestSha256"]))
+    assert len({digest for _, digest in receipts}) == 2
+    return receipts
+
+
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
-           run_id: str, manifest_hash: str) -> None:
+           run_id: str, manifest_hash: str, *, migrated: bool = False) -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         with tarfile.open(output / "browser-run-evidence.tar.gz") as archive:
@@ -173,10 +268,15 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         assert verified["manifestSha256"] == manifest_hash
         (output / "browser-independent-replay.json").write_text(result.stdout)
         # Match the generated NED name for the authored source device.
+        source = json.loads((manifest.parent / "source-document.json").read_bytes())
+        assert source["schemaVersion"] == 3
         host_module = "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
+        if migrated:
+            assert source["id"] == "g2-direct-hosts"
+            assert {relation["id"] for relation in source["relations"]} == {"host-link"}
         replies = [entry for entry in evidence["scalars"]
                    if entry["name"] == "pingRxSeq:count"
-                   and entry["module"].endswith(f".{host_module}.app[0]")]
+                   and (migrated or entry["module"].endswith(f".{host_module}.app[0]"))]
         assert len(replies) == 1 and int(replies[0]["rawValue"]) > 0, replies
 
 
@@ -211,11 +311,16 @@ def main() -> None:
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     run_id, manifest_hash = browser_flow(page, origin, key, output)
+                    migrated = migrated_flow(page, origin, key, scratch / "data",
+                                             distribution / "tests/fixtures/g2/direct-hosts.json", output)
                     assert not errors, errors
                     print(f"Chromium {browser.version} completed the packaged /advanced flow.")
                 finally:
                     browser.close()
             replay(distribution, engine, output, args.commit, run_id, manifest_hash)
+            for index, (migrated_id, migrated_hash) in enumerate(migrated, 1):
+                replay(distribution, engine, output / f"migrated-concurrent-{index}",
+                       args.commit, migrated_id, migrated_hash, migrated=True)
         finally:
             if process.poll() is None:
                 process.terminate()

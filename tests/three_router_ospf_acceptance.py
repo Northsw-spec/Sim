@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Verify a three-router OSPF path, a transit cut and the pinned recovery guard."""
+"""Verify a three-router OSPF path, a transit cut and physical-link recovery."""
 from __future__ import annotations
 
 import argparse
 import copy
 import hashlib
 import json
+import re
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -25,6 +26,10 @@ def transit_network():
     source = ospf_icmp_document()
     source["id"] = "three-router-ospf-fault"
     source["simulation"]["simTimeLimit"] = "160s"
+    source["inetOverrides"]["settings"].extend((
+        {"scope": "global", "path": "cmdenv-express-mode", "value": False},
+        {"scope": "global", "path": "cmdenv-log-prefix", "value": "[P1 %t %M] "},
+    ))
     elements = {item["id"]: item for item in source["elements"]}
     transit = copy.deepcopy(elements["router-a"])
     transit["id"] = "router-transit"
@@ -105,6 +110,41 @@ def verify_routes(output, label, result, expected):
     result["routeLogSha256"] = hashlib.sha256(raw).hexdigest()
 
 
+ADJACENCY_LINE = re.compile(
+    r"^\[P1 ([\d.]+) (\S+)\] Changing neighborhood state of "
+    r"([\d.]+) from '(\w+)' to '(\w+)'$"
+)
+
+
+def verify_adjacencies(output, label, result, expected):
+    (log,) = (output / label).glob("scenario-*/run.log")
+    native = log.read_bytes()
+    digest = hashlib.sha256(native).hexdigest()
+    if digest != result["rawFilesSha256"].get("run.log"):
+        raise RuntimeError(f"{label}: OSPF log does not match replayed native evidence")
+    peers = {("Transit", "192.168.61.2"): [], ("R2", "192.168.61.1"): []}
+    for line in native.decode("utf-8").splitlines():
+        match = ADJACENCY_LINE.fullmatch(line)
+        if not match:
+            continue
+        time, path, peer, before, after = match.groups()
+        node = path.removesuffix(".ospf").rsplit(".", 1)[-1]
+        if path.endswith(".ospf") and (node, peer) in peers:
+            peers[node, peer].append({"timeSeconds": time, "from": before, "to": after})
+    for (node, peer), transitions in peers.items():
+        state = []
+        for at in (Decimal(35), Decimal(80), Decimal(145)):
+            before_probe = [event for event in transitions if Decimal(event["timeSeconds"]) <= at]
+            state.append(bool(before_probe and before_probe[-1]["to"] == "Full"))
+        if state != expected:
+            raise RuntimeError(f"{label}: native OSPF states {state} differ from {expected} for {node}/{peer}")
+    result["neighborTransitions"] = [
+        {"router": router, "peerRouterId": peer, "transitions": transitions}
+        for (router, peer), transitions in peers.items()
+    ]
+    result["neighborLogSha256"] = digest
+
+
 def verify_recorder_boundary(source, inventory):
     authored_path = copy.deepcopy(source)
     recorder = next(node for node in authored_path["elements"] if node["id"] == "routing-recorder")
@@ -151,15 +191,23 @@ def main():
     restored = copy.deepcopy(cut)
     restored["facts"].append({"id": "restore-core", "kind": "network.fault.link-up", "kindVersion": 1,
                               "ownerId": "router-core-east", "data": {"at": "90s"}, "references": []})
-    validated = validate_v3(restored, inventory)
-    try:
-        compile_document(validated, inventory)
-    except DocumentError as error:
-        if error.code != "UNVERIFIED_PROTOCOL_COMPOSITION" or "inet-4.7.0-ospfv2-physical-reconnect-v1" not in error.message:
-            raise
-        guard = {"code": error.code, "message": error.message}
-    else:
-        raise RuntimeError("Known unverified OSPF reconnect compiled without the version-bound guard")
+    # The stock hash and an unqualified OSPF profile must still fail closed.
+    stock = copy.deepcopy(inventory)
+    stock["engineArtifacts"]["inetLibrarySha256"] = (
+        "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096"
+    )
+    unsupported = copy.deepcopy(restored)
+    endpoint = next(fact for fact in unsupported["facts"] if fact["id"] == "ospf-transit-eth1")
+    endpoint["data"]["networkType"] = "broadcast"
+    for negative_source, negative_inventory in ((restored, stock), (unsupported, inventory)):
+        validated = validate_v3(negative_source, negative_inventory)
+        try:
+            compile_document(validated, negative_inventory)
+        except DocumentError as error:
+            if error.code != "UNVERIFIED_PROTOCOL_COMPOSITION":
+                raise
+        else:
+            raise RuntimeError("An unverified OSPF recovery configuration compiled")
 
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -167,6 +215,7 @@ def main():
     for label, source, replies in (
         ("three-router-intact", intact, (True, True, True)),
         ("three-router-cut", cut, (True, False, False)),
+        ("three-router-recovered", restored, (True, False, True)),
     ):
         result = _verified_case(
             label, source, ping_expectations(replies), output=output,
@@ -174,6 +223,7 @@ def main():
             timeout=40, record_eventlog=True,
         )
         verify_routes(output, label, result, list(replies))
+        verify_adjacencies(output, label, result, list(replies))
         results.append(result)
     if any(not entry["workingTreeClean"] or entry["seed"] != intact["simulation"]["seed"]
            for entry in results) or len({entry["commitSha"] for entry in results}) != 1:
@@ -181,7 +231,7 @@ def main():
     (output / "reconnect-source.json").write_text(json.dumps(restored, indent=2) + "\n", encoding="utf-8")
     (output / "report.json").write_text(
         json.dumps({"commitSha": results[0]["commitSha"], "nativeCases": results,
-                    "reconnect": guard}, indent=2) + "\n", encoding="utf-8",
+                    "reconnect": "CUSTOM_ASSERTIONS_PASSED"}, indent=2) + "\n", encoding="utf-8",
     )
 
 

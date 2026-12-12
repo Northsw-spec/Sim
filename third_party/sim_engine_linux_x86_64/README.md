@@ -41,12 +41,12 @@ were also checked from the clean Git clone.
 
 | Part | Git path | Raw download |
 | --- | --- | --- |
-| `part000` | `chunks/engine.tar.xz.part000` | [raw part000](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part000) |
-| `part001` | `chunks/engine.tar.xz.part001` | [raw part001](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part001) |
-| `part002` | `chunks/engine.tar.xz.part002` | [raw part002](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part002) |
-| `part003` | `chunks/engine.tar.xz.part003` | [raw part003](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part003) |
-| `part004` | `chunks/engine.tar.xz.part004` | [raw part004](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part004) |
-| `part005` | `chunks/engine.tar.xz.part005` | [raw part005](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part005) |
+| `part000` | `chunks/engine.tar.xz.part000` | [part000](chunks/engine.tar.xz.part000) |
+| `part001` | `chunks/engine.tar.xz.part001` | [part001](chunks/engine.tar.xz.part001) |
+| `part002` | `chunks/engine.tar.xz.part002` | [part002](chunks/engine.tar.xz.part002) |
+| `part003` | `chunks/engine.tar.xz.part003` | [part003](chunks/engine.tar.xz.part003) |
+| `part004` | `chunks/engine.tar.xz.part004` | [part004](chunks/engine.tar.xz.part004) |
+| `part005` | `chunks/engine.tar.xz.part005` | [part005](chunks/engine.tar.xz.part005) |
 
 `manifest.json` records each exact size and SHA-256. `restore_engine.py`
 checks each downloaded Git file and the joined archive before extracting.
@@ -127,3 +127,27 @@ non-commercial use and distribution on its terms; the corresponding source
 and license are included. INET and `opp_env` LGPL source and notices are also
 included. Public redistribution still carries those license obligations,
 regardless of the user's private intended use.
+
+## INET 4.7.0 carrier-reconnect correction
+
+The package retains OMNeT++ 6.4.0 and INET upstream commit
+`dfe270b21f38856874e3ba50ef964bd557e4bb99` as its source base. The
+only modified upstream source is `src/inet/routing/ospfv2/Ospfv2.cc`.
+[The source correction](../../tools/inet-4.7.0-ospfv2-carrier.patch)
+uses the upstream interface state machine.
+
+To reproduce the source correction, check out the upstream commit in
+the original Debian 13 / OMNeT++ 6.4.0 build environment, retain the pinned
+feature configuration, and apply the patch with
+`patch --fuzz=0 -p1 < /path/to/Sim/tools/inet-4.7.0-ospfv2-carrier.patch`
+from the INET source root. Source and build release objects for the
+same checkout are sufficient. Recompile `Ospfv2.cc` with GCC in C++17
+release mode (`-O3 -DNDEBUG=1 -g1 -ffp-contract=off -fPIC
+-fno-omit-frame-pointer -DOMNETPPLIBS_IMPORT -DINET_EXPORT`, including
+INET `src` and OMNeT++ `include`). Relink using the generated INET
+`src/Makefile` release object order and the same OMNeT++, FFmpeg, Z3,
+Python and OpenMP libraries. The refreshed payload replaces the source
+and library entries in the original PAX tar inventory. It is
+compressed with `xz -T2 -6` and split into 40 MiB chunks. The manifest
+records the new hashes, sizes and unchanged upstream source identity.
+The runtime installer verifies both the archive and each restored file.
