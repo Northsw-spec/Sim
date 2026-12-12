@@ -441,7 +441,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
         _error("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain settings")
     if "nativeRoot" in simulation:
         root = _mapping(simulation["nativeRoot"], "$.simulation.nativeRoot")
-        _shape(root, {"nedType", "modelContract"}, {"parameters", "moduleParameters"},
+        _shape(root, {"nedType", "modelContract"}, {"parameters", "moduleParameters", "icmpProbe"},
                "$.simulation.nativeRoot")
         from .ned_source_classification import (
             CONTRACT_ID, MAX_MODEL_PARAMETERS, _validate_generic_parameters,
@@ -482,6 +482,9 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
                 if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
                     _error("INVALID_NED_PARAMETER", "native submodule parameter name is invalid")
                 validate_ini_value(value, "$.simulation.nativeRoot.moduleParameters." + slot)
+        if "icmpProbe" in root:
+            from .native_root_contract import validate_native_icmp_probe
+            validate_native_icmp_probe(name, root["icmpProbe"], children)
         # Native NED already owns the complete internal hierarchy. Mixing
         # source-authored graph elements or free-form INI would invent an
         # unsupported attachment/ownership mechanism.

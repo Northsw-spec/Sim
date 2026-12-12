@@ -93,6 +93,18 @@ def render_ini(
                 # An exact, source-bound direct child, never a free-form INI
                 # wildcard or an inferred dynamic module location.
                 ini.append(f"*.{child.slot}.{name} = {_literal(value)}")
+        if plan.native_root.icmp_probe is not None:
+            # Pinned StandardHost app[numApps] like IApp; no arbitrary native INI.
+            probe = plan.native_root.icmp_probe
+            source = "*." + probe.source
+            ini.extend([
+                f"{source}.numApps = 1",
+                f'{source}.app[0].typename = "PingApp"',
+                f'{source}.app[0].destAddr = "{probe.destination}"',
+                f"{source}.app[0].count = {probe.count}",
+                f"{source}.app[0].startTime = 1s",
+                f"{source}.app[0].sendInterval = 0.25s",
+            ])
     for _precedence, path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]

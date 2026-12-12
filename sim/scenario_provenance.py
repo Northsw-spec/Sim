@@ -33,6 +33,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/engine_artifacts.py",
     "sim/engine_memory.py",
     "sim/engine_ir.py",
+    "sim/native_root_contract.py",
     "sim/ir_validation.py",
     "sim/inet_icmp_traffic_binding.py",
     "sim/inet_ipv4_binding.py",
@@ -78,6 +79,7 @@ EVIDENCE_SOURCE_FILES = (
     "tools/run_engine_scale_matrix.py",
     "tools/run_v3_scale_integration.py",
     "tools/run_v3_mixed_integration.py",
+    "tools/run_v3_general_model_integration.py",
     # The proof harness and source fixtures themselves affect which raw
     # INET runs are claimed. Include the historical omission, not just
     # the runtime/compiler source modules.
