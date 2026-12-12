@@ -34,8 +34,21 @@ export function attachSimRunController({$,state,api,clone,details,runEvidence,ru
       replyTtl:reply,acknowledgeUnboundTtl:true,
       captureEthernetPcap:$("probe-capture-pcap").checked};
   }
+  // A run receipt is valid only for the immutable source document that
+  // submitted it. Re-check after every async suspension, not only before it.
+  function currentProbe(token){
+    return token!==null && token===state.lastRun &&
+      token.epoch===state.epoch &&
+      token.sourceId===state.document?.id &&
+      token.revision===state.document?.revision &&
+      token.sourceDocumentSha256===state.sourceDocumentSha256 &&
+      token.documentFingerprint===JSON.stringify(state.document);
+  }
   async function sendProbe(){
     const epoch=state.epoch;
+    const documentFingerprint=JSON.stringify(state.document);
+    const originalSourceSha=state.sourceDocumentSha256;
+    let token=null;
     runTimeline.reset();
     const request=probeRequest();
     if(!window.confirm(
@@ -48,7 +61,9 @@ export function attachSimRunController({$,state,api,clone,details,runEvidence,ru
     $("probe-status").textContent="Verifierar isolerad probe-kandidat…";
     try{
       const run=await api("/api/probes/icmp",request);
-      if(epoch!==state.epoch)return; // A stale request never updates a new project.
+      if(epoch!==state.epoch ||
+         JSON.stringify(state.document)!==documentFingerprint ||
+         state.sourceDocumentSha256!==originalSourceSha)return;
       if(run.sourceDocumentId!==state.document.id||
          run.sourceRevision!==state.document.revision||
          run.sourceDocumentSha256!==state.sourceDocumentSha256||
@@ -63,13 +78,19 @@ export function attachSimRunController({$,state,api,clone,details,runEvidence,ru
         revision:run.sourceRevision,sourceDocumentSha256:run.sourceDocumentSha256,
         sourceInterfaceId:run.probeSourceInterfaceId,
         sourceIPv4:run.probeSourceIPv4,destinationIPv4:run.probeDestinationIPv4,
-        pcapRequested:request.captureEthernetPcap};
-      const token=state.lastRun;
+        pcapRequested:request.captureEthernetPcap,
+        documentFingerprint};
+      token=state.lastRun;
       $("probe-status").textContent="Verklig INET-körning köad: "+run.id;
       for(let n=0;n<150;n++){
         await new Promise(resolve=>setTimeout(resolve,750));
-        if(token!==state.lastRun||token.epoch!==state.epoch)return; // stale run: no UI feedback
+        if(!currentProbe(token))return;
         const record=await api("/api/runs/"+run.id);
+        // A delayed response must not write into a newly opened/edited
+        // workspace; checking only before await leaves an observable race.
+        if(!currentProbe(token))return;
+        if(record.id!==run.id)
+          throw Error("Körningsstatus tillhör inte den begärda INET-körningen.");
         if(!SIM_STATUSES.has(record.status)){
           $("probe-status").textContent="INET: "+record.status+" · "+run.id;
           continue;
@@ -77,9 +98,12 @@ export function attachSimRunController({$,state,api,clone,details,runEvidence,ru
         runEvidence.displayProbeResult(record,run.id);
         return;
       }
-      $("probe-status").textContent="Motorkörning fortfarande aktiv. Ingen leverans har antagits.";
+      if(currentProbe(token))
+        $("probe-status").textContent="Motorkörning fortfarande aktiv. Ingen leverans har antagits.";
     }finally{
-      $("probe-send").disabled=!state.view?.nodes.some(n=>n.ports.some(p=>p.ipv4));
+      // An old submission must not re-enable a button owned by a newer run.
+      if(epoch===state.epoch && (token===null || token===state.lastRun))
+        $("probe-send").disabled=!state.view?.nodes.some(n=>n.ports.some(p=>p.ipv4));
     }
   }
   function setupRunArchive(){

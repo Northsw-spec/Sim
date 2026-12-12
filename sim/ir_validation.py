@@ -246,8 +246,45 @@ def _validate_nodes(
     return nodes
 
 
+def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
+                              exact_names: Mapping[str, str], path: str) -> None:
+    """Reject only source selectors whose fixed NED target is unambiguous.
+
+    This is not a general OMNeT++ wildcard interpreter. ** targets every
+    module; *.<exact compiled path> targets one known node. Other wildcard
+    selectors require separate pinned-engine precedence verification.
+    """
+    if setting.scope == "module":
+        candidates = (nodes[setting.module_id],)
+    elif setting.scope == "pattern" and setting.pattern == "**":
+        candidates = nodes.values()
+    elif setting.scope == "pattern":
+        candidates = (node for node in nodes.values()
+                      if setting.pattern == "*." + exact_names.get(node.identity, ""))
+    else:
+        return
+    for node in candidates:
+        if setting.path not in node.parameters:
+            continue
+        fixed = node.parameters[setting.path]
+        if (type(fixed) is not type(setting.value)
+                or json.dumps(fixed, sort_keys=True, allow_nan=False)
+                != json.dumps(setting.value, sort_keys=True, allow_nan=False)):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "INI assignment contradicts a fixed NED node parameter", path,
+            )
+
+
 def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     seen_settings: set[tuple[str, str, str]] = set()
+    # Resolve exact NED paths only when a literal-pattern collision is
+    # possible. Never approximate general OMNeT++ wildcard precedence.
+    exact_names = (plan.resolved_ned_names()[2]
+                   if any(s.scope == "pattern" and s.pattern != "**"
+                          for s in plan.settings)
+                   and any(node.parameters for node in nodes.values())
+                   else {})
     for index, setting in enumerate(plan.settings):
         path = f"$.settings[{index}]"
         if setting.scope == "module":
@@ -272,26 +309,9 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
             raise DocumentError("DUPLICATE_SETTING", "INI setting is defined more than once", path)
         seen_settings.add(key)
         validate_ini_value(setting.value, path + ".value")
-        # A *conflicting* direct module assignment is verifiably ineffective:
-        # a non-default NED assignment is fixed before INI resolution.
-        # Existing pinned IPv4 fixtures intentionally write an identical
-        # addStaticRoutes=false value in both channels; do not break those
-        # working source documents or mistake agreement for a contradiction.
-        # Compare JSON encodings AND leaf type: Python considers True == 1.
-        # Only exact per-module root paths are checked. Matching arbitrary
-        # OMNeT++ wildcard selectors here would overreach without a pinned
-        # engine pattern resolver; that needs separate native evidence.
-        if (setting.scope == "module"
-                and setting.path in nodes[setting.module_id].parameters):
-            fixed = nodes[setting.module_id].parameters[setting.path]
-            if (type(fixed) is not type(setting.value)
-                    or json.dumps(fixed, sort_keys=True, allow_nan=False)
-                    != json.dumps(setting.value, sort_keys=True, allow_nan=False)):
-                raise DocumentError(
-                    "DUPLICATE_SEMANTIC_AUTHORITY",
-                    "INI assignment contradicts a fixed NED node parameter",
-                    path,
-                )
+        # Direct, universal and literal exact-path selectors are provable.
+        # Do not silently accept contradictory NED authority in these cases.
+        _check_fixed_ned_override(setting, nodes, exact_names, path)
         if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
             for ref in MODULE_REF_RE.findall(setting.value["value"]):
                 if ref not in nodes:

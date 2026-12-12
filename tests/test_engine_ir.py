@@ -118,6 +118,35 @@ class EngineIRBoundaryTests(unittest.TestCase):
                             DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
                         validate_engine_ir(changed, INVENTORY)
 
+    def test_unambiguous_wildcards_reject_conflicting_fixed_ned_values(self):
+        plan = EngineIR.from_legacy(self._fixture())
+        prepared = replace(plan, nodes=tuple(
+            replace(n, parameters={**n.parameters, "numApps": 1})
+            if n.identity == "host-a" else n for n in plan.nodes
+        ), settings=tuple(s for s in plan.settings
+                          if not (s.scope == "module"
+                                  and s.module_id == "host-a"
+                                  and s.path == "numApps")))
+        exact = "*." + prepared.resolved_ned_names()[2]["host-a"]
+        for selector in ("**", exact):
+            agreeing = replace(prepared, settings=prepared.settings + (
+                EngineSetting("pattern", "numApps", 1, pattern=selector),
+            ))
+            with self.subTest(selector=selector, value="equal"):
+                self.assertIs(validate_engine_ir(agreeing, INVENTORY), agreeing)
+            for wrong in (0, True, 1.0):
+                conflicting = replace(prepared, settings=prepared.settings + (
+                    EngineSetting("pattern", "numApps", wrong, pattern=selector),
+                ))
+                with self.subTest(selector=selector, value=wrong):
+                    with self.assertRaisesRegex(DocumentError,
+                                                "DUPLICATE_SEMANTIC_AUTHORITY"):
+                        validate_engine_ir(conflicting, INVENTORY)
+        unrelated = replace(prepared, settings=prepared.settings + (
+            EngineSetting("pattern", "numApps", 0, pattern="*.unrelated"),
+        ))
+        self.assertIs(validate_engine_ir(unrelated, INVENTORY), unrelated)
+
     def test_unrelated_ini_path_is_not_mistaken_for_direct_ned_parameter(self):
         plan = EngineIR.from_legacy(self._fixture())
         with_ned = replace(plan, nodes=tuple(
