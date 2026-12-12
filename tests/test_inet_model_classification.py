@@ -394,6 +394,18 @@ class InetModelClassificationTests(unittest.TestCase):
             '*.client.app[0].sendInterval = 0.25s',
         ):
             self.assertIn(expected, model.ini_source)
+        # Reverse source/destination must bind distinct native scalar paths;
+        # this is a compiler contract, not a claim of native reply proof.
+        inverse = copy.deepcopy(source)
+        inverse["simulation"]["nativeRoot"]["icmpProbe"] = {
+            "source": "server", "destination": "client", "count": 2,
+        }
+        reverse = compile_document(inverse, INVENTORY)
+        self.assertEqual(reverse.module_names, {"server": "server"})
+        self.assertIn('*.server.app[0].typename = "PingApp"', reverse.ini_source)
+        self.assertIn('*.server.app[0].destAddr = "client"', reverse.ini_source)
+        self.assertIn('*.server.app[0].count = 2', reverse.ini_source)
+        self.assertNotIn('*.client.app[0].typename = "PingApp"', reverse.ini_source)
         plan = EngineIR.from_graph(source)
         self.assertEqual(plan.native_root.icmp_probe.count, 3)
         self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["icmpProbe"]["count"], 3)
