@@ -1,6 +1,7 @@
 name: Build executable Linux application archive
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -11,6 +12,8 @@ on:
       - "sim/**"
       - "webapp/**"
       - "capabilities/**"
+      - "tests/**"
+      - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
     paths:
