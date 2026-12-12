@@ -79,6 +79,9 @@ analyzer().then(() => {
         self.assertIn('"/run-proof-label.js": "run-proof-label.js"', app)
         self.assertIn('"/v3-dhcp.js": "v3-dhcp.js"', app)
         self.assertIn('"/v3-run.js": "v3-run.js"', app)
+        native_editor = (ROOT / "webapp/v3.js").read_text(encoding="utf-8")
+        self.assertIn('"native-root-icmp-probe"', native_editor)
+        self.assertIn("d.simulation.nativeRoot.icmpProbe=icmpProbe", native_editor)
 
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
