@@ -224,7 +224,8 @@ def validate_composed_host_app_vectors(
     """
     if not expected_app_facts:
         return
-    from .ned_model_contracts import resolve_reviewed_vector_submodules
+    from .ned_model_contracts import VectorResolver
+    resolver = VectorResolver(inventory)
     nodes = {node.identity: node for node in plan.nodes}
     # One settings pass for all hosts. Per-host rescans previously cost
     # O(hosts * settings), even for unrelated protocol INI options.
@@ -271,8 +272,8 @@ def validate_composed_host_app_vectors(
         # unsupported module types, ambiguous short names and source
         # declaration mismatches. It resolves AdhocHost via its reviewed
         # extends chain, not a string-prefix heuristic.
-        resolved = resolve_reviewed_vector_submodules(
-            node.ned_type, "app", counts[0], selected, inventory,
+        resolved = resolver.resolve(
+            node.ned_type, "app", counts[0], selected,
         )
         if len(resolved) != expected_count:
             raise DocumentError(

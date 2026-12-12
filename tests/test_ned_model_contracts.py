@@ -512,6 +512,30 @@ class EffectiveNedContractTests(unittest.TestCase):
             (),
         )
 
+    def test_vector_index_has_one_pass_and_no_cross_call_cache(self):
+        from sim.ned_model_contracts import resolve_reviewed_vector_submodules
+
+        class Counted(list):
+            scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        inventory = copy.deepcopy(INVENTORY)
+        ping = next(item for item in inventory["declarations"]
+                    if item["type"] == "inet.applications.pingapp.PingApp")
+        declarations = Counted(inventory["declarations"])
+        inventory["declarations"] = declarations
+        args = ("inet.node.inet.StandardHost", "app", 256,
+                dict.fromkeys(range(256), "PingApp"), inventory)
+        self.assertEqual(len(resolve_reviewed_vector_submodules(*args)), 256)
+        self.assertEqual(declarations.scans, 1)
+        ping["sourceSha256"] = "0" * 64
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            resolve_reviewed_vector_submodules(*args)
+        self.assertEqual(declarations.scans, 2)
+
     def test_inherited_vector_refuses_holes_bad_type_and_unknown_owner(self):
         from sim.ned_model_contracts import resolve_reviewed_vector_submodules
         cases = (
