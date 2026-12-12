@@ -154,6 +154,11 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
         ),
     ),
     NedGateContract(
+        "inet.node.ethernet.EthernetHub",
+        "153e31a1aa47cc2e39c20c8fb46b88d3481c8ba6095db010e27100d5ec67388f", "simple",
+        (NedGateShape("ethg", "inout", True),),
+    ),
+    NedGateContract(
         "inet.node.wireless.AccessPoint",
         "44a3aae938a0e1e5fa866c10ac25af7949f1ffc300be4eaf9233283230681155", "module",
         (
