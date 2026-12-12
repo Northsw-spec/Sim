@@ -20,6 +20,10 @@ _PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,3}\Z")
 _SLOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _LITERAL_TYPE = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"\Z')
 _CAPTURE_PARAMETERS = frozenset({"recordpcap", "numpcaprecorders"})
+_NATIVE_ICMP_ROOT = "inet.networks.ethernet.LinearNetwork"
+_NATIVE_ICMP_HOST = "inet.node.inet.StandardHost"
+_NATIVE_ICMP_PING = "inet.applications.pingapp.PingApp"
+_NATIVE_ICMP_APP_LAYER = "inet.node.base.ApplicationLayerNodeBase"
 
 
 @dataclass(frozen=True)
@@ -44,6 +48,56 @@ class NativeRootModuleBinding:
             ]
         return result
 
+@dataclass(frozen=True)
+class NativeIcmpProbe:
+    source: str
+    destination: str
+    count: int
+    source_hashes: tuple[str | None, str | None, str | None]
+
+    def fingerprint(self) -> dict[str, Any]:
+        return {"source": self.source, "destination": self.destination,
+                "count": self.count, "sourceSha256": list(self.source_hashes)}
+
+
+def validate_native_icmp_probe(root_type: str, raw: Any,
+                               children: Mapping[str, Mapping[str, Any]]) -> None:
+    """Only explicit PingApp through pinned StandardHost app[numApps] is supported."""
+    if root_type != _NATIVE_ICMP_ROOT:
+        raise DocumentError("UNSUPPORTED_NATIVE_ICMP_PROBE",
+                            "typed native ICMP requires Ethernet LinearNetwork")
+    if not isinstance(raw, Mapping) or set(raw) != {"source", "destination", "count"}:
+        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
+                            "native ICMP requires source, destination and count")
+    source, destination, count = raw["source"], raw["destination"], raw["count"]
+    if (type(source) is not str or type(destination) is not str
+            or source not in {"client", "server"} or destination not in {"client", "server"}
+            or source == destination or type(count) is not int or not 1 <= count <= 16):
+        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
+                            "native ICMP requires two distinct pinned hosts and 1-16 packets")
+    if "numApps" in children.get(source, {}):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                            "native PingApp owns source.numApps")
+    for slot in (source, destination):
+        if resolve_native_direct_child(root_type, slot) != _NATIVE_ICMP_HOST:
+            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native ICMP endpoint is not StandardHost")
+    models = _catalogue_models()
+    host, app_base, ping = (models[_NATIVE_ICMP_HOST],
+                            models[_NATIVE_ICMP_APP_LAYER], models[_NATIVE_ICMP_PING])
+    if (not any(row["type"] == _NATIVE_ICMP_APP_LAYER for row in host["sourceLineage"])
+            or not any(row["name"] == "app" and row["vectorSizeExpression"] == "numApps"
+                       and row["likeType"] == "IApp" and row["type"] is None
+                       for row in app_base["direct"]["submodules"])
+            or "IApp" not in ping["direct"]["implements"]):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "native PingApp slot/source contract changed")
+    for name, kind, unit in (("destAddr", "string", None),
+                             ("count", "int", None),
+                             ("startTime", "double", "s"),
+                             ("sendInterval", "double", "s")):
+        parameter = ping["effective"]["parameters"].get(name)
+        if parameter is None or parameter["type"] != kind or parameter["unit"] != unit:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "native PingApp parameter schema changed")
+
 
 @dataclass(frozen=True)
 class EngineNativeRoot:
@@ -52,6 +106,7 @@ class EngineNativeRoot:
     source_contract_sha256: str | None
     parameters: Mapping[str, Any]
     module_bindings: tuple[NativeRootModuleBinding, ...] = ()
+    icmp_probe: NativeIcmpProbe | None = None
 
     def stable_fingerprint(self) -> dict[str, Any]:
         result = {
@@ -65,6 +120,8 @@ class EngineNativeRoot:
                 binding.fingerprint()
                 for binding in sorted(self.module_bindings, key=lambda x: x.slot)
             ]
+        if self.icmp_probe is not None:
+            result["icmpProbe"] = self.icmp_probe.fingerprint()
         return result
 
 
@@ -224,10 +281,19 @@ def native_root_from_graph(
             slot, model_type, source_hashes.get(model_type),
             copy.deepcopy(parameters), steps,
         ))
+    probe = None
+    if "icmpProbe" in root:
+        item = root["icmpProbe"]
+        validate_native_icmp_probe(root["nedType"], item, authored)
+        probe = NativeIcmpProbe(item["source"], item["destination"], item["count"], (
+            source_hashes.get(_NATIVE_ICMP_PING),
+            source_hashes.get(_NATIVE_ICMP_APP_LAYER),
+            source_hashes.get(_NATIVE_ICMP_HOST),
+        ))
     return EngineNativeRoot(
         root["nedType"], root["modelContract"],
         source_hashes.get(root["nedType"]),
-        copy.deepcopy(root.get("parameters", {})), tuple(bindings),
+        copy.deepcopy(root.get("parameters", {})), tuple(bindings), probe,
     )
 
 
@@ -297,6 +363,22 @@ def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any]
             if binding.source_contract_sha256 != model["genericSourceContractSha256"]:
                 raise DocumentError("MODEL_SOURCE_DRIFT", "native child source lineage changed")
             _validate_generic_parameters(model, binding.parameters)
+    if root.icmp_probe is not None:
+        probe = root.icmp_probe
+        if not isinstance(probe, NativeIcmpProbe):
+            raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "invalid IR probe")
+        validate_native_icmp_probe(root.ned_type, {
+            "source": probe.source, "destination": probe.destination,
+            "count": probe.count,
+        }, authored_bindings)
+        if inventory is not None:
+            for index, model_type in enumerate((
+                _NATIVE_ICMP_PING, _NATIVE_ICMP_APP_LAYER, _NATIVE_ICMP_HOST,
+            )):
+                model = get_generic_model_contract(model_type, inventory)
+                if probe.source_hashes[index] != model["genericSourceContractSha256"]:
+                    raise DocumentError("MODEL_SOURCE_DRIFT",
+                                        "native PingApp source hash changed")
 
 
 def _validate_direct_parameter(key: Any, value: Any) -> None:
