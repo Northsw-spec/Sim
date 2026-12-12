@@ -5,6 +5,8 @@
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
+**Bindande omfattningsbeslut 2026-12-13:** Sim är en **gratis, icke-kommersiell** produkt. Arbeten om kommersiell licensiering, kommersiell distribution och yrkesmässig användning ingår inte i produktplanen och får inte läggas tillbaka som P1-blockerare utan nytt uttryckligt användarbeslut. Befintliga licensnotiser, motsvarande källkod och komponentvillkor ska fortsatt respekteras vid eventuell spridning; omfattningsbeslutet är inte en befrielse från tillämpliga villkor.
+
 **Aktuell statusreferens:** `P0-CI-GOVERNANCE` är **DONE** efter att [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades och Static CI, Linux-bygge samt riktig pinned OMNeT++/INET-matris passerade på exakt `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Branchskyddet är aktivt via [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914). Nästa produktfas `P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**. Fasövergången dokumenteras via [PR #5](https://github.com/Northsw-spec/Sim/pull/5) (`docs/p0-closeout-phase-sync`), utan P1-produktkod. **Kontrollera dess Open/Merged-status live i GitHub; detta dokument är giltigt både före och efter merge.** Inget mergegodkännande är underförstått. Efter godkänd merge och verifierad ny `main` ska dess branch raderas innan P1-branchen får skapas. Slutliga SHA-/CI-/regeldetaljer finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
@@ -239,7 +241,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 - **Inga handskrivna bevis.** Råresultat och verifiering ska kunna återskapas eller granskas; tyst interpolation, syntetiska paketantal eller raderade fel är förbjudna.
 - **Ingen oavsiktlig dataförlust.** Save/Open, import, uppgraderingar, kraschåterhämtning och körarkiv ska ha negativtestad integritet.
 - **Absolut gissningsförbud.** Stoppa berörd funktion och underkänn PR/grind om någon automatisk eller AI-baserad nätverkskonstruktion uppfinner, antar eller fyller i saknade kablar, portar eller nätverksinställningar. Ingen bekvämlighetsfallback tillåts. Se `MASTERPROMPT.md` §1.2.
-- **Ingen licensgissning.** Rättigheter för OMNeT++, INET och andra komponenter utreds mot exakt version och tänkt användning före distribution.
+- **Ingen licensgissning.** OMNeT++, INET och andra komponenter används enligt sina faktiska villkor för gratis, icke-kommersiellt bruk. Bevara notiser/källmaterial och följ tillämpliga villkor vid eventuell spridning; kommersiell licensutredning är inte ett P1-exitvillkor.
 - **Inga ogrundade betyg.** Skilj källkodsgående granskning, faktisk exekvering, verkliga INET-prov och produktacceptans; betygsätt inte oprövad funktion som verifierad.
 
 **STOPPA fortsatt expansion** när en kritisk arkitekturgrind misslyckas, en allvarlig dataintegritetsrisk är påvisad, ett falskt motorbevis upptäcks, eller en ny protokollfamilj kräver dubblerad motor/tidsmodell. Gör då en adversariell analys: rotorsak, små korrigeringar kontra riktad ombyggnad kontra ny grund, mätbar konsekvens och minst ett verkligt falsifierande prov. Ingen får försvara en arkitektur för att mycket kod redan skrivits.
@@ -266,7 +268,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **P2 (VÄNTAR):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
-**P3 och P4 (VÄNTAR):** stegvis DNS, NAT/PAT, ACL, DHCP, BGP m.fl. följt av skalning, säkerhets- och licensfrågor för distribution. Omprioritering kräver uttryckligt användarbeslut och uppdaterad statusfil.
+**P3 och P4 (VÄNTAR):** stegvis DNS, NAT/PAT, ACL, DHCP, BGP m.fl. följt av skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad. Omprioritering kräver uttryckligt användarbeslut och uppdaterad statusfil.
 
 **Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
 
