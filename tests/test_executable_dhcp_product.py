@@ -1,11 +1,13 @@
 """Product compiler tests for real @3 DHCP NED/INI, not mock leases."""
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
 import json
 from pathlib import Path
 import unittest
+from xml.etree import ElementTree as ET
 
 from sim.assess import (
     classify_assertion_result, evaluate_assertions,
@@ -20,7 +22,8 @@ from sim.semantic import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_t2_rebind_document,
+    typed_v3_dhcp_dual_t1_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -86,6 +89,9 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         self.assertIn(
             'recordScalar("dhcpLastBoundIpv4U32"', cpp,
         )
+        self.assertIn('recordScalar("dhcpT2RebindRequestsSent"', cpp)
+        self.assertIn('recordScalar("dhcpT2RebindAcksAccepted"', cpp)
+        self.assertIn('const bool wasRebinding = clientState == REBINDING', cpp)
 
     def test_t1_renewal_evidence_requires_real_native_ack_not_only_ping(self):
         # Both genuine PingApp scalars AND *native client lifecycle scalars*
@@ -180,7 +186,9 @@ class ExecutableDhcpProductTests(unittest.TestCase):
             lambda d: d["facts"][1]["data"].update(poolStart="192.0.2.1"),
             lambda d: d["facts"][1]["data"].update(dnsServers=["192.0.2.53"]),
             lambda d: d["facts"][1]["data"].update(router="192.0.2.254"),
-            lambda d: d["facts"][1]["data"].update(leaseTime="14s"),
+            # Leases below the native product minimum remain unsupported;
+            # a 14s lease is now valid because T2 is exercised separately.
+            lambda d: d["facts"][1]["data"].update(leaseTime="9s"),
             lambda d: d["elements"][0]["properties"]["binding"]["parameters"].update(numApps=1),
             lambda d: d["inetOverrides"]["settings"].append({
                 "scope": "module", "moduleId": "server",
@@ -335,19 +343,128 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         self.assertEqual(classify_assertion_result(rubric, checked, []),
                          "NOT_OBSERVABLE")
 
-    def test_t2_boundary_remains_fail_closed_in_executable_product(self):
-        # Native INET rounds T2=7/8 of the lease down to whole seconds.
-        # T1 is now runnable; T2 remains outside the verified product
-        # profile until real negative server-loss cases pass.
+    def test_t2_native_rebinding_compiles_only_for_bounded_server_outage(self):
+        doc = typed_v3_dhcp_t2_rebind_document()
+        before = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), before)
+        model = self.model(doc)
+        self.assertEqual(model.status, "GENERATED_NOT_RUN")
+        self.assertIn("scenarioManager: ScenarioManager", model.ned_source)
+        for marker in ("scenarioManager.script", "disconnect", "14.9s",
+                       "connect", "25.9s", "Eth100M"):
+            self.assertIn(marker, model.ini_source)
+        scenario_script = next(
+            line for line in model.ini_source.splitlines()
+            if "scenarioManager.script" in line
+        )
+        encoded_xml = scenario_script.split(" = xml(", 1)[1][:-1]
+        events = ET.fromstring(ast.literal_eval(encoded_xml))
+        self.assertEqual(len(events.findall("disconnect")), 1)
+        self.assertEqual(events.find("disconnect").attrib, {
+            "t": "14.9s", "src-module": "switch", "src-gate": "ethg[0]",
+        })
+        self.assertEqual(len(events.findall("connect")), 1)
+        self.assertEqual(events.find("connect").attrib, {
+            "t": "25.9s", "src-module": "switch", "src-gate": "ethg[0]",
+            "dest-module": "server", "dest-gate": "ethg[0]",
+            "channel-type": "inet.node.ethernet.Eth100M",
+        })
+        self.assertEqual(doc, before)
+
+        # A long enough horizon without an outage remains valid: native
+        # INET owns whether a renewal reaches T2 in that particular run.
         for limit in ("26s", "27s", "29s", "30s"):
             with self.subTest(limit=limit):
                 doc = typed_v3_dhcp_t1_renew_document()
                 doc["simulation"]["simTimeLimit"] = limit
-                with self.assertRaisesRegex(DocumentError, "T2"):
+                self.assertEqual(self.model(doc).status, "GENERATED_NOT_RUN")
+
+    def test_t2_recovery_rejects_unproven_or_misdirected_link_sequences(self):
+        def move_both_transitions_to_client_link(document):
+            for fact in document["facts"]:
+                if fact["kind"] in (
+                    "network.fault.link-down", "network.fault.link-up",
+                ):
+                    fact["ownerId"] = "link-client-a"
+
+        def remove_scenario_manager(document):
+            document["elements"] = [
+                element for element in document["elements"]
+                if element["id"] != "scenario-manager"
+            ]
+
+        mutations = (
+            ("missing-link-up", lambda d: d["facts"].remove(next(
+                f for f in d["facts"] if f["kind"] == "network.fault.link-up"
+            ))),
+            ("missing-manager", remove_scenario_manager),
+            ("down-after-t1", lambda d: next(
+                f for f in d["facts"] if f["kind"] == "network.fault.link-down"
+            )["data"].update(at="15s")),
+            ("up-at-t2", lambda d: next(
+                f for f in d["facts"] if f["kind"] == "network.fault.link-up"
+            )["data"].update(at="26s")),
+            ("wrong-link", lambda d: next(
+                f for f in d["facts"] if f["kind"] == "network.fault.link-down"
+            ).update(ownerId="link-client-a")),
+            ("wrong-up-link", lambda d: next(
+                f for f in d["facts"] if f["kind"] == "network.fault.link-up"
+            ).update(ownerId="link-client-a")),
+            ("client-link-pair", move_both_transitions_to_client_link),
+            ("horizon-before-t2", lambda d: d["simulation"].update(simTimeLimit="26s")),
+            ("offset-server-start", lambda d: next(
+                f for f in d["facts"] if f["id"] == "dhcp-server"
+            )["data"].update(startTime="1s")),
+        )
+        for label, mutate in mutations:
+            with self.subTest(case=label):
+                doc = typed_v3_dhcp_t2_rebind_document()
+                mutate(doc)
+                with self.assertRaises(DocumentError):
                     self.model(doc)
-        self.assertEqual(
-            self.model(typed_v3_dhcp_t1_renew_document()).status,
-            "GENERATED_NOT_RUN")
+
+    def test_t2_rebinding_evidence_requires_lost_t1_and_bound_t2_ack(self):
+        expected = typed_v3_dhcp_expectations(t2_rebinding=True)
+        validate_expectations(expected)
+        names = {"client-a": "clientA"}
+        values = {
+            "Pings sent": "5", "pingRxSeq:count": "5",
+            "dhcpT1RenewRequestsSent": "1",
+            "dhcpT1RenewAcksAccepted": "0",
+            "dhcpT2RebindRequestsSent": "1",
+            "dhcpT2RebindAcksAccepted": "1",
+            "dhcpLastBoundIpv4U32": "3221226084",
+        }
+        scalars = [
+            {"module": "Lab.clientA." + item.get("moduleSuffix", "app[1]"),
+             "name": item["scalar"], "rawValue": values[item["scalar"]],
+             "line": index + 1}
+            for index, item in enumerate(expected["assertions"])
+        ]
+        result = evaluate_assertions(expected, names, scalars)
+        self.assertEqual(len(result), 7)
+        self.assertTrue(all(item["passed"] for item in result))
+        self.assertEqual(classify_assertion_result(expected, result, []),
+                         "SCENARIO_VERIFIED")
+        for required in ("dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted",
+                         "dhcpT2RebindRequestsSent", "dhcpT2RebindAcksAccepted",
+                         "dhcpLastBoundIpv4U32"):
+            with self.subTest(missing=required):
+                incomplete = evaluate_assertions(expected, names,
+                    [row for row in scalars if row["name"] != required])
+                self.assertEqual(classify_assertion_result(expected, incomplete, []),
+                                 "NOT_OBSERVABLE")
+        for scalar, bad_value in (("dhcpT1RenewAcksAccepted", "1"),
+                                  ("dhcpT2RebindRequestsSent", "0"),
+                                  ("dhcpT2RebindAcksAccepted", "0"),
+                                  ("dhcpLastBoundIpv4U32", "3221226085")):
+            with self.subTest(invalid=scalar):
+                corrupted = copy.deepcopy(scalars)
+                next(row for row in corrupted if row["name"] == scalar)[
+                    "rawValue"] = bad_value
+                checked = evaluate_assertions(expected, names, corrupted)
+                self.assertEqual(classify_assertion_result(expected, checked, []),
+                                 "SCENARIO_REJECTED")
 
     def test_server_must_use_real_host_address_not_network_or_broadcast(self):
         from sim.inet_dhcp_binding import _static_ip

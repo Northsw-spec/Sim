@@ -26,7 +26,8 @@ from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_t2_rebind_document,
+    typed_v3_dhcp_dual_t1_document,
     typed_v3_dhcp_expectations,
 )
 
@@ -35,6 +36,7 @@ STAGGERED_LABEL = "typed-v3-executable-dhcp-staggered-start"
 NO_OFFER_LABEL = "typed-v3-executable-dhcp-no-offer-before-ping"
 LAST_HOST_LABEL = "typed-v3-executable-dhcp-last-usable-host"
 T1_LABEL = "typed-v3-executable-dhcp-t1-renewal"
+T2_LABEL = "typed-v3-executable-dhcp-t2-rebinding-after-outage"
 DUAL_T1_LABEL = "typed-v3-executable-dhcp-dual-t1-renewal"
 EXTENSION = "SimCheckedDhcp"
 
@@ -60,6 +62,7 @@ def main() -> int:
         (NO_OFFER_LABEL, typed_v3_dhcp_no_offer_document()),
         (LAST_HOST_LABEL, typed_v3_dhcp_last_host_document()),
         (T1_LABEL, typed_v3_dhcp_t1_renew_document()),
+        (T2_LABEL, typed_v3_dhcp_t2_rebind_document()),
         (DUAL_T1_LABEL, typed_v3_dhcp_dual_t1_document()),
     )
     documents = []
@@ -112,6 +115,13 @@ def main() -> int:
                 if expected not in model.ini_source:
                     raise RuntimeError(label + ": source-owned " + host
                                        + " native startTime missing: " + expected)
+        if label == T2_LABEL:
+            if "scenarioManager: ScenarioManager" not in model.ned_source:
+                raise RuntimeError(label + ": explicit native ScenarioManager is missing")
+            for marker in ("scenarioManager.script", "disconnect", "14.9s",
+                           "connect", "25.9s", "Eth100M"):
+                if marker not in model.ini_source:
+                    raise RuntimeError(label + ": native T1/T2 outage contract missing " + marker)
         documents.append((label, doc))
     # Compiles real named shared C++ classes; no temporary INI rewrite or
     # canonical product topology is used by this product scenario.
@@ -142,13 +152,14 @@ def main() -> int:
             typed_v3_dhcp_expectations(
                 no_offer=(label == NO_OFFER_LABEL),
                 t1_renewal=(label in (T1_LABEL, DUAL_T1_LABEL)),
+                t2_rebinding=(label == T2_LABEL),
                 dual_t1=(label == DUAL_T1_LABEL),
                 last_host=(label == LAST_HOST_LABEL),
             ),
             output=output, engine_root=engine, inventory_path=inventory_path,
             timeout=args.timeout, extension_manifest=manifest_path,
         )
-        expected_count = (10 if label == DUAL_T1_LABEL else 5
+        expected_count = (10 if label == DUAL_T1_LABEL else 7 if label == T2_LABEL else 5
                           if label == T1_LABEL else 3
                           if label == LAST_HOST_LABEL else 2)
         if (proof["status"] != "CUSTOM_ASSERTIONS_PASSED"
@@ -176,6 +187,20 @@ def main() -> int:
                                for item in observed.values())
                         or observed["dhcpLastBoundIpv4U32"]["expected"] != ipv4):
                     raise RuntimeError("native DHCP T1/IPv4 not independently verified on " + host)
+        if label == T2_LABEL:
+            observed = {x["scalar"]: x for x in proof["assertions"]
+                        if x["moduleId"] == "client-a"
+                        and x["moduleSuffix"] == "app[0]"}
+            if (set(observed) != {
+                    "dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted",
+                    "dhcpT2RebindRequestsSent", "dhcpT2RebindAcksAccepted",
+                    "dhcpLastBoundIpv4U32"}
+                    or any(not item["passed"] or item["matches"] != 1
+                           for item in observed.values())
+                    or observed["dhcpT1RenewAcksAccepted"]["actual"] != 0
+                    or observed["dhcpLastBoundIpv4U32"]["expected"] != 3221226084):
+                raise RuntimeError(
+                    "native DHCP T1 loss/T2 rebind/address state not independently verified")
         proofs.append(proof)
     suite = {
         "schemaVersion": 1,
@@ -191,7 +216,9 @@ def main() -> int:
             "including source-scheduled startup and a no-offer-before-ping "
             "control with no successful ICMP replies, exact native last-host "
             "/24 allocation, and independently replayed native T1 "
-            "renewals from two distinct bound IPv4 clients"
+            "renewals from two distinct bound IPv4 clients, plus a source-owned "
+            "server-link outage where T1 has no ACK and native T2 rebinding "
+            "restores the actual client address"
         ),
         "productDhcpFullyRfc2131Certified": False,
     }

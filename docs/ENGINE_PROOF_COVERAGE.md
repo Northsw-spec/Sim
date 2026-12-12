@@ -20,7 +20,7 @@ is an executable product feature.
 
 At this revision the signed-off acceptance contract contains
 **17 executable fact kinds**, **16 source-owned suites** and
-**94 mandatory native cases**. Each suite has named case identities,
+**95 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from

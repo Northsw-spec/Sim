@@ -38,19 +38,29 @@ NED/INI-only execution pathway.
 - T1 renewal is accepted only when native compiled client counters
   prove a sent DHCPREQUEST, accepted DHCPACK, and the actual interface
   IPv4 read after the native lease-binding routine.
-- Product admission stops before T2: successful T2 rebinding, server
-  outages, lease expiry and reallocation are not currently admitted.
+- A bounded T2 recovery profile admits one typed physical server-link
+  outage before T1 and restoration before native T2. A native
+  `ScenarioManager` applies the authored disconnect/connect events;
+  client counters distinguish unanswered T1 renewal from a real T2
+  rebinding request and ACK, and the final address is read from the
+  actual bound interface. Other outage schedules remain outside this
+  DHCP product profile. The current native T2 case covers one client;
+  concurrent T2 rebind behavior remains unverified.
+- Lease expiry and reallocation remain unverified.
 
 ## Mandatory engine acceptance
 
-The six `v3-dhcp-product-evidence` cases are:
+The seven `v3-dhcp-product-evidence` cases are:
 
 1. Two clients acquiring real DHCP addresses and using real PingApp.
 2. Staggered native client startup.
 3. No server offer before traffic: genuine negative control.
 4. Last valid /24 address `192.0.2.254` bound on the actual interface.
 5. Native T1 renewal with request, ACK, interface IPv4 and ICMP proof.
-6. Two different native clients renewing at different T1 times with
+6. T1 request lost during an authored server-link outage, followed by
+   native T2 broadcast rebinding, accepted ACK, bound interface IPv4
+   and post-recovery ICMP.
+7. Two different native clients renewing at different T1 times with
    actual interface IPv4 `192.0.2.100` and `192.0.2.101`, and ICMP
    from both clients after renewal.
 

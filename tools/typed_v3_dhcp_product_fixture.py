@@ -11,6 +11,7 @@ import ipaddress
 HOST = "inet.node.inet.StandardHost"
 SWITCH = "inet.node.ethernet.EthernetSwitch"
 CONFIG = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
+SCENARIO = "inet.common.scenario.ScenarioManager"
 ETH_CHANNEL = "inet.node.ethernet.Eth100M"
 
 
@@ -180,6 +181,45 @@ def typed_v3_dhcp_t1_renew_document() -> dict:
     return document
 
 
+def typed_v3_dhcp_t2_rebind_document() -> dict:
+    """Lose the server link before T1, restore it before T2, then verify rebind.
+
+    The client keeps its native lease through a real INET ScenarioManager
+    cable outage. Its T1 unicast DHCPREQUEST receives no ACK; at native T2 it
+    sends a broadcast REBINDING request, receives the real server ACK and uses
+    its renewed address for later PingApp traffic.
+    """
+    document = typed_v3_dhcp_document(second_client=False)
+    document["id"] = "typed-v3-executable-dhcp-t2-rebinding-after-outage"
+    document["simulation"]["simTimeLimit"] = "35s"
+    server = next(f for f in document["facts"] if f["id"] == "dhcp-server")
+    server["data"]["leaseTime"] = "30s"
+    ping = next(f for f in document["facts"] if f["id"] == "ping-server")
+    ping["data"].update(startTime="28s", stopTime="34s")
+    document["elements"].append({
+        "id": "scenario-manager", "kind": "network.module",
+        "properties": {"binding": {
+            "engine": "inet", "nedType": SCENARIO,
+            "nedName": "scenarioManager", "gateSizes": {}, "parameters": {},
+        }},
+    })
+    document["facts"].extend([
+        {
+            "id": "dhcp-server-link-down-before-t1",
+            "kind": "network.fault.link-down", "kindVersion": 2,
+            "ownerId": "link-server", "data": {"at": "14.9s"},
+            "references": [],
+        },
+        {
+            "id": "dhcp-server-link-up-before-t2",
+            "kind": "network.fault.link-up", "kindVersion": 1,
+            "ownerId": "link-server", "data": {"at": "25.9s"},
+            "references": [],
+        },
+    ])
+    return document
+
+
 def typed_v3_dhcp_dual_t1_document() -> dict:
     """Two genuine clients renew distinct leases on one switch.
 
@@ -209,10 +249,12 @@ def typed_v3_dhcp_dual_t1_document() -> dict:
 
 def typed_v3_dhcp_expectations(*, no_offer: bool = False,
                                t1_renewal: bool = False,
+                               t2_rebinding: bool = False,
                                dual_t1: bool = False,
                                last_host: bool = False) -> dict:
     """Native ICMP plus per-client DHCP state from the real INET engine."""
-    if (dual_t1 and not t1_renewal) or (last_host and (dual_t1 or t1_renewal)):
+    if (dual_t1 and not t1_renewal) or (t2_rebinding and (t1_renewal or dual_t1)) or (
+            last_host and (dual_t1 or t1_renewal or t2_rebinding)):
         raise ValueError("invalid overlapping DHCP native proof profiles")
     rubric = {
         "schemaVersion": 1,
@@ -276,5 +318,31 @@ def typed_v3_dhcp_expectations(*, no_offer: bool = False,
                 "value": 1,
             },
             bound_ip("client-b", "192.0.2.101"),
+        ])
+    if t2_rebinding:
+        # T1 must be attempted but unanswered during the source-owned link
+        # outage. T2's real broadcast request must then be ACKed and bound.
+        rubric["assertions"].extend([
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewRequestsSent", "operator": ">=",
+                "value": 1,
+            },
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT1RenewAcksAccepted", "operator": "=",
+                "value": 0,
+            },
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT2RebindRequestsSent", "operator": ">=",
+                "value": 1,
+            },
+            {
+                "moduleId": "client-a", "moduleSuffix": "app[0]",
+                "scalar": "dhcpT2RebindAcksAccepted", "operator": ">=",
+                "value": 1,
+            },
+            bound_ip("client-a", "192.0.2.100"),
         ])
     return rubric

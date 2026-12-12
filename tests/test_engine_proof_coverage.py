@@ -24,7 +24,8 @@ from tools.typed_v3_multiapp_fixture import three_family_document
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
-    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_dual_t1_document,
+    typed_v3_dhcp_t1_renew_document, typed_v3_dhcp_t2_rebind_document,
+    typed_v3_dhcp_dual_t1_document,
 )
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
 from tools.typed_v3_fault_fixture import (
@@ -49,12 +50,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertEqual(len(suites), 16)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
-        self.assertEqual(dhcp["expectedCases"], 6)
+        self.assertEqual(dhcp["expectedCases"], 7)
         self.assertEqual(dhcp["requiredCaseIds"], [
             "typed-v3-executable-dhcp-two-hosts",
             "typed-v3-executable-dhcp-staggered-start",
             "typed-v3-executable-dhcp-last-usable-host",
             "typed-v3-executable-dhcp-t1-renewal",
+            "typed-v3-executable-dhcp-t2-rebinding-after-outage",
             "typed-v3-executable-dhcp-dual-t1-renewal",
         ])
         self.assertEqual(dhcp["requiredNegativeIds"], [
@@ -66,6 +68,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             "typed-v3-executable-dhcp-no-offer-before-ping",
             "typed-v3-executable-dhcp-last-usable-host",
             "typed-v3-executable-dhcp-t1-renewal",
+            "typed-v3-executable-dhcp-t2-rebinding-after-outage",
             "typed-v3-executable-dhcp-dual-t1-renewal",
         ])
         self.assertEqual(
@@ -75,6 +78,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 typed_v3_dhcp_no_offer_document(),
                 typed_v3_dhcp_last_host_document(),
                 typed_v3_dhcp_t1_renew_document(),
+                typed_v3_dhcp_t2_rebind_document(),
                 typed_v3_dhcp_dual_t1_document(),
             )],
             dhcp["allCaseIds"],
@@ -692,11 +696,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 scale["allCaseIds"],
             )
 
-    def test_all_94_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_95_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 94)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 95)
         self.assertEqual(len(MANIFEST["suites"]), 16)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

@@ -23,6 +23,8 @@ class Rfc2131DhcpClient final : public DhcpClient {
     // independently re-read from the immutable native .sca result.
     unsigned int t1RequestsSent = 0;
     unsigned int t1AcksAccepted = 0;
+    unsigned int t2RebindRequestsSent = 0;
+    unsigned int t2RebindAcksAccepted = 0;
     // The address is read back from the actual INET network interface
     // AFTER DhcpClient::bindLease(), never from an OFFER, authoring fact
     // or an expected scenario value. 0 means no ACK was ever bound.
@@ -33,6 +35,7 @@ class Rfc2131DhcpClient final : public DhcpClient {
         // DhcpClient::handleDhcpMessage has already checked BOOTREPLY,
         // xid and the client state before calling this virtual method.
         const bool wasRenewing = clientState == RENEWING;
+        const bool wasRebinding = clientState == REBINDING;
         DhcpClient::handleDhcpAck(ack);
         // Verify the actual runtime host state, not merely an ACK body.
         // An ACK that did not bind the recorded IPv4 is not successful.
@@ -45,11 +48,15 @@ class Rfc2131DhcpClient final : public DhcpClient {
         // Count only a genuine native renewal ACK after successful binding.
         if (wasRenewing)
             ++t1AcksAccepted;
+        if (wasRebinding)
+            ++t2RebindAcksAccepted;
     }
 
     void finish() override {
         recordScalar("dhcpT1RenewRequestsSent", t1RequestsSent);
         recordScalar("dhcpT1RenewAcksAccepted", t1AcksAccepted);
+        recordScalar("dhcpT2RebindRequestsSent", t2RebindRequestsSent);
+        recordScalar("dhcpT2RebindAcksAccepted", t2RebindAcksAccepted);
         // Exact UINT32 IPv4 is lossless in an IEEE double scalar (32 bits).
         // The native .sca must identify each physical client separately.
         recordScalar("dhcpLastBoundIpv4U32", static_cast<double>(lastBoundIpv4));
@@ -149,6 +156,8 @@ class Rfc2131DhcpClient final : public DhcpClient {
         sendToUdp(packet, clientPort, recipient, serverPort);
         if (renewing)
             ++t1RequestsSent;
+        if (rebinding)
+            ++t2RebindRequestsSent;
     }
 };
 

@@ -8,7 +8,7 @@ protokolls funktion förrän verklig native-acceptans har passerat på aktuell H
 ## Acceptansmatris för arkitekturarbetet i PR #3
 
 Baslinjen `a46ac1f` hade 400 versionshanterade filer, 1 101 upptäckta
-Python-tester, 17 bundna faktatyper och 94 obligatoriska native-fall i
+Python-tester, 17 bundna faktatyper och 95 obligatoriska native-fall i
 16 sviter. Antalen beskriver omfattningen. Godkännande kräver körningar
 på den revision som ska bedömas. Radmått för funktioner och klasser nedan
 avser hela definitioner enligt Python AST.

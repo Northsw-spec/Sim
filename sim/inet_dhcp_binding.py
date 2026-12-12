@@ -27,8 +27,11 @@ PRODUCT_NED_TYPES = frozenset({SERVER_APP, CLIENT_APP})
 HOST = "inet.node.inet.StandardHost"
 SWITCH = "inet.node.ethernet.EthernetSwitch"
 CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
+SCENARIO_MANAGER = "inet.common.scenario.ScenarioManager"
 ETH = "network.ethernet"
 STATIC = "network.ipv4.address@1"
+LINK_DOWN = "network.fault.link-down@2"
+LINK_UP = "network.fault.link-up@1"
 MAX_CLIENTS = 64
 # Pinned INET 4.7.0 DhcpServer.ned declares leaseTime as signed int seconds.
 MAX_NATIVE_LEASE_SECONDS = 2**31 - 1
@@ -87,17 +90,15 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
             "checked DHCP requires a /24 and a valid range of 1..254 host leases",
         )
     # Native server leaseTime is a signed 32-bit integer in seconds.
-    # The client now emits RFC-correct T1 renewal requests. T2 with server
-    # loss has not passed the product gate, so stop strictly before the
-    # native T2=floor(7L/8) while allowing T1 to occur.
+    # Native INET owns T1, T2, rebinding and lease-expiry timers. The
+    # product suite includes a real T1 outage / T2 recovery case.
     if (not Decimal(10) <= lease <= MAX_NATIVE_LEASE_SECONDS
             or lease != lease.to_integral_value()
-            or horizon <= 0
-            or horizon >= Decimal(int(lease) * 7 // 8)):
+            or horizon <= 0):
         raise DocumentError(
             "UNSUPPORTED_DHCP_RUNTIME",
             "checked DHCP leaseTime requires integral 10..2147483647 "
-            "seconds and simulation horizon strictly before native T2",
+            "seconds and a positive simulation horizon",
         )
     if data.get("dnsServers"):
         raise DocumentError("UNSUPPORTED_DHCP_OPTION",
@@ -153,10 +154,21 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                             "checked DHCP @3 requires pinned INET StandardHost endpoints")
     switch_ids = {node.identity for node in plan.nodes if node.ned_type == SWITCH}
     configs = {node.identity for node in plan.nodes if node.ned_type == CONFIGURATOR}
+    scenario_ids = {node.identity for node in plan.nodes
+                    if node.ned_type == SCENARIO_MANAGER}
+    transition_facts = [f for f in document["facts"]
+                        if _key(f) in {LINK_DOWN, LINK_UP}]
+    if (len(scenario_ids) > 1
+            or bool(transition_facts) != (len(scenario_ids) == 1)):
+        raise DocumentError(
+            "UNSUPPORTED_DHCP_RUNTIME",
+            "DHCP link-outage recovery requires one explicit ScenarioManager",
+        )
     if (len(configs) != 1 or len(switch_ids) > 1
-            or set(node_types) != host_ids | switch_ids | configs):
+            or set(node_types) != host_ids | switch_ids | configs | scenario_ids):
         raise DocumentError("UNSUPPORTED_DHCP_RUNTIME",
-                            "DHCP @3 supports hosts, one optional EthernetSwitch and one configurator")
+                            "DHCP @3 supports hosts, one optional EthernetSwitch, "
+                            "one configurator and an explicit ScenarioManager only for typed recovery")
     if document.get("inetOverrides", {}).get("settings"):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                             "checked DHCP forbids raw INET overrides in this bounded topology")
@@ -191,7 +203,7 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
         _start_time(document, fact)
     for f in document["facts"]:
         kind = _key(f)
-        if kind in KINDS | {STATIC}:
+        if kind in KINDS | {STATIC, LINK_DOWN, LINK_UP}:
             continue
         if kind == "network.traffic.icmp@2":
             destination = [ref["targetId"] for ref in f["references"]
@@ -219,6 +231,7 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                             "checked DHCP needs only physical Ethernet links")
     linked_hosts: set[str] = set()
     switch_ports: set[str] = set()
+    link_owners: dict[str, set[str]] = {}
     selected_ports = set(port_by_host.values())
     for relation in physical:
         left_id, right_id = relation["sourceId"], relation["targetId"]
@@ -234,6 +247,7 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                 raise DocumentError("INVALID_DHCP_TOPOLOGY",
                                     "direct DHCP link must use the selected service interfaces")
             linked_hosts.update(host_ids)
+            link_owners[relation["id"]] = {left_owner, right_owner}
             continue
 
         # Cable direction is immaterial for Ethernet inout gates, but its
@@ -260,9 +274,46 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                                 "DHCP host or switch port has duplicate cable")
         linked_hosts.add(host)
         switch_ports.add(switch_port)
+        link_owners[relation["id"]] = {left_owner, right_owner}
     if linked_hosts != host_ids:
         raise DocumentError("INVALID_DHCP_TOPOLOGY",
                             "some typed DHCP hosts are not physically connected")
+    if transition_facts:
+        downs = [f for f in transition_facts if _key(f) == LINK_DOWN]
+        ups = [f for f in transition_facts if _key(f) == LINK_UP]
+        if (len(downs) != 1 or len(ups) != 1
+                or downs[0]["ownerId"] != ups[0]["ownerId"]):
+            raise DocumentError(
+                "UNSUPPORTED_DHCP_RUNTIME",
+                "DHCP T2 recovery supports one server-link down/up pair",
+            )
+        server_link = downs[0]["ownerId"]
+        owners = link_owners.get(server_link)
+        if (owners is None or server_id not in owners
+                or (switch_ids and not (owners - {server_id}) <= switch_ids)
+                or (not switch_ids and not (owners - {server_id}) <= client_ids)):
+            raise DocumentError(
+                "UNSUPPORTED_DHCP_RUNTIME",
+                "DHCP T2 recovery must restore the physical link serving the DHCP server",
+            )
+        lease = _seconds(server["data"]["leaseTime"])
+        t1 = Decimal(int(lease * Decimal("0.5")))
+        t2 = Decimal(int(lease * Decimal("0.875")))
+        down_at = _seconds(downs[0]["data"]["at"])
+        up_at = _seconds(ups[0]["data"]["at"])
+        horizon = _seconds(document["simulation"]["simTimeLimit"])
+        if any(_seconds(f["data"].get("startTime", "0s")) != 0
+               for f in [server, *clients]):
+            raise DocumentError(
+                "UNSUPPORTED_DHCP_RUNTIME",
+                "bounded DHCP T2 outage proof requires server and clients to start at 0s",
+            )
+        if not (0 < down_at < t1 and down_at < up_at < t2 < horizon):
+            raise DocumentError(
+                "UNSUPPORTED_DHCP_RUNTIME",
+                "DHCP T2 recovery requires server-link loss before T1, restoration "
+                "strictly before native T2, and a horizon after T2",
+            )
     # Reject semantic source ambiguity, especially two leases per hardware
     # address and raw app selectors that would shadow typed DHCP settings.
     for host in host_ids:
