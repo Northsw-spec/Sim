@@ -2,6 +2,8 @@
 
 **Aktiv ändring:** [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`. Basen är `15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är fortfarande `IN_PROGRESS`; denna rapport är avgränsad till verkligt verifierade produktflöden och kvarvarande hinder. Aktuell head och kontroller finns i [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
+**Exakt testad kod-head 2026-12-12:** `a25653f90b099a8229dacd96a3b0024c836e9927` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49037163356), [Linux-bygge med paketerat Chromium-prov](https://github.com/Northsw-spec/Sim/actions/runs/49037163348) och [riktiga pinned OMNeT++/INET-matrisen](https://github.com/Northsw-spec/Sim/actions/runs/49037163343). Artefakterna bevarades: `sim-browser-smoke` (2,526,978 byte), Linux-distribution (241,393,740 byte), Linux-körningsbevis (872,192 byte) och `v3-pinned-raw-evidence-49037163343` (30,777,893 byte; rapportens 97 nativefall är fortsatt uppdelade i 90 beteendeassertade och 7 konstruktionstestade). Artefakterna har GitHubs retention till 2027-01-11 UTC. Dessa körningar verifierar `a256`; varje efterföljande PR-head måste själv passera samma relevanta grindar. Se PR:ns aktuella checks innan en status räknas som slutlig.
+
 ## Resultatstatus
 
 | Status | Område | Underlag och avgränsning |
