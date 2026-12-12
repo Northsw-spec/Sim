@@ -282,6 +282,7 @@
     "tools/run_v3_compound_integration.py",
     "tools/run_v3_dhcp_product_integration.py",
     "tools/run_v3_directed_integration.py",
+    "tools/run_v3_ethernet_hub_integration.py",
     "tools/run_v3_fault_integration.py",
     "tools/run_v3_general_model_integration.py",
     "tools/run_v3_mixed_integration.py",
