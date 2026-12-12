@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +68,60 @@ def transit_network():
         probe["id"] = label
         probe["data"].update(startTime=f"{start}s", stopTime=f"{stop}s")
         source["facts"].append(probe)
+    source["elements"].append({
+        "id": "routing-recorder", "kind": "network.module",
+        "properties": {"binding": {"engine": "inet", "nedType": "inet.networklayer.ipv4.RoutingTableRecorder",
+                                   "gateSizes": {}, "parameters": {}}},
+    })
     return source
+
+
+def verify_routes(output, label, result, expected):
+    routes = list((output / label).glob("scenario-*/results/*.rt"))
+    if len(routes) != 1:
+        raise RuntimeError(f"{label}: expected exactly one original routing-table log")
+    route_file = routes[0]
+    raw = route_file.read_bytes()
+    archived_path = route_file.relative_to(route_file.parent.parent).as_posix()
+    if hashlib.sha256(raw).hexdigest() != result["rawFilesSha256"].get(archived_path):
+        raise RuntimeError(f"{label}: route log does not match replayed native evidence")
+
+    updates = []
+    for line in raw.decode("utf-8").splitlines():
+        fields = line.split()
+        if (len(fields) == 8 and fields[0] in {"+R", "-R", "*R"}
+                and fields[3].endswith(".R1")
+                and fields[5:] == ["192.168.2.0/24", "192.168.60.2", "eth1"]):
+            updates.append((Decimal(fields[2].removesuffix("s")), fields[0]))
+    installed = []
+    for at in (Decimal(35), Decimal(80), Decimal(145)):
+        observed = [action for stamp, action in updates if stamp <= at]
+        if not observed:
+            raise RuntimeError(f"{label}: route still unobserved by {at} s")
+        installed.append(observed[-1] != "-R")
+    if installed != expected:
+        raise RuntimeError(f"{label}: route state {installed} differed from {expected}")
+    result["routeAtProbeStart"] = installed
+    result["routeLogSha256"] = hashlib.sha256(raw).hexdigest()
+
+
+def verify_recorder_boundary(source, inventory):
+    authored_path = copy.deepcopy(source)
+    recorder = next(node for node in authored_path["elements"] if node["id"] == "routing-recorder")
+    recorder["properties"]["binding"]["parameters"]["logfile"] = "alternate.rt"
+    ini_path = copy.deepcopy(source)
+    ini_path["inetOverrides"]["settings"].append({
+        "scope": "module", "moduleId": "routing-recorder", "path": "logfile",
+        "value": "alternate.rt",
+    })
+    for document in (authored_path, ini_path):
+        try:
+            compile_document(document, inventory)
+        except DocumentError as error:
+            if error.code != "UNSAFE_INI_SETTING":
+                raise
+        else:
+            raise RuntimeError("The recorder accepted an authored output path")
 
 
 def ping_expectations(replies):
@@ -89,6 +144,7 @@ def main():
     inventory_path = ROOT / "capabilities/inet-4.7.0.json"
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     intact = transit_network()
+    verify_recorder_boundary(intact, inventory)
     cut = copy.deepcopy(intact)
     cut["facts"].append({"id": "break-core", "kind": "network.fault.link-down", "kindVersion": 2,
                          "ownerId": "router-core-east", "data": {"at": "45s"}, "references": []})
@@ -107,15 +163,18 @@ def main():
 
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    results = [
-        _verified_case(label, source, ping_expectations(replies), output=output,
-                       engine_root=args.engine_root.resolve(), inventory_path=inventory_path,
-                       timeout=40, record_eventlog=True)
-        for label, source, replies in (
-            ("three-router-intact", intact, (True, True, True)),
-            ("three-router-cut", cut, (True, False, False)),
+    results = []
+    for label, source, replies in (
+        ("three-router-intact", intact, (True, True, True)),
+        ("three-router-cut", cut, (True, False, False)),
+    ):
+        result = _verified_case(
+            label, source, ping_expectations(replies), output=output,
+            engine_root=args.engine_root.resolve(), inventory_path=inventory_path,
+            timeout=40, record_eventlog=True,
         )
-    ]
+        verify_routes(output, label, result, list(replies))
+        results.append(result)
     if any(not entry["workingTreeClean"] or entry["seed"] != intact["simulation"]["seed"]
            for entry in results) or len({entry["commitSha"] for entry in results}) != 1:
         raise RuntimeError("OSPF evidence differs in seed or source revision")

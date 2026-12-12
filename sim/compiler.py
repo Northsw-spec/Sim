@@ -20,7 +20,7 @@ RUNNER_OWNED_RESULT_PATHS = frozenset({
     # These options were introduced in OMNeT++ 6.5, and must not be
     # inserted into pinned 6.4.0 models by authored INI overrides.
     "unused-entry-check", "unused-entry-check-time",
-    "record-eventlog", "eventlog-file", "eventlog-max-size",
+    "record-eventlog", "eventlog-file", "eventlog-max-size", "logfile",
     "eventlog-min-truncated-size",
     "pcaprecorder", "recordpcap", "numpcaprecorders", "pcapfile",
     # A user-supplied wildcard module pattern may target a PcapRecorder
@@ -56,6 +56,20 @@ from .ned_renderer import render_ned
 
 def _validate_runner_owned_result_options(plan: EngineIR) -> None:
     """Keep archived expert settings readable but refuse them at execution."""
+    recorder = "inet.networklayer.ipv4.RoutingTableRecorder"
+    route_recorders = [node for node in plan.nodes if node.ned_type == recorder]
+    if len(route_recorders) > 1:
+        raise DocumentError("UNSAFE_INI_SETTING", "a run supports one routing-table evidence recorder")
+    # The native recorder's pinned default resolves inside resultdir. A
+    # source-supplied filename would let it write outside that boundary.
+    if any("logfile" in node.parameters for node in route_recorders):
+        raise DocumentError("UNSAFE_INI_SETTING", "the routing-table evidence path is runner-owned")
+    native = plan.native_root
+    if native is not None and (
+        "logfile" in native.parameters
+        or any("logfile" in child.parameters for child in native.module_bindings)
+    ):
+        raise DocumentError("UNSAFE_INI_SETTING", "the routing-table evidence path is runner-owned")
     for index, setting in enumerate(plan.settings):
         # A [*] is an INET interface-array *index*, not a wildcard for
         # a property name. Never treat its bracket token as a protected
