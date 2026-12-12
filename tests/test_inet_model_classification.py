@@ -368,6 +368,64 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_NATIVE_ROOT_CAPTURE"):
             compile_document(document, INVENTORY, record_pcap=True)
 
+    def test_native_linear_root_icmp_probe_is_strict_and_source_attested(self):
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        source = {
+            "schemaVersion": 3, "id": "native-ping-proof", "revision": 0,
+            "elements": [], "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "4s", "seed": 17,
+                           "nativeRoot": {
+                               "nedType": "inet.networks.ethernet.LinearNetwork",
+                               "modelContract": CONTRACT_ID,
+                               "parameters": {},
+                               "icmpProbe": {"source": "client", "destination": "server",
+                                             "count": 3}}},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        model = compile_document(source, INVENTORY)
+        self.assertEqual(model.network_type, "inet.networks.ethernet.LinearNetwork")
+        self.assertEqual(model.module_names, {"client": "client"})
+        for expected in (
+            '*.client.numApps = 1',
+            '*.client.app[0].typename = "PingApp"',
+            '*.client.app[0].destAddr = "server"',
+            '*.client.app[0].count = 3',
+            '*.client.app[0].startTime = 1s',
+            '*.client.app[0].sendInterval = 0.25s',
+        ):
+            self.assertIn(expected, model.ini_source)
+        plan = EngineIR.from_graph(source)
+        self.assertEqual(plan.native_root.icmp_probe.count, 3)
+        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["icmpProbe"]["count"], 3)
+        forged = replace(plan.native_root.icmp_probe,
+                         source_hashes=("0" * 64,) + plan.native_root.icmp_probe.source_hashes[1:])
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, native_root=replace(
+                plan.native_root, icmp_probe=forged)), INVENTORY)
+        for edit, code in (
+            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": True}),
+             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": 17}),
+             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"destination": "client"}),
+             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"source": "switch"}),
+             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"ini": "arbitrary"}),
+             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"].update({
+                "nedType": "inet.networks.ppp.LinearNetwork"}),
+             "UNSUPPORTED_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"].update({
+                "moduleParameters": {"client": {"numApps": 1}}}),
+             "DUPLICATE_SEMANTIC_AUTHORITY"),
+        ):
+            with self.subTest(code=code):
+                invalid = copy.deepcopy(source)
+                edit(invalid)
+                with self.assertRaisesRegex(DocumentError, code):
+                    compile_document(invalid, INVENTORY)
+
     def test_native_root_source_bound_direct_submodule_parameters(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
         from sim.native_root_contract import (resolve_native_direct_child,
