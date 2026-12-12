@@ -140,6 +140,12 @@ projection for nodes, links, groups, ports, IPv4 facts, static routes and VLAN
 membership/policy. It submits source edits only through the shell's validated
 document mutation callback, then redraws from the committed projection.
 
+`webapp/legacy/sim-documentation.js` owns source-only overview filtering,
+validated saved paths, documented graph-route lookup and guided reading of
+source relationships. Its panel labels each result as documentation; the
+guided reading only changes CSS classes and a cancellable timer. It never calls
+the canvas packet animator or an INET run endpoint.
+
 `webapp/legacy/sim-run-evidence.js` owns validation and presentation for ICMP
 reply counters, ARP counters, Ethernet PCAP observations and raw evidence
 downloads. It uses the shared API client's binary transport. Each result is
@@ -148,3 +154,8 @@ source digest before it updates the page. `sim-run-timeline.js` owns the
 motor-vector observation panel and playback timer; workspace changes invalidate
 pending timeline reads and stop playback. Its screen timing remains separate
 from simulator time and packet-delivery claims.
+
+`webapp/legacy/sim-run-controller.js` owns the legacy ICMP run request,
+polling and local run-history presentation. It saves the run's source
+document ID, revision, digest and workspace epoch at submission, then drops
+polling updates when the workspace or run identity changes.

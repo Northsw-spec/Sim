@@ -24,7 +24,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         handler = object.__new__(SimRequestHandler)
         for name in ("documentation-layout.js", "documentation-rail-router.js",
                      "sim-projects.js", "sim-run-evidence.js",
-                     "sim-run-timeline.js", "sim-inspector.js"):
+                     "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
+                     "sim-documentation.js"):
             with self.subTest(asset=name):
                 supplied = handler._legacy_asset("/legacy/" + name)
                 self.assertIsNotNone(supplied)
@@ -191,7 +192,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertNotIn('network_core/',lab)
 
     def test_isolated_run_source_bindings_survive_local_archive(self):
-        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        controller=((ASSET/"sim-ui.js").read_text(encoding="utf-8")+
+                    (ASSET/"sim-run-controller.js").read_text(encoding="utf-8"))
         self.assertIn('entry.sourceBinding',controller)
         self.assertIn('ISOLERAT MOTORPROV',controller)
         self.assertIn('sourceDocumentSha256',controller)
@@ -211,7 +213,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertNotIn("network_core/",lab)
 
     def test_run_archive_uses_local_sim_history_without_faking_inet_evidence(self):
-        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        controller=(ASSET/"sim-run-controller.js").read_text(encoding="utf-8")
         for marker in ('setupRunArchive()', 'run-archive-refresh',
                        'run-archive-list', '"/api/runs"',
                        'Hämta råevidens (ej automatisk verifiering)',
@@ -220,7 +222,7 @@ class LegacyUiTransplantTests(unittest.TestCase):
                 self.assertIn(marker,controller)
 
     def test_route_lookup_explicitly_disclaims_engine_forwarding(self):
-        controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        controller=(ASSET/"sim-documentation.js").read_text(encoding="utf-8")
         self.assertIn("runSourceRouteLookup",controller)
         self.assertIn("SOURCE_DOCUMENTATION_ONLY",controller)
         self.assertIn("EJ motorobserverad",controller)
@@ -228,13 +230,14 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_kernel_replay_verifies_exact_validated_source_digest(self):
         app=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        run=(ASSET/"sim-run-controller.js").read_text(encoding="utf-8")
         replay=(ASSET/"sim-kernel-replay.js").read_text(encoding="utf-8")
         fault=(ASSET/"sim-fault-lab.js").read_text(encoding="utf-8")
         for marker in ('sourceDocumentSha256=verified.sourceDocumentSha256',
-                       'run.sourceDocumentSha256!==state.sourceDocumentSha256',
                        'getSourceSha:()=>state.sourceDocumentSha256'):
             with self.subTest(marker=marker):
                 self.assertIn(marker,app)
+        self.assertIn('run.sourceDocumentSha256!==state.sourceDocumentSha256',run)
         self.assertIn('sourceSha256!==getSourceSha()',replay)
         self.assertIn('result.sourceDocumentSha256!==sourceSha256',replay)
         self.assertIn('receipt.sourceDocumentSha256!==getSourceSha()',fault)
@@ -277,7 +280,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
     def test_isolated_real_icmp_reply_counter_is_fail_closed(self):
         main=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         evidence=(ASSET/"sim-run-evidence.js").read_text(encoding="utf-8")
-        source=main+"\n"+evidence
+        run=(ASSET/"sim-run-controller.js").read_text(encoding="utf-8")
+        source=main+"\n"+evidence+"\n"+run
         self.assertIn('showVerifiedIcmpReplies(runId,status)',source)
         self.assertIn('"/api/runs/"+runId+"/icmp-replies"',source)
         self.assertIn('REAL_INET_PINGAPP_REPLY_COUNTS_ONLY',source)
@@ -310,13 +314,14 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('ICMP-ramarnas bytejämförelse bevisar INTE paketidentitet',source)
         self.assertIn('mountProbeCaptureOption()',main)
         self.assertIn('actions.before(label)',main)
-        self.assertIn('captureEthernetPcap:$("probe-capture-pcap").checked',main)
+        self.assertIn('captureEthernetPcap:$("probe-capture-pcap").checked',run)
         self.assertIn('verkligt observerade ICMP-ekosvar',source)
 
     def test_probe_uses_real_inet_and_explicitly_disclaims_unbound_ttl(self):
         controller=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
         evidence=(ASSET/"sim-run-evidence.js").read_text(encoding="utf-8")
-        controller+=evidence
+        run=(ASSET/"sim-run-controller.js").read_text(encoding="utf-8")
+        controller+=evidence+run
         self.assertIn('"/api/probes/icmp"',controller)
         self.assertIn('"/api/runs/"',controller)
         self.assertIn('acknowledgeUnboundTtl:true',controller)
@@ -365,7 +370,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         source="\n".join(p.read_text(encoding="utf-8") for p in
                          [ASSET/"sim-ui.js",ASSET/"sim-adapter.js",
                           ASSET/"sim-projects.js",ASSET/"sim-run-evidence.js",
-                          ASSET/"sim-run-timeline.js"])
+                          ASSET/"sim-run-timeline.js",ASSET/"sim-run-controller.js",
+                          ASSET/"sim-documentation.js"])
         for bad in ("/api/icmp/echo","/api/dhcp/dora","network_core/",
                     "import {simulate", "legacyNetworkEngine"):
             self.assertNotIn(bad,source)
