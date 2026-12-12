@@ -160,7 +160,10 @@ def verify_repeated_reconnects(result):
                 f"for {peer['router']}/{peer['peerRouterId']}: {after_first_reconnect}"
             )
 
-    operations = [event["operation"] for event in result["routeTransitions"]]
+    # RoutingTableRecorder emits close-out rows at the simulation stop time;
+    # they are not protocol transitions caused by either carrier cycle.
+    operations = [event["operation"] for event in result["routeTransitions"]
+                  if Decimal(event["timeSeconds"]) < Decimal(160)]
     if operations != ["+R", "-R", "+R", "-R", "+R"]:
         raise RuntimeError(
             "repeated carrier cycles should install, withdraw, reinstall, withdraw and "
