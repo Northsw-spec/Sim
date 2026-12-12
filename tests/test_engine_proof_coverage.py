@@ -230,6 +230,82 @@ class EngineProofCoverageContracts(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, "obligations"):
             validate_contract(missing)
 
+    def test_dual_native_pingapp_requires_exact_two_host_source_and_four_scalars(self):
+        from tools.audit_engine_coverage import _assert_native_dual_source_case_contract
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-general-model-evidence")
+        rules = entry["requiredNativeMultiProbeByCase"]
+        self.assertEqual(list(rules), ["general-dual-native-icmp-positive"])
+        rule = rules["general-dual-native-icmp-positive"]
+        doc = {"schemaVersion": 3, "id": rule["documentId"], "revision": 0,
+               "elements": [], "relations": [], "facts": [],
+               "simulation": {"simTimeLimit": rule["simTimeLimit"],
+                              "seed": rule["seed"],
+                              "nativeRoot": {
+                                  "nedType": rule["nedType"],
+                                  "modelContract": "inet-ast-4.7.0",
+                                  "parameters": {},
+                                  "icmpProbes": copy.deepcopy(rule["probes"]),
+                              }},
+               "inetOverrides": {"status": "NO_OVERRIDES", "settings": []}}
+        case = {"documentId": rule["documentId"], "assertions": [
+            {"moduleId": host, "moduleSuffix": "app[0]",
+             "scalar": scalar, "operator": ">=", "expected": 2,
+             "matches": 1, "actual": "3", "passed": True}
+            for host in ("client", "server")
+            for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+        ]}
+        _assert_native_dual_source_case_contract(case, doc, rule)
+        for attack in ("switch_endpoint", "single_probe", "inject_legacy",
+                       "wrong_count", "wrong_seed", "wrong_model", "weaker_rx",
+                       "fake_tx", "foreign_source", "drop_assertion"):
+            source = copy.deepcopy(doc)
+            result = copy.deepcopy(case)
+            root = source["simulation"]["nativeRoot"]
+            if attack == "switch_endpoint":
+                root["icmpProbes"][1]["destination"] = "server"
+            elif attack == "single_probe":
+                root["icmpProbes"].pop()
+            elif attack == "inject_legacy":
+                root["icmpProbe"] = root["icmpProbes"][0]
+            elif attack == "wrong_count":
+                root["icmpProbes"][0]["count"] = 1
+            elif attack == "wrong_seed":
+                source["simulation"]["seed"] = 18
+            elif attack == "wrong_model":
+                root["nedType"] = "inet.networks.ppp.LinearNetwork"
+            elif attack == "weaker_rx":
+                result["assertions"][1]["expected"] = 0
+            elif attack == "fake_tx":
+                result["assertions"][2]["scalar"] = "simTime"
+            elif attack == "foreign_source":
+                result["assertions"][0]["moduleId"] = "router"
+            else:
+                result["assertions"].pop()
+            with self.subTest(attack=attack):
+                with self.assertRaises(CoverageError):
+                    _assert_native_dual_source_case_contract(result, source, rule)
+        for attack in ("missing", "extra_source", "overlap_observation",
+                       "wrong_seed", "wrong_endpoints"):
+            contract = copy.deepcopy(MANIFEST)
+            general = next(s for s in contract["suites"]
+                           if s["id"] == "v3-general-model-evidence")
+            identity = rule["documentId"]
+            if attack == "missing":
+                del general["requiredNativeMultiProbeByCase"]
+            elif attack == "extra_source":
+                general["requiredNativeMultiProbeByCase"][identity]["probes"].append(
+                    copy.deepcopy(rule["probes"][0]))
+            elif attack == "overlap_observation":
+                general["observationOnlyIds"].append(identity)
+            elif attack == "wrong_seed":
+                general["requiredNativeMultiProbeByCase"][identity]["seed"] = 18
+            else:
+                general["requiredNativeMultiProbeByCase"][identity]["probes"][1]["source"] = "client"
+            with self.subTest(contract_attack=attack):
+                with self.assertRaises(CoverageError):
+                    validate_contract(contract)
+
     def test_timed_fault_proof_contract_requires_all_fifteen_native_cases(self):
         # The real >400 SendHop stress is a mandatory source-bound test,
         # not an unreported sidecar. The existing fourteen controls stay.
