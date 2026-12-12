@@ -86,6 +86,7 @@
     "sim/inet_wlan_interface_binding.py",
     "sim/ini_renderer.py",
     "sim/inventory_context.py",
+    "sim/ir_connections.py",
     "sim/ir_validation.py",
     "sim/json_contract.py",
     "sim/kernel_cable_hops.py",
