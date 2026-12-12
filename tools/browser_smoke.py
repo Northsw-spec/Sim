@@ -2345,6 +2345,42 @@ def main(argv: list[str] | None = None) -> int:
                               window.__renderedGroup
                         """):
                             raise AssertionError("175-node source rendering rebuilt unchanged DOM")
+                        # More than 256 authored graph nodes must not create
+                        # unbounded SVG by default. Explicit expansion must
+                        # reveal ALL source groups without changing the source.
+                        paged_document = {
+                            **large_document,
+                            "id": "network-v3-svg-pages-300",
+                            "elements": [
+                                {"id": "paged-group-" + str(i).zfill(3),
+                                 "kind": "network.group", "properties": {}}
+                                for i in range(300)
+                            ],
+                        }
+                        paged_project = state.save_project({
+                            "name": "300 explicit SVG groups",
+                            "document": paged_document,
+                            "viewLayout": {"positions": {}, "zoom": 1},
+                        })
+                        large_page.once("dialog", lambda dialog: dialog.accept())
+                        large_page.locator("#open").click()
+                        expect(large_page.locator("#projects-dialog")).to_be_visible(timeout=12000)
+                        large_page.locator("#projects").select_option(
+                            value=paged_project["id"], timeout=12000)
+                        large_page.locator("#confirm-open").click()
+                        expect(large_page.locator("#status")).to_contain_text(
+                            "V3-projekt öppnat", timeout=12000)
+                        expect(large_page.locator("#graph g[data-node-id]")).to_have_count(
+                            256, timeout=12000)
+                        expect(large_page.locator("#graph-load-more")).to_be_visible()
+                        expect(large_page.locator("#graph-coverage")).to_contain_text(
+                            "256/300 noder/grupper ritade")
+                        large_page.locator("#graph-load-more").click()
+                        expect(large_page.locator("#graph g[data-node-id]")).to_have_count(
+                            300, timeout=12000)
+                        expect(large_page.locator("#graph-load-more")).to_be_hidden()
+                        expect(large_page.locator("#graph-coverage")).to_contain_text(
+                            "300/300 noder/grupper ritade")
                     finally:
                         large_page.close()
 

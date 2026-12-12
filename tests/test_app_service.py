@@ -844,6 +844,20 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(accepted["status"], "QUEUED")
             self.assertEqual(state.get_run(accepted["id"])["status"], "INTERRUPTED")
 
+    def test_failed_initial_run_journal_does_not_leave_ghost_queue_or_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data_root = Path(temporary) / "data"
+            state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            with mock.patch.object(state, "_persist_run", side_effect=OSError("injected full disk")):
+                with self.assertRaisesRegex(OSError, "injected full disk"):
+                    state.start_run({"scenarioId": "direct-hosts"})
+            self.assertEqual(state.runs, {})
+            self.assertEqual(state.workers, {})
+            self.assertEqual(list(state.runs_root.iterdir()), [])
+            restarted = AppState(Path("/workspace/Sim-engine"), data_root,
+                                 "test-key", "test-csrf")
+            self.assertEqual(restarted.runs, {})
+
     def test_restart_reaps_persisted_engine_process_group(self):
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"

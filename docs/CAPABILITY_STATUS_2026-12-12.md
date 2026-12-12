@@ -75,6 +75,21 @@ DNS, NTP, BGP, OSPFv3, RIP, EIGRP vendor semantics, IS-IS, MPLS, VXLAN/EVPN,
 802.1X, NAT/PAT, stateful firewalls, ACLs, VPN/IPsec, QoS, VRF, LLDP/CDP,
 EtherChannel/LACP, SNMP/syslog and vendor CLI.
 
+## Scope of merge versus release
+
+A green, SHA-matched technical merge candidate is not a production or
+commercial release authorization. Merge still requires independent code
+review, the owner's explicit approval, and preservation of the raw evidence.
+Commercial/public distribution remains gated by licensing, threat modeling,
+dependency provenance and upstream binary authenticity. Until those decisions
+are recorded, the PR must remain Draft.
+
+The v3 browser graph now initially renders at most 256 authored node/group
+objects, with an explicit button to show more. The underlying source and
+native-engine input remain complete; browser smoke checks the 300-node
+progressive view and its full expansion. This is a DOM scalability control,
+not a performance guarantee for every valid 4,096-device source.
+
 ## Merge gates
 
 1. **CI:** Static source/browser checks, the Linux archive build/smoke and the

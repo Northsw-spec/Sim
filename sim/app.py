@@ -577,7 +577,22 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                 record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
                 record["sourceBinding"]["pcapCaptureRequested"] = record_pcap
             self.runs[run_id] = record
-            self._persist_run(record)
+            try:
+                self._persist_run(record)
+            except BaseException:
+                # A failed first journal write must never leave a QUEUED run
+                # with no worker. It would otherwise consume capacity and
+                # reappear as an orphan after a service restart. The directory
+                # was created exclusively for this unaccepted run.
+                self.runs.pop(run_id, None)
+                try:
+                    if run_root.is_dir() and not run_root.is_symlink() and shutil.rmtree.avoids_symlink_attacks:
+                        shutil.rmtree(run_root)
+                except OSError:
+                    # Preserve the original storage error; recovery already
+                    # treats any remaining malformed journal as interrupted.
+                    pass
+                raise
             # Preserve the three-argument worker contract for ordinary
             # runs; only explicit, source-bound probes need the opt-in flag.
             worker_args = (run_id, copy.deepcopy(request), run_root)

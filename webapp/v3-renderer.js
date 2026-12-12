@@ -29,8 +29,17 @@
     // Stable JSON fingerprints detect *in-place* changes as well as replaced
     // source objects, so the optimization cannot hide an edited record.
     const RECORD_PAGE_SIZE=160;
+    const GRAPH_PAGE_SIZE=256;
     const visibleRecords={elements:RECORD_PAGE_SIZE,relations:RECORD_PAGE_SIZE,facts:RECORD_PAGE_SIZE};
     const renderCache={lists:new Map(),graph:null,documentId:null};
+    let visibleGraphObjects=GRAPH_PAGE_SIZE;
+    const graphMore=$("graph-load-more");
+    graphMore.addEventListener("click",()=>{
+      visibleGraphObjects+=GRAPH_PAGE_SIZE;
+      // The full canonical source remains unchanged; only the SVG window expands.
+      renderCache.graph=null;
+      render();
+    });
 
     function render() {
       const d=state.document;
@@ -49,6 +58,7 @@
         $(id).disabled=Boolean(native);
       }
       if(renderCache.documentId!==d.id){
+        visibleGraphObjects=GRAPH_PAGE_SIZE;
         for(const key of Object.keys(visibleRecords))visibleRecords[key]=RECORD_PAGE_SIZE;
         renderCache.lists.clear();
         renderCache.graph=null;
@@ -98,8 +108,25 @@
       const shorten=(s,n)=>String(s).length>n?String(s).slice(0,n-1)+"…":String(s);
       const kindOrder=["network.group","network.device","network.module"];
       const byId=new Map(d.elements.map(e=>[e.id,e]));
-      const drawable=d.elements.filter(e=>kindOrder.includes(e.kind))
+      const drawableAll=d.elements.filter(e=>kindOrder.includes(e.kind))
         .slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+      const allById=new Map(drawableAll.map(e=>[e.id,e]));
+      const chosen=new Set();
+      for(const entry of drawableAll){
+        if(chosen.size>=visibleGraphObjects)break;
+        // Never render a child without its authored parent group: a partial
+        // hierarchy would make source relations visually misleading.
+        const ancestry=[],seen=new Set();
+        let current=entry;
+        while(current&&!chosen.has(current.id)&&!seen.has(current.id)){
+          ancestry.push(current);seen.add(current.id);
+          current=allById.get(current.parentId);
+        }
+        if(chosen.size+ancestry.length>visibleGraphObjects)continue;
+        for(const ancestor of ancestry.reverse())chosen.add(ancestor.id);
+      }
+      const drawable=drawableAll.filter(e=>chosen.has(e.id));
+      const hiddenDrawable=drawableAll.length-drawable.length;
       const drawableById=new Map(drawable.map(e=>[e.id,e]));
       const children=new Map();
       for(const entry of drawable){
@@ -241,16 +268,22 @@
       const positionForPort=id=>{
         let element=byId.get(id),hops=0;
         while(element&&hops++<=d.elements.length){
+          // Do not collapse a hidden device/group endpoint onto an unrelated
+          // visible ancestor when the SVG page has not loaded that node.
+          if(kindOrder.includes(element.kind)&&!chosen.has(element.id))return null;
           const p=boxes.get(element.id);
           if(p)return {id:element.id,box:p,port:byId.get(id)};
           element=byId.get(element.parentId);
         }
         return null;
       };
-      let hiddenRelations=0;
-      for(const link of d.relations.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)){
+      // Filter before sorting so 100k source relations need not all be sorted
+      // or turned into SVG nodes when only the first graph page is visible.
+      const visibleRelations=d.relations.filter(link=>
+        positionForPort(link.sourceId)&&positionForPort(link.targetId));
+      const hiddenRelations=d.relations.length-visibleRelations.length;
+      for(const link of visibleRelations.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)){
         const left=positionForPort(link.sourceId),right=positionForPort(link.targetId);
-        if(!left||!right){hiddenRelations++;continue;}
         const a=left.box,b=right.box;
         const centerA={x:a.x+a.w/2,y:a.y+(a.kind==="network.group"?34:a.h/2)};
         const centerB={x:b.x+b.w/2,y:b.y+(b.kind==="network.group"?34:b.h/2)};
@@ -344,18 +377,24 @@
       const coveredKinds=new Set([...kindOrder,"network.interface","network.gate"]);
       const others=d.elements.filter(e=>!coveredKinds.has(e.kind));
       $("graph-coverage").textContent=
+        "Grafvy: "+drawable.length+"/"+drawableAll.length+" noder/grupper ritade · "+
         "Källgraf: "+groups.length+" grupper · "+
         drawable.filter(e=>e.kind==="network.device").length+" enheter · "+
         drawable.filter(e=>e.kind==="network.module").length+" moduler · "+
         d.elements.filter(e=>e.kind==="network.interface"||e.kind==="network.gate").length+" portar · "+
         (d.relations.length-hiddenRelations)+"/"+d.relations.length+" relationer ritade"+
         (others.length?" · "+others.length+" andra resurser visas endast i listan":"")+
-        (hiddenRelations?" · "+hiddenRelations+" relationer saknar synlig ägare":"")+
+        (hiddenRelations?" · "+hiddenRelations+" relationer inte ritade (ändpunkter saknas i aktuell grafvy)":"")+
+        (hiddenDrawable?" · "+hiddenDrawable+" källresurser ännu inte ritade":"")+
         (d.simulation.nativeRoot
           ? ". Native root: "+d.simulation.nativeRoot.nedType+
             ". Den interna NED-topologin ägs av INET; ingen intern nod eller länk har ritats upp utifrån antaganden."
           : ". Ritat från källdokumentet; motorresultat visas separat.");
       svg.replaceChildren(scene);
+      graphMore.hidden=hiddenDrawable===0;
+      graphMore.textContent=hiddenDrawable
+        ?"Visa fler i grafen ("+drawable.length+"/"+drawableAll.length+" visade)"
+        :"";
     }
     return Object.freeze({render});
   }
