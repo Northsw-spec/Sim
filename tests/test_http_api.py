@@ -340,6 +340,24 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(source["classification"]["requiredParameters"],
                          ["packetLength", "productionInterval"])
 
+    def test_drifted_model_is_unclassified_and_excluded_from_context_filter(self):
+        item = next(row for row in self.state.inventory["declarations"]
+                    if row["type"] == "inet.node.inet.StandardHost")
+        with mock.patch.dict(item, sourceSha256="0" * 64):
+            response = self.state.model_list(query=item["type"])
+            row = next(row for row in response["items"] if row["type"] == item["type"])
+            self.assertIsNone(row["classification"])
+            status, response = self.call(
+                "GET", "/api/models?contextStatus=SOURCE_SCHEMA_READY&limit=5")
+            self.assertEqual(status, 200)
+            self.assertGreater(response["total"], 0)
+            filtered = self.state.model_list(query=item["type"], context_status="SOURCE_SCHEMA_READY")
+            self.assertNotIn(item["type"], [row["type"] for row in filtered["items"]])
+            with self.assertRaises(ValueError):
+                self.state.model_detail(item["type"])
+            with self.assertRaises(RuntimeError):
+                self.state.model_coverage()
+
     def test_complete_source_model_coverage_matrix_and_generic_context_filters(self):
         self.assertEqual(self.call("GET", "/api/models/coverage", authenticated=False)[0], 401)
         status, response = self.call("GET", "/api/models/coverage")

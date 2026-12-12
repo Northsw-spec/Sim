@@ -55,7 +55,7 @@ from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 from .processes import terminate_group_id, terminate_process_group
 from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
-from .binding_registry import describe_binding_contracts, describe_graph_capabilities
+from .model_catalogue import DEVICE_PROFILES, MODEL_PROFILES, ModelCatalogueMixin
 from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
 from .run_lifecycle import RunLifecycleMixin, now_utc, PROCESS_RUN_ROOT_ENV
 from .run_evidence_store import RunEvidenceStoreMixin
@@ -81,16 +81,8 @@ SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
 # encoded form of its 16 MiB combined raw-file limit plus normal JSON overhead.
 MAX_JSON_BYTES = 24 * 1024 * 1024
 
-DEVICE_PROFILES = json.loads((ROOT / "capabilities/device_profiles.json").read_text(encoding="utf-8"))["profiles"]
-MODEL_PROFILES = {
-    name: {"title": profile["title"], "gateSizes": profile["gates"], "parameters": profile["parameters"]}
-    for name, profile in DEVICE_PROFILES.items()
-}
 
-
-
-
-class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin):
+class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin):
 
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
@@ -163,101 +155,6 @@ class AppState(RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, P
             "inetLibrarySha256": actual,
             "libraryHashMatchesInventory": actual == library_inventory_hash,
         }
-
-    def capability_summary(self) -> dict[str, Any]:
-        return {
-            "schemaVersion": self.inventory["schemaVersion"],
-            "inet": self.inventory["inet"],
-            "discoveredDeclarationCount": self.inventory["inet"]["declarationCount"],
-            "profiles": DEVICE_PROFILES,
-            "discoveredDeclarations": len(self.inventory["declarations"]),
-            "productModules": self.inventory.get("productModules", []),
-            "typedBindingContracts": describe_binding_contracts(),
-            # Engine support is declared per versioned fact family. An INET
-            # model being discovered upstream does not make its protocol
-            # executable, and source registration is not native evidence.
-            "graphBindingContracts": describe_graph_capabilities(),
-            "statusNote": "Upstream NED discovery, implemented source bindings and real-engine verification are different claims. Historical evidence does not certify this HEAD.",
-        }
-
-    def scenarios_list(self) -> list[dict[str, Any]]:
-        return [{key: value for key, value in item.items() if key not in {"document", "expectations"}} for item in self.scenarios]
-
-    def model_list(self, query: str = "", offset: int = 0, limit: int = 100,
-                   kind: str = "", context_status: str = "") -> dict[str, Any]:
-        from .ned_source_classification import load_classification
-        classified = {row["type"]: row for row in load_classification()["models"]}
-        records = []
-        for item in self.inventory["declarations"]:
-            contract = classified.get(item["type"])
-            summary = None if contract is None or contract["sourceSha256"] != item["sourceSha256"] else {
-                "status": contract["status"],
-                "configurationStatus": contract["configurationStatus"],
-                "generalConfigurationEligible": contract["generalConfigurationEligible"],
-                "genericInstantiationEligible": contract.get("genericInstantiationEligible", False),
-                "genericChannelEligible": contract.get("genericChannelEligible", False),
-                "contextCoverage": contract.get("contextCoverage", []),
-                "engineIrCompatible": contract["engineIrCompatible"],
-                "abstract": contract["abstract"],
-                "requiredParameters": contract["requiredParameters"],
-                "blockers": contract["blockers"],
-                "sourceStatus": contract["sourceStatus"],
-                "compileStatus": contract["compileStatus"],
-                "engineStatus": contract["engineStatus"],
-                "behaviorStatus": contract["behaviorStatus"],
-            }
-            records.append({**item, "profile": MODEL_PROFILES.get(item["type"]),
-                            "classification": summary})
-        for item in self.inventory.get("productModules", []):
-            records.append({**item, "profile": None})
-        if query:
-            needle = query.casefold()
-            records = [item for item in records if needle in item["type"].casefold() or needle in item.get("kind", "").casefold()]
-        if kind:
-            records = [item for item in records if item.get("kind") == kind]
-        if context_status:
-            records = [item for item in records if any(
-                context.get("status") == context_status
-                for context in item.get("classification", {}).get("contextCoverage", [])
-            )]
-        records.sort(key=lambda item: item["type"])
-        return {"total": len(records), "offset": offset, "items": records[offset:offset + limit]}
-
-    def model_coverage(self) -> dict[str, Any]:
-        """Return the complete source-derived context matrix and its counts."""
-        from .ned_source_classification import load_classification
-        catalog = load_classification()
-        by_name = {item["type"]: item for item in catalog.get("models", [])}
-        declarations = {item["type"]: item for item in self.inventory["declarations"]}
-        if (catalog.get("inetVersion") != self.inventory.get("inet", {}).get("version")
-                or catalog.get("omnetppVersion") != self.inventory.get("engineArtifacts", {}).get("omnetppVersion")
-                or catalog.get("sourceInventoryDeclarationCount") != len(declarations)
-                or by_name.keys() != declarations.keys()
-                or len(by_name) != len(catalog.get("models", []))
-                or any(by_name[name].get("sourceSha256") != item.get("sourceSha256")
-                       for name, item in declarations.items())):
-            raise RuntimeError("pinned model coverage matrix does not match INET source inventory")
-        summary = catalog.get("coverageSummary")
-        if not isinstance(summary, dict) or summary.get("declarationCount") != len(declarations):
-            raise RuntimeError("pinned model coverage matrix lacks a complete coverage summary")
-        return {"inetVersion": catalog["inetVersion"],
-                "omnetppVersion": catalog.get("omnetppVersion"),
-                "contractId": catalog["contractId"],
-                "coverage": summary,
-                "catalogueUri": "/api/models",
-                "detailUri": "/api/models/{fully-qualified-type}"}
-
-    def model_detail(self, name: str) -> dict[str, Any]:
-        from .ned_source_classification import load_classification
-        declared = next((row for row in self.inventory["declarations"]
-                         if row["type"] == name), None)
-        if declared is None:
-            raise KeyError("INET model was not found")
-        classified = next((row for row in load_classification()["models"]
-                           if row["type"] == name), None)
-        if classified is None or classified["sourceSha256"] != declared["sourceSha256"]:
-            raise ValueError("pinned model classification does not match source inventory")
-        return {"inventory": declared, "classification": classified}
 
     def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
         with self.lock:

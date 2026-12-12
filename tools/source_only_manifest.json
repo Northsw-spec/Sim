@@ -92,6 +92,7 @@
     "sim/kernel_cable_hops.py",
     "sim/link_fault_probes.py",
     "sim/model_binding.py",
+    "sim/model_catalogue.py",
     "sim/native_root_contract.py",
     "sim/ned_channel_source_contracts.py",
     "sim/ned_declarations.py",
