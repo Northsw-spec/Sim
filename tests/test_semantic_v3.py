@@ -36,6 +36,23 @@ class GraphArchitectureTests(unittest.TestCase):
     def _first_port(self, doc):
         return next(e for e in doc["elements"] if e["kind"] == "network.interface")
 
+    def test_validation_precedence_and_per_document_port_state(self):
+        valid = self._graph()
+        doc = copy.deepcopy(valid)
+        doc["simulation"]["seed"] = -1
+        doc["relations"][0]["sourceId"] = "missing"
+        doc["facts"].append({"id": "invalid"})
+        for code, restore in (("MISSING_REFERENCE", "relations"),
+                              ("INVALID_SEED", "simulation"),
+                              ("INVALID_GRAPH_FIELDS", "facts")):
+            before = copy.deepcopy(doc)
+            with self.subTest(code=code), self.assertRaises(DocumentError) as error:
+                validate_v3(doc, INVENTORY)
+            self.assertEqual(error.exception.code, code)
+            self.assertEqual(before, doc)
+            doc[restore] = valid[restore]
+            self.assertEqual(validate_v3(valid, INVENTORY), valid)
+
     def test_v1_fixtures_migrate_without_changing_engine_topology(self):
         for path in sorted([*ROOT.glob("tests/fixtures/g2/*.json"), *ROOT.glob("tests/fixtures/g3/*.json")]):
             if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):
