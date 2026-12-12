@@ -1,11 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-**Version:** 1.9
+**Version:** 1.10
 **Datum:** 2026-12-12
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
-**Aktuell statusreferens:** `P0-CI-GOVERNANCE` `IN_PROGRESS`, [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4) `maintenance/post-merge-ci-governance` → `main`. Baslinje `main` `538753d56858ea62556aaa27cf5a20bf63d157f6`. Först återställ CI, styrdokument och skyddad `main`; sedan integrerad produktacceptans; därefter ett avgränsat IPv6/ICMPv6/NDP-produktsteg om arkitekturgrindarna medger. **Inga andra nya PR:er och ingen merge utan uttryckligt tillstånd.** Historiska testresultat på PR #3 HEAD är inte bevis på squash-SHA:n.
+**Aktuell statusreferens:** `P0-CI-GOVERNANCE` är **DONE** efter att [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades och Static CI, Linux-bygge samt riktig pinned OMNeT++/INET-matris passerade på exakt `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Branchskyddet är aktivt via [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914). Nästa produktfas `P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**. Det enda tillfälliga aktiva spåret är [Draft PR #5](https://github.com/Northsw-spec/Sim/pull/5) (`docs/p0-closeout-phase-sync`) för statussynkronisering, utan P1-produktkod. **Merga inte PR #5 utan ägarens uttryckliga godkännande.** Efter merge och verifierad ny `main` ska dess branch raderas innan P1-branchen får skapas. Slutliga SHA-/CI-/regeldetaljer finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
 
@@ -217,7 +217,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Auktoritativ aktuell fas och aktivt PR-nummer:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Vid varje ny konversation kontrolleras live-läget först. Tidigare instruktioner att för alltid använda PR #3 eller behålla flera brancher gäller inte längre.
 
-**Nytt uttryckligt användarbeslut 2026-12-12:** PR #3 är redan mergad och `feature/protocol-neutral-domain-v3` raderad. Tidigare instruktion att alltid fortsätta i PR #3 upphör därmed. Den enda aktiva implementations-PR:n är nu [Draft PR #4](https://github.com/Northsw-spec/Sim/pull/4) på `maintenance/post-merge-ci-governance`. **Arbeta där tills P0-grindarna är klara; skapa inga parallella PR:er och merga inte utan repoägarens uttryckliga godkännande.** Varje ny konversation ska läsa [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och verifiera aktuellt GitHub-tillstånd. Att filen säger DONE medan checks eller branchskydd saknas är en statuskonflikt som måste rättas, inte ett godkännande.
+**Stående användarbeslut 2026-12-12:** PR #3 och PR #4 är mergade. Båda tidigare tillfälliga brancherna har raderats. GitHub hade endast `main` och inga öppna PR före starten av [Draft PR #5](https://github.com/Northsw-spec/Sim/pull/5), som endast synkroniserar P0:s slutstatus och nästa P1-fas. **Inga parallella PR:er eller brancher; ingen merge utan uttryckligt godkännande.** Varje ny konversation läser [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först och verifierar live GitHub-tillstånd. Fas DONE får endast anges när exakt-SHA-verifiering och aktiva skyddsregler faktiskt är bevisade.
 
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 
@@ -258,9 +258,9 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Statuskälla för varje ny konversation:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), följd av verklig kontroll av GitHub. Detta avsnitt ger bindande arbetsregler men är **inte en parallell statuslista**.
 
-**P0 (AKTIV):** En enda underhålls-PR, [#4](https://github.com/Northsw-spec/Sim/pull/4), återställer Static CI, Linux-bygge, pinnad native OMNeT++/INET-verifiering och dokumentstatus efter att `main` mottagit PR #3 och feature-branchen raderats. CI ska köras på faktisk PR-head SHA, inte en namnbunden historisk feature-branch. Utförd dokumentredigering eller öppnad PR innebär inte DONE. PR #4 får inte innehålla ny protokollkod. Aktiv status: `IN_PROGRESS`.
+**P0 (DONE, 2026-12-12):** [PR #4](https://github.com/Northsw-spec/Sim/pull/4) är mergad i `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. På denna exakta squash-SHA är [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/48992124746), [Linux-bygget](https://github.com/Northsw-spec/Sim/actions/runs/48992124696) och [pinned real-engine](https://github.com/Northsw-spec/Sim/actions/runs/48992124758) verkligt exekverade och PASS, med sparade råa motorevidensfiler. Branchskyddet för `main` är `active` via [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914): PR-krav, linjär historik, raderings-/force-push-skydd och två obligatoriska Static CI-jobb. Inget skyddsregel-bypass. Noll obligatoriska godkännande-reviews, men ägarens uttryckliga mergegodkännande är ett separat bindande krav.
 
-**P0-exit:** verifierade jobb inklusive real engine och råevidens på rätt commit, kodgranskning och uttryckligt mergegodkännande; efter merge ny kontroll mot aktuell `main`-SHA, plus fungerande branchskydd och obligatorisk PR-granskning. Om en check uteblir eller branchskydd inte är på plats: `BLOCKED`, inte DONE. Ägaren måste uttryckligen godkänna merge och eventuella skyddsinställningar.
+**Administrativ fasövergång (IN_PROGRESS):** Enbart [Draft PR #5](https://github.com/Northsw-spec/Sim/pull/5) på `docs/p0-closeout-phase-sync` korrigerar föråldrad dokumentstatus och regressionstest. Ingen ny produktkod eller P1-implementation i PR #5. Detta är inte ett nytt P0-teknikfel och ändrar inte den bevisade P0-exiten. P1 startas endast efter ägarens mergegodkännande av PR #5, verifiering av nya `main` och radering av den temporära branchen.
 
 **P1 (VÄNTAR):** integrerad produktacceptans av v3-UI, faktisk OMNeT++/INET, evidens/observationer, referenskatalog, Linux-start/paketering, negativa och representativa skalfall. Markera exakt vilka egenskaper som är verifierade, partiella eller blockerade. Bedöm §6.1:s appomfattande arkitekturgrind; om röd måste rotorsaker åtgärdas innan ny protokollbredd.
 
