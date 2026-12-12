@@ -864,6 +864,31 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(result["status"], "ENGINE_ERROR")
             self.assertIn("injected runner journal failure", result["error"])
 
+    def test_runner_early_exit_invokes_owned_native_orphan_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "5" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            runner = mock.Mock(pid=800005, returncode=1)
+            runner.poll.return_value = 1
+            runner.wait.return_value = 1
+            with (
+                mock.patch("sim.app.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.app.subprocess.Popen", return_value=runner),
+                mock.patch.object(state, "_terminate_recorded_engine_group") as cleanup,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+            cleanup.assert_called_once_with(folder, grace=1.0)
+            self.assertEqual(state.get_run(run_id)["status"], "NOT_OBSERVABLE")
+
     def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path(temporary) / "engine", Path(temporary) / "data",

@@ -491,6 +491,14 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                 except OSError as cleanup_error:
                     final_status = "ENGINE_ERROR"
                     final_error = "native process cleanup failed: " + str(cleanup_error)
+            # The Python runner can exit before a separately-sessioned
+            # OMNeT++ child. If an engine PGID journal survived, reap only
+            # the process group positively bound to this run's owner token.
+            try:
+                self._terminate_recorded_engine_group(run_root, grace=1.0)
+            except (OSError, RuntimeError) as cleanup_error:
+                final_status = "ENGINE_ERROR"
+                final_error = "orphan engine cleanup failed: " + str(cleanup_error)
             if final_status is not None:
                 try:
                     current = self.runs.get(run_id, {})
