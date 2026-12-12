@@ -136,6 +136,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ppp-evidence" \
             --timeout 45
+      - name: Verify new EthernetHub adapter with positive/negative native ICMP and replay
+        run: |
+          python3 tools/run_v3_ethernet_hub_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ethernet-hub-evidence" \
+            --timeout 45
       - name: Run real directed INET packet source/sink modules with raw replay
         run: |
           python3 tools/run_v3_directed_integration.py \
