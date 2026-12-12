@@ -801,6 +801,68 @@ class AppServiceTests(unittest.TestCase):
                     self.assertIsNone(state.runs[run_id]["process"])
                     self.assertNotIn("SimStpObserver", state.extensions)
 
+    def test_extension_builder_is_reaped_on_failed_initial_journal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "7" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "PREPARING",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            fake = mock.Mock(pid=800003)
+            fake.poll.return_value = None
+            with (
+                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_persist_run",
+                                  side_effect=OSError("injected full disk")),
+                mock.patch.object(state, "_terminate_process_group") as terminate,
+            ):
+                with self.assertRaisesRegex(OSError, "injected full disk"):
+                    state._ensure_extension(
+                        "SimStpObserver", run_id, folder / "cancel.request"
+                    )
+            terminate.assert_called_once_with(fake, grace=1.0)
+            self.assertIsNone(state.runs[run_id]["process"])
+            self.assertIsNone(state.runs[run_id]["processKind"])
+            self.assertFalse(state.extension_lock.locked())
+
+    def test_engine_runner_is_reaped_and_io_failure_is_not_invalid_model(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "6" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            fake = mock.Mock(pid=800004)
+            fake.poll.return_value = None
+            real_update = state._update_run
+
+            def storage_failure(identifier, **updates):
+                if updates.get("status") == "RUNNING":
+                    raise OSError("injected runner journal failure")
+                return real_update(identifier, **updates)
+
+            with (
+                mock.patch("sim.app.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_update_run", side_effect=storage_failure),
+                mock.patch.object(state, "_terminate_process_group") as terminate,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+            terminate.assert_called_once_with(fake, grace=1.0)
+            result = state.get_run(run_id)
+            self.assertEqual(result["status"], "ENGINE_ERROR")
+            self.assertIn("injected runner journal failure", result["error"])
+
     def test_run_state_recovers_as_interrupted_after_service_restart(self):
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"

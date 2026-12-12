@@ -185,31 +185,44 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                     start_new_session=True, preexec_fn=self._set_preparation_process_resources,
                     env={**os.environ, PROCESS_RUN_ROOT_ENV: str(run_root)},
                 )
-                with self.lock:
-                    self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
-                    self._persist_run(self.runs[run_id])
-                while process.poll() is None:
-                    if cancel_file.exists() or self._shutting_down.is_set():
+                try:
+                    with self.lock:
+                        self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
+                        self._persist_run(self.runs[run_id])
+                    while process.poll() is None:
+                        if cancel_file.exists() or self._shutting_down.is_set():
+                            self._terminate_process_group(process, grace=1.0)
+                            raise InterruptedError("run cancelled while preparing the product extension")
+                        if time.monotonic() - started > 180:
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("product extension build timed out")
+                        if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("product extension builder output exceeded its limit")
+                        run_bytes = self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES)
+                        if (run_bytes > self.MAX_RUN_BYTES
+                                or run_bytes + self._run_storage_bytes(
+                                    self.extensions_root,
+                                    limit=max(0, self.MAX_RUN_BYTES - run_bytes),
+                                ) > self.MAX_RUN_BYTES):
+                            self._terminate_process_group(process, grace=1.0)
+                            raise RuntimeError("run storage quota exceeded during extension preparation")
+                        time.sleep(0.1)
+                    with self.lock:
+                        self.runs[run_id].update({"process": None, "processKind": None, "processGroupId": None})
+                        self._persist_run(self.runs[run_id])
+                finally:
+                    # An interrupted journal, quota check or unexpected I/O
+                    # failure must never leave the native extension compiler
+                    # running after this owning worker abandons preparation.
+                    if process.poll() is None:
                         self._terminate_process_group(process, grace=1.0)
-                        raise InterruptedError("run cancelled while preparing the product extension")
-                    if time.monotonic() - started > 180:
-                        self._terminate_process_group(process, grace=1.0)
-                        raise RuntimeError("product extension build timed out")
-                    if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
-                        self._terminate_process_group(process, grace=1.0)
-                        raise RuntimeError("product extension builder output exceeded its limit")
-                    run_bytes = self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES)
-                    if (run_bytes > self.MAX_RUN_BYTES
-                            or run_bytes + self._run_storage_bytes(
-                                self.extensions_root,
-                                limit=max(0, self.MAX_RUN_BYTES - run_bytes),
-                            ) > self.MAX_RUN_BYTES):
-                        self._terminate_process_group(process, grace=1.0)
-                        raise RuntimeError("run storage quota exceeded during extension preparation")
-                    time.sleep(0.1)
-                with self.lock:
-                    self.runs[run_id].update({"process": None, "processKind": None, "processGroupId": None})
-                    self._persist_run(self.runs[run_id])
+                    with self.lock:
+                        if self.runs[run_id].get("process") is process:
+                            self.runs[run_id].update({
+                                "process": None, "processKind": None,
+                                "processGroupId": None,
+                            })
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing the product extension")
             if process.returncode != 0:
@@ -457,13 +470,27 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
         except InterruptedError as error:
             final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
             final_error = str(error)
-        except (ValueError, KeyError, DocumentError, DocumentImportError, OSError, subprocess.SubprocessError, RuntimeError) as error:
-            final_status = "ENGINE_ERROR" if isinstance(error, RuntimeError) else "INVALID_MODEL"
+        except (ValueError, KeyError, DocumentError, DocumentImportError) as error:
+            final_status = "INVALID_MODEL"
+            final_error = str(error)
+        except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+            # Disk exhaustion, process-start failures and native I/O errors
+            # are execution faults, never evidence of invalid network facts.
+            final_status = "ENGINE_ERROR"
             final_error = str(error)
         except Exception as error:
             final_status = "ENGINE_ERROR"
             final_error = f"unexpected run failure: {type(error).__name__}: {error}"
         finally:
+            # Popen may have succeeded before journal persistence failed.
+            # Always reap our own still-running process before publishing a
+            # terminal status or relinquishing this run's worker slot.
+            if process is not None and process.poll() is None:
+                try:
+                    self._terminate_process_group(process, grace=1.0)
+                except OSError as cleanup_error:
+                    final_status = "ENGINE_ERROR"
+                    final_error = "native process cleanup failed: " + str(cleanup_error)
             if final_status is not None:
                 try:
                     current = self.runs.get(run_id, {})
