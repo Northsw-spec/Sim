@@ -188,13 +188,23 @@ class EngineIRBoundaryTests(unittest.TestCase):
         host = plan.resolved_ned_names()[2]["host-b"]
         # Exclude fixed-NED parameter authority to test INI/INI precedence
         # independently; overlapping wildcard entries remain executable.
-        base = replace(plan, nodes=tuple(
+        # A direct host-b module binding wins over both wildcard entries.
+        # Remove it to prove an actual ambiguous value would be selected
+        # only by sorted same-priority wildcard patterns.
+        no_fixed = replace(plan, nodes=tuple(
             replace(node, parameters={}) for node in plan.nodes
+        ))
+        base = replace(no_fixed, settings=tuple(
+            s for s in no_fixed.settings
+            if not (s.scope == "module" and s.module_id == "host-b"
+                    and s.path == "numApps")
         ))
         narrow = (
             EngineSetting("pattern", "numApps", 3, pattern="*." + host),
             EngineSetting("pattern", "numApps", 4, pattern="**." + host),
         )
+        direct_wins = replace(no_fixed, settings=no_fixed.settings + narrow)
+        self.assertIs(validate_engine_ir(direct_wins, INVENTORY), direct_wins)
         for permutation in (narrow, tuple(reversed(narrow))):
             with self.subTest(order=[s.pattern for s in permutation]):
                 ambiguous = replace(base, settings=base.settings + permutation)

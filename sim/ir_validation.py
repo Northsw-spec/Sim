@@ -310,6 +310,10 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     narrow_patterns = [s for s in plan.settings
                        if s.scope == "pattern" and s.pattern != "**"]
     pattern_bindings: dict[tuple[str, str], tuple[tuple[type, str], int]] = {}
+    # Explicit module INI settings are rendered ahead of every pattern,
+    # so a pattern cannot change their effective value on that node.
+    direct_bindings = {(s.module_id, s.path) for s in plan.settings
+                       if s.scope == "module"}
     qualified_paths: dict[str, str] = {}
     if (any(s.scope == "pattern" for s in plan.settings)
             and (any(node.parameters for node in nodes.values())
@@ -356,9 +360,10 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
         if setting.scope == "pattern" and setting.pattern != "**":
             signature = (type(setting.value), _canonical_json(setting.value))
             for node_id, qualified in qualified_paths.items():
-                if not _matches_ini_module_pattern(setting.pattern, qualified):
-                    continue
                 binding = (node_id, setting.path)
+                if (binding in direct_bindings or
+                        not _matches_ini_module_pattern(setting.pattern, qualified)):
+                    continue
                 earlier = pattern_bindings.get(binding)
                 if earlier is not None and earlier[0] != signature:
                     raise DocumentError(
