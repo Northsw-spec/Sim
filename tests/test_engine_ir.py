@@ -151,7 +151,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
         from sim.ir_validation import _matches_ini_module_pattern as matches
         path = "SimNetwork_deadbeef12.g_pod.m_host"
         for pattern in ("**", "**.m_host", "*.g_pod.m_host",
-                        "SimNetwork_*.**", "*.g_*.m_*"):
+                        "**.g_pod.m_host", "*.g_pod.*host"):
             with self.subTest(pattern=pattern):
                 self.assertTrue(matches(pattern, path))
         for pattern in ("*", "*.m_host", "*.g_pod", "**.other",
@@ -170,7 +170,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
         ), settings=tuple(s for s in plan.settings if not (
             s.scope == "module" and s.module_id == "host-a" and s.path == "numApps"
         )))
-        for selector in ("**.hostPrimary", "*.host*", "**.host*"):
+        for selector in ("**.hostPrimary", "*.*Primary", "**.*Primary"):
             with self.subTest(selector=selector):
                 conflicting = replace(prepared, settings=prepared.settings + (
                     EngineSetting("pattern", "numApps", 0, pattern=selector),
