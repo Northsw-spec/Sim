@@ -76,13 +76,36 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("**Radera därefter den tillfälliga remote-branchen**", phase)
 
     def test_current_phase_is_unambiguous_and_linked(self):
+        """Current authoritative status must not regress to pre-merge PR #4."""
         phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
-        self.assertIn("**Aktiv fas:** `P0-CI-GOVERNANCE`", phase)
-        self.assertIn("**Fasstatus:** `IN_PROGRESS`", phase)
-        self.assertIn("PR #4", phase)
-        for doc in ("README.md", "MASTERPROMPT.md", "STYRDOKUMENT.md"):
+        steering = (ROOT / "STYRDOKUMENT.md").read_text(encoding="utf-8")
+        master = (ROOT / "MASTERPROMPT.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+        self.assertIn("**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**", phase)
+        self.assertIn("**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**", phase)
+        self.assertIn("`P0-STATUS-SYNC` — **IN_PROGRESS**", phase)
+        self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", phase)
+        self.assertIn("rules/29378914", phase)
+        self.assertIn("48992124746", phase)
+        self.assertIn("48992124696", phase)
+        self.assertIn("48992124758", phase)
+        self.assertIn("| `P0-CI-GOVERNANCE` | **DONE**", phase)
+        self.assertIn("| `P1-INTEGRATED-ACCEPTANCE` | NOT_STARTED", phase)
+
+        for doc, text in (
+            ("STYRDOKUMENT.md", steering),
+            ("MASTERPROMPT.md", master),
+            ("README.md", readme),
+        ):
             with self.subTest(document=doc):
-                self.assertIn("docs/CURRENT_PHASE.md", (ROOT / doc).read_text(encoding="utf-8"))
+                self.assertIn("docs/CURRENT_PHASE.md", text)
+                self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", text)
+                self.assertNotIn("Draft PR #4", text)
+
+        self.assertIn("P0-CI-GOVERNANCE` är **DONE**", steering)
+        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
+        self.assertIn("P0 is DONE", readme)
 
 
 if __name__ == "__main__":
