@@ -1,6 +1,6 @@
 # Protokollarkitektur – kanoniskt produktkontrakt
 
-**Beslut:** 2026-12-11. **Status:** PR #3, ej sammanslagen. Den enda
+**Beslut:** 2026-12-11. **Status:** PR #3 mergad 2026-12-12; aktuell fas/PR finns i [CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda
 nätverksmotorn är OMNeT++ 6.4.0 och INET 4.7.0. Detta dokument beskriver
 arkitekturens gränser och utbyggnadsmekanism; det intygar inte ett
 protokolls funktion förrän verklig native-acceptans har passerat på aktuell HEAD.
