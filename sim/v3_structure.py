@@ -33,6 +33,14 @@ def _id(value: Any, path: str) -> str:
     return value
 
 
+def _reference_id(value: Any, path: str) -> str:
+    # Preserve missing-reference diagnostics for unknown strings. Reject
+    # structured JSON before attempting to hash it in a resource index.
+    if not isinstance(value, str):
+        _error("INVALID_IDENTIFIER", "reference ID must be a string", path)
+    return value
+
+
 def _kind(value: Any, path: str) -> str:
     if not isinstance(value, str) or not KIND_RE.fullmatch(value) or len(value) > 160:
         _error("INVALID_KIND", "type must be a namespaced lower-case identifier", path)

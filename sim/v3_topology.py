@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .domain import GATE_RE, MAX_DOCUMENT_INTERFACES
-from .v3_structure import Records, _error, _kind, _mapping, _shape
+from .v3_structure import Records, _error, _kind, _mapping, _reference_id, _shape
 
 
 class _Ports:
@@ -169,7 +169,8 @@ class _Ports:
         for relation in relations.values():
             _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, {"sourceIdentity"}, "$.relations")
             kind = _kind(relation["kind"], "$.relations.kind")
-            source, target = relation["sourceId"], relation["targetId"]
+            source = _reference_id(relation["sourceId"], "$.relations.sourceId")
+            target = _reference_id(relation["targetId"], "$.relations.targetId")
             if source not in elements or target not in elements or source == target:
                 _error("MISSING_REFERENCE", "relation endpoint missing or identical")
             _mapping(relation["properties"], "$.relations.properties")
@@ -226,6 +227,7 @@ def validate_topology(elements: Records, relations: Records) -> dict[str, str]:
         properties = _mapping(element["properties"], "$.elements.properties")
         parent = element.get("parentId")
         if parent is not None:
+            parent = _reference_id(parent, "$.elements.parentId")
             if parent not in elements or parent == element["id"]:
                 _error("MISSING_REFERENCE", "element parent is missing or self-referential")
             parents[element["id"]] = parent

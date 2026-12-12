@@ -53,6 +53,20 @@ class GraphArchitectureTests(unittest.TestCase):
             doc[restore] = valid[restore]
             self.assertEqual(validate_v3(valid, INVENTORY), valid)
 
+    def test_structured_reference_ids_return_domain_errors(self):
+        for field, collection in (("parentId", "elements"), ("ownerId", "facts"),
+                                  ("sourceId", "relations"), ("targetId", "relations")):
+            for invalid in ([], {}):
+                doc = self._graph()
+                doc["facts"] = [{"id": "future", "kind": "future.test", "kindVersion": 1,
+                                 "references": [], "data": {}}]
+                doc[collection][0][field] = invalid
+                with self.subTest(field=field, value=invalid):
+                    with self.assertRaises(DocumentError) as caught:
+                        validate_v3(doc, INVENTORY)
+                    self.assertEqual(caught.exception.code, "INVALID_IDENTIFIER")
+                    self.assertEqual(caught.exception.path, f"$.{collection}.{field}")
+
     def test_v1_fixtures_migrate_without_changing_engine_topology(self):
         for path in sorted([*ROOT.glob("tests/fixtures/g2/*.json"), *ROOT.glob("tests/fixtures/g3/*.json")]):
             if path.name.endswith(".expected.json") or path.name.endswith(".repaired.expected.json"):

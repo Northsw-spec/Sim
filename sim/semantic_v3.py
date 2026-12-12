@@ -25,7 +25,7 @@ from .domain import (
     MAX_DOCUMENT_LINKS, TIME_RE,
     validate_document,
 )
-from .v3_structure import Records, _error, _id, _kind, _mapping, _shape, _unique
+from .v3_structure import Records, _error, _id, _kind, _mapping, _reference_id, _shape, _unique
 from .v3_topology import validate_topology
 from .fact_schema import (
     KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
@@ -65,8 +65,10 @@ def _validate_fact(
     if not isinstance(refs, list):
         _error("INVALID_FACT_REFERENCE", "references must be an array", path)
     owner = fact.get("ownerId")
-    if owner is not None and owner not in elements and owner not in relations and owner not in facts:
-        _error("MISSING_REFERENCE", "fact owner does not exist", path)
+    if owner is not None:
+        owner = _reference_id(owner, path + ".ownerId")
+        if owner not in elements and owner not in relations and owner not in facts:
+            _error("MISSING_REFERENCE", "fact owner does not exist", path)
     schema = catalogue.get(schema_key)
     if schema is not None:
         allowed_owners = schema.get("ownerKinds", [])
