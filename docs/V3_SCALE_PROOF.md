@@ -69,15 +69,39 @@ Ett grönt source-only-kompilatortest bekräftar endast att sammansättningen
 
 ## Mätning av faktisk v3-kompilering utan native-motor
 
-`tools/profile_adapter_pipeline.py` profilerar verklig produktkompilering
-för både ett treprotokollfall och en 25-värdstoppologi. Kompileringen körs
-en gång utan instrumentering och en gång med lokalt instrumenterade
-`deepcopy`-anrop i adapter- och inventariekontexten; NED/INI-hashen och
-resultatstatus måste vara identiska. Rapporten innehåller antalet anrop,
-uppmätt kopieringstid per datatyp och adaptersteg samt totala väggtiden.
-Mätningen är utan OMNeT++-körning och gör inga påståenden om trafik,
-motorkapacitet eller faktisk toppminnesanvändning. Ingen instabil
-väggtidsgräns används som releasegrind.
+Kör samma produktkompilator med och utan spårning i separata processer.
+
+```sh
+python3 tools/profile_adapter_pipeline.py --case mixed-3 --case scale-25
+python3 tools/profile_adapter_pipeline.py --case mixed-3 --case scale-25 --memory
+```
+
+Varje fall jämför modellstatus och SHA-256 för NED och INI med ett
+oinstrumenterat anrop. Tabellen visar lokal processortid i ms från första
+kommandot och största ökning av spårat Python-minne per anrop i byte från
+det andra på `73b16d6`. Tiderna summerar anrop inom samma rad. Inbäddade
+anrop ingår i förälderns kostnad, så raderna ska inte summeras.
+`tracemalloc` påverkar tidsmätning och mäter varken processens RSS eller
+OMNeT++. Dessa stickprov är inga prestandagränser.
+
+| Operation | mixed-3 ms | mixed-3 byte | scale-25 ms | scale-25 byte |
+|---|---:|---:|---:|---:|
+| Dokumentkopior i adaptersteget | 1,910 | 26 112 | 2,151 | 106 424 |
+| IR-kopior i adaptersteget | 1,952 | 25 884 | 3,313 | 137 392 |
+| capture | 5,605 | 1 180 948 | 5,256 | 1 180 052 |
+| fresh_adapter_inventory | 7,848 | 875 277 | 3,413 | 871 501 |
+| verify_after_adapter | 13,678 | 453 626 | 5,578 | 453 626 |
+| verify_shared_sources | 5,179 | 453 778 | 5,273 | 453 778 |
+| validate_engine_ir | 0,628 | 65 224 | 1,270 | 65 224 |
+| Hela kompileringen | 43,390 | 2 956 497 | 34,955 | 3 175 181 |
+
+För samma inventarie sjönk medianen för `capture` i ett separat lokalt
+prov med 31 anrop per variant från 7,48 till 5,16 ms CPU-tid jämfört
+med `deepcopy(dict(inventory))` och samma signatur och serialisering.
+För 256 explicita PingApp-platser på StandardHost minskade antalet
+genomgångar av deklarationerna från 769 till 1 och medianen för
+`resolve_reviewed_vector_submodules` från 69,90 till 0,63 ms på sju försök.
+Det senare provet mäter ett enda typuppslag för en hel vektor.
 
 ## Inventariesnapshot vid adaptersteg
 
@@ -87,8 +111,8 @@ för att skapa varje adapters isolerade muterbara inventarie. Snapshoten
 skapas en gång per kompilering efter strikt kontroll av JSON-typer och
 kanoniskt inventariefingeravtryck. Det tidigare `deepcopy`-anropet
 upprepas därför inte för varje adapter. Varje adapter får en ny oberoende
-JSON-struktur, och både arbetskopian, källinventariet och baslinjen
-kontrolleras fortfarande mot det kanoniska fingeravtrycket efter steget.
+JSON-struktur, och arbetskopian kontrolleras direkt efter varje steg.
+Koordinatorn kontrollerar källinventariet och baslinjen före utmatning.
 Regressioner kontrollerar källtyp, fältordning, djupt nästlade ändringar,
 och att mutation upptäcks. Ändringen påverkar endast produktkompileringens
 inventariekopiering, inte OMNeT++-motorns exekvering.

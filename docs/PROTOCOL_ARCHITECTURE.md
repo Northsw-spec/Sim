@@ -5,6 +5,24 @@ nätverksmotorn är OMNeT++ 6.4.0 och INET 4.7.0. Detta dokument beskriver
 arkitekturens gränser och utbyggnadsmekanism; det intygar inte ett
 protokolls funktion förrän verklig native-acceptans har passerat på aktuell HEAD.
 
+## Acceptansmatris för arkitekturarbetet i PR #3
+
+Baslinjen `a46ac1f` hade 400 versionshanterade filer, 1 101 upptäckta
+Python-tester, 17 bundna faktatyper och 94 obligatoriska native-fall i
+16 sviter. Antalen beskriver omfattningen. Godkännande kräver körningar
+på den revision som ska bedömas. Radmått för funktioner och klasser nedan
+avser hela definitioner enligt Python AST.
+
+| Prioritet och brist | Komponent och ändring | Testbevis | Status och kvarvarande begränsning |
+|---|---|---|---|
+| P0, blandade IR-kontrakt | `ir_validation.py` samordnar i 32 rader mot tidigare 409. `ir_connections.py` äger kopplingskontrollerna. | `test_ir_validation_boundary` låser IR-fingeravtryck, NED och INI mot fyra ursprungsmodeller samt felordning och sökvägar. | Lokalt godkänt för dessa modeller. Andra kombinationer kräver motorprov. |
+| P0, saknad gruppanfader kunde ge `KeyError` | `_validate_groups` kontrollerar varje steg i föräldrakedjan. | Båda gruppordningarna ger `MISSING_REFERENCE`. | Rättat separat. |
+| P1, upprepad NED-inventering | `ned_model_contracts.py` minskade från 854 till 370 rader. Deklarationer och arv ligger i `ned_declarations.py` och `ned_inheritance.py`. `host_app_composition.py` återanvänder ett lokalt index. | `test_ned_model_contracts` räknar genomgångar och kräver ny kontroll vid ändrad källa. | Lokalt godkänt. Indexet gäller bara under en validering. |
+| P0, grafstruktur och porttillstånd blandades | `validate_v3` minskade från 379 till 22 rader. `v3_structure.py`, `v3_topology.py` och `v3_native_root.py` äger respektive kontroll. | `test_semantic_v3` prövar flera samtidiga fel, nästa dokument samt listor och objekt i fyra referensfält. | Lokalt godkänt. Nya faktatyper behöver egna versionskontrakt. |
+| P1, katalogfel vid avvikande källhash | `model_catalogue.py` filtrerar före sidindelning och bygger bara sidans svar. `AppState` minskade från 610 till 515 rader. | `test_http_api` prövar filtrering, detalj och full täckning vid källavvikelse. | Rättat. Klassificeringsfilen läses fortfarande för varje anrop. |
+| P1, kostnad för adapterisolering | `inventory_context.py` kopierar enbart godkända JSON-typer. `profile_adapter_pipeline.py` mäter CPU och Python-minne. | `test_inventory_context` och `test_adapter_stage_architecture` prövar cykler, alias, felaktiga typer samt mutation av kopia, original och delad baslinje. | Lokalt godkänt. Se `V3_SCALE_PROOF.md` för mätgränser. |
+| P1, återstående produktacceptans | Fullständig motor- och UI-matris, därefter fortsatt modularisering enligt fasordningen. | GitHub Actions och oberoende granskning av råresultat för aktuell SHA. | Öppen. Inga nya protokoll eller releaseanspråk. |
+
 ## Moduler och auktoritet
 
 | Lager | Modul | Ansvar | Får inte göra |
@@ -128,7 +146,7 @@ på aktuell HEAD. Ändringen är inte bevis för fler protokoll.
 `sim/engine_ir.py` innehåller nu det typade, versionsstyrda
 IR-kontraktet och kanoniska NED-namngivningen. Den tidigare
 omfattande valideringsalgoritmen ligger i `sim/ir_validation.py`
-med eget ansvar för NED-gränssnitt, hierarkier, anslutningar,
+och `sim/ir_connections.py` med eget ansvar för NED-gränssnitt, hierarkier, anslutningar,
 modelltyper och INI-ägarskapskonflikter. Det befintliga offentliga
 `validate_engine_ir(plan, inventory, ...)` är en tunn
 kompatibilitetsgräns: både legacy och v3 använder fortfarande
