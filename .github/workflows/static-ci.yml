@@ -54,7 +54,7 @@ jobs:
       - name: Compile all Python source and tool modules
         run: python -m compileall -q sim tools tests
       - name: Check browser JavaScript syntax
-        run: node --check webapp/api-client.js && node --check webapp/classic-document.js && node --check webapp/classic-runs.js && node --check webapp/app.js && node --check webapp/typed-editor.js && node --check webapp/v3.js && node --check webapp/v3-dhcp.js && node --check webapp/run-proof-label.js
+        run: node --check webapp/api-client.js && node --check webapp/classic-document.js && node --check webapp/classic-document-controller.js && node --check webapp/classic-canvas.js && node --check webapp/classic-projects.js && node --check webapp/classic-import.js && node --check webapp/classic-inspector.js && node --check webapp/classic-runs.js && node --check webapp/classic-scenarios.js && node --check webapp/classic-models.js && node --check webapp/app.js && node --check webapp/typed-editor.js && node --check webapp/v3-renderer.js && node --check webapp/v3.js && node --check webapp/v3-dhcp.js && node --check webapp/run-proof-label.js
 
   browser-e2e:
     name: Real supported browser UI smoke (engine unavailable on purpose)

@@ -2,7 +2,6 @@
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const svgNS = "http://www.w3.org/2000/svg";
 const accessKeyName = "sim-local-access-key";
 const terminalStatuses = new Set(["SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "CUSTOM_ASSERTIONS_FAILED", "SCENARIO_REJECTED", "REPAIR_OUTCOME_PASSED", "REPAIR_OUTCOME_FAILED", "ENGINE_TESTED", "ENGINE_ERROR", "INVALID_MODEL", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INTERRUPTED"]);
 const knownProfiles = {};
@@ -116,96 +115,18 @@ function selectItem(kind, id) {
 }
 
 
-async function commitDocumentCandidate(candidate, intendedLayout = state.viewLayout) {
-  const original = state.document;
-  const epoch = state.workspaceEpoch;
-  const sourceFingerprint = JSON.stringify(original);
-  const beforeLayout = JSON.stringify(state.viewLayout);
-  const verified = await validateCandidate(candidate, intendedLayout);
-  if (state.workspaceEpoch !== epoch || original !== state.document ||
-      JSON.stringify(state.document) !== sourceFingerprint) {
-    throw new Error("Projektet eller nätverket ändrades medan valideringen pågick. Uppdateringen har inte tillämpats.");
-  }
-  state.document = verified.document;
-  // Preserve presentation-only drag/zoom that happened during network validation.
-  if (JSON.stringify(state.viewLayout) === beforeLayout) {
-    state.viewLayout = verified.viewLayout;
-  } else {
-    const ids = new Set((isV2(verified.document) ? verified.document.devices : verified.document.modules).map((item) => item.id));
-    const positions = Object.fromEntries(
-      Object.entries(state.viewLayout.positions || {}).filter(([id]) => ids.has(id)));
-    // Source validation may complete after a presentation-only drag.
-    // Preserve the saved generation even when stale route caches are pruned.
-    state.viewLayout = {
-      positions, zoom: state.viewLayout.zoom,
-      ...(state.baseLayoutRevision !== null
-        ? { layoutRevision: state.baseLayoutRevision } : {}),
-    };
-  }
-  state.engineReadiness = { compilable: verified.engineCompilable, blocker: verified.engineBlocker };
-  return verified;
-}
-
-async function applyV2Mutation(change, successMessage) {
-  if (!isV2()) throw new Error("Den här åtgärden kräver NetworkDocument v2.");
-  const candidate = structuredClone(state.document);
-  change(candidate);
-  await commitDocumentCandidate(candidate);
-  markDirty();
-  renderAll();
-  if (successMessage) toast(successMessage);
-}
+const classicDocumentController = window.SimClassicDocumentController.create({
+  state, validateCandidate: (...args) => classicInspector.validateCandidate(...args),
+  isV2, markDirty, renderAll, toast,
+  clone: value => structuredClone(value),
+});
+const {commitDocumentCandidate, applyV2Mutation} = classicDocumentController;
 
 function getModule(id) { return activeNetwork().modules.find((item) => item.id === id); }
 function getLink(id) { return activeNetwork().links.find((item) => item.id === id); }
 function typeTitle(type) { return knownProfiles[type]?.kind || (type.toLowerCase().includes("switch") ? "switch" : type.toLowerCase().includes("router") ? "router" : "host"); }
 function shortType(type) { return String(type || "").split(".").at(-1) || "Model"; }
 function twoDigits(value) { return String(value).padStart(2, "0"); }
-
-function renderInventory() {
-  const network = activeNetwork();
-  const modules = network.modules;
-  const links = network.links;
-  $("#device-count").textContent = modules.length;
-  $("#link-count").textContent = links.length;
-  $("#setting-count").textContent = network.settings.length + (isV2() ? ["ipv4Addresses", "vlans", "staticRoutes", "ospfInstances", "services", "traffic", "faults"].reduce((count, key) => count + state.document[key].length, 0) : 0);
-  $("#device-total").textContent = twoDigits(modules.length);
-  $("#link-total").textContent = twoDigits(links.length);
-  $("#link-count").textContent = links.length;
-
-  const deviceList = $("#device-list");
-  deviceList.replaceChildren();
-  if (!modules.length) deviceList.append(makeEmpty("Inga enheter ännu."));
-  for (const module of modules) {
-    const type = typeTitle(module.nedType);
-    const profile = knownProfiles[module.nedType];
-    const row = document.createElement("button");
-    row.type = "button";
-    row.dataset.moduleId = module.id;
-    row.className = `object-row ${state.selected?.kind === "module" && state.selected.id === module.id ? "selected" : ""}`;
-    row.innerHTML = `<span class="object-icon ${type === "switch" ? "switch" : ""}"></span><span class="object-copy"><strong></strong><small></small></span><i class="row-status ${profile ? "supported" : "discovered"}" title="${profile ? "Profil förvald" : "NED-typ upptäckt; produktbindning ej verifierad"}"></i>`;
-    $(".object-icon", row).textContent = profile?.icon || "◇";
-    $(".object-copy strong", row).textContent = module.nedName || module.id;
-    $(".object-copy small", row).textContent = shortType(module.nedType);
-    row.addEventListener("click", () => selectItem("module", module.id));
-    deviceList.append(row);
-  }
-
-  const linkList = $("#link-list");
-  linkList.replaceChildren();
-  if (!links.length) linkList.append(makeEmpty("Inga fysiska länkar."));
-  for (const link of links) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.dataset.linkId = link.id;
-    row.className = `object-row ${state.selected?.kind === "link" && state.selected.id === link.id ? "selected" : ""}`;
-    row.innerHTML = `<span class="object-icon">⌁</span><span class="object-copy"><strong></strong><small></small></span>`;
-    $(".object-copy strong", row).textContent = link.id;
-    $(".object-copy small", row).textContent = `${link.source.moduleId} ↔ ${link.destination.moduleId}`;
-    row.addEventListener("click", () => selectItem("link", link.id));
-    linkList.append(row);
-  }
-}
 
 function makeEmpty(text) {
   const element = document.createElement("div");
@@ -214,385 +135,26 @@ function makeEmpty(text) {
   return element;
 }
 
-function ensurePosition(module, index) {
-  if (!state.viewLayout.positions[module.id]) {
-    const width = Math.max(580, $("#topology").clientWidth || 820);
-    const height = Math.max(400, $("#topology").clientHeight || 580);
-    const columns = Math.max(1, Math.floor((width - 100) / 190));
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    state.viewLayout.positions[module.id] = { x: 90 + column * 190, y: 90 + row * 145 };
-  }
-  return state.viewLayout.positions[module.id];
-}
+const classicCanvas = window.SimClassicCanvas.create({
+  $, state, activeNetwork, isV2, knownProfiles, selectItem,
+  openTypedEditor: (...args) => openTypedEditor(...args),
+  renderTypedFields: (...args) => renderTypedFields(...args),
+  makeEmpty, typeTitle, shortType, twoDigits,
+});
+const {
+  renderInventory, ensurePosition, updateViewBox, updateDraggedDevicePosition,
+  renderCanvas, svgPoint, linkGeometry,
+} = classicCanvas;
 
-function svgElement(name, attrs = {}) {
-  const element = document.createElementNS(svgNS, name);
-  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
-  return element;
-}
-
-function pointFor(module, endpoint, side, index) {
-  const position = state.viewLayout.positions[module.id];
-  const gateSize = Number(module.gateSizes?.[endpoint.gate] || 1);
-  const yOffset = gateSize < 2 ? 0 : (endpoint.index - (gateSize - 1) / 2) * Math.min(9, 25 / gateSize);
-  return { x: position.x + (side === "right" ? 70 : -70), y: position.y + yOffset, side };
-}
-
-function updateViewBox() {
-  const svg = $("#topology");
-  const width = svg.clientWidth || 800;
-  const height = svg.clientHeight || 600;
-  state.viewWidth = width;
-  state.viewHeight = height;
-  const zoom = Math.min(3, Math.max(0.35, state.viewLayout.zoom || 1));
-  const viewWidth = width / zoom;
-  const viewHeight = height / zoom;
-  const x = (width - viewWidth) / 2;
-  const y = (height - viewHeight) / 2;
-  svg.setAttribute("viewBox", `${x} ${y} ${viewWidth} ${viewHeight}`);
-  $("#zoom-label").textContent = `${Math.round(zoom * 100)}%`;
-}
-
-function linkGeometry(link, moduleById) {
-  const source = moduleById.get(link.source.moduleId);
-  const destination = moduleById.get(link.destination.moduleId);
-  if (!source || !destination) return null;
-  const sourcePosition = state.viewLayout.positions[source.id];
-  const destinationPosition = state.viewLayout.positions[destination.id];
-  const leftToRight = destinationPosition.x >= sourcePosition.x;
-  const start = pointFor(source, link.source, leftToRight ? "right" : "left");
-  const end = pointFor(destination, link.destination, leftToRight ? "left" : "right");
-  const midX = (start.x + end.x) / 2;
-  return { path: `M ${start.x} ${start.y} C ${midX} ${start.y}, ${midX} ${end.y}, ${end.x} ${end.y}`,
-           x: midX, y: (start.y + end.y) / 2 - 7 };
-}
-
-// Pointer moves update only the dragged node and incident links. Rebuilding
-// 200+ SVG nodes during every mouse event is unnecessary and drops focus.
-function updateDraggedDevicePosition(deviceId) {
-  const node = state.canvasNodeElements.get(deviceId);
-  const position = state.viewLayout.positions[deviceId];
-  if (!node || !position) return;
-  node.setAttribute("transform", `translate(${position.x} ${position.y})`);
-  const moduleById = new Map(activeNetwork().modules.map((item) => [item.id, item]));
-  for (const elements of state.canvasLinkElements.values()) {
-    if (elements.link.source.moduleId !== deviceId && elements.link.destination.moduleId !== deviceId) continue;
-    const geometry = linkGeometry(elements.link, moduleById);
-    if (!geometry) continue;
-    elements.hit.setAttribute("d", geometry.path);
-    elements.line.setAttribute("d", geometry.path);
-    elements.label.setAttribute("x", geometry.x);
-    elements.label.setAttribute("y", geometry.y);
-  }
-}
-
-function renderCanvas() {
-  const svg = $("#topology");
-  if (!svg) return;
-  updateViewBox();
-  const { modules, links } = activeNetwork();
-  const moduleById = new Map(modules.map((module) => [module.id, module]));
-  const typedPortsByDevice = new Map();
-  if (isV2()) for (const port of state.document.interfaces) {
-    if (!typedPortsByDevice.has(port.deviceId)) typedPortsByDevice.set(port.deviceId, []);
-    typedPortsByDevice.get(port.deviceId).push(port);
-  }
-  modules.forEach((module, index) => ensurePosition(module, index));
-  svg.replaceChildren();
-  state.canvasNodeElements = new Map();
-  state.canvasLinkElements = new Map();
-  $("#empty-state").hidden = modules.length > 0;
-
-  const linkGroup = svgElement("g", { class: "links-layer" });
-  for (const link of links) {
-    const geometry = linkGeometry(link, moduleById);
-    if (!geometry) continue;
-    const selected = state.selected?.kind === "link" && state.selected.id === link.id;
-    const hit = svgElement("path", { d: geometry.path, class: "link-hit", fill: "none", stroke: "transparent", "stroke-width": "14", "data-link-id": link.id });
-    hit.style.cursor = "pointer";
-    hit.addEventListener("click", (event) => { event.stopPropagation(); if (!state.suppressClick) selectItem("link", link.id); });
-    const line = svgElement("path", { d: geometry.path, class: `link-line ${selected ? "selected" : ""}`, "pointer-events": "none" });
-    const label = svgElement("text", { x: geometry.x, y: geometry.y, class: "link-label", "text-anchor": "middle" });
-    label.textContent = `${shortType(link.channelType || "wire")} · ${link.source.index}↔${link.destination.index}`;
-    linkGroup.append(hit, line, label);
-    state.canvasLinkElements.set(link.id, { link, hit, line, label });
-  }
-  svg.append(linkGroup);
-
-  const nodesGroup = svgElement("g", { class: "nodes-layer" });
-  modules.forEach((module, index) => {
-    const position = ensurePosition(module, index);
-    const kind = typeTitle(module.nedType);
-    const profile = knownProfiles[module.nedType];
-    const group = svgElement("g", { class: `node-card ${kind === "switch" ? "switch-node" : ""} ${state.selected?.kind === "module" && state.selected.id === module.id ? "selected" : ""}`, transform: `translate(${position.x} ${position.y})`, "data-module-id": module.id, tabindex: "0", role: "button", "aria-label": `${module.nedName || module.id}, ${shortType(module.nedType)}` });
-    group.append(svgElement("rect", { x: -67, y: -35, width: 134, height: 70, rx: 9, class: "node-body" }));
-    group.append(svgElement("rect", { x: -54, y: -23, width: 29, height: 29, rx: 7, class: "node-icon-box" }));
-    const icon = svgElement("text", { x: -39.5, y: -8.5, class: "node-icon" });
-    icon.textContent = profile?.icon || "◇";
-    const title = svgElement("text", { x: -17, y: -9, class: "node-title" });
-    title.textContent = module.nedName || module.id;
-    const type = svgElement("text", { x: -17, y: 7, class: "node-type" });
-    type.textContent = shortType(module.nedType);
-    const status = svgElement("circle", { cx: 53, cy: -22, r: 3, class: profile ? "node-status" : "node-status discovered" });
-    group.append(icon, title, type, status);
-    // Real configured gates, never generic decorative "ports".
-    const v2Ports = typedPortsByDevice.get(module.id) || [];
-    const configured = [];
-    let configuredCount = 0;
-    if (isV2()) {
-      configuredCount = v2Ports.length;
-      for (const port of v2Ports) configured.push({
-        id: port.id, gate: port.binding.gate, index: port.binding.index, adminState: port.adminState,
-      });
-    } else {
-      for (const [gate, size] of Object.entries(module.gateSizes || {})) {
-        const count = Number(size) || 0;
-        configuredCount += count;
-        for (let index = 0; index < count && configured.length < 14; index++)
-          configured.push({ gate, index });
-      }
-    }
-    configured.sort((a, b) => a.gate.localeCompare(b.gate) || a.index - b.index);
-    const visiblePorts = configured.slice(0, 14);
-    visiblePorts.forEach((port, index) => {
-      const position = visiblePorts.length === 1 ? 0 : -51 + index * 102 / (visiblePorts.length - 1);
-      const attrs = { cx: position, cy: 26, r: 3.2,
-        class: "node-port physical-port" + (port.adminState === "down" ? " is-down" : ""),
-        "aria-label": module.id + " · " + port.gate + "[" + port.index + "]" +
-          (port.adminState === "down" ? " (administrativt down)" : ""),
-        tabindex: "0", role: "button" };
-      if (port.id) attrs["data-interface-id"] = port.id;
-      const circle = svgElement("circle", attrs);
-      const details = svgElement("title");
-      details.textContent = module.id + "." + port.gate + "[" + port.index + "]" +
-        (port.id ? " · interface " + port.id : " · konfigurerad NED-gate") +
-        (port.adminState === "down" ? " · DOWN" : "");
-      circle.append(details);
-      if (port.id) {
-        const inspectPort = (event) => {
-          event.stopPropagation();
-          selectItem("module", module.id);
-          openTypedEditor();
-          $("#typed-kind").value = "interfaceAdmin";
-          renderTypedFields();
-          $("#typed-field-interfaceId").value = port.id;
-        };
-        circle.addEventListener("click", inspectPort);
-        circle.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); inspectPort(event); }
-        });
-      }
-      group.append(circle);
-    });
-    if (configuredCount > visiblePorts.length) {
-      const extra = svgElement("text", { x: 52, y: 29, class: "node-type" });
-      extra.textContent = "+" + (configuredCount - visiblePorts.length);
-      group.append(extra);
-    }
-    const titleNode = svgElement("title");
-    titleNode.textContent = `${module.nedType} · ${JSON.stringify(module.gateSizes || {})}`;
-    group.append(titleNode);
-    group.addEventListener("click", (event) => { event.stopPropagation(); if (!state.suppressClick) selectItem("module", module.id); });
-    group.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectItem("module", module.id); } });
-    nodesGroup.append(group);
-    state.canvasNodeElements.set(module.id, group);
-  });
-  svg.append(nodesGroup);
-}
-
-function svgPoint(event) {
-  const svg = $("#topology");
-  const point = svg.createSVGPoint();
-  point.x = event.clientX;
-  point.y = event.clientY;
-  return point.matrixTransform(svg.getScreenCTM().inverse());
-}
-
-function renderInspector() {
-  const content = $("#inspector-detail");
-  content.replaceChildren();
-  const selection = state.selected;
-  if (!selection) {
-    $("#inspector-empty").hidden = false;
-    content.hidden = true;
-    return;
-  }
-  let title = "";
-  let subtitle = "";
-  let summary = {};
-  if (selection.kind === "module") {
-    const module = getModule(selection.id);
-    if (!module) { state.selected = null; renderInspector(); return; }
-    title = module.nedName || module.id;
-    subtitle = module.nedType;
-    summary = { "Internt ID": module.id, "NED-typ": module.nedType, "Gate-storlekar": JSON.stringify(module.gateSizes || {}), "Profilstatus": knownProfiles[module.nedType] ? "Förvald användarprofil" : "DISCOVERED_UPSTREAM" };
-    content.innerHTML = `<section class="inspector-section"><div class="inspector-title"><div><span class="eyebrow">ENHETSINSPEKTÖR</span><h2></h2><small></small></div></div><label class="field-label" for="inspect-module-name">Visningsnamn</label><input id="inspect-module-name" class="text-input"><label class="field-label" for="inspect-module-gates">Gate-storlekar · JSON</label><textarea id="inspect-module-gates" class="text-input code-input" rows="3"></textarea><label class="field-label" for="inspect-module-parameters">NED-parametrar · JSON</label><textarea id="inspect-module-parameters" class="text-input code-input" rows="5"></textarea><div class="inspector-actions"><button id="apply-module-edit" class="primary-button" type="button">Tillämpa ändring</button><button id="delete-selected" class="secondary-button danger-button" type="button">Ta bort</button></div><p id="inspector-error" class="form-error" role="status" aria-live="polite"></p></section><section class="inspector-section"><div class="eyebrow">KONFIGURERAT</div><div class="inspector-grid"></div></section>`;
-    $(".inspector-title h2", content).textContent = title;
-    $(".inspector-title small", content).textContent = subtitle;
-    $("#inspect-module-name", content).value = module.nedName || "";
-    $("#inspect-module-gates", content).value = JSON.stringify(module.gateSizes || {}, null, 2);
-    $("#inspect-module-parameters", content).value = JSON.stringify(module.parameters || {}, null, 2);
-    $("#apply-module-edit", content).addEventListener("click", applyModuleEdit);
-    $("#delete-selected", content).addEventListener("click", () => deleteSelection("module", module.id));
-  } else if (selection.kind === "link") {
-    const link = getLink(selection.id);
-    if (!link) { state.selected = null; renderInspector(); return; }
-    title = link.id;
-    subtitle = `${link.source.moduleId}.${link.source.gate}[${link.source.index}] ↔ ${link.destination.moduleId}.${link.destination.gate}[${link.destination.index}]`;
-    summary = { "Kanaltyp": link.channelType || "direkt NED-anslutning", "Källport": `${link.source.moduleId}.${link.source.gate}[${link.source.index}]`, "Målport": `${link.destination.moduleId}.${link.destination.gate}[${link.destination.index}]`, "Kanalparametrar": JSON.stringify(link.channelParameters || {}) };
-    content.innerHTML = `<section class="inspector-section"><div class="inspector-title"><div><span class="eyebrow">LÄNKINSPEKTÖR</span><h2></h2><small></small></div></div><label class="field-label" for="inspect-channel-type">INET-kanaltyp</label><input id="inspect-channel-type" class="text-input"><label class="field-label" for="inspect-channel-parameters">Kanalparametrar · JSON</label><textarea id="inspect-channel-parameters" class="text-input code-input" rows="3"></textarea><div class="inspector-actions"><button id="apply-link-edit" class="primary-button" type="button">Tillämpa ändring</button><button id="delete-selected" class="secondary-button danger-button" type="button">Ta bort</button></div><p id="inspector-error" class="form-error" role="status" aria-live="polite"></p></section><section class="inspector-section"><div class="eyebrow">KONFIGURERAT</div><div class="inspector-grid"></div></section>`;
-    $(".inspector-title h2", content).textContent = title;
-    $(".inspector-title small", content).textContent = subtitle;
-    $("#inspect-channel-type", content).value = link.channelType || "";
-    $("#inspect-channel-parameters", content).value = JSON.stringify(link.channelParameters || {}, null, 2);
-    $("#apply-link-edit", content).addEventListener("click", applyLinkEdit);
-    $("#delete-selected", content).addEventListener("click", () => deleteSelection("link", link.id));
-  } else {
-    const setting = activeNetwork().settings[Number(selection.id)];
-    if (!setting) { state.selected = null; renderInspector(); return; }
-    title = setting.path;
-    subtitle = setting.scope === "module" ? `Modul · ${setting.moduleId}` : setting.scope === "pattern" ? `Mönster · ${setting.pattern}` : "Global INI";
-    summary = { "Omfattning": setting.scope, "Modul/mönster": setting.moduleId || setting.pattern || "Global", "Värde": JSON.stringify(setting.value), "Konfiguration": "Skickas till OMNeT++/INET via INI" };
-    content.innerHTML = `<section class="inspector-section"><div class="inspector-title"><div><span class="eyebrow">INI-INSTÄLLNING</span><h2></h2><small></small></div></div><div class="inspector-actions"><button id="delete-selected" class="secondary-button danger-button" type="button">Ta bort inställning</button></div></section><section class="inspector-section"><div class="eyebrow">KONFIGURERAT</div><div class="inspector-grid"></div></section>`;
-    $(".inspector-title h2", content).textContent = title;
-    $(".inspector-title small", content).textContent = subtitle;
-    $("#delete-selected", content).addEventListener("click", () => deleteSelection("setting", selection.id));
-  }
-  const grid = $(".inspector-grid", content);
-  for (const [label, value] of Object.entries(summary)) {
-    const card = document.createElement("div");
-    card.className = "inspector-kv";
-    card.innerHTML = "<small></small><strong></strong>";
-    $("small", card).textContent = label;
-    $("strong", card).textContent = value;
-    grid.append(card);
-  }
-  $("#inspector-empty").hidden = true;
-  content.hidden = false;
-}
-
-async function validateCandidate(document, viewLayout = state.viewLayout) {
-  const moduleIds = new Set((isV2(document) ? document.devices : document.modules).map((module) => module.id));
-  const positions = Object.fromEntries(Object.entries(viewLayout.positions || {}).filter(([id]) => moduleIds.has(id)));
-  // A validated view is not a new layout generation. Carry forward the
-  // server-issued revision while pruning positions for deleted modules.
-  // Never synthesize a revision for a genuinely unsaved new workspace.
-  const validatedLayout = { positions, zoom: viewLayout.zoom || 1 };
-  if (Object.prototype.hasOwnProperty.call(viewLayout, "layoutRevision")) {
-    validatedLayout.layoutRevision = viewLayout.layoutRevision;
-  }
-  return api("/api/projects/validate", { method: "POST", body: { project: { document, viewLayout: validatedLayout } } });
-}
-
-async function applyModuleEdit() {
-  const module = getModule(state.selected?.id);
-  if (!module) return;
-  try {
-    const gates = JSON.parse($("#inspect-module-gates").value);
-    const parameters = JSON.parse($("#inspect-module-parameters").value);
-    if (!gates || Array.isArray(gates) || typeof gates !== "object" || !parameters || Array.isArray(parameters) || typeof parameters !== "object") throw new Error("Gate-storlekar och parametrar måste vara JSON-objekt.");
-    if (isV2()) {
-      await applyV2Mutation((candidate) => {
-        const binding = candidate.devices.find((item) => item.id === module.id).binding;
-        binding.gateSizes = gates;
-        binding.parameters = parameters;
-        const name = $("#inspect-module-name").value.trim();
-        if (name) binding.nedName = name; else delete binding.nedName;
-        reconcileInterfaces(candidate, module.id, gates);
-      });
-    } else {
-      const candidate = structuredClone(state.document);
-      const edited = candidate.modules.find((item) => item.id === module.id);
-      edited.gateSizes = gates;
-      edited.parameters = parameters;
-      const name = $("#inspect-module-name").value.trim();
-      if (name) edited.nedName = name; else delete edited.nedName;
-      await commitDocumentCandidate(candidate);
-    }
-    markDirty();
-    renderAll();
-    selectItem("module", module.id);
-    toast("Enhetskonfiguration uppdaterad.");
-  } catch (error) {
-    $("#inspector-error").textContent = error.message;
-  }
-}
-
-async function applyLinkEdit() {
-  const link = getLink(state.selected?.id);
-  if (!link) return;
-  try {
-    const channelType = $("#inspect-channel-type").value.trim();
-    const channelParameters = JSON.parse($("#inspect-channel-parameters").value);
-    if (!channelParameters || Array.isArray(channelParameters) || typeof channelParameters !== "object") throw new Error("Kanalparametrar måste vara ett JSON-objekt.");
-    if (Object.keys(channelParameters).length > 0 && !channelType) throw new Error("Ange en kanaltyp när kanalparametrar används.");
-    if (isV2()) {
-      await applyV2Mutation((candidate) => {
-        const binding = candidate.links.find((item) => item.id === link.id).binding;
-        if (channelType) binding.channelType = channelType; else delete binding.channelType;
-        binding.channelParameters = channelParameters;
-      });
-    } else {
-      const candidate = structuredClone(state.document);
-      const edited = candidate.links.find((item) => item.id === link.id);
-      if (channelType) edited.channelType = channelType; else delete edited.channelType;
-      edited.channelParameters = channelParameters;
-      await commitDocumentCandidate(candidate);
-    }
-    markDirty();
-    renderAll();
-    selectItem("link", link.id);
-    toast("Länkkonfiguration uppdaterad.");
-  } catch (error) { $("#inspector-error").textContent = error.message; }
-}
-
-function validateCurrentDocument() {
-  if (!state.document || ![1, 2].includes(state.document.schemaVersion)) throw new Error("Projektets NetworkDocument är ogiltigt.");
-  for (const module of activeNetwork().modules) {
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(module.id)) throw new Error(`Ogiltigt enhets-ID ${module.id}.`);
-    if (!/^(?:[A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(module.nedType)) throw new Error(`Ogiltig NED-typ ${module.nedType}.`);
-  }
-}
-
-async function deleteSelection(kind, id) {
-  try {
-    const candidate = structuredClone(state.document);
-    const layout = structuredClone(state.viewLayout);
-    if (isV2()) {
-      if (kind === "module") {
-        const affected = new Set(candidate.interfaces.filter((port) => port.deviceId === id).map((port) => port.id));
-        const settings = candidate.inetOverrides.settings;
-        if (settings.some((setting) => setting.moduleId === id || JSON.stringify(setting).includes("{{module:" + id + "}}"))) {
-          throw new Error("Enheten används av ett INET-override. Ta först bort referensen.");
-        }
-        candidate.devices = candidate.devices.filter((item) => item.id !== id);
-        candidate.interfaces = candidate.interfaces.filter((port) => port.deviceId !== id);
-        candidate.links = candidate.links.filter((item) => !affected.has(item.sourceInterfaceId) && !affected.has(item.destinationInterfaceId));
-        delete layout.positions[id];
-      } else if (kind === "link") {
-        candidate.links = candidate.links.filter((item) => item.id !== id);
-      } else if (kind === "setting") {
-        candidate.inetOverrides.settings.splice(Number(id), 1);
-      }
-    } else if (kind === "module") {
-      const referenced = candidate.settings.some((setting) => setting.moduleId === id || (typeof setting.value?.value === "string" && setting.value.value.includes("{{module:" + id + "}}")));
-      if (referenced) throw new Error("Enheten används av en INI-inställning. Ta bort eller ändra den referensen först.");
-      candidate.modules = candidate.modules.filter((item) => item.id !== id);
-      candidate.links = candidate.links.filter((item) => item.source.moduleId !== id && item.destination.moduleId !== id);
-      delete layout.positions[id];
-    } else if (kind === "link") {
-      candidate.links = candidate.links.filter((item) => item.id !== id);
-    } else if (kind === "setting") {
-      candidate.settings.splice(Number(id), 1);
-    }
-    await commitDocumentCandidate(candidate, layout);
-    state.selected = null;
-    markDirty();
-    renderAll();
-    toast("Valt objekt borttaget.");
-  } catch (error) { toast(error.message, true); }
-}
+const classicInspector = window.SimClassicInspector.create({
+  $, state, api, activeNetwork, isV2, knownProfiles, getModule, getLink,
+  commitDocumentCandidate, applyV2Mutation, reconcileInterfaces, markDirty,
+  renderAll, selectItem, toast,
+});
+const {
+  renderInspector, validateCandidate, applyModuleEdit, applyLinkEdit,
+  validateCurrentDocument, deleteSelection,
+} = classicInspector;
 
 function renderAll() {
   if (state.runContext && !activeRunContextMatches(state.runContext)) {
@@ -615,65 +177,6 @@ function renderAll() {
   renderInspector();
 }
 
-function renderScenarioList() {
-  const list = $("#scenario-list");
-  list.replaceChildren();
-  $("#scenario-total").textContent = twoDigits(state.scenarios.length);
-  for (const [index, scenario] of state.scenarios.entries()) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "scenario-row";
-    button.innerHTML = `<span class="scenario-number"></span><span class="scenario-title"><strong></strong><small></small></span>`;
-    $(".scenario-number", button).textContent = String(index + 1).padStart(2, "0");
-    $(".scenario-title strong", button).textContent = scenario.title;
-    $(".scenario-title small", button).textContent = `${scenario.category} · Nivå ${scenario.difficulty}`;
-    button.addEventListener("click", () => openScenario(scenario.id));
-    list.append(button);
-  }
-}
-
-function openScenario(id) {
-  const scenario = state.scenarios.find((item) => item.id === id);
-  if (!scenario) return;
-  state.currentScenario = scenario;
-  $("#scenario-category").textContent = scenario.category.toUpperCase();
-  $("#scenario-dialog-title").textContent = scenario.title;
-  $("#scenario-incident").textContent = scenario.incident;
-  $("#scenario-task").textContent = scenario.task;
-  $("#scenario-difficulty").textContent = `Nivå ${scenario.difficulty}`;
-  $("#scenario-status").textContent = scenario.status;
-  $("#scenario-run").textContent = state.trainingScenarioId === scenario.id ? "Testa min åtgärd" : "Kör referensscenario";
-  $("#scenario-dialog").showModal();
-}
-
-async function loadScenarioIntoWorkspace() {
-  if (!state.currentScenario) return;
-  if (state.dirty && !window.confirm("Osparade ändringar ersätts när du laddar scenariot. Fortsätta?")) return;
-  try {
-    const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
-    const data = await api(`/api/scenarios/${encodeURIComponent(state.currentScenario.id)}/document`);
-    if (state.document !== prior || state.workspaceEpoch !== epoch || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under hämtningen. Ingen information skrevs över.");
-    state.document = data.document;
-    state.engineReadiness = null;
-    state.trainingScenarioId = state.currentScenario.id;
-    state.document.provenance = { ...(state.document.provenance && !Array.isArray(state.document.provenance) ? state.document.provenance : {}), trainingScenarioId: state.trainingScenarioId };
-    state.workspaceEpoch++;
-    resetTrainingHistory();
-    state.viewLayout = { positions: {}, zoom: 1 };
-    state.projectName = state.currentScenario.title;
-    state.projectId = null;
-    state.baseRevision = null;
-    state.baseLayoutRevision = null;
-    state.selected = null;
-    state.document.modules.forEach((module, index) => ensurePosition(module, index));
-    markDirty("Scenario laddat · ej sparat");
-    renderAll();
-    $("#scenario-dialog").close();
-    selectTab("inspector");
-    toast("Scenario kopierat till arbetsytan. Kör det separat för verifierat facit.");
-  } catch (error) { toast(error.message, true); }
-}
-
 const classicRunController = window.SimClassicRuns.create({
   $, state, api, terminalStatuses, activeRunContextMatches,
   validateCurrentDocument, activeNetwork, validateCandidate, selectTab,
@@ -683,6 +186,12 @@ const {
   startRun, pollRun, refreshRunHistory, openRunHistory, resetTrainingHistory,
   recordRunEvidence, exportIncidentReport, renderRun,
 } = classicRunController;
+
+const classicScenarios = window.SimClassicScenarios.create({
+  $, state, api, twoDigits, resetTrainingHistory, ensurePosition,
+  markDirty, renderAll, selectTab, toast,
+});
+const {renderScenarioList, openScenario, loadScenarioIntoWorkspace} = classicScenarios;
 
 function selectTab(name) {
   const inspector = name === "inspector";
@@ -857,107 +366,16 @@ async function addSetting() {
   } catch (error) { $("#setting-error").textContent = error.message; }
 }
 
-async function saveProject() {
-  if (state.savePending) { toast("En sparning pågår redan.", true); return; }
-  const epoch = state.workspaceEpoch;
-  const snapshot = JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName });
-  const body = { name: state.projectName, document: structuredClone(state.document), viewLayout: structuredClone(state.viewLayout) };
-  if (state.projectId) {
-    body.projectId = state.projectId;
-    body.baseRevision = state.baseRevision;
-    // A view object is not authoritative for the last server version.
-    body.baseLayoutRevision = state.baseLayoutRevision ??
-      state.viewLayout.layoutRevision ?? 0;
-    body.viewLayout.layoutRevision = body.baseLayoutRevision;
-  }
-  state.savePending = true;
-  try {
-    const result = await api("/api/projects/save", { method: "POST", body });
-    if (state.workspaceEpoch !== epoch) {
-      toast("Ett tidigare projekt sparades, men arbetsytan har bytts. Aktuellt projekt är oförändrat.");
-      return;
-    }
-    state.projectId = result.id;
-    state.baseRevision = result.revision;
-    state.baseLayoutRevision = result.viewLayout.layoutRevision ?? 0;
-    if (JSON.stringify({ document: state.document, viewLayout: state.viewLayout, name: state.projectName }) === snapshot) {
-      state.document = result.document;
-      state.viewLayout = result.viewLayout;
-      markSaved();
-      toast("Projektet sparat atomiskt på den här datorn.");
-    } else {
-      state.document.revision = result.revision;
-      // Retain later unsaved positions; adopt only the committed generation.
-      state.viewLayout.layoutRevision = state.baseLayoutRevision;
-      markDirty("Nya ändringar efter senaste sparning är inte sparade");
-      toast("En äldre revision sparades. Senare ändringar finns kvar och måste sparas igen.");
-    }
-    setProjectTitle();
-  } catch (error) { toast(error.message, true); }
-  finally { state.savePending = false; }
-}
-
-async function showOpenProject() {
-  try {
-    const { items } = await api("/api/projects");
-    const select = $("#saved-projects");
-    select.replaceChildren();
-    for (const item of items) {
-      const option = document.createElement("option");
-      option.value = item.id;
-      option.textContent = `${item.name} · revision ${item.revision}`;
-      select.append(option);
-    }
-    if (!items.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "Inga sparade projekt ännu";
-      select.append(option);
-    }
-    $("#open-error").textContent = "";
-    openDialog("open-dialog");
-  } catch (error) { toast(error.message, true); }
-}
-
-async function confirmOpenProject() {
-  const id = $("#saved-projects").value;
-  if (!id) { $("#open-error").textContent = "Välj ett sparat projekt."; return; }
-  if (state.dirty && !window.confirm("Osparade ändringar försvinner om du öppnar ett projekt. Fortsätta?")) return;
-  try {
-    const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
-    const project = await api(`/api/projects/${encodeURIComponent(id)}`);
-    if (![1, 2].includes(project.document.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
-    // The persisted record is authoritative for the concurrency token.
-    // Revalidation may canonicalize positions but must not reset its version.
-    const persistedLayoutRevision = project.viewLayout.layoutRevision ?? 0;
-    const checked = await validateCandidate(project.document, project.viewLayout);
-    if ((checked.viewLayout.layoutRevision ?? 0) !== persistedLayoutRevision) {
-      throw new Error("Valideringen förlorade layoutrevisionen. Projektet har inte öppnats.");
-    }
-    if (state.workspaceEpoch !== epoch || state.document !== prior || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under projektöppningen. Inga ändringar skrevs över.");
-    state.workspaceEpoch++;
-    resetTrainingHistory();
-    state.trainingScenarioId = project.document.provenance?.trainingScenarioId || null;
-    state.projectId = project.id;
-    state.baseRevision = project.document.revision;
-    state.baseLayoutRevision = persistedLayoutRevision;
-    state.document = checked.document;
-    state.viewLayout = checked.viewLayout;
-    state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
-    state.projectName = project.name;
-    state.selected = null;
-    markSaved();
-    renderAll();
-    closeDialog("open-dialog");
-    toast("Projekt öppnat från lokal lagring.");
-  } catch (error) { $("#open-error").textContent = error.message; }
-}
-
-function exportProject() {
-  const project = { schemaVersion: 1, name: state.projectName, document: state.document, viewLayout: state.viewLayout };
-  downloadFile(`${slug(state.projectName)}.sim`, JSON.stringify(project, null, 2), "application/json");
-  toast("Projektfil exporterad.");
-}
+const classicProjects = window.SimClassicProjects.create({
+  $, state, api, validateCandidate, isV2, markDirty, markSaved, setProjectTitle, renderAll,
+  toast, openDialog, closeDialog, resetTrainingHistory, freshDocument,
+  downloadFile, slug, selectTab,
+  openTypedEditor: (...args) => openTypedEditor(...args),
+});
+const {
+  saveProject, showOpenProject, confirmOpenProject, exportProject,
+  importProjectFile, migrateCurrentToV2, resetProject,
+} = classicProjects;
 
 function slug(value) { return String(value).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "sim-project"; }
 
@@ -973,423 +391,19 @@ function downloadFile(name, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function importProjectFile(file) {
-  const prior = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(state.document);
-  try {
-    const imported = JSON.parse(await file.text());
-    if (state.dirty && !window.confirm("Osparade ändringar försvinner om du importerar ett projekt. Fortsätta?")) return;
-    const project = imported.document ? imported : { document: imported, viewLayout: {} };
-    if (![1, 2].includes(project.document?.schemaVersion)) throw new Error("Okänd NetworkDocument-version.");
-    const validated = await api("/api/projects/validate", { method: "POST", body: { project } });
-    if (state.workspaceEpoch !== epoch || state.document !== prior || JSON.stringify(state.document) !== fingerprint) throw new Error("Arbetsytan ändrades under filimporten. Ingen information skrevs över.");
-    state.workspaceEpoch++;
-    resetTrainingHistory();
-    state.trainingScenarioId = validated.document.provenance?.trainingScenarioId || null;
-    state.document = validated.document;
-    state.viewLayout = validated.viewLayout;
-    state.engineReadiness = { compilable: validated.engineCompilable, blocker: validated.engineBlocker };
-    state.projectId = null;
-    state.baseRevision = null;
-    state.baseLayoutRevision = null;
-    state.projectName = project.name || file.name.replace(/\.(sim|json)$/i, "");
-    state.selected = null;
-    markDirty("Importerad · ej sparat lokalt");
-    renderAll();
-    toast("Projektfil validerad och öppnad.");
-  } catch (error) { toast(error.message, true); }
-}
+const classicImport = window.SimClassicImport.create({
+  $, $$, state, api, isV2, activeNetwork, markDirty, renderAll, toast, closeDialog,
+});
+const {
+  inspectUpload, previewOrApplyImport, clearImportCandidate,
+  mappingFields, suggestedColumn, currentMappings,
+} = classicImport;
 
-
-async function migrateCurrentToV2() {
-  if (isV2()) return;
-  if (!window.confirm("Migrera nätverksdokumentet till v2? Råa INET-inställningar bevaras oförändrade, och projektet kan exporteras före sparning.")) return;
-  const source = state.document, epoch = state.workspaceEpoch;
-  try {
-    const migrated = await api("/api/projects/migrate", { method: "POST", body: { document: source } });
-    if (state.document !== source || state.workspaceEpoch !== epoch) throw new Error("Nätverket ändrades under migreringen. Inget har skrivits över.");
-    const checked = await validateCandidate(migrated.document);
-    if (state.document !== source || state.workspaceEpoch !== epoch) throw new Error("Nätverket ändrades under valideringen. Inget har skrivits över.");
-    state.document = checked.document;
-    state.viewLayout = checked.viewLayout;
-    state.engineReadiness = { compilable: checked.engineCompilable, blocker: checked.engineBlocker };
-    state.workspaceEpoch++;
-    resetTrainingHistory();
-    state.selected = null;
-    markDirty("Migrerad till v2 · inte sparad");
-    renderAll();
-    toast("NetworkDocument v2 skapat. Ursprungliga INET-inställningar finns kvar.");
-    openTypedEditor();
-  } catch (error) { toast(error.message, true); }
-}
-
-function resetProject() {
-  if (state.dirty && !window.confirm("Osparade ändringar försvinner när du skapar ett nytt projekt. Fortsätta?")) return;
-  state.workspaceEpoch++;
-  resetTrainingHistory();
-  state.trainingScenarioId = null;
-  state.document = freshDocument();
-  state.engineReadiness = null;
-  state.viewLayout = { positions: {}, zoom: 1 };
-  state.projectId = null;
-  state.baseRevision = null;
-  state.baseLayoutRevision = null;
-  state.projectName = "Nytt nätverkslabb";
-  state.selected = null;
-  state.currentRun = null;
-  markDirty();
-  renderAll();
-  $("#run-empty").hidden = false;
-  $("#run-detail").hidden = true;
-  selectTab("inspector");
-}
-
-async function inspectUpload() {
-  const files = [...$("#import-files").files];
-  if (!files.length) { $("#import-error").textContent = "Välj minst ett CSV-, XLSX- eller ODS-dokument."; return; }
-  try {
-    $("#import-error").textContent = "Inspekterar dokument lokalt…";
-    state.encodedImportFiles = await Promise.all(files.map(async (file) => ({ fileName: file.name, contentBase64: await fileToBase64(file) })));
-    const response = await api("/api/import/inspect", { method: "POST", body: { files: state.encodedImportFiles } });
-    state.inspectedFiles = response.files;
-    state.pendingImport = null;
-    renderImportInspection();
-    $("#import-error").textContent = "";
-    $("#apply-import").disabled = false;
-    $("#apply-import").textContent = "Förhandsgranska import";
-  } catch (error) {
-    $("#import-error").textContent = error.message;
-    $("#apply-import").disabled = true;
-  }
-}
-
-async function fileToBase64(file) {
-  const buffer = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < buffer.length; offset += chunkSize) binary += String.fromCharCode(...buffer.subarray(offset, Math.min(buffer.length, offset + chunkSize)));
-  return btoa(binary);
-}
-
-function normalizedHeader(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
-function suggestedColumn(headers, candidates) {
-  const normalized = headers.map(normalizedHeader);
-  const index = normalized.findIndex((value) => candidates.includes(value));
-  return index < 0 ? "" : String(index);
-}
-
-function mappingFields(target) {
-  const specs = {
-    devices: [["id", ["id", "deviceid", "hostname"]], ["nedType", ["nedtype", "modeltype", "model", "type"]], ["nedName", ["nedname", "name", "hostname"]], ["gateSizes", ["gatesizes", "portsjson"]], ["parameters", ["parameters", "parametersjson"]]],
-    links: [["id", ["id", "linkid", "cableid"]], ["sourceModuleId", ["sourcemoduleid", "source", "fromdevice"]], ["sourceGate", ["sourcegate", "fromgate"]], ["sourceIndex", ["sourceindex", "sourceport", "fromport"]], ["destinationModuleId", ["destinationmoduleid", "destination", "todevice"]], ["destinationGate", ["destinationgate", "togate"]], ["destinationIndex", ["destinationindex", "destinationport", "toport"]], ["channelType", ["channeltype", "channel"]], ["channelParameters", ["channelparameters", "channelparametersjson"]]],
-    ipv4Addresses: [["id", ["id", "addressid"]], ["interfaceId", ["interfaceid", "portid"]], ["address", ["address", "ipv4", "ipaddress"]], ["prefixLength", ["prefixlength", "prefix", "cidr"]]],
-    vlans: [["id", ["id", "vlanobjectid"]], ["vlanId", ["vlanid", "vlan", "vid"]], ["interfaceId", ["interfaceid", "portid"]], ["mode", ["mode", "portmode", "tagging"]]],
-    staticRoutes: [["id", ["id", "routeid"]], ["deviceId", ["deviceid", "routerid", "host"]], ["destination", ["destination", "network", "prefix"]], ["nextHop", ["nexthop", "gateway"]], ["outgoingInterfaceId", ["outgoinginterfaceid", "outinterface"]], ["metric", ["metric", "cost"]]],
-    ospfInstances: [["id", ["id", "ospfid"]], ["deviceId", ["deviceid", "host", "router"]], ["routerId", ["routerid", "rid"]], ["areaId", ["areaid", "area"]], ["interfaceIds", ["interfaceids", "portsjson"]]],
-  };
-  return specs[target] || [];
-}
-
-function makeColumnSelect(headers, field, candidates) {
-  const select = document.createElement("select");
-  select.className = "text-input mapping-select";
-  select.dataset.field = field;
-  const empty = document.createElement("option");
-  empty.value = "";
-  empty.textContent = "Välj kolumn…";
-  select.append(empty);
-  headers.forEach((header, index) => {
-    const option = document.createElement("option");
-    option.value = String(index);
-    option.textContent = `${header || `(kolumn ${index + 1})`} · ${index + 1}`;
-    select.append(option);
-  });
-  select.value = suggestedColumn(headers, candidates);
-  return select;
-}
-
-function renderImportInspection() {
-  const preview = $("#import-preview");
-  const candidatePreview = $("#import-candidate-preview");
-  const mappings = $("#import-mappings");
-  preview.replaceChildren();
-  candidatePreview.replaceChildren();
-  candidatePreview.hidden = true;
-  mappings.replaceChildren();
-  preview.hidden = false;
-  for (const report of state.inspectedFiles) {
-    const card = document.createElement("section");
-    card.className = "mapping-card";
-    const fileHeader = document.createElement("header");
-    fileHeader.innerHTML = "<span></span><code></code>";
-    $("span", fileHeader).textContent = `${report.fileName} · ${report.sizeBytes} byte`;
-    $("code", fileHeader).textContent = report.sha256;
-    card.append(fileHeader);
-    for (const table of report.tables) {
-      const section = document.createElement("div");
-      section.className = "preview-table-section";
-      const heading = document.createElement("div");
-      heading.className = "preview-heading";
-      heading.textContent = `${table.name} · ${table.rows.length} datarader · ${table.headers.length} kolumner`;
-      section.append(heading);
-      const tableElement = document.createElement("table");
-      tableElement.className = "preview-table";
-      const thead = document.createElement("thead");
-      const headerRow = document.createElement("tr");
-      for (const header of table.headers) { const cell = document.createElement("th"); cell.textContent = header || "(tom rubrik)"; headerRow.append(cell); }
-      thead.append(headerRow);
-      tableElement.append(thead);
-      const tbody = document.createElement("tbody");
-      for (const row of table.rows.slice(0, 4)) {
-        const tr = document.createElement("tr");
-        row.values.forEach((value, index) => { const td = document.createElement("td"); td.textContent = row.formulas?.[index] !== undefined ? "FORMULA · EJ KÖRD" : value ?? ""; td.title = row.cells[index] || ""; tr.append(td); });
-        tbody.append(tr);
-      }
-      tableElement.append(tbody);
-      section.append(tableElement);
-      card.append(section);
-
-      const targetSelect = document.createElement("select");
-      targetSelect.className = "text-input import-target";
-      targetSelect.innerHTML = `<option value="ignore">Ignorera tabell</option><option value="devices">Mappa till Devices</option><option value="links">Mappa till Links</option>`;
-      if (isV2()) for (const [value, label] of Object.entries({ ipv4Addresses: "IPv4-adresser", vlans: "VLAN-medlemskap", staticRoutes: "Statiska routes", ospfInstances: "OSPF-instans" })) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = "Mappa till " + label;
-        targetSelect.append(option);
-      }
-      const tableNormalized = normalizedHeader(table.name);
-      targetSelect.value = tableNormalized.includes("device") || tableNormalized.includes("node") ? "devices" : tableNormalized.includes("link") || tableNormalized.includes("cable") ? "links" : isV2() && (tableNormalized.includes("vlan")) ? "vlans" : isV2() && (tableNormalized.includes("ipv4") || tableNormalized.includes("address")) ? "ipv4Addresses" : isV2() && (tableNormalized.includes("route")) ? "staticRoutes" : isV2() && tableNormalized.includes("ospf") ? "ospfInstances" : "ignore";
-      const mapping = document.createElement("section");
-      mapping.className = "mapping-card mapping-row";
-      mapping.dataset.fileName = report.fileName;
-      mapping.dataset.tableIndex = String(report.tables.indexOf(table));
-      const mapHeader = document.createElement("header");
-      const left = document.createElement("span"); left.textContent = `${report.fileName} · ${table.name}`;
-      const right = document.createElement("div"); right.append(targetSelect);
-      mapHeader.append(left, right);
-      mapping.append(mapHeader);
-      const grid = document.createElement("div"); grid.className = "mapping-grid";
-      function populateMap() {
-        grid.replaceChildren();
-        if (targetSelect.value === "ignore") return;
-        for (const [field, candidates] of mappingFields(targetSelect.value)) {
-          const label = document.createElement("label");
-          label.textContent = field;
-          label.append(makeColumnSelect(table.headers, field, candidates));
-          grid.append(label);
-        }
-      }
-      targetSelect.addEventListener("change", populateMap);
-      populateMap();
-      mapping.append(grid);
-      mappings.append(mapping);
-    }
-  }
-  $("#import-hash-note").textContent = "SHA-256 för varje fil sparas i importkvitto. Källblad, rad och cell följer importerade objekt.";
-}
-
-function currentMappings() {
-  const mappings = [];
-  for (const row of $$(".mapping-row", $("#import-mappings"))) {
-    const target = $(".import-target", row).value;
-    if (target === "ignore") continue;
-    const columns = {};
-    for (const select of $$(".mapping-select", row)) if (select.value !== "") columns[select.dataset.field] = Number(select.value);
-    mappings.push({ fileName: row.dataset.fileName, tableIndex: Number(row.dataset.tableIndex), target, columns });
-  }
-  return mappings;
-}
-
-async function previewOrApplyImport() {
-  if (state.pendingImport) {
-    if (JSON.stringify(state.document) !== state.pendingImport.baseDocumentFingerprint) {
-      clearImportCandidate();
-      $("#import-error").textContent = "Projektet ändrades efter förhandsvisningen. Granska importen igen mot den aktuella versionen.";
-      return;
-    }
-    state.document = state.pendingImport.document;
-    state.engineReadiness = { compilable: state.pendingImport.engineCompilable, blocker: state.pendingImport.engineBlocker };
-    state.selected = null;
-    markDirty("Import tillämpad · ej sparad");
-    renderAll();
-    const added = state.pendingImport.added;
-    state.pendingImport = null;
-    closeDialog("import-dialog");
-    toast("Importerade " + Object.values(added).reduce((sum, amount) => sum + amount, 0) + " explicita poster atomiskt.");
-    return;
-  }
-  const mappings = currentMappings();
-  if (!mappings.length) { $("#import-error").textContent = "Välj minst en tabell och mappa den till Devices eller Links."; return; }
-  try {
-    $("#import-error").textContent = "Validerar hela importkandidaten…";
-    const source = state.document, epoch = state.workspaceEpoch, fingerprint = JSON.stringify(source);
-    const result = await api("/api/import/apply", { method: "POST", body: { document: source, files: state.encodedImportFiles, mappings } });
-    if (source !== state.document || epoch !== state.workspaceEpoch || fingerprint !== JSON.stringify(state.document)) throw new Error("Arbetsytan ändrades under inspektionen. Förhandsgranska importen igen.");
-    state.pendingImport = { ...result, baseDocumentFingerprint: fingerprint };
-    const count = Object.values(result.added).reduce((sum, amount) => sum + amount, 0);
-    renderImportCandidate(result);
-    $("#import-error").textContent = "Granskad kandidat: " + count + " importerade poster. Inget har ändrats ännu. Granska varje rad och alla portreferenser." + (result.engineCompilable === false ? " INET-bindning saknas för en eller flera poster." : "");
-    $("#apply-import").textContent = "Tillämpa " + count + " poster";
-    for (const select of $$(".mapping-select, .import-target", $("#import-mappings"))) select.disabled = true;
-    toast("Importkandidat validerad. Granska objekten och källcellerna innan Apply.");
-  } catch (error) { $("#import-error").textContent = error.message; }
-}
-
-function renderImportCandidate(result) {
-  const preview = $("#import-candidate-preview");
-  preview.replaceChildren();
-  preview.hidden = false;
-  const heading = document.createElement("h3");
-  heading.textContent = "Objekt som kommer att läggas till";
-  preview.append(heading);
-  const note = document.createElement("p");
-  note.textContent = isV2(result.document) ? "Typade dokumentfakta och explicita referenser validerades; detta är ingen INET-protokollverifiering. Källceller sparas i importkvittot. Ingen automatisk kabeldragning." : "Nätverksfakta validerades mot INET-inventariet och källcellernas adresser sparas i importkvittot. Koordinater och automatisk kabeldragning importeras inte.";
-  preview.append(note);
-  const importedNetwork = activeNetwork(result.document);
-  const modules = new Map(importedNetwork.modules.map((item) => [item.id, item]));
-  const list = document.createElement("ul");
-  for (const object of result.receipt.objects) {
-    const row = document.createElement("li");
-    const source = Object.values(object.sourceCells || {}).join(", ") || `${object.fileName}!rad ${object.sourceRow}`;
-    if (object.target === "devices") {
-      const module = modules.get(object.objectId);
-      row.textContent = `Enhet ${module?.id || object.objectId} · ${module?.nedType || "okänd modell"} · ${object.fileName} · ${source}`;
-    } else if (object.target === "links") {
-      const link = importedNetwork.links.find((item) => item.id === object.objectId);
-      row.textContent = `Länk ${link?.id || object.objectId} · ${link?.source.moduleId}.${link?.source.gate}[${link?.source.index}] ↔ ${link?.destination.moduleId}.${link?.destination.gate}[${link?.destination.index}] · ${object.fileName} · ${source}`;
-    } else {
-      const target = result.document[object.target]?.find((item) => item.id === object.objectId);
-      row.textContent = object.target + " · " + object.objectId + " · " + (target ? JSON.stringify(target).slice(0, 130) : "avtaliderad") + " · " + object.fileName + " · " + source;
-    }
-    list.append(row);
-  }
-  if (!list.children.length) {
-    const row = document.createElement("li");
-    row.textContent = "Inga datarader mappades till objekt.";
-    list.append(row);
-  }
-  preview.append(list);
-}
-
-function clearImportCandidate() {
-  state.pendingImport = null;
-  const candidatePreview = $("#import-candidate-preview");
-  candidatePreview.replaceChildren();
-  candidatePreview.hidden = true;
-  for (const select of $$(".mapping-select, .import-target", $("#import-mappings"))) select.disabled = false;
-  $("#apply-import").textContent = "Förhandsgranska import";
-}
-
-const MODEL_PAGE_SIZE = 100;
-let modelPageOffset = 0;
-
-async function searchModels(query, limit = MODEL_PAGE_SIZE, filters = {}, offset = 0) {
-  const params = new URLSearchParams({ q: query, limit: String(limit), offset: String(offset) });
-  if (filters.kind) params.set("kind", filters.kind);
-  if (filters.contextStatus) params.set("contextStatus", filters.contextStatus);
-  const data = await api(`/api/models?${params}`);
-  return data;
-}
-
-async function fillModelDatalist() {
-  const type = $("#expert-model-type").value.trim();
-  if (type.length < 2) { $("#model-search-note").textContent = "Skriv minst två tecken för att söka."; return; }
-  try {
-    const result = await searchModels(type, 20);
-    const list = $("#model-types");
-    list.replaceChildren();
-    for (const item of result.items) { const option = document.createElement("option"); option.value = item.type; list.append(option); }
-    $("#model-search-note").textContent = `${result.total} träffar. Källklassificering och faktisk motorkörning redovisas separat.`;
-  } catch (error) { $("#model-search-note").textContent = error.message; }
-}
-
-async function openModelsDialog() {
-  $("#model-search").value = "";
-  $("#model-kind-filter").value = "";
-  $("#model-context-filter").value = "";
-  modelPageOffset = 0;
-  $("#model-results").replaceChildren();
-  $("#model-pagination").textContent = "";
-  openDialog("models-dialog");
-  await Promise.all([renderModelCoverage(), renderModelResults("")]);
-}
-
-async function renderModelCoverage() {
-  try {
-    const result = await api("/api/models/coverage");
-    const coverage = result.coverage;
-    $("#model-coverage").textContent = `${coverage.declarationCount.toLocaleString("sv-SE")} deklarationer i INET ${result.inetVersion} · ${coverage.genericModuleInstanceReady.toLocaleString("sv-SE")} modul-/nätverksinstanser och ${coverage.genericConnectionChannelReady.toLocaleString("sv-SE")} kopplingskanaler har source-bundna scheman. Native-kompilering och beteende verifieras separat.`;
-  } catch (error) {
-    $("#model-coverage").textContent = error.message;
-  }
-}
-
-async function renderModelResults(query, offset = 0) {
-  try {
-    modelPageOffset = offset;
-    const result = await searchModels(query, MODEL_PAGE_SIZE, {
-      kind: $("#model-kind-filter").value,
-      contextStatus: $("#model-context-filter").value,
-    }, offset);
-    const container = $("#model-results");
-    container.replaceChildren();
-    for (const model of result.items) {
-      const row = document.createElement("div");
-      row.className = "model-row";
-      const details = document.createElement("div");
-      const code = document.createElement("code"); code.textContent = model.type;
-      const context = model.classification?.contextCoverage?.[0];
-      const small = document.createElement("small");
-      small.textContent = `${model.kind} · ${model.source || "produktbunden modell"}${context ? ` · ${context.status} · native ${model.classification.compileStatus}` : ""}`;
-      details.append(code, small);
-      const actions = document.createElement("div");
-      const status = context?.status || model.classification?.status || model.status;
-      const chip = document.createElement("span"); chip.className = `status-chip ${model.status === "SCENARIO_VERIFIED" ? "good" : "neutral"}`; chip.textContent = status;
-      actions.append(chip);
-      if (model.classification) {
-        const inspect = document.createElement("button");
-        inspect.type = "button"; inspect.className = "secondary-button";
-        inspect.textContent = "Visa kontrakt";
-        const panel = document.createElement("pre");
-        panel.className = "model-detail"; panel.hidden = true;
-        inspect.addEventListener("click", async () => {
-          if (!panel.hidden) { panel.hidden = true; inspect.textContent = "Visa kontrakt"; return; }
-          try {
-            const response = await api(`/api/models/${encodeURIComponent(model.type)}`);
-            const contract = response.classification;
-            panel.textContent = JSON.stringify({
-              status: contract.status,
-              configurationStatus: contract.configurationStatus,
-              generalConfigurationEligible: contract.generalConfigurationEligible,
-              genericInstantiationEligible: contract.genericInstantiationEligible,
-              genericChannelEligible: contract.genericChannelEligible,
-              contextCoverage: contract.contextCoverage,
-              sourceStatus: contract.sourceStatus,
-              compileStatus: contract.compileStatus,
-              engineStatus: contract.engineStatus,
-              behaviorStatus: contract.behaviorStatus,
-              requiredParameters: contract.requiredParameters,
-              unsupportedParameterTypes: contract.unsupportedParameterTypes,
-              parameters: contract.effective.parameters,
-              gates: contract.effective.gates,
-              submoduleDependencies: contract.submoduleDependencies,
-              blockers: contract.blockers,
-            }, null, 2);
-            panel.hidden = false; inspect.textContent = "Dölj kontrakt";
-          } catch (error) { panel.textContent = error.message; panel.hidden = false; }
-        });
-        actions.append(inspect);
-        row.append(details, actions, panel);
-      } else row.append(details, actions);
-      container.append(row);
-    }
-    const first = result.items.length ? offset + 1 : 0;
-    const last = offset + result.items.length;
-    $("#model-pagination").textContent = `${first}–${last} av ${result.total} matchande deklarationer.`;
-    $("#model-prev").disabled = offset <= 0;
-    $("#model-next").disabled = offset + result.items.length >= result.total;
-  } catch (error) { $("#model-pagination").textContent = error.message; }
-}
+const classicModels = window.SimClassicModels.create({$,api,openDialog});
+const {
+  searchModels, fillModelDatalist, openModelsDialog, renderModelResults,
+  previousModelPage, nextModelPage, scheduleModelResults, resetModelBrowser,
+} = classicModels;
 
 async function updateEngineStatus() {
   try {
@@ -1544,18 +558,13 @@ function bindEvents() {
   $("#auto-layout").addEventListener("click", autoLayout);
   $("#unlock-app").addEventListener("click", unlock);
   $("#access-key").addEventListener("keydown", (event) => { if (event.key === "Enter") unlock(); });
-  $("#model-search").addEventListener("input", (event) => { clearTimeout(renderModelResults.timer); renderModelResults.timer = setTimeout(() => renderModelResults(event.target.value.trim(), 0), 180); });
+  $("#model-search").addEventListener("input", (event) => scheduleModelResults(event.target.value.trim()));
   $("#model-kind-filter").addEventListener("change", () => renderModelResults($("#model-search").value.trim(), 0));
   $("#model-context-filter").addEventListener("change", () => renderModelResults($("#model-search").value.trim(), 0));
-  $("#model-prev").addEventListener("click", () => renderModelResults(
-    $("#model-search").value.trim(), Math.max(0, modelPageOffset - MODEL_PAGE_SIZE)));
-  $("#model-next").addEventListener("click", () => renderModelResults(
-    $("#model-search").value.trim(), modelPageOffset + MODEL_PAGE_SIZE));
+  $("#model-prev").addEventListener("click", previousModelPage);
+  $("#model-next").addEventListener("click", nextModelPage);
   $("#models-dialog").addEventListener("close", () => {
-    $("#model-search").value = "";
-    $("#model-kind-filter").value = "";
-    $("#model-context-filter").value = "";
-    modelPageOffset = 0;
+    resetModelBrowser();
   });
   $("#import-dialog").addEventListener("close", () => clearImportCandidate());
   $("#confirm-cancel").addEventListener("click", () => closeDialog("confirm-dialog"));

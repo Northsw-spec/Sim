@@ -104,6 +104,20 @@ class HttpApiTests(unittest.TestCase):
                         classic.index(b'src="/app.js"'))
         self.assertLess(classic.index(b'src="/classic-runs.js"'),
                         classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-canvas.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-document-controller.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-projects.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-import.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-inspector.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-scenarios.js"'),
+                        classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-models.js"'),
+                        classic.index(b'src="/app.js"'))
         self.assertLess(page.index(b'src="/api-client.js"'),
                         page.index(b'src="/v3.js"'))
         api_status, api_client = self.call("GET", "/api-client.js", authenticated=False)
@@ -113,6 +127,34 @@ class HttpApiTests(unittest.TestCase):
             "GET", "/classic-runs.js", authenticated=False)
         self.assertEqual(runs_status, 200)
         self.assertIn(b"SimClassicRuns", runs_module)
+        canvas_status, canvas_module = self.call(
+            "GET", "/classic-canvas.js", authenticated=False)
+        self.assertEqual(canvas_status, 200)
+        self.assertIn(b"SimClassicCanvas", canvas_module)
+        controller_status, controller_module = self.call(
+            "GET", "/classic-document-controller.js", authenticated=False)
+        self.assertEqual(controller_status, 200)
+        self.assertIn(b"SimClassicDocumentController", controller_module)
+        projects_status, projects_module = self.call(
+            "GET", "/classic-projects.js", authenticated=False)
+        self.assertEqual(projects_status, 200)
+        self.assertIn(b"SimClassicProjects", projects_module)
+        import_status, import_module = self.call(
+            "GET", "/classic-import.js", authenticated=False)
+        self.assertEqual(import_status, 200)
+        self.assertIn(b"SimClassicImport", import_module)
+        inspector_status, inspector_module = self.call(
+            "GET", "/classic-inspector.js", authenticated=False)
+        self.assertEqual(inspector_status, 200)
+        self.assertIn(b"SimClassicInspector", inspector_module)
+        scenarios_status, scenarios_module = self.call(
+            "GET", "/classic-scenarios.js", authenticated=False)
+        self.assertEqual(scenarios_status, 200)
+        self.assertIn(b"SimClassicScenarios", scenarios_module)
+        models_status, models_module = self.call(
+            "GET", "/classic-models.js", authenticated=False)
+        self.assertEqual(models_status, 200)
+        self.assertIn(b"SimClassicModels", models_module)
         document_status, document_module = self.call(
             "GET", "/classic-document.js", authenticated=False)
         self.assertEqual(document_status, 200)
@@ -142,6 +184,11 @@ class HttpApiTests(unittest.TestCase):
         self.assertLess(page.index(b'src="/v3-native-root.js"'),
                         page.index(b'src="/v3.js"'))
         self.assertLess(page.index(b'src="/v3-run.js"'), page.index(b'src="/v3.js"'))
+        self.assertLess(page.index(b'src="/v3-renderer.js"'), page.index(b'src="/v3.js"'))
+        renderer_status, renderer_module = self.call(
+            "GET", "/v3-renderer.js", authenticated=False)
+        self.assertEqual(renderer_status, 200)
+        self.assertIn(b"SimV3Renderer", renderer_module)
 
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)

@@ -95,9 +95,21 @@ evidence downloads; it does not mutate editor state. When no transport is
 injected, it resolves the current browser `fetch` at request time so tests and
 other same-origin interceptors can deliberately control delayed responses.
 `classic-document.js` owns pure v1/v2 document projections and interface
-reconciliation. `classic-runs.js` owns run start and polling, run history,
-evidence export, training evidence summaries and run-result rendering. It
-receives document validation, API and workspace callbacks from `app.js`.
+reconciliation. `classic-document-controller.js` owns validated candidate
+commits and stale-candidate rejection; layout-only edits made during
+validation remain in the presentation state. `classic-canvas.js` owns
+inventory and SVG projection, explicit-link geometry, default positions and
+incremental drag updates. `classic-runs.js` owns run start and polling, run
+history, evidence export, training evidence summaries and run-result
+rendering. `classic-projects.js` owns save, open, import, export, migration
+and reset flows, including revision and stale-response checks.
+`classic-import.js` owns spreadsheet inspection, explicit field mapping,
+candidate review and apply. `classic-inspector.js` owns selected-object
+projection, field validation, candidate validation and edit/delete flows.
+`classic-scenarios.js` owns catalogue presentation and stale-safe loading of a
+scenario copy into the workspace. `classic-models.js` owns the discovered
+INET catalogue search, filters, pagination and contract display.
+These modules receive validation, API and workspace callbacks from `app.js`.
 The workspace still owns the current document and invalidates an in-flight run
 when its content or epoch changes; the run controller rechecks that context
 after each awaited response.
@@ -106,5 +118,9 @@ The classic entrypoint loads these modules before `app.js` and serves them
 through the same local static-asset map. The legacy entrypoint reuses only the
 shared API transport while retaining its ES-module component graph. The v3
 entrypoint continues to use its existing DHCP, run and native-root modules.
+`v3-renderer.js` owns the signature-cached source lists and source-backed SVG
+projection; the 160-record paging, SVG fragment commit and stable DOM identities
+remain part of that boundary. `v3.js` continues to own canonical state,
+validation and editor workflows.
 These boundaries keep presentation and transport reusable while the server's
 canonical document validation and OMNeT++/INET execution remain authoritative.

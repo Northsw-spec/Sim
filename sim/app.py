@@ -786,7 +786,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/api-client.js": "api-client.js", "/classic-document.js": "classic-document.js", "/classic-runs.js": "classic-runs.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
+        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/api-client.js": "api-client.js", "/classic-document.js": "classic-document.js", "/classic-document-controller.js": "classic-document-controller.js", "/classic-canvas.js": "classic-canvas.js", "/classic-projects.js": "classic-projects.js", "/classic-import.js": "classic-import.js", "/classic-inspector.js": "classic-inspector.js", "/classic-runs.js": "classic-runs.js", "/classic-scenarios.js": "classic-scenarios.js", "/classic-models.js": "classic-models.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-renderer.js": "v3-renderer.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()
