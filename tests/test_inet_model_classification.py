@@ -456,6 +456,73 @@ class InetModelClassificationTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, code):
                     compile_document(invalid, INVENTORY)
 
+    def test_native_linear_root_two_concurrent_ping_apps_are_source_bound(self):
+        from sim.engine_ir import EngineIR, validate_engine_ir
+        doc = {
+            "schemaVersion": 3, "id": "native-two-ping-apps", "revision": 0,
+            "elements": [], "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "4s", "seed": 17,
+                           "nativeRoot": {
+                               "nedType": "inet.networks.ethernet.LinearNetwork",
+                               "modelContract": CONTRACT_ID,
+                               "parameters": {},
+                               "icmpProbes": [
+                                   {"source": "client", "destination": "server", "count": 3},
+                                   {"source": "server", "destination": "client", "count": 3},
+                               ]}},
+            "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+        }
+        model = compile_document(doc, INVENTORY)
+        self.assertEqual(model.module_names, {"client": "client", "server": "server"})
+        for source, target in (("client", "server"), ("server", "client")):
+            for expected in (
+                f"*.{source}.numApps = 1",
+                f'*.{source}.app[0].typename = "PingApp"',
+                f'*.{source}.app[0].destAddr = "{target}"',
+                f"*.{source}.app[0].count = 3",
+                f"*.{source}.app[0].startTime = 1s",
+                f"*.{source}.app[0].sendInterval = 0.25s",
+            ):
+                self.assertIn(expected, model.ini_source)
+        backward = copy.deepcopy(doc)
+        backward["simulation"]["nativeRoot"]["icmpProbes"].reverse()
+        self.assertEqual(compile_document(backward, INVENTORY).ini_source, model.ini_source)
+        self.assertEqual(EngineIR.from_graph(backward).stable_fingerprint(),
+                         EngineIR.from_graph(doc).stable_fingerprint())
+        plan = EngineIR.from_graph(doc)
+        self.assertEqual(len(plan.native_root.icmp_probes), 2)
+        forged = replace(plan.native_root.icmp_probes[1], source_hashes=(
+            "0" * 64,) + plan.native_root.icmp_probes[1].source_hashes[1:])
+        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
+            validate_engine_ir(replace(plan, native_root=replace(
+                plan.native_root,
+                icmp_probes=(plan.native_root.icmp_probes[0], forged))), INVENTORY)
+        for kind in ("empty", "three", "duplicate_source", "legacy_conflict",
+                     "wrong_count", "bad_source", "authored_numapps", "wrong_type"):
+            changed = copy.deepcopy(doc)
+            root = changed["simulation"]["nativeRoot"]
+            if kind == "empty":
+                root["icmpProbes"] = []
+            elif kind == "three":
+                root["icmpProbes"].append(
+                    {"source": "client", "destination": "server", "count": 3})
+            elif kind == "duplicate_source":
+                root["icmpProbes"][1]["source"] = "client"
+                root["icmpProbes"][1]["destination"] = "server"
+            elif kind == "legacy_conflict":
+                root["icmpProbe"] = root["icmpProbes"][0]
+            elif kind == "wrong_count":
+                root["icmpProbes"][1]["count"] = True
+            elif kind == "bad_source":
+                root["icmpProbes"][1]["source"] = "switch"
+            elif kind == "authored_numapps":
+                root["moduleParameters"] = {"server": {"numApps": 1}}
+            else:
+                root["icmpProbes"] = {"source": "client"}
+            with self.subTest(kind=kind):
+                with self.assertRaises(DocumentError):
+                    compile_document(changed, INVENTORY)
+
     def test_native_root_source_bound_direct_submodule_parameters(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
         from sim.native_root_contract import (resolve_native_direct_child,
