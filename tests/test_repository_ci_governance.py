@@ -84,7 +84,8 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
 
         self.assertIn("**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**", phase)
         self.assertIn("**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**", phase)
-        self.assertIn("`P0-STATUS-SYNC` — **IN_PROGRESS**", phase)
+        self.assertIn("**Fasövergångens ändrings-PR:**", phase)
+        self.assertIn("Öppen/mergad status är avsiktligt inte hårdkodad", phase)
         self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", phase)
         self.assertIn("rules/29378914", phase)
         self.assertIn("48992124746", phase)
@@ -102,6 +103,7 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
                 self.assertIn("docs/CURRENT_PHASE.md", text)
                 self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", text)
                 self.assertNotIn("Draft PR #4", text)
+                self.assertNotIn("Draft PR #5", text)
 
         self.assertIn("P0-CI-GOVERNANCE` är **DONE**", steering)
         self.assertIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
