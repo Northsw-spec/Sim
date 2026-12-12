@@ -124,3 +124,13 @@ remain part of that boundary. `v3.js` continues to own canonical state,
 validation and editor workflows.
 These boundaries keep presentation and transport reusable while the server's
 canonical document validation and OMNeT++/INET execution remain authoritative.
+
+The legacy entrypoint also delegates project and file lifecycles to
+`webapp/legacy/sim-projects.js`. That controller owns project import, save,
+open, migration, list refresh and spreadsheet/JSON export. It commits through
+the shell's validated `setSource` callback. Project loads use a latest-request
+generation plus workspace, document revision and captured presentation checks;
+stale project responses and file reads cannot replace the current workspace.
+Concurrent saves are coalesced, and project-list responses are generation
+checked. The legacy UI remains an ES-module entrypoint and keeps its existing
+canvas, import review, fault lab, training and kernel replay modules.

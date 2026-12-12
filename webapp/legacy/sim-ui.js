@@ -2,6 +2,7 @@
    No legacy network/protocol simulator, no fake probe or packet animation. */
 import {TopologyCanvas} from "./canvas.js";
 import {attachSimImport} from "./sim-import.js";
+import {attachSimProjects} from "./sim-projects.js";
 import {attachSimFaultLab} from "./sim-fault-lab.js";
 import {attachSimKernelReplay} from "./sim-kernel-replay.js";
 import {attachSimTraining} from "./sim-training.js";
@@ -9,7 +10,7 @@ import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
         documentedGraphPath,documentedConnectivityProbe,
-        exportedProject,documentationGridLayout} from "./sim-adapter.js";
+        documentationGridLayout} from "./sim-adapter.js";
 
 const $=id=>document.getElementById(id);
 const clone=v=>structuredClone(v);
@@ -34,6 +35,7 @@ let playbackGeneration=0;
 let documentationWalk=null;
 let canvas;
 let importer;
+let projects;
 let faultLab;
 let kernelReplay;
 let trainingLab;
@@ -309,6 +311,7 @@ function updateView(){
 function setSource(verified,name,info={},autoLayout=false){
   if(!/^[a-f0-9]{64}$/.test(verified?.sourceDocumentSha256||""))
     throw Error("Valideringskvittot saknar ett källbundet SHA-256.");
+  projects?.invalidatePendingLoads();
   cancelPreview();
   kernelReplay?.reset();
   faultLab?.reset();
@@ -1191,149 +1194,6 @@ function applyELK(){
     {project:state.view,paths,preview:false});
   canvas.fit();dirty();renderInspector();
   if(documentationPreview)notice("Endast dokumentationslayouten omordnades, ingen motorfakta ändrades.");
-}
-async function doImport(files){
-  const file=files?.[0];if(!file)return;
-  const incoming=[...files];
-  if(incoming.some(f=>!/.(json|sim)$/i.test(f.name))){
-    // CSV/XLSX/ODS are inspected under the ORIGINAL legacy review dialog.
-    // No source facts are imported until a MappingView and explicit
-    // approval have passed the Sim native /api/import/apply boundary.
-    $("external-dialog").showModal();
-    $("external-dialog").scrollTop=0;
-    $("external-file-choices").textContent=incoming.map(x=>x.name).join("\n");
-    await importer.inspect(incoming);
-    return;
-  }
-  if(incoming.length!==1)throw Error("Importera en projektfil per gång.");
-  if(state.dirty && state.view?.nodes.length &&
-      !window.confirm("Ersätta osparade ändringar med den importerade filen?"))return;
-  if(file.size>4*1024*1024)throw Error("Projektfilen överskrider 4 MiB.");
-  const text=await file.text();
-  const parsed=JSON.parse(text);
-  const wrapper=parsed.document?parsed:{document:parsed,viewLayout:{}};
-  let doc=wrapper.document;
-  if(doc.schemaVersion!==3){
-    doc=(await api("/api/projects/migrate",{document:doc,targetVersion:3})).document;
-  }
-  const verified=await validateSource(doc,wrapper.viewLayout||{positions:{},zoom:1});
-  setSource(verified,wrapper.name||file.name.replace(/\.(sim|json)$/i,""),
-    {saved:false},!Object.keys(verified.viewLayout.positions).length);
-  details("Import verifierad som Sim v3. Inga nätverksfakta har infererats.");
-}
-async function doSave(){
-  if(!state.document)return;
-  if(canvas.interaction?.kind==='node')
-    throw Error("Avsluta pågående nodflytt innan projektet sparas.");
-  capturePresentation();
-  const epoch=state.epoch;
-  if(state.projectId&&!state.networkDirty){
-    const snapshot=JSON.stringify(state.layout);
-    const reply=await api("/api/projects/layout",{
-      projectId:state.projectId,baseDocumentRevision:state.sourceRevision,
-      baseLayoutRevision:state.baseLayoutRevision,viewLayout:clone(state.layout)
-    });
-    if(epoch!==state.epoch)throw Error("Layoutsvaret hör till en äldre arbetsyta.");
-    if(reply.document.id!==state.document.id||
-       reply.document.revision!==state.sourceRevision)
-      throw Error("Layoutsvaret ändrade otillåtet nätverksrevisionen.");
-    if(JSON.stringify(state.layout)!==snapshot){
-      state.baseLayoutRevision=reply.layoutRevision;
-      throw Error("Layouten flyttades under sparningen. Spara den nya placeringen igen.");
-    }
-    state.layout=reply.viewLayout;
-    state.baseLayoutRevision=reply.layoutRevision;
-    state.dirty=false;
-    notice("Sparat atomiskt: layoutrevision "+reply.layoutRevision+
-      " · nätverksrevision oförändrad ("+reply.revision+").");
-    await listProjects();
-    return;
-  }
-  const layoutSnapshot=JSON.stringify(state.layout);
-  const payload={name:state.name,document:state.document,
-    viewLayout:clone(state.layout)};
-  if(state.projectId){
-    payload.projectId=state.projectId;
-    payload.baseRevision=state.baseRevision;
-    payload.baseLayoutRevision=state.baseLayoutRevision;
-  }
-  const response=await api("/api/projects/save",payload);
-  if(epoch!==state.epoch)throw Error("Sparsvaret hör till en äldre arbetsyta.");
-  if(JSON.stringify(state.layout)!==layoutSnapshot)
-    throw Error("Noden flyttades under sparningen. Den nya placeringen finns kvar; spara igen.");
-  const verified=await validateSource(response.document,response.viewLayout);
-  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under kontroll av sparsvaret.");
-  if(JSON.stringify(state.layout)!==layoutSnapshot)
-    throw Error("Noden flyttades under sparverifieringen. Spara den nya placeringen igen.");
-  setSource(verified,response.name,{saved:true,projectId:response.id,
-    baseRevision:response.revision});
-  details("Sparat atomiskt: revision "+response.revision);
-  await listProjects();
-}
-async function listProjects(){
-  const response=await api("/api/projects");
-  const select=$("saved-projects"),current=select.value;
-  select.replaceChildren();
-  const blank=document.createElement("option");blank.textContent="Välj sparat projekt…";blank.value="";
-  select.append(blank);
-  for(const p of response.items){
-    const o=document.createElement("option");o.value=p.id;
-    o.textContent=p.name+" · rev "+p.revision;select.append(o);
-  }
-  if([...select.options].some(o=>o.value===current))select.value=current;
-}
-async function openSaved(){
-  const id=$("saved-projects").value;if(!id)throw Error("Välj ett sparat projekt.");
-  if(state.dirty && !window.confirm("Öppna sparat projekt och kasta osparade ändringar?"))return;
-  const p=await api("/api/projects/"+encodeURIComponent(id));
-  let doc=p.document;
-  const saved=doc.schemaVersion===3;
-  if(!saved)doc=(await api("/api/projects/migrate",{document:doc,targetVersion:3})).document;
-  const verified=await validateSource(doc,p.viewLayout);
-  setSource(verified,p.name,{projectId:saved?p.id:null,
-    baseRevision:saved?p.document.revision:null,saved},false);
-  details(saved?"Sparat v3-projekt öppnat.":"Äldre projekt migrerat till ny osparad v3-kopia.");
-}
-async function exportSpreadsheet(format){
-  if(format!=="xlsx"&&format!=="ods")throw Error("Okänt dokumentationsformat.");
-  const epoch=state.epoch;
-  const response=await api("/api/export/spreadsheet",{
-    document:clone(state.document),format
-  });
-  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under exporten.");
-  if(response.filename!=="network-documentation."+format ||
-     response.sourceDocumentId!==state.document.id ||
-     response.sourceRevision!==state.document.revision ||
-     response.claim!=="SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE" ||
-     response.excludesViewLayout!==true ||
-     !/^[0-9a-f]{64}$/.test(response.sha256)){
-    throw Error("Servern returnerade ett felaktigt eller otillräckligt exportkvitto.");
-  }
-  const bytes=Uint8Array.from(atob(response.contentBase64),
-    c=>c.charCodeAt(0));
-  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
-  const actual=[...digest].map(n=>n.toString(16).padStart(2,"0")).join("");
-  if(actual!==response.sha256)throw Error("Dokumentationsfilens SHA-256 är felaktig.");
-  if(epoch!==state.epoch)throw Error("Arbetsytan ändrades före nedladdningen.");
-  const mime=format==="xlsx"?
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-    "application/vnd.oasis.opendocument.spreadsheet";
-  const blob=new Blob([bytes],{type:mime});
-  const link=document.createElement("a");
-  const url=URL.createObjectURL(blob);
-  link.href=url;link.download=response.filename;
-  document.body.append(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1200);
-  notice("XLSX/ODS-dokumentation skapad med SHA-256-kontroll, utan X/Y. "+
-    "Detta är källfakta, INTE en observerad nätverkssimulering.");
-}
-function downloadProject(){
-  capturePresentation();
-  const payload=exportedProject(state.document,state.layout,state.name);
-  const blob=new Blob([JSON.stringify(payload,null,2)+"\n"],{type:"application/json"});
-  const link=document.createElement("a");const url=URL.createObjectURL(blob);
-  link.href=url;link.download=(state.name.replace(/[^A-Za-z0-9_-]+/g,"_")||"sim")+".sim";
-  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);
 }
 function showContext(e){
   const nodeEl=e.target.closest?.("[data-node-id]");
@@ -2263,16 +2123,17 @@ function bind(){
   click("new-project",async()=>{
     if(state.dirty&&state.view?.nodes.length&&
         !window.confirm("Kasta osparade ändringar?"))return;
+    projects.invalidatePendingLoads();
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
   click("load-example",()=>window.location.assign("/advanced"));
-  click("save-project",doSave);
-  click("export-project",downloadProject);
-  click("export-xlsx",()=>exportSpreadsheet("xlsx"));
-  click("export-ods",()=>exportSpreadsheet("ods"));
-  click("open-project",openSaved);
+  click("save-project",(...args)=>projects.saveProject(...args));
+  click("export-project",(...args)=>projects.downloadProject(...args));
+  click("export-xlsx",()=>projects.exportSpreadsheet("xlsx"));
+  click("export-ods",()=>projects.exportSpreadsheet("ods"));
+  click("open-project",(...args)=>projects.openProject(...args));
   click("import-project",()=>$("import-file").click());
   click("preview-tables",()=>$("preview-dialog").showModal());
   click("preview-close",()=>$("preview-dialog").close());
@@ -2308,8 +2169,11 @@ function bind(){
       dirty();
     }
   });
+  projects=attachSimProjects({$,state,api,validateSource,setSource,
+    capturePresentation,notice,details,importer,getCanvas:()=>canvas});
   $("import-file").addEventListener("change",async e=>{
-    try{await doImport(e.target.files);}catch(ex){details("Import avvisad: "+ex.message);}
+    try{await projects.importProject(e.target.files);}
+    catch(ex){details("Import avvisad: "+ex.message);}
     finally{e.target.value="";}
   });
   click("probe-toggle",()=>{
@@ -2368,7 +2232,7 @@ async function initialize(){
     await api("/api/auth/check",{});
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
-    await listProjects();
+    await projects.refreshProjectList();
     details("Sim v3 + verklig OMNeT++/INET · YadiLab legacy-arbetsyta. "
       +"UI är delvis inkopplat; saknade motorbindningar markeras uttryckligen.");
   }catch(e){details(e.message);if(!sessionStorage.getItem(KEY))

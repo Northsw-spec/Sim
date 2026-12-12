@@ -4,6 +4,8 @@ Real interactions/ELK worker need Chrome; these tests do not claim packets.
 """
 import hashlib
 import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -20,7 +22,8 @@ class LegacyUiTransplantTests(unittest.TestCase):
         # Legacy presentation from booting in a REAL browser.
         from sim.app import SimRequestHandler
         handler = object.__new__(SimRequestHandler)
-        for name in ("documentation-layout.js", "documentation-rail-router.js"):
+        for name in ("documentation-layout.js", "documentation-rail-router.js",
+                     "sim-projects.js"):
             with self.subTest(asset=name):
                 supplied = handler._legacy_asset("/legacy/" + name)
                 self.assertIsNotNone(supplied)
@@ -341,16 +344,18 @@ class LegacyUiTransplantTests(unittest.TestCase):
 
     def test_export_controls_replay_only_source_documentation(self):
         ui=(ASSET/"sim-ui.js").read_text(encoding="utf-8")
+        projects=(ASSET/"sim-projects.js").read_text(encoding="utf-8")
         self.assertIn('click("export-xlsx"',ui)
         self.assertIn('click("export-ods"',ui)
-        self.assertIn('"/api/export/spreadsheet"',ui)
-        self.assertIn("SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",ui)
-        self.assertIn("response.sha256",ui)
-        self.assertIn("excludesViewLayout",ui)
+        self.assertIn('"/api/export/spreadsheet"',projects)
+        self.assertIn("SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",projects)
+        self.assertIn("response.sha256",projects)
+        self.assertIn("excludesViewLayout",projects)
 
     def test_legacy_frontend_cannot_import_old_network_core(self):
         source="\n".join(p.read_text(encoding="utf-8") for p in
-                         [ASSET/"sim-ui.js",ASSET/"sim-adapter.js"])
+                         [ASSET/"sim-ui.js",ASSET/"sim-adapter.js",
+                          ASSET/"sim-projects.js"])
         for bad in ("/api/icmp/echo","/api/dhcp/dora","network_core/",
                     "import {simulate", "legacyNetworkEngine"):
             self.assertNotIn(bad,source)
@@ -358,6 +363,15 @@ class LegacyUiTransplantTests(unittest.TestCase):
         self.assertIn('ENGINE_VECTOR_OBSERVATION_ONLY',source)
         self.assertIn('"/api/runs/"',source)
         self.assertIn('"/api/projects/validate"',source)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
+    def test_legacy_project_lifecycle_rejects_stale_open_and_import_responses(self):
+        result=subprocess.run(
+            ["node",str(ROOT/"tests/legacy_projects_test.mjs")],cwd=ROOT,
+            capture_output=True,text=True,timeout=15,check=False,
+        )
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(result.stdout.count("PASS "),2)
 
 
 if __name__=="__main__":
