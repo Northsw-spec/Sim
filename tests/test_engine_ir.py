@@ -212,7 +212,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
                       universal_fallback)
         nonoverlapping = replace(base, settings=base.settings + (
             narrow[0], EngineSetting("pattern", "numApps", 4,
-                                     pattern="*.unrelated-node"),
+                                     pattern="*.unrelatedNode"),
         ))
         self.assertIs(validate_engine_ir(nonoverlapping, INVENTORY),
                       nonoverlapping)
