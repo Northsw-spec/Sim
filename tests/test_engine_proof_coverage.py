@@ -675,8 +675,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         scale = next(item for item in MANIFEST["suites"]
                      if item["id"] == "v3-scale-evidence")
         identity = "two-switch-50-mixed-icmp-udp-tcp"
-        self.assertEqual(scale["expectedCases"], 9)
-        self.assertEqual(len(scale["allCaseIds"]), 9)
+        self.assertEqual(scale["expectedCases"], 10)
+        self.assertEqual(len(scale["allCaseIds"]), 10)
         self.assertIn(identity, scale["requiredCaseIds"])
         self.assertIn(identity, scale["allCaseIds"])
         self.assertNotIn(identity, scale.get("observationOnlyIds", []))
@@ -700,7 +700,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 96)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 97)
         self.assertEqual(len(MANIFEST["suites"]), 16)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

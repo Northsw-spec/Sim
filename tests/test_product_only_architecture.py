@@ -39,7 +39,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
             )
         )
         self.assertEqual(len(required["suites"]), 16)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"]), 96)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"]), 97)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)

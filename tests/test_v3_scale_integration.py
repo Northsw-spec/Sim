@@ -144,6 +144,15 @@ class V3NativeScaleTests(unittest.TestCase):
                                  destination)
                 self.assertEqual(len(expected["assertions"]), 3)
 
+    def test_500_host_native_proof_case_compiles_and_has_real_assertions(self):
+        doc, expected = self._build(500, "two-switch", sources=1)
+        self.assertEqual(len(expected["assertions"]), 3)
+        self.assertEqual({a["scalar"] for a in expected["assertions"]},
+                         {"Pings sent", "pingRxSeq:count", "ping loss rate (%)"})
+        compiled = compile_document(doc, INV)
+        self.assertEqual(len(compiled.module_names), 503)
+        self.assertIn('app[0].destAddr = "10.77.1.246"', compiled.ini_source)
+
     def test_invalid_traffic_source_cardinality_is_rejected(self):
         with self.assertRaises(ValueError):
             self._build(25, sources=17)

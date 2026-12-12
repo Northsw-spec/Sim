@@ -253,7 +253,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=45)
     parser.add_argument("--extended", action="store_true",
-                        help="also run 500- and 1000-host real-engine cases; not in mandatory CI")
+                        help="also run a 1000-host real-engine case; not in mandatory CI")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -270,12 +270,10 @@ def main() -> int:
         (50, "two-switch", True, 10),
         (100, "two-switch", True, 10),
         (250, "two-switch", True, 1),
+        (500, "two-switch", True, 1),
     ]
     if args.extended:
-        matrix.extend([
-            (500, "two-switch", True, 1),
-            (1000, "two-switch", True, 1),
-        ])
+        matrix.append((1000, "two-switch", True, 1))
     rows = []
     for count, topology, traffic, sources in matrix:
         suffix = ("ping" + (str(sources) if sources > 1 else "")) if traffic else "idle"
@@ -317,7 +315,7 @@ def main() -> int:
         "schemaVersion": 1, "suite": "v3-typed-real-inet-scale",
         "status": "PASS", "cases": len(rows), "commitSha": rows[0]["commitSha"],
         "memoryIsSampledNotAnExactPeak": True,
-        "scope": "10/25/50/100/250-host star/two-switch; 1 or 10 ICMP sources; idle control; additional 50-host two-switch simultaneous 10 ICMP+1 TCP+1 UDP; --extended additionally runs 500/1000; bounded native proof only",
+        "scope": "10/25/50/100/250/500-host star/two-switch; 1 or 10 ICMP sources; idle control; additional 50-host two-switch simultaneous 10 ICMP+1 TCP+1 UDP; --extended additionally runs 1000; bounded native proof only",
         "results": rows,
     }
     _write(output / "scale-report.json", report)
