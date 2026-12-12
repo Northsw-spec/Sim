@@ -2,11 +2,11 @@
 
 **Uppdaterad:** 2026-12-12  
 **Gäller:** `Northsw-spec/Sim`  
-**Senast verifierade integrerade baslinje:** `main` @ `538753d56858ea62556aaa27cf5a20bf63d157f6` (squash-merge av PR #3, 2026-12-12).  
-**Föregående utvecklingsspår:** PR #3 mergad; `feature/protocol-neutral-domain-v3` raderad.  
-**Aktiv fas:** `P0-CI-GOVERNANCE`  
-**Fasstatus:** `IN_PROGRESS` – **inte levererad**.  
-**Aktivt implementationsspår:** [PR #4](https://github.com/Northsw-spec/Sim/pull/4) (Draft), `maintenance/post-merge-ci-governance` → `main`.  
+**Senast verifierade integrerade baslinje:** `main` @ `a52bed225581fbc9bc2712317bcf1b1961e5aba5` (squash-merge av PR #4, 2026-12-12; efterföljande Static, Linux och pinned engine PASS på exakt denna SHA).  
+**Avslutade utvecklingsspår:** PR #3 och PR #4 mergade; respektive tillfälliga remote-branch raderad.  
+**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE** (verifierad efter merge och aktivt branchskydd 2026-12-12).  
+**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**; starta först efter avslutad status-PR och verifierad `main`.  
+**Aktuellt administrativa spår:** `P0-STATUS-SYNC` — **IN_PROGRESS** i en enda tillfällig dokumentations-PR [#5](https://github.com/Northsw-spec/Sim/pull/5) på `docs/p0-closeout-phase-sync` → `main`; ingen P1-produktkod ingår.  
 **Produktstatus:** Teknisk baslinje integrerad; **inte produktionsklar eller Packet Tracer-ekvivalent**.
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
@@ -24,33 +24,38 @@
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
-**Aktuell tillämpning:** `main` + `maintenance/post-merge-ci-governance` (PR #4 Draft). Behåll just denna tillfälliga branch tills PR #4 är färdiggranskad, uttryckligen godkänd för merge, mergad och efterverifierad. Skapa ingen parallell branch. Denna stående branchpolicy upphäver äldre påståenden om att all framtida utveckling måste ske i den gamla PR #3 eller kräver en permanent extra branch. Den upphäver **inte** förbuden mot gissade nätverksfakta, alternativa simulatorer och falsk native-evidens.
+**Aktuell tillämpning:** PR #4 mergades på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Dess tillfälliga branch är borttagen, och GitHub visade därefter endast `main` före att denna administrativa dokumentationsbranch skapades. Nu gäller `main` + `docs/p0-closeout-phase-sync` (en enda Draft-PR #5). Skapa ingen parallell branch. Efter godkänd merge och verifiering av den nya `main`-SHA:n ska även denna branch raderas. Denna stående branchpolicy upphäver äldre påståenden om att all framtida utveckling måste ske i den gamla PR #3 eller kräver en permanent extra branch. Den upphäver **inte** förbuden mot gissade nätverksfakta, alternativa simulatorer och falsk native-evidens.
 
-## Pågående arbete: P0 – CI-reparation och leveransstyrning
+## P0 – avslutad CI-reparation och leveransstyrning (DONE)
 
-**Mål:** Återställa branchoberoende CI efter squash-merge/radering av PR #3-branchen, uppdatera styrdokumentens status och etablera skyddad förändringskontroll för `main`.
+**Slutbeslut 2026-12-12:** P0:s sex definierade exitvillkor har verifierats. PR #4 mergades med användarens uttryckliga godkännande genom squash-commit `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. PR #4:s sista verifierade HEAD var `897b1d60ab1cdd6d9304490e143a8edb4c9661f4`. Dessa SHA:er är olika; efter merge kördes samtliga tre relevanta workflowfamiljer igen på exakt `main`-SHA:n.
 
-**Verifierade baslinjeobservationer 2026-12-12:**
-- Efter raderingen är `main` enda tidigare kvarvarande branch. Ny underhållsbranch skapad specifikt för detta uppdrag.
-- `main` @ `538753d` och tidigare verifierad PR #3 HEAD `6fe549c57d36e0189aa0d02ba8500a7faa71165d` har identiska Git-träd men **olika commit-SHA** (squash). Ingen av de äldre HEAD-testerna är ett test på den nya `main`-SHA:n.
-- Historiska CI-resultat på `6fe549c`: Static CI, Linux-bygge och pinned engine **PASS**; native-acceptansmatris enligt `docs/CAPABILITY_STATUS_2026-12-12.md`: 97 fall, **90 beteendeassertade + 7 `ENGINE_TESTED`**. De 7 är inte beteendebevis.
-- Före P0-arbetet pekade tre Actions-workflows på den raderade branchen eller krävde dess namn och `main` saknade branchskydd.
+**Verkliga post-merge-kontroller på `main`:**
 
-**P0-acceptans (alla måste vara verifierade innan DONE):**
-1. Static CI kör vid PR mot `main` och push till `main`; inga villkor refererar till raderad feature-branch.
-2. Linux-appbuild och riktig pinned OMNeT++/INET-matris kör på relevanta PR-ändringar mot `main`, med explicit verifierad source-SHA och fulla råbevis; tillämpliga push-körningar på `main` går också att utlösa. Ett hoppat över jobb är **inte PASS**.
-3. En regression blockerar framtida workflow-konfigurationer med gamla branchberoenden och kontrollerar att relevanta PR-/push-triggers och SHA-val finns.
-4. README, MASTERPROMPT, STYRDOKUMENT och statusrapport länkar hit och behandlar PR #3 som **mergad historik**, inte aktuell draft.
-5. Underhålls-PR är granskad, samtliga relevanta workflow-jobb avslutade gröna på korrekt HEAD, råbevis sparade; **ägaren godkänner uttryckligen merge**.
-6. Efter godkänd merge kontrolleras `main` på dess faktiska nya SHA genom riktiga CI-körningar (Static, Linux och pinned engine). Branch protection/ruleset för `main` är aktiverat med PR-krav och obligatoriska checks. Om behörighet saknas: **P0 förblir BLOCKED**, inte DONE.
+| Grind | Resultat på `a52bed225581fbc9bc2712317bcf1b1961e5aba5` | Länk |
+|---|---|---|
+| Static CI, Python-kontrakt och riktig browser-smoke | **PASS** (båda jobben exekverade och godkända) | [Run 48992124746](https://github.com/Northsw-spec/Sim/actions/runs/48992124746) |
+| Körbar Linux-app och paketering | **PASS** (verkligt jobb exekverat) | [Run 48992124696](https://github.com/Northsw-spec/Sim/actions/runs/48992124696) |
+| Pinned OMNeT++ 6.4.0 / INET 4.7.0 | **PASS** (verkligt motorjobb exekverat) | [Run 48992124758](https://github.com/Northsw-spec/Sim/actions/runs/48992124758) |
+| Motorbevis bevarade | **JA**; `v3-pinned-raw-evidence-48992124758`, ca 21,8 MB; uppgiven expiration 2027-01-11 UTC | [Artifacts – run 48992124758](https://github.com/Northsw-spec/Sim/actions/runs/48992124758) |
 
-**Beslutsägare:** repoägaren för merge, regler och ändrad prioritet. **Ingen automatisk merge, ingen force-push, inga parallella implementations-PR:er.**
+**Main-skydd:** [GitHub ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914), namn `main`, `enforcement: active`, inkluderar default-branch och ingen bypass. Reglerna blockerar radering och icke-fast-forward, kräver Pull Request, tillåter linjär historik och obligatoriska två Static CI-kontexter:
+- `Python contracts and static checks (no engine claimed)`
+- `Real supported browser UI smoke (engine unavailable on purpose)`
+
+Antalet obligatoriska godkännande-reviews är **0** (ägaren kan använda samma enda-PR-flöde). Path-filtrerade Linux-/native-jobb är **inte alltid obligatoriska statuskontexter i ruleset** men måste utföras och passera för tillämpliga produkt-/motorändringar enligt styrdokumenten. Ett saknat, överhoppat eller rött relevant jobb är aldrig ett leveransbevis.
+
+**Branch-städning:** Efter PR #4 visade GitHub endast `main`, inga öppna PR och skyddad default-branch. Den nuvarande `docs/p0-closeout-phase-sync` är den enda nya tillfälliga branchen och omfattar **enbart statussynkronisering**.
+
+**Evidensgräns:** Historisk PR #3 native-acceptans omfattade 97 fall: 90 beteendeassertade och 7 `ENGINE_TESTED` konstruktion-only. En grön post-merge-matris betyder inte att ej testade protokoll eller leverantörsbeteenden fungerar. Produkten är fortfarande inte fullständig eller godkänd för kommersiell distribution; säkerhets-, licens- och omfattningsgrindar består.
+
+**Efter detta dokumentations-PR:** Kontrollera att två obligatoriska Static CI-jobb passerar på exakt PR-HEAD, granska diffen och invänta ägarens uttryckliga mergegodkännande. Efter merge: verifiera ny `main` och radera tillfällig branch. Starta först därefter en **enda** P1-PR för appomfattande integrerad produktacceptans. Inga nya protokoll innan P1:s kritiska arkitekturgrind godkänts.
 
 ## Köordning efter P0
 
 | Fas | Status nu | Syfte | Exit-grind |
 |---|---|---|---|
-| `P0-CI-GOVERNANCE` | **IN_PROGRESS** | Reparera CI, styrdokument och `main`-skydd | Alla P0-kriterier ovan uppfyllda |
+| `P0-CI-GOVERNANCE` | **DONE** | CI, styrdokument och `main`-skydd verifierade på exakt commit | Slutbevis och ruleset redovisade ovan |
 | `P1-INTEGRATED-ACCEPTANCE` | NOT_STARTED | Appomfattande verifikation av v3-UI, verkliga OMNeT++/INET-scenarier, källbundna observationer, referensscenario-katalog, Linux-installation/paket och valda negativa/skal-/säkerhetsprov | Reproducerbara resultat på exakt HEAD; tydlig matris över VERIFIED/PARTIAL/BLOCKED och åtgärdade kritiska fel |
 | `P2-IPV6-NDP` | NOT_STARTED | Första större nya protokollfamiljen IPv6/ICMPv6/NDP genom kanonisk v3 → versionsbundna adaptrar → EngineIR → verklig native-motor | Positiva/negativa native-paket- och tillståndsassertioner, UI/API och oberoende replay; ingen fabricerad paketsemantik |
 | `P3-PROTOCOL-BREADTH` | NOT_STARTED | Prioriterad utbyggnad av DNS, NAT/PAT, ACL, DHCP, BGP m.fl. efter en funktion åt gången | Varje kapabilitet källförankrad, testad och dokumenterad; unsupported förblir fail-closed |
