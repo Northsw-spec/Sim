@@ -183,6 +183,40 @@ class EngineIRBoundaryTests(unittest.TestCase):
                 ))
                 self.assertIs(validate_engine_ir(agreeing, INVENTORY), agreeing)
 
+    def test_overlapping_narrow_ini_patterns_cannot_conflict_on_known_node(self):
+        plan = EngineIR.from_legacy(self._fixture())
+        host = plan.resolved_ned_names()[2]["host-b"]
+        # Exclude fixed-NED parameter authority to test INI/INI precedence
+        # independently; overlapping wildcard entries remain executable.
+        base = replace(plan, nodes=tuple(
+            replace(node, parameters={}) for node in plan.nodes
+        ))
+        narrow = (
+            EngineSetting("pattern", "numApps", 3, pattern="*." + host),
+            EngineSetting("pattern", "numApps", 4, pattern="**." + host),
+        )
+        for permutation in (narrow, tuple(reversed(narrow))):
+            with self.subTest(order=[s.pattern for s in permutation]):
+                ambiguous = replace(base, settings=base.settings + permutation)
+                with self.assertRaisesRegex(DocumentError,
+                                            "AMBIGUOUS_INI_AUTHORITY"):
+                    validate_engine_ir(ambiguous, INVENTORY)
+        agreeing = replace(base, settings=base.settings + (
+            narrow[0], replace(narrow[1], value=3),
+        ))
+        self.assertIs(validate_engine_ir(agreeing, INVENTORY), agreeing)
+        universal_fallback = replace(base, settings=base.settings + (
+            narrow[0], EngineSetting("pattern", "numApps", 4, pattern="**"),
+        ))
+        self.assertIs(validate_engine_ir(universal_fallback, INVENTORY),
+                      universal_fallback)
+        nonoverlapping = replace(base, settings=base.settings + (
+            narrow[0], EngineSetting("pattern", "numApps", 4,
+                                     pattern="*.unrelated-node"),
+        ))
+        self.assertIs(validate_engine_ir(nonoverlapping, INVENTORY),
+                      nonoverlapping)
+
     def test_unrelated_ini_path_is_not_mistaken_for_direct_ned_parameter(self):
         plan = EngineIR.from_legacy(self._fixture())
         with_ned = replace(plan, nodes=tuple(

@@ -305,9 +305,15 @@ def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
 
 def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     seen_settings: set[tuple[str, str, str]] = set()
+    # Restrict overlap claims to actual source-declared node module paths.
+    # No names of unbound runtime-created INET submodules are guessed.
+    narrow_patterns = [s for s in plan.settings
+                       if s.scope == "pattern" and s.pattern != "**"]
+    pattern_bindings: dict[tuple[str, str], tuple[tuple[type, str], int]] = {}
     qualified_paths: dict[str, str] = {}
     if (any(s.scope == "pattern" for s in plan.settings)
-            and any(node.parameters for node in nodes.values())):
+            and (any(node.parameters for node in nodes.values())
+                 or len(narrow_patterns) > 1)):
         # The generated root is computed from exactly the same canonical
         # EngineIR fingerprint used by the NED renderer.
         digest = hashlib.sha256(_canonical_json(plan.stable_fingerprint())
@@ -341,8 +347,27 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
             raise DocumentError("DUPLICATE_SETTING", "INI setting is defined more than once", path)
         seen_settings.add(key)
         validate_ini_value(setting.value, path + ".value")
-        # Direct, universal and literal exact-path selectors are provable.
-        # Do not silently accept contradictory NED authority in these cases.
+        # OMNeT++ 6.4 uses first-match wildcard precedence. The renderer
+        # sorts same-class patterns canonically, not in user-entered order.
+        # Conflicting *narrow* patterns matching one known source node and
+        # the same literal parameter path are therefore ambiguous authority.
+        # A universal ** is a deliberately last-priority fallback; direct
+        # module settings take precedence and are not compared here.
+        if setting.scope == "pattern" and setting.pattern != "**":
+            signature = (type(setting.value), _canonical_json(setting.value))
+            for node_id, qualified in qualified_paths.items():
+                if not _matches_ini_module_pattern(setting.pattern, qualified):
+                    continue
+                binding = (node_id, setting.path)
+                earlier = pattern_bindings.get(binding)
+                if earlier is not None and earlier[0] != signature:
+                    raise DocumentError(
+                        "AMBIGUOUS_INI_AUTHORITY",
+                        "overlapping INI patterns assign different values "
+                        + "to the same source node/parameter (earlier at "
+                        + f"$.settings[{earlier[1]}])", path,
+                    )
+                pattern_bindings[binding] = (signature, index)
         _check_fixed_ned_override(setting, nodes, qualified_paths, path)
         if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
             for ref in MODULE_REF_RE.findall(setting.value["value"]):

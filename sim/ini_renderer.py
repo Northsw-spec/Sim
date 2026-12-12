@@ -36,8 +36,10 @@ def render_ini(
     # assignments. Sorting the final key lexically alone is unsafe:
     # "**.numApps" sorts before "*.host.numApps" even though the
     # explicit module assignment should be authoritative. Do not invent
-    # a Python wildcard matcher or infer user-supplied pattern overlap.
-    # Instead guarantee the one ordering we can prove from the source:
+    # all unknown runtime-generated module paths from source patterns.
+    # IR validation additionally rejects conflicting same-class patterns
+    # proven to overlap on a declared source node. Instead guarantee the
+    # one ordering we can prove for all generated INI entries:
     # explicit modules before all patterns, and the universal "**"
     # selector after all narrower patterns. Keep deterministic ordering
     # within each class for canonical-v3 permutation invariance.
