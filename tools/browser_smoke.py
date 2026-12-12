@@ -183,6 +183,14 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("native root child parameters lost on seed edit")
                     # Exercise the actual editor's typed native PingApp roundtrip.
                     v3page.locator("#field-native-root-module-parameters").fill("{}")
+                    # An invalid ping count must be rejected by the actual
+                    # server model, and the editor must remain open to repair.
+                    v3page.locator("#field-native-root-icmp-probe").fill(
+                        '{"source":"client","destination":"server","count":0}')
+                    v3page.locator("#confirm-edit").click()
+                    expect(v3page.locator("#editor-dialog")).to_be_visible(timeout=12000)
+                    expect(v3page.locator("#editor-error")).to_contain_text(
+                        "INVALID_NATIVE_ICMP_PROBE", timeout=12000)
                     v3page.locator("#field-native-root-icmp-probe").fill(
                         '{"source":"client","destination":"server","count":3}')
                     v3page.locator("#confirm-edit").click()
