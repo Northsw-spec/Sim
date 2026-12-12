@@ -15,6 +15,34 @@ from .domain import DocumentError
 from .source_contracts import _require_exact_json_tree
 
 
+def _copy_inventory(value: Any, memo: dict[int, Any]) -> Any:
+    """Copy exact JSON containers once, preserving aliases within the snapshot.
+
+    Sharing immutable leaves is safe. Memoize before descent so cycles still
+    reach the canonical encoder and are rejected by the usual domain check.
+    """
+    kind = type(value)
+    if kind is str or kind is int or kind is float or kind is bool or value is None:
+        return value
+    identity = id(value)
+    if identity in memo:
+        return memo[identity]
+    if kind is dict:
+        result = {}
+        memo[identity] = result
+        for key, child in value.items():
+            if type(key) is not str:
+                raise TypeError("expected string key")
+            result[key] = _copy_inventory(child, memo)
+        return result
+    if kind is list:
+        items = []
+        memo[identity] = items
+        items.extend(_copy_inventory(child, memo) for child in value)
+        return items
+    raise TypeError("expected exact JSON value")
+
+
 @dataclass(frozen=True)
 class PinnedInventoryContext:
     baseline: dict[str, Any]
@@ -42,7 +70,13 @@ class PinnedInventoryContext:
     def capture(
         cls, inventory: Mapping[str, Any], adapter_id: str,
     ) -> "PinnedInventoryContext":
-        baseline = deepcopy(dict(inventory))
+        try:
+            baseline = _copy_inventory(dict(inventory), {})
+        except (TypeError, ValueError, OverflowError, RecursionError) as error:
+            raise DocumentError(
+                "UNSAFE_BINDING_EFFECT",
+                adapter_id + " corrupted the pinned NED inventory structure",
+            ) from error
         canonical = cls._signature(baseline, adapter_id)
         # Exact JSON-only input is already enforced by _signature. Preserve
         # original mapping insertion order for adapters that iterate NED

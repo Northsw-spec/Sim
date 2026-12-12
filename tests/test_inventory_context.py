@@ -32,6 +32,31 @@ class InventoryContextTests(unittest.TestCase):
             context.verify_after_adapter(first, original, "example")
         context.verify_after_adapter(second, original, "example")
 
+    def test_capture_preserves_internal_aliases_but_never_caller_containers(self):
+        shared = {"values": [True, 1, 1.0, -0.0, None, "åäö"]}
+        source = {"left": shared, "right": shared}
+        context = PinnedInventoryContext.capture(source, "example")
+        self.assertIs(context.baseline["left"], context.baseline["right"])
+        self.assertIsNot(context.baseline["left"], shared)
+        shared["values"].append("drift")
+        self.assertNotIn("drift", context.baseline["left"]["values"])
+        self.assertEqual(context.fresh_adapter_inventory(), context.baseline)
+        with self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+            context.verify_shared_sources(source, "example")
+
+    def test_capture_rejects_cycles_and_coercions_before_adapter_execution(self):
+        class PretendJson(dict):
+            def __deepcopy__(self, memo):
+                return {}
+
+        cycle = []
+        cycle.append(cycle)
+        for value in (cycle, PretendJson(), {1: "not a string key"}, (1,),
+                      float("inf"), float("nan")):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    DocumentError, "UNSAFE_BINDING_EFFECT"):
+                PinnedInventoryContext.capture({"nested": value}, "example")
+
     def test_snapshot_parser_preserves_order_values_and_adapter_isolation(self):
         from unittest.mock import patch
 
