@@ -733,6 +733,51 @@ class AppServiceTests(unittest.TestCase):
                     server.server_close()
                     server_thread.join(timeout=2)
 
+    def test_runner_preserves_first_stop_reason(self):
+        for cause, status, message in (
+            ("storage", "RESOURCE_LIMIT", "storage quota exceeded"),
+            ("stdout", "RESOURCE_LIMIT", "runner output limit exceeded"),
+            ("deadline", "TIMEOUT", "run exceeded its total time limit"),
+            ("user", "CANCELLED", None),
+        ):
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as temporary:
+                state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                                 "test-key", "test-csrf")
+                run_id = "9" * 32
+                root = state.runs_root / run_id
+                root.mkdir()
+                state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                      "runDirectory": str(root), "createdAt": "test"}
+                runner = mock.Mock(pid=800001, returncode=1)
+                runner.poll.side_effect = [None, None, 1, 1, 1]
+                runner.wait.return_value = 1
+
+                def launch(*args, stdout, **kwargs):
+                    if cause == "stdout":
+                        stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
+                        stdout.flush()
+                    if cause == "user":
+                        (root / "cancel.request").touch()
+                    return runner
+
+                with (
+                    mock.patch("sim.app.compile_document"),
+                    mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                    mock.patch("sim.app.subprocess.Popen", side_effect=launch),
+                    mock.patch.object(state, "_run_storage_bytes",
+                                      return_value=state.MAX_RUN_BYTES + (cause == "storage")),
+                    mock.patch("sim.app.time.sleep"),
+                    mock.patch("sim.app.time.monotonic",
+                               side_effect=[0, 211, 211, 211, 211, 211]),
+                    mock.patch("sim.app.read_runner_control_file") as control_reader,
+                ):
+                    state._run_worker(run_id, {"scenarioId": "direct-hosts"}, root)
+                    control_reader.assert_not_called()
+                result = state.get_run(run_id)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["error"], message)
+                self.assertEqual(result["exitCode"], 1)
+
     def test_fast_exiting_runner_cannot_bypass_control_output_limit(self):
         """A child can finish before the supervisor polls even once."""
         with tempfile.TemporaryDirectory() as temporary:

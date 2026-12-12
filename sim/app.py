@@ -347,21 +347,20 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                 self._update_run(run_id, status="RUNNING", updatedAt=now_utc(), process=process, processKind="runner", processGroupId=process.pid, extensionManifest=str(extension_manifest) if extension_manifest else None)
                 cancel_started: float | None = None
                 while process.poll() is None:
-                    if cancel_file.exists() or self._shutting_down.is_set():
-                        reason = "cancelled"
-                        cancel_started = cancel_started or time.monotonic()
-                    elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
-                        reason = "storage quota exceeded"
-                        cancel_file.touch(exist_ok=True)
-                        cancel_started = cancel_started or time.monotonic()
-                    elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
-                        reason = "runner output limit exceeded"
-                        cancel_file.touch(exist_ok=True)
-                        cancel_started = cancel_started or time.monotonic()
-                    elif time.monotonic() - started > 210:
-                        reason = "run exceeded its total time limit"
-                        cancel_file.touch(exist_ok=True)
-                        cancel_started = cancel_started or time.monotonic()
+                    # The marker is also written when supervision stops a run.
+                    # Its presence on the next poll must not replace the first cause.
+                    if reason is None:
+                        if cancel_file.exists() or self._shutting_down.is_set():
+                            reason = "cancelled"
+                        elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
+                            reason = "storage quota exceeded"
+                        elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
+                            reason = "runner output limit exceeded"
+                        elif time.monotonic() - started > 210:
+                            reason = "run exceeded its total time limit"
+                        if reason is not None:
+                            cancel_file.touch(exist_ok=True)
+                            cancel_started = time.monotonic()
                     if cancel_started is not None and time.monotonic() - cancel_started > 3:
                         self._terminate_recorded_engine_group(run_root, grace=0.5)
                         self._terminate_process_group(process, grace=0.5)
