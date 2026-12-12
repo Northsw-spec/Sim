@@ -17,7 +17,7 @@ class ApiClientTests(unittest.TestCase):
             capture_output=True, text=True, timeout=15, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.count("PASS "), 6)
+        self.assertEqual(result.stdout.count("PASS "), 9)
 
 
 if __name__ == "__main__":

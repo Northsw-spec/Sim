@@ -86,3 +86,25 @@ a browser UI module; its PCAP observations are not OMNeT++ behavior proof.
 Both assets are explicitly served by the local app and loaded before
 the editor consumers. Source-only Node tests and the real browser smoke
 exercise their integration. No network protocol behavior is synthesized.
+
+## Editor module ownership
+
+The classic v1/v2 workspace keeps its existing deferred-script entrypoint.
+`api-client.js` owns authenticated HTTP, JSON error translation and binary
+evidence downloads; it does not mutate editor state. When no transport is
+injected, it resolves the current browser `fetch` at request time so tests and
+other same-origin interceptors can deliberately control delayed responses.
+`classic-document.js` owns pure v1/v2 document projections and interface
+reconciliation. `classic-runs.js` owns run start and polling, run history,
+evidence export, training evidence summaries and run-result rendering. It
+receives document validation, API and workspace callbacks from `app.js`.
+The workspace still owns the current document and invalidates an in-flight run
+when its content or epoch changes; the run controller rechecks that context
+after each awaited response.
+
+The classic entrypoint loads these modules before `app.js` and serves them
+through the same local static-asset map. The legacy entrypoint reuses only the
+shared API transport while retaining its ES-module component graph. The v3
+entrypoint continues to use its existing DHCP, run and native-root modules.
+These boundaries keep presentation and transport reusable while the server's
+canonical document validation and OMNeT++/INET execution remain authoritative.

@@ -42,6 +42,40 @@ assert.equal(lastRequest.options.headers["X-Sim-Access-Key"], undefined);
 assert.equal(keyReads, 2);
 console.log("PASS public health request");
 
+const previousFetch = globalThis.fetch;
+let dynamicFetchCalls = 0;
+globalThis.fetch = async()=>{
+  dynamicFetchCalls++;
+  return {ok:true, status:200, json:async()=>({current:true})};
+};
+try {
+  const dynamicTransport = create({getAccessKey:()=>"key", csrfToken:"csrf"});
+  assert.deepEqual(await dynamicTransport("/api/projects"), {current:true});
+  assert.equal(dynamicFetchCalls, 1);
+} finally {
+  globalThis.fetch = previousFetch;
+}
+console.log("PASS current fetch transport remains interceptable");
+
+const archive = new Blob(["raw-evidence"]);
+const archiveClient = create({getAccessKey:()=>"archive-key", csrfToken:"csrf",
+  fetchImpl:async(path, options)=>{
+    lastRequest = {path, options};
+    return {ok:true, status:200, blob:async()=>archive};
+  }});
+assert.equal(await archiveClient.download("/api/runs/run-1/evidence"), archive);
+assert.equal(lastRequest.path, "/api/runs/run-1/evidence");
+assert.equal(lastRequest.options.headers["X-Sim-Access-Key"], "archive-key");
+assert.equal(lastRequest.options.cache, "no-store");
+console.log("PASS authenticated binary download");
+
+const rejectedArchive = create({getAccessKey:()=>"archive-key", csrfToken:"csrf",
+  fetchImpl:async()=>({ok:false, status:403,
+    json:async()=>({error:{code:"ARCHIVE_UNAVAILABLE",message:"No archive"}})})});
+await assert.rejects(rejectedArchive.download("/api/runs/run-1/evidence"),
+  /^Error: No archive$/);
+console.log("PASS binary download error translation");
+
 const coded = create({
   getAccessKey:()=>"key", csrfToken:"csrf", includeErrorCode:true,
   fetchImpl:async()=>({ok:false, status:422,

@@ -102,11 +102,17 @@ class HttpApiTests(unittest.TestCase):
                         classic.index(b'src="/classic-document.js"'))
         self.assertLess(classic.index(b'src="/classic-document.js"'),
                         classic.index(b'src="/app.js"'))
+        self.assertLess(classic.index(b'src="/classic-runs.js"'),
+                        classic.index(b'src="/app.js"'))
         self.assertLess(page.index(b'src="/api-client.js"'),
                         page.index(b'src="/v3.js"'))
         api_status, api_client = self.call("GET", "/api-client.js", authenticated=False)
         self.assertEqual(api_status, 200)
         self.assertIn(b"SimApiClient", api_client)
+        runs_status, runs_module = self.call(
+            "GET", "/classic-runs.js", authenticated=False)
+        self.assertEqual(runs_status, 200)
+        self.assertIn(b"SimClassicRuns", runs_module)
         document_status, document_module = self.call(
             "GET", "/classic-document.js", authenticated=False)
         self.assertEqual(document_status, 200)
