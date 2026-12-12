@@ -130,6 +130,19 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
             ("delay", "duration"),
         ),
     ),
+    PhysicalPortContract(
+        id="inet-4.7.0-ethernet-hub-ethg-v1", inet_version=INET_VERSION,
+        # EthernetHub is a physical-layer WireJunction, not an IPv4 host.
+        # Its NED ethg[] vector is directly source-reviewed; native ICMP
+        # through two hub ports must be proven independently.
+        module_types=frozenset({"inet.node.ethernet.EthernetHub"}),
+        gate="ethg", media_kind="network.ethernet",
+        inet_interface_prefix="",
+        channel_types=frozenset({
+            "inet.node.ethernet.Eth100M",
+            "inet.node.ethernet.Eth1G",
+        }),
+    ),
 )
 
 
