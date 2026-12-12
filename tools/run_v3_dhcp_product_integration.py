@@ -197,7 +197,8 @@ def main() -> int:
                     "dhcpLastBoundIpv4U32"}
                     or any(not item["passed"] or item["matches"] != 1
                            for item in observed.values())
-                    or observed["dhcpT1RenewAcksAccepted"]["actual"] != 0
+                    or str(observed["dhcpT1RenewAcksAccepted"]["actual"]) != "0"
+                    or str(observed["dhcpLastBoundIpv4U32"]["actual"]) != "3221226084"
                     or observed["dhcpLastBoundIpv4U32"]["expected"] != 3221226084):
                 raise RuntimeError(
                     "native DHCP T1 loss/T2 rebind/address state not independently verified")

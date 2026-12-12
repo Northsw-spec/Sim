@@ -444,6 +444,11 @@ class ExecutableDhcpProductTests(unittest.TestCase):
         result = evaluate_assertions(expected, names, scalars)
         self.assertEqual(len(result), 7)
         self.assertTrue(all(item["passed"] for item in result))
+        by_scalar = {item["scalar"]: item for item in result}
+        # Native .sca scalar values remain text in evidence reports.
+        self.assertEqual(by_scalar["dhcpT1RenewAcksAccepted"]["actual"], "0")
+        self.assertEqual(by_scalar["dhcpLastBoundIpv4U32"]["actual"],
+                         "3221226084")
         self.assertEqual(classify_assertion_result(expected, result, []),
                          "SCENARIO_VERIFIED")
         for required in ("dhcpT1RenewRequestsSent", "dhcpT1RenewAcksAccepted",
