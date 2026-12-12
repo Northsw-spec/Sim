@@ -1,16 +1,15 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-**Uppdaterad** 2026-12-12  
-**Gäller** `Northsw-spec/Sim`  
-**Senast verifierade integrerade baslinje** `main` @ `15f470e85670546fb59a8fb57d0e173a073410f1`, squash-merge av [PR #5](https://github.com/Northsw-spec/Sim/pull/5). Den tidigare tillfälliga branchen är borttagen.  
-**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.  
-**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**.  
-**Aktiv PR** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`.  
-**Aktuell HEAD och CI** GitHub visar exakt HEAD i [commitlistan](https://github.com/Northsw-spec/Sim/pull/6/commits) och grindarnas resultat i [Checks](https://github.com/Northsw-spec/Sim/pull/6/checks). Resultat från den integrerade baslinjen tillhör basens SHA.  
-**Basens CI** [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49019636790), [Linux-bygge](https://github.com/Northsw-spec/Sim/actions/runs/49019636546) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/49019637065) exekverade och passerade på bas-SHA:n.  
-**Öppna grindar** Integrerad arkitekturacceptans, återverifiering av referenskatalogen och fullständig verifiering av aktuell P1-HEAD.  
-**Nästa prioritet** Kör det paketerade browserflödet och jämför den exporterade körningen med oberoende replay och det exakta källdokumentet. Se [P1:s integrationsrapport](P1_INTEGRATED_ACCEPTANCE.md).
-
+- **Uppdaterad** 2026-12-12
+- **Gäller** `Northsw-spec/Sim`
+- **Senast verifierade integrerade baslinje** `main` @ `15f470e85670546fb59a8fb57d0e173a073410f1`, squash-merge av [PR #5](https://github.com/Northsw-spec/Sim/pull/5). Den tidigare tillfälliga branchen är borttagen.
+- **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.
+- **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**.
+- **Aktiv PR** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`.
+- **Aktuell HEAD och CI** GitHub visar exakt HEAD i [commitlistan](https://github.com/Northsw-spec/Sim/pull/6/commits) och grindarnas resultat i [Checks](https://github.com/Northsw-spec/Sim/pull/6/checks). Resultat från den integrerade baslinjen tillhör basens SHA.
+- **Basens CI** [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49019636790), [Linux-bygge](https://github.com/Northsw-spec/Sim/actions/runs/49019636546) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/49019637065) exekverade och passerade på bas-SHA:n.
+- **Öppna grindar** Integrerad arkitekturacceptans, återverifiering av referenskatalogen och fullständig verifiering av aktuell P1-HEAD.
+- **Nästa prioritet** Kör det paketerade browserflödet och jämför den exporterade körningen med oberoende replay och det exakta källdokumentet. Se [P1:s integrationsrapport](P1_INTEGRATED_ACCEPTANCE.md).
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
 

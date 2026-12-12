@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     process = subprocess.run(
         ["bash", "-lc", launch], cwd=engine_root, text=True,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        timeout=170,
+        timeout=170, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     (build_root / "build.log").write_text(
         process.stdout, encoding="utf-8", errors="replace")

@@ -75,7 +75,7 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     fact("network.ipv4.address@1", "ip-a", "port-host-a-ethg-0",
          {"address": "invalid", "prefixLength": 24})
     page.locator("#confirm-edit").click()
-    expect(page.locator("#editor-error")).to_contain_text("IPv4")
+    expect(page.locator("#editor-error")).to_contain_text("INVALID_FACT_VALUE")
     expect(page.locator("#facts-list .v3-record")).to_have_count(0)
     page.locator("#field-data").fill('{"address":"192.0.2.1","prefixLength":24}')
     submit_editor()
@@ -164,15 +164,20 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             [sys.executable, str(distribution / "tools/verify_evidence.py"), str(manifest),
              "--inventory", str(distribution / "capabilities/inet-4.7.0.json"),
              "--engine-root", str(engine)],
-            check=True, text=True, capture_output=True, timeout=45,
+            text=True, capture_output=True, timeout=45,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         )
+        assert result.returncode == 0, result.stderr or result.stdout
         verified = json.loads(result.stdout)
         assert verified["verified"] is True and verified["commitSha"] == commit
         assert verified["manifestSha256"] == manifest_hash
         (output / "browser-independent-replay.json").write_text(result.stdout)
+        # Match the generated NED name for the authored source device.
+        host_module = "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
         replies = [entry for entry in evidence["scalars"]
-                   if entry["name"] == "pingRxSeq:count" and entry["module"].endswith(".host_a.app[0]")]
-        assert len(replies) == 1 and replies[0]["value"] > 0, replies
+                   if entry["name"] == "pingRxSeq:count"
+                   and entry["module"].endswith(f".{host_module}.app[0]")]
+        assert len(replies) == 1 and int(replies[0]["rawValue"]) > 0, replies
 
 
 def main() -> None:

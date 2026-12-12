@@ -22,6 +22,18 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         restore_engine.PACKAGE_ROOT = self.old_package_root
         self.temporary.cleanup()
 
+    def test_runtime_checks_keep_engine_bytecode_read_only(self):
+        completed = CompletedProcess([], 0, stdout="Version: 6.4.0, build: 260506-2cf25223fe",
+                                     stderr="")
+        with patch.dict("os.environ", {"PYTHONDONTWRITEBYTECODE": "",
+                                       "PYTHONPATH": "/unrelated"}, clear=True):
+            with patch.object(restore_engine.subprocess, "run", return_value=completed) as execute:
+                restore_engine.verify_runtime(self.package)
+        self.assertEqual(execute.call_count, 3)
+        for call in execute.call_args_list:
+            self.assertEqual(call.kwargs["env"]["PYTHONDONTWRITEBYTECODE"], "1")
+            self.assertNotIn("PYTHONPATH", call.kwargs["env"])
+
     def test_complete_archive_part_is_verified_and_joined(self):
         payload = b"known archive bytes"
         part = self.package / "chunks/part000"

@@ -322,7 +322,12 @@ def main() -> int:
     try:
         launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
         with tempfile.TemporaryFile() as output_stream:
-            process = subprocess.Popen(["bash", "-lc", launch], cwd=engine_root, stdout=output_stream, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=lambda: _set_engine_limits(args.timeout))
+            process = subprocess.Popen(
+                ["bash", "-lc", launch], cwd=engine_root, stdout=output_stream,
+                stderr=subprocess.STDOUT, start_new_session=True,
+                preexec_fn=lambda: _set_engine_limits(args.timeout),
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
             if args.process_pgid_file:
                 _write_process_group_or_reap(process, args.process_pgid_file.resolve())
                 process_group_written = True

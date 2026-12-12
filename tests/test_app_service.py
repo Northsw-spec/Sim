@@ -944,6 +944,37 @@ class AppServiceTests(unittest.TestCase):
             with state.archive_run_evidence(run_id) as archive:
                 self.assertTrue(archive.read(2))
 
+    def test_terminal_journal_failure_releases_capacity_and_recovers_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            engine = Path(temporary) / "engine"
+            data = Path(temporary) / "data"
+            state = AppState(engine, data, "test-key", "test-csrf")
+            run_id = "4" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            state.workers[run_id] = threading.current_thread()
+            persist = state._persist_run
+
+            def write_journal(record):
+                if record["status"] in state.TERMINAL_RUN_STATUSES:
+                    raise OSError("injected final journal failure")
+                persist(record)
+
+            with (
+                mock.patch.object(state, "_persist_run", side_effect=write_journal),
+                mock.patch.object(state, "_materialize_run_inputs",
+                                  side_effect=OSError("injected input write failure")),
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+
+            self.assertEqual(state.workers, {})
+            self.assertEqual(state.get_run(run_id)["status"], "ENGINE_ERROR")
+            self.assertIn("run journal could not be finalized", state.get_run(run_id)["error"])
+            restarted = AppState(engine, data, "test-key", "test-csrf")
+            self.assertEqual(restarted.get_run(run_id)["status"], "INTERRUPTED")
+
     def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
@@ -1015,15 +1046,64 @@ class AppServiceTests(unittest.TestCase):
             recovered = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
             self.assertEqual(recovered.get_run(run_id)["status"], "INTERRUPTED")
 
+    def test_shutdown_waits_for_a_worker_registered_during_start(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            starting = threading.Event()
+            allow_start = threading.Event()
+            shutdown_complete = threading.Event()
+            errors = []
+            original_start = threading.Thread.start
+
+            def delayed_start(thread):
+                if thread.name.startswith("sim-run-"):
+                    starting.set()
+                    if not allow_start.wait(timeout=5):
+                        raise RuntimeError("test never released worker startup")
+                return original_start(thread)
+
+            def shut_down():
+                try:
+                    state.shutdown()
+                except RuntimeError as error:
+                    errors.append(error)
+                finally:
+                    shutdown_complete.set()
+
+            with mock.patch.object(threading.Thread, "start", delayed_start):
+                requester = threading.Thread(target=state.start_run,
+                                             args=({"scenarioId": "direct-hosts"},))
+                shutdown = threading.Thread(target=shut_down)
+                requester.start()
+                try:
+                    self.assertTrue(starting.wait(timeout=2))
+                    shutdown.start()
+                    self.assertTrue(state._shutting_down.wait(timeout=2))
+                    self.assertFalse(shutdown_complete.wait(timeout=0.1))
+                finally:
+                    allow_start.set()
+                    requester.join(timeout=5)
+                    if shutdown.ident is not None:
+                        shutdown.join(timeout=5)
+            self.assertTrue(shutdown_complete.is_set())
+            self.assertEqual(errors, [])
+            self.assertEqual(state.workers, {})
+            self.assertIn(state.list_runs()[0]["status"], {"CANCELLED", "INTERRUPTED"})
+
     def test_start_run_returns_the_accepted_queued_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
 
+            finished = threading.Event()
+
             def finish_immediately(run_id, request, run_root):
                 state._update_run(run_id, status="INTERRUPTED", finishedAt="test")
+                finished.set()
 
             with mock.patch.object(state, "_run_worker", side_effect=finish_immediately):
                 accepted = state.start_run({"scenarioId": "direct-hosts"})
+                self.assertTrue(finished.wait(timeout=2))
             self.assertEqual(accepted["status"], "QUEUED")
             self.assertEqual(state.get_run(accepted["id"])["status"], "INTERRUPTED")
 

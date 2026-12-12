@@ -524,7 +524,6 @@ def check_dependencies(engine_root: Path) -> list[dict[str, Any]]:
     report: list[dict[str, Any]] = []
     env = os.environ.copy()
     env.pop("LD_LIBRARY_PATH", None)
-    env.pop("PYTHONPATH", None)
     env["LD_LIBRARY_PATH"] = os.pathsep.join([
         str(engine_root / "omnetpp-6.4.0/lib"), str(engine_root / "inet-4.7.0/src"),
         str(engine_root / "runtime/python/lib"),
@@ -571,7 +570,9 @@ def verify_runtime(engine_root: Path) -> None:
         f"{shlex_quote(str(opp_env))} run -w {shlex_quote(str(engine_root))} --init --nixless-workspace "
         "--no-isolated inet-4.7.0 omnetpp-6.4.0 --no-build -c 'opp_run -v'"
     )
-    runtime_env = os.environ.copy()
+    # The runtime check must leave the pinned installation byte-identical.
+    # A caller running this tool directly does not inherit the launcher setting.
+    runtime_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     for variable in ("LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME", "OPP_ENV_VERSION", "OMNETPP_ROOT", "INET_ROOT"):
         runtime_env.pop(variable, None)
     completed = subprocess.run(["bash", "-c", command], cwd=engine_root, capture_output=True,
@@ -580,9 +581,7 @@ def verify_runtime(engine_root: Path) -> None:
     if completed.returncode or "Version: 6.4.0, build: 260506-2cf25223fe" not in output:
         raise RestoreError(f"opp_run runtime check failed (exit {completed.returncode}):\n{output[-3000:]}")
 
-    env = os.environ.copy()
-    env.pop("LD_LIBRARY_PATH", None)
-    env.pop("PYTHONPATH", None)
+    env = runtime_env.copy()
     env.update({"SIM_ENGINE_ROOT": str(engine_root), "PYTHONHOME": str(engine_root / "runtime/python")})
     env["LD_LIBRARY_PATH"] = os.pathsep.join([
         str(engine_root / "omnetpp-6.4.0/lib"), str(engine_root / "inet-4.7.0/src"),

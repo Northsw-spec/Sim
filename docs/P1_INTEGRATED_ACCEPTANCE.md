@@ -6,16 +6,32 @@
 
 | Prioritet | Område | Reproduktion och orsak | Åtgärd |
 |---|---|---|---|
+| P0 | Motorinstallation | Återställ motorn direkt med `restore_engine.py` utan launcherns miljö. Upprepad installerad verifiering underkände bytekoden för `opp_env/__init__.py` efter första körningen. | Inaktivera skrivning av Python-bytecode hos restaureringens verifierare, scenariorunner och tilläggsbyggare. Pinned CI verifierar hela installationen igen efter native-matris och tilläggsbyggen. |
+| P1 | Avstängning | Starta avstängning mellan registrering och start av ett körningsjobb. `shutdown()` försökte vänta på en ännu ostartad tråd. | Starta tråden under registreringslåset och ta en låst ögonblicksbild vid avstängning. Testet håller isär registrering och start. |
+| P1 | Journal vid slutstatus | Ett skrivfel vid sista journaluppdateringen kunde lämna en aktiv körning utan worker. | Visa exekveringsfelet i tjänsten, frigör platsen och återta den senaste skrivna journalen som avbruten vid omstart. |
 | P1 | Körningsstatus | I [`AppState._run_worker`](../sim/app.py) signalerar övervakaren stopp via samma fil som avbrytning från UI. Vid två övervakningspollningar hann nästa poll klassificera resurs- och tidsstopp som `CANCELLED`. | Behåll första stopporsaken. Regressionen provocerar diskgräns, utdata­gräns och tidsgräns, med användaravbrott som kontroll. |
 | P1 | Slutförande och råbevis | Anropa export så snart körningen blir terminal. Statusen kunde publiceras före processstädning och borttagning ur worker-registret, medan [bevislagret](../sim/run_evidence_store.py) fortfarande avvisade export. | Publicera terminal status och frigör worker-platsen under samma lås efter processstädningen. Regressionen kontrollerar att export blockeras under städningen och går igenom efter terminalstatus. |
-| P1 | Avancerad arbetsyta | Kör ett giltigt v3-projekt i [`/advanced`](../webapp/v3.html). Vyn visade status men saknade åtkomst till API:ts motorobservationer och råbevis. | Läs verifierade motorvektorer och ladda ned råbevis från den aktuella körningen genom befintliga autentiserade API:er. Omdirigerade, misslyckade och gamla svar visas utan observationsanspråk. |
+| P1 | Avancerad arbetsyta | Kör ett giltigt v3-projekt i [`/advanced`](../webapp/v3.html). Vyn visade status men saknade åtkomst till API:ts motorobservationer och råbevis. | Läs verifierade motorvektorer och ladda ned råbevis från den aktuella körningen genom befintliga autentiserade API:er. Svar för en annan körning, misslyckade och gamla svar visas utan observationsanspråk. |
 | P1 | Acceptansgrind | Det paketerade Linux-jobbet kontrollerade start och körde native-prover från paketet via kommandorad. Det följde inte samma projekt genom browser, API och separat replay. | [Paketerad browseracceptans](../tests/packaged_browser_acceptance.py) går via `/advanced`, redigerar, sparar och öppnar ett projekt, kör pinned INET, hämtar observationer och återspelar den exporterade körningen. |
 
 ## Evidens och avgränsning
 
 - Körstatus `ENGINE_TESTED` innebär att paketet körde native-modellen. Browserprovet kontrollerar den specifika ICMP-topologins svar separat från UI-statusen.
 - Den befintliga pinned-matrisen omfattar 16 sviter med 97 obligatoriska fall. 90 har beteendeassertioner och 7 är `ENGINE_TESTED`. Resultat och råbevis gäller på exakt körd SHA.
-- Kontroller för v3-redigering, behörighet, paketstart, runner, observationer och bevisexport har särskilda provgrindar. Katalogens övriga referensscenarier behåller `ENGINE_REVALIDATION_REQUIRED`.
+- De tio katalogscenarierna körs separat från de 97 obligatoriska v3-fallen. `tools/run_engine_matrix.py` använder respektive katalogkälla och rubricering, verifierar originalfilerna och sparar ett SHA-bundet index. Katalogens deklarerade status kräver aktuell omverifiering.
+- Den lokala paketprovningen på `910836bce960087309254aedac313d84008cad92` använde Chromium 156.0.8078.79. Den exporterade körningen kunde återspelas oberoende och `pingRxSeq:count` var 4. Samma källrevision gav 10/10 verifierade katalogscenarier. Slutlig PR-HEAD verifieras separat.
+
+## Arkitekturbedömning
+
+| Gräns | Bedömning | Bevis och kvarstående arbete |
+|---|---|---|
+| Källdomän, layout och lagring | DELVIS VERIFIERAD | [`validate_v3`](../sim/semantic_v3.py) kontrollerar topologi, fakta och fysisk IR. [Projektlagret](../sim/projects.py) kontrollerar dokument- och layoutrevisioner separat och verifierar publicerade projekt. Browserprovet utövar författad graf, negativ validering och Save/Open. Import och migrering behöver bredare sammansatta fall med källdokument, vylayout och återläsning. |
+| EngineIR och adapterägarskap | DELVIS VERIFIERAD | [`EngineIR`](../sim/engine_ir.py) bär identiteter, riktade kopplingar och typade effekter. [Projektionen](../sim/protocol_projection.py) styr adapterordning och källägarskap. [Kompilatorn](../sim/compiler.py) har fortfarande gemensamma INET-grindar för fysiska länkar och radio. Nya medier behöver ett bevis för att de kan läggas till utan återkommande ändring av kompilatorn. |
+| Protokoll- och applikationskomposition | DELVIS VERIFIERAD | Nativefallen täcker definierade profiler för Ethernet/IPv4, RSTP, VLAN, OSPFv2, DHCPv4, TCP, UDP, ICMP, PPP och WLAN. Större OSPF-domäner, fullständig konvergens och route-/grannobservationer samt generell radio- och vendor-funktion återstår. |
+| Runner, journal och bevisgräns | DELVIS VERIFIERAD | [Runnern](../tools/run_scenario.py) använder faktisk OMNeT++/INET och [replay](../tools/verify_evidence.py) läser originalutdata. Positiva observationssvar kräver en slutförd och oberoende verifierbar körning. Webbarbetarens tilläggsbygge använder fortfarande `preexec_fn`; CPython avråder från detta i flertrådade processer. Ett test måste visa att processisolering och resursgränser bevaras vid ändring. |
+| Produktpaket och UI | DELVIS VERIFIERAD | Browserflödet återanvänder de autentiserade API:erna i Debian 13 och använder den pinnade motorinstallationen. Källbevis, verifierade vektorer och konstruktionsstatus har skilda betydelser. Uppgradering, full browserkompatibilitet, extern granskning och licensbeslut återstår. |
+
+**Riktning** Fortsätt med den befintliga v3/IR/native-kedjan och rätta verifierade gränsfel. Utbyggnad till nya protokollfamiljer väntar på de appomfattande arkitekturproverna.
 
 ## Öppna granskningsområden
 

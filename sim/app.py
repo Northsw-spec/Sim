@@ -509,8 +509,13 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                                          process=None, processKind=None, processGroupId=None)
                     elif current.get("process") is not None:
                         self._update_run(run_id, process=None, processKind=None, processGroupId=None)
-                except (KeyError, OSError, RuntimeError):
-                    pass
+                except (OSError, RuntimeError) as error:
+                    # The last durable state will recover as interrupted on
+                    # restart. Keep the current service responsive without
+                    # claiming success or retaining a stranded active slot.
+                    current.update(status="ENGINE_ERROR", finishedAt=now_utc(), exitCode=exit_code,
+                                   error=f"run journal could not be finalized: {error}",
+                                   process=None, processKind=None, processGroupId=None)
                 finally:
                     self.workers.pop(run_id, None)
 
@@ -642,13 +647,17 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                                       name=f"sim-run-{run_id[:8]}", daemon=False)
             self.workers[run_id] = worker
             accepted_response = {key: value for key, value in record.items() if key != "process"}
-        try:
-            worker.start()
-        except RuntimeError as error:
-            self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(), error=f"worker could not start: {error}")
-            with self.lock:
-                self.workers.pop(run_id, None)
-            raise
+            try:
+                # A worker must be startable before it becomes visible to
+                # shutdown, which joins the registered threads.
+                worker.start()
+            except RuntimeError as error:
+                try:
+                    self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(),
+                                     error=f"worker could not start: {error}")
+                finally:
+                    self.workers.pop(run_id, None)
+                raise
         return accepted_response
 
 

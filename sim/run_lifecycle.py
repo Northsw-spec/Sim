@@ -264,6 +264,7 @@ class RunLifecycleMixin:
         self._shutting_down.set()
         with self.lock:
             active = [dict(run) for run in self.runs.values() if run.get("status") in self.ACTIVE_RUN_STATUSES]
+            workers = list(self.workers.values())
         for run in active:
             run_root = Path(run["runDirectory"])
             try:
@@ -274,7 +275,7 @@ class RunLifecycleMixin:
             if isinstance(process, subprocess.Popen) and run.get("processKind") == "preparation":
                 self._terminate_process_group(process, grace=1.0)
         deadline = time.monotonic() + grace
-        for worker in list(self.workers.values()):
+        for worker in workers:
             if worker is not threading.current_thread():
                 worker.join(max(0.0, deadline - time.monotonic()))
         for run in active:
