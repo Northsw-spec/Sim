@@ -14,12 +14,28 @@
 | **VERIFIED** | Process- och återhämtningsgränser | Source CI regressionsprov täcker säkra flertrådade launcher-anrop, arvda resursgränser, processgruppsavbrytning, återtag av avbrutna journaler, rollback vid `fsync`/valideringsfel, begränsningar och autentiserad evidensåtkomst. Produktlaunchers använder inte `preexec_fn`. |
 | **VERIFIED** | §6 A–D, för de angivna profilerna | A–D körs genom samma v3 → EngineIR → verkliga INET → råbevis/replay-väg. Det obligatoriska pinned-underlaget har 97 fall: **90 beteendeassertade och 7 konstruktionstestade (`ENGINE_TESTED`)**. De senare räknas inte som beteendebevis. |
 | **PARTIAL** | Adapterutbyggnad | Registreringar för protokollfakta, beroenden, gate-/media- och kanalvillkor är dataägda; generisk komposition i kärnlagren är arkitekturtestad. **En ny fysisk EthernetHub-enhetsadapter har nu passerat positivt och negativt native med oberoende replay och källgranskade `ethg[]`-gates**, utan specialfall i centrala kompilatorlager. Övrig medie-/enhets- och protokollbredd saknar generell native-verifiering. |
-| **PARTIAL** | Importbredd och långvarig användning | Importen är begränsad och explicit mappad; automatisk mappningsförslagstjänst, omfattande verkliga arbetsböcker, längre extended-soak och Chrome/Firefox-körningar saknas. En bounded native soakprofil går nu i pinned CI. Browsergrinden kör Chromium. |
+| **PARTIAL** | Importbredd och långvarig användning | Importen är begränsad och explicit mappad; automatisk mappningsförslagstjänst, omfattande verkliga arbetsböcker, Chrome/Firefox-körningar saknas. En bounded native soakprofil går nu i pinned CI. Browsergrinden kör Chromium. |
 | **PARTIAL** | Upprepade OSPF-bärvågscykler | Nativeprovet kontrollerar två verkliga länk-ned/upp-cykler och högst en ny `Full`-grannövergång och ruttinstallation per cykel. INET:s ordinarie `setCarrier` skickar endast signal vid tillståndsändring; samma-tillstånds dubbelnotifiering kan inte skapas via den verifierade `ScenarioManager`-API:n. Källpatchens `DOWN_STATE`-vakt testas separat. |
 | **BLOCKED** | Allmän vendor-fidelitet | Cisco/Juniper/Fortinet-beteende kan inte härledas från generiska INET-modeller. **Kommersiell distribution/licensiering ingår inte i produktomfattningen och är inte en P1-blockerare.** |
 | **BLOCKED** | Ännu obundna protokoll/modeller | IPv6/NDP, BGP, godtyckliga INET-kompositioner och PDF-dokument får inte exekveras via dessa bevis. Okända källfakta bevaras eller avvisas, aldrig konverteras till fungerande topologi genom antaganden. |
 
+## §6.1 – adversariell granskning före import
+
+**BLOCKED** för ny importbredd. Bedömningen avser utbyggbarhet. Fasstatus och tidigare resultat gäller inom respektive provprofil.
+
+| Gräns | Bedömning och beslut | Motprov och beroende |
+|---|---|---|
+| v3, layout och lagring | PARTIALLY_VERIFIED, behåll | `sim/projects.py` lagrar ViewLayout separat. `tests/test_import_documentation.py` sparar och öppnar Router-A och Switch-B utan portar. Både batch och live måste avvisa relationen före start. Layoutgeometri provas separat i `tests/documentation_overview_test.mjs`. |
+| EngineIR och kablar | PARTIALLY_VERIFIED, behåll | `sim/compiler.py` duplicerade gatefamiljer utanför portregistret. Direktlänkar använder nu registrets media. `tests/test_compiler_layer_boundaries.py` provar motstridiga registreringar och EthernetHub. Gatebaserad uppslagning kan inte särskilja två medier med samma gatenamn. Sådan registrering stoppas. |
+| Logiska interface | BLOCKED, hög, omforma | `sim/v3_topology.py` i `_Ports.interface` kräver gate/index för alla bundna medier utom network.wlan. En ny logisk adapter med eget index avvisas innan registret kan användas. `sim/physical_bindings.py` importerar dessutom infrastrukturprofilens faktatyp och skiljer ut ad hoc. Flytta form, unikhetsnyckel, ägarkrav och kabelbehörighet till versionsbundna kontrakt tillsammans. Kräv prov med en andra logisk form, dubblettindex och förbjuden fysisk länk utan kärnändring. Att bara tillåta okända bindningar skulle försvaga kontrollen. |
+| Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar medium till Ethernet. Länkbrott och återhämtning prövar verklig INET-tid. Upprepad identisk carrier-signal saknar injektion. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får därmed ingen generell inspektionsrätt. Kräv native-journal och replay för varje ny profil. |
+| Körning, åtkomst och evidens | PARTIALLY_VERIFIED, behåll | `sim/app.py`, `sim/live_control.py` och `tools/verify_evidence.py` avgränsar start, styrning och replay. Testa fel token, tappad kanal, trunkerat manifest och omstart enligt live- och soakproven. Resursgränser utöver dessa laster är öppna. |
+
+**G5-DOC** omfattar explicit dokumentationsimport med källceller och dokumentationsrelationer. **G5-SIM** avser separat den explicit mappade CSV/XLSX/ODS-kedjan i `tests/packaged_browser_acceptance.py` med körning och replay. Preview, Apply och Save/Open gäller befintliga profiler. Ingen generell automatisk mappning godkänns. Aktuella CI-resultat anges per revision i PR #6.
+
 ## Native soak och stabilitet
+
+Extended A/B/D **PASS** på `827d7020935bd794549032834a292bc0ba938540` ([körning](https://github.com/Northsw-spec/Sim/actions/runs/49138879814), [rådata](https://github.com/Northsw-spec/Sim/actions/runs/49138879814/artifacts/16688437412)). A körde 120 batch, 60 live och 30 par. B raderade 30 av 30 efter replay. D upprepade CI-profilen i ny process. RSS ökade i A från 37,15 till 169,83 MiB och i B från 36,59 till 65,15 MiB trots tom historik. Ingen bevisad läcka eller långtidsplatå. Resultaten gäller enbart angiven revision.
 
 `tests/native_soak_acceptance.py` kör genom appens riktiga körnings-API och återställd OMNeT++ 6.4.0 / INET 4.7.0. Det är ett acceptansprov av bounded varaktighet, inte ett påstående om obegränsad stabilitet eller generellt minnesläckage.
 

@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 
 def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
                    formula_cell: bool = False, worksheet_count: int | None = None,
-                   hub_topology: bool = False, unmapped_column: bool = False) -> bytes:
+                   portless_pair: bool = False, hub_topology: bool = False, unmapped_column: bool = False) -> bytes:
     zones = [["zoneId", "displayName", "kind", "Illustrative Subnet"]] + [
         [f"zone{i:02d}", f"Department {i:02d}", "department", ""] for i in range(15)]
     nodes = [["nodeId", "displayName", "type", "zoneId"]] + [
@@ -42,6 +42,13 @@ def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
     metadata = [["scenarioId", "title", "notice"],
                 ["fixture", "Documented fictional training network",
                  "This topology is fictional, non-executable and has no physical port evidence"]]
+    if portless_pair:
+        nodes = [nodes[0], ["Router-A", "Router-A", "network.router", "zone00"],
+                 ["Switch-B", "Switch-B", "network.switch", "zone00"]]
+        zones = zones[:2]
+        interfaces = interfaces[:1]
+        ranks = [ranks[0], ["Router-A", "0"], ["Switch-B", "1"]]
+        links = [links[0], ["relation01", "Router-A", "Switch-B", "network", ""]]
     content = {"Nodes":nodes,"Interfaces":interfaces,"Links":links,
                "Zones":zones,"Layout":ranks,"Metadata":metadata}
     prefix="SRC " if report_wrapper else ""

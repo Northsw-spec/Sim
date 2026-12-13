@@ -59,6 +59,23 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
         )
         return ned, ini
 
+    def test_direct_media_follow_registry_and_reject_conflicts(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from sim import physical_bindings as ports
+        from sim.domain import DocumentError
+        from tools.typed_v3_ppp_fixture import ethernet_hub_document
+        document = ethernet_hub_document()
+        compile_document(document, INV)
+        extra = replace(ports.PHYSICAL_PORTS[0], gate="testGate", media_kind="test.medium")
+        with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, extra)):
+            self.assertEqual(ports.direct_gate_media(INV)["testGate"], "test.medium")
+        conflict = replace(extra, gate="ethg")
+        with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, conflict)):
+            with self.assertRaises(DocumentError) as caught:
+                compile_document(document, INV)
+            self.assertEqual(caught.exception.code, "AMBIGUOUS_PHYSICAL_BINDING")
+
     def test_scoped_compound_ini_matches_product_compiler(self):
         document = hierarchical_document()
         topology, config = self._render_direct(document, eventlog=True)

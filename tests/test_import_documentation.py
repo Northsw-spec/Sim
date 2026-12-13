@@ -71,6 +71,35 @@ def duplicate_source_worksheet_name(raw:bytes)->bytes:
     return output.getvalue()
 
 class DocumentationTopologyTests(unittest.TestCase):
+    def test_portless_pair_stays_documentary_after_save_open(self):
+        from tempfile import TemporaryDirectory
+        from sim.app import AppState
+        from sim.compiler import compile_document
+        raw = workbook_bytes(report_wrapper=False, portless_pair=True)
+        result = apply_import(payload(raw), INVENTORY)
+        self.assertFalse(result["engineCompilable"])
+        document = result["document"]
+        with TemporaryDirectory() as root:
+            state = AppState(Path(root)/"engine", Path(root)/"data", "key", "csrf")
+            saved = state.save_project({"document": document})
+            reopened = state.load_project(saved["id"])["document"]
+            self.assertEqual(reopened["provenance"], document["provenance"])
+            self.assertEqual([e["id"] for e in reopened["elements"]], ["Router-A", "Switch-B"])
+            for element in reopened["elements"]:
+                self.assertNotIn("binding", element["properties"])
+                self.assertEqual(element["properties"]["documentation"]["interfaces"], [])
+            relation, = reopened["relations"]
+            self.assertEqual((relation["kind"], relation["sourceId"], relation["targetId"]),
+                             ("documentation.connection", "Router-A", "Switch-B"))
+            with self.assertRaises(DocumentError) as caught:
+                compile_document(reopened, INVENTORY)
+            self.assertEqual(caught.exception.code, "NOT_SEMANTICALLY_BOUND")
+            for interactive in (False, True):
+                with self.assertRaises(DocumentError) as rejected:
+                    state.start_run({"document": reopened, "interactive": interactive})
+                self.assertEqual(rejected.exception.code, "NOT_SEMANTICALLY_BOUND")
+            self.assertFalse(state.runs)
+
     def test_22_sheet_report_and_47_node_source_are_non_executable(self):
         source=blank()
         original=copy.deepcopy(source)

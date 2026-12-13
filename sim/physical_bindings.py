@@ -146,6 +146,18 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
 )
 
 
+def direct_gate_media(inventory: Mapping[str, Any]) -> dict[str, str]:
+    """Legacy direct links have only gate names to identify a medium."""
+    families: dict[str, str] = {}
+    for port in PHYSICAL_PORTS:
+        if port.inet_version != inventory.get("inet", {}).get("version"):
+            raise DocumentError("UNSUPPORTED_BINDING", "physical registry requires pinned INET")
+        if families.setdefault(port.gate, port.media_kind) != port.media_kind:
+            raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING",
+                                "direct gate has conflicting media: " + port.gate)
+    return families
+
+
 def resolve_port(
     owner_type: str, gate: str, medium: str,
     inventory: Mapping[str, Any],

@@ -156,13 +156,16 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     # compiler boundary. Generated compound boundary arcs and functional
     # NED connections are handled by their separate source contracts.
     from .channel_parameter_contracts import require_channel_parameter_profile
+    from .physical_bindings import direct_gate_media
+    physical_gates = None
     module_ids = {node.identity for node in plan.nodes}
     for link in plan.connections:
         if (link.direction != "bidirectional"
                 or link.source.node_id not in module_ids
                 or link.target.node_id not in module_ids):
             continue
-        physical_gates = {"ethg": "network.ethernet", "pppg": "network.ppp"}
+        if physical_gates is None:
+            physical_gates = direct_gate_media(inventory)
         left_gate, right_gate = link.source.gate, link.target.gate
         if left_gate not in physical_gates and right_gate not in physical_gates:
             continue
