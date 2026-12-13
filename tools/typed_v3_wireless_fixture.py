@@ -91,3 +91,67 @@ def typed_adhoc_ping_expectations(*, distant: bool = False) -> dict:
          "scalar": "ping loss rate (%)",
          "operator": "=" if distant else "<", "value": 100},
     ]}
+
+
+def infrastructure_wlan_document(*, wrong_channel: bool = False) -> dict:
+    from tools.typed_v3_ppp_fixture import _device, _port, _link
+
+    document = typed_adhoc_ping_document()
+    document["id"] = "v3-infrastructure-wlan"
+    station, wired = document["elements"][:2]
+    station["properties"]["binding"]["nedType"] = "inet.node.inet.WirelessHost"
+    wired["properties"]["binding"] = {
+        "engine": "inet", "nedType": "inet.node.inet.StandardHost",
+        "nedName": "hostB", "gateSizes": {"ethg": 1}, "parameters": {},
+    }
+    access_point = _device("ap", "inet.node.wireless.AccessPoint", {"ethg": 1})
+    access_point["properties"]["binding"].update(
+        nedName="accessPoint", nedPosition={"x": 200, "y": 120},
+        parameters={"numWlanInterfaces": 1},
+    )
+    document["elements"].pop()  # Replace host B's logical WLAN with its Ethernet port.
+    document["elements"].extend([
+        access_point, _port("ap-eth", "ap", "network.ethernet", "ethg"),
+        _port("wired-eth", "host-b", "network.ethernet", "ethg"),
+        {"id": "ap-wlan", "kind": "network.interface", "parentId": "ap",
+         "properties": {"mediaKind": "network.wlan", "adminState": "up",
+                        "binding": {"wlanIndex": 0}}},
+    ])
+    document["relations"] = [_link("ap-uplink", "ap-eth", "wired-eth", ppp=False)]
+    document["facts"][1]["ownerId"] = "wired-eth"
+    # Inject ICMP from the wired side to avoid changing PingApp's host contract.
+    document["facts"][2].update(
+        ownerId="host-b",
+        data={"destinationAddress": "192.168.42.1", "startTime": "5s", "stopTime": "14s"},
+        references=[{"role": "destination", "targetId": "host-a"}],
+    )
+    for owner, channel, mac in (
+        ("ap", 0, "02:00:00:00:00:01"),
+        ("host-a", 10 if wrong_channel else 0, "02:00:00:00:00:02"),
+    ):
+        document["facts"].append({
+            "id": "wifi-" + owner, "kind": "network.wlan.infrastructure",
+            "kindVersion": 1, "ownerId": owner, "references": [],
+            "data": {"ssid": "SimLab", "band": "2.4 GHz", "channelIndex": channel, "macAddress": mac},
+        })
+    document["inetOverrides"]["settings"] = [
+        {**setting, "moduleId": "ap" if setting["moduleId"] == "host-b" else "host-a"}
+        for setting in document["inetOverrides"]["settings"] if setting["scope"] == "module"
+    ]
+    return document
+
+
+def infrastructure_wlan_expectations(*, wrong_channel: bool = False) -> dict:
+    reply_count = 0 if wrong_channel else 9
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "Pings sent",
+         "operator": "=", "value": 9},
+        {"moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "pingRxSeq:count",
+         "operator": "=", "value": reply_count},
+        {"moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "ping loss rate (%)",
+         "operator": "=", "value": 100 if wrong_channel else 0},
+        {"moduleId": "host-a", "moduleSuffix": "wlan[0].agent", "scalar": "acceptConfirm:count",
+         "operator": "=", "value": 0 if wrong_channel else 3},
+        {"moduleId": "host-a", "moduleSuffix": "wlan[0].agent", "scalar": "dropConfirm:count",
+         "operator": ">" if wrong_channel else "=", "value": 0},
+    ]}

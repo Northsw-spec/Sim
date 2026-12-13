@@ -126,6 +126,11 @@ from .inet_link_failure_binding import (
     project_v3_link_failure_to_ir, source_link_transition_ini_contract,
 )
 
+from .inet_wlan_infrastructure_binding import (
+    BINDING_ID as WLAN_BINDING_ID, CLAIMS as WLAN_CLAIMS, KINDS as WLAN_KINDS,
+    project_wlan_infrastructure, source_wlan_infrastructure_settings,
+)
+
 from .protocol_contracts import (
     GraphBindingContract, plan_graph_bindings as _plan_graph_bindings,
     describe_protocol_capabilities as _describe_protocol_capabilities,
@@ -137,6 +142,14 @@ from .protocol_projection import (
 )
 
 GRAPH_BINDINGS = (
+    GraphBindingContract(
+        id=WLAN_BINDING_ID, inet_version=INET_VERSION,
+        kinds=WLAN_KINDS, renderer=project_wlan_infrastructure,
+        setting_claims=WLAN_CLAIMS,
+        setting_source_contract=source_wlan_infrastructure_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
+    ),
     GraphBindingContract(
         id=IPV4_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),

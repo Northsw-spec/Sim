@@ -242,6 +242,9 @@ def validate_physical_execution(
     elements = {item["id"]: item for item in document["elements"]}
     media: dict[str, str] = {}
     scalar: set[str] = set()
+    from .inet_wlan_infrastructure_binding import KIND as INFRASTRUCTURE_KIND
+    infrastructure_owners = {fact["ownerId"] for fact in document["facts"]
+                             if fact["kind"] == INFRASTRUCTURE_KIND and fact["kindVersion"] == 1}
     resolved_ports: dict[str, PhysicalPortContract] = {}
     for item in document["elements"]:
         if item["kind"] == "network.gate":
@@ -325,7 +328,11 @@ def validate_physical_execution(
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "physical port parent has no declared NED model")
         if props["mediaKind"] == "network.wlan":
-            from .inet_wlan_interface_binding import resolve_wlan_interface
+            from .inet_wlan_interface_binding import ADHOC_HOST, resolve_wlan_interface
+            if parent_binding["nedType"] != ADHOC_HOST:
+                if parent["id"] not in infrastructure_owners:
+                    raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                        "infrastructure WLAN port requires its explicit configuration fact")
             resolve_wlan_interface(parent_binding["nedType"], binding,
                                    parent_binding, inventory)
             # No physical cable/gate is created by a logical wlan[index].

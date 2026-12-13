@@ -38,8 +38,12 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 16)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"]), 97)
+        self.assertEqual(len(required["suites"]), 17)
+        wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
+        self.assertEqual(wlan["expectedCases"], 2)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 97)
+        self.assertEqual(sum(len(s.get("observationOnlyIds", []))
+                             for s in required["suites"]), 7)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)

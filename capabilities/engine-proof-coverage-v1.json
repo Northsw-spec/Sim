@@ -19,7 +19,8 @@
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
     "network.traffic.tcp-session@1",
-    "network.traffic.udp-echo@1"
+    "network.traffic.udp-echo@1",
+    "network.wlan.infrastructure@1"
   ],
   "proofSourceSuiteIds": [
     "v3-mixed-evidence",
@@ -29,7 +30,8 @@
     "v3-fault-evidence",
     "v3-ppp-evidence",
     "v3-compound-evidence",
-    "v3-dhcp-product-evidence"
+    "v3-dhcp-product-evidence",
+    "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
     {
@@ -523,6 +525,15 @@
         "wireless-typed-icmp-near-positive",
         "wireless-typed-icmp-far-negative"
       ]
+    },
+    {
+      "id": "v3-wlan-infrastructure-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["infrastructure-wlan-associated"],
+      "requiredNegativeIds": ["infrastructure-wlan-off-channel"],
+      "allCaseIds": ["infrastructure-wlan-associated", "infrastructure-wlan-off-channel"]
     },
     {
       "id": "v3-dhcp-product-evidence",

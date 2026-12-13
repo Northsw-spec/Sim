@@ -33,6 +33,14 @@ Resultat för den här revisionen är giltiga först när de relevanta jobben ha
 
 Matrisens omfattning är de explicit listade profilerna, inte alla INET-moduler eller alla möjliga interoperabiliteter. `capabilities/engine-proof-coverage-v1.json` och `tools/audit_engine_coverage.py` håller de obligatoriska 97 fallen åtskilda från tio referenskatalogfall och de separata OSPF-transitfallen. De sju konstruktionstesterade fallen behåller statusen `ENGINE_TESTED`; de räknas aldrig in bland 90 beteendeassertioner.
 
+## Infrastruktur-WLAN
+
+Protokollregistret binder `network.wlan.infrastructure@1` till en station och en accesspunkt med varsitt explicit WLAN-index, unicast-MAC, band, kanalindex och gemensamt SSID. Stationen och AP:n har fixerade, författade positioner och använder en explicit `Ieee80211ScalarRadioMedium`. AP:n har dessutom en deklarerad Ethernetport och länk. IPv4-adresser och ICMP binds av befintliga adapterkontrakt. Modellen får ingen radiokabel och associationen bestäms under körningen.
+
+Källgranskningen för pinnad INET 4.7.0 omfattar `inet/node/inet/WirelessHost.ned`, `inet/node/wireless/AccessPoint.ned` och `inet/linklayer/ieee80211/Ieee80211Interface.ned`. `Ieee80211AgentSta.cc` hanterar scanning, autentisering och association, medan `Ieee80211Primitives.msg` definierar bekräftelsekoderna i native-vektorn. INET:s IPv4-konfigurator delar in länkar efter SSID före körning. Det avgränsade profilkontraktet kräver därför ett gemensamt SSID, och negativkontrollen ändrar bara stationens kanalindex. Profilen täcker ett öppet, stationärt BSS i 2,4 GHz med en AP och en station. Flera BSS, roaming, WPA och rörlighet ingår inte.
+
+`v3-wlan-infrastructure-evidence` tillför två obligatoriska beteendefall utöver basmatrisens 90 beteendefall och 7 konstruktionsfall. Provet kräver ICMP-svar samt INET:s vektor för godkänd scanning, autentisering och association på samma kanal. På skilda kanaler krävs skickade ping, noll svar, noll godkända bekräftelser och avvisade scanningbekräftelser. Råvektorer, skalärer, källfiler, manifest och filhashar bevaras i den pinnade körningens artefakt för replay. Slutresultat gäller först när de relevanta jobben har passerat på PR:ns aktuella head.
+
 ## Import, proveniens och återhämtning
 
 Browserprovet i [tests/packaged_browser_acceptance.py](../tests/packaged_browser_acceptance.py) använder den paketerade applikationen i Chromium. Tre inlästa filer ger ett v3-dokument: CSV för element, XLSX för relationer och ODS för fakta. Provet sparar indatafilerna, inspektionstid och SHA-256 i `source-sha256.json`; importkvittona innehåller dokument-ID, källfil, källhash, blad, rad/cell, objektidentitet och explicit beslut. En separat `Notes`-flik och okänd kolumn kräver `EXCLUDED_BY_USER`. Den semantiska jämförelsen ignorerar endast importens provenance-fält och kräver oförändrade element, relationer, fakta, simuleringsparametrar och INET-inställningar. Layout skapas och sparas separat.

@@ -208,6 +208,11 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-mixed-evidence" \
             --timeout 55
+      - name: Verify native infrastructure WLAN association and bridged ICMP
+        run: |
+          python3 tools/run_v3_wlan_infrastructure_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-wlan-infrastructure-evidence"
       - name: Reject any executable v3 fact without positive same-commit raw engine proof
         run: |
           python3 tools/audit_engine_coverage.py \

@@ -48,7 +48,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 16)
+        self.assertEqual(len(suites), 17)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 7)
@@ -697,12 +697,12 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 scale["allCaseIds"],
             )
 
-    def test_all_95_native_case_identities_are_immutable_acceptance_obligations(self):
+    def test_all_native_case_identities_are_immutable_acceptance_obligations(self):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 97)
-        self.assertEqual(len(MANIFEST["suites"]), 16)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 99)
+        self.assertEqual(len(MANIFEST["suites"]), 17)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -938,6 +938,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 audit_engine(MANIFEST, Path(root), COMMIT)
 
     def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
+        from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
+
         documents = (
             ospf_icmp_document(area_mismatch=False),
             ospf_v2_instance_icmp_document(),
@@ -947,6 +949,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             timed_link_failure_document(broken=True),
             direct_link_document(recovered=True),
             typed_v3_dhcp_document(),
+            infrastructure_wlan_document(),
         )
         observed = set()
         for doc in documents:

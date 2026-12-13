@@ -66,6 +66,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_vlan_binding.py",
     "sim/inet_wireless_boundary.py",
     "sim/inet_wlan_interface_binding.py",
+    "sim/inet_wlan_infrastructure_binding.py",
     "sim/semantic_v3.py",
     "sim/fact_schema.py",
     "sim/v3_migration.py",
