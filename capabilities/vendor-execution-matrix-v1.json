@@ -116,7 +116,8 @@
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
     "network.traffic.tcp-session@1",
-    "network.traffic.udp-echo@1"
+    "network.traffic.udp-echo@1",
+    "network.wlan.infrastructure@1"
   ],
   "familiesRequiringFutureAdapters": [
     "General Wi-Fi beyond the stationary AdhocHost profile; AP association, WPA, multi-radio operation and dynamic mobility",

@@ -475,9 +475,9 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("staticRoutes", bindings[0]["facts"])
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
-        self.assertEqual(len(declared), 9)
+        self.assertEqual(len(declared), 10)
         self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 17
+            len({kind for contract in declared for kind in contract["factKinds"]}), 18
         )
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])
@@ -486,10 +486,9 @@ class HttpApiTests(unittest.TestCase):
             contract["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
             for contract in declared
         ))
-        self.assertIn(
-            "network.service.dhcp-client@3",
-            {kind for contract in declared for kind in contract["factKinds"]},
-        )
+        self.assertTrue({
+            "network.service.dhcp-client@3", "network.wlan.infrastructure@1",
+        } <= {kind for contract in declared for kind in contract["factKinds"]})
         self.assertEqual(
             self.call("GET", "/api/capabilities", authenticated=False)[0], 401
         )
