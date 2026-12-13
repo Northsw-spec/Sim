@@ -5,14 +5,17 @@ import hashlib
 import hmac
 import os
 import re
+import time
 from decimal import Decimal
 from pathlib import Path
 
+from .live_network import decode_network, require
 from .evidence_io import read_bounded_regular_bytes
 
 SCHEDULER = "SimLiveScheduler"
 MAX_COMMANDS = 256
-MAX_JOURNAL = 192 * 1024
+MAX_SNAPSHOT = 32768
+MAX_JOURNAL = (MAX_COMMANDS + 3) * MAX_SNAPSHOT
 ACTIONS = {
     "PAUSED": frozenset({"step", "resume", "inspect", "stop"}),
     "RUNNING": frozenset({"pause", "inspect", "stop"}),
@@ -20,8 +23,9 @@ ACTIONS = {
 TERMINAL = frozenset({"COMPLETED", "FAILED", "CANCELLED"})
 
 
-def parse_snapshot(raw: bytes) -> dict:
-    seq, command, status, events, time, event, module, arrival = raw.decode("ascii").removesuffix("\n").split("\t")
+def parse_snapshot(raw: bytes, profile) -> dict:
+    require(len(raw) <= MAX_SNAPSHOT)
+    seq, command, status, events, time, event, module, arrival, binding, payload = raw.decode("ascii").removesuffix("\n").split("\t")
     if (not re.fullmatch(r"[0-9]{1,19}", events)
             or not re.fullmatch(r"[0-9]{1,3}", seq) or int(seq) > MAX_COMMANDS
             or not re.fullmatch(r"[0-9]{1,20}(?:\.[0-9]{1,18})?", time)
@@ -31,17 +35,20 @@ def parse_snapshot(raw: bytes) -> dict:
             or any(len(label) > 240 or not all(32 <= ord(ch) <= 126 for ch in label)
                    for label in (event, module))):
         raise ValueError("invalid native live observation")
-    return {"sequence": int(seq), "confirmedCommand": command, "state": status,
+    require(binding == profile["binding"] and (status == "PAUSED") == (payload != "-"))
+    nodes = decode_network(payload, profile["nodes"]) if status == "PAUSED" else []
+    return {"nodes": nodes, "snapshotSha256": hashlib.sha256(raw.removesuffix(b"\n")).hexdigest(),
+            "sequence": int(seq), "confirmedCommand": command, "state": status,
             "executedEvents": events, "simTimeSeconds": time,
             "nextEvent": event or None, "nextModule": module or None,
             "nextArrivalSeconds": arrival or None}
 
 
-def verify_completed_journal(raw: bytes) -> dict:
+def verify_completed_journal(raw: bytes, profile) -> dict:
     """Replay the scheduler's bound transition ledger, separately from packet results."""
     if not raw.endswith(b"\n"):
         raise ValueError("incomplete native live journal")
-    rows = [parse_snapshot(line) for line in raw.splitlines()]
+    rows = [parse_snapshot(line, profile) for line in raw[:-1].split(b"\n")]
     if (len(rows) < 3 or [row["state"] for row in rows[:2]] != ["INITIALIZING", "PAUSED"]
             or any(row["sequence"] != 0 or row["confirmedCommand"] != "start"
                    or int(row["executedEvents"]) != 0 for row in rows[:2])
@@ -74,7 +81,12 @@ def verify_completed_journal(raw: bytes) -> dict:
                            "inspect": before}.get(command)
               or (before == "PAUSED" and delta != int(command == "step"))):
             raise ValueError("invalid native live transition")
-    return {"observations": len(rows), "last": rows[-1]}
+        if before == after == "PAUSED" and command == "inspect":
+            require(previous["nodes"] == current["nodes"])
+    return {"networkSchema": 1, "documentId": profile["documentId"], "revision": profile["revision"],
+            "validatedSnapshots": [{key: row[key] for key in ("sequence", "executedEvents",
+                "simTimeSeconds", "snapshotSha256")} for row in rows if row["nodes"]],
+            "observations": len(rows), "last": rows[-1]}
 
 
 class LiveControlMixin:
@@ -90,7 +102,18 @@ class LiveControlMixin:
                 raise KeyError("interactive run was not found")
             channel = Path(run["runDirectory"]) / "live"
             try:
-                observation = parse_snapshot(read_bounded_regular_bytes(channel / "snapshot", 1024))
+                # The journal append precedes the atomic snapshot rename.
+                for attempt in range(4):
+                    raw = read_bounded_regular_bytes(channel / "snapshot", MAX_SNAPSHOT)
+                    journal = read_bounded_regular_bytes(channel / "native-control.tsv", MAX_JOURNAL)
+                    if raw.endswith(b"\n") and journal.endswith(b"\n" + raw) or journal == raw:
+                        break
+                    time.sleep(.002)
+                else:
+                    raise ValueError("snapshot differs from native journal")
+                require(raw.endswith(b"\n"))
+                observation = parse_snapshot(raw, run["liveProfile"])
+                require(observation["sequence"] <= run.get("liveSequence", 0))
             except FileNotFoundError:
                 observation = None
             run_status = run["status"]
@@ -105,13 +128,16 @@ class LiveControlMixin:
             elif run.get("cancelRequested") or state in TERMINAL:
                 state = "STOPPING"
             pending = run.get("liveSequence", 0) > (observation or {}).get("sequence", 0)
-            return {"schemaVersion": 1, "runId": run_id, "documentRevision": run["liveDocumentRevision"],
+            nodes = observation.pop("nodes") if observation else []
+            current = state == "PAUSED" and not pending
+            return {"schemaVersion": 1, "documentId": run["liveProfile"]["documentId"], "runId": run_id, "documentRevision": run["liveDocumentRevision"],
                     "documentSha256": run["liveDocumentSha256"], "state": state,
                     "observation": observation, "pending": pending and state in ACTIONS,
                     "commands": [command for command in sorted(ACTIONS.get(state, ()))
                                  if not pending and run.get("liveSequence", 0) <
                                  MAX_COMMANDS - (command != "stop")],
-                    "networkInspection": "UNSUPPORTED"}
+                    "networkInspection": "OBSERVED" if current and nodes else
+                        "UNSUPPORTED" if current else "STALE", "nodes": nodes if current else []}
 
     def live_command(self, run_id: str, payload: dict) -> dict:
         if (set(payload) != {"command", "sequence", "controlToken"}

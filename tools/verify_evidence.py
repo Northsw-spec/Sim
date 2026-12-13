@@ -45,6 +45,7 @@ MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
+from sim.live_network import profile
 from sim.live_control import MAX_JOURNAL, SCHEDULER, verify_completed_journal
 
 def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
@@ -362,7 +363,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         library = checked_file("libSimLiveScheduler.so", live.get("librarySha256"))
         expected = {"scheduler": SCHEDULER, "runId": live.get("runId"),
                     "librarySha256": sha256(library),
-                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL))}
+                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL),
+                                               profile(document, generated, live.get("runId")))}
         if (live != expected or not isinstance(live.get("runId"), str)
                 or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
                 or "--scheduler-class=" + SCHEDULER not in manifest["command"]

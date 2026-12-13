@@ -1,4 +1,8 @@
 #include <omnetpp.h>
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"
+#include "inet/networklayer/ipv4/Ipv4RoutingTable.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -34,6 +38,50 @@ class SimLiveScheduler : public cSequentialScheduler
     bool stepInFlight = false;
     bool stopping = false;
 
+    // Called only by Cmdenv, after initialization or between events.
+    std::string network()
+    {
+        std::istringstream names(std::getenv("SIM_LIVE_NODES"));
+        std::ostringstream data;
+        auto *root = sim->getSystemModule();
+        int remaining = 128;
+        std::string name;
+        while (names >> name) {
+            auto *node = root->getSubmodule(name.c_str());
+            auto *ip = node ? node->getSubmodule("ipv4") : nullptr;
+            auto *rt = ip ? dynamic_cast<inet::Ipv4RoutingTable *>(ip->getSubmodule("routingTable")) : nullptr;
+            auto *table = node ? dynamic_cast<inet::IInterfaceTable *>(node->getSubmodule("interfaceTable")) : nullptr;
+            if (!table || !rt || table->getNumInterfaces() > remaining ||
+                rt->getNumRoutes() > remaining - table->getNumInterfaces())
+                return "UNSUPPORTED";
+            remaining -= table->getNumInterfaces() + rt->getNumRoutes();
+            data << "|N," << node->getFullPath() << ',' << node->getNedTypeName()
+                 << ',' << table->getNumInterfaces() << ',' << rt->getNumRoutes();
+            for (int i = 0; i < table->getNumInterfaces(); ++i) {
+                auto *nic = table->getInterface(i);
+                auto *v4 = nic->findProtocolData<inet::Ipv4InterfaceData>();
+                int id = nic->getNodeOutputGateId();
+                auto *gate = id < 0 ? nullptr : node->gate(id);
+                data << "|I," << nic->getInterfaceId() << ',' << nic->getInterfaceName()
+                     << ',' << static_cast<cModule *>(nic)->getFullPath() << ',' << (gate ? gate->getBaseName() : "-")
+                     << ',' << (gate ? gate->getIndex() : -1)
+                     << ',' << int(nic->getState()) << ',' << nic->hasCarrier()
+                     << ',' << (v4 ? v4->getIPAddress().str(false) : "-")
+                     << ',' << (v4 ? v4->getNetmask().str(false) : "-")
+                     << ',' << nic->getMacAddress().str();
+            }
+            for (int i = 0; i < rt->getNumRoutes(); ++i) {
+                auto *route = rt->getRoute(i);
+                if (!route->getInterface())
+                    return "UNSUPPORTED";
+                data << "|R," << route->getDestination().str(false) << ',' << route->getPrefixLength()
+                     << ',' << route->getGateway().str(false) << ',' << route->getInterface()->getInterfaceId()
+                     << ',' << route->getSourceTypeAbbreviation() << ',' << route->getMetric();
+            }
+        }
+        return data.tellp() > 0 && data.tellp() <= 30000 ? data.str() : "UNSUPPORTED";
+    }
+
     void publish(const char *state, cEvent *next = nullptr)
     {
         const auto *message = dynamic_cast<const cMessage *>(next);
@@ -43,7 +91,9 @@ class SimLiveScheduler : public cSequentialScheduler
              << sim->getEventNumber() << '\t' << sim->getSimTime().str() << '\t'
              << field(next ? next->getName() : "") << '\t'
              << field(module ? module->getFullPath() : "") << '\t'
-             << (next ? next->getArrivalTime().str() : "") << '\n';
+             << (next ? next->getArrivalTime().str() : "") << '\t'
+             << std::getenv("SIM_LIVE_BINDING") << '\t'
+             << (std::string(state) == "PAUSED" ? network() : "-") << '\n';
         {
             std::ofstream journal(channel / "native-control.tsv", std::ios::app);
             journal << line.str();
@@ -87,7 +137,7 @@ class SimLiveScheduler : public cSequentialScheduler
     void startRun() override
     {
         const char *path = std::getenv("SIM_LIVE_CHANNEL");
-        if (!path || !std::filesystem::is_directory(path))
+        if (!std::getenv("SIM_LIVE_BINDING") || !std::getenv("SIM_LIVE_NODES") || !path || !std::filesystem::is_directory(path))
             throw cRuntimeError("Sim live control channel unavailable");
         channel = path;
         publish("INITIALIZING");

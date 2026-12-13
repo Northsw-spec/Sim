@@ -93,6 +93,11 @@
           <button type="button" data-live-command="inspect" disabled>Inspektera</button>
           <button type="button" data-live-command="stop" disabled>Stoppa</button>
           <pre id="live-status" aria-live="polite"></pre>
+          <section id="live-network" hidden>
+            <h3>Nätverk vid paus</h3>
+            <select id="live-node" aria-label="Inspektera nätverksnod"></select>
+            <pre id="live-details"></pre>
+          </section>
         </div>
         <pre id="run-status" aria-live="polite">Ingen motor har körts för detta dokument.</pre>
         <button id="run-observe" class="secondary-button" type="button" hidden>Läs observerade motorsignaler</button>

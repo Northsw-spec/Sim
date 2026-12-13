@@ -51,6 +51,7 @@ from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
+from sim.live_network import profile
 from sim.live_control import MAX_JOURNAL, SCHEDULER, parse_snapshot, verify_completed_journal
 
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
@@ -329,7 +330,10 @@ def main() -> int:
         libraries.append(live_library)
     command = build_engine_command(engine_root, run_root, result_dir, libraries, ned_paths)
     if live_channel:
-        command = ("export SIM_LIVE_CHANNEL=" + shlex.quote(str(live_channel))
+        network = profile(document, generated, live_channel.parent.name)
+        names = " ".join(path.split(".")[-1] for path in network["nodes"])
+        command = ("export SIM_LIVE_BINDING=" + shlex.quote(network["binding"])
+                   + " SIM_LIVE_NODES=" + shlex.quote(names) + " SIM_LIVE_CHANNEL=" + shlex.quote(str(live_channel))
                    + " && " + command + f" --scheduler-class={SCHEDULER}")
     argv = [
         str(opp_env), "run", "-w", str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
@@ -415,14 +419,14 @@ def main() -> int:
         try:
             journal = read_bounded_regular_bytes(live_channel / "native-control.tsv", MAX_JOURNAL)
             (run_root / "native-control.tsv").write_bytes(journal)
-            last = parse_snapshot(journal.splitlines()[-1])
+            last = parse_snapshot(journal.splitlines()[-1], network)
             if last["state"] == "CANCELLED" and exit_code == 0:
                 cancelled = True
             if exit_code == 0 and not cancelled and not timed_out and not resource_limited:
                 live_evidence = {
                     "scheduler": SCHEDULER, "runId": live_channel.parent.name,
                     "librarySha256": sha256(live_library),
-                    **verify_completed_journal(journal),
+                    **verify_completed_journal(journal, network),
                 }
         except (OSError, ValueError, IndexError) as error:
             live_error = str(error)

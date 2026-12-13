@@ -69,6 +69,7 @@ from .runner_protocol import (
     read_runner_control_file,
     read_published_manifest,
 )
+from .live_network import profile
 from .live_control import LiveControlMixin, SCHEDULER
 from .engine_artifacts import engine_hash_is_pinned
 
@@ -638,7 +639,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
             if interactive:
                 (run_root / "live").mkdir(mode=0o700)
-                record.update(interactive=True, liveDocumentRevision=requested_document["revision"],
+                record.update(interactive=True, liveProfile=profile(requested_document, generated, run_id), liveDocumentRevision=requested_document["revision"],
                               liveDocumentSha256=hashlib.sha256(json.dumps(
                                   requested_document, sort_keys=True, ensure_ascii=False
                               ).encode()).hexdigest())

@@ -93,6 +93,7 @@
     "sim/kernel_cable_hops.py",
     "sim/link_fault_probes.py",
     "sim/live_control.py",
+    "sim/live_network.py",
     "sim/model_binding.py",
     "sim/model_catalogue.py",
     "sim/native/SimLiveScheduler.cc",

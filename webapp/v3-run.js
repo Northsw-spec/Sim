@@ -60,6 +60,7 @@
         const token = {id: result.id, epoch, fingerprint, active: true,
           controlToken: result.controlToken};
         $("live-status").textContent = token.controlToken ? "Körning köad" : "";
+        showNetwork(null);
         state.run = token;
         $("run-status").textContent = "Körning köad: " + result.id +
           "\nStatus: " + result.status;
@@ -111,6 +112,7 @@
         if (!current(token)) return;
         statusText("Kunde inte läsa körstatus: " + error.message);
         if (token.controlToken) {
+          showNetwork(null);
           setTimeout(() => { void pollRun(token); }, 1300);
         } else {
           token.active = false;
@@ -122,12 +124,70 @@
       return "/api/runs/" + encodeURIComponent(token.id) + "/live";
     }
 
+    function showNetwork(live) {
+      const box = $("live-network");
+      if (!box) return;
+      const select = $("live-node");
+      const details = $("live-details");
+      box.hidden = !live;
+      if (!live) {
+        details.textContent = "";
+        return;
+      }
+      const nodes = live.nodes || [];
+      select.hidden = !nodes.length;
+      if (!nodes.length) {
+        box.dataset.snapshot = "";
+        details.textContent = live.networkInspection === "UNSUPPORTED"
+          ? "UNSUPPORTED · Ingen entydig IPv4-profil för denna topologi."
+          : "STALE · Väntar på en bekräftad paus. Tidigare värden är inte aktuella.";
+        return;
+      }
+      if (box.dataset.snapshot === live.observation.snapshotSha256 && details.textContent) return;
+      box.dataset.snapshot = live.observation.snapshotSha256;
+      const previous = select.value;
+      select.replaceChildren(...nodes.map(node => new Option(node.elementId, node.elementId)));
+      if (nodes.some(node => node.elementId === previous)) select.value = previous;
+      select.onchange = () => {
+        const node = nodes.find(item => item.elementId === select.value);
+        const ports = node.interfaces;
+        const ids = new Set(ports.map(port => port.elementId).filter(Boolean));
+        const configured = state.document.facts.filter(fact =>
+          (ids.has(fact.ownerId) && fact.kind === "network.ipv4.address") ||
+          (fact.ownerId === node.elementId && fact.kind === "network.ipv4.static-route"));
+        const row = live.observation;
+        details.textContent = [
+          "CONFIGURED · " + live.documentId + " · revision " + live.documentRevision,
+          ...state.document.elements.filter(item => ids.has(item.id)).map(item =>
+            item.id + " · admin " + (item.properties.adminState ?? "—")),
+          ...configured.map(fact => fact.ownerId + " · " + (fact.data.address
+            ? fact.data.address + "/" + fact.data.prefixLength
+            : fact.data.destination + " via " + fact.data.nextHop)),
+          "", "OBSERVED · " + node.module + " · " + live.runId,
+          "Sekvens " + row.sequence + " · händelse " + row.executedEvents +
+            " · " + row.simTimeSeconds + " s", "", "Gränssnitt",
+          ...ports.map(p => "#" + p.interfaceId + " " + p.name + " · " + (p.elementId || "lokalt") +
+            " · " + p.state + " · bärvåg " + (p.carrier ? "ja" : "nej") +
+            "\n  " + p.module + " · " + (p.ipv4 ? p.ipv4 + " / " + p.netmask : "—") +
+            " · MAC " + (p.mac || "—")),
+          "", "Installerade IPv4-rutter (" + node.routes.length + ")",
+          ...node.routes.map(r => r.destination + " via " +
+            (r.nextHop === "0.0.0.0" ? "direkt" : r.nextHop) + " · " +
+            ports.find(p => p.interfaceId === r.interfaceId).name +
+            " · källa " + r.source + " · metrik " + r.metric)
+        ].join("\n");
+      };
+      select.onchange();
+    }
+
     async function readLive(token) {
       const live = await api(liveUrl(token));
       if (!current(token)) return;
       if (live.runId !== token.id) throw Error("Fel körnings-ID i motorobservationen.");
       if (token.live?.observation?.sequence > live.observation?.sequence) return;
+      if (live.observation?.sequence < token.awaiting) return;
       token.live = live;
+      showNetwork(token.sending && !token.awaiting ? null : live);
       const row = live.observation;
       $("live-status").textContent = [
         live.state + (token.sending || live.pending ? " · väntar på motorn" : ""),
@@ -135,7 +195,7 @@
           row.executedEvents + " händelser · " + row.confirmedCommand : "",
         row?.nextModule ? "Nästa i händelsekön · " + row.nextModule : "",
         row?.nextEvent || "",
-        "Gränssnitts- och routinginspektion stöds ännu inte."
+
       ].filter(Boolean).join("\n");
       updateButton();
     }
@@ -145,6 +205,8 @@
       if (!token?.controlToken || !token.active || !current(token) || token.sending
           || !token.live?.commands.includes(command)) return;
       token.sending = true;
+      token.awaiting = token.live.observation.sequence + 1;
+      showNetwork({networkInspection: "STALE"});
       updateButton();
       try {
         const result = await api(liveUrl(token), {
@@ -154,6 +216,7 @@
         if (result.runId !== token.id) throw Error("Fel körnings-ID i styrkvittot.");
         await readLive(token);
       } catch (error) {
+        token.awaiting = 0;
         if (current(token)) statusText("Styrkommando avvisat: " + error.message);
       } finally {
         token.sending = false;

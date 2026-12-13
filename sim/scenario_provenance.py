@@ -31,6 +31,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/adapter_stage.py",
     "sim/runtime_interactions.py",
     "sim/live_control.py",
+    "sim/live_network.py",
     "sim/native/SimLiveScheduler.cc",
     "sim/engine_artifacts.py",
     "sim/engine_memory.py",
