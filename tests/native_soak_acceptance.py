@@ -75,12 +75,17 @@ def process_groups(state: AppState) -> set[int]:
             continue
         run_root = Path(run["runDirectory"])
         try:
-            raw = (run_root / "engine-process-group").read_text(encoding="ascii").strip()
-            if raw.isdigit() and int(raw) > 1:
-                groups.add(int(raw))
-        except (OSError, UnicodeError):
+            groups.add(native_process_group(run_root))
+        except (OSError, ValueError, UnicodeError):
             pass
     return groups
+
+
+def native_process_group(run_root: Path) -> int:
+    raw = (run_root / "engine-process-group").read_text(encoding="ascii").strip()
+    if not raw.isdigit() or int(raw) <= 1:
+        raise ValueError("native engine process group is missing or invalid")
+    return int(raw)
 
 
 def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool) -> dict:
@@ -191,9 +196,22 @@ class ResourceSampler:
         peak = {key: max(row.get(key, 0) for row in self.samples) for key in numeric}
         deltas = {key: last[key] - first[key] for key in numeric}
         cpu = deltas.get("cpuUserSeconds", 0) + deltas.get("cpuSystemSeconds", 0)
+        sampled_growth = {}
+        for key in ("appRssBytes", "appOpenFileDescriptors", "activeNativeRssBytes",
+                    "activeNativeOpenFileDescriptors", "retainedSoakOutputBytes"):
+            values = [sample[key] for sample in self.samples if key in sample]
+            steps = [right - left for left, right in zip(values, values[1:])]
+            sampled_growth[key] = {
+                "sampleCount": len(values),
+                "increasingSteps": sum(step > 0 for step in steps),
+                "unchangedSteps": sum(step == 0 for step in steps),
+                "decreasingSteps": sum(step < 0 for step in steps),
+                "largestIncrease": max(steps, default=0),
+                "largestDecrease": min(steps, default=0),
+            }
         return {
             "samples": len(self.samples), "begin": first, "end": last,
-            "peak": peak, "delta": deltas,
+            "peak": peak, "delta": deltas, "sampledGrowth": sampled_growth,
             "meanCoreUtilizationPercent": round(cpu / elapsed * 100, 2),
             "retainedEvidenceGrowthBytes": deltas.get("retainedSoakOutputBytes", 0),
             "fdTrendPerMinute": round(deltas.get("appOpenFileDescriptors", 0) * 60 / elapsed, 3),
@@ -566,10 +584,10 @@ class Soak:
             if (a["id"] == b["id"] or a["runDirectory"] == b["runDirectory"]
                     or a["controlToken"] == b["controlToken"]):
                 raise AssertionError("concurrent run isolation identities collided")
-            first_group = self.state.runs[a["id"]].get("processGroupId")
-            second_group = self.state.runs[b["id"]].get("processGroupId")
-            if first_group is None or second_group is None or first_group == second_group:
-                raise AssertionError("concurrent run process groups are missing or shared")
+            first_group = native_process_group(Path(a["runDirectory"]))
+            second_group = native_process_group(Path(b["runDirectory"]))
+            if first_group == second_group:
+                raise AssertionError("concurrent native engine process groups were shared")
             if self.state._active_run_count() != 2:
                 raise AssertionError("the pair did not overlap at the product's active-run limit")
             self.command(left[0], left[1], left[2], "step", token=right[0]["controlToken"], expected=404)
@@ -600,7 +618,7 @@ class Soak:
                                   "snapshotSha256": start_hashes,
                                   "journalSha256": [journal_left["sha256"], journal_right["sha256"]],
                                   "runDirectories": [a["runDirectory"], b["runDirectory"]],
-                                  "processGroups": [first_group, second_group],
+                                  "nativeProcessGroups": [first_group, second_group],
                                   "workDirectoriesDistinct": True, "tokensDistinct": True})
             self.phase_counts["concurrentGroups"] += 1
 
@@ -712,7 +730,8 @@ class Soak:
             child = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), "--server-worker",
                  "--engine-root", str(self.engine), "--data-root", str(data_root),
-                 "--ready-file", str(ready)],
+                 "--ready-file", str(ready),
+                 "--output", str(ready.parent / "worker-output")],
                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=stream,
                 stderr=subprocess.STDOUT, start_new_session=True,
             )
@@ -865,6 +884,7 @@ class Soak:
                                        "liveSessions": round(live_wall, 3),
                                        "concurrency": round(concurrent_wall, 3)},
             "resources": self.sampler.summary(),
+            "resourceSamples": self.sampler.samples,
             "negativeAndRecoveryTests": [row for row in self.negative
                                          if row.get("case") not in {
                                              "live-session", "concurrent-group",
