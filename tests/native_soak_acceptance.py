@@ -632,7 +632,9 @@ class Soak:
         original = manifest_path.read_bytes()
         try:
             manifest_path.write_bytes(original[:max(1, len(original) // 3)])
-            self.call(f"/api/runs/{run_id}/observations", status=400)
+            rejected = self.call(f"/api/runs/{run_id}/observations", status=409)
+            if rejected.get("error", {}).get("code") != "EVIDENCE_UNAVAILABLE":
+                raise AssertionError("corrupt manifest rejection did not fail closed as unavailable evidence")
             try:
                 verify_evidence(manifest_path, ENGINE_INVENTORY, self.engine)
             except (EvidenceVerificationError, OSError, ValueError):
@@ -644,6 +646,8 @@ class Soak:
         verify_evidence(manifest_path, ENGINE_INVENTORY, self.engine)
         self.negative.append({"case": "truncated-manifest-rejected-and-restored",
                               "runId": run_id,
+                              "httpStatus": 409,
+                              "apiErrorCode": "EVIDENCE_UNAVAILABLE",
                               "originalManifestSha256": hashlib.sha256(original).hexdigest()})
 
     def terminated_engine_test(self) -> None:
