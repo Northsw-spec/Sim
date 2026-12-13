@@ -42,7 +42,7 @@ from sim.processes import terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.storage_quota import regular_tree_bytes  # noqa: E402
-from sim.evidence_io import hash_regular_run_files  # noqa: E402
+from sim.evidence_io import hash_regular_run_files, read_bounded_regular_bytes  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
@@ -51,6 +51,8 @@ from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 
 VERSION_LINE = re.compile(r"^Version: (\d+\.\d+\.\d+), build: ([^,]+),", re.MULTILINE)
 INET_LIBRARY_LINE = re.compile(r"calling init: ([^\n]*?/inet-4\.7\.0/src/libINET\.so)")
+from sim.live_control import MAX_JOURNAL, SCHEDULER, parse_snapshot, verify_completed_journal
+
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
 VERIFIER_VERSION = "r0-3"
 MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
@@ -139,6 +141,8 @@ def main() -> int:
                         help="Opt-in bounded Ethernet PCAP from exact INET interface modules.")
     parser.add_argument("--record-wifi-pcap", action="store_true",
                         help="Runner-owned bounded native IEEE 802.11 PCAP from exact station and AP modules.")
+    parser.add_argument("--live-scheduler", type=Path)
+    parser.add_argument("--live-channel", type=Path)
     parser.add_argument("--cancel-file", type=Path, help="Stop the active OMNeT++ process group when this file appears.")
     parser.add_argument("--process-pgid-file", type=Path, help="Write the active engine process-group ID for the owning run manager.")
     args = parser.parse_args()
@@ -149,6 +153,8 @@ def main() -> int:
     if args.record_pcap and not args.record_eventlog:
         parser.error("--record-pcap requires explicit --record-eventlog")
 
+    if bool(args.live_scheduler) != bool(args.live_channel):
+        parser.error("live scheduler and private channel must be supplied together")
     _set_runner_limits(args.timeout)
 
     document_path = args.document.resolve()
@@ -299,7 +305,32 @@ def main() -> int:
     libraries = [library, *(Path(item["library"]) for item in selected_extensions)]
     ned_paths = [engine_root / "inet-4.7.0" / "examples", run_root, engine_root / "inet-4.7.0" / "src"]
     ned_paths.extend(path for path in (Path(item["nedRoot"]) for item in selected_extensions) if path not in ned_paths)
+    live_library = None
+    live_channel = None
+    if args.live_scheduler:
+        live_channel = args.live_channel.resolve(strict=True)
+        if (document.get("schemaVersion") != 3 or args.live_channel.is_symlink()
+                or not live_channel.is_dir() or live_channel.stat().st_mode & 0o077):
+            parser.error("live control requires a canonical v3 document and private channel")
+        build = json.loads(read_bounded_regular_bytes(args.live_scheduler, 16384))
+        built, = build["extensions"]
+        source = ROOT / "sim/native/SimLiveScheduler.cc"
+        binary = Path(built["library"])
+        if (build["engine"].get("inetLibrarySha256") != sha256(library)
+                or build["engine"].get("omnetpp") != "6.4.0"
+                or built["name"] != SCHEDULER or built["nedTypes"]
+                or built["sourceSha256"].get(source.name) != sha256(source)
+                or binary.is_symlink() or built["librarySha256"] != sha256(binary)):
+            parser.error("live scheduler build does not match the pinned source and engine")
+        live_library = run_root / "libSimLiveScheduler.so"
+        shutil.copyfile(binary, live_library)
+        if sha256(live_library) != built["librarySha256"]:
+            raise RuntimeError("live scheduler changed while being archived")
+        libraries.append(live_library)
     command = build_engine_command(engine_root, run_root, result_dir, libraries, ned_paths)
+    if live_channel:
+        command = ("export SIM_LIVE_CHANNEL=" + shlex.quote(str(live_channel))
+                   + " && " + command + f" --scheduler-class={SCHEDULER}")
     argv = [
         str(opp_env), "run", "-w", str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
         "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", command,
@@ -378,6 +409,24 @@ def main() -> int:
     if engine_run_exceeds_storage_limit(run_root):
         resource_limited = True
 
+    live_evidence = None
+    live_error = None
+    if live_channel:
+        try:
+            journal = read_bounded_regular_bytes(live_channel / "native-control.tsv", MAX_JOURNAL)
+            (run_root / "native-control.tsv").write_bytes(journal)
+            last = parse_snapshot(journal.splitlines()[-1])
+            if last["state"] == "CANCELLED" and exit_code == 0:
+                cancelled = True
+            if exit_code == 0 and not cancelled and not timed_out and not resource_limited:
+                live_evidence = {
+                    "scheduler": SCHEDULER, "runId": live_channel.parent.name,
+                    "librarySha256": sha256(live_library),
+                    **verify_completed_journal(journal),
+                }
+        except (OSError, ValueError, IndexError) as error:
+            live_error = str(error)
+
     # Inspect the complete raw archive before parsing native output:
     # independent verification rejects links and special files, and the
     # runner must not read them first through a .sca/.vec/.pcap parser.
@@ -408,6 +457,8 @@ def main() -> int:
     library_match = INET_LIBRARY_LINE.search(log_text)
     initialized_libraries = {str(Path(match).resolve()) for match in LIBRARY_INIT_LINE.findall(log_text)}
     loaded_extensions = [item for item in selected_extensions if str(Path(item["library"]).resolve()) in initialized_libraries]
+    if live_library and str(live_library) not in initialized_libraries:
+        live_error = "native scheduler load could not be verified"
     log_assertions = evaluate_log_assertions(expectations, log_text)
     pcap_observations = []
     pcap_error = None
@@ -453,7 +504,7 @@ def main() -> int:
         status = "ENGINE_ERROR"
     elif raw_artifact_error is not None:
         status = "NOT_OBSERVABLE"
-    elif wifi_pcap_error is not None or pcap_error is not None:
+    elif wifi_pcap_error is not None or pcap_error is not None or live_error is not None:
         status = "NOT_OBSERVABLE"
     elif not engine_identity_ok or not provenance["sourceStateVerified"] or len(sca_files) != 1 or not scalars or vector_observation is None:
         status = "NOT_OBSERVABLE"
@@ -481,6 +532,7 @@ def main() -> int:
         "verifierVersion": VERIFIER_VERSION,
         "status": status,
         "runStatus": status,
+        **({"liveControl": live_evidence, "liveControlError": live_error} if live_channel else {}),
         "verificationLevel": "real-OMNeT++-INET-simulation",
         "kernelEventlogRequested": args.record_eventlog,
         "pcapCaptureRequested": args.record_pcap,

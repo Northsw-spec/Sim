@@ -69,6 +69,7 @@ from .runner_protocol import (
     read_runner_control_file,
     read_published_manifest,
 )
+from .live_control import LiveControlMixin, SCHEDULER
 from .engine_artifacts import engine_hash_is_pinned
 
 
@@ -81,7 +82,7 @@ SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
 MAX_JSON_BYTES = 24 * 1024 * 1024
 
 
-class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin):
+class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin, LiveControlMixin):
 
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
@@ -96,6 +97,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             storage_root.mkdir(parents=True, exist_ok=True)
         self.access_key = access_key
         self.csrf_token = csrf_token
+        self._live_control_key = secrets.token_bytes(32)
         self.inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
         self.scenarios = SCENARIO_INDEX["scenarios"]
         self.runs: dict[str, dict[str, Any]] = {}
@@ -160,7 +162,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             existing = self.extensions.get(extension_name)
         if existing and existing.is_file():
             return existing
-        if extension_name not in {"SimStpObserver", "SimCheckedDhcp"}:
+        if extension_name not in {"SimStpObserver", "SimCheckedDhcp", SCHEDULER}:
             raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
         while not self.extension_lock.acquire(timeout=0.1):
             if cancel_file.exists() or self._shutting_down.is_set():
@@ -331,6 +333,10 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                 "--output", str(run_root / "engine-evidence"), "--timeout", "180", "--cancel-file", str(cancel_file),
                 "--process-pgid-file", str(run_root / "engine-process-group"),
             ]
+            if request.get("interactive"):
+                scheduler = self._ensure_extension(SCHEDULER, run_id, cancel_file)
+                run_args.extend(["--live-scheduler", str(scheduler),
+                                 "--live-channel", str(run_root / "live")])
             if extension_manifest:
                 run_args.extend(["--extensions", str(extension_manifest)])
             if record_eventlog:
@@ -423,7 +429,12 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                                 manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
                                 and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
                             )
-                            if not source_hashes_match:
+                            if (request.get("interactive") and
+                                    claimed_status in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
+                                    and (manifest.get("liveControl") or {}).get("runId") != run_id):
+                                final_status = "NOT_OBSERVABLE"
+                                final_error = "native live control evidence belongs to a different run"
+                            elif not source_hashes_match:
                                 final_status = "NOT_OBSERVABLE"
                                 final_error = "runner inputs do not match the immutable run snapshots"
                             elif claimed_status in SUCCESS_STATUSES:
@@ -559,8 +570,13 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
         if record_eventlog and (source_binding is None or
             source_binding.get("kind") not in {"ICMP", "LINK_FAULT"}):
             raise ValueError("kernel eventlog reserved for source-bound isolated probes")
-        if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations"}:
+        if not isinstance(request, dict) or set(request) - {"scenarioId", "document", "expectations", "interactive"}:
             raise ValueError("unsupported simulation request fields")
+        interactive = request.get("interactive", False)
+        if type(interactive) is not bool or interactive and (
+            set(request) - {"document", "expectations", "interactive"} or "document" not in request
+        ):
+            raise ValueError("live control requires an explicit workspace document")
         has_scenario, has_document = "scenarioId" in request, "document" in request
         if not (has_scenario or has_document):
             raise ValueError("provide scenarioId, a document, or both for a repair")
@@ -585,6 +601,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             requested_document = validate_document(
                 json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
             )
+        if interactive and requested_document["schemaVersion"] != 3:
+            raise ValueError("live control requires a canonical v3 document")
         generated = compile_document(requested_document, self.inventory,
                                      record_pcap=record_pcap)
         if has_scenario and has_document:
@@ -614,6 +632,12 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             run_root = self.runs_root / run_id
             run_root.mkdir(mode=0o700)
             record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
+            if interactive:
+                (run_root / "live").mkdir(mode=0o700)
+                record.update(interactive=True, liveDocumentRevision=requested_document["revision"],
+                              liveDocumentSha256=hashlib.sha256(json.dumps(
+                                  requested_document, sort_keys=True, ensure_ascii=False
+                              ).encode()).hexdigest())
             if source_binding is not None:
                 # The UI cannot submit a run sourceBinding directly. Only
                 # internally generated, validated probe receipts are recorded.
@@ -648,6 +672,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
                                       name=f"sim-run-{run_id[:8]}", daemon=False)
             self.workers[run_id] = worker
             accepted_response = {key: value for key, value in record.items() if key != "process"}
+            if interactive:
+                accepted_response["controlToken"] = self._live_token(run_id)
             try:
                 # A worker must be startable before it becomes visible to
                 # shutdown, which joins the registered threads.

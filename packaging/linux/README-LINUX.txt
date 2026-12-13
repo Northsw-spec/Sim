@@ -20,6 +20,9 @@ Debian 13:
     libzmq5 libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
     libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
 
+För interaktiv körning installeras även build-essential. Sim bygger den lilla
+OMNeT++-schemaläggaren mot den lokala, pinnade motorn vid första användning.
+
 INSTALLATION
 ------------
 Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.

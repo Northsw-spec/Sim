@@ -85,6 +85,15 @@
         <p id="readiness" role="status">Ingen verifiering utförd.</p>
         <button id="validate" class="secondary-button" type="button">Validera v3-dokument och motorbindning</button>
         <h2>Verklig motorkörning</h2>
+        <button id="run-live" class="secondary-button" type="button" disabled>Starta interaktivt</button>
+        <div id="live-controls" hidden>
+          <button type="button" data-live-command="pause" disabled>Pausa</button>
+          <button type="button" data-live-command="step" disabled>Stega en händelse</button>
+          <button type="button" data-live-command="resume" disabled>Fortsätt</button>
+          <button type="button" data-live-command="inspect" disabled>Inspektera</button>
+          <button type="button" data-live-command="stop" disabled>Stoppa</button>
+          <pre id="live-status" aria-live="polite"></pre>
+        </div>
         <pre id="run-status" aria-live="polite">Ingen motor har körts för detta dokument.</pre>
         <button id="run-observe" class="secondary-button" type="button" hidden>Läs observerade motorsignaler</button>
         <button id="run-export" class="secondary-button" type="button" hidden>Exportera råbevis</button>

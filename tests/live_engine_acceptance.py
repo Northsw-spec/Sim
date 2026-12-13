@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Exercise the production HTTP worker against the pinned native scheduler."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from sim.app import AppState, SimHTTPServer
+from tools.typed_v3_ppp_fixture import ppp_direct_document, ppp_expectations
+from tools.verify_evidence import verify_evidence
+
+
+def exercise(engine: Path, output: Path):
+    state = AppState(engine, output / "app", "live-acceptance", "live-csrf")
+    server = SimHTTPServer(("127.0.0.1", 0), state)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+
+    def call(path, body=None, *, status=200, authorized=True):
+        headers = {"Content-Type": "application/json", "Origin": origin,
+                   "X-Sim-CSRF": "live-csrf"}
+        if authorized:
+            headers["X-Sim-Access-Key"] = "live-acceptance"
+        request = Request(origin + path, headers=headers,
+                          data=json.dumps(body).encode() if body is not None else None)
+        try:
+            response = urlopen(request, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            payload = json.load(response)
+            assert response.status == status, (path, response.status, payload)
+            return payload
+
+    def wait_for(path, condition):
+        until = time.monotonic() + 100
+        while time.monotonic() < until:
+            row = call(path)
+            if condition(row):
+                return row
+            if row["state"] in {"FAILED", "CANCELLED"}:
+                failure = call(path.removesuffix("/live"))
+                raise RuntimeError({key: failure.get(key) for key in ("status", "error", "manifestPath", "stdoutTail")})
+            time.sleep(.015)
+        raise TimeoutError(f"{path}: {row}")
+
+    def start():
+        created = call("/api/runs", {"interactive": True,
+                       "document": ppp_direct_document(), "expectations": ppp_expectations()},
+                       status=202)
+        run_id = created["id"]
+        path = f"/api/runs/{run_id}/live"
+        return path, created, wait_for(path, lambda row: row["state"] == "PAUSED")
+
+    try:
+        path, created, initial = start()
+        assert initial["observation"]["executedEvents"] == "0"
+        assert initial["observation"]["simTimeSeconds"] == "0"
+        token = created["controlToken"]
+        call(path, authorized=False, status=401)
+        call(path, {"command": "step", "sequence": 0, "controlToken": "other"}, status=404)
+        call(path, {"command": "pause", "sequence": 0, "controlToken": token}, status=409)
+        call(path.removesuffix("/live") + "/cancel", {}, status=409)
+
+        def command(verb, row, expected=202):
+            return call(path, {"command": verb, "sequence": row["observation"]["sequence"],
+                               "controlToken": token}, status=expected)
+
+        def acknowledged(verb, row):
+            seq = command(verb, row)["acceptedSequence"]
+            return wait_for(path, lambda x: x["observation"]["sequence"] == seq
+                            and not x["pending"])
+
+        step = acknowledged("step", initial)
+        assert step["state"] == "PAUSED"
+        assert step["observation"]["executedEvents"] == "1"
+        assert step["observation"]["simTimeSeconds"] == initial["observation"]["nextArrivalSeconds"]
+        command("step", initial, expected=409)
+        time.sleep(.12)
+        assert call(path)["observation"] == step["observation"]
+        inspection = acknowledged("inspect", step)
+        assert inspection["observation"]["simTimeSeconds"] == step["observation"]["simTimeSeconds"]
+        assert inspection["observation"]["executedEvents"] == "1"
+        assert inspection["observation"]["nextModule"] or inspection["observation"]["nextEvent"]
+
+        running = acknowledged("resume", inspection)
+        paused = acknowledged("pause", running)
+        assert paused["state"] == "PAUSED"
+        time.sleep(.12)
+        assert call(path)["observation"] == paused["observation"]
+        command("resume", paused)
+        complete = wait_for(path, lambda row: row["state"] == "COMPLETED")
+        assert int(complete["observation"]["executedEvents"]) > 1
+        completed_run = call(path.removesuffix("/live"))
+        manifest = Path(completed_run["manifestPath"])
+        replay = verify_evidence(manifest, ROOT / "capabilities/inet-4.7.0.json", engine)
+        assert replay["status"] == "CUSTOM_ASSERTIONS_PASSED"
+        command("step", complete, expected=409)
+
+        path, stopped, initial_stop = start()
+        token = stopped["controlToken"]
+        command("stop", initial_stop)
+        cancelled = wait_for(path, lambda row: row["state"] == "CANCELLED")
+        assert cancelled["observation"]["state"] == "CANCELLED"
+
+        path, lost, _ = start()
+        channel = Path(lost["runDirectory"]) / "live"
+        channel.rename(channel.with_name("lost-live"))
+        failed = wait_for(path, lambda row: row["state"] == "FAILED")
+        assert call(path.removesuffix("/live"))["status"] == "ENGINE_ERROR"
+        assert not state.workers
+        report = {"runId": created["id"], "commitSha": replay["commitSha"],
+                  "manifestSha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                  "pause": paused, "step": step, "inspect": inspection, "resume": running,
+                  "complete": complete, "stop": cancelled, "lostChannel": failed,
+                  "independentReplay": replay}
+        (output / "live-report.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps({"status": replay["status"], "runId": created["id"],
+                          "commitSha": replay["commitSha"]}))
+    finally:
+        state.shutdown()
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    exercise(args.engine_root.resolve(), args.output.resolve())

@@ -16,7 +16,7 @@ from .ini_renderer import (
     render_ini, OUTPUT_VECTOR_BUFFER_BYTES, OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
 )
 RUNNER_OWNED_RESULT_PATHS = frozenset({
-    "vector-buffer", "output-vectors-memory-limit",
+    "scheduler-class", "vector-buffer", "output-vectors-memory-limit",
     # These options were introduced in OMNeT++ 6.5, and must not be
     # inserted into pinned 6.4.0 models by authored INI overrides.
     "unused-entry-check", "unused-entry-check-time",

@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "sim/observers/cpp/ForwardingGraph.h"
 # Explicit source code sets. No user-defined build files or paths.
 PRODUCT_EXTENSION_SOURCES = {
+    "SimLiveScheduler": ("SimLiveScheduler",),
     "SimStpObserver": ("StpResultRecorder",),
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
 }
@@ -51,16 +52,19 @@ def main(argv: list[str] | None = None) -> int:
     opp_env = engine_root / "opp-env-venv" / "bin" / "opp_env"
     activate_script = engine_root / "activate.sh"
     library = inet_root / "src" / "libINET.so"
-    sources = tuple(ROOT / "sim/observers/cpp" / (name + ".cc")
+    live = args.extension == "SimLiveScheduler"
+    source_directory = ROOT / ("sim/native" if live else "sim/observers/cpp")
+    sources = tuple(source_directory / (name + ".cc")
                     for name in PRODUCT_EXTENSION_SOURCES[args.extension])
-    neds = tuple(ROOT / "sim/observers" / (name + ".ned")
+    neds = () if live else tuple(ROOT / "sim/observers" / (name + ".ned")
                  for name in PRODUCT_EXTENSION_SOURCES[args.extension])
     required = (opp_env, activate_script, library, HEADER, *sources, *neds)
     if not all(path.is_file() and not path.is_symlink() for path in required):
         parser.error("required existing engine or product files are missing")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    suffix = "stp" if args.extension == "SimStpObserver" else "checked-dhcp"
+    suffix = {"SimStpObserver": "stp", "SimCheckedDhcp": "checked-dhcp",
+              "SimLiveScheduler": "live"}[args.extension]
     build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}"
     index = 0
     while build_root.exists():
@@ -113,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             "name": args.extension,
             "nedTypes": [
                 "sim.observers." + name
-                for name in PRODUCT_EXTENSION_SOURCES[args.extension]
+                for name in PRODUCT_EXTENSION_SOURCES[args.extension] if not live
             ],
             "nedRoot": str(ned_root.resolve()),
             "library": str(binary.resolve()),

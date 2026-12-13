@@ -231,6 +231,11 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-reference-catalogue-evidence" \
             --allow-extension-build
+      - name: Verify native event-boundary pause, step, resume, inspect and failure handling
+        run: |
+          python3 tests/live_engine_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-live-control-evidence"
       - name: Confirm the runtime and extension builds preserved the pinned installation
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \

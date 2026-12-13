@@ -653,6 +653,37 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path) -> tup
     return run_id, evidence_receipt["manifestSha256"]
 
 
+def live_browser_flow(page, output: Path) -> tuple[str, str]:
+    output.mkdir()
+    with page.expect_response("**/api/runs", timeout=30_000) as response:
+        page.locator("#run-live").click()
+    assert response.value.status == 202
+    run_id = response.value.json()["id"]
+    live_status = page.locator("#live-status")
+    expect(live_status).to_contain_text("PAUSED", timeout=90_000)
+    expect(live_status).to_contain_text("0 händelser")
+    expect(page.locator('[data-live-command="pause"]')).to_be_disabled()
+    page.locator('[data-live-command="step"]').click()
+    expect(live_status).to_contain_text("1 händelser")
+    page.locator('[data-live-command="inspect"]').click()
+    expect(live_status).to_contain_text("· inspect")
+    expect(live_status).to_contain_text("1 händelser")
+    page.screenshot(path=str(output / "paused-step.png"))
+    page.locator('[data-live-command="resume"]').click()
+    expect(live_status).to_contain_text("COMPLETED", timeout=90_000)
+    expect(page.locator("#run-status")).to_contain_text("ENGINE_TESTED")
+    with page.expect_download(timeout=30_000) as download:
+        page.locator("#run-export").click()
+    archive_path = output / "browser-run-evidence.tar.gz"
+    download.value.save_as(archive_path)
+    with tarfile.open(archive_path) as archive:
+        manifest_name, = (name for name in archive.getnames()
+                          if name.endswith("/manifest.json"))
+        raw = archive.extractfile(manifest_name).read()
+    assert json.loads(raw)["liveControl"]["runId"] == run_id
+    return run_id, hashlib.sha256(raw).hexdigest()
+
+
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
            run_id: str, manifest_hash: str, *, migrated: bool = False) -> None:
     with tempfile.TemporaryDirectory() as temporary:
@@ -729,6 +760,8 @@ def main() -> None:
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     run_id, manifest_hash = browser_flow(page, origin, key, output)
+                    live_output = output / "live"
+                    live = live_browser_flow(page, live_output)
                     tabular_output = output / "tabular-import"
                     tabular_output.mkdir(exist_ok=True)
                     tabular = tabular_import_flow(page, origin, key, tabular_output)
@@ -739,6 +772,7 @@ def main() -> None:
                 finally:
                     browser.close()
             replay(distribution, engine, output, args.commit, run_id, manifest_hash)
+            replay(distribution, engine, live_output, args.commit, live[0], live[1])
             replay(distribution, engine, tabular_output, args.commit, tabular[0], tabular[1])
             for index, (migrated_id, migrated_hash) in enumerate(migrated, 1):
                 replay(distribution, engine, output / f"migrated-concurrent-{index}",

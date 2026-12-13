@@ -5,6 +5,7 @@
 (() => {
   function create({ $, api, download, state, clone, statusText, ensureUnchanged }) {
     let submitting = false;
+    let submittingLive = false;
     const pending = new Set(["QUEUED", "PREPARING", "RUNNING"]);
     const observable = new Set([
       "ENGINE_TESTED", "SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED",
@@ -13,9 +14,15 @@
     ]);
     const isBusy = () => submitting ||
       Boolean(state.run?.active && state.run.epoch === state.epoch);
+    const isLiveBusy = () => submittingLive || Boolean(state.run?.active && state.run.controlToken);
     function updateButton() {
       $("run").disabled = !state.readiness?.compilable || state.busy || isBusy();
+      $("run-live").disabled = $("run").disabled;
       const token = state.run;
+      $("live-controls").hidden = !token?.controlToken || !current(token);
+      for (const button of $("live-controls").querySelectorAll("[data-live-command]"))
+        button.disabled = !token?.active || token.sending
+          || !token.live?.commands.includes(button.dataset.liveCommand);
       const settled = Boolean(token && !token.active && token.status && current(token));
       $("run-observe").hidden = !settled || !observable.has(token.status);
       $("run-observe").disabled = Boolean(token?.reading);
@@ -30,16 +37,19 @@
       return state.run === token && state.epoch === token.epoch &&
         JSON.stringify(state.document) === token.fingerprint;
     }
-    async function doRun() {
+    async function doRun(interactive = false) {
       if (!state.readiness?.compilable || state.busy || isBusy()) return;
       const epoch = state.epoch;
       submitting = true;
+      submittingLive = interactive === true;
       updateButton();
       let fingerprint;
       try {
         const documentSnapshot = clone(state.document);
         fingerprint = JSON.stringify(documentSnapshot);
-        const result = await api("/api/runs", {document: documentSnapshot});
+        const request = {document: documentSnapshot};
+        if (interactive === true) request.interactive = true;
+        const result = await api("/api/runs", request);
         ensureUnchanged(epoch);
         // An unchanged epoch alone cannot authorize a receipt for source
         // content that was mutated directly while the request was pending.
@@ -47,7 +57,9 @@
         if (!result || typeof result.id !== "string" || !result.id ||
             typeof result.status !== "string")
           throw Error("Motorstart saknar giltigt körnings-ID eller status.");
-        const token = {id: result.id, epoch, fingerprint, active: true};
+        const token = {id: result.id, epoch, fingerprint, active: true,
+          controlToken: result.controlToken};
+        $("live-status").textContent = token.controlToken ? "Körning köad" : "";
         state.run = token;
         $("run-status").textContent = "Körning köad: " + result.id +
           "\nStatus: " + result.status;
@@ -62,6 +74,7 @@
         }
       } finally {
         submitting = false;
+        submittingLive = false;
         updateButton();
       }
     }
@@ -81,8 +94,12 @@
           scenarioId: run.scenarioId || null,
           engineStatus: run.engineStatus || null, error: run.error || null
         }, null, 2);
+        if (token.controlToken) {
+          await readLive(token);
+          if (!current(token)) return;
+        }
         if (pending.has(run.status)) {
-          setTimeout(() => { void pollRun(token); }, 1300);
+          setTimeout(() => { void pollRun(token); }, token.controlToken ? 350 : 1300);
         } else {
           token.active = false;
           token.status = run.status;
@@ -92,11 +109,58 @@
         }
       } catch (error) {
         if (!current(token)) return;
-        token.active = false;
-        updateButton();
         statusText("Kunde inte läsa körstatus: " + error.message);
+        if (token.controlToken) {
+          setTimeout(() => { void pollRun(token); }, 1300);
+        } else {
+          token.active = false;
+          updateButton();
+        }
       }
     }
+    function liveUrl(token) {
+      return "/api/runs/" + encodeURIComponent(token.id) + "/live";
+    }
+
+    async function readLive(token) {
+      const live = await api(liveUrl(token));
+      if (!current(token)) return;
+      if (live.runId !== token.id) throw Error("Fel körnings-ID i motorobservationen.");
+      if (token.live?.observation?.sequence > live.observation?.sequence) return;
+      token.live = live;
+      const row = live.observation;
+      $("live-status").textContent = [
+        live.state + (token.sending || live.pending ? " · väntar på motorn" : ""),
+        row ? "Senast observerat · " + row.simTimeSeconds + " s · " +
+          row.executedEvents + " händelser · " + row.confirmedCommand : "",
+        row?.nextModule ? "Nästa i händelsekön · " + row.nextModule : "",
+        row?.nextEvent || "",
+        "Gränssnitts- och routinginspektion stöds ännu inte."
+      ].filter(Boolean).join("\n");
+      updateButton();
+    }
+
+    async function commandLive(command) {
+      const token = state.run;
+      if (!token?.controlToken || !token.active || !current(token) || token.sending
+          || !token.live?.commands.includes(command)) return;
+      token.sending = true;
+      updateButton();
+      try {
+        const result = await api(liveUrl(token), {
+          command, sequence: token.live.observation.sequence, controlToken: token.controlToken
+        });
+        if (!current(token)) return;
+        if (result.runId !== token.id) throw Error("Fel körnings-ID i styrkvittot.");
+        await readLive(token);
+      } catch (error) {
+        if (current(token)) statusText("Styrkommando avvisat: " + error.message);
+      } finally {
+        token.sending = false;
+        if (current(token)) updateButton();
+      }
+    }
+
     async function showObservations() {
       const token = state.run;
       if (!token || !current(token) || !observable.has(token.status) || token.reading) return;
@@ -154,7 +218,7 @@
       }
     }
 
-    return Object.freeze({doRun, isBusy, updateButton, showObservations, exportEvidence});
+    return Object.freeze({doRun, commandLive, isBusy, isLiveBusy, updateButton, showObservations, exportEvidence});
   }
   globalThis.SimV3Run = Object.freeze({create});
 })();

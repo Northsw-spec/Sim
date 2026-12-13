@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,6 +44,8 @@ MAX_RAW_ARTIFACTS = 5000
 MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 
+
+from sim.live_control import MAX_JOURNAL, SCHEDULER, verify_completed_journal
 
 def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
     """Compare original .sca records with the sole canonical scalar claim.
@@ -350,6 +353,20 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if recomputed != manifest.get("assertions") or recomputed != manifest.get("assertionResults"):
         raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
+    live = manifest.get("liveControl")
+    if {"native-control.tsv", "libSimLiveScheduler.so"} & raw_names or live is not None:
+        if not isinstance(live, dict) or manifest.get("liveControlError") is not None:
+            raise EvidenceVerificationError("incomplete native live control evidence")
+        journal = checked_file("native-control.tsv", manifest["rawFilesSha256"].get("native-control.tsv"))
+        library = checked_file("libSimLiveScheduler.so", live.get("librarySha256"))
+        expected = {"scheduler": SCHEDULER, "runId": live.get("runId"),
+                    "librarySha256": sha256(library),
+                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL))}
+        if (live != expected or not isinstance(live.get("runId"), str)
+                or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
+                or "--scheduler-class=" + SCHEDULER not in manifest["command"]):
+            raise EvidenceVerificationError("native live control observations differ from the journal")
+
     log = log_path.read_text(encoding="utf-8", errors="replace")
     recomputed_log = evaluate_log_assertions(expectations, log)
     expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)

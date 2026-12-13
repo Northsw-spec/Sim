@@ -85,6 +85,9 @@ def dispatch_get(
             "observations": state.observed_run_timeline,
         }
         return observation_methods[observation.group(2)](observation.group(1))
+    live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
+    if live:
+        return state.live_snapshot(live.group(1))
     run = re.fullmatch(r"/api/runs/([^/]+)", path)
     if run:
         return state.get_run(run.group(1))
@@ -200,9 +203,15 @@ def dispatch_post(
         return HTTPStatus.OK, {"files": reports}
     if path == "/api/import/apply":
         return HTTPStatus.OK, apply_import(payload, state.inventory)
+    live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
+    if live:
+        return HTTPStatus.ACCEPTED, state.live_command(live.group(1), payload)
     cancellation = re.fullmatch(r"/api/runs/([^/]+)/cancel", path)
     if cancellation:
-        return HTTPStatus.ACCEPTED, state.cancel_run(cancellation.group(1))
+        run_id = cancellation.group(1)
+        if state.get_run(run_id).get("interactive"):
+            raise RuntimeError("interactive runs require the run control token")
+        return HTTPStatus.ACCEPTED, state.cancel_run(run_id)
     deletion = re.fullmatch(r"/api/runs/([^/]+)/delete", path)
     if deletion:
         return HTTPStatus.OK, state.delete_completed_run(deletion.group(1))

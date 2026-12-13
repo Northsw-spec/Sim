@@ -124,7 +124,8 @@ context.SimRunProof = {describe: status => ({
 vm.runInNewContext(source, context);
 const elements = {
   run: {disabled: false}, "run-status": {textContent: ""},
-  "run-observe": {}, "run-export": {}, "run-observations": {}
+  "run-observe": {}, "run-export": {}, "run-observations": {},
+  "run-live": {}, "live-status": {}, "live-controls": {querySelectorAll: () => []}
 };
 const state = {
   document: {schemaVersion: 3, elements: []},

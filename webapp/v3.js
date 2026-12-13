@@ -69,7 +69,12 @@
     return api("/api/projects/validate", {project:{document:candidate, viewLayout:layout}});
   }
 
+  function requireLiveRunFinished() {
+    if (runController.isLiveBusy()) throw Error("Avsluta den interaktiva körningen först.");
+  }
+
   async function commit(change) {
+    requireLiveRunFinished();
     if (state.busy) throw Error("En annan operation pågår.");
     const epoch = state.epoch;
     const candidate = clone(state.document);
@@ -99,6 +104,7 @@
   }
 
   function setDocument(verified, options={}) {
+    requireLiveRunFinished();
     if (verified.document.schemaVersion !== 3) throw Error("Redigering kräver NetworkDocument v3.");
     state.document = verified.document;
     state.layout = verified.viewLayout;
@@ -324,6 +330,10 @@ function createField(container, label, name, value, type="text", opts=null) {
   async function doSave(){
     if(state.busy)return;
     const name=$("project-name").value.trim();
+    if (runController.isLiveBusy()) {
+      statusText("Avsluta den interaktiva körningen innan du sparar.");
+      return;
+    }
     if(!name) {statusText("Projektnamn saknas.");return;}
     const epoch=state.epoch;
     // A server save may complete after a newer presentation edit. Send
@@ -738,7 +748,10 @@ function createField(container, label, name, value, type="text", opts=null) {
     $("import").addEventListener("click",()=>$("import-file").click());
     $("import-file").addEventListener("change",e=>doImport(e.target.files[0]));
     $("export").addEventListener("click",doExport);
-    $("run").addEventListener("click",doRun);
+    $("run").addEventListener("click", () => doRun());
+    $("run-live").addEventListener("click", () => doRun(true));
+    for (const button of $("live-controls").querySelectorAll("[data-live-command]"))
+      button.addEventListener("click", () => runController.commandLive(button.dataset.liveCommand));
     $("run-observe").addEventListener("click",runController.showObservations);
     $("run-export").addEventListener("click",runController.exportEvidence);
     $("dhcp-analyze").addEventListener("click",analyzeDhcpFile);
