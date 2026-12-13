@@ -901,10 +901,12 @@ class Soak:
             for offset in range(2):
                 document = ethernet_ppp_document() if offset else ppp_direct_document()
                 # The test resumes both native instances and then sends a
-                # stop. Keep the simulation horizon long enough that a fast
-                # native engine cannot finish naturally between those HTTP
-                # commands under the larger extended-soak load.
-                document["simulation"]["simTimeLimit"] = "600s"
+                # stop. A 600s horizon let a fast native engine complete
+                # naturally between the resume acknowledgement and stop
+                # request. Give the paired control requests a one-hour
+                # simulated horizon so this test measures concurrency and
+                # stop isolation rather than scheduler speed.
+                document["simulation"]["simTimeLimit"] = "3600s"
                 document["simulation"]["seed"] = 2000 + group * 2 + offset
                 accepted, path, initial = self.new_live(document)
                 pair.append((accepted, path, initial))
