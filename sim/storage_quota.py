@@ -30,6 +30,15 @@ def regular_tree_bytes(root: Path, *, limit: int | None = None) -> int:
     if not root.is_dir():
         raise ValueError("run storage root must be a directory")
 
+    try:
+        return _walk_bytes(root, limit)
+    except FileNotFoundError:
+        # A concurrent rename can interrupt fwalk's descent. Recount
+        # from the root once so the moved directory is still charged.
+        return _walk_bytes(root, limit)
+
+
+def _walk_bytes(root: Path, limit: int | None) -> int:
     def fail_closed(error: OSError) -> None:
         raise error
 

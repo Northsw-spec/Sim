@@ -118,7 +118,10 @@ def exercise(engine: Path, output: Path):
         channel = Path(lost["runDirectory"]) / "live"
         channel.rename(channel.with_name("lost-live"))
         failed = wait_for(path, lambda row: row["state"] == "FAILED")
-        assert call(path.removesuffix("/live"))["status"] == "ENGINE_ERROR"
+        failed_run = call(path.removesuffix("/live"))
+        assert failed_run["status"] == "ENGINE_ERROR", failed_run.get("error")
+        failed_log = Path(failed_run["manifestPath"]).with_name("run.log")
+        assert "Sim live control channel lost" in failed_log.read_text(encoding="utf-8")
         state.LIVE_TIMEOUT_SECONDS = 10
         path, timed, _ = start()
         timeout = wait_for(path, lambda row: row["state"] == "FAILED")
