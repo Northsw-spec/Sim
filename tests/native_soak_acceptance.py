@@ -438,7 +438,8 @@ class ResourceSampler:
         sampled_growth = {}
         for key in ("appRssBytes", "appOpenFileDescriptors", "activeNativeRssBytes",
                     "activeNativeOpenFileDescriptors", "retainedSoakOutputBytes"):
-            values = [sample[key] for sample in self.samples if key in sample]
+            values = [sample[key] for sample in self.samples
+                      if isinstance(sample.get(key), (int, float))]
             steps = [right - left for left, right in zip(values, values[1:])]
             sampled_growth[key] = {
                 "sampleCount": len(values),
