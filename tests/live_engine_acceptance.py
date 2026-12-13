@@ -172,6 +172,13 @@ def exercise(engine: Path, output: Path):
                 connected = "10.77.1.0/24"
                 assert any(r["destination"] == connected for r in router["routes"])
                 assert not any(r["destination"] == connected for r in changed["routes"])
+                # This static route remains configured while INET withdraws it.
+                assert any(f["id"] == "route-host-a" for f in document["facts"])
+                def host_routes(snapshot):
+                    return [r["destination"] for n in snapshot["nodes"]
+                            if n["elementId"] == "host-a" for r in n["routes"]]
+                assert "10.77.2.0/24" in host_routes(before)
+                assert "10.77.2.0/24" not in host_routes(after)
                 network_cases.append(after)
                 command("stop", after)
                 wait_for(path, lambda row: row["state"] == "CANCELLED")

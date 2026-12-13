@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import time
@@ -83,9 +84,15 @@ def verify_completed_journal(raw: bytes, profile) -> dict:
             raise ValueError("invalid native live transition")
         if before == after == "PAUSED" and command == "inspect":
             require(previous["nodes"] == current["nodes"])
+    validated = []
+    for row in rows:
+        if row["nodes"]:
+            canonical = json.dumps(row["nodes"], sort_keys=True, ensure_ascii=False).encode()
+            validated.append({"observedSha256": hashlib.sha256(canonical).hexdigest(),
+                              **{key: row[key] for key in ("sequence", "executedEvents",
+                                                           "simTimeSeconds", "snapshotSha256")}})
     return {"networkSchema": 1, "documentId": profile["documentId"], "revision": profile["revision"],
-            "validatedSnapshots": [{key: row[key] for key in ("sequence", "executedEvents",
-                "simTimeSeconds", "snapshotSha256")} for row in rows if row["nodes"]],
+            "validatedSnapshots": validated, "profile": profile,
             "observations": len(rows), "last": rows[-1]}
 
 
@@ -106,14 +113,17 @@ class LiveControlMixin:
                 for attempt in range(4):
                     raw = read_bounded_regular_bytes(channel / "snapshot", MAX_SNAPSHOT)
                     journal = read_bounded_regular_bytes(channel / "native-control.tsv", MAX_JOURNAL)
-                    if raw.endswith(b"\n") and journal.endswith(b"\n" + raw) or journal == raw:
+                    if journal == raw or journal.endswith(b"\n" + raw):
                         break
                     time.sleep(.002)
                 else:
                     raise ValueError("snapshot differs from native journal")
                 require(raw.endswith(b"\n"))
                 observation = parse_snapshot(raw, run["liveProfile"])
-                require(observation["sequence"] <= run.get("liveSequence", 0))
+                issued = run.get("liveSequence", 0)
+                require(issued - 1 <= observation["sequence"] <= issued)
+                if observation["sequence"] == issued:
+                    require(observation["confirmedCommand"] == run.get("liveVerb", "start"))
             except FileNotFoundError:
                 observation = None
             run_status = run["status"]
@@ -160,4 +170,5 @@ class LiveControlMixin:
             path.write_text(f"{sequence} {payload['command']}\n", encoding="ascii")
             os.replace(path, channel / "command")
             run["liveSequence"] = sequence
+            run["liveVerb"] = payload["command"]
             return {"runId": run_id, "acceptedSequence": sequence}

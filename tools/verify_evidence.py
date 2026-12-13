@@ -361,10 +361,12 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             raise EvidenceVerificationError("incomplete native live control evidence")
         journal = checked_file("native-control.tsv", manifest["rawFilesSha256"].get("native-control.tsv"))
         library = checked_file("libSimLiveScheduler.so", live.get("librarySha256"))
+        network = profile(document, generated, live.get("runId"))
+        if "SIM_LIVE_BINDING=" + network["binding"] + " " not in manifest["command"]:
+            raise EvidenceVerificationError("live run identity differs from launch")
         expected = {"scheduler": SCHEDULER, "runId": live.get("runId"),
                     "librarySha256": sha256(library),
-                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL),
-                                               profile(document, generated, live.get("runId")))}
+                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL), network)}
         if (live != expected or not isinstance(live.get("runId"), str)
                 or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
                 or "--scheduler-class=" + SCHEDULER not in manifest["command"]

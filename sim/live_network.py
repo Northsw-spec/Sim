@@ -14,6 +14,8 @@ def profile(document, generated, run_id):
     for element in document["elements"]:
         binding = element.get("properties", {}).get("binding", {})
         kind = binding.get("nedType")
+        if binding.get("parameters", {}).get("numWlanInterfaces", 0):
+            return dict(result, nodes={})
         if kind not in ("inet.node.inet.Router", "inet.node.inet.StandardHost"):
             continue
         name = generated.module_names.get(element["id"], "")
@@ -27,6 +29,8 @@ def profile(document, generated, run_id):
         owner = owners.get(element.get("parentId"))
         if owner and element["kind"] == "network.interface":
             binding = element["properties"]["binding"]
+            if binding.get("gate") not in ("ethg", "pppg"):
+                return dict(result, nodes={})
             key = f'{binding["gate"]}:{binding["index"]}'
             if key in owner["ports"] or len(owner["ports"]) >= 128:
                 return dict(result, nodes={})
@@ -70,9 +74,10 @@ def decode_network(payload, expected):
             key = gate + ":" + index
             port = spec["ports"].get(key)
             require((port and port not in mapped) or (key == "-:-1" and name == "lo0"))
+            family = {"ethg": "eth", "pppg": "ppp", "-": "lo"}.get(gate)
+            slot = "0" if gate == "-" else index
+            require(family and name == family + slot and full == f"{path}.{family}[{slot}]")
             require(number(ident) not in interfaces and full not in paths
-                    and full.startswith(path + ".") and re.fullmatch(r"[a-zA-Z0-9_.\[\]]+", full)
-                    and re.fullmatch(r"[a-zA-Z0-9_]+", name)
                     and state in ("0", "1", "2", "3") and carrier in ("0", "1")
                     and re.fullmatch(r"(?:[A-F0-9]{2}-){5}[A-F0-9]{2}", mac))
             if (ip, mask) != ("-", "-"):

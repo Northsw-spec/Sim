@@ -185,9 +185,16 @@
       if (!current(token)) return;
       if (live.runId !== token.id) throw Error("Fel körnings-ID i motorobservationen.");
       if (token.live?.observation?.sequence > live.observation?.sequence) return;
-      if (live.observation?.sequence < token.awaiting) return;
+      if (live.pending || (live.observation?.sequence < token.awaiting && token.active)) {
+        showNetwork({networkInspection: "STALE"});
+        if (live.state === "PAUSED" || live.state === "RUNNING") {
+          token.live = {...live, commands: []};
+          updateButton();
+          return;
+        }
+      }
       token.live = live;
-      showNetwork(token.sending && !token.awaiting ? null : live);
+      showNetwork(live);
       const row = live.observation;
       $("live-status").textContent = [
         live.state + (token.sending || live.pending ? " · väntar på motorn" : ""),
