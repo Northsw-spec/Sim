@@ -40,6 +40,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/ir_validation.py",
     "sim/v3_native_root.py",
     "sim/v3_topology.py",
+    "sim/interface_contracts.py",
+    "sim/interface_registry.py",
     "sim/v3_structure.py",
     "sim/ned_model_contracts.py",
     "sim/ned_inheritance.py",

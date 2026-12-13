@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
+from . import interface_registry
+from .interface_contracts import PhysicalPortContract, gate_media, registry
+from .interface_registry import INET_VERSION, PHYSICAL_PORTS
 from .reviewed_ned_gate_shapes import require_reviewed_ned_gate_shape
-
-INET_VERSION = "4.7.0"
 
 
 @dataclass(frozen=True)
@@ -77,85 +78,9 @@ def resolve_directed_gate(
     return matches[0]
 
 
-@dataclass(frozen=True)
-class PhysicalPortContract:
-    id: str
-    inet_version: str
-    module_types: frozenset[str]
-    gate: str
-    media_kind: str
-    inet_interface_prefix: str
-    # None is reserved for an adapter whose channel mapping is independently
-    # proven unrestricted. Ethernet and PPP use explicit pinned profiles;
-    # upstream NED channel existence alone is not a media compatibility proof.
-    channel_types: frozenset[str] | None = None
-    required_channel_parameters: tuple[tuple[str, str], ...] = ()
-
-
-PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
-    PhysicalPortContract(
-        id="inet-4.7.0-ethernet-ethg-v1", inet_version=INET_VERSION,
-        module_types=frozenset({
-            "inet.node.inet.StandardHost",
-            "inet.node.inet.Router",
-            "inet.node.ospfv2.OspfRouter",
-            "inet.node.ethernet.EthernetSwitch",
-            # INET 4.7.0 AccessPoint owns an actual ethg[] NED gate.
-            # A verified product bridge must establish its radio->LAN path;
-            # this is NOT a WLAN cable or a wireless physical port mapping.
-            "inet.node.wireless.AccessPoint",
-        }),
-        gate="ethg", media_kind="network.ethernet",
-        inet_interface_prefix="eth",
-        # Eth100M and Eth1G are exercised by the pinned IPv4/VLAN/OSPF
-        # and RSTP native scenario matrix. An INET channel type that merely
-        # exists in the source inventory has no automatic Ethernet approval.
-        channel_types=frozenset({
-            "inet.node.ethernet.Eth100M",
-            "inet.node.ethernet.Eth1G",
-        }),
-    ),
-    PhysicalPortContract(
-        id="inet-4.7.0-ppp-pppg-v1", inet_version=INET_VERSION,
-        module_types=frozenset({
-            "inet.node.inet.StandardHost",
-            "inet.node.inet.Router",
-            "inet.node.ospfv2.OspfRouter",
-        }),
-        gate="pppg", media_kind="network.ppp",
-        inet_interface_prefix="ppp",
-        channel_types=frozenset({"inet.common.Cable"}),
-        required_channel_parameters=(
-            ("datarate", "quantity"),
-            ("delay", "duration"),
-        ),
-    ),
-    PhysicalPortContract(
-        id="inet-4.7.0-ethernet-hub-ethg-v1", inet_version=INET_VERSION,
-        # EthernetHub is a physical-layer WireJunction, not an IPv4 host.
-        # Its NED ethg[] vector is directly source-reviewed; native ICMP
-        # through two hub ports must be proven independently.
-        module_types=frozenset({"inet.node.ethernet.EthernetHub"}),
-        gate="ethg", media_kind="network.ethernet",
-        inet_interface_prefix="",
-        channel_types=frozenset({
-            "inet.node.ethernet.Eth100M",
-            "inet.node.ethernet.Eth1G",
-        }),
-    ),
-)
-
-
 def direct_gate_media(inventory: Mapping[str, Any]) -> dict[str, str]:
     """Legacy direct links have only gate names to identify a medium."""
-    families: dict[str, str] = {}
-    for port in PHYSICAL_PORTS:
-        if port.inet_version != inventory.get("inet", {}).get("version"):
-            raise DocumentError("UNSUPPORTED_BINDING", "physical registry requires pinned INET")
-        if families.setdefault(port.gate, port.media_kind) != port.media_kind:
-            raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING",
-                                "direct gate has conflicting media: " + port.gate)
-    return families
+    return gate_media(PHYSICAL_PORTS, inventory.get("inet", {}).get("version"))
 
 
 def resolve_port(
@@ -254,9 +179,11 @@ def validate_physical_execution(
     elements = {item["id"]: item for item in document["elements"]}
     media: dict[str, str] = {}
     scalar: set[str] = set()
-    from .inet_wlan_infrastructure_binding import KIND as INFRASTRUCTURE_KIND
-    infrastructure_owners = {fact["ownerId"] for fact in document["facts"]
-                             if fact["kind"] == INFRASTRUCTURE_KIND and fact["kindVersion"] == 1}
+    shapes, logical = registry(contracts, interface_registry.LOGICAL, INET_VERSION)
+    identities = set()
+    resolved_names = set()
+    facts = {(f["ownerId"], f["kind"], f["kindVersion"]) for f in document["facts"]
+             if "ownerId" in f and type(f["kindVersion"]) is int}
     resolved_ports: dict[str, PhysicalPortContract] = {}
     for item in document["elements"]:
         if item["kind"] == "network.gate":
@@ -339,16 +266,22 @@ def validate_physical_execution(
         if not isinstance(parent_binding, dict):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "physical port parent has no declared NED model")
-        if props["mediaKind"] == "network.wlan":
-            from .inet_wlan_interface_binding import ADHOC_HOST, resolve_wlan_interface
-            if parent_binding["nedType"] != ADHOC_HOST:
-                if parent["id"] not in infrastructure_owners:
-                    raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                        "infrastructure WLAN port requires its explicit configuration fact")
-            resolve_wlan_interface(parent_binding["nedType"], binding,
-                                   parent_binding, inventory)
-            # No physical cable/gate is created by a logical wlan[index].
-            media[item["id"]] = "network.wlan"
+        family = props["mediaKind"]
+        shape = shapes.get(family)
+        if shape is None:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "unregistered interface family")
+        key = shape.key(parent["id"], family, binding)
+        if key in identities:
+            raise DocumentError("DUPLICATE_BINDING", "duplicate interface identity")
+        identities.add(key)
+        if not shape.ned_gate:
+            name = logical[family].resolve(parent["id"], parent_binding, binding, facts, inventory)
+            native_key = (parent["id"], name)
+            if native_key in resolved_names:
+                raise DocumentError("DUPLICATE_BINDING", "duplicate logical INET name")
+            resolved_names.add(native_key)
+            continue
+        if not shape.cable:
             continue
         resolved_ports[item["id"]] = resolve_port(
             parent_binding["nedType"], binding["gate"], props["mediaKind"],
@@ -392,9 +325,6 @@ def validate_physical_execution(
                                 "graph relation has no physical INET adapter")
         source = media.get(relation["sourceId"])
         target = media.get(relation["targetId"])
-        if source == "network.wlan" or target == "network.wlan":
-            raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                                "802.11 logical WLAN interfaces must never become physical NED cables")
         if source is None or target is None or source != target:
             raise DocumentError(
                 "NOT_SEMANTICALLY_BOUND",

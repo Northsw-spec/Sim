@@ -5,11 +5,11 @@ import re
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_wlan_interface_binding import ACCESS_POINT, INFRASTRUCTURE_STATION
+from .inet_wlan_interface_binding import ACCESS_POINT, INFRASTRUCTURE_STATION, INFRASTRUCTURE_KIND
 from .inet_wireless_boundary import SCALAR_MEDIUM, STATIONARY_SETTINGS, WIRELESS_NODES
 
 BINDING_ID = "inet-4.7.0-wlan-infrastructure-v1"
-KIND = "network.wlan.infrastructure"
+KIND = INFRASTRUCTURE_KIND
 KINDS = frozenset({KIND + "@1"})
 SETTINGS = {
     ACCESS_POINT: {

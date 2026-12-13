@@ -10,13 +10,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from .domain import DocumentError
+from .interface_contracts import LogicalContract, Shape
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-adhoc-logical-wlan-interface-v1"
 ADHOC_HOST = "inet.node.inet.AdhocHost"
 INFRASTRUCTURE_STATION = "inet.node.inet.WirelessHost"
 ACCESS_POINT = "inet.node.wireless.AccessPoint"
-WLAN_NODE_TYPES = frozenset({ADHOC_HOST, INFRASTRUCTURE_STATION, ACCESS_POINT})
 WLAN_MEDIA = "network.wlan"
 
 
@@ -48,3 +48,12 @@ def resolve_wlan_interface(
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "WLAN index must not masquerade as an INET physical gate vector")
     return "wlan0"
+
+
+INFRASTRUCTURE_KIND = "network.wlan.infrastructure"
+WLAN_CONTRACT = LogicalContract(
+    BINDING_ID, INET_VERSION, WLAN_MEDIA, Shape((("wlanIndex", int),), ("wlanIndex",)),
+    ((ADHOC_HOST, None), (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
+     (ACCESS_POINT, (INFRASTRUCTURE_KIND, 1))), resolve_wlan_interface,
+)
+WLAN_NODE_TYPES = frozenset(dict(WLAN_CONTRACT.owners))
