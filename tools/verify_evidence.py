@@ -353,6 +353,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     if recomputed != manifest.get("assertions") or recomputed != manifest.get("assertionResults"):
         raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
+    log = log_path.read_text(encoding="utf-8", errors="replace")
     live = manifest.get("liveControl")
     if {"native-control.tsv", "libSimLiveScheduler.so"} & raw_names or live is not None:
         if not isinstance(live, dict) or manifest.get("liveControlError") is not None:
@@ -364,10 +365,11 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
                     **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL))}
         if (live != expected or not isinstance(live.get("runId"), str)
                 or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
-                or "--scheduler-class=" + SCHEDULER not in manifest["command"]):
+                or "--scheduler-class=" + SCHEDULER not in manifest["command"]
+                or not re.search(r"calling init: [^\n]+/libSimLiveScheduler\.so\s*$",
+                                 log, re.MULTILINE)):
             raise EvidenceVerificationError("native live control observations differ from the journal")
 
-    log = log_path.read_text(encoding="utf-8", errors="replace")
     recomputed_log = evaluate_log_assertions(expectations, log)
     expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)
     if recomputed_log != manifest.get("logAssertions") or expected_status != manifest["status"]:

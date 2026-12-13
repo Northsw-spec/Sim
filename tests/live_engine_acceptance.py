@@ -108,6 +108,7 @@ def exercise(engine: Path, output: Path):
         command("step", complete, expected=409)
 
         path, stopped, initial_stop = start()
+        command("stop", initial_stop, expected=404)  # Previous run's token.
         token = stopped["controlToken"]
         command("stop", initial_stop)
         cancelled = wait_for(path, lambda row: row["state"] == "CANCELLED")
@@ -118,11 +119,17 @@ def exercise(engine: Path, output: Path):
         channel.rename(channel.with_name("lost-live"))
         failed = wait_for(path, lambda row: row["state"] == "FAILED")
         assert call(path.removesuffix("/live"))["status"] == "ENGINE_ERROR"
+        state.LIVE_TIMEOUT_SECONDS = 10
+        path, timed, _ = start()
+        timeout = wait_for(path, lambda row: row["state"] == "FAILED")
+        assert call(path.removesuffix("/live"))["status"] == "TIMEOUT"
         assert not state.workers
+        assert all(not (Path(run["runDirectory"]) / "engine-process-group").exists()
+                   for run in (created, stopped, lost, timed))
         report = {"runId": created["id"], "commitSha": replay["commitSha"],
                   "manifestSha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
                   "pause": paused, "step": step, "inspect": inspection, "resume": running,
-                  "complete": complete, "stop": cancelled, "lostChannel": failed,
+                  "complete": complete, "stop": cancelled, "lostChannel": failed, "timeout": timeout,
                   "independentReplay": replay}
         (output / "live-report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(json.dumps({"status": replay["status"], "runId": created["id"],

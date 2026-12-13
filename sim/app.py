@@ -82,7 +82,9 @@ SCENARIO_INDEX = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
 MAX_JSON_BYTES = 24 * 1024 * 1024
 
 
-class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, RunObservationsMixin, ProjectStoreMixin, LiveControlMixin):
+class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
+               RunObservationsMixin, ProjectStoreMixin, LiveControlMixin):
+    LIVE_TIMEOUT_SECONDS = 180
 
     def __init__(self, engine_root: Path, data_root: Path, access_key: str, csrf_token: str):
         self.engine_root = engine_root.resolve()
@@ -330,7 +332,9 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin, Ru
             run_args = [
                 sys.executable, str(ROOT / "tools" / "run_scenario.py"), str(document_path), str(expectations_path),
                 "--engine-root", str(self.engine_root), "--inventory", str(INVENTORY_PATH),
-                "--output", str(run_root / "engine-evidence"), "--timeout", "180", "--cancel-file", str(cancel_file),
+                "--output", str(run_root / "engine-evidence"),
+                "--timeout", str(self.LIVE_TIMEOUT_SECONDS if request.get("interactive") else 180),
+                "--cancel-file", str(cancel_file),
                 "--process-pgid-file", str(run_root / "engine-process-group"),
             ]
             if request.get("interactive"):
