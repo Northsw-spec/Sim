@@ -24,13 +24,22 @@ sys.path.insert(0, str(ROOT))
 
 from sim.app import AppState, SimHTTPServer
 from sim.live_control import MAX_JOURNAL, parse_snapshot
-from sim.runner_protocol import RUN_STATUSES
+from sim.runner_protocol import (
+    RUN_STATUSES, SUCCESS_STATUSES, read_published_manifest,
+    read_runner_control_file,
+)
 from sim.storage_quota import regular_tree_bytes
 from tools.typed_v3_ppp_fixture import (
     ethernet_hub_document, ethernet_ppp_document, ppp_direct_document,
     ppp_expectations,
 )
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
+
+def quiet_request_log(_handler, _format: str, *_args) -> None:
+    """Keep the deliberately polled HTTP acceptance loop out of CI logs."""
+
+
+SimHTTPServer.RequestHandlerClass.log_message = quiet_request_log
 
 ENGINE_INVENTORY = ROOT / "capabilities/inet-4.7.0.json"
 SUCCESS = "CUSTOM_ASSERTIONS_PASSED"
@@ -290,11 +299,31 @@ class Soak:
         run_journal = json.loads((run_root / "run.json").read_bytes())
         if run_journal.get("id") != run_id or run_journal.get("runDirectory") != str(run_root):
             raise AssertionError("run ID is not isolated in its persisted application journal")
+        if run_journal.get("status") != terminal["status"]:
+            raise AssertionError("HTTP status and persisted run journal disagree")
         manifest_path = Path(terminal.get("manifestPath") or run.get("manifestPath", ""))
+        quota_withheld = False
         if not manifest_path.is_file():
-            raise AssertionError(f"run {run_id} did not publish its manifest")
+            # A native run can finish successfully just before the app-level
+            # evidence quota is crossed. The runner's private control response
+            # may name a valid manifest, while the app must return
+            # RESOURCE_LIMIT and withhold that manifest from run APIs.
+            if (expected_status != "RESOURCE_LIMIT"
+                    or run_journal.get("error") != "storage quota exceeded"
+                    or terminal.get("manifestPath") or run.get("manifestPath")):
+                raise AssertionError(f"run {run_id} did not publish its manifest")
+            control = read_runner_control_file(run_root / "runner-output.log")
+            if control["status"] not in SUCCESS_STATUSES or control["runnerExitCode"] != 0:
+                raise AssertionError("quota case did not reach a successful native control response")
+            manifest_path, manifest = read_published_manifest(
+                run_root / "engine-evidence", control["runDirectory"], control["manifestSha256"]
+            )
+            if manifest.get("status") != control["status"]:
+                raise AssertionError("private native manifest and runner control response disagree")
+            quota_withheld = True
         manifest_bytes = manifest_path.read_bytes()
-        manifest = json.loads(manifest_bytes)
+        if not quota_withheld:
+            manifest = json.loads(manifest_bytes)
         if manifest.get("commitSha") != self.head or manifest.get("seed") is None:
             raise AssertionError("native result lost its source revision or seed")
         if expected_status == SUCCESS:
@@ -306,6 +335,13 @@ class Soak:
             if replay and (not verified.get("verified") or verified.get("status") != SUCCESS
                            or verified.get("commitSha") != self.head):
                 raise AssertionError(f"independent replay failed for {run_id}: {verified}")
+        elif quota_withheld:
+            verified = verify_evidence(manifest_path, ENGINE_INVENTORY, self.engine)
+            if (manifest.get("status") not in SUCCESS_STATUSES or not verified.get("verified")
+                    or verified.get("status") != manifest.get("status")
+                    or verified.get("commitSha") != self.head):
+                raise AssertionError("quota rejection did not bind the successful native run to replay")
+            self.call(f"/api/runs/{run_id}/observations", status=409)
         else:
             verified = None
             if manifest.get("status") in {SUCCESS, "ENGINE_TESTED", "SCENARIO_VERIFIED"}:
@@ -354,6 +390,8 @@ class Soak:
             "documentId": self.document_ids.get(run_id),
             "seed": manifest.get("seed"), "commitSha": manifest.get("commitSha"),
             "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "manifestPublishedByApi": bool(terminal.get("manifestPath") or run.get("manifestPath")),
+            "quotaWithheldNativeManifest": quota_withheld,
             "rawFileCount": len(manifest.get("rawFilesSha256", {})),
             "rawEvidenceBytes": sum((manifest_path.parent / name).stat().st_size
                                     for name in manifest.get("rawFilesSha256", {})
@@ -807,8 +845,10 @@ class Soak:
                 "concurrentGroups": self.phase_counts["concurrentGroups"],
                 "concurrentRuns": self.phase_counts["concurrentGroups"] * 2,
                 "totalRunRecords": len(self.runs), "uniqueRunIds": len(set(unique_ids)),
-                "successfullyReplayedRuns": sum(row.get("replay", {}).get("verified") is True
-                                                  for row in self.runs),
+                "successfullyReplayedRuns": sum(
+                    row["status"] == SUCCESS and row.get("replay", {}).get("verified") is True
+                    for row in self.runs
+                ),
                 "trafficAssertions": sum(row["assertionCount"] for row in self.runs),
                 "passingTrafficAssertions": sum(row["passedAssertionCount"] for row in self.runs),
                 "positivePacketSamples": sum(row["positivePacketSamples"] for row in self.runs),
