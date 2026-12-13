@@ -12,9 +12,11 @@ from sim.binding_registry import (
 )
 from sim.compiler import compile_document
 from sim.domain import DocumentError
+from sim.engine_ir import EngineIR, EngineNode
 from sim.protocol_contracts import (
     GraphBindingContract as CanonicalContract,
     describe_protocol_capabilities, plan_graph_bindings as plan_core,
+    validate_registered_source_contracts,
 )
 from tools.typed_v3_mixed_fixture import ospf_icmp_document, vlan_rstp_icmp_document
 from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_dual_t1_document
@@ -41,6 +43,42 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             self.assertNotIn("from .binding_registry", code, path)
             self.assertNotIn("GRAPH_BINDINGS", code, path)
         self.assertIs(GraphBindingContract, CanonicalContract)
+
+    def test_compiler_dispatches_source_constraints_from_adapter_registry(self):
+        compiler_source = (ROOT / "sim/compiler.py").read_text(encoding="utf-8")
+        self.assertNotIn("inet_wireless_boundary", compiler_source)
+        self.assertNotIn("validate_wireless_source", compiler_source)
+        wireless = next(item for item in GRAPH_BINDINGS
+                        if item.id.startswith("inet-4.7.0-wlan"))
+        self.assertIn("inet.node.inet.WirelessHost", wireless.source_node_types)
+        self.assertIsNotNone(wireless.source_validator)
+
+        calls = []
+        first = replace(
+            foreign(identity="source-first"),
+            source_node_types=frozenset({"lab.Node"}),
+            source_validator=lambda plan: calls.append("first"),
+        )
+        second = replace(
+            foreign(identity="source-second"),
+            kinds=frozenset({"network.future.second@1"}),
+            source_node_types=frozenset({"lab.Node"}),
+            source_validator=lambda plan: calls.append("second"),
+        )
+        plan = EngineIR(
+            "source-contract-test", 0, 1, "1s",
+            (EngineNode("node", "lab.Node", None, {}, {}),), (), (),
+        )
+        validate_registered_source_contracts(plan, INV, (second, first))
+        self.assertEqual(calls, ["first", "second"])
+
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            validate_registered_source_contracts(
+                plan, INV, (replace(first, inet_version="5.0.0"),),
+            )
+        malformed = replace(first, source_validator=None)
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            validate_registered_source_contracts(plan, INV, (malformed,))
 
     def test_catalogue_is_reproducible_machine_readable_source_metadata(self):
         forward = describe_graph_capabilities()

@@ -12,6 +12,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.interface_contracts import LogicalContract, Shape
 from sim.physical_bindings import validate_physical_execution
+from sim.semantic_v3 import project_v3_for_engine
 from tools.typed_v3_ppp_fixture import ppp_direct_document
 
 INV = json.loads((Path(__file__).resolve().parents[1] / "capabilities/inet-4.7.0.json").read_text())
@@ -25,6 +26,10 @@ def resolve_test_slot(model, binding, node, inventory):
 TEST = LogicalContract("test.slot@1", "4.7.0", "test.slot",
                        Shape((("pool", str), ("slot", int)), ("pool", "slot")),
                        ((HOST, None),), resolve_test_slot)
+OTHER_TEST = LogicalContract("test.other-slot@1", "4.7.0", "test.other-slot",
+                              TEST.shape, ((HOST, None),),
+                              lambda model, binding, node, inventory:
+                              "other" + str(binding["slot"]))
 
 
 def example():
@@ -69,6 +74,73 @@ class InterfaceContracts(unittest.TestCase):
                 with self.assertRaises(DocumentError):
                     validate_physical_execution(example(), INV)
 
+    def test_logical_interface_cannot_alias_physical_inet_interface(self):
+        doc = ppp_direct_document()
+        doc["elements"].append({
+            "id": "logical-alias", "parentId": "host-a", "kind": "network.interface",
+            "properties": {"adminState": "up", "mediaKind": TEST.media_kind,
+                           "binding": {"pool": "blue", "slot": 7}},
+        })
+        alias = replace(TEST, resolver=lambda *args: "ppp0")
+        with install(alias), self.assertRaisesRegex(DocumentError, "DUPLICATE_BINDING"):
+            validate_physical_execution(doc, INV)
+
+    def test_equal_logical_indices_are_scoped_by_declared_family(self):
+        doc = ppp_direct_document()
+        for identity, family in (("logical-slot", TEST.media_kind),
+                                 ("other-logical-slot", OTHER_TEST.media_kind)):
+            doc["elements"].append({
+                "id": identity, "parentId": "host-a", "kind": "network.interface",
+                "properties": {"adminState": "up", "mediaKind": family,
+                               "binding": {"pool": "blue", "slot": 0}},
+            })
+        with install(TEST, OTHER_TEST):
+            validate_document(doc, INV)
+            validate_physical_execution(doc, INV)
+        same_family = json.loads(json.dumps(doc))
+        same_family["elements"][-1]["properties"]["mediaKind"] = TEST.media_kind
+        with install(TEST, OTHER_TEST), self.assertRaisesRegex(DocumentError,
+                                                               "DUPLICATE_BINDING"):
+            validate_physical_execution(same_family, INV)
+
+    def test_adapter_registration_order_preserves_ir_and_failure_classification(self):
+        doc = ppp_direct_document()
+        doc["elements"].append({
+            "id": "logical-slot", "parentId": "host-a", "kind": "network.interface",
+            "properties": {"adminState": "up", "mediaKind": TEST.media_kind,
+                           "binding": {"pool": "blue", "slot": 3}},
+        })
+        adapters = (*interface_registry.LOGICAL, TEST)
+        physical = interface_registry.PHYSICAL_PORTS
+
+        def compile_with_order(logical_order, physical_order, source):
+            with patch.object(interface_registry, "LOGICAL", logical_order), \
+                    patch.object(interface_registry, "PHYSICAL_PORTS", physical_order):
+                plan = project_v3_for_engine(source, INV)
+                result = compile_document(source, INV)
+                validate_physical_execution(source, INV, contracts=physical_order)
+            return plan, result
+
+        normal_ir, normal = compile_with_order(adapters, physical, doc)
+        reversed_result = compile_with_order(tuple(reversed(adapters)),
+                                             tuple(reversed(physical)), doc)
+        reversed_ir, reversed_model = reversed_result
+        self.assertEqual(normal_ir, reversed_ir)
+        self.assertEqual(normal.ned_source, reversed_model.ned_source)
+        self.assertEqual(normal.ini_source, reversed_model.ini_source)
+
+        collision = json.loads(json.dumps(doc))
+        collision["elements"][-1]["properties"]["binding"] = {"pool": "ppp", "slot": 0}
+        alias = replace(TEST, resolver=lambda *args: "ppp0")
+        for logical_order, physical_order in (
+                ((*interface_registry.LOGICAL, alias), physical),
+                ((alias, *interface_registry.LOGICAL), tuple(reversed(physical)))):
+            with patch.object(interface_registry, "LOGICAL", logical_order), \
+                    patch.object(interface_registry, "PHYSICAL_PORTS", physical_order):
+                with self.assertRaises(DocumentError) as caught:
+                    compile_document(collision, INV)
+            self.assertEqual(caught.exception.code, "DUPLICATE_BINDING")
+
     def test_owner_fact_scope_and_version(self):
         doc = example()
         required = replace(TEST, owners=((HOST, ("test.config", 1)),))
@@ -98,9 +170,14 @@ class InterfaceContracts(unittest.TestCase):
                         (replace(TEST, media_kind="network.ppp"),),
                         (replace(TEST, inet_version="unknown"),),
                         (replace(TEST, owners=TEST.owners * 2),),
-                        (replace(TEST, shape=replace(TEST.shape, cable=True)),)):
-            with install(*entries), self.assertRaises(DocumentError):
-                validate_document(ppp_direct_document(), INV)
+                        (replace(TEST, shape=replace(TEST.shape, cable=True)),),
+                        (replace(TEST, shape=replace(
+                            TEST.shape, fields=((1, str), ("slot", int)),
+                            identity=(1, "slot"),
+                        )),)):
+            with self.subTest(entries=entries):
+                with install(*entries), self.assertRaises(DocumentError):
+                    validate_document(ppp_direct_document(), INV)
 
     def test_no_concrete_wireless_policy_in_generic_code(self):
         for module in (physical_bindings, v3_topology):

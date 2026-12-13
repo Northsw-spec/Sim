@@ -147,8 +147,10 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     validate_authored_gate_size_authorities(
         plan.nodes, plan.settings, inventory.get("inet", {}).get("version"),
     )
-    from .inet_wireless_boundary import validate_wireless_source
-    validate_wireless_source(plan)
+    # Concrete source constraints are owned by versioned adapter contracts;
+    # the compiler only dispatches the product registry.
+    from .binding_registry import validate_source_contracts
+    validate_source_contracts(plan, inventory)
     _validate_runner_owned_result_options(plan)
     # Legacy v1/v2 compilers do not pass through the v3 physical adapter.
     # An authored direct ethg/pppg link must nevertheless obey the same

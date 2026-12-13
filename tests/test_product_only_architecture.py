@@ -21,6 +21,8 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         )
         self.assertIn("tools/audit_product_scope.py", manifest["files"])
         self.assertIn("tests/test_product_only_architecture.py", manifest["files"])
+        self.assertIn("tests/test_http_disconnect.py", manifest["files"])
+        self.assertIn("tests/test_interface_contracts.py", manifest["files"])
         self.assertIn("sim/protocol_contracts.py", manifest["files"])
         self.assertIn("sim/protocol_projection.py", manifest["files"])
         self.assertIn("tests/test_protocol_architecture_layers.py", manifest["files"])

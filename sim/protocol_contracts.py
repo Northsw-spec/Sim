@@ -59,6 +59,11 @@ class GraphBindingContract:
     allowed_setting_node_types: frozenset[str] = frozenset()
     # Compiled product NED app classes required for executable source facts.
     product_types: frozenset[str] = frozenset()
+    # Optional source-level constraints activated by exact native NED model
+    # identities. The shared compiler dispatches these declarations without
+    # knowing concrete protocol or device families.
+    source_node_types: frozenset[str] = frozenset()
+    source_validator: Callable[[EngineIR], None] | None = None
 
 
 def _topological_order(
@@ -117,12 +122,12 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
     callback_names = (
         "renderer", "setting_source_contract", "node_source_contract",
         "module_source_contract", "connection_source_contract",
-        "app_source_contract",
+        "app_source_contract", "source_validator",
     )
     field_names = (
         "setting_claims", "setting_prefixes", "node_parameter_claims",
         "allowed_setting_scopes", "allowed_setting_patterns",
-        "allowed_setting_node_types", "product_types",
+        "allowed_setting_node_types", "product_types", "source_node_types",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -149,6 +154,11 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                 or type(item.module_targets_must_own_facts) is not bool):
             raise DocumentError("INVALID_BINDING_REGISTRY",
                                 item.id + " has invalid scope or composition flags")
+        if bool(item.source_node_types) != (item.source_validator is not None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " must pair source node selectors with one validator",
+            )
         for name in callback_names:
             callback = getattr(item, name)
             if (callback is None and name == "renderer"
@@ -338,6 +348,37 @@ def plan_graph_bindings(
     return tuple(active[identity] for identity in order)
 
 
+def validate_registered_source_contracts(
+    plan: EngineIR, inventory: Mapping[str, Any],
+    bindings: Sequence[GraphBindingContract],
+) -> None:
+    """Run source validators selected by declared native NED model types."""
+    registrations = tuple(bindings)
+    # Validate dormant declarations too. A malformed validator must not wait
+    # until its source model is first used to become an uncaught runtime error.
+    plan_graph_bindings({"facts": []}, registrations)
+    model_types = {node.ned_type for node in plan.nodes}
+    for item in sorted(registrations, key=lambda registration: registration.id):
+        if (item.source_validator is None
+                or not model_types.intersection(item.source_node_types)):
+            continue
+        if inventory.get("inet", {}).get("version") != item.inet_version:
+            raise DocumentError(
+                "UNSUPPORTED_BINDING",
+                item.id + " source contract requires its pinned INET version",
+            )
+        try:
+            item.source_validator(plan)
+        except DocumentError:
+            raise
+        except Exception as error:
+            raise DocumentError(
+                "INVALID_BINDING_EXECUTION",
+                item.id + " source validator raised an unexpected error: "
+                + type(error).__name__,
+            ) from error
+
+
 
 def describe_protocol_capabilities(
     bindings: Sequence[GraphBindingContract],
@@ -364,6 +405,7 @@ def describe_protocol_capabilities(
                 "mayAddModules": item.module_source_contract is not None,
                 "mayAddConnections": item.connection_source_contract is not None,
             },
+            "sourceNodeTypes": sorted(item.source_node_types),
             "status": "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED",
         }
         for item in sorted(registrations, key=lambda binding: binding.id)

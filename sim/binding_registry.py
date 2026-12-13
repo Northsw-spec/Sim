@@ -130,10 +130,16 @@ from .inet_wlan_infrastructure_binding import (
     BINDING_ID as WLAN_BINDING_ID, CLAIMS as WLAN_CLAIMS, KINDS as WLAN_KINDS,
     project_wlan_infrastructure, source_wlan_infrastructure_settings,
 )
+from .inet_wireless_boundary import (
+    SCALAR_MEDIUM as WLAN_SCALAR_MEDIUM,
+    WIRELESS_NODES as WLAN_SOURCE_NODES,
+    validate_wireless_source,
+)
 
 from .protocol_contracts import (
     GraphBindingContract, plan_graph_bindings as _plan_graph_bindings,
     describe_protocol_capabilities as _describe_protocol_capabilities,
+    validate_registered_source_contracts as _validate_registered_source_contracts,
 )
 from .protocol_projection import (
     lower_protocol_graph, _strict_ir_equal, _require_exact_json_tree,
@@ -148,6 +154,8 @@ GRAPH_BINDINGS = (
         setting_claims=WLAN_CLAIMS,
         setting_source_contract=source_wlan_infrastructure_settings,
         allowed_setting_scopes=frozenset({"module"}),
+        source_node_types=WLAN_SOURCE_NODES | {WLAN_SCALAR_MEDIUM},
+        source_validator=validate_wireless_source,
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
@@ -260,6 +268,14 @@ def describe_graph_capabilities(
 ) -> list[dict[str, Any]]:
     """Stable machine-readable source capability catalogue, not native proof."""
     return _describe_protocol_capabilities(bindings)
+
+
+def validate_source_contracts(
+    plan: EngineIR, inventory: Mapping[str, Any],
+    bindings: Sequence[GraphBindingContract] = GRAPH_BINDINGS,
+) -> None:
+    """Apply registered model-specific source constraints deterministically."""
+    _validate_registered_source_contracts(plan, inventory, bindings)
 
 
 def project_v3_network(

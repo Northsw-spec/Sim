@@ -698,6 +698,20 @@ class SimRequestHandler(BaseHTTPRequestHandler):
     server_version = "SimLocal/0.1"
     sys_version = ""
 
+    def handle_one_request(self) -> None:
+        """Treat peer disconnects as transport completion, not app failure.
+
+        The base handler writes error bodies after route code returns. A peer
+        may close while headers or a body are being sent, so contain only the
+        concrete socket disconnect exceptions at this request boundary.
+        Application, storage, and security errors continue through their
+        normal handlers.
+        """
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+
     @property
     def state(self) -> AppState:
         return self.server.app_state  # type: ignore[attr-defined]
@@ -965,6 +979,11 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.BAD_REQUEST, "INVALID_REQUEST", str(error))
         except subprocess.TimeoutExpired as error:
             self._error(HTTPStatus.GATEWAY_TIMEOUT, "EXTENSION_BUILD_TIMEOUT", str(error))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A response cannot be delivered after the peer closes. In
+            # particular, do not convert BrokenPipeError (an OSError) into
+            # a second response attempt from the broad local-I/O handler.
+            self.close_connection = True
         except OSError:
             # Disk exhaustion, permissions or temporary I/O faults are local
             # service failures. Never label them as an invalid source model,

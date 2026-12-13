@@ -283,10 +283,21 @@ def validate_physical_execution(
             continue
         if not shape.cable:
             continue
-        resolved_ports[item["id"]] = resolve_port(
+        port_contract = resolve_port(
             parent_binding["nedType"], binding["gate"], props["mediaKind"],
             inventory, contracts=contracts,
         )
+        # A source gate identity and INET's installed interface identity are
+        # separate contracts. A physical port and a logical adapter must not
+        # claim the same interface table entry on one module, even when their
+        # source family/index scopes differ.
+        if port_contract.inet_interface_prefix:
+            native_key = (parent["id"],
+                          port_contract.inet_interface_prefix + str(binding["index"]))
+            if native_key in resolved_names:
+                raise DocumentError("DUPLICATE_BINDING", "duplicate native INET interface name")
+            resolved_names.add(native_key)
+        resolved_ports[item["id"]] = port_contract
         media[item["id"]] = props["mediaKind"]
     for relation in document["relations"]:
         if relation["kind"] == "network.directed-connection":
