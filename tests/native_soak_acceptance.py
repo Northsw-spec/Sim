@@ -22,7 +22,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sim.app import AppState, SimHTTPServer
+from sim.app import AppState, SimHTTPServer, SimRequestHandler
 from sim.live_control import MAX_JOURNAL, parse_snapshot
 from sim.runner_protocol import (
     RUN_STATUSES, SUCCESS_STATUSES, read_published_manifest,
@@ -39,7 +39,7 @@ def quiet_request_log(_handler, _format: str, *_args) -> None:
     """Keep the deliberately polled HTTP acceptance loop out of CI logs."""
 
 
-SimHTTPServer.RequestHandlerClass.log_message = quiet_request_log
+SimRequestHandler.log_message = quiet_request_log
 
 ENGINE_INVENTORY = ROOT / "capabilities/inet-4.7.0.json"
 SUCCESS = "CUSTOM_ASSERTIONS_PASSED"
