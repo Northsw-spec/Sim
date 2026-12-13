@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from sim.live_control import parse_snapshot
 from sim.app import AppState, SimHTTPServer
 from tools.typed_v3_fault_fixture import SCENARIO_TYPE
 from tools.typed_v3_ppp_fixture import ethernet_ppp_document, _route, _device, ppp_direct_document, ppp_expectations
@@ -67,6 +68,27 @@ def exercise(engine: Path, output: Path):
         path, created, initial = start()
         assert initial["observation"]["executedEvents"] == "0"
         assert initial["observation"]["simTimeSeconds"] == "0"
+        call("/api/runs/" + "0" * 32 + "/live", status=404)
+        snapshot = Path(created["runDirectory"]) / "live" / "snapshot"
+        raw = snapshot.read_bytes()
+        binding = state.runs[created["id"]]["liveProfile"]
+        names = list(binding["nodes"])
+        for bad in (raw.replace(created["id"].encode(), b"0" * 32),
+                    raw.replace(names[0].encode(), names[1].encode()),
+                    raw.replace(names[0].encode(), b"invalid"),
+                    raw[:-15], b"x" * 32769):
+            try:
+                parse_snapshot(bad, binding)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("invalid native observation accepted")
+        try:
+            for bad in (raw.replace(b"10.77.2.1", b"10.77.2.9"), b"x" * 32769):
+                snapshot.write_bytes(bad)
+                call(path, status=400)
+        finally:
+            snapshot.write_bytes(raw)
         token = created["controlToken"]
         call(path, authorized=False, status=401)
         call(path, {"command": "step", "sequence": 0, "controlToken": "other"}, status=404)
@@ -146,12 +168,21 @@ def exercise(engine: Path, output: Path):
                 port, = [p for n in after["nodes"] for p in n["interfaces"]
                          if p["elementId"] == "router-eth"]
                 assert not port["carrier"], after
+                changed, = [n for n in after["nodes"] if n["elementId"] == "router"]
+                connected = "10.77.1.0/24"
+                assert any(r["destination"] == connected for r in router["routes"])
+                assert not any(r["destination"] == connected for r in changed["routes"])
                 network_cases.append(after)
                 command("stop", after)
                 wait_for(path, lambda row: row["state"] == "CANCELLED")
             network_cases.append(before)
 
-        path, stopped, initial_stop = start()
+        no_ip = ppp_direct_document()
+        offline = _device("offline", "inet.node.inet.Router", {})
+        offline["properties"]["binding"]["parameters"]["hasIpv4"] = False
+        no_ip["elements"].append(offline)
+        path, stopped, initial_stop = start(no_ip)
+        assert initial_stop["networkInspection"] == "UNSUPPORTED" and not initial_stop["nodes"]
         command("stop", initial_stop, expected=404)  # Previous run's token.
         token = stopped["controlToken"]
         command("stop", initial_stop)
