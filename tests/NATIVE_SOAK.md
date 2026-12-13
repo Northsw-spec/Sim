@@ -1,0 +1,30 @@
+# Native soak acceptance
+
+`native_soak_acceptance.py` exercises the product run API with the repository's exact pinned OMNeT++ 6.4.0 / INET 4.7.0 installation. It is a bounded acceptance run. It does not claim unbounded stability or prove the absence of memory leaks.
+
+## Profiles
+
+| Profile | Batch runs | Live sessions | Concurrent groups | Native runs in groups | Long scenario |
+|---|---:|---:|---:|---:|---:|
+| `ci` | 30 | 15 | 10 | 20 | 300 simulated seconds |
+| `extended` | 120 | 60 | 30 | 60 | 600 simulated seconds |
+
+The `ci` profile is a required step in `.github/workflows/pinned-v3-engine.yml`. The extended profile runs only through the manually dispatched `.github/workflows/native-soak.yml` workflow. Its profile is available but has not yet been executed.
+
+Both profiles launch real product runs, not an emulator. Fixtures include supported PPP, Ethernet/PPP, and EthernetHub profiles. Native control uses the pinned Cmdenv engine. Each run has a distinct run ID and evidence record; successful native evidence is independently replayed and checked against the run identity. Interactive cases cover pause, step, inspection, resume, and stop at event boundaries. Concurrent cases validate actual native process groups and run isolation.
+
+## Negative and recovery cases
+
+The soak checks active and paused stop, a client disconnect after accepted stop, storage quota rejection, truncated-manifest rejection and restoration, killing the native engine process, live timeout, loss of the live control channel, and application termination/restart. The restart case must record the prior run as `INTERRUPTED`, reap its run-owned native process group, and permit a subsequent successful native run. A final resource sample must show no active run workers or run-owned native process groups/processes.
+
+The quota case must withhold the native manifest from the public observation endpoint after the app rejects publication. A corrupt or incomplete manifest must not replay as valid. Negative runs are not counted as successful observations; the report records their outcome and the corresponding HTTP/run status. These checks do not infer installed network state from input documents.
+
+## Evidence and measurements
+
+The JSON report includes schema version, source commit, cleanliness, pinned engine identity, start/end timestamps, wall-clock duration, requested and actual profile counts, run IDs and outcomes, native event counts, simulated time, replay result, negative/recovery checks, resource summary, and every two-second resource sample. Native run evidence and report files are retained by CI artifacts even when the workflow fails.
+
+Wall-clock time and simulation time are separate. A 300-second simulated scenario is not a five-minute wall-clock soak. The sampler reports process RSS and high-water RSS, open file descriptors, active native processes/process groups, native RSS/FDs, CPU use, and retained evidence/output bytes. It reports observed start, end, peak, deltas, and sample trends; it does not apply arbitrary thresholds.
+
+An increasing RSS line is evidence of observed process memory growth during that bounded run. It does not establish a leak, but it also does not demonstrate a plateau. Retained run metadata, caches, or extension allocations may contribute. Likewise, low final process-group counts describe processes owned by the tested runs, not the global host PID table.
+
+For acceptance, the selected workflow must actually execute the pinned profile on the exact PR head, exit successfully, verify all expected run/replay/negative assertions, and upload the raw report and native evidence. Mock, source-only, build-only, or stale-head results do not satisfy native soak acceptance. The `extended` profile remains an additional manual stability run and is not required for this bounded CI gate.
