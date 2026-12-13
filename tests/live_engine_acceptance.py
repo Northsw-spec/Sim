@@ -15,7 +15,8 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sim.app import AppState, SimHTTPServer
-from tools.typed_v3_ppp_fixture import ppp_direct_document, ppp_expectations
+from tools.typed_v3_fault_fixture import SCENARIO_TYPE
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document, _route, _device, ppp_direct_document, ppp_expectations
 from tools.verify_evidence import verify_evidence
 
 
@@ -54,9 +55,9 @@ def exercise(engine: Path, output: Path):
             time.sleep(.015)
         raise TimeoutError(f"{path}: {row}")
 
-    def start():
+    def start(document=None):
         created = call("/api/runs", {"interactive": True,
-                       "document": ppp_direct_document(), "expectations": ppp_expectations()},
+                       "document": document or ppp_direct_document(), "expectations": ppp_expectations()},
                        status=202)
         run_id = created["id"]
         path = f"/api/runs/{run_id}/live"
@@ -107,6 +108,49 @@ def exercise(engine: Path, output: Path):
         assert replay["status"] == "CUSTOM_ASSERTIONS_PASSED"
         command("step", complete, expected=409)
 
+        network_cases = []
+        for positive in (True, False):
+            document = ethernet_ppp_document()
+            if positive:
+                document["facts"].append(_route("router-static", "router", "router-ppp",
+                                                "192.0.2.0/24", "10.77.2.2"))
+            else:
+                document["elements"].append(_device("scenario-manager", SCENARIO_TYPE, {}))
+                document["elements"][-1]["properties"]["binding"]["nedName"] = "scenarioManager"
+                document["facts"].append({"id": "break-eth", "kind": "network.fault.link-down",
+                    "kindVersion": 2, "ownerId": "ethernet-cable", "data": {"at": "500ms"},
+                    "references": []})
+            path, receipt, before = start(document)
+            token = receipt["controlToken"]
+            assert before["networkInspection"] == "OBSERVED", before
+            router, = [n for n in before["nodes"] if n["elementId"] == "router"]
+            ports = {p["elementId"]: p for p in router["interfaces"]}
+            assert ports["router-eth"]["ipv4"] == "10.77.1.1"
+            assert ports["router-eth"]["mac"] and ports["router-eth"]["carrier"]
+            assert ports["router-ppp"]["ipv4"] == "10.77.2.1"
+            static = [r for r in router["routes"] if r["destination"] == "192.0.2.0/24"]
+            assert bool(static) == positive, router
+            if positive:
+                assert static[0]["nextHop"] == "10.77.2.2" and static[0]["source"] == "S"
+                assert static[0]["interfaceId"] == ports["router-ppp"]["interfaceId"]
+                command("resume", before)
+                wait_for(path, lambda row: row["state"] == "COMPLETED")
+                result = call(path.removesuffix("/live"))
+                verify_evidence(Path(result["manifestPath"]), ROOT / "capabilities/inet-4.7.0.json", engine)
+            else:
+                after = before
+                for _ in range(32):
+                    after = acknowledged("step", after)
+                    if float(after["observation"]["simTimeSeconds"]) >= .5:
+                        break
+                port, = [p for n in after["nodes"] for p in n["interfaces"]
+                         if p["elementId"] == "router-eth"]
+                assert not port["carrier"], after
+                network_cases.append(after)
+                command("stop", after)
+                wait_for(path, lambda row: row["state"] == "CANCELLED")
+            network_cases.append(before)
+
         path, stopped, initial_stop = start()
         command("stop", initial_stop, expected=404)  # Previous run's token.
         token = stopped["controlToken"]
@@ -129,7 +173,7 @@ def exercise(engine: Path, output: Path):
         assert not state.workers
         assert all(not (Path(run["runDirectory"]) / "engine-process-group").exists()
                    for run in (created, stopped, lost, timed))
-        report = {"runId": created["id"], "commitSha": replay["commitSha"],
+        report = {"networkCases": network_cases, "runId": created["id"], "commitSha": replay["commitSha"],
                   "manifestSha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
                   "pause": paused, "step": step, "inspect": inspection, "resume": running,
                   "complete": complete, "stop": cancelled, "lostChannel": failed, "timeout": timeout,
