@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import gc
 import hashlib
 import http.client
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import resource
@@ -15,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import tracemalloc
 from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -70,10 +74,10 @@ def read_proc_status(pid: int) -> dict[str, int]:
 
 def process_groups(state: AppState) -> set[int]:
     groups: set[int] = set()
-    for run in state.runs.values():
-        if run.get("status") not in state.ACTIVE_RUN_STATUSES:
-            continue
-        run_root = Path(run["runDirectory"])
+    with state.lock:
+        active_run_roots = [Path(run["runDirectory"]) for run in state.runs.values()
+                            if run.get("status") in state.ACTIVE_RUN_STATUSES]
+    for run_root in active_run_roots:
         try:
             groups.add(native_process_group(run_root))
         except (OSError, ValueError, UnicodeError):
@@ -88,7 +92,39 @@ def native_process_group(run_root: Path) -> int:
     return int(raw)
 
 
-def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool) -> dict:
+def deep_container_size(value, seen: set[int] | None = None) -> int:
+    """Approximate retained Python container bytes without following native objects."""
+    if seen is None:
+        seen = set()
+    identity = id(value)
+    if identity in seen:
+        return 0
+    seen.add(identity)
+    size = sys.getsizeof(value)
+    if isinstance(value, dict):
+        size += sum(deep_container_size(key, seen) + deep_container_size(item, seen)
+                    for key, item in value.items())
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        size += sum(deep_container_size(item, seen) for item in value)
+    return size
+
+
+def smaps_rollup(pid: int) -> dict[str, int]:
+    fields = {"Rss", "Pss", "Shared_Clean", "Shared_Dirty", "Private_Clean",
+              "Private_Dirty", "Anonymous", "Swap"}
+    result: dict[str, int] = {}
+    try:
+        for line in Path(f"/proc/{pid}/smaps_rollup").read_text(encoding="ascii").splitlines():
+            key, separator, value = line.partition(":")
+            if separator and key in fields:
+                result[key + "Bytes"] = int(value.strip().split()[0]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return result
+
+
+def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
+                     detailed: bool) -> dict:
     groups = process_groups(state)
     active_pids: list[tuple[int, int, str]] = []
     for entry in Path("/proc").iterdir():
@@ -119,10 +155,30 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool) 
         app_fds = -1
     usage_self = resource.getrusage(resource.RUSAGE_SELF)
     usage_children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    with state.lock:
+        run_values = list(state.runs.values())
+        run_statuses: dict[str, int] = {}
+        for run in run_values:
+            status = str(run.get("status", "UNKNOWN"))
+            run_statuses[status] = run_statuses.get(status, 0) + 1
+        run_metadata_graph_bytes = deep_container_size(state.runs) if detailed else None
+        worker_values = list(state.workers.values())
+        extension_count = len(state.extensions)
+    with state._run_operation_lock_guard:
+        operation_lock_count = len(state._run_operation_locks)
+    threads = threading.enumerate()
     result = {
         "appRssBytes": read_proc_status(os.getpid()).get("VmRSS", 0),
         "appHighWaterRssBytes": read_proc_status(os.getpid()).get("VmHWM", 0),
         "appOpenFileDescriptors": app_fds,
+        "runHistoryCount": len(run_values), "runStatuses": run_statuses,
+        "runMetadataGraphBytes": run_metadata_graph_bytes,
+        "runWorkerRegistryCount": len(worker_values),
+        "aliveRunWorkerThreads": sum(worker.is_alive() for worker in worker_values),
+        "extensionCacheCount": extension_count,
+        "runOperationLockCount": operation_lock_count,
+        "threadCount": len(threads),
+        "httpRequestThreadCount": sum("process_request_thread" in thread.name for thread in threads),
         "activeNativeProcessGroups": len({pgid for _, pgid, _ in active_pids}),
         "activeNativeProcesses": len(engine),
         "activeNativeProcessMembers": len(active_pids),
@@ -132,34 +188,97 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool) 
         "cpuUserSeconds": round(usage_self.ru_utime + usage_children.ru_utime, 6),
         "cpuSystemSeconds": round(usage_self.ru_stime + usage_children.ru_stime, 6),
     }
+    if detailed:
+        objects = gc.get_objects()
+        result.update({
+            "pythonGcObjects": len(objects),
+            "pythonGcDictObjects": sum(type(item) is dict for item in objects),
+            "pythonGcListObjects": sum(type(item) is list for item in objects),
+            "pythonGcTupleObjects": sum(type(item) is tuple for item in objects),
+            "pythonGcSetObjects": sum(type(item) in {set, frozenset} for item in objects),
+            "pythonGcCounts": list(gc.get_count()),
+            "processSmapsRollup": smaps_rollup(os.getpid()),
+        })
+        if tracemalloc.is_tracing():
+            traced_current, traced_peak = tracemalloc.get_traced_memory()
+            result["tracemallocCurrentBytes"] = traced_current
+            result["tracemallocPeakBytes"] = traced_peak
     if measure_disk:
         result["retainedSoakOutputBytes"] = regular_tree_bytes(
             output_root, limit=state.MAX_TOTAL_RUN_BYTES
+        )
+        result["retainedRunEvidenceBytes"] = regular_tree_bytes(
+            state.runs_root, limit=state.MAX_TOTAL_RUN_BYTES
+        )
+        result["retainedExtensionBytes"] = regular_tree_bytes(
+            state.extensions_root, limit=state.MAX_TOTAL_RUN_BYTES
         )
     return result
 
 
 class ResourceSampler:
-    def __init__(self, state_box: list[AppState], output_root: Path, interval: float = 2.0):
+    def __init__(self, state_box: list[AppState], output_root: Path,
+                 run_reports: list[dict], report_lock: threading.RLock,
+                 interval: float = 2.0):
         self.state_box = state_box
         self.output_root = output_root
+        self.run_reports = run_reports
+        self.report_lock = report_lock
         self.interval = interval
         self.started = time.monotonic()
         self.samples: list[dict] = []
         self.stop_event = threading.Event()
+        self.capture_lock = threading.Lock()
         self.last_disk_bytes: int | None = None
         self.last_disk_elapsed: float | None = None
+        self.last_detailed_elapsed: float | None = None
+        self.current_phase = "initialization"
+        self.completed_run_reports = 0
+        self.phase_markers: list[dict] = []
         self.thread = threading.Thread(target=self._run, name="native-soak-resource-sampler")
 
-    def capture(self, *, force_disk: bool = False) -> dict:
+    def capture(self, *, force_disk: bool = False, detailed: bool = False,
+                phase_mark: str | None = None) -> dict:
+        with self.capture_lock:
+            return self._capture(force_disk=force_disk, detailed=detailed, phase_mark=phase_mark)
+
+    def _capture(self, *, force_disk: bool, detailed: bool,
+                 phase_mark: str | None) -> dict:
         elapsed = time.monotonic() - self.started
         measure_disk = (force_disk or self.last_disk_bytes is None
                         or self.last_disk_elapsed is None
                         or elapsed - self.last_disk_elapsed >= 10)
+        detailed = (detailed or force_disk or self.last_detailed_elapsed is None
+                    or elapsed - self.last_detailed_elapsed >= 10)
         sample = {"elapsedSeconds": round(time.monotonic() - self.started, 3),
                   "timestampUtc": utc_now(),
+                  "phase": self.current_phase,
+                  "completedRunReports": self.completed_run_reports,
                   **sample_processes(self.state_box[0], self.output_root,
-                                     measure_disk=measure_disk)}
+                                     measure_disk=measure_disk, detailed=detailed)}
+        if detailed:
+            with self.report_lock:
+                sample["soakHarnessRunReportCount"] = len(self.run_reports)
+                sample["soakHarnessRunReportGraphBytes"] = deep_container_size(self.run_reports)
+        if phase_mark:
+            sample["phaseMark"] = phase_mark
+            self.phase_markers.append({
+                "name": phase_mark, "elapsedSeconds": sample["elapsedSeconds"],
+                "timestampUtc": sample["timestampUtc"],
+                "appRssBytes": sample["appRssBytes"],
+                "appOpenFileDescriptors": sample["appOpenFileDescriptors"],
+                "runHistoryCount": sample["runHistoryCount"],
+                "runMetadataGraphBytes": sample.get("runMetadataGraphBytes"),
+                "retainedSoakOutputBytes": sample.get("retainedSoakOutputBytes"),
+                "retainedRunEvidenceBytes": sample.get("retainedRunEvidenceBytes"),
+                "retainedExtensionBytes": sample.get("retainedExtensionBytes"),
+                "completedRunReports": sample["completedRunReports"],
+                "pythonGcObjects": sample.get("pythonGcObjects"),
+                "tracemallocCurrentBytes": sample.get("tracemallocCurrentBytes"),
+                "activeNativeProcessGroups": sample["activeNativeProcessGroups"],
+                "activeNativeProcesses": sample["activeNativeProcesses"],
+                "aliveRunWorkerThreads": sample["aliveRunWorkerThreads"],
+            })
         if measure_disk:
             self.last_disk_bytes = sample["retainedSoakOutputBytes"]
             self.last_disk_elapsed = elapsed
@@ -167,7 +286,16 @@ class ResourceSampler:
             sample["retainedSoakOutputBytes"] = self.last_disk_bytes
             sample["diskMeasurementAgeSeconds"] = round(elapsed - self.last_disk_elapsed, 3)
         self.samples.append(sample)
+        if detailed:
+            self.last_detailed_elapsed = elapsed
         return sample
+
+    def set_phase(self, phase: str, *, mark: str | None = None) -> dict:
+        self.current_phase = phase
+        return self.capture(force_disk=True, detailed=True, phase_mark=mark or phase + "-start")
+
+    def checkpoint(self, mark: str, *, force_disk: bool = False) -> dict:
+        return self.capture(force_disk=force_disk, detailed=True, phase_mark=mark)
 
     def _run(self) -> None:
         while not self.stop_event.wait(self.interval):
@@ -185,6 +313,110 @@ class ResourceSampler:
         if self.thread.ident is not None:
             self.thread.join(5)
         self.capture(force_disk=True)
+
+    def phase_summary(self) -> dict[str, dict]:
+        phases = sorted({sample.get("phase", "unknown") for sample in self.samples})
+        result = {}
+        for phase in phases:
+            rows = [sample for sample in self.samples if sample.get("phase") == phase]
+            if not rows:
+                continue
+            first, last = rows[0], rows[-1]
+            completed = last["completedRunReports"] - first["completedRunReports"]
+            rss_delta = last["appRssBytes"] - first["appRssBytes"]
+            result[phase] = {
+                "sampleCount": len(rows),
+                "startedElapsedSeconds": first["elapsedSeconds"],
+                "endedElapsedSeconds": last["elapsedSeconds"],
+                "runReportsAtStart": first["completedRunReports"],
+                "runReportsAtEnd": last["completedRunReports"],
+                "appRssStartBytes": first["appRssBytes"],
+                "appRssEndBytes": last["appRssBytes"],
+                "appRssPeakBytes": max(sample["appRssBytes"] for sample in rows),
+                "appRssDeltaBytes": rss_delta,
+                "rssDeltaBytesPer10RunReports": round(rss_delta * 10 / completed, 1)
+                if completed else None,
+                "appFdStart": first["appOpenFileDescriptors"],
+                "appFdEnd": last["appOpenFileDescriptors"],
+                "appFdPeak": max(sample["appOpenFileDescriptors"] for sample in rows),
+                "runHistoryStart": first["runHistoryCount"],
+                "runHistoryEnd": last["runHistoryCount"],
+                "runMetadataGraphStartBytes": first.get("runMetadataGraphBytes"),
+                "runMetadataGraphEndBytes": last.get("runMetadataGraphBytes"),
+                "soakHarnessReportGraphStartBytes": first.get("soakHarnessRunReportGraphBytes"),
+                "soakHarnessReportGraphEndBytes": last.get("soakHarnessRunReportGraphBytes"),
+                "evidenceBytesStart": first.get("retainedRunEvidenceBytes"),
+                "evidenceBytesEnd": last.get("retainedRunEvidenceBytes"),
+                "aliveRunWorkerThreadsPeak": max(sample["aliveRunWorkerThreads"] for sample in rows),
+                "activeNativeGroupsPeak": max(sample["activeNativeProcessGroups"] for sample in rows),
+                "activeNativeProcessesPeak": max(sample["activeNativeProcesses"] for sample in rows),
+                "pythonGcObjectsStart": first.get("pythonGcObjects"),
+                "pythonGcObjectsEnd": last.get("pythonGcObjects"),
+                "tracemallocCurrentStartBytes": first.get("tracemallocCurrentBytes"),
+                "tracemallocCurrentEndBytes": last.get("tracemallocCurrentBytes"),
+            }
+        return result
+
+    def run_window_growth(self) -> list[dict]:
+        marks = [sample for sample in self.samples
+                 if re.fullmatch(
+                     r"(?:batch|cleanup)-after-\d+-runs|live-after-\d+-sessions|"
+                     r"concurrency-after-\d+-groups", sample.get("phaseMark", "")
+                 )]
+        result = []
+        grouped: dict[str, list[dict]] = {}
+        for sample in marks:
+            prefix = sample["phaseMark"].split("-after-", 1)[0]
+            grouped.setdefault(prefix, []).append(sample)
+        for category, rows in grouped.items():
+            previous = None
+            for sample in rows:
+                if previous is None:
+                    previous = sample
+                    continue
+                completed = sample["completedRunReports"] - previous["completedRunReports"]
+                result.append({
+                    "category": category,
+                    "fromMark": previous["phaseMark"], "toMark": sample["phaseMark"],
+                    "completedRunReports": completed,
+                    "appRssStartBytes": previous["appRssBytes"],
+                    "appRssEndBytes": sample["appRssBytes"],
+                    "appRssDeltaBytes": sample["appRssBytes"] - previous["appRssBytes"],
+                    "appRssDeltaBytesPer10RunReports": round(
+                        (sample["appRssBytes"] - previous["appRssBytes"]) * 10 / completed, 1
+                    ) if completed else None,
+                    "runHistoryStart": previous["runHistoryCount"],
+                    "runHistoryEnd": sample["runHistoryCount"],
+                    "runMetadataGraphDeltaBytes": (
+                        sample.get("runMetadataGraphBytes") or 0
+                    ) - (previous.get("runMetadataGraphBytes") or 0),
+                    "evidenceBytesStart": previous.get("retainedRunEvidenceBytes"),
+                    "evidenceBytesEnd": sample.get("retainedRunEvidenceBytes"),
+                })
+                previous = sample
+        return result
+
+    def idle_summary(self) -> dict | None:
+        rows = [sample for sample in self.samples if sample.get("phase") == "idle"]
+        if len(rows) < 2:
+            return None
+        first, last = rows[0], rows[-1]
+        xs = [sample["elapsedSeconds"] for sample in rows]
+        ys = [sample["appRssBytes"] for sample in rows]
+        xmean, ymean = sum(xs) / len(xs), sum(ys) / len(ys)
+        denominator = sum((x - xmean) ** 2 for x in xs)
+        slope = (sum((x - xmean) * (y - ymean) for x, y in zip(xs, ys)) / denominator
+                 if denominator else 0.0)
+        return {
+            "samples": len(rows), "durationSeconds": round(last["elapsedSeconds"] - first["elapsedSeconds"], 3),
+            "appRssStartBytes": first["appRssBytes"], "appRssEndBytes": last["appRssBytes"],
+            "appRssMinBytes": min(ys), "appRssMaxBytes": max(ys),
+            "linearRssSlopeBytesPerMinute": round(slope * 60, 1),
+            "appFdStart": first["appOpenFileDescriptors"], "appFdEnd": last["appOpenFileDescriptors"],
+            "runHistoryStart": first["runHistoryCount"], "runHistoryEnd": last["runHistoryCount"],
+            "nativeGroupsPeak": max(sample["activeNativeProcessGroups"] for sample in rows),
+            "aliveRunWorkersPeak": max(sample["aliveRunWorkerThreads"] for sample in rows),
+        }
 
     def summary(self) -> dict:
         if not self.samples:
@@ -224,13 +456,54 @@ def resource_bytes_for_run(run_root: Path) -> int:
     return regular_tree_bytes(run_root, limit=1024 * 1024 * 1024)
 
 
+RESOURCE_CSV_FIELDS = (
+    "elapsedSeconds", "timestampUtc", "phase", "phaseMark", "completedRunReports",
+    "appRssBytes", "appHighWaterRssBytes", "appOpenFileDescriptors", "threadCount",
+    "httpRequestThreadCount", "runHistoryCount", "runMetadataGraphBytes",
+    "soakHarnessRunReportCount", "soakHarnessRunReportGraphBytes", "runWorkerRegistryCount",
+    "aliveRunWorkerThreads", "runOperationLockCount", "extensionCacheCount",
+    "activeRuns", "activeNativeProcessGroups", "activeNativeProcesses",
+    "activeNativeProcessMembers", "activeNativeRssBytes", "activeNativeOpenFileDescriptors",
+    "retainedSoakOutputBytes", "retainedRunEvidenceBytes", "retainedExtensionBytes",
+    "pythonGcObjects", "pythonGcDictObjects", "pythonGcListObjects", "pythonGcTupleObjects",
+    "pythonGcSetObjects", "pythonGcCounts", "tracemallocCurrentBytes", "tracemallocPeakBytes",
+    "processSmapsRollup", "cpuUserSeconds", "cpuSystemSeconds",
+)
+
+
+def write_soak_report(report: dict, report_path: Path) -> dict:
+    csv_path = report_path.with_name("resource-samples.csv")
+    with csv_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=RESOURCE_CSV_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        for sample in report.get("resourceSamples", []):
+            row = {key: json.dumps(sample.get(key), sort_keys=True)
+                   if isinstance(sample.get(key), (dict, list)) else sample.get(key)
+                   for key in RESOURCE_CSV_FIELDS}
+            writer.writerow(row)
+    report["resourceSamplesCsv"] = {
+        "file": csv_path.name, "sha256": hashlib.sha256(csv_path.read_bytes()).hexdigest(),
+        "sampleCount": len(report.get("resourceSamples", [])),
+    }
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report_hash = hashlib.sha256(report_path.read_bytes()).hexdigest()
+    hash_path = report_path.with_name("evidence-hashes.sha256")
+    hash_path.write_text(
+        f"{report_hash}  {report_path.name}\n{report['resourceSamplesCsv']['sha256']}  {csv_path.name}\n",
+        encoding="ascii",
+    )
+    return {"reportSha256": report_hash, "resourceSamplesSha256": report["resourceSamplesCsv"]["sha256"],
+            "hashIndex": str(hash_path)}
+
+
 class Soak:
-    def __init__(self, engine: Path, output: Path, profile_name: str):
+    def __init__(self, engine: Path, output: Path, profile_name: str, *, idle_seconds: int = 0):
         self.engine = engine.resolve(strict=True)
         self.output = output.resolve()
         self.output.mkdir(parents=True, exist_ok=True)
         self.profile_name = profile_name
         self.plan = PROFILES[profile_name]
+        self.idle_seconds = idle_seconds
         self.data_root = self.output / "application-data"
         self.state = AppState(self.engine, self.data_root, "native-soak-key", "native-soak-csrf")
         self.state_box = [self.state]
@@ -239,9 +512,14 @@ class Soak:
                                               name="native-soak-http-server")
         self.server_thread.start()
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
-        self.sampler = ResourceSampler(self.state_box, self.output)
         self.runs: list[dict] = []
+        self.run_report_lock = threading.RLock()
+        self.sampler = ResourceSampler(self.state_box, self.output, self.runs,
+                                       self.run_report_lock)
+        self.trace_start_snapshot = tracemalloc.take_snapshot() if tracemalloc.is_tracing() else None
+        self.trace_start_current = tracemalloc.get_traced_memory()[0] if tracemalloc.is_tracing() else None
         self.negative: list[dict] = []
+        self.deleted_runs: list[dict] = []
         self.document_ids: dict[str, str] = {}
         self.run_started: dict[str, float] = {}
         self.run_kinds: dict[str, str] = {}
@@ -423,9 +701,37 @@ class Soak:
             "replay": verified,
             "snapshotSha256": live.get("observation", {}).get("snapshotSha256") if live else None,
         }
-        self.runs.append(report)
+        report["phase"] = self.sampler.current_phase
+        with self.run_report_lock:
+            self.runs.append(report)
+            self.sampler.completed_run_reports += 1
         self.sampler.capture()
         return report
+
+    def delete_completed_run_via_api(self, run_id: str) -> dict:
+        """Use the authenticated product deletion route; never mutate AppState directly."""
+        report = next((row for row in reversed(self.runs) if row.get("runId") == run_id), None)
+        if report is None or report.get("status") != SUCCESS \
+                or report.get("replay", {}).get("verified") is not True:
+            raise AssertionError("only a completed independently replayed run may enter cleanup comparison")
+        run_root = Path(self.state.runs[run_id]["runDirectory"])
+        response = self.call(f"/api/runs/{run_id}/delete", {})
+        if response != {"id": run_id, "deleted": True}:
+            raise AssertionError(f"product deletion API returned an unexpected response: {response}")
+        if run_id in self.state.runs or run_root.exists():
+            raise AssertionError("product deletion acknowledged before removing the run and its evidence")
+        row = {
+            "runId": run_id, "statusBeforeDelete": report["status"],
+            "manifestSha256BeforeDelete": report["manifestSha256"],
+            "replayVerifiedBeforeDelete": report["replay"]["verified"],
+            "runDirectoryBytesBeforeDelete": report["runDirectoryBytes"],
+            "deletedViaAuthenticatedProductApi": True,
+            "runHistoryCountAfterDelete": len(self.state.runs),
+        }
+        self.deleted_runs.append(row)
+        self.sampler.checkpoint("after-product-api-delete-" + str(len(self.deleted_runs)),
+                                force_disk=(len(self.deleted_runs) % 10 == 0))
+        return row
 
     def verify_cancelled_journal(self, run_id: str) -> dict:
         run = self.state.runs[run_id]
@@ -485,7 +791,8 @@ class Soak:
         self.negative.append({"case": "client-disconnected-after-stop-submit",
                               "runId": accepted["id"], "requestBytesSent": len(body)})
 
-    def batch_cases(self, amount: int) -> None:
+    def batch_cases(self, amount: int, *, delete_after_replay: bool = False,
+                    window_prefix: str = "batch-after") -> None:
         builders = (ppp_direct_document, ethernet_ppp_document, ethernet_hub_document)
         for index in range(amount):
             document = builders[index % len(builders)]()
@@ -493,6 +800,10 @@ class Soak:
             accepted, _ = self.submit(document, ppp_expectations())
             self.record_run(accepted["id"])
             self.phase_counts["batch"] += 1
+            if delete_after_replay:
+                self.delete_completed_run_via_api(accepted["id"])
+            if (index + 1) % 10 == 0:
+                self.sampler.checkpoint(f"{window_prefix}-{index + 1}-runs", force_disk=True)
 
     def long_scenario(self, sim_seconds: int) -> dict:
         document = ethernet_ppp_document()
@@ -569,6 +880,8 @@ class Soak:
                                   "startSnapshotSha256": initial["observation"]["snapshotSha256"],
                                   "runBinding": self.state.runs[accepted["id"]]["liveProfile"]["binding"]})
             self.phase_counts["live"] += 1
+            if (index + 1) % 10 == 0:
+                self.sampler.checkpoint(f"live-after-{index + 1}-sessions", force_disk=True)
 
     def concurrent_groups(self, amount: int) -> None:
         for group in range(amount):
@@ -621,6 +934,9 @@ class Soak:
                                   "nativeProcessGroups": [first_group, second_group],
                                   "workDirectoriesDistinct": True, "tokensDistinct": True})
             self.phase_counts["concurrentGroups"] += 1
+            if (group + 1) % 5 == 0:
+                self.sampler.checkpoint(f"concurrency-after-{group + 1}-groups",
+                                        force_disk=True)
 
     def quota_test(self) -> None:
         normal_limit = self.state.MAX_RUN_BYTES
@@ -821,26 +1137,131 @@ class Soak:
                 child.kill()
                 child.wait(timeout=5)
 
+    def runtime_environment(self) -> dict:
+        def read_limit(path: str) -> str | None:
+            try:
+                return Path(path).read_text(encoding="ascii").strip()
+            except OSError:
+                return None
+
+        return {
+            "platform": platform.platform(), "system": platform.system(),
+            "release": platform.release(), "machine": platform.machine(),
+            "pythonVersion": platform.python_version(), "pythonImplementation": platform.python_implementation(),
+            "cpuCount": os.cpu_count(), "pageSizeBytes": os.sysconf("SC_PAGE_SIZE"),
+            "cgroupMemoryMaxBytes": read_limit("/sys/fs/cgroup/memory.max"),
+            "cgroupMemoryCurrentBytes": read_limit("/sys/fs/cgroup/memory.current"),
+        }
+
+    def memory_trace_summary(self) -> dict:
+        if not tracemalloc.is_tracing():
+            return {"enabled": False, "interpretation": "tracemalloc was not enabled"}
+        current, peak = tracemalloc.get_traced_memory()
+        final_snapshot = tracemalloc.take_snapshot()
+        baseline = self.trace_start_snapshot
+        top = []
+        if baseline is not None:
+            for stat in final_snapshot.compare_to(baseline, "lineno")[:30]:
+                frame = stat.traceback[0]
+                top.append({"file": frame.filename, "line": frame.lineno,
+                            "sizeDeltaBytes": stat.size_diff, "countDelta": stat.count_diff})
+        result = {
+            "enabled": True, "currentTracedBytes": current, "peakTracedBytes": peak,
+            "tracedBytesAtApplicationConstruction": self.trace_start_current,
+            "currentDeltaBytes": current - (self.trace_start_current or 0),
+            "topRetainedAllocationSiteDeltas": top,
+            "interpretation": (
+                "Python allocations only; tracemalloc does not account for native allocations, "
+                "allocator fragmentation, or all process RSS."
+            ),
+        }
+        del final_snapshot
+        self.trace_start_snapshot = None
+        return result
+
+    def run_cleanup_experiment(self, amount: int = 30) -> dict:
+        """Matched batch workload that deletes each completed run through the product API."""
+        self.sampler.start()
+        self.sampler.set_phase("cleanup", mark="cleanup-start")
+        started = time.monotonic()
+        self.batch_cases(amount, delete_after_replay=True, window_prefix="cleanup-after")
+        elapsed = time.monotonic() - started
+        self.sampler.checkpoint("cleanup-workload-end", force_disk=True)
+        if self.idle_seconds:
+            self.sampler.set_phase("idle", mark="idle-start")
+            time.sleep(self.idle_seconds)
+            self.sampler.checkpoint("idle-end", force_disk=True)
+        trace = self.memory_trace_summary()
+        final_resources = self.sampler.capture(force_disk=True, detailed=True, phase_mark="final")
+        if self.state.runs or any(self.state.runs_root.iterdir()):
+            raise AssertionError("cleanup comparison retained product run history or evidence")
+        if self.state.workers or final_resources["activeNativeProcessGroups"] \
+                or final_resources["activeNativeProcesses"] or final_resources["activeRuns"]:
+            raise AssertionError(f"cleanup comparison left active resources: {final_resources}")
+        replayed = sum(row["status"] == SUCCESS and row.get("replay", {}).get("verified") is True
+                       for row in self.runs)
+        if (self.phase_counts["batch"] != amount or len(self.deleted_runs) != amount
+                or replayed != amount):
+            raise AssertionError("cleanup comparison did not replay and delete every matched run")
+        return {
+            "schemaVersion": 1, "experiment": "B-retained-history-versus-authenticated-delete",
+            "profile": "cleanup-comparison", "status": "PASS", "commitSha": self.head,
+            "sourceTreeClean": True, "engine": self.state.engine_info(),
+            "runtimeEnvironment": self.runtime_environment(),
+            "startedAt": self.started_at, "finishedAt": utc_now(),
+            "wallClockSeconds": round(time.monotonic() - self.started, 3),
+            "requestedCounts": {"matchedBatchRuns": amount, "idleSeconds": self.idle_seconds},
+            "actualCounts": {"batchRuns": self.phase_counts["batch"],
+                             "uniqueRunIds": len({row["runId"] for row in self.runs}),
+                             "successfullyReplayedRuns": replayed,
+                             "deletedViaProductApi": len(self.deleted_runs),
+                             "runHistoryRemaining": len(self.state.runs),
+                             "runEvidenceBytesRemaining": final_resources.get("retainedRunEvidenceBytes")},
+            "phaseWallClockSeconds": {"batchCleanupComparison": round(elapsed, 3)},
+            "resources": self.sampler.summary(), "phaseMetrics": self.sampler.phase_summary(),
+            "phaseMarkers": self.sampler.phase_markers,
+            "runWindowGrowth": self.sampler.run_window_growth(),
+            "idleMetrics": self.sampler.idle_summary(),
+            "memoryTrace": trace, "resourceSamples": self.sampler.samples,
+            "deletedRuns": self.deleted_runs, "runs": self.runs,
+        }
+
     def run(self) -> dict:
         self.sampler.start()
+        self.sampler.set_phase("batch", mark="batch-start")
         batch_started = time.monotonic()
         self.batch_cases(self.plan["batch"])
         batch_wall = time.monotonic() - batch_started
+        self.sampler.checkpoint("batch-end", force_disk=True)
+        self.sampler.set_phase("long-simulation", mark="long-simulation-start")
         long_report = self.long_scenario(self.plan["simulatedSeconds"])
+        self.sampler.checkpoint("long-simulation-end", force_disk=True)
+        self.sampler.set_phase("live", mark="live-start")
         live_started = time.monotonic()
         self.repeated_live(self.plan["live"])
         live_wall = time.monotonic() - live_started
+        self.sampler.checkpoint("live-end", force_disk=True)
+        self.sampler.set_phase("concurrency", mark="concurrency-start")
         concurrent_started = time.monotonic()
         self.concurrent_groups(self.plan["concurrentGroups"])
         concurrent_wall = time.monotonic() - concurrent_started
+        self.sampler.checkpoint("concurrency-end", force_disk=True)
+        self.sampler.set_phase("negative-recovery", mark="negative-recovery-start")
+        recovery_started = time.monotonic()
         self.quota_test()
         self.corrupt_manifest_test()
         self.terminated_engine_test()
         self.timeout_test()
         self.lost_channel_test()
         self.restart_test()
-        time.sleep(1.0)
-        final_resources = self.sampler.capture(force_disk=True)
+        recovery_wall = time.monotonic() - recovery_started
+        self.sampler.checkpoint("negative-recovery-end", force_disk=True)
+        if self.idle_seconds:
+            self.sampler.set_phase("idle", mark="idle-start")
+            time.sleep(self.idle_seconds)
+            self.sampler.checkpoint("idle-end", force_disk=True)
+        trace = self.memory_trace_summary()
+        final_resources = self.sampler.capture(force_disk=True, detailed=True, phase_mark="final")
         if final_resources["activeRuns"] or final_resources["activeNativeProcessGroups"] \
                 or final_resources["activeNativeProcesses"]:
             raise AssertionError(f"native processes remained after soak: {final_resources}")
@@ -862,6 +1283,7 @@ class Soak:
             "schemaVersion": 1, "profile": self.profile_name, "status": "PASS",
             "commitSha": self.head, "sourceTreeClean": True,
             "engine": self.state.engine_info(), "startedAt": self.started_at,
+            "runtimeEnvironment": self.runtime_environment(),
             "finishedAt": utc_now(), "wallClockSeconds": round(time.monotonic() - self.started, 3),
             "requestedCounts": self.plan,
             "actualCounts": {
@@ -883,8 +1305,16 @@ class Soak:
             },
             "phaseWallClockSeconds": {"batchRuns": round(batch_wall, 3),
                                        "liveSessions": round(live_wall, 3),
-                                       "concurrency": round(concurrent_wall, 3)},
+                                       "concurrency": round(concurrent_wall, 3),
+                                       "negativeRecovery": round(recovery_wall, 3)},
             "resources": self.sampler.summary(),
+            "phaseMetrics": self.sampler.phase_summary(),
+            "phaseMarkers": self.sampler.phase_markers,
+            "runWindowGrowth": self.sampler.run_window_growth(),
+            "idleMetrics": self.sampler.idle_summary(),
+            "memoryTrace": trace,
+            "cleanupExperiment": {"status": "NOT_RUN",
+                                  "reason": "Cleanup comparison is a separate matched run using the product delete API."},
             "resourceSamples": self.sampler.samples,
             "negativeAndRecoveryTests": [row for row in self.negative
                                          if row.get("case") not in {
@@ -926,6 +1356,12 @@ def main() -> int:
     parser.add_argument("--engine-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=sorted(PROFILES), default="ci")
+    parser.add_argument("--memory-experiment", choices=("cleanup",),
+                        help="run matched batch workload, replay, then delete each run via product API")
+    parser.add_argument("--idle-seconds", type=int,
+                        help="measure idle RSS/FD slope after workload (defaults to 60 for extended and cleanup)")
+    parser.add_argument("--trace-memory", action="store_true",
+                        help="trace Python allocation peaks and retained allocation sites")
     parser.add_argument("--server-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--ready-file", type=Path)
@@ -935,16 +1371,26 @@ def main() -> int:
             parser.error("restart server worker requires its data and ready paths")
         worker_server(args.engine_root, args.data_root, args.ready_file)
         return 0
-    soak = Soak(args.engine_root, args.output, args.profile)
+    if args.idle_seconds is not None and args.idle_seconds < 0:
+        parser.error("--idle-seconds must be non-negative")
+    idle_seconds = args.idle_seconds
+    if idle_seconds is None:
+        idle_seconds = 60 if args.profile == "extended" or args.memory_experiment else 0
+    if args.trace_memory or args.profile == "extended" or args.memory_experiment:
+        tracemalloc.start(5)
+    soak = Soak(args.engine_root, args.output, args.profile, idle_seconds=idle_seconds)
     report_path = soak.output / "soak-report.json"
     try:
-        report = soak.run()
-        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        report = (soak.run_cleanup_experiment()
+                  if args.memory_experiment == "cleanup" else soak.run())
+        hashes = write_soak_report(report, report_path)
         print(json.dumps({"status": report["status"], "commitSha": report["commitSha"],
                           "wallClockSeconds": report["wallClockSeconds"],
                           "engine": report["engine"], "actualCounts": report["actualCounts"],
                           "phaseWallClockSeconds": report["phaseWallClockSeconds"],
-                          "resources": report["resources"], "report": str(report_path)}))
+                          "resources": report["resources"], "phaseMetrics": report["phaseMetrics"],
+                          "idleMetrics": report["idleMetrics"], "memoryTrace": report["memoryTrace"],
+                          "hashes": hashes, "report": str(report_path)}))
         return 0
     except BaseException as error:
         soak.sampler.capture()
@@ -952,8 +1398,14 @@ def main() -> int:
                    "commitSha": soak.head, "error": repr(error),
                    "runs": soak.runs, "negativeAndRecoveryTests": soak.negative,
                    "resources": soak.sampler.summary(),
+                   "runtimeEnvironment": soak.runtime_environment(),
+                   "phaseMetrics": soak.sampler.phase_summary(),
+                   "phaseMarkers": soak.sampler.phase_markers,
+                   "runWindowGrowth": soak.sampler.run_window_growth(),
+                   "idleMetrics": soak.sampler.idle_summary(),
+                   "memoryTrace": soak.memory_trace_summary(),
                    "resourceSamples": soak.sampler.samples}
-        report_path.write_text(json.dumps(partial, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        write_soak_report(partial, report_path)
         raise
     finally:
         soak.close()

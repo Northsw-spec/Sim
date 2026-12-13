@@ -26,10 +26,11 @@ permissions:
 
 concurrency:
   group: v3-real-engine-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   pinned-v3-engine:
+    if: github.event_name != 'workflow_dispatch'
     name: Real OMNeT++/INET v3 integration (not an emulator)
     env:
       VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -264,5 +265,55 @@ jobs:
         with:
           name: v3-pinned-raw-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
+          if-no-files-found: warn
+          retention-days: 30
+
+  extended-native-soak:
+    if: github.event_name == 'workflow_dispatch'
+    name: Extended pinned OMNeT++/INET soak and replay
+    env:
+      EXPECTED_HEAD_SHA: ${{ github.sha }}
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 180
+    steps:
+      - name: Install pinned-runtime Linux dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            bash ca-certificates curl git python3 xz-utils coreutils file build-essential pkg-config \
+            libavcodec61 libavformat61 libavutil59 libzmq5 \
+            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
+            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the selected source revision and pinned engine chunks
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+          test -z "$(git status --porcelain)"
+          ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
+      - name: Restore exact OMNeT++ 6.4.0 and INET 4.7.0 installation
+        run: |
+          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
+            --destination "$RUNNER_TEMP/sim-engine" \
+            --chunks-dir third_party/sim_engine_linux_x86_64/chunks
+      - name: Run the extended history-retaining soak and 60-second idle sample
+        run: |
+          python3 tests/native_soak_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-native-soak-extended" \
+            --profile extended --idle-seconds 60 --trace-memory
+      - name: Retain raw native runs, measurements and replay report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v3-native-soak-extended-${{ github.run_id }}
+          path: ${{ runner.temp }}/v3-native-soak-extended/
           if-no-files-found: warn
           retention-days: 30
