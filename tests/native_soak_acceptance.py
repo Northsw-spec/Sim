@@ -900,7 +900,11 @@ class Soak:
             pair = []
             for offset in range(2):
                 document = ethernet_ppp_document() if offset else ppp_direct_document()
-                document["simulation"]["simTimeLimit"] = "60s"
+                # The test resumes both native instances and then sends a
+                # stop. Keep the simulation horizon long enough that a fast
+                # native engine cannot finish naturally between those HTTP
+                # commands under the larger extended-soak load.
+                document["simulation"]["simTimeLimit"] = "600s"
                 document["simulation"]["seed"] = 2000 + group * 2 + offset
                 accepted, path, initial = self.new_live(document)
                 pair.append((accepted, path, initial))
