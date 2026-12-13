@@ -425,9 +425,16 @@ class ResourceSampler:
         numeric = [key for key, value in first.items()
                    if isinstance(value, (int, float)) and key != "elapsedSeconds"]
         elapsed = max(0.001, last["elapsedSeconds"] - first["elapsedSeconds"])
-        peak = {key: max(row.get(key, 0) for row in self.samples) for key in numeric}
-        deltas = {key: last[key] - first[key] for key in numeric}
-        cpu = deltas.get("cpuUserSeconds", 0) + deltas.get("cpuSystemSeconds", 0)
+        peak = {}
+        deltas = {}
+        for key in numeric:
+            values = [row.get(key) for row in self.samples
+                      if isinstance(row.get(key), (int, float))]
+            peak[key] = max(values, default=0)
+            start_value, end_value = first.get(key), last.get(key)
+            deltas[key] = end_value - start_value \
+                if isinstance(start_value, (int, float)) and isinstance(end_value, (int, float)) else None
+        cpu = (deltas.get("cpuUserSeconds") or 0) + (deltas.get("cpuSystemSeconds") or 0)
         sampled_growth = {}
         for key in ("appRssBytes", "appOpenFileDescriptors", "activeNativeRssBytes",
                     "activeNativeOpenFileDescriptors", "retainedSoakOutputBytes"):
@@ -445,9 +452,9 @@ class ResourceSampler:
             "samples": len(self.samples), "begin": first, "end": last,
             "peak": peak, "delta": deltas, "sampledGrowth": sampled_growth,
             "meanCoreUtilizationPercent": round(cpu / elapsed * 100, 2),
-            "retainedEvidenceGrowthBytes": deltas.get("retainedSoakOutputBytes", 0),
-            "fdTrendPerMinute": round(deltas.get("appOpenFileDescriptors", 0) * 60 / elapsed, 3),
-            "rssTrendBytesPerMinute": round(deltas.get("appRssBytes", 0) * 60 / elapsed),
+            "retainedEvidenceGrowthBytes": deltas.get("retainedSoakOutputBytes") or 0,
+            "fdTrendPerMinute": round((deltas.get("appOpenFileDescriptors") or 0) * 60 / elapsed, 3),
+            "rssTrendBytesPerMinute": round((deltas.get("appRssBytes") or 0) * 60 / elapsed),
             "samplesExplainDiskGrowth": "Run evidence and built extensions are deliberately retained.",
         }
 
@@ -1179,7 +1186,7 @@ class Soak:
         self.trace_start_snapshot = None
         return result
 
-    def run_cleanup_experiment(self, amount: int = 30) -> dict:
+    def run_cleanup_control(self, amount: int = 30) -> dict:
         """Matched batch workload that deletes each completed run through the product API."""
         self.sampler.start()
         self.sampler.set_phase("cleanup", mark="cleanup-start")
@@ -1204,7 +1211,7 @@ class Soak:
                 or replayed != amount):
             raise AssertionError("cleanup comparison did not replay and delete every matched run")
         return {
-            "schemaVersion": 1, "experiment": "B-retained-history-versus-authenticated-delete",
+            "schemaVersion": 1, "control": "retained-history-vs-authenticated-delete",
             "profile": "cleanup-comparison", "status": "PASS", "commitSha": self.head,
             "sourceTreeClean": True, "engine": self.state.engine_info(),
             "runtimeEnvironment": self.runtime_environment(),
@@ -1313,8 +1320,8 @@ class Soak:
             "runWindowGrowth": self.sampler.run_window_growth(),
             "idleMetrics": self.sampler.idle_summary(),
             "memoryTrace": trace,
-            "cleanupExperiment": {"status": "NOT_RUN",
-                                  "reason": "Cleanup comparison is a separate matched run using the product delete API."},
+            "cleanupControl": {"status": "NOT_RUN",
+                               "reason": "Matched cleanup control is a separate run using the product delete API."},
             "resourceSamples": self.sampler.samples,
             "negativeAndRecoveryTests": [row for row in self.negative
                                          if row.get("case") not in {
@@ -1356,7 +1363,7 @@ def main() -> int:
     parser.add_argument("--engine-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=sorted(PROFILES), default="ci")
-    parser.add_argument("--memory-experiment", choices=("cleanup",),
+    parser.add_argument("--control", choices=("cleanup",),
                         help="run matched batch workload, replay, then delete each run via product API")
     parser.add_argument("--idle-seconds", type=int,
                         help="measure idle RSS/FD slope after workload (defaults to 60 for extended and cleanup)")
@@ -1375,14 +1382,14 @@ def main() -> int:
         parser.error("--idle-seconds must be non-negative")
     idle_seconds = args.idle_seconds
     if idle_seconds is None:
-        idle_seconds = 60 if args.profile == "extended" or args.memory_experiment else 0
-    if args.trace_memory or args.profile == "extended" or args.memory_experiment:
+        idle_seconds = 60 if args.profile == "extended" or args.control else 0
+    if args.trace_memory or args.profile == "extended" or args.control:
         tracemalloc.start(5)
     soak = Soak(args.engine_root, args.output, args.profile, idle_seconds=idle_seconds)
     report_path = soak.output / "soak-report.json"
     try:
-        report = (soak.run_cleanup_experiment()
-                  if args.memory_experiment == "cleanup" else soak.run())
+        report = (soak.run_cleanup_control()
+                  if args.control == "cleanup" else soak.run())
         hashes = write_soak_report(report, report_path)
         print(json.dumps({"status": report["status"], "commitSha": report["commitSha"],
                           "wallClockSeconds": report["wallClockSeconds"],
