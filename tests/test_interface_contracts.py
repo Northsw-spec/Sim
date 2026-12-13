@@ -60,7 +60,8 @@ class InterfaceContracts(unittest.TestCase):
     def test_identity_and_strict_shape(self):
         with install(TEST):
             for bad in ({"pool": "blue", "slot": 0}, {"slot": 1},
-                        {"pool": "", "slot": 1}, {"pool": "blue", "slot": True},
+                        {"pool": "", "slot": 1}, {"pool": "  ", "slot": 1},
+                        {"pool": "blue", "slot": True},
                         {"pool": "blue", "slot": -1}, {"pool": "blue", "slot": "1"},
                         {"pool": "blue", "slot": 1, "index": 0}):
                 doc = example()
@@ -73,6 +74,18 @@ class InterfaceContracts(unittest.TestCase):
             with install(replace(TEST, resolver=lambda *args: name)):
                 with self.assertRaises(DocumentError):
                     validate_physical_execution(example(), INV)
+
+    def test_blank_or_broken_native_resolution_fails_with_structured_error(self):
+        def broken_resolver(*args):
+            raise RuntimeError("adapter bug")
+
+        for resolver, expected in (
+                (lambda *args: "  ", "NOT_SEMANTICALLY_BOUND"),
+                (broken_resolver, "INVALID_BINDING_EXECUTION")):
+            with install(replace(TEST, resolver=resolver)):
+                with self.assertRaises(DocumentError) as caught:
+                    validate_physical_execution(example(), INV)
+            self.assertEqual(caught.exception.code, expected)
 
     def test_logical_interface_cannot_alias_physical_inet_interface(self):
         doc = ppp_direct_document()

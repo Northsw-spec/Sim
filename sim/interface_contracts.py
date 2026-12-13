@@ -18,7 +18,8 @@ class Shape:
             raise DocumentError("INVALID_BINDING", "unexpected interface binding fields")
         for name, kind in self.fields:
             value = binding[name]
-            if type(value) is not kind or (value < 0 if kind is int else not value):
+            if type(value) is not kind or (
+                    value < 0 if kind is int else not value.strip()):
                 raise DocumentError("INVALID_GATE" if self.ned_gate else "INVALID_BINDING",
                                     "invalid interface field " + name)
         scope = None if self.ned_gate else family
@@ -48,8 +49,16 @@ class LogicalContract:
         required = requirements[model]
         if required and (owner, *required) not in facts:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "missing interface owner fact")
-        name = self.resolver(model, binding, node, inventory)
-        if not isinstance(name, str) or not name:
+        try:
+            name = self.resolver(model, binding, node, inventory)
+        except DocumentError:
+            raise
+        except Exception as error:
+            raise DocumentError(
+                "INVALID_BINDING_EXECUTION",
+                self.id + " logical interface resolver raised " + type(error).__name__,
+            ) from error
+        if type(name) is not str or not name.strip():
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "unresolved logical interface")
         return name
 
