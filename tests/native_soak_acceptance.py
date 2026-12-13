@@ -229,6 +229,7 @@ class ResourceSampler:
         self.samples: list[dict] = []
         self.stop_event = threading.Event()
         self.capture_lock = threading.Lock()
+        self.closed = False
         self.last_disk_bytes: int | None = None
         self.last_disk_elapsed: float | None = None
         self.last_detailed_elapsed: float | None = None
@@ -308,11 +309,14 @@ class ResourceSampler:
         self.capture(force_disk=True)
         self.thread.start()
 
-    def close(self) -> None:
+    def close(self, *, phase_mark: str = "sampler-stop") -> None:
+        if self.closed:
+            return
         self.stop_event.set()
         if self.thread.ident is not None:
             self.thread.join(5)
-        self.capture(force_disk=True)
+        self.capture(force_disk=True, detailed=True, phase_mark=phase_mark)
+        self.closed = True
 
     def phase_summary(self) -> dict[str, dict]:
         phases = sorted({sample.get("phase", "unknown") for sample in self.samples})
@@ -1199,8 +1203,9 @@ class Soak:
             self.sampler.set_phase("idle", mark="idle-start")
             time.sleep(self.idle_seconds)
             self.sampler.checkpoint("idle-end", force_disk=True)
+        self.sampler.close(phase_mark="final")
         trace = self.memory_trace_summary()
-        final_resources = self.sampler.capture(force_disk=True, detailed=True, phase_mark="final")
+        final_resources = self.sampler.samples[-1]
         if self.state.runs or any(self.state.runs_root.iterdir()):
             raise AssertionError("cleanup comparison retained product run history or evidence")
         if self.state.workers or final_resources["activeNativeProcessGroups"] \
@@ -1268,8 +1273,9 @@ class Soak:
             self.sampler.set_phase("idle", mark="idle-start")
             time.sleep(self.idle_seconds)
             self.sampler.checkpoint("idle-end", force_disk=True)
+        self.sampler.close(phase_mark="final")
         trace = self.memory_trace_summary()
-        final_resources = self.sampler.capture(force_disk=True, detailed=True, phase_mark="final")
+        final_resources = self.sampler.samples[-1]
         if final_resources["activeRuns"] or final_resources["activeNativeProcessGroups"] \
                 or final_resources["activeNativeProcesses"]:
             raise AssertionError(f"native processes remained after soak: {final_resources}")
@@ -1401,7 +1407,7 @@ def main() -> int:
                           "hashes": hashes, "report": str(report_path)}))
         return 0
     except BaseException as error:
-        soak.sampler.capture()
+        soak.sampler.close(phase_mark="partial")
         partial = {"schemaVersion": 1, "profile": soak.profile_name, "status": "FAIL",
                    "commitSha": soak.head, "error": repr(error),
                    "runs": soak.runs, "negativeAndRecoveryTests": soak.negative,

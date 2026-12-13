@@ -30,7 +30,6 @@ concurrency:
 
 jobs:
   pinned-v3-engine:
-    if: github.event_name != 'workflow_dispatch'
     name: Real OMNeT++/INET v3 integration (not an emulator)
     env:
       VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
