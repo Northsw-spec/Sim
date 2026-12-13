@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
-    timeout-minutes: 18
+    timeout-minutes: 45
     steps:
       - name: Install pinned-runtime Linux dependencies
         env:
@@ -236,6 +236,12 @@ jobs:
           python3 tests/live_engine_acceptance.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-live-control-evidence"
+      - name: Run bounded repeated, concurrent and long-duration native soak acceptance
+        run: |
+          python3 tests/native_soak_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-native-soak-evidence" \
+            --profile ci
       - name: Confirm the runtime and extension builds preserved the pinned installation
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
