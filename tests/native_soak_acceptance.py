@@ -779,6 +779,7 @@ class Soak:
                     "commitSha": self.head, "manifestSha256": None,
                     "rawFileCount": 0, "rawEvidenceBytes": 0,
                     "assertionCount": 0, "passedAssertionCount": 0,
+                    "positivePacketSamples": 0,
                     "simulatedTimeSeconds": float(live["observation"]["simTimeSeconds"]),
                     "executedEvents": int(live["observation"]["executedEvents"]),
                     "snapshotSha256": live["observation"]["snapshotSha256"],
@@ -941,14 +942,17 @@ def main() -> int:
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps({"status": report["status"], "commitSha": report["commitSha"],
                           "wallClockSeconds": report["wallClockSeconds"],
-                          "actualCounts": report["actualCounts"], "report": str(report_path)}))
+                          "engine": report["engine"], "actualCounts": report["actualCounts"],
+                          "phaseWallClockSeconds": report["phaseWallClockSeconds"],
+                          "resources": report["resources"], "report": str(report_path)}))
         return 0
     except BaseException as error:
         soak.sampler.capture()
         partial = {"schemaVersion": 1, "profile": soak.profile_name, "status": "FAIL",
                    "commitSha": soak.head, "error": repr(error),
                    "runs": soak.runs, "negativeAndRecoveryTests": soak.negative,
-                   "resources": soak.sampler.summary()}
+                   "resources": soak.sampler.summary(),
+                   "resourceSamples": soak.sampler.samples}
         report_path.write_text(json.dumps(partial, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         raise
     finally:
