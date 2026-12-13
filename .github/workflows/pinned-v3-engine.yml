@@ -306,13 +306,25 @@ jobs:
         run: |
           python3 tests/native_soak_acceptance.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-native-soak-extended" \
+            --output "$RUNNER_TEMP/v3-native-soak-evidence/extended" \
             --profile extended --idle-seconds 60 --trace-memory
-      - name: Retain raw native runs, measurements and replay report
+      - name: Run matched cleanup control in a separate process
+        run: |
+          python3 tests/native_soak_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-native-soak-evidence/cleanup" \
+            --profile ci --control cleanup --idle-seconds 60 --trace-memory
+      - name: Run repeated-process control in a separate process
+        run: |
+          python3 tests/native_soak_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-native-soak-evidence/restart" \
+            --profile ci --idle-seconds 60 --trace-memory
+      - name: Retain all native soak profiles and reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: v3-native-soak-extended-${{ github.run_id }}
-          path: ${{ runner.temp }}/v3-native-soak-extended/
+          name: v3-native-soak-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/v3-native-soak-evidence/
           if-no-files-found: warn
           retention-days: 30
