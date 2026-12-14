@@ -133,11 +133,13 @@ class BrowserTabHttpTests(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=3) as response:
                     return response.status, response.read(), response.headers
             try:
-                status, page, _ = request("/v3")
+                status, page, _ = request("/")
                 self.assertEqual(status, 200)
                 self.assertIn(b'<script defer src="/ui-lifecycle.js"></script>', page)
-                for page_path in ("/advanced", "/classic"):
-                    self.assertIn(b"/ui-lifecycle.js", request(page_path)[1])
+                for page_path in ("/advanced", "/classic", "/v3", "/legacy"):
+                    with self.assertRaises(urllib.error.HTTPError) as retired:
+                        request(page_path)
+                    self.assertEqual(retired.exception.code, 404)
                 code, js, headers = request("/ui-lifecycle.js")
                 self.assertEqual(code, 200)
                 self.assertEqual(headers["Content-Type"], "text/javascript; charset=utf-8")

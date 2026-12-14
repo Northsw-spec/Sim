@@ -127,7 +127,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             "/api/runs/abc/cancel/", "/api/runs/abc/cancel/extra",
             "/api/runs/abc/delete/extra", "/api/runs/abc/evidence",
             "/api/runs/abc/observations", "/api/projects/abc",
-            "/api/tools/undocumented",
+            "/api/tools/undocumented", "/api/projects/migrate",
         ):
             with self.subTest(path=path):
                 with self.assertRaises(UnknownApiRoute):
@@ -141,7 +141,6 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         ui_tabs = SimpleNamespace(update=Mock(return_value={"active": 1}))
         for path, body in (
             ("/api/projects/validate", {"project": {}, "other": 1}),
-            ("/api/projects/migrate", {"document": {}, "extra": 1}),
             ("/api/import/inspect", {"files": [], "other": 1}),
             ("/api/export/spreadsheet", {"format": "xlsx", "extra": 1}),
             ("/api/ui/session", {"action": "join", "other": "fake"}),
