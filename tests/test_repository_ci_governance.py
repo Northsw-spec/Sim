@@ -60,6 +60,25 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("sourceCommit", source)
         self.assertIn("Launch actual extracted distribution", source)
 
+    def test_attestation_write_permission_isolated_to_main_only_job(self):
+        source = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        header, jobs = source.split("\n" + "jobs:\n", 1)
+        normal, signer = jobs.split("\n  attest-release:\n", 1)
+        self.assertNotIn("id-token: write", header)
+        self.assertNotIn("attestations: write", header)
+        self.assertNotIn("id-token: write", normal)
+        self.assertNotIn("attestations: write", normal)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", signer)
+        self.assertIn("needs: linux-archive", signer)
+        self.assertIn("id-token: write", signer)
+        self.assertIn("attestations: write", signer)
+        self.assertIn("sha256sum --strict --check SHA256SUMS", signer)
+        self.assertIn("actions/download-artifact@", signer)
+        # Portable checksums refer only to artifact filenames, not to the
+        # previous runner's absolute temporary directory.
+        self.assertIn('sha256sum "Sim-Linux-x86_64-$version.tar.gz"', normal)
+        self.assertIn('sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz"', normal)
+
     def test_single_permanent_branch_policy_is_recorded(self):
         """The lifecycle must be available to future sessions in authoritative docs."""
         phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
