@@ -1,13 +1,20 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-> **Nytt uttryckligt användarbeslut 2026-12-14 (överordnat äldre bakåtkompatibilitetsinstruktioner):**
-> Sim har endast ETT underhållet användargränssnitt: den kanoniska v3-editorn på `/`.
-> YadiLab Legacy och Classic v1/v2 är avvecklade. Inget krav på att läsa eller migrera
-> gamla v1/v2-projekt finns. Den historiska dokumentationsimportens separata implementation
-> avvecklas. Däremot BEHÅLLS den aktuella, källtroget explicita CSV/XLSX/ODS-importen
-> direkt till NetworkDocument v3. Avveckling av övrig intern legacy-testinfrastruktur
-> måste göras med bibehållna native-beteendebevis och verifierade källgränser.
-> P1 är fortfarande IN_PROGRESS och hela §6.1 PARTIAL på denna ändringsrevision.
+> **Nyast giltiga användarbeslut 2026-12-14 (ersätter tidigare felaktig UI-avveckling):**
+> Den användargodkända **YadiLab Legacy-designen med fri interaktiv topologicanvas,
+> inventering, inspektör, portar, länkar och ELK-layout är Sims ENDA publika UI på `/`**.
+> Namnet beskriver designens härkomst; källan är enbart **NetworkDocument v3**.
+> Classic v1/v2-gränssnittet och den separata lilla formulärbaserade v3-editorn
+> avvecklas som parallella UI. Endast v3-projekt får öppnas, sparas och exekveras via
+> publika API:er. Gamla v1/v2-projektformat eller automatisk migrering erbjuds inte.
+> Den uttryckligt godkända källtrogna CSV/XLSX/ODS-importen – inklusive märkta
+> sexbladiga dokumenterade topologier – behålls och skriver endast v3.
+> Dokumenterade relationer är **inte** automatiskt verkliga INET-portar/kablar.
+> Äldre interna native-testfixturer får avvecklas först när likvärdiga v3-bevis
+> körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
+> Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
+> §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
+
 
 
 **Version:** 1.10

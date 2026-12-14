@@ -1,7 +1,7 @@
 Sim — körbar Linux-app (x86_64, Debian 13)
 ========================================
 
-Ursprung: https://github.com/Northsw-spec/Sim/pull/3
+Ursprung: https://github.com/Northsw-spec/Sim/pull/6
 Exakt källcommit finns i build-info.json och package-manifest.json.
 
 Paketet är en lokal webbapp med körbar ./Sim-startare och redan kompilerad
@@ -39,10 +39,10 @@ Den kompilerade motorn installeras separat från appkatalogen, normalt i
 Motorns installationskatalog måste sakna mellanslag och & eftersom den
 medföljande opp_env-startkedjan annars inte klarar den sökvägen.
 Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.
-Appen försöker använda http://127.0.0.1:8765/v3. Om porten redan
+Appen försöker använda http://127.0.0.1:8765/. Om porten redan
 används provar den automatiskt 8766–8774, utan att döda den tjänst som
 redan lyssnar. Öppna ALLTID den faktiska URL som servern skriver i
-terminalen, till exempel http://127.0.0.1:8766/v3.
+terminalen, till exempel http://127.0.0.1:8766/.
 Engångsnyckeln skrivs ut i terminalen.
 En uttryckligen vald port (--port 9000) används däremot exakt; en
 konflikt på den porten rapporteras som fel och föranleder ingen fallback.
@@ -182,4 +182,4 @@ Appen kan ligga i exempelvis "Documents & Files/IT/Dan proj".
 Motorn installeras i en separat säker sökväg (se ovan). Upstream
 opp_env stöder inte tillförlitligt mellanslag i motorns egen sökväg.
 Bygget regressionstestar att appen kan köras från den namngivna mappen
-med separat motorplacering och körbart HTTP-v3-gränssnitt.
+med separat motorplacering och körbar YadiLab-v3-topologiarbetsyta.
