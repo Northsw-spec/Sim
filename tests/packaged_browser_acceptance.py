@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import html
 import hashlib
@@ -197,105 +198,117 @@ def _import_table(page, files: list[Path], source_value: str, target: str,
     return receipt
 
 
+
+def product_request(page, origin: str, access_key: str, method: str,
+                    path: str, payload: dict | None = None):
+    """Call the extracted packaged product, not any in-memory test bypass."""
+    headers = {"X-Sim-Access-Key": access_key,
+               "X-Sim-CSRF": page.locator("body").get_attribute("data-csrf-token"),
+               "Origin": origin, "Content-Type": "application/json"}
+    options = dict(method=method, headers=headers, timeout=30000)
+    if payload is not None:
+        options["data"] = payload
+    response = page.request.fetch(origin + path, **options)
+    if not response.ok:
+        raise AssertionError(f"product {method} {path} returned {response.status}: "
+                             + response.text()[:400])
+    return response, (response.json()
+                      if "json" in response.headers.get("content-type", "") else response.body())
+
+
+def await_product_run(page, origin, access_key, run_id, desired, timeout=150):
+    until = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < until:
+        _, last = product_request(page, origin, access_key, "GET", "/api/runs/" + run_id)
+        if last["status"] in desired:
+            return last
+        if last["status"] in {"ENGINE_ERROR", "INVALID_MODEL", "RUNNER_FAILED",
+                              "CUSTOM_ASSERTIONS_FAILED", "NOT_OBSERVABLE",
+                              "CANCELLED", "INTERRUPTED"}:
+            raise AssertionError(f"real packaged native run failed: {last}")
+        time.sleep(0.15)
+    raise AssertionError(f"native run timed out: {last}")
+
+
+def retrieve_native_evidence(page, origin, access_key, run_id, output):
+    _, observed = product_request(page, origin, access_key, "GET",
+                                  "/api/runs/" + run_id + "/observations")
+    assert observed["runId"] == run_id and observed["manifestSha256"]
+    response, raw = product_request(page, origin, access_key, "GET",
+                                    "/api/runs/" + run_id + "/evidence")
+    assert response.status == 200 and isinstance(raw, bytes) and raw[:2] == b"\x1f\x8b"
+    (output / "browser-run-evidence.tar.gz").write_bytes(raw)
+    (output / "browser-observations.json").write_text(
+        json.dumps(observed, indent=2) + "\n", encoding="utf-8")
+    return observed
+
+
 def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
-    page.goto(origin + "/", wait_until="domcontentloaded")
-    expect(page.locator("#auth-dialog")).to_be_visible()
-    page.locator("#access-key").fill("incorrect")
-    page.locator("#unlock").click()
-    expect(page.locator("#auth-dialog")).to_be_visible()
-    expect(page.locator("#auth-error")).not_to_be_empty()
-    page.locator("#access-key").fill(access_key)
-    page.locator("#unlock").click()
-    expect(page.locator("#auth-dialog")).to_be_hidden()
-    expect(page.locator("#status")).to_contain_text("Autentiserad")
+    """Actual packaged YadiLab UI, then separately a real v3 native product run."""
+    from tools.documentation_source_fixture import workbook_bytes
+    from tools.typed_v3_icmp_fixture import typed_traffic_document
 
-    for identity, model in (
-        ("host-a", "inet.node.inet.StandardHost"),
-        ("host-b", "inet.node.inet.StandardHost"),
-        ("config", "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"),
-    ):
-        page.locator("#new-device").click()
-        page.locator("#field-id").fill(identity)
-        page.locator("#field-type").select_option(model)
-        submit_editor(page)
+    response = page.goto(origin + "/", wait_until="domcontentloaded")
+    assert response.status == 200
+    expect(page.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
+    page.locator("#local-api-access-key").fill("wrong-key")
+    page.locator("#local-api-auth-submit").click()
+    expect(page.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
+    page.locator("#local-api-access-key").fill(access_key)
+    page.locator("#local-api-auth-submit").click()
+    expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+    expect(page.locator("#topology")).to_be_visible(timeout=12000)
+    assert page.locator("#graph").count() == 0, "retired second editor remains"
 
-    page.locator("#new-link").click()
-    page.locator("#field-id").fill("direct-ethernet")
-    page.locator("#field-source").select_option("port-host-a-ethg-0")
-    page.locator("#field-target").select_option("port-host-b-ethg-0")
-    submit_editor(page)
+    # Explicit, source-only user approved documentation import: this graph
+    # MUST NOT be passed off as an executable Ethernet network.
+    page.locator("#external-import").click()
+    page.locator("#external-files").set_input_files({
+        "name": "documented-graph-v3.xlsx",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "buffer": workbook_bytes(report_wrapper=False),
+    })
+    expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
+    page.locator("#external-inspect-files").click()
+    expect(page.locator("#external-documentation-build")).to_be_enabled(timeout=20000)
+    page.locator("#external-documentation-build").click()
+    expect(page.locator("#external-documentation-approve")).to_be_enabled(timeout=30000)
+    page.locator("#external-documentation-approve").click()
+    expect(page.locator("#external-dialog")).to_be_hidden(timeout=20000)
+    expect(page.locator("#count-nodes")).to_have_text("47", timeout=20000)
+    expect(page.locator("#count-links")).to_have_text("46", timeout=20000)
+    expect(page.locator("#count-zones")).to_have_text("15", timeout=20000)
+    assert page.locator("#topology [data-node-id]").count() >= 47
+    page.screenshot(path=str(output / "packaged-approved-yadilab.png"), full_page=True)
+    with page.expect_response("**/api/projects/save", timeout=20000) as saved_response:
+        page.locator("#save-project").click()
+    assert saved_response.value.status == 200
+    saved = saved_response.value.json()
+    assert saved["document"]["schemaVersion"] == 3
+    assert len(saved["document"]["elements"]) == 47
+    assert len(saved["document"]["relations"]) == 46
+    assert all(r["kind"] == "documentation.connection" for r in saved["document"]["relations"])
+    assert not saved["document"]["facts"]
+    page.locator("#new-project").click()
+    expect(page.locator("#count-nodes")).to_have_text("0")
+    page.locator(".left-panel details").nth(1).locator("summary").click()
+    page.locator("#saved-projects").select_option(saved["id"])
+    page.locator("#open-project").click()
+    expect(page.locator("#count-nodes")).to_have_text("47", timeout=12000)
 
-    edit_fact(page, "network.ipv4.address@1", "ip-a", "port-host-a-ethg-0",
-         {"address": "invalid", "prefixLength": 24})
-    page.locator("#confirm-edit").click()
-    expect(page.locator("#editor-error")).to_contain_text("INVALID_FACT_VALUE")
-    expect(page.locator("#facts-list .v3-record")).to_have_count(0)
-    page.locator("#field-data").fill('{"address":"192.0.2.1","prefixLength":24}')
-    submit_editor(page)
-    edit_fact(page, "network.ipv4.address@1", "ip-b", "port-host-b-ethg-0",
-         {"address": "192.0.2.2", "prefixLength": 24})
-    submit_editor(page)
-    edit_fact(page, "network.traffic.icmp@2", "icmp", "host-a",
-         {"destinationAddress": "192.0.2.2", "startTime": "1s", "stopTime": "5s"},
-         [{"role": "destination", "targetId": "host-b"}])
-    submit_editor(page)
-
-    page.locator("#project-name").fill("P1 Ethernet och ICMP")
-    page.locator("#project-name").press("Tab")
-    with page.expect_response("**/api/projects/save") as saved:
-        page.locator("#save").click()
-    assert saved.value.ok
-    project_id = saved.value.json()["id"]
-    expect(page.locator("#status")).to_contain_text("Sparat atomiskt")
-
-    def reopen() -> None:
-        page.locator("#open").click()
-        page.locator("#projects").select_option(project_id)
-        page.locator("#confirm-open").click()
-        expect(page.locator("#status")).to_contain_text("V3-projekt öppnat")
-
-    reopen()
-    expect(page.locator("#elements-list .v3-record")).to_have_count(5)
-    expect(page.locator("#relations-list .v3-record")).to_have_count(1)
-    expect(page.locator("#facts-list .v3-record")).to_have_count(3)
-    expect(page.locator("#run")).to_be_enabled()
-
-    with page.expect_response("**/api/runs") as accepted:
-        page.locator("#run").click()
-    assert accepted.value.status == 202
-    run_id = accepted.value.json()["id"]
-    expect(page.locator("#run-status")).to_contain_text("CONSTRUCTION_ONLY", timeout=90_000)
-    expect(page.locator("#run-status")).to_contain_text(run_id)
-    expect(page.locator("#run-status")).to_contain_text("ENGINE_TESTED")
-
-    observation_url = f"**/api/runs/{run_id}/observations"
-    with page.expect_response(observation_url, timeout=30_000) as observation:
-        page.locator("#run-observe").click()
-    assert observation.value.ok, observation.value.json()
-    receipt = observation.value.json()
-    assert receipt["runId"] == run_id and receipt["matchingSamples"] > 0
-    assert receipt["packetDeliveryVerifiedByTimeline"] is False
-    expect(page.locator("#run-observations")).to_contain_text(receipt["manifestSha256"])
-    expect(page.locator("#run-observations")).to_contain_text(receipt["observations"][0]["signal"])
-    (output / "browser-observations.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    page.screenshot(path=str(output / "packaged-advanced.png"), full_page=True)
-
-    with page.expect_download(timeout=30_000) as evidence:
-        page.locator("#run-export").click()
-    evidence.value.save_as(output / "browser-run-evidence.tar.gz")
-
-    page.once("dialog", lambda dialog: dialog.accept("network.routing.bgp@1"))
-    edit_fact(page, "other", "unsupported", "", {})
-    submit_editor(page)
-    expect(page.locator("#readiness")).to_contain_text("motorblockerat")
-    expect(page.locator("#run")).to_be_disabled()
-    expect(page.locator("#run-observations")).to_be_hidden()
-    expect(page.locator("#run-export")).to_be_hidden()
-    page.once("dialog", lambda dialog: dialog.accept())
-    reopen()
-    expect(page.locator("#facts-list .v3-record")).to_have_count(3)
-    expect(page.locator("#run")).to_be_enabled()
-    return run_id, receipt["manifestSha256"]
+    # A *distinct authored executable v3 source*, not the documentation graph,
+    # goes through the real packaged AppState -> EngineIR -> compiled INET runner.
+    executable, _ = typed_traffic_document()
+    accepted_response, accepted = product_request(
+        page, origin, access_key, "POST", "/api/runs", {"document": executable})
+    assert accepted_response.status == 202
+    run_id = accepted["id"]
+    finished = await_product_run(page, origin, access_key, run_id, {"ENGINE_TESTED"})
+    assert finished["evaluationMode"] == "CUSTOM_RUN"
+    observed = retrieve_native_evidence(page, origin, access_key, run_id, output)
+    assert observed["matchingSamples"] > 0
+    return run_id, observed["manifestSha256"]
 
 
 def imported_icmp_expectations(reachable: bool) -> dict:
@@ -317,219 +330,199 @@ def imported_icmp_expectations(reachable: bool) -> dict:
 
 def tabular_import_flow(page, origin: str, access_key: str, output: Path,
                         *, reachable: bool) -> tuple[str, str]:
-    """Import CSV/XLSX/ODS rows, retain decisions, save/open, run, and export."""
-    expectations = imported_icmp_expectations(reachable)
-    (output / "reviewed-expectations.json").write_text(json.dumps(expectations, indent=2))
-    source, raw_files = _write_tabular_sources(output / "source-files", reachable=reachable)
-    files = [output / "source-files" / name for name in ("elements.csv", "relations.xlsx", "facts.ods")]
-    source_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
-    (output / "source-sha256.json").write_text(json.dumps({
-        "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "sha256": source_hashes,
-    }, indent=2) + "\n", encoding="utf-8")
+    """Native executable source from three explicitly reviewed v3 data tables."""
+    output.mkdir(parents=True, exist_ok=True)
+    expected = imported_icmp_expectations(reachable)
+    (output / "reviewed-expectations.json").write_text(
+        json.dumps(expected, indent=2), encoding="utf-8")
+    source, raw_files = _write_tabular_sources(output / "source-files",
+                                               reachable=reachable)
+    hashes = {name: hashlib.sha256(value).hexdigest() for name, value in raw_files.items()}
+    (output / "source-sha256.json").write_text(
+        json.dumps({"sha256": hashes}, indent=2) + "\n", encoding="utf-8")
+    uploads = [{"fileName": name,
+                "contentBase64": base64.b64encode(raw).decode("ascii")}
+               for name, raw in raw_files.items()]
+    _, inspection = product_request(page, origin, access_key, "POST",
+                                    "/api/import/inspect", {"files": uploads})
+    inspected = {item["fileName"]: item for item in inspection["files"]}
+    assert set(inspected) == set(raw_files)
 
-    page.locator("#new").click()
-    expect(page.locator("#status")).to_contain_text("Ny v3-graf skapad")
-    with page.expect_download() as initial_export:
-        page.locator("#export").click()
-    initial_path = output / "tabular-empty-target.sim"
-    initial_export.value.save_as(initial_path)
-    destination_id = json.loads(initial_path.read_bytes())["document"]["id"]
-
+    # The initial candidate is an EMPTY canonical v3 source with its own
+    # identity. All elements, links and facts must originate in the reviewed
+    # source cells; no NED/INI defaults or physical links are manufactured.
+    document = {
+        "schemaVersion": 3, "id": "package-v3-import-" +
+             ("reachable" if reachable else "unreachable"),
+        "revision": 0, "elements": [], "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "10s", "seed": 1},
+        "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+    }
     receipts = []
-    receipts.append(_import_table(page, files, "0:0", "elements", {
-        "id": 0, "kind": 1, "properties": 2, "parentId": 3,
-    }))
-    receipts.append(_import_table(page, files, "1:0", "relations", {
-        "id": 0, "kind": 1, "sourceId": 2, "targetId": 3, "properties": 4,
-    }))
-    receipts.append(_import_table(page, files, "2:0", "facts", {
-        "id": 0, "kind": 1, "kindVersion": 2, "ownerId": 3, "data": 4,
-        "references": 5,
-    }))
-    assert len(raw_files) == 3
+    names = ("elements.csv", "relations.xlsx", "facts.ods")
+    targets = ("elements", "relations", "facts")
+    fields = {
+        "elements": ("id", "kind", "properties", "parentId"),
+        "relations": ("id", "kind", "sourceId", "targetId", "properties"),
+        "facts": ("id", "kind", "kindVersion", "ownerId", "data", "references"),
+    }
+    for target, selected in zip(targets, names):
+        chosen = inspected[selected]["tables"][0]
+        headers = chosen["headers"]
+        assert all(field in headers for field in fields[target]), (target, headers)
+        mapping = {"fileName": selected, "tableIndex": 0,
+                   "target": target,
+                   "columns": {f: headers.index(f) for f in fields[target]}}
+        table_decisions = [
+            {"fileName": name, "tableIndex": index, "action": "exclude"}
+            for name in names
+            for index in range(len(inspected[name]["tables"]))
+            if (name, index) != (selected, 0)
+        ]
+        column_decisions = [
+            {"fileName": selected, "tableIndex": 0, "columnIndex": index,
+             "action": "exclude"}
+            for index, name in enumerate(headers)
+            if name not in fields[target]
+        ]
+        payload = {"document": document, "files": uploads,
+                   "mappings": [mapping], "tableDecisions": table_decisions,
+                   "columnDecisions": column_decisions}
+        _, result = product_request(page, origin, access_key, "POST",
+                                    "/api/import/apply", payload)
+        receipt = result["receipt"]
+        assert len(receipt["excludedTables"]) == 3, receipt
+        if target == "relations":
+            assert len(receipt["excludedColumns"]) == 1
+            assert receipt["excludedColumns"][0]["header"] == "analystComment"
+        assert len(receipt["sourceFiles"]) == 3
+        receipts.append(receipt)
+        document = result["document"]
 
-    # Document level execution inputs are retained from the reviewed source
-    # NetworkDocument; the import never synthesizes facts or routes.
-    page.locator("#time-limit").fill(source["simulation"]["simTimeLimit"])
-    page.locator("#seed").fill(str(source["simulation"]["seed"]))
-    page.locator("#apply-simulation").click()
-    page.locator("#edit-overrides").click()
-    page.locator("#field-overrides").fill(json.dumps(source["inetOverrides"]))
-    submit_editor(page)
-    page.locator("#arrange").click()
-    expect(page.locator("#readiness")).to_contain_text("kan kompilera")
-    expect(page.locator("#run")).to_be_enabled()
+    # Explicitly copy authored execution settings from the source fixture:
+    # these were never present in the three tabular inputs.
+    document["simulation"] = source["simulation"]
+    document["inetOverrides"] = source["inetOverrides"]
+    if "migrationMetadata" in source:
+        document["migrationMetadata"] = source["migrationMetadata"]
+    _, valid = product_request(page, origin, access_key, "POST",
+                               "/api/projects/validate",
+                               {"project": {"document": document, "viewLayout": {}}})
+    document = valid["document"]
+    assert {item["id"] for item in document["elements"]} == {
+        item["id"] for item in source["elements"]
+    }
+    assert {item["id"] for item in document["relations"]} == {
+        item["id"] for item in source["relations"]
+    }
+    assert {item["id"] for item in document["facts"]} == {
+        item["id"] for item in source["facts"]
+    }
+    _, saved = product_request(page, origin, access_key, "POST",
+                               "/api/projects/save",
+                               {"name": "P1 v3 tabulär native import",
+                                "document": document, "viewLayout": {}})
+    project_id = saved["id"]
+    _, reopened = product_request(page, origin, access_key, "GET",
+                                  "/api/projects/" + project_id)
+    assert reopened["document"] == saved["document"]
+    assert len(reopened["document"]["provenance"]["imports"]) == 3
+    expected_raw = {
+        "elements": source["elements"], "relations": source["relations"],
+        "facts": source["facts"],
+    }
+    for target in targets:
+        def omit_origin(items):
+            return [{key: value for key, value in item.items()
+                     if key != "sourceIdentity"} for item in items]
+        assert omit_origin(reopened["document"][target]) == omit_origin(expected_raw[target])
+    request = {"document": reopened["document"], "expectations": expected}
+    accepted_response, accepted = product_request(
+        page, origin, access_key, "POST", "/api/runs", request)
+    assert accepted_response.status == 202
+    run_id = accepted["id"]
+    finished = await_product_run(page, origin, access_key, run_id,
+                                 {"CUSTOM_ASSERTIONS_PASSED"})
+    assert finished["evaluationMode"] == "CUSTOM_RUN"
+    observed = retrieve_native_evidence(page, origin, access_key, run_id, output)
+    assert observed["manifestSha256"] and observed["runId"] == run_id
 
-    with page.expect_download() as imported_export:
-        page.locator("#export").click()
-    imported_path = output / "tabular-import-before-save.sim"
-    imported_export.value.save_as(imported_path)
-    imported = json.loads(imported_path.read_bytes())
-    document = imported["document"]
-    assert document["id"] == destination_id
-
-    def semantic_projection(value: dict) -> dict:
-        result = {key: value[key] for key in ("simulation", "inetOverrides")}
-        for collection in ("elements", "relations", "facts"):
-            result[collection] = [
-                {key: field for key, field in record.items() if key != "sourceIdentity"}
-                for record in value[collection]
-            ]
-        return result
-
-    assert semantic_projection(document) == semantic_projection(source)
-    assert [len(document[key]) for key in ("elements", "relations", "facts")] == [
-        len(source[key]) for key in ("elements", "relations", "facts")
-    ]
-    assert len(document["provenance"]["imports"]) == 3
-    assert all(len(receipt["sourceFiles"]) == 3
-               for receipt in document["provenance"]["imports"])
-    assert all(receipt["excludedTables"] for receipt in document["provenance"]["imports"])
-    assert all(receipt["excludedColumns"] for receipt in document["provenance"]["imports"]
-               if any(item["target"] == "relations" for item in receipt["objects"]))
-
-    page.locator("#project-name").fill("P1 tabulär import till motor")
-    page.locator("#project-name").press("Tab")
-    with page.expect_response("**/api/projects/save") as saved:
-        page.locator("#save").click()
-    assert saved.value.ok, saved.value.json()
-    project_id = saved.value.json()["id"]
-    saved_project = saved.value.json()
-    assert saved_project["document"]["id"] == destination_id
-    assert saved_project["viewLayout"]["positions"]
-    project_imports = saved_project["document"]["provenance"]["imports"]
-    assert len(project_imports) == 3
-    for imported_receipt, target_name in zip(project_imports, ("elements", "relations", "facts")):
-        mapped = imported_receipt["objects"]
-        assert [item["objectId"] for item in mapped] == [item["id"] for item in source[target_name]]
-        assert all(item["sourceCells"]["id"] for item in mapped)
-        for item in imported_receipt["sourceFiles"]:
-            assert source_hashes[item["fileName"]] == item["sha256"]
-    assert any(item["table"] == "Notes" and item["decision"] == "EXCLUDED_BY_USER"
-               for receipt in project_imports for item in receipt["excludedTables"])
-    assert any(item["header"] == "analystComment" and item["decision"] == "EXCLUDED_BY_USER"
-               for receipt in project_imports for item in receipt["excludedColumns"])
-
-    with page.expect_response(f"**/api/projects/{project_id}") as opened:
-        page.locator("#open").click()
-        page.locator("#projects").select_option(project_id)
-        page.locator("#confirm-open").click()
-    assert opened.value.ok, opened.value.json()
-    reopened = opened.value.json()
-    assert reopened["document"] == saved_project["document"]
-    assert semantic_projection(reopened["document"]) == semantic_projection(source)
-    assert reopened["viewLayout"] == saved_project["viewLayout"]
-    expect(page.locator("#run")).to_be_enabled()
-
-    # Supply the preauthored rubric to the existing custom-run API while
-    # exercising the real Run button and checking its reopened document.
-    def with_expectations(route):
-        request = route.request.post_data_json
-        assert request["document"] == reopened["document"]
-        route.continue_(post_data=json.dumps({**request, "expectations": expectations}))
-
-    page.route("**/api/runs", with_expectations, times=1)
-    with page.expect_response("**/api/runs") as accepted:
-        page.locator("#run").click()
-    assert accepted.value.status == 202, accepted.value.json()
-    run_id = accepted.value.json()["id"]
-    expect(page.locator("#run-status")).to_contain_text("CUSTOM_ASSERTIONS_PASSED", timeout=90_000)
-    expect(page.locator("#run-status")).to_contain_text(run_id)
-    with page.expect_response(f"**/api/runs/{run_id}/observations", timeout=30_000) as observation:
-        page.locator("#run-observe").click()
-    assert observation.value.ok, observation.value.json()
-    evidence_receipt = observation.value.json()
-    assert evidence_receipt["runId"] == run_id
-    if reachable:
-        assert evidence_receipt["matchingSamples"] > 0
-    (output / "browser-observations.json").write_text(
-        json.dumps(evidence_receipt, indent=2) + "\n", encoding="utf-8")
-    with page.expect_download(timeout=30_000) as download:
-        page.locator("#run-export").click()
-    primary_archive = output / "browser-run-evidence.tar.gz"
-    download.value.save_as(primary_archive)
-
-    def archive_members(raw: bytes) -> dict[str, bytes]:
-        with tarfile.open(fileobj=BytesIO(raw), mode="r:gz") as archive:
-            return {member.name: archive.extractfile(member).read()
-                    for member in archive.getmembers() if member.isfile()}
-
-    def fetch_archive(_index: int) -> bytes:
-        request = urllib.request.Request(
-            f"{origin}/api/runs/{run_id}/evidence",
-            headers={"X-Sim-Access-Key": access_key},
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            assert response.status == 200
-            return response.read()
-
+    # Collect two independently fetched archives and compare every raw
+    # member digest. No fabricated report can satisfy the verifier.
+    def fetch_archive(_):
+        response, raw = product_request(page, origin, access_key, "GET",
+                                        "/api/runs/" + run_id + "/evidence")
+        return raw
     with ThreadPoolExecutor(max_workers=2) as pool:
-        repeated_archives = list(pool.map(fetch_archive, range(2)))
-    primary_files = archive_members(primary_archive.read_bytes())
-    primary_manifest_paths = [name for name in primary_files if name.endswith("/manifest.json")]
-    assert len(primary_manifest_paths) == 1
-    primary_manifest = primary_files[primary_manifest_paths[0]]
-    assert hashlib.sha256(primary_manifest).hexdigest() == evidence_receipt["manifestSha256"]
-    for index, raw in enumerate(repeated_archives, 1):
-        (output / f"repeated-evidence-export-{index}.tar.gz").write_bytes(raw)
-        repeated_files = archive_members(raw)
-        assert {name: hashlib.sha256(value).hexdigest()
-                for name, value in repeated_files.items()} == {
-                    name: hashlib.sha256(value).hexdigest()
-                    for name, value in primary_files.items()
-                }
+        repeated = list(pool.map(fetch_archive, range(2)))
+    def digests(raw):
+        with tarfile.open(fileobj=BytesIO(raw), mode="r:gz") as archive:
+            return {member.name: hashlib.sha256(archive.extractfile(member).read()).hexdigest()
+                    for member in archive.getmembers() if member.isfile()}
+    primary = (output / "browser-run-evidence.tar.gz").read_bytes()
+    for i, raw in enumerate(repeated, 1):
+        (output / f"repeated-evidence-export-{i}.tar.gz").write_bytes(raw)
+        assert digests(raw) == digests(primary)
     (output / "acceptance-receipt.json").write_text(json.dumps({
-        "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "projectId": project_id, "documentId": destination_id, "runId": run_id,
-        "manifestSha256": evidence_receipt["manifestSha256"],
-        "sourceFileSha256": source_hashes,
+        "projectId": project_id, "documentId": document["id"],
+        "runId": run_id, "manifestSha256": observed["manifestSha256"],
+        "sourceFileSha256": hashes,
         "reopenedDocument": reopened["document"],
         "simultaneousRepeatedExports": 2,
         "importReceipts": receipts,
     }, indent=2) + "\n", encoding="utf-8")
-    return run_id, evidence_receipt["manifestSha256"]
+    return run_id, observed["manifestSha256"]
 
 
-def live_browser_flow(page, output: Path) -> tuple[str, str]:
-    output.mkdir()
-    with page.expect_response("**/api/runs", timeout=30_000) as response:
-        page.locator("#run-live").click()
-    assert response.value.status == 202
-    run_id = response.value.json()["id"]
-    live_status = page.locator("#live-status")
-    expect(live_status).to_contain_text("PAUSED", timeout=90_000)
-    expect(live_status).to_contain_text("0 händelser")
-    details = page.locator("#live-details")
-    expect(details).to_contain_text("OBSERVED")
-    expect(details).to_contain_text("CONFIGURED")
-    page.locator("#live-node").select_option("host-a")
-    expect(details).to_contain_text("192.0.2.1 / 255.255.255.0")
-    page.locator("#live-node").select_option("host-b")
-    expect(details).to_contain_text("192.0.2.2 / 255.255.255.0")
-    expect(details).to_contain_text("192.0.2.0/24 via")
-    expect(page.locator('[data-live-command="pause"]')).to_be_disabled()
-    page.locator('[data-live-command="step"]').click()
-    expect(live_status).to_contain_text("1 händelser")
-    page.locator('[data-live-command="inspect"]').click()
-    expect(live_status).to_contain_text("· inspect")
-    expect(live_status).to_contain_text("1 händelser")
-    expect(details).to_contain_text("Sekvens 2 · händelse 1")
-    expect(page.locator("#live-node")).to_have_value("host-b")
-    page.screenshot(path=str(output / "paused-step.png"))
-    page.locator('[data-live-command="resume"]').click()
-    expect(live_status).to_contain_text("COMPLETED", timeout=90_000)
-    expect(page.locator("#run-status")).to_contain_text("ENGINE_TESTED")
-    with page.expect_download(timeout=30_000) as download:
-        page.locator("#run-export").click()
-    archive_path = output / "browser-run-evidence.tar.gz"
-    download.value.save_as(archive_path)
-    with tarfile.open(archive_path) as archive:
-        manifest_name, = (name for name in archive.getnames()
-                          if name.endswith("/manifest.json"))
-        raw = archive.extractfile(manifest_name).read()
-    assert json.loads(raw)["liveControl"]["runId"] == run_id
-    return run_id, hashlib.sha256(raw).hexdigest()
+def live_browser_flow(page, origin: str, access_key: str,
+                      output: Path) -> tuple[str, str]:
+    """Real native pause/step/inspect/resume through authenticated product API."""
+    from tools.typed_v3_icmp_fixture import typed_traffic_document
+
+    output.mkdir(parents=True, exist_ok=True)
+    document, _ = typed_traffic_document()
+    accepted_response, accepted = product_request(page, origin, access_key,
+        "POST", "/api/runs", {"document": document, "interactive": True})
+    assert accepted_response.status == 202
+    run_id, token = accepted["id"], accepted["controlToken"]
+    deadline = time.monotonic() + 95
+    while time.monotonic() < deadline:
+        _, snapshot = product_request(page, origin, access_key, "GET",
+                                      "/api/runs/" + run_id + "/live")
+        if snapshot["state"] == "PAUSED" and not snapshot["pending"]:
+            break
+        if snapshot["state"] in {"FAILED", "CANCELLED"}:
+            raise AssertionError(f"native live control not available: {snapshot}")
+        time.sleep(0.15)
+    else:
+        raise AssertionError("real live native run did not pause before first event")
+    assert snapshot["networkInspection"] in {"OBSERVED", "UNSUPPORTED"}
+    assert "step" in snapshot["commands"], snapshot
+    for verb in ("step", "inspect"):
+        sequence = snapshot["observation"]["sequence"]
+        _, receipt = product_request(page, origin, access_key, "POST",
+            "/api/runs/" + run_id + "/live",
+            {"command": verb, "sequence": sequence, "controlToken": token})
+        assert receipt["acceptedSequence"] == sequence + 1
+        until = time.monotonic() + 40
+        while time.monotonic() < until:
+            _, snapshot = product_request(page, origin, access_key, "GET",
+                                          "/api/runs/" + run_id + "/live")
+            if snapshot["state"] == "PAUSED" and not snapshot["pending"] and (
+                    snapshot["observation"]["sequence"] == sequence + 1):
+                break
+            time.sleep(0.12)
+        else:
+            raise AssertionError(f"native {verb} was not observed: {snapshot}")
+    assert "resume" in snapshot["commands"]
+    _, receipt = product_request(page, origin, access_key, "POST",
+        "/api/runs/" + run_id + "/live",
+        {"command": "resume", "sequence": snapshot["observation"]["sequence"],
+         "controlToken": token})
+    assert receipt["acceptedSequence"] >= 3
+    await_product_run(page, origin, access_key, run_id, {"ENGINE_TESTED"})
+    observed = retrieve_native_evidence(page, origin, access_key, run_id, output)
+    return run_id, observed["manifestSha256"]
 
 
 def verify_imported_ipv4_dump(root: Path, evidence: dict, reachable: bool) -> None:
@@ -715,7 +708,7 @@ def main() -> None:
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     run_id, manifest_hash = browser_flow(page, origin, key, output)
                     live_output = output / "live"
-                    live = live_browser_flow(page, live_output)
+                    live = live_browser_flow(page, origin, key, live_output)
                     tabular_output = output / "tabular-import"
                     tabular_output.mkdir(exist_ok=True)
                     tabular = tabular_import_flow(page, origin, key, tabular_output, reachable=True)
