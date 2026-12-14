@@ -133,7 +133,7 @@ def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, d
     from tools.typed_v3_icmp_fixture import typed_traffic_document
 
     directory.mkdir(parents=True, exist_ok=True)
-    source, _legacy = typed_traffic_document()
+    source = typed_traffic_document()
     if not reachable:
         source["facts"] = [fact for fact in source["facts"]
                            if fact["id"] != "router-a-right-net"]
@@ -488,7 +488,7 @@ def live_browser_flow(page, origin: str, access_key: str,
     from tools.typed_v3_icmp_fixture import typed_traffic_document
 
     output.mkdir(parents=True, exist_ok=True)
-    document, _ = typed_traffic_document()
+    document = typed_traffic_document()
     accepted_response, accepted = product_request(page, origin, access_key,
         "POST", "/api/runs", {"document": document, "interactive": True})
     assert accepted_response.status == 202
