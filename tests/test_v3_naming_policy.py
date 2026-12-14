@@ -23,6 +23,10 @@ class V3NetworkNamingTests(unittest.TestCase):
         # runtime dependency of the canonical v3 native test suite.
         source = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
         old = migrate_v1_to_v2(source, INV)
+        old["inetOverrides"]["settings"] = [
+            setting for setting in old["inetOverrides"]["settings"]
+            if setting["path"] != "config"
+        ]
         return old, migrate_v2_to_v3(old, INV)
 
     def test_v2_migration_keeps_exact_legacy_network_names(self):
