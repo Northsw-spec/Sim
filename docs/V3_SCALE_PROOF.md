@@ -1,12 +1,28 @@
 # Sim – v3-native topologisk skalverifiering
 
-Datum: 2026-12-06. Draft PR #3.
+Ursprunglig dokumentation: 2026-12-06 (PR #3).
+Aktualiserad sanering: 2026-12-14 (Draft PR #6).
 
-`tools/run_v3_scale_integration.py` bygger all nätverksdata som kanonisk
-`NetworkDocument v3`, med explicita `network.ipv4.address@1`-fakta och
-`network.traffic.icmp@2`. Den återanvänder endast de fysiska switch-
-och host-topologierna från äldre skalfixturer. Den äldre v1-fixturens
-råa XML-konfigurator och råa PingApp-inställningar **tas bort före kompilering**.
+`tools/run_v3_scale_integration.py` bygger nu **hela** källtopologin
+direkt som kanonisk `NetworkDocument v3`: NED-typade enheter, explicita
+och indexerade fysiska `network.interface`-portar, länkar,
+`network.ipv4.address@1` och `network.traffic.icmp@2`.
+Konstruktionen varken importerar en v1-fixtur eller kör
+`migrate_v1_to_v3`. Inga gamla NED/INI XML-konfiguratorinställningar
+tas in som källbeteende. Alla verkliga paketresultat och provstatus
+kräver fortfarande den pinnade OMNeT++/INET-motorn.
+
+Den **separata historiska elvafallsmatrisen**
+`tools/run_engine_scale_matrix.py` har nu också ersatt sin gamla
+`schemaVersion: 1`-byggare med samma direkta v3-graph-builder.
+Fallen 10, 25, 50, 75, 100, 150 och 200 värdar samt 100-upprepning,
+100-idle-kontroll, tvåswitchars 100 och 200 värdar behålls.
+Vart och ett behåller sin simulerings-seed, ursprungliga tre PingApp-
+skalärassertioner (eller idle-kontroll), vektorindex-/minnesdiagnostik,
+manifestintegritet och oberoende `verify_evidence.py`-replay.
+De elva fallen är nu ett separat obligatoriskt steg i
+`.github/workflows/pinned-v3-engine.yml`. **Ny exakt-HEAD-verifikation
+måste kontrolleras; äldre gröna byggningar bevisar inte dessa ändringar.**
 
 ## Begränsad, reproducerbar matris
 
@@ -40,8 +56,9 @@ Med flaggan `--extended` kan en separat native-provkörning göras med
 produktkapacitet** förrän den verkliga körningen passerat på exakt
 aktuell commit. Den obligatoriska 500-värdarsgrinden måste separat
 passera verklig ICMP-trafik och oberoende replay. För fler än 200 värdar används unika adresser inom
-10.77.0.0/16, utan .0- eller .255-värdadresser. Äldre småfixturer
-behåller sin ursprungliga /24-konfiguration och kompilatordigest.
+10.77.0.0/16, utan .0- eller .255-värdadresser. Mindre direkta
+v3-topologier använder /24; gamla v1-dokumenthashar är **inte**
+ett beviskrav för den sanerade v3-källan.
 
 Varje trafikavsändare kräver observerad leverans och noll paketförlust.
 Detta är en **begränsad topologi-/trafikgrind**, inte ett godkännande av
