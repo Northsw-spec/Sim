@@ -72,7 +72,7 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         ):
             with self.subTest(workflow=workflow):
                 source = WORKFLOWS[workflow].read_text(encoding="utf-8")
-                anchor = source.index(label)
+                anchor = source.rindex(label)
                 nearby = source[anchor:anchor + 350]
                 self.assertIn("if-no-files-found: error", nearby)
 
