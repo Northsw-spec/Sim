@@ -14,11 +14,26 @@
 > körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
+>
+> **AKTUELL SANERINGSFAS 2026-12-14:** Användaren har provat den
+> verifierade Linuxappen från `ec907c0ce6515921568b6913b21d4c467d5488db`
+> och begärt fortsatt sanering. **Gör inte likhetstecken mellan v3-only
+> produkt-API och avvecklade interna v1/v2-kodgrenar.** Den historiska
+> elvafallsmatrisen för skalning har nu porterats till direkt v3 och
+> lagts i obligatorisk pinned-native-CI, med ursprungliga orakel och
+> oberoende raw replay bevarade. Denna nyare HEAD kräver egna gröna
+> Static/Chromium-, Linux-/packaged- och OMNeT++/INET-jobb. De äldre
+> compiler/domain/semantic/EngineIR-bryggorna och G2/G3-scenariokatalogen
+> återstår och får inte bara raderas. För nästa exakta HEAD,
+> aktuellt testläge, återstående skuld och nästa steg: **läs allra först
+> [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter GitHub live**.
+> Ingen ny PR, ingen merge, inget `main`-arbete.
 
 
 
-**Version:** 1.10
-**Datum:** 2026-12-12
+
+**Version:** 1.11
+**Datum:** 2026-12-14
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
@@ -281,7 +296,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Administrativ fasövergång:** [PR #5](https://github.com/Northsw-spec/Sim/pull/5) korrigerade dokumentstatus och regressionstest och är mergad. Draft PR #6 är det enda aktiva utvecklingsspåret. GitHub och [fasregistret](docs/CURRENT_PHASE.md) anger aktuell fas och basrevision.
 
-**P1 (VÄNTAR):** integrerad produktacceptans av v3-UI, faktisk OMNeT++/INET, evidens/observationer, referenskatalog, Linux-start/paketering, negativa och representativa skalfall. Markera exakt vilka egenskaper som är verifierade, partiella eller blockerade. Bedöm §6.1:s appomfattande arkitekturgrind; om röd måste rotorsaker åtgärdas innan ny protokollbredd.
+**P1 (PÅGÅR i Draft PR #6):** integrerad produktacceptans av v3-UI, faktisk OMNeT++/INET, evidens/observationer, referenskatalog, Linux-start/paketering, negativa och representativa skalfall. Markera exakt vilka egenskaper som är verifierade, partiella eller blockerade. Bedöm §6.1:s appomfattande arkitekturgrind; om röd måste rotorsaker åtgärdas innan ny protokollbredd.
 
 **P2 (VÄNTAR):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
