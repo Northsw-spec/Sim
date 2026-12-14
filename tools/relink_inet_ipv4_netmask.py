@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_LIB_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
+CURRENT_SOURCE_SHA256 = "1ab623654711cb8c869e79e710cf229f9ce96b8afc4c5e9e10c65f6740ef003f"
 OBJECT = "inet/networklayer/ipv4/Ipv4RoutingTable.o"
 PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
 
@@ -22,6 +23,17 @@ PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
 def digest(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require_pristine_source(source: Path) -> None:
+    if digest(source) != CURRENT_SOURCE_SHA256:
+        raise ValueError("IPv4 input source is not the exact pinned INET 4.7.0 release source")
+
+
+def require_isolated_output(build_root: Path, output: Path) -> None:
+    """Never create candidate files inside the release build being verified."""
+    if output == build_root or build_root in output.parents:
+        raise ValueError("candidate output must be outside the supplied original build root")
 
 
 def main() -> None:
@@ -43,14 +55,21 @@ def main() -> None:
         parser.error("input library is not the verified, OSPF-corrected pinned INET binary")
     if not upstream.is_file() or not PATCH.is_file():
         parser.error("missing pinned IPv4 source or patch")
+    try:
+        require_pristine_source(upstream)
+        require_isolated_output(build, args.output.resolve())
+    except ValueError as exc:
+        parser.error(str(exc))
     makefile = (src / "Makefile").read_text(encoding="utf-8")
     marker = "OBJS = " + chr(92)
     if marker not in makefile:
         parser.error("could not find the original INET object list")
     object_list = makefile.split(marker, 1)[1].split("\n\n", 1)[0]
     names = re.findall(r"\$O/(\S+\.o)", object_list)
-    if len(names) < 1000 or names.count(OBJECT) != 1:
-        parser.error("original release object list is incomplete or ambiguous")
+    if (len(names) < 1000 or names.count(OBJECT) != 1
+            or len(names) != len(set(names))
+            or any(Path(name).is_absolute() or ".." in Path(name).parts for name in names)):
+        parser.error("original release object list is incomplete, unsafe or ambiguous")
     release = inet / "out/gcc-release/src"
     missing = [str(release / name) for name in names if name != OBJECT and not (release / name).is_file()]
     if missing:
