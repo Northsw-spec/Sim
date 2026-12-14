@@ -50,7 +50,7 @@ WORKFLOWS = {
             "Launch actual extracted distribution with compiled engine",
             "Execute AND independently replay real INET from the extracted Linux distribution",
             "Run actual pinned INET from the thin Linux release using only external chunks",
-            "Verify the packaged advanced workbench in Chromium with the real engine",
+            "Verify the packaged canonical v3 workbench in Chromium with the real engine",
             "Verify that the Linux evidence includes all required replays",
             "Preserve extracted-package real engine evidence for audit",
             "Save executable Linux bundle and checksum",
