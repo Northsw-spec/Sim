@@ -172,10 +172,13 @@ def main() -> int:
         document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
     )
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    repair_constraints = None
     if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
         catalog = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
         definition = next(s for s in catalog["scenarios"] if s["id"] == scenario_binding["catalogId"])
-        validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
+        repair_constraints = validate_repair_candidate(
+            definition, document, root=ROOT, inventory=inventory,
+        )
     try:
         validate_expectations(expectations)
     except ValueError as error:
@@ -558,6 +561,8 @@ def main() -> int:
         "seed": document_seed(document),
         "scenarioId": document.get("id"),
         "scenarioBinding": scenario_binding,
+        **({"repairConstraints": repair_constraints}
+           if repair_constraints is not None else {}),
         "documentRevision": document.get("revision"),
         "scenarioDefinitionSha256": scenario_definition_sha,
         "expectedSha256": expectations_sha,

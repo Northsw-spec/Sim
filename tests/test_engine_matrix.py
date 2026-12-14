@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tools.run_engine_matrix import run_matrix, _save_json_atomic, SCENARIOS
+from tools.run_engine_matrix import run_matrix, _save_json_atomic, _behavior_delta, SCENARIOS
 from sim.runner_protocol import make_runner_control
 
 
@@ -20,6 +20,15 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 5)
+
+    def test_native_repair_comparison_requires_changed_shared_scalars(self):
+        before=[{"moduleId":"host-a","moduleSuffix":"app[0]","scalar":"packetReceived:count","actual":"0"}]
+        after=[{"moduleId":"host-a","moduleSuffix":"app[0]","scalar":"packetReceived:count","actual":"5"}]
+        self.assertEqual(_behavior_delta(before,after),[{
+            "moduleId":"host-a","moduleSuffix":"app[0]",
+            "scalar":"packetReceived:count","before":"0","after":"5"}])
+        self.assertEqual(_behavior_delta(before,[dict(before[0])]),[])
 
     def test_missing_engine_refuses_verification(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -188,9 +197,13 @@ class EngineMatrixTests(unittest.TestCase):
         from sim.domain import validate_document
         from sim.assess import validate_expectations
         inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+        from sim.repair import validate_repair_candidate
         for case in SCENARIOS:
             with self.subTest(case=case["id"]):
+                self.assertTrue(case["document"].startswith("tests/fixtures/v3/scenarios/"))
                 source = json.loads((ROOT / case["document"]).read_text(encoding="utf-8"))
+                self.assertEqual(source["schemaVersion"], 3)
+                self.assertNotIn("migrationMetadata", source)
                 document = validate_document(source, inventory)
                 compiled = compile_document(document, inventory)
                 for requirement in ("expectations", "repairExpectations"):
@@ -199,6 +212,44 @@ class EngineMatrixTests(unittest.TestCase):
                     missing = {item["moduleId"] for item in target["assertions"]} - set(compiled.module_names)
                     self.assertFalse(missing, f"{case['id']} {requirement}: missing modules {missing}")
                 self.assertEqual(case["status"], "ENGINE_REVALIDATION_REQUIRED")
+                if case.get("repairDocument"):
+                    repair_source = json.loads((ROOT / case["repairDocument"]).read_text(encoding="utf-8"))
+                    self.assertEqual(repair_source["schemaVersion"], 3)
+                    self.assertNotIn("migrationMetadata", repair_source)
+                    constraints = validate_repair_candidate(
+                        case, repair_source, root=ROOT, inventory=inventory)
+                    self.assertTrue(constraints["constraintsChecked"])
+
+    def test_direct_v3_negative_oracles_preserve_explicit_network_causes(self):
+        import json
+        from tools.run_engine_matrix import ROOT
+        def document(case_id):
+            row=next(item for item in SCENARIOS if item["id"]==case_id)
+            return json.loads((ROOT/row["document"]).read_text(encoding="utf-8"))
+        switched=document("switched-hosts")
+        bindings=[e["properties"]["binding"] for e in switched["elements"]
+                  if e["kind"]=="network.device"]
+        self.assertIn("inet.node.ethernet.EthernetSwitch",{b["nedType"] for b in bindings})
+        self.assertEqual(len([r for r in switched["relations"] if r["kind"]=="network.physical-link"]),2)
+        missing=document("missing-route")
+        repaired=next(item for item in SCENARIOS if item["id"]=="missing-route")
+        repaired=json.loads((ROOT/repaired["repairDocument"]).read_text(encoding="utf-8"))
+        self.assertFalse(any(f["kind"]=="network.ipv4.static-route" for f in missing["facts"]))
+        self.assertEqual([f["id"] for f in repaired["facts"] if f["kind"]=="network.ipv4.static-route"],
+                         ["route-source-destination"])
+        good_vlan=document("vlan-two-switch")
+        bad_vlan=document("vlan-two-switch-bad-tag")
+        good_policy=next(f for f in good_vlan["facts"] if f["id"]=="vlan-policy-host-b")
+        bad_policy=next(f for f in bad_vlan["facts"] if f["id"]=="vlan-policy-host-b")
+        self.assertEqual(good_policy["data"]["outboundMapper"]["eth0"]["-1"],42)
+        self.assertEqual(bad_policy["data"]["outboundMapper"]["eth0"]["-1"],81)
+        mismatch=document("ospfv2-area-mismatch")
+        self.assertEqual(next(f for f in mismatch["facts"] if f["id"]=="ospf-router-b-eth0")["data"]["areaId"],"0.0.0.1")
+        self.assertEqual(len([f for f in mismatch["facts"] if f["kind"]=="network.routing.ospfv2.area"]),2)
+        disabled=document("rstp-disabled-loop-control")
+        self.assertEqual(sum(f["kind"]=="network.layer2.stp.instance" for f in disabled["facts"]),0)
+        mixed=document("rstp-mixed-interface")
+        self.assertTrue(any(r["id"]=="host-edge" for r in mixed["relations"]))
 
 
 if __name__ == "__main__":

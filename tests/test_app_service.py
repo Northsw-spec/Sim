@@ -1206,14 +1206,11 @@ class AppServiceTests(unittest.TestCase):
                 state._persist_run(record)
             self.assertFalse((run_root / "run.json").exists())
 
-    def test_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
-        document = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
-        repaired = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
-        repaired_settings = {(x["scope"], x.get("moduleId"), x["path"]): x for x in repaired["settings"]}
-        for setting in document["settings"]:
-            key = (setting["scope"], setting.get("moduleId"), setting["path"])
-            if key in repaired_settings and setting["value"] != repaired_settings[key]["value"]:
-                setting["value"] = repaired_settings[key]["value"]
+    def test_v3_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
+        document = json.loads((ROOT / "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
+        vlan_policy = next(fact for fact in document["facts"] if fact["id"] == "vlan-policy-host-b")
+        vlan_policy["data"]["outboundMapper"]["eth0"]["-1"] = 42
+        vlan_policy["data"]["outboundFilter"]["eth0"] = [42]
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             root = Path(temporary) / "inputs"
@@ -1221,8 +1218,8 @@ class AppServiceTests(unittest.TestCase):
             result, doc_path, expected_path = state._materialize_run_inputs(
                 {"scenarioId": "vlan-two-switch-bad-tag", "document": document}, root
             )
-            self.assertEqual(result["seed"], 12)
-            self.assertEqual(json.loads(doc_path.read_text())["seed"], 12)
+            self.assertEqual(result["simulation"]["seed"], 12)
+            self.assertEqual(json.loads(doc_path.read_text()), document)
             self.assertEqual(
                 json.loads(expected_path.read_text())["assertions"],
                 json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.expected.json").read_text())["assertions"],
@@ -1242,10 +1239,11 @@ class AppServiceTests(unittest.TestCase):
             self.assertTrue(json.loads(expected.read_text())["assertions"])
 
     def test_repair_request_and_reference_mode_are_distinct(self):
-        document = json.loads((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
-        repaired = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
-        reference_xml = next(x["value"] for x in repaired["settings"] if x["path"] == "ospf.ospfConfig")
-        next(x for x in document["settings"] if x["path"] == "ospf.ospfConfig")["value"] = reference_xml
+        document = json.loads((ROOT / "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
+        document["facts"] = [fact for fact in document["facts"] if fact["id"] != "ospf-area-1"]
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b")["data"]["areaId"] = "0.0.0.0"
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b")["kindVersion"] = 1
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b-eth0")["data"]["areaId"] = "0.0.0.0"
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             release = threading.Event()

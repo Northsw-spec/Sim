@@ -244,13 +244,18 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     )
     if manifest.get("scenarioBinding") != scenario_binding:
         raise EvidenceVerificationError("scenario provenance does not match the trusted catalogue binding")
+    repair_constraints = None
     if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
         definition = next(s for s in catalogue["scenarios"] if s["id"] == scenario_binding["catalogId"])
         try:
-            validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
+            repair_constraints = validate_repair_candidate(
+                definition, document, root=ROOT, inventory=inventory,
+            )
         except (ValueError, KeyError, TypeError) as error:
             raise EvidenceVerificationError("repair constraints did not replay: " + str(error)) from error
+    if manifest.get("repairConstraints") != repair_constraints:
+        raise EvidenceVerificationError("repair constraint report does not match independent v3 replay")
     if document_seed(document) != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):

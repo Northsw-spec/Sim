@@ -46,7 +46,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
                 self.assertEqual(len(sha256_file(ROOT / relative)), 64)
 
     def test_reference_evidence_binds_exact_catalogue_inputs(self):
-        document = ROOT / "tests/fixtures/g2/direct-hosts.json"
+        document = ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json"
         expectations = ROOT / "tests/fixtures/g2/direct-hosts.expected.json"
         payload = json.loads(document.read_text(encoding="utf-8"))
 
@@ -56,13 +56,13 @@ class ScenarioProvenanceTests(unittest.TestCase):
 
         self.assertEqual(binding, {
             "catalogId": "direct-hosts",
-            "document": "tests/fixtures/g2/direct-hosts.json",
+            "document": "tests/fixtures/v3/scenarios/g2/direct-hosts.json",
             "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
             "mode": "REFERENCE",
         })
 
     def test_rehashed_weaker_expectation_is_not_a_trusted_scenario(self):
-        document = ROOT / "tests/fixtures/g2/direct-hosts.json"
+        document = ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json"
         expectations = ROOT / "tests/fixtures/g2/direct-hosts.expected.json"
         changed = json.loads(expectations.read_text(encoding="utf-8"))
         next(item for item in changed["assertions"] if item["scalar"] == "Pings sent")["value"] = 0
@@ -78,7 +78,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
         self.assertIsNone(binding)
 
     def test_reference_document_hash_must_match_the_committed_fixture(self):
-        document = ROOT / "tests/fixtures/g2/missing-route.json"
+        document = ROOT / "tests/fixtures/v3/scenarios/g2/missing-route.json"
         expectations = ROOT / "tests/fixtures/g2/missing-route.expected.json"
         payload = json.loads(document.read_text(encoding="utf-8"))
 
@@ -89,7 +89,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
         self.assertIsNone(binding)
 
     def test_repair_uses_the_committed_repair_rubric_with_changed_document(self):
-        scenario = json.loads((ROOT / "tests/fixtures/g2/missing-route.json").read_text(encoding="utf-8"))
+        scenario = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/missing-route.json").read_text(encoding="utf-8"))
         repair_expectations = ROOT / "tests/fixtures/g2/missing-route.repaired.expected.json"
         changed_document_hash = hashlib.sha256(b"student-edited-network-document").hexdigest()
 

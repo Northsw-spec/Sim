@@ -24,8 +24,10 @@ class NativeV3FixtureTests(unittest.TestCase):
                 self.assertNotIn("tests/fixtures/g3/",source)
                 doc=build()
                 self.assertEqual(doc["schemaVersion"],3)
+                self.assertNotIn("migrationMetadata",doc)
                 validated=validate_document(doc,INV)
                 generated=compile_document(validated,INV)
+                self.assertEqual(generated.status,"GENERATED_NOT_RUN")
                 self.assertEqual(set(generated.module_names), {
                   x["id"] for x in doc["elements"] if x["kind"]=="network.device"
                 })
@@ -54,6 +56,7 @@ class NativeV3FixtureTests(unittest.TestCase):
                               .read_text(encoding="utf-8"))
             with self.subTest(name=name):
                 self.assertEqual(source["schemaVersion"],3)
+                self.assertNotIn("migrationMetadata",source)
                 self.assertEqual(source["facts"],[])
                 self.assertTrue(source["elements"])
                 self.assertTrue(source["relations"])

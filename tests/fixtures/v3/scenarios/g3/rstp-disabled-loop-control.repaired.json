@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 3,
+  "id": "g3-rstp-disabled-loop-control",
+  "revision": 1,
+  "elements": [
+    {
+      "id": "bridge-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "bridgeA",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-bridge-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "bridge-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-bridge-a-ethg-1",
+      "kind": "network.interface",
+      "parentId": "bridge-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "bridge-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "bridgeB",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-bridge-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "bridge-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-bridge-b-ethg-1",
+      "kind": "network.interface",
+      "parentId": "bridge-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "bridge-c",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "bridgeC",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-bridge-c-ethg-0",
+      "kind": "network.interface",
+      "parentId": "bridge-c",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-bridge-c-ethg-1",
+      "kind": "network.interface",
+      "parentId": "bridge-c",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "l2-config",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.linklayer.configurator.common.L2NetworkConfigurator",
+          "nedName": "l2NetworkConfigurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "stp-observer",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "sim.observers.StpResultRecorder",
+          "nedName": "stpObserver",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "edge-a-b",
+      "kind": "network.physical-link",
+      "sourceId": "if-bridge-a-ethg-0",
+      "targetId": "if-bridge-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth1G",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "edge-b-c",
+      "kind": "network.physical-link",
+      "sourceId": "if-bridge-b-ethg-1",
+      "targetId": "if-bridge-c-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth1G",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "edge-c-a",
+      "kind": "network.physical-link",
+      "sourceId": "if-bridge-c-ethg-1",
+      "targetId": "if-bridge-a-ethg-1",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth1G",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "stp-bridge-a",
+      "kind": "network.layer2.stp.instance",
+      "kindVersion": 1,
+      "ownerId": "bridge-a",
+      "data": {
+        "protocol": "rstp"
+      },
+      "references": []
+    },
+    {
+      "id": "stp-bridge-b",
+      "kind": "network.layer2.stp.instance",
+      "kindVersion": 1,
+      "ownerId": "bridge-b",
+      "data": {
+        "protocol": "rstp"
+      },
+      "references": []
+    },
+    {
+      "id": "stp-bridge-c",
+      "kind": "network.layer2.stp.instance",
+      "kindVersion": 1,
+      "ownerId": "bridge-c",
+      "data": {
+        "protocol": "rstp"
+      },
+      "references": []
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "10s",
+    "seed": 13
+  },
+  "inetOverrides": {
+    "settings": [
+      {
+        "scope": "module",
+        "moduleId": "stp-observer",
+        "path": "checkTime",
+        "value": {
+          "type": "duration",
+          "value": "8s"
+        }
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "llc.typename",
+        "value": "Ieee8022Llc"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ethernet.typename",
+        "value": "EthernetLayer"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].typename",
+        "value": "LayeredEthernetInterface"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].bitrate",
+        "value": {
+          "type": "quantity",
+          "value": "1Gbps"
+        }
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "macLayer.server.serveSchedulingPriority",
+        "value": -1
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**.bridgeA.**",
+        "path": "address",
+        "value": "AAAAAA000001"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**.bridgeB.**",
+        "path": "address",
+        "value": "AAAAAA000002"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**.bridgeC.**",
+        "path": "address",
+        "value": "AAAAAA000003"
+      }
+    ],
+    "status": "NOT_SEMANTICALLY_BOUND"
+  }
+}

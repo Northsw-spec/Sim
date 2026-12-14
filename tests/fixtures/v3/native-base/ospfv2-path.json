@@ -320,9 +320,5 @@
       }
     ],
     "status": "NOT_SEMANTICALLY_BOUND"
-  },
-  "migrationMetadata": {
-    "sourceSchemaVersion": 1,
-    "namingPolicy": "legacy-ordered-v1"
   }
 }

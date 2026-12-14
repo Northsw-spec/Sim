@@ -39,8 +39,11 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "DUPLICATE_ID"):
                     check(invalid, INV)
 
-    def test_projection_and_rendering_match_pre_split_a46ac1f(self):
-        # Independent baselines for the canonical IR fingerprint, NED and INI.
+    def test_projection_and_rendering_match_reviewed_fingerprints(self):
+        # These fingerprints bind the canonical IR, NED and INI for each
+        # product fixture. The OSPF source was corrected to direct v3 and no
+        # longer carries false legacy naming metadata, so its v3 fingerprint
+        # intentionally uses the canonical-v3 naming policy.
         baselines = {
             cross_pod_document: (
                 "3f9f5e75fb31bbb072e66ed7d1f5af4e4317a43f1007a8e77396f1cf3c6d82ef",
@@ -53,9 +56,9 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 "b81dbbf5a216a8d98f8fee2c578658249ae882a8dbe09e1e08ef40023ab27848",
             ),
             three_family_document: (
-                "8902d547be7542e3a4062d7355f4fdbfd0a6514c878a690332b65879dfe1850e",
-                "c1e2e4c3ca14fc4a6163db370a29f976e95ea8d79e6ea5cbffc9f13cfe8310dc",
-                "802e8e8af03790cad27423ad3722fe452e2a37cccb454597080c8055522c52a0",
+                "b1a86ba03080fbe350b92f2ae30c40a1060789065aa5f511a9823ae8733cc20a",
+                "cf3435117a7f539c1894f5e15612225a27ce80f444fffc82ffc884680b344a3b",
+                "656c0472ab1b94ebad7dfb319b8d84013977ef4a7df3f7804250b2c8b57777dc",
             ),
             directed_packet_document: (
                 "dc0e6a58a41c32322315fdb022f663f7429e2aa0bb0954ca031de36f09fe12a1",
@@ -67,6 +70,9 @@ class IrValidationBoundaryTests(unittest.TestCase):
             with self.subTest(fixture=build.__name__):
                 doc = build()
                 plan = project_v3_for_engine(doc, INV)
+                if build is three_family_document:
+                    self.assertNotIn("migrationMetadata", doc)
+                    self.assertEqual(plan.naming_policy, "canonical-v3")
                 model = compile_document(doc, INV)
                 outputs = (json.dumps(plan.stable_fingerprint(), sort_keys=True),
                            model.ned_source, model.ini_source)
