@@ -74,3 +74,12 @@ This is an isolated **candidate**: the shipping pinned libINET.so and installed
 engine manifest are not changed. The candidate must not be presented as a
 production fix until packaging/engine provenance, other media and lifecycle
 regressions have been independently verified and adopted.
+
+The source-to-binary promotion path is recorded in
+`tools/inet-4.7.0-ipv4-netmask-idempotence.patch` and
+`tools/relink_inet_ipv4_netmask.py`. The latter requires the original full
+release-object tree: the shipped smaller engine bundle omits these objects.
+No alternate engine library hash is registered and the product engine still
+exhibits the original IPv4 route churn. Exact native validation is required
+before claiming the candidate passed, and complete re-attestation is needed
+before shipping a changed engine.

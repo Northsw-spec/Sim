@@ -1,5 +1,13 @@
 # P1 – integrerad acceptans
 
+## P1 – IPv4 netmask-route idempotence: testisolerad kandidat
+
+Källgranskning av pinnad INET 4.7.0 visar att `Ipv4RoutingTable::updateNetmaskRoutes()` raderar samtliga `IFACENETMASK`-rutter och återskapar dem trots oförändrad källa, destination, mask, gateway, interface, administrativ distans och metrik. Same-state-injektionen når även `Ipv4NodeConfigurator`, vars övriga routing- och interfaceuppdateringar måste omfattas av verkliga regressioner; det räcker inte att endast kontrollera tabellen före och efter. Produktmotorn är oförändrad.
+
+`tests/native/Ipv4NetmaskIdempotent.cc` implementerar en källtroget avgränsad delta-uppdatering: behåll matchande befintliga ruttobjekt, radera endast överflödiga och lägg till endast saknade. `tools/inet-4.7.0-ipv4-netmask-idempotence.patch` innehåller motsvarande källpatch mot den exakta upstreamfilen. `tests/ospf_carrier_acceptance.py` verifierar vid native-bygge att patchen appliceras med noll fuzz på återställd upstreamkälla och att dess metodtext är identisk med kandidatens implementation. Den fjärde körningen använder en **testisolerad** extra ELF-library med originalets pinnade `libINET.so` intakt. Replay kräver elva mottagna notifieringar, samma OSPF-/ICMP-/ruttsemantik som de tre originalkontrollerna och **noll +R/-R för oförändrade direktanslutna rutter** vid injektionshändelserna. `*I`-interfaceobservationer är en separat effekt och får inte förväxlas med route-operationer.
+
+**Acceptansgräns:** En godkänd testkandidat betyder inte att den levererade produktmotorn har reparerats. `tools/relink_inet_ipv4_netmask.py` kan skapa en ny kandidatbinär enbart med rätt fullständigt, gammalt release-objektträd; repositoryts mindre återställningsarkiv innehåller inte dessa .o-filer. Relänkning/repackning, binärhashpinnar, source-only/Linux, positiv och negativ native-matris, G5-regressioner och replay krävs innan en produktkorrigering eller hela signalkedjans idempotens får klassificeras `VERIFIED`. Den aktuella produktstatusen är **PARTIAL**. P1 förblir `IN_PROGRESS`; ingen merge.
+
 ## Avgränsade G5-profiler
 
 Den paketerade importacceptansen använder samma versionsbundna custom-run-assertioner och replay som övriga Sim. Den explicita IPv4-källan ger sex ICMP-svar. Den matchade källan utelämnar en deklarerad statisk rutt och ger noll svar trots sex sändningar. INET:s IPv4-dump kontrolleras för destinationsinterface och installerad respektive utebliven rutt. PingApp och mottagarens ARP-skalär styrker profilen inom dessa observationsgränser. En fullständig paketväg ingår inte i provet.
