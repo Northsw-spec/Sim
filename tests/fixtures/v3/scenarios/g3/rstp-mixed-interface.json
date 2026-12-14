@@ -246,7 +246,7 @@
       "sourceId": "if-non-stp-edge-ethg-0",
       "targetId": "if-observation-host-ethg-0",
       "properties": {
-        "channelType": "inet.node.ethernet.Eth100M",
+        "channelType": "inet.node.ethernet.Eth1G",
         "channelParameters": {}
       }
     }

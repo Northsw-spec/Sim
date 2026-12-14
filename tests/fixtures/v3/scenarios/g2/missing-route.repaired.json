@@ -154,6 +154,22 @@
           "targetId": "if-source-node-eth0"
         }
       ]
+    },
+    {
+      "id": "route-destination-source",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "destination-node",
+      "data": {
+        "destination": "10.30.0.1/32",
+        "nextHop": "10.30.0.1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-destination-node-eth0"
+        }
+      ]
     }
   ],
   "inetOverrides": {

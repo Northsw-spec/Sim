@@ -235,8 +235,15 @@ class EngineMatrixTests(unittest.TestCase):
         repaired=next(item for item in SCENARIOS if item["id"]=="missing-route")
         repaired=json.loads((ROOT/repaired["repairDocument"]).read_text(encoding="utf-8"))
         self.assertFalse(any(f["kind"]=="network.ipv4.static-route" for f in missing["facts"]))
-        self.assertEqual([f["id"] for f in repaired["facts"] if f["kind"]=="network.ipv4.static-route"],
-                         ["route-source-destination"])
+        routes = [f for f in repaired["facts"] if f["kind"]=="network.ipv4.static-route"]
+        self.assertEqual({f["id"] for f in routes},
+                         {"route-destination-source", "route-source-destination"})
+        return_route = next(f for f in routes if f["id"] == "route-destination-source")
+        self.assertEqual(return_route["ownerId"], "destination-node")
+        self.assertEqual(return_route["data"], {
+            "destination": "10.30.0.1/32", "nextHop": "10.30.0.1"})
+        self.assertEqual(return_route["references"], [{
+            "role": "outgoing-interface", "targetId": "if-destination-node-eth0"}])
         good_vlan=document("vlan-two-switch")
         bad_vlan=document("vlan-two-switch-bad-tag")
         good_policy=next(f for f in good_vlan["facts"] if f["id"]=="vlan-policy-host-b")
@@ -250,6 +257,8 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertEqual(sum(f["kind"]=="network.layer2.stp.instance" for f in disabled["facts"]),0)
         mixed=document("rstp-mixed-interface")
         self.assertTrue(any(r["id"]=="host-edge" for r in mixed["relations"]))
+        host_edge = next(r for r in mixed["relations"] if r["id"] == "host-edge")
+        self.assertEqual(host_edge["properties"]["channelType"], "inet.node.ethernet.Eth1G")
 
 
 if __name__ == "__main__":

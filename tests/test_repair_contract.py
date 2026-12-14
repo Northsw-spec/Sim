@@ -40,13 +40,23 @@ class RepairConstraintsTests(unittest.TestCase):
                 self.assertTrue(report["constraintsChecked"])
                 self.assertTrue(report["changed"])
 
-    def test_missing_route_repair_adds_only_explicit_host_route(self):
+    def test_missing_route_repair_adds_explicit_forward_and_return_host_routes(self):
         candidate = repaired("missing-route")
         report = check("missing-route", candidate)
-        self.assertEqual(report["changed"], ["add-fact:route-source-destination"])
+        self.assertEqual(report["changed"], [
+            "add-fact:route-destination-source", "add-fact:route-source-destination",
+        ])
         candidate["simulation"]["seed"] += 1
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("missing-route", candidate)
+
+        missing_return = repaired("missing-route")
+        missing_return["facts"] = [
+            fact for fact in missing_return["facts"]
+            if fact["id"] != "route-destination-source"
+        ]
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("missing-route", missing_return)
 
     def test_vlan_repair_changes_only_the_two_host_egress_policy_values(self):
         candidate = repaired("vlan-two-switch-bad-tag")

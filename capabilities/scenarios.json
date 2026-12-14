@@ -38,9 +38,7 @@
       "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json",
       "repairPolicy": {
         "schemaVersion": 2,
-        "allowedAddedFacts": [
-          "route-source-destination"
-        ],
+        "allowedAddedFacts": ["route-destination-source", "route-source-destination"],
         "allowedRemovedFacts": [],
         "allowedChangedFacts": [],
         "allowedAddedElements": [],
