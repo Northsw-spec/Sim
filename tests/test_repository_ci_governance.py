@@ -65,6 +65,17 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("sourceCommit", source)
         self.assertIn("Launch actual extracted distribution", source)
 
+    def test_mandatory_native_proof_artifacts_fail_if_missing(self):
+        for workflow, label in (
+            ("native", "v3-pinned-raw-evidence.tar.gz"),
+            ("linux", "Sim-Linux-engine-proof-"),
+        ):
+            with self.subTest(workflow=workflow):
+                source = WORKFLOWS[workflow].read_text(encoding="utf-8")
+                anchor = source.index(label)
+                nearby = source[anchor:anchor + 350]
+                self.assertIn("if-no-files-found: error", nearby)
+
     def test_ipv4_relink_cannot_modify_pinned_build_or_accept_unknown_source(self):
         with TemporaryDirectory(prefix="sim-p1-relink-") as directory:
             root = Path(directory)
