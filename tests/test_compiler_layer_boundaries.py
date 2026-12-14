@@ -66,11 +66,15 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
         from sim.domain import DocumentError
         from tools.typed_v3_ppp_fixture import ethernet_hub_document
         document = ethernet_hub_document()
-        compile_document(document, INV)
-        extra = replace(ports.PHYSICAL_PORTS[0], gate="testGate", media_kind="test.medium")
+        baseline = compile_document(document, INV)
+        existing = ports.PHYSICAL_PORTS[0]
+        extra = replace(existing, id="test.other-model", module_types=frozenset({"test.OtherModel"}),
+                        media_kind="test.medium")
         with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, extra)):
-            self.assertEqual(ports.direct_gate_media(INV)["testGate"], "test.medium")
-        conflict = replace(extra, gate="ethg")
+            self.assertEqual(ports.direct_gate_media(INV)[("test.OtherModel", existing.gate)],
+                             "test.medium")
+            self.assertEqual(compile_document(document, INV), baseline)
+        conflict = replace(extra, module_types=existing.module_types)
         with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, conflict)):
             with self.assertRaises(DocumentError) as caught:
                 compile_document(document, INV)

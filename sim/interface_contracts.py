@@ -105,8 +105,9 @@ def gate_media(physical, version):
                                 "malformed physical interface contract")
         if port.inet_version != version:
             raise DocumentError("UNSUPPORTED_BINDING", "physical registry requires pinned INET")
-        if families.setdefault(port.gate, port.media_kind) != port.media_kind:
-            raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING", "incompatible gate family")
+        for model in port.module_types:
+            if families.setdefault((model, port.gate), port.media_kind) != port.media_kind:
+                raise DocumentError("AMBIGUOUS_PHYSICAL_BINDING", "incompatible gate family")
     return families
 
 

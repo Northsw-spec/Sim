@@ -160,24 +160,27 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
     from .channel_parameter_contracts import require_channel_parameter_profile
     from .physical_bindings import direct_gate_media
     physical_gates = None
-    module_ids = {node.identity for node in plan.nodes}
+    module_types = {node.identity: node.ned_type for node in plan.nodes}
     for link in plan.connections:
         if (link.direction != "bidirectional"
-                or link.source.node_id not in module_ids
-                or link.target.node_id not in module_ids):
+                or link.source.node_id not in module_types
+                or link.target.node_id not in module_types):
             continue
         if physical_gates is None:
             physical_gates = direct_gate_media(inventory)
+            registered_gate_names = {gate for _model, gate in physical_gates}
         left_gate, right_gate = link.source.gate, link.target.gate
-        if left_gate not in physical_gates and right_gate not in physical_gates:
+        left_medium = physical_gates.get((module_types[link.source.node_id], left_gate))
+        right_medium = physical_gates.get((module_types[link.target.node_id], right_gate))
+        if left_gate not in registered_gate_names and right_gate not in registered_gate_names:
             continue
-        if left_gate != right_gate or left_gate not in physical_gates:
+        if left_medium is None or left_medium != right_medium:
             raise DocumentError(
                 "NOT_SEMANTICALLY_BOUND",
                 "direct NED cable may not cross incompatible physical gate families",
             )
         require_channel_parameter_profile(
-            link.channel_type, physical_gates[left_gate], link.channel_parameters,
+            link.channel_type, left_medium, link.channel_parameters,
             inet_version=inventory.get("inet", {}).get("version"),
         )
     if plan.native_root is not None and (record_pcap or record_wifi_pcap):

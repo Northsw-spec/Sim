@@ -168,8 +168,10 @@ def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=Fa
     ]
     launch = ["bash", "-lc",
               f"source {shlex.quote(str(engine / 'activate.sh'))} && {shlex.join(command)}"]
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("LD_PRELOAD", None)
     with (out / "native.log").open("w") as stream:
-        subprocess.run(launch, cwd=out, stdout=stream, stderr=subprocess.STDOUT,
+        subprocess.run(launch, cwd=out, env=env, stdout=stream, stderr=subprocess.STDOUT,
                        check=True, timeout=30)
     match = re.findall(r"calling init: (.+/libINET\.so)$",
                        (out / "native.log").read_text(), re.MULTILINE)

@@ -78,8 +78,8 @@ def resolve_directed_gate(
     return matches[0]
 
 
-def direct_gate_media(inventory: Mapping[str, Any]) -> dict[str, str]:
-    """Legacy direct links have only gate names to identify a medium."""
+def direct_gate_media(inventory: Mapping[str, Any]) -> dict[tuple[str, str], str]:
+    """Resolve legacy direct-link media from the pinned model and gate."""
     return gate_media(PHYSICAL_PORTS, inventory.get("inet", {}).get("version"))
 
 
