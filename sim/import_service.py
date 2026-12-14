@@ -1,14 +1,31 @@
-"""Only current, source-faithful tabular import into NetworkDocument v3.
+"""Current v3-only, source-faithful tabular import.
 
-Legacy v1/v2 spreadsheet import and documentation-topology-v1 conversions were
-retired by the repository owner's explicit 2026-12-14 decision.
+Historical v1/v2 and documentation-topology conversion paths are retired.
+This module owns the shared source-cell decoder required by v3 import.
 """
 from __future__ import annotations
 
 from typing import Any
-from .import_v3 import apply_import_v3
+
+
+def _mapped_value(row: dict[str, Any], index: Any, field: str,
+                  required: bool = False) -> tuple[Any, str | None]:
+    """Read an explicit mapped source cell, never execute a formula."""
+    if index is None:
+        if required:
+            raise ValueError(f"a source column must be mapped to {field}")
+        return None, None
+    if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= len(row["values"]):
+        raise ValueError(f"invalid source column index for {field}")
+    if index in row.get("formulas", {}):
+        raise ValueError(f"formula cell {row['cells'][index]} was not executed and cannot be applied to {field}")
+    value = row["values"][index]
+    if required and (value is None or value == ""):
+        raise ValueError(f"required value for {field} is empty at {row['cells'][index]}")
+    return value, row["cells"][index]
 
 
 def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
-    """Fail closed for retired formats and delegate exclusively to v3."""
+    """Delegate exclusively to the canonical v3 importer."""
+    from .import_v3 import apply_import_v3
     return apply_import_v3(payload, inventory)
