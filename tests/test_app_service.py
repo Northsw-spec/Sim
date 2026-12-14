@@ -48,6 +48,12 @@ def _save_same_revision(data_root: str, project: dict, barrier, results) -> None
 
 
 class AppServiceTests(unittest.TestCase):
+    @staticmethod
+    def project_fixture_v3():
+        """Durable product regression tests must never persist legacy v1/v2."""
+        from tools.typed_v3_fault_fixture import direct_link_document
+        return direct_link_document(broken=False)
+
     def test_engine_info_checks_all_pinned_runtime_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -120,9 +126,7 @@ class AppServiceTests(unittest.TestCase):
     def test_layout_only_noop_keeps_revision_timestamp_and_exact_project_bytes(self):
         # A redundant Save must not burn a layout generation or invalidate
         # another editor's still-current source/layout token.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(
                 Path("/workspace/Sim-engine"), Path(temporary) / "data",
@@ -197,9 +201,7 @@ class AppServiceTests(unittest.TestCase):
         # A concurrent layout-only save leaves the source revision unchanged.
         # Old document-save requests without a layout guard used to overwrite
         # the newly saved positions without any conflict.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(
                 Path("/workspace/Sim-engine"), Path(temporary) / "data",
@@ -297,9 +299,7 @@ class AppServiceTests(unittest.TestCase):
         # is NOT authority to replace another root NetworkDocument identity.
         # The old Save path could transparently swap document["id"] while
         # retaining the original storage projectId and valid baseRevision.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         switched = json.loads(json.dumps(document))
         switched["id"] = "foreign-network-document"
         with tempfile.TemporaryDirectory() as temporary:
@@ -349,7 +349,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(amended["revision"], created["revision"] + 1)
 
     def test_project_save_is_atomic_and_rejects_stale_revision(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             first = state.save_project({"name": "Regression", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
@@ -370,10 +370,11 @@ class AppServiceTests(unittest.TestCase):
                 })
             loaded = state.load_project(first["id"])
             self.assertEqual(loaded["document"]["revision"], 1)
-            self.assertEqual(len(loaded["document"]["modules"]), 3)
+            self.assertEqual(len([item for item in loaded["document"]["elements"]
+                                  if item["kind"] == "network.device"]), 4)
 
     def test_project_save_size_boundary_matches_restart_load_contract(self):
-        original_document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        original_document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"
             state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
@@ -384,7 +385,7 @@ class AppServiceTests(unittest.TestCase):
             def payload_for_size(target_size, next_revision):
                 document = json.loads(json.dumps(original_document))
                 document["revision"] = next_revision
-                document["settings"].append({"scope": "global", "path": "testValue", "value": ""})
+                document["provenance"] = {"bulk": ""}
                 record = {
                     "schemaVersion": 1,
                     "id": first["id"],
@@ -394,7 +395,7 @@ class AppServiceTests(unittest.TestCase):
                     "updatedAt": timestamp,
                 }
                 empty_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
-                document["settings"][-1]["value"] = "x" * (target_size - empty_size)
+                document["provenance"]["bulk"] = "x" * (target_size - empty_size)
                 actual_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
                 self.assertEqual(actual_size, target_size)
                 return {"projectId": first["id"], "baseRevision": next_revision - 1, "name": "Boundary", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
@@ -415,7 +416,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(exact["revision"], below["revision"] + 1)
 
     def test_concurrent_process_saves_with_same_revision_have_one_winner(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         context = multiprocessing.get_context("fork")
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"
@@ -436,7 +437,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(loaded["document"]["revision"], 2)
 
     def test_project_save_rejects_symlinked_project_file(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Safe", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
@@ -450,7 +451,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), "outside data\n")
 
     def test_project_save_rolls_back_if_directory_commit_fsync_fails(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
@@ -480,7 +481,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(state.load_project(project["id"])["name"], "Stable")
 
     def test_project_save_rolls_back_if_published_file_fails_load_validation(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
@@ -501,7 +502,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(state.load_project(project["id"])["name"], "Stable")
 
     def test_project_listing_skips_corrupt_records_and_symlinks(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             valid = state.save_project({"name": "Keep", "document": document, "viewLayout": {}})
@@ -531,14 +532,14 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(restarted.load_project(valid["id"])["name"], "Keep")
 
     def test_project_save_rejects_bad_reference_before_replacing_existing_project(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Valid", "document": document, "viewLayout": {}})
             path = state.projects_root / f"{project['id']}.json"
             original_bytes = path.read_bytes()
             invalid = json.loads(json.dumps(document))
-            invalid["links"][0]["destination"]["moduleId"] = "missing-device"
+            invalid["relations"][0]["targetId"] = "missing-device"
 
             with self.assertRaisesRegex(ValueError, "MISSING_REFERENCE"):
                 state.save_project({
