@@ -26,6 +26,8 @@ from tools.verify_evidence import sha256, verify_evidence
 INVENTORY = ROOT / "capabilities/inet-4.7.0.json"
 SOURCE = ROOT / "tests/native/OspfCarrierProbe.cc"
 HOOK = "libOspfCarrierProbe.so"
+IPV4_SHIM = "libIpv4NetmaskIdempotent.so"
+IPV4_SOURCE = ROOT / "tests/native/Ipv4NetmaskIdempotent.cc"
 PREFIX = "SIM_OSPF_CARRIER_V1\t"
 SCHEDULE = (
     ("42.25", "1"), ("43.25", "1"), ("49.25", "0"), ("52.25", "0"),
@@ -46,9 +48,22 @@ def build(engine, out):
         "-lINET", "-loppsim", "-ldl", "-o", str(target),
     ]
     subprocess.run(command, check=True, timeout=90)
+    # Build the candidate against the same pinned shared library; never replace libINET.so.
+    candidate_command = [
+        "g++", "-std=c++17", "-O2", "-DNDEBUG=1", "-DOMNETPPLIBS_IMPORT", "-fPIC", "-shared",
+        "-I", str(engine / "inet-4.7.0/src"), "-I", str(engine / "omnetpp-6.4.0/include"),
+        str(IPV4_SOURCE), "-L", str(engine / "inet-4.7.0/src"),
+        "-L", str(engine / "omnetpp-6.4.0/lib"), "-lINET", "-loppsim",
+        "-o", str(out / IPV4_SHIM),
+    ]
+    subprocess.run(candidate_command, check=True, timeout=90)
     shutil.copyfile(SOURCE, out / SOURCE.name)
+    shutil.copyfile(IPV4_SOURCE, out / IPV4_SOURCE.name)
     (out / "build.json").write_text(json.dumps({
         "command": command,
+        "candidateCommand": candidate_command,
+        "candidateSourceSha256": sha256(IPV4_SOURCE),
+        "candidateLibrarySha256": sha256(out / IPV4_SHIM),
         "compiler": subprocess.check_output(["g++", "--version"], text=True).splitlines()[0],
         "sourceSha256": sha256(SOURCE),
         "librarySha256": sha256(target),
@@ -68,13 +83,17 @@ def worker(engine, output, mode, probe_build):
 
     def instrument(engine_root, run, results, libraries, ned_paths):
         command = build_command(engine_root, run, results, libraries, ned_paths)
-        for name in (HOOK, SOURCE.name, "build.json"):
+        for name in (HOOK, SOURCE.name, IPV4_SHIM, IPV4_SOURCE.name, "build.json"):
             shutil.copyfile(probe_build / name, run / name)
         marker = "&& LD_DEBUG=libs "
         if command.count(marker) != 1:
             raise RuntimeError("Carrier probe could not identify the native launch site")
-        return command.replace(marker, marker + f"SIM_OSPF_CARRIER_PROBE={mode} "
-                               + f"LD_PRELOAD={shlex.quote(str(run / HOOK))} ", 1)
+        native_mode = "inject" if mode == "candidate" else mode
+        libraries = str(run / HOOK)
+        if mode == "candidate":
+            libraries += ":" + str(run / IPV4_SHIM)
+        return command.replace(marker, marker + f"SIM_OSPF_CARRIER_PROBE={native_mode} "
+                               + f"LD_PRELOAD={shlex.quote(libraries)} ", 1)
 
     if mode != "ordinary":
         run_scenario.build_engine_command = instrument
@@ -89,7 +108,7 @@ def worker(engine, output, mode, probe_build):
 def read_probes(log, network, mode):
     rows = [line.removeprefix(PREFIX).split("\t") for line in log.splitlines()
             if line.startswith(PREFIX)]
-    kinds = ("before", "received", "after") if mode == "inject" else ("before", "after")
+    kinds = ("before", "received", "after") if mode in {"inject", "candidate"} else ("before", "after")
     if len(rows) != len(SCHEDULE) * len(kinds):
         raise ValueError(f"{mode}: wrong number of native observations: {len(rows)}")
     probes = []
@@ -266,7 +285,7 @@ def replay(engine, output):
     rubric = ping_expectations(REPLIES)
     generated = compile_document(reference_document, json.loads(INVENTORY.read_text()))
     network = generated.network_type.rsplit(".", 1)[-1]
-    for mode in ("ordinary", "control", "inject"):
+    for mode in ("ordinary", "control", "inject", "candidate"):
         path, = (output / mode).glob("scenario-*/manifest.json")
         verified = verify_evidence(path, INVENTORY, engine)
         result = json.loads(path.read_text())
@@ -285,7 +304,7 @@ def replay(engine, output):
             build_info = json.loads((path.parent / "build.json").read_text())
             library_hash = sha256(path.parent / HOOK)
             raw = result["rawFilesSha256"]
-            if (f"SIM_OSPF_CARRIER_PROBE={mode} " not in result["command"]
+            if (f"SIM_OSPF_CARRIER_PROBE={'inject' if mode == 'candidate' else mode} " not in result["command"]
                     or "LD_PRELOAD=" not in result["command"] or HOOK not in result["command"]
                     or not any("calling init:" in line and line.rstrip().endswith("/" + HOOK)
                                for line in log.splitlines())
@@ -296,6 +315,16 @@ def replay(engine, output):
                     or result["loadedInetLibrarySha256"] != build_info["inetSha256"]
                     or sha256(ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch") != build_info["productPatchSha256"]):
                 raise ValueError(f"{mode}: pinned test instrumentation was not authenticated")
+            if mode == "candidate":
+                if (sha256(path.parent / IPV4_SHIM) != raw.get(IPV4_SHIM)
+                        or raw.get(IPV4_SHIM) != build_info["candidateLibrarySha256"]
+                        or sha256(IPV4_SOURCE) != raw.get(IPV4_SOURCE.name)
+                        or raw.get(IPV4_SOURCE.name) != build_info["candidateSourceSha256"]
+                        or not any("calling init:" in row and row.rstrip().endswith("/" + IPV4_SHIM)
+                                   for row in log.splitlines())):
+                    raise ValueError("Candidate IPv4 interposer was not loaded or hash-verified")
+            elif IPV4_SHIM in result["command"]:
+                raise ValueError("Only the candidate run may use the IPv4 interposer")
             snapshots[mode] = read_probes(log, network, mode)
             elog = (path.parent / "results/sim-kernel.elog").read_text()
             verify_kernel_schedule(elog, snapshots[mode])
@@ -307,6 +336,9 @@ def replay(engine, output):
             connected_churn = churn
             rejected = falsify(log, elog, route_text, snapshots[mode], network)
             rejected.extend(falsify_identity(path, engine, result))
+        elif mode == "candidate":
+            if any(row[0] in {"+R", "-R"} for row in churn):
+                raise ValueError("Candidate still removes or reinstalls an unchanged connected IPv4 route")
         elif churn:
             raise ValueError("Unexpected route churn in carrier setter control")
         verify_routes(output, mode, result, list(REPLIES), TIMES)
@@ -328,6 +360,11 @@ def replay(engine, output):
     if [row[0:1] + row[2:] for row in snapshots["control"]] != [
             row[0:1] + row[2:] for row in snapshots["inject"]]:
         raise ValueError("Observed state or protocol activity differs from matched control")
+    if [row[0:1] + row[2:] for row in snapshots["control"]] != [
+            row[0:1] + row[2:] for row in snapshots["candidate"]]:
+        raise ValueError("Candidate affected OSPF state or route snapshots")
+    if not any(row[0] in {"+R", "-R"} for row in connected_churn):
+        raise ValueError("Unmodified product baseline did not reproduce connected-route churn")
     for key in ("routes", "neighbors", "assertions"):
         # Scalar source lines may move when instrumentation adds kernel events.
         def semantic(mode):
@@ -339,6 +376,7 @@ def replay(engine, output):
             "suppressedInSetterControl": len(SCHEDULE), "snapshots": snapshots["inject"],
             "ospfAssertions": "PASS",
             "wholeSignalIpv4Idempotence": "PARTIAL" if connected_churn else "VERIFIED",
+            "candidateIpv4ConnectedRouteIdempotence": "VERIFIED",
             "connectedRouteChurn": connected_churn, "rejectedMutations": rejected}
 
 
@@ -356,7 +394,7 @@ def main():
     if not args.replay:
         output.mkdir(parents=True, exist_ok=True)
         probe_build = build(engine, output / "probe-build")
-        for mode in ("ordinary", "control", "inject"):
+        for mode in ("ordinary", "control", "inject", "candidate"):
             destination = output / mode
             destination.mkdir()
             with (destination / "runner-output.log").open("w") as stream:

@@ -55,3 +55,22 @@ The pinned workflow retains the OSPF probe library, build metadata, .sca,
 whole-archive verifier and recomputes the OSPF assertions. Negative samples
 modify receipt identity, signal, time, counters, state, routes, or manifest
 bindings and must be rejected.
+
+## Idempotent IPv4 route candidate (test-only)
+
+The native suite additionally compiles `tests/native/Ipv4NetmaskIdempotent.cc` as a
+separate candidate interposer against exactly the pinned 4.7.0 headers and
+`libINET.so`. Its `Ipv4RoutingTable::updateNetmaskRoutes()` computes desired
+`IFACENETMASK` routes and retains existing objects if source, destination,
+netmask, gateway, interface, metric and administrative distance are unchanged.
+Only stale routes are deleted and only missing routes added. The candidate
+uses the same carrier signal injection, OSPF tests and raw route recorder as
+the unchanged product binary. Replay requires **zero +/- route operations**
+for directly connected routes at the eleven delivered same-state events;
+`*I` interface observations are still permitted. The ordinary and unchanged
+injection controls continue to run on the original verified product binary.
+
+This is an isolated **candidate**: the shipping pinned libINET.so and installed
+engine manifest are not changed. The candidate must not be presented as a
+production fix until packaging/engine provenance, other media and lifecycle
+regressions have been independently verified and adopted.
