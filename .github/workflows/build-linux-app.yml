@@ -16,15 +16,6 @@ on:
       - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/build-linux-app.yml"
-      - "packaging/linux/**"
-      - "sim/**"
-      - "tools/**"
-      - "webapp/**"
-      - "capabilities/**"
-      - "tests/**"
-      - "third_party/sim_engine_linux_x86_64/**"
 
 permissions:
   contents: read

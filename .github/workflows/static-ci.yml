@@ -9,11 +9,13 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   source-only:
     name: Python contracts and static checks (no engine claimed)
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -64,6 +66,17 @@ jobs:
           set -Eeuo pipefail
           find webapp -type f -name '*.js' ! -path 'webapp/legacy/vendor/*' -print0 \
             | sort -z | xargs -0 -r -n 1 node --check
+
+      # This job name is already REQUIRED by main's active branch ruleset.
+      # Do not signal PASS until both independent native and packaged Linux
+      # runs on the exact same PR source SHA have completed successfully.
+      - name: Require real native and packaged Linux CI on exact PR HEAD
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIM_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
+          SIM_CHECK_EVENT: ${{ github.event_name }}
+        run: python tools/ci_require_engine.py --max-wait 3600 --interval 20
 
   browser-e2e:
     name: Real supported browser UI smoke (engine unavailable on purpose)

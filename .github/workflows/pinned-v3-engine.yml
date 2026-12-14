@@ -13,20 +13,13 @@ on:
       - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/pinned-v3-engine.yml"
-      - "sim/**"
-      - "tools/**"
-      - "tests/**"
-      - "capabilities/**"
-      - "third_party/sim_engine_linux_x86_64/**"
 
 permissions:
   contents: read
 
 concurrency:
   group: v3-real-engine-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pinned-v3-engine:
