@@ -88,7 +88,7 @@ class DirectV3Ipv4IntegrationTests(unittest.TestCase):
         self.assertEqual(
             {row["id"]: row["code"] for row in _source_negative_checks(INVENTORY)},
             {
-                "bad-address-mask": "INVALID_IPV4",
+                "bad-address-mask": "INVALID_FACT_VALUE",
                 "wrong-owner-egress": "MISSING_REFERENCE",
                 "competing-configurator-override": "DUPLICATE_SEMANTIC_AUTHORITY",
                 "competing-node-configurator-binding": "DUPLICATE_SEMANTIC_AUTHORITY",
