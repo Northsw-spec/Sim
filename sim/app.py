@@ -595,13 +595,12 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             if has_document and not scenario.get("repairExpectations"):
                 raise ValueError("scenario lacks a validated repair rubric")
         # The public routes already require v3; enforce the same invariant on
-        # direct AppState calls for custom workspaces, before legacy validation,
-        # compilation or run-storage allocation. Catalogue-only reference and
-        # historical repair cases remain isolated until their native oracles
-        # are ported to directly authored v3 scenarios.
+        # direct AppState calls before v3 validation, compilation or run-storage
+        # allocation. Catalogue references and repair candidates also use their
+        # declared v3 sources and retain separate source/oracle provenance.
         if has_document and not has_scenario:
             _require_product_v3(request["document"])
-        # Reject malformed models and unbound v2 protocol facts BEFORE allocating
+        # Reject malformed models and unbound versioned protocol facts BEFORE allocating
         # run storage, starting a worker, or launching an expensive external engine.
         # This source-only compilation is not evidence that the protocol works.
         if has_document:

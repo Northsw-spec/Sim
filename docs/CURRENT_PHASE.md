@@ -66,32 +66,48 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   matris och den stora v3-typed skalningsmatrisen bygger direkt v3-fakta
   utan v1-migrering. Native bevis, negativa fall, paketerat Chromium,
   checksummor och raw replay har behållits.
-- **Genomförd refaktorering i den aktuella arbetskopian:** gamla interna
-  `NetworkDocument` v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
-  vägar är borttagna; dokumentinläsning, validering, kompilation, EngineIR
-  och reparation accepterar kanoniskt v3. Alla tio katalogfall G2/G3 och
-  fem reparationer använder nu direkta v3-källor. Ursprungliga separata
-  `.expected.json` assert-orakel har bevarats, och de tio v1-källornas
-  SHA-256, topologier och oracle-delta dokumenteras i
+- **V3-only-sanering och G2/G3:** commit `95a58a66fb0885bd9c1da5d33a3a34d27bcaaa41`
+  tog bort interna NetworkDocument v1/v2 compiler-, domain-, semantic-,
+  migration- och EngineIR-vägar. Inläsning, validering, kompilering, EngineIR,
+  Save/Open och reparation använder enbart kanoniskt v3. Alla tio G2/G3-fall
+  och fem reparationer använder direkta v3-källor. Separata `.expected.json`
+  orakel, gamla källhashar och repair-delta finns i
   [`tests/G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
-  Negativa schematester avvisar v1/v2; full Python-svit gav 1 152 PASS i
-  arbetskopian. Detta är inte ett exakt-HEAD native-/CI-bevis.
-- **Native-förhandsbevis:** den direkta G2/G3-matrisen passerade tidigare
-  10/10 fall och 5/5 reparationer på `785cb05f151db10cf89b013b47a2af0ae7276a61`
-  med den pinnade OMNeT++ 6.4.0 / INET 4.7.0. Det beviset föregår den nuvarande
-  interna refaktoreringen och är historiskt; källa och raw-replayarkiv finns
-  i `work/evidence/native-g2g3-785cb05/`.
-- **Öppna grindar:** den nya committen behöver färska Static CI + browser,
-  paketerad Linuxapplikation och full pinned native OMNeT++/INET inklusive
-  G2/G3 och skalningsmatriser, samtliga på samma SHA. Rulesetets oberoende
-  skydd av native/Linux-statuskontroller är fortsatt en administrativ grind.
-  Produktintegrerad IPv4-ruttidempotens är fortfarande PARTIAL; den testisolerade
-  kandidaten ändrar inte den levererade `libINET.so`.
-- **NEXT_ACTION:** granska och committa arbetskopian i befintlig branch,
-  kör riktad browser- och native-acceptans och pusha normalt till Draft PR #6.
-  Bekräfta därefter senaste attempt, obligatoriska jobb/steg och råarkiv på
-  exakt ny PR-HEAD. Uppdatera status utan att markera P1 DONE eller §6.1
-  VERIFIED; ingen automatisk fasövergång eller merge.
+  Negativa tester kräver avvisning av gamla dokumentformat.
+- **Senaste kompletta körningssnapshot på SHA `4a0030731da0a135d54d72c5bed9dca92e60c5a5`**
+  (senare HEAD kräver ny kontroll via [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks)):
+  Static CI `49382199134` **PASS**: source-only-jobbet körde 1 158 Python-tester
+  och browser-jobbet passerade. Linux `49382199077` **PASS**; fullständigt paket
+  `16803358964`, SHA-256
+  `d6651061de0c172e992c6b013b7fe96e54665635ee90e7dcc73f2a10b6ad6d13`.
+  Pinned native `49382199427` **PASS**; G2/G3 10/10 katalogfall och 5/5
+  reparationer samt resten av matrisen kördes på riktig OMNeT++ 6.4.0 / INET
+  4.7.0. Raw-evidence artifact `16806196248`, 52 357 457 byte,
+  `sha256:4c7446d67f7c8ddab36ae219ef9c5811f258160efda313ba73b7a8dc9d83e6b3`.
+- **Extended A/B/D på samma `4a0030731da0a135d54d72c5bed9dca92e60c5a5`:**
+  workflow_dispatch run `49382213308`, job `151983649356` **PASS**. Den
+  history-retaining profilen (120 batch, 60 live, 30 grupper/60 native,
+  600 simulerade sekunder), matchad cleanup och fresh-process-kontroll passerade.
+  Extended-/kontrollrapporter: artifact `16807578520`, 28 881 418 byte,
+  `sha256:ff37f7b320e86966fc17f3db555d3c82a5f5f9d33dda7aa1291efa60ac4f8c89`.
+  Separata pinned native råbevis: artifact `16804913323`, 52 349 293 byte,
+  `sha256:c750801f86e294a7ed23a075586347cbee9de97c3d212695e41921f67dde2fd4`.
+  Mätningen är begränsad till den angivna körningen och visar ingen obegränsad
+  minnesplatå eller frånvaro av minnesläckor.
+- **Verifierat rotfel i tidigare Extended-fel:** `70d926c`-körningen fick en
+  legitim `409 REVISION_CONFLICT`, eftersom ICMP-PingApp nådde sin `stopTime`
+  5 s trots att endast `simTimeLimit` hade höjts. Commit `4a00307` höjer båda
+  tidshorisonterna för varje typad ICMP-fixture på en frikopplad kopia.
+  Negativa och positiva unit-regressioner passerade lokalt; de ändrar inte
+  produktens nätverkssemantik.
+- **Kvarvarande grindar:** produktintegrerad IPv4-ruttidempotens är PARTIAL;
+  kandidatbiblioteket ändrar inte levererade `libINET.so`. Ruleset 29378914
+  saknar separata obligatoriska native- och Linuxkontexter och förblir en öppen
+  administrativ grind. PR-attestering körs inte; legitim post-merge `main`
+  körning krävs. P1 är IN_PROGRESS och §6.1 PARTIAL.
+- **NEXT_ACTION:** läs aktuell branch HEAD och senaste workflow-attempts live,
+  uppdatera endast Draft PR #6 och verifiera varje ny commit på exakt SHA.
+  Ingen fasövergång, ny branch/PR eller merge.
 - **Säkerhets- och proveniensgrind:** Inga fabricerade motorkörningar,
   borttagna regressioner, CI-skips, hash-undantag, falska PASS, ändringar
   av gällande licensomfång eller merge till `main`. Varje code change

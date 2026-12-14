@@ -15,18 +15,16 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **AKTUELL SANERINGSFAS 2026-12-14:** Användaren har provat den
-> verifierade Linuxappen från `ec907c0ce6515921568b6913b21d4c467d5488db`
-> och begärt fortsatt sanering. I den nuvarande arbetskopian har interna
-> NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
-> kodvägar tagits bort och G2/G3:s tio scenarier samt fem reparationer
-> byggts om som direkta v3-källor; separata trafikassert-orakel bevaras.
-> Full Python-svit har passerat i arbetskopian, men den nya committen måste
-> fortfarande verifieras i pinned OMNeT++/INET, Linuxpaket och browser på
-> exakt HEAD. Detta gör inte IPv4-idempotens eller §6.1 VERIFIED och innebär
-> inte att P1 är klar. För aktuell SHA, bevis och återstående grindar:
-> **läs allra först [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter
-> GitHub live**. Ingen ny PR, ingen merge, inget `main`-arbete.
+> **SANERINGSSTATUS 2026-12-14:** v3-only-refaktoreringen och direkta G2/G3-
+> källor är committade; full pinned native-matris, Static CI, browser och
+> Linuxpaket passerade på `4a0030731da0a135d54d72c5bed9dca92e60c5a5`.
+> Extended A/B/D passerade separat på samma SHA i run `49382213308`.
+> Senare commits kräver nya exakta workflow-resultat.
+> G2/G3-orakel bevaras och IPv4-ruttidempotens är fortsatt PARTIAL eftersom
+> korrigerad `libINET.so` inte ingår i produkten. P1 är IN_PROGRESS och §6.1
+> PARTIAL. För aktuell SHA, livebevis och öppna grindar: läs
+> [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera GitHub live.
+> Ingen ny PR, ingen merge och inget `main`-arbete.
 
 
 
@@ -373,7 +371,7 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 **Krav på en appomfattande arkitekturprövning och kompletteringsplan:**
 
 1. **Spårbar vision→förmåga→arkitektur→bevis-matris**: täck enhets- och modulmodell, kapslade interface/portar/gates och media, fysiska/logiska/trådlösa förbindelser, L2/L3, IPv4/IPv6, routing, switching, protokoll- och applikationskomposition, trafik, timers, dynamik, VLAN/STP/OSPF/BGP och andra relevanta installerade INET-familjer; även skalning, vendor-profiler, stödda/osupporterade modellkombinationer och säker versionsuppgradering. Detta är **arkitekturprövningsomfång**, aldrig ett obevisat påstående att alla dessa protokoll redan stöds av installerad version eller Sim.
-2. **Hela produktens genomgående livscykel:** Linux-UI och inspektörer, generella projekt/Save/Open/migration, dokumentimport och separat layout (som framtida integrerad komponent), scenarier, felinjektion, probes/testtrafik, motorstyrning och faktisk pause/step/inspect när verifierad, loggar/signaler/tillstånd, evidens/oberoende replay, felsökningsövningar, säkerhets- och licensgränser samt resurs-/processhantering. Visa var varje ansvar hör hemma utan duplicerad protokollsemantik eller parallella tidsmodeller.
+2. **Hela produktens genomgående livscykel:** Linux-UI och inspektörer, generella projekt/Save/Open och eventuella ägarbeslutade framtida schemaövergångar, dokumentimport och separat layout (som framtida integrerad komponent), scenarier, felinjektion, probes/testtrafik, motorstyrning och faktisk pause/step/inspect när verifierad, loggar/signaler/tillstånd, evidens/oberoende replay, felsökningsövningar, säkerhets- och licensgränser samt resurs-/processhantering. Visa var varje ansvar hör hemma utan duplicerad protokollsemantik eller parallella tidsmodeller.
 3. **Adversariell gap- och beroendeanalys:** klassificera varje kritisk del som `VERIFIED`, `PARTIALLY_VERIFIED`, `DESIGNED_UNPROVEN`, `MISSING`, `INCOMPATIBLE` eller `BLOCKED`, med exakt kod-/testgrund, allvarlighetsgrad, beroenden, falsifierande prov och vald korrigeringsstrategi. Undvik att kalla planer och diagram för implementation, att förväxla upstream-modulers existens med fungerande adapter och att anta att vissa få scenarier bevisar hela arkitekturen.
 4. **Riktningsbeslut:** för varje strukturellt fel bedöm `BEHÅLL` / `OMFORMA` / `ERSÄTT GRUNDEN` mot reproducerbara motbevis, kostnad/risk och konsekvens för fullbreddsvisionen. Ingen kod bevaras av prestige, men en ny motor eller ett nytt repository beslutas inte av bekvämlighet eller gissning. Undvik storskalig funktionsutbyggnad under röd arkitekturgrind.
 5. **Konkreta varierade arkitekturprov:** behåll §6 A–D som minsta verkliga multiprotokollbevis; komplettera med scenarier som utmanar nya enhets-/modulfamiljer, flera protokoll/applikationer i samma topologi, varierande interface och medier, faktisk fel-/tidssemantik, korrekt observation, oberoende motorverifiering, fail-closed och kompatibel projekt-/UI-/lagringslivscykel. Bevisen ska vara versions-/SHA-bundna, positiva och negativa. Om något framtida mål inte kan verifieras i nuvarande INET-version anges detta uttryckligen som begränsning, inte som en låtsasimplementation.

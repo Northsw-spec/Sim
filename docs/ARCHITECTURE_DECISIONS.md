@@ -1,14 +1,20 @@
 # Sim – arkitekturbeslut och accepterade gränser
 
-*Ursprung: 2026-12-05. Uppdaterad: 2026-12-06. Aktuell arkitekturkandidat finns i Draft PR #3. Äldre R0/R2-bevis är historiska och är inte merge-acceptans.*
+*Ursprunglig arkitekturhistorik: 2026-12-05–2026-12-08. PR #3 är mergad.
+Nuvarande produktkontrakt: endast NetworkDocument v3 används i publika och
+interna inläsnings-, validerings-, EngineIR-, compiler- och runtime-vägar.
+NetworkDocument v1/v2-kompatibilitet och automatisk migration stöds inte.
+Se [CURRENT_PHASE.md](CURRENT_PHASE.md) för aktuell fas och PR #6 för
+commit-bundna verifieringsresultat. Äldre ADR-noteringar nedan behålls som
+historik där de inte har ersatts av detta v3-only-beslut.*
 
 ## Beslut och ansvar
 
 | ADR | Beslut | Varför | Kontrakt |
 |---|---|---|---|
 | A1 | **En enda diskret händelsemotor**: OMNeT++ 6.4.0 + INET 4.7.0 | Ingen duplicerad protokollsimulator i Python/JS | Endast motorkörningen avgör verkliga protokollobservationer |
-| A2 | **NetworkDocument v3 är kanonisk domängraf** | En versionerad uppsättning resurser, relationer och fakta med global identitet kan omfatta skilda protokollfamiljer | v1/v2 är import-/migrationsformat, aldrig v3:s kompilator-IR; ett okänt fakta-schema får bevaras men aldrig köras |
-| A3 | **Legacy v1/v2 bevaras som kompatibilitetsportar** | Befintliga scenarier och migrationshistorik får inte förloras | Regressioner testar källtrohet, identiteter och NED/INI; stödda v3-fakta får inte återgå via en v1-formad fysisk compiler-IR |
+| A2 | **NetworkDocument v3 är den enda stödda domängrafen** | En versionerad uppsättning resurser, relationer och fakta med global identitet kan omfatta skilda protokollfamiljer | Publika och interna flöden accepterar endast v3; okända fakta får bevaras men aldrig köras. Framtida schemaövergång kräver separat ägarbeslut och verifiering |
+| A3 | **NetworkDocument v1/v2-formaten är pensionerade** | Nuvarande produkt har en enda kanonisk modell och felaktiga format får inte migreras tyst | Projekt, compiler, EngineIR och runtime avvisar v1/v2; gamla råkällor bevaras endast som hashad historik och blir inte compiler-input |
 | A4 | **Schema-validitet är inte motorförmåga** | Hindrar att UI visar ett dokument som simulatorstödd protokollfunktion | `/api/projects/validate` ger `engineCompilable` och `engineBlocker`; icke-bundna fakta ger aldrig verifieringsstatus |
 | A5 | **Compiler/runner och verifierare har olika ansvar** | Negativa kontrolltester av bevisens sanningshalt | Oracle använder skalärer, inte enbart loggtext; verifieraren återspelar rådata och NED/INI |
 | A6 | **ViewLayout är presentation** | Drag, zoom och auto-layout får inte ändra nätverksfakta | Endast `viewLayout` får innehålla koordinater |
@@ -25,8 +31,8 @@
 | A17 | **Save publicerar endast återöppningsbara projektbytes** | Serialize och Load hade olika gränser och kunde lämna ett sparat projekt som Load avvisade | En namngiven 4 MiB-gräns och samma schema-/referensvaliderare gäller före och efter atomisk publicering; Save misslyckas om verifierande Load misslyckas |
 | A18 | **Runnerns kontrollkanal är liten; manifestet är en fil** | Fulla scalarobservationer på stdout kunde överskrida appens runner-outputbudget | Versionerad kontrollpost innehåller bara körkatalog-ID, status, exitkod och manifesthash; manifestet skrivs atomiskt och öppnas via dirfd utan symlinkföljning |
 | A19 | **Okänt STP-porttillstånd är inte forwarding** | Saknad portdata tolkades som aktiv länk och kunde ge ett påhittat loopfritt träd | Observatören skiljer känd forwarding, blockerat, icke-STP och okänt; loop-/trädskalärer publiceras endast för en komplett observerad forwarding-graf |
-| A20 | **En typad, protokollneutral EngineIR** | V3 får inte bero på v1-strukturen för validering, kompilering eller protokollbindning | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; v1/v2 går via sin enda kompatibilitetsport; äldre format finns endast i ett kompatibilitetsfingeravtryck och explicita migrationsregressioner |
-| A21 | **V3-UI och breddbevis är oberoende merge-grindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | V3-native arbetsyta finns på `/advanced` med separat browser-E2E. Den aktuella scope- och evidensstatusen finns i `docs/CAPABILITY_STATUS_2026-12-12.md`; PR #3 förblir Draft tills ägaren fattat ett uttryckligt mergebeslut |
+| A20 | **En typad, protokollneutral EngineIR** | Validering, kompilering och protokollbindning ska använda samma generella IR | v3-graf → `EngineIR` → versionbundna adaptrar → NED/INI; inga document-v1/v2-portar eller formatprojektioner finns i produktflödet |
+| A21 | **UI och breddbevis är oberoende acceptansgrindar** | Typad källkompilering bevisar inte användbarhet eller korrekt protokollbeteende | YadiLab Legacy UI är produktens enda UI på `/`; import och Save/Open använder v3. Browser-E2E och native-beteende har separata bevis. PR #6 förblir Draft medan P1 är öppen |
 
 ## Beslut A22 – separerat protokollkontrakt och exekveringsprojektion
 
@@ -107,13 +113,13 @@ Den kanoniska nätverksmotorn och evidensgrindarna ändras inte av
 HTTP-omstruktureringen. Produkt- och HTTP-regressioner verifierar
 samma källa, behörighet, CSRF, arkiverade bytes och felfall.
 
-## Modulgränser (aktuell PR #3-kandidat)
+## Modulgränser (historisk PR #3-arkitektur; uppdaterad för v3-only-gränsen)
 
 ```text
 NetworkDocument v3 (kanonisk graf)
   ├─ sim/domain.py + sim/semantic_v3.py    generisk schemavalidering
   ├─ sim/engine_ir.py                       typad fysisk IR och säkerhetsvalidering
-  ├─ sim/binding_registry.py                källkontrollerat adapterregister + v1/v2-fasad
+  ├─ sim/binding_registry.py                källkontrollerat register för v3-fakta
   ├─ sim/protocol_contracts.py              protokollneutralt ägande, metadata och beroendegraf
   ├─ sim/protocol_projection.py             isolerad IR-sammansättning och effektverifiering
   ├─ sim/host_app_composition.py            deterministisk flerprotokollskomposition
@@ -121,12 +127,11 @@ NetworkDocument v3 (kanonisk graf)
   └─ sim/compiler.py                        en NED/INI-renderare från EngineIR
          └─ tools/run_scenario.py           verklig OMNeT++/INET-körning och evidens
 
-Legacy v1/v2 → sim/domain.py + sim/semantic.py → EngineIR (kompatibilitetsingång)
-Projektsave/load → sim/projects.py           validerad, atomisk persistens
+Save/Open/import → NetworkDocument v3      enda stödda dokumentkontrakt
+Projektsave/load → sim/projects.py           v3-validering, atomisk persistens
 HTTP/runner → sim/app.py                     autentisering, snapshot, run-status
 Evidens → tools/verify_evidence.py           separat verifiering av råresultat
-Webbredigering → webapp/app.js               legacy v1/v2
-V3-arbetsyta → webapp/v3.js + webapp/v3.html   kanonisk graf-CRUD/import/export
+Webbredigering → YadiLab Legacy UI på `/`    v3-graf-CRUD/import/export
 ```
 
 ## Invarianter som måste behållas
@@ -139,7 +144,7 @@ V3-arbetsyta → webapp/v3.js + webapp/v3.html   kanonisk graf-CRUD/import/expor
 6. Råa excelceller utanför rubrikens dokumenterade bredd får inte tyst tappas bort.
 7. Saknat/duplicerat råskalärvärde är `NOT_OBSERVABLE`; logg-only kontroll och enbart EXIT=0 får aldrig ge `SCENARIO_VERIFIED`.
 8. Vid en asynkron kollisionssituation får UI inte skriva över senare data med tidigare spar-/valideringssvar.
-9. Varken import eller v2-redigering får tyst reducera dokumentets fält för att passa en v1-editor.
+9. Import, Save/Open och kompilering får endast ändra källfält via explicita v3-kontrakt; gamla NetworkDocument-format avvisas och får inte tyst migreras.
 10. En källcommit utan faktisk engine-evidens är en **source-/browser-verifierad implementation**, inte en bevisat fungerande protokollsimulator.
 
 ## Slutlig acceptans och blockers
@@ -160,7 +165,7 @@ V3-arbetsyta → webapp/v3.js + webapp/v3.html   kanonisk graf-CRUD/import/expor
 
 ## Aktuell arkitekturbedömning
 
-**`REFINE` — behåll OMNeT++/INET, neutral v2-modell och versionsbundna adapters; förfina interna adapter-/compile-gränsen innan protokollbredd växer.** Typed IPv4/static routes har nu verkliga multi-interface och två-/trerouter-bevis, negativa kontrollfall samt en same-seed route repair. Den tidigare falska positiva evidensgränsen är redan riktat reparerad; ingen konkret evidens pekar på att motor eller repo behöver ersättas. Typed VLAN facts saknar INET-policy maps/tag-protocolmodell och OSPF facts saknar AS XML interface-profiler/timers/auth-observering; de fortsätter fail-closed. Aktuell 10/10-referensstatus och PR #2-outputindex finns i den översta efterföljande verifieringsuppföljningen/PR-beskrivningen.
+**`REFINE` — behåll OMNeT++/INET, den kanoniska NetworkDocument v3-grafen och versionsbundna adaptrar; fortsätt förfina adapter-/compilergränsen innan protokollbredd växer.** Typed IPv4/static routes har nu verkliga multi-interface och två-/trerouter-bevis, negativa kontrollfall samt en same-seed route repair. Den tidigare falska positiva evidensgränsen är redan riktat reparerad; ingen konkret evidens pekar på att motor eller repo behöver ersättas. Typed VLAN facts saknar INET-policy maps/tag-protocolmodell och OSPF facts saknar AS XML interface-profiler/timers/auth-observering; de fortsätter fail-closed. 10/10-referensstatus och PR #2-outputindex är historiska; PR #6:s live-checkar och `docs/CURRENT_PHASE.md` anger aktuell evidens och öppna gränser.
 
 
 ## ADR A20–A24: efter historisk R0-motormatriskontroll
@@ -201,9 +206,9 @@ A26. **Resultatbuffertbudget:** OMNeT++ vector output reserverar buffer per
   blockeras vid körkompilering. Detta rättar en bevisad allokeringsorsak; det
   är inte en host-count workaround eller en ändrad processgräns.
 
-A27. **Arkitekturbeslut `REFINE`:** behåll NetworkDocument v2, versionerade
-  adapters och en motor. Den v2→v1-projektionen är en tillfällig intern bridge,
-  inte ett framtida plugin-API. VLAN facts täcker ännu inte INET 4.7.0:s
+A27. **Historiskt arkitekturbeslut (ersatt):** den äldre planen behöll
+  NetworkDocument v2 och en intern v2→v1-projektion. Den projektionsvägen är
+  borttagen; nuvarande och framtida utveckling går genom den kanoniska v3-grafen. VLAN facts täcker ännu inte INET 4.7.0:s
   `Ieee8021qLayer`/`VlanPolicyLayer` ingress/egress maps och tag protocol;
   OSPF facts täcker inte INET:s AS XML router-/interface-typer, timer-, cost-,
   auth- eller observationstillstånd. Båda förblir avvisade vid engine compile
@@ -214,7 +219,7 @@ A27. **Arkitekturbeslut `REFINE`:** behåll NetworkDocument v2, versionerade
 
 ## Project-save concurrency: document revision and view revision (2026-12-08)
 
-`save_project_layout` intentionally changes only `layoutRevision`, leaving the network document revision unchanged. Earlier `save_project` treated `baseLayoutRevision` as optional and accepted a stale `viewLayout` when `baseRevision` still matched, silently overwriting another tab's more recent positions. For existing projects with any recorded layout revision, `save_project` now **requires an exact integer `baseLayoutRevision`**, checked under the same per-project interprocess lock as `baseRevision`. Both v1/v2 and v3 browser editors submit it. The pre-layout-revision compatibility case (current layout revision 0) remains supported for legacy callers, but stale or forged layout revision fields are never accepted.
+`save_project_layout` intentionally changes only `layoutRevision`, leaving the network document revision unchanged. Earlier `save_project` treated `baseLayoutRevision` as optional and accepted a stale `viewLayout` when `baseRevision` still matched, silently overwriting another tab's more recent positions. For existing projects with any recorded layout revision, `save_project` now **requires an exact integer `baseLayoutRevision`**, checked under the same per-project interprocess lock as `baseRevision`. Det historiska v1/v2-UI:t är avvecklat; den aktuella v3-webbläsaren skickar denna revision. Filer utan lagrad layoutrevision har fortfarande projektfilskompatibilitet med implicit layoutrevision 0; detta är inte stöd för gamla NetworkDocument-format. Stale eller förfalskade layoutrevisioner avvisas.
 
 The server now owns the `viewLayout.layoutRevision` counter in full document saves: it preserves the previous revision when presentation content is unchanged, increments it on any view-only change, prevents rollback/forgery, and retains existing revision-zero storage bytes when unchanged. An omitted `viewLayout` is never interpreted as an implicit wipe; it preserves and revalidates the current layout against the proposed network document. An adversarial project-storage test reproduces the stale overwrite and covers missing/mismatched/bool guards, forged view revisions, preserved positions, and monotonic revision changes. This protects project integrity but is **not** OMNeT++/INET protocol evidence.
 
@@ -224,14 +229,14 @@ The server now owns the `viewLayout.layoutRevision` counter in full document sav
 A new project with nonempty `viewLayout.positions`/ELK route cache, a non-default zoom, pan or stored panel/lock states **already has a persisted presentation layout**. Its server-assigned `layoutRevision` must therefore be **1**, even when the network document is initially created; an entirely default empty layout may remain revision 0 for compatibility and exact file-size tests. The browser's real 100-host save/reload smoke explicitly requires revision ≥ 1 and exposed this initialization regression. The server ignores a client-supplied initial revision such as 999 rather than treating it as authoritative. A new test covers both the empty baseline and actual initialized presentation content.
 
 
-### Classic v2-editor: persisterad layoutrevision skiljs från layoutobjektet (2026-12-08)
+### Historiskt: Classic v2-editor och persisterad layoutrevision (2026-12-08)
 
-Browser-smoke på `66af68f3` passerade den initiala 100-host-/ELK-layoutgrinden men upptäckte ett senare HTTP **409** vid upprepad projektsparning efter typad v2-VLAN-CSV-import. Den klassiska klienten härledde `baseLayoutRevision` från `state.viewLayout.layoutRevision`; den lokala `state.viewLayout` kan emellertid återskapas av asynkron dokumentvalidering och hade inget fristående fält för senast serverbekräftade revision. Den klassiska editorn spårar nu `state.baseLayoutRevision` separat från lokala geometrier, uppdaterar den vid Open/Save, återställer den vid nya projekt och använder den i båda fälten av den versionerade Save-begäran. Vid samtidig lokal dragning efter ett Save-svar får osparade koordinater ligga kvar men den persistenta revisionsbasen avancerar. Browser-smoke kontrollerar nu den faktiska serverrevisionen mot klientens bas **före** importens andra Save och visar klient-/servervärden samt toast vid fel.
+Detta beskriver det pensionerade Classic-UI:t och är inte aktuell produktfunktion. Browser-smoke på `66af68f3` passerade den initiala 100-host-/ELK-layoutgrinden men upptäckte ett senare HTTP **409** vid upprepad projektsparning efter typad v2-VLAN-CSV-import. Den klassiska klienten härledde `baseLayoutRevision` från `state.viewLayout.layoutRevision`; den lokala `state.viewLayout` kan emellertid återskapas av asynkron dokumentvalidering och hade inget fristående fält för senast serverbekräftade revision. Den klassiska editorn spårar nu `state.baseLayoutRevision` separat från lokala geometrier, uppdaterar den vid Open/Save, återställer den vid nya projekt och använder den i båda fälten av den versionerade Save-begäran. Vid samtidig lokal dragning efter ett Save-svar får osparade koordinater ligga kvar men den persistenta revisionsbasen avancerar. Browser-smoke kontrollerar nu den faktiska serverrevisionen mot klientens bas **före** importens andra Save och visar klient-/servervärden samt toast vid fel.
 
 Korrigeringen är avsedd att åtgärda en verkligt observerad Save-konflikt utan att tillåta gamla flikar skriva över nyare data. Den får inte räknas som godkänd förrän exakt nya HEAD passerar browser-E2E och projektens källtester.
 
 
-### Rotorsak verifierad för classic-UI:s 409 efter typad CSV-import (2026-12-08)
+### Historisk rotorsak för classic-UI:s 409 efter typad CSV-import (2026-12-08)
 
 Den föregående klientuppdateringen `ffc29211` gjorde den serverbekräftade `state.baseLayoutRevision` separat, men **den faktiska felkällan låg tidigare i `validateCandidate()`**. Funktionen skickade endast filtrerade `positions` och `zoom` till `/api/projects/validate`, vilket tyst tappade det redan sparade `viewLayout.layoutRevision`. Vid Open blev därför `checked.viewLayout.layoutRevision` frånvarande, och klientens sparade revisionsbas blev felaktigt 0 trots att `GET /api/projects/<id>` bevisligen hade layoutrevision 1. Det nya browser-testet gav exakt jämförelse: `baseLayoutRevision:0, viewRevision:null` mot lagrad `1`. Den starka servergrinden avvisade sedan korrekt en stale Save med HTTP 409.
 
@@ -259,4 +264,4 @@ Vid **Save** av ett befintligt projekt jämför servern nu `document.id` med **d
 
 ### Regression korrigerad: legacy-revision 0 och HTTP-idempotens (2026-12-08)
 
-Den första idempotenskorrigeringen i `d32711c5` gav två **verkliga** Static CI-fel: dels `KeyError('layoutRevision')` vid oförändrat v1/v2-projekt vars persistenta `viewLayout` **inte** innehåller en explicit revisionsnyckel (den är implicit 0), dels ett äldre HTTP-test som fortfarande förväntade ökning till revision 1 vid helt tom oförändrad layout. Layout-only Save returnerar nu `saved['viewLayout'].get('layoutRevision', 0)` utan att skriva om äldre revisions-0-filer. HTTP-smoke kräver autentiserad och CSRF-skyddad no-op som returnerar revision 0 även efter en upprepad Save, **därefter** en faktisk positionsändring som höjer layoutrevisionen till 1; båda gamla/rubbade CAS-anropen måste då avvisas med HTTP 409. Den befintliga Python-regressionen kontrollerar att de faktiska filbyten förblir identiska. Den nya HEAD måste passera CI innan korrigeringen räknas som godkänd.
+Den första idempotenskorrigeringen i `d32711c5` gav två **verkliga** Static CI-fel: dels `KeyError('layoutRevision')` vid oförändrade projektbytes vars persistenta `viewLayout` **inte** innehåller en explicit revisionsnyckel (den är implicit 0; detta avser layoutrevision, inte NetworkDocument-version), dels ett äldre HTTP-test som fortfarande förväntade ökning till revision 1 vid helt tom oförändrad layout. Layout-only Save returnerar nu `saved['viewLayout'].get('layoutRevision', 0)` utan att skriva om äldre revisions-0-filer. HTTP-smoke kräver autentiserad och CSRF-skyddad no-op som returnerar revision 0 även efter en upprepad Save, **därefter** en faktisk positionsändring som höjer layoutrevisionen till 1; båda gamla/rubbade CAS-anropen måste då avvisas med HTTP 409. Den befintliga Python-regressionen kontrollerar att de faktiska filbyten förblir identiska. Den nya HEAD måste passera CI innan korrigeringen räknas som godkänd.

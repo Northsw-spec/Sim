@@ -1,9 +1,12 @@
 # Protokollarkitektur – kanoniskt produktkontrakt
 
-**Beslut:** 2026-12-11. **Status:** PR #3 mergad 2026-12-12; aktuell fas/PR finns i [CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda
-nätverksmotorn är OMNeT++ 6.4.0 och INET 4.7.0. Detta dokument beskriver
-arkitekturens gränser och utbyggnadsmekanism; det intygar inte ett
-protokolls funktion förrän verklig native-acceptans har passerat på aktuell HEAD.
+**Beslut:** 2026-12-11, uppdaterat för v3-only-produktflödet 2026-12-14.
+**Historisk PR #3-acceptansmatris:** siffrorna och migrationsbeskrivningarna
+nedan är daterade arkitekturhistorik, inte nuvarande formatstöd. Publika och
+interna dokumentflöden accepterar endast NetworkDocument v3; ingen v1/v2-
+kompatibilitetscompiler eller migrator finns. Aktuell fas/PR finns i
+[CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda motorn är OMNeT++ 6.4.0 och
+INET 4.7.0. Protokollfunktion kräver verklig native-acceptans på aktuell HEAD.
 
 ## Acceptansmatris för arkitekturarbetet i PR #3
 
@@ -29,11 +32,11 @@ avser hela definitioner enligt Python AST.
 |---|---|---|---|
 | Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, ägarskap och relationer | Tolka ett registrerat protokoll som automatiskt fungerande |
 | Faktaschema | `sim/fact_schema.py` | Läs versionerad faktakatalog och validera typade datafält | Koppla mot en native-adapter eller härleda paket |
-| Migrationsgräns | `sim/v3_migration.py` | Lossless v1/v2-konvertering och källidentiteter | Vara den kanoniska v3-exekveringsmodellen |
+| Dokumentformatgräns | V3-only validator/compiler | Avvisar NetworkDocument v1/v2 före lagring och körning; framtida versionbyte kräver separat beslut | Migrera tyst äldre format |
 | Motor-IR | `sim/engine_ir.py` | Typade identiteter, moduler, gates, länkar, INI-verkningar och stabil namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
 | IR-validering | `sim/ir_validation.py` | Separata kontrakt för NED-gates, grupphierarki, källägarskap, anslutningar och INI-konflikter | Innehålla protokollsimulering eller grafmigrering |
 | Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
-| Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
+| Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS` för v3-fakta | Implementera nätverksprotokoll eller dokumentversionslogik |
 | Projektionsorkestrering | `sim/protocol_projection.py` | Samordna versionsbundna adapterberoenden och IR-sammansättning | Innehålla protokollspecifika specialfall |
 | Faktaprognoser | `sim/source_contracts.py` | Frysa oberoende källorakel, exakt JSON- och IR-typjämförelse | Anropa adapterrenderare |
 | Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
@@ -99,18 +102,16 @@ källa får inte skrivas om av en senare adapter.
 ## Separat NED-renderare och skalbar gruppindelning
 
 NED-generering ligger nu i `sim/ned_renderer.py` och delar endast
-literalformat med INI via `sim/render_literals.py`. Kompilatorn är
-fortsatt den enda källstyrda ingången för v1/v2-kompatibilitet och
-kanoniskt v3. NED-renderaren känner inte till paketprotokoll,
-INET-adaptrar eller PCAP.
+literalformat med INI via `sim/render_literals.py`. Kompilatorn tar endast kanonisk v3-källa och bygger EngineIR direkt.
+NED-renderaren känner inte till paketprotokoll, INET-adaptrar eller PCAP.
 
 Grupperade moduler, undergrupper och länkar indexeras **en gång** per
 ägande compound. Den tidigare per-grupp-scanningen av hela nod- och
 länkmängden är borttagen; uppdelningen har O(M+G+L) före själva
 NED-utskriften i stället för O(G·(M+G+L)). Utmatningen använder
-exakt tidigare sorteringsordning och källbaserade namn och byter
-inte nätverksmotor. Legacy-formatens hash- och bytesbeteende skyddas
-av samma regressioner som tidigare, inklusive native-matrisen.
+kanonisk, deterministisk sorteringsordning och v3-källbaserade namn och
+byter inte nätverksmotor. Regressioner kräver stabil EngineIR/NED/INI för
+semantiskt identiska v3-grafer.
 
 ## Separat INI- och native-capture-plan
 
@@ -128,7 +129,7 @@ ingen alternativ protokollsimulator och ingen egen motor.
 Det gemensamma flödet är nu:
 
 ```text
-v1/v2-kompatibilitet eller NetworkDocument v3
+NetworkDocument v3
     -> EngineIR och adapterprojektion
     -> gemensam slutvalidering
     -> ned_renderer (indexerade compound-scope)
@@ -149,23 +150,21 @@ omfattande valideringsalgoritmen ligger i `sim/ir_validation.py`
 och `sim/ir_connections.py` med eget ansvar för NED-gränssnitt, hierarkier, anslutningar,
 modelltyper och INI-ägarskapskonflikter. Det befintliga offentliga
 `validate_engine_ir(plan, inventory, ...)` är en tunn
-kompatibilitetsgräns: både legacy och v3 använder fortfarande
-**samma** slutliga validatorkontrakt.
+generell IR-valideringsgräns: alla nuvarande produktdokument är v3
+och använder samma slutliga validatorkontrakt.
 
 Denna uppdelning är strukturell, inte en lättnad av befintliga
 blockeringar eller ett nytt bevis för protokollstöd. Även det
 separerade validatorlagret versionsbinds till raw native replay
 och medföljer produktens offlinekällpaket.
 
-## Separat v3-domän, faktaschema och migration
+## Separat v3-domän och faktaschema
 
-Den tidigare `semantic_v3.py` innehöll samtidigt kanonisk grafvalidering,
-faktavärdesgrammatik och hela v1/v2-konverteringen. Dessa ansvar ligger
-nu i tre tydliga lager. `fact_schema.py` tolkar enbart den deklarativa
-`fact-model-v3.json`; `v3_migration.py` bevarar identiteter och
-historisk NED-kompatibilitet utan att vara en exekveringsmodell.
-`semantic_v3.py` är fortfarande det offentliga ingångs-API:t och
-refererar vidare till identiska migrationsfunktioner.
+`semantic_v3.py` validerar den kanoniska grafen, medan `fact_schema.py`
+tolkar deklarativa `kind@version`-kontrakt. NetworkDocument v1/v2-
+konverteringen och dess compiler-portar är borttagna. Framtida schemaövergångar
+kräver ett uttryckligt ägarbeslut, versionsbundet kontrakt och separata
+regressioner; de ändrar inte den nuvarande v3-only-gränsen.
 
 Faktakatalogens sökväg förblir dynamisk per validering. Testfixturer som
 utökar schemat kan därför byta `FACT_SCHEMAS_PATH` utan en global,
@@ -247,10 +246,8 @@ framtida breda register.
 
 ## Maskinläsbar produkttäckning i appen
 
-Appens autentiserade `GET /api/capabilities` returnerar nu både
-`typedBindingContracts` (äldre v2-kompatibilitet) och
-`graphBindingContracts` (samtliga registrerade, versionerade
-v3-protokolladaptrar). Varje v3-post har deklarerade faktaversioner,
+Appens autentiserade `GET /api/capabilities` exponerar
+`graphBindingContracts` för registrerade, versionsbundna v3-protokolladaptrar. Varje v3-post har deklarerade faktaversioner,
 beroenden, NED/INI-ägarskap, host-app-flagga, produkttyper och
 `REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED`. Fälten är
 stabilt sorterade och kommer direkt från det verkliga registryt.

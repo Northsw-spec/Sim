@@ -89,6 +89,15 @@ Repair source and repair-oracle digests:
 | `rstp-disabled-loop-control` | `f403e3ae9f4510149069369c009499ee669ea6d01aafdcf40202f38208a8bb0e` | `tests/fixtures/g3/rstp-ring.expected.json` — `2752b27026b1c094cb2fefb4a08461ca1a00f37701f70fc077be1988ba1e41bd` |
 | `rstp-mixed-interface` | `9ff0f6b0328ae73f7d29eb0716d6f001757ed1347e3b427573166c59b3a98b5f` | `tests/fixtures/g3/rstp-ring.expected.json` — `2752b27026b1c094cb2fefb4a08461ca1a00f37701f70fc077be1988ba1e41bd` |
 
-These hashes identify source/oracle bytes, not a claim that the current
-unpublished refactor has passed native execution. Re-run the complete matrix
-on the final PR SHA and retain the generated raw evidence archive.
+These hashes identify source/oracle bytes, not a claim about every later
+commit. The direct-v3 matrix and repairs passed on exact source SHA
+`4a0030731da0a135d54d72c5bed9dca92e60c5a5` with pinned OMNeT++ 6.4.0 /
+INET 4.7.0: run `49382199427`, job `151983589807`, full native workflow PASS.
+That workflow ran all ten catalogue cases and five repairs through the
+product runner, independently replayed raw observations, and uploaded artifact
+`16806196248` (`v3-pinned-raw-evidence-49382199427-attempt-1`), 52,357,457
+bytes, artifact digest
+`sha256:4c7446d67f7c8ddab36ae219ef9c5811f258160efda313ba73b7a8dc9d83e6b3`.
+The artifact and its replay belong to `4a00307`; later PR-head commits must be
+checked in [live PR Actions](https://github.com/Northsw-spec/Sim/pull/6/checks)
+and do not inherit that evidence automatically.

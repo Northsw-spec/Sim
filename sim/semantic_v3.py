@@ -228,7 +228,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     # Cross-fact source contracts are non-executable and protocol-owned.
     from .source_semantic_contracts import validate_source_semantic_contracts
     validate_source_semantic_contracts(doc)
-    # Validate native physical IR without the v1 validator or a legacy document.
+    # Validate native physical IR directly from the canonical v3 graph.
     # Unbound logical resources and contradictory *explicit* gate sizing
     # remain preservable source facts; final execution and compilation still
     # enforce all gate-size authority conflicts after adapter projection.

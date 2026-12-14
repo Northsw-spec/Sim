@@ -1,4 +1,4 @@
-"""Proven G3 802.1Q policy, migrated to explicit versioned v3 source facts."""
+"""Direct NetworkDocument v3 source for the proven G3 802.1Q policy."""
 from __future__ import annotations
 
 import json

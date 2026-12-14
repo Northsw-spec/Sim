@@ -1,4 +1,4 @@
-"""Provenance regression: migrated v3 engine probes are not catalogue repairs."""
+"""Provenance regression: typed v3 engine probes are not catalogue repairs."""
 from __future__ import annotations
 
 import hashlib

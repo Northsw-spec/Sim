@@ -15,18 +15,17 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **AKTUELL SANERINGSFAS 2026-12-14:** Användaren har provat den
-> verifierade Linuxappen från `ec907c0ce6515921568b6913b21d4c467d5488db`
-> och begärt fortsatt sanering. I den nuvarande arbetskopian har interna
-> NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
-> kodvägar tagits bort och G2/G3:s tio scenarier samt fem reparationer
-> byggts om som direkta v3-källor; separata trafikassert-orakel bevaras.
-> Full Python-svit har passerat i arbetskopian, men den nya committen måste
-> fortfarande verifieras i pinned OMNeT++/INET, Linuxpaket och browser på
-> exakt HEAD. Detta gör inte IPv4-idempotens eller §6.1 VERIFIED och innebär
-> inte att P1 är klar. För aktuell SHA, bevis och återstående grindar:
-> **läs allra först [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter
-> GitHub live**. Ingen ny PR, ingen merge, inget `main`-arbete.
+> **SANERINGSSTATUS 2026-12-14:** Produktens dokumentflöde är nu v3-only;
+> interna NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
+> vägar är borttagna. Tio G2/G3-scenarier och fem reparationer använder direkta
+> v3-källor och bevarade separata beteendeorakel. Pinned native, Static CI,
+> browser, Linuxpaket och Extended A/B/D passerade på SHA
+> `4a0030731da0a135d54d72c5bed9dca92e60c5a5`; senare HEAD kräver egna resultat.
+> Ingen v1/v2-automatmigrering tillåts. Den
+> framtida schemautvecklingens krav på explicit ägarbeslut och tester gäller
+> fortfarande. IPv4-idempotens är PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.
+> Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och live GitHub för aktuell
+> status. Ingen ny PR, ingen merge och inget `main`-arbete.
 
 
 
@@ -123,7 +122,7 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 - `NetworkDocument` är neutral, versionerad, typad och koordinatfri. Nätverksfakta, källa/proveniens och användarens layout är separata ansvarsområden.
 - Objektidentitet, ägande, interfacehierarki, relationsgraf, routinginstans, protokollinstans, application/traffic configuration och mediarelationer ska kunna representeras utan att vara bunden till en viss demonstrationsövning.
 - Validering, import, AI, automatisk mappning, layout, migrering och kompilering får aldrig gissa eller skapa saknade kablar, portar, gränssnitt, IP-adresser, gateways, VLAN, routes, protokollinstanser eller nätverkstillstånd. Detta är ett **absolut och permanent förbud**, inte en justerbar heuristik. Ofullständig information ska synliggöras, inte tyst kompletteras. Dokument utan fullständigt INET-stöd ska fortfarande kunna sparas som tydligt märkt dokumentation med synlig begränsning.
-- Schema och semantik utvecklas tillsammans med migrations- och bakåtkompatibilitetstester. Nya fält motiveras av verkliga fall, inte en lista med tomma framtidsord.
+- Schema och semantik utvecklas tillsammans med migrations- och bakåtkompatibilitetstester endast när ägaren uttryckligen godkänner en framtida NetworkDocument-version. Det skapar inte stöd för de pensionerade v1/v2-formaten. Nya fält motiveras av verkliga fall, inte en lista med tomma framtidsord.
 
 **4.2 Kapabilitetsupptäckt och bindningar**
 
@@ -152,7 +151,7 @@ Detta är krav på varje färdig arkitekturgräns, inte instruktion att genast s
 
 **En sammanhängande implementationskedja:** (1) återanvänd säker CSV/XLSX/ODS-`inspect_document` och flera ark/filer; (2) deterministisk, versionerad kolumn-/tabellmappning utan intern JSON i vanlig UI, endast entydig autoigenkänning och uttryckligt godkända ValueMaps; (3) källspårbar, temporär `ImportCandidate`, fel/konflikter och användargranskning; (4) atomisk revision till enda kanoniska `NetworkDocument v3`; (5) automatisk första, rent visuell ELK/elkjs-layout i separat `ViewLayout`, utan autosparande; (6) separat, strängt verifierad `EngineIR`/OMNeT++/INET-körning enbart när explicit fysisk underlagskompletthet finns. Ingen extra persistent grafmodell, parsermotor, simuleringsmotor eller specialfall i central controller.
 
-**Kravet på dokumenterad enhetsrelation:** när originalet uttryckligen anger A–B men saknar portändpunkter ska dokumentationsgrafen kunna visa en tydligt märkt icke-exekverbar länk med källspår. Gör en schema-/migrationstestgranskning av en typad v3-relation (förslag `network.documented-connection`, inte ett slutligt fastställt namn). Detta är ALDRIG automatiskt `network.physical-link` och får ALDRIG konverteras till INET-kabel. Visa `MISSING_SOURCE`/`DOCUMENT_ONLY`, håll körning `BLOCKED` och förhindra att inkompletta relationsfakta tyst tappas i kompilatorn. Dokumentationsvy och körbar topologi är två olika produktförmågor.
+**Kravet på dokumenterad enhetsrelation:** när originalet uttryckligen anger A–B men saknar portändpunkter ska dokumentationsgrafen kunna visa en tydligt märkt icke-exekverbar länk med källspår. Gör en schemaversionerings- och persistensgranskning av en typad v3-relation (förslag `network.documented-connection`, inte ett slutligt fastställt namn). Detta är ALDRIG automatiskt `network.physical-link` och får ALDRIG konverteras till INET-kabel. Visa `MISSING_SOURCE`/`DOCUMENT_ONLY`, håll körning `BLOCKED` och förhindra att inkompletta relationsfakta tyst tappas i kompilatorn. Dokumentationsvy och körbar topologi är två olika produktförmågor.
 
 **Presentation:** nätverksdokument utan X/Y ska få automatisk första layout efter Apply och utan separat klick, men med separat Save. Layout får bara flytta befintliga bekräftade objekt och linjer, aldrig skapa nätverksfakta. Förklara i visningen skillnaden mellan streckad dokumentationsrelation och fysisk portbunden kabel via etikett/legend och källhänvisning, inte enbart färg. Följ revisions-/stale-kontroll, bevara manuell layout tills omlayout uttryckligen begärs och låt layoutfel lämna kanoniskt dokument oskadat.
 
@@ -250,7 +249,7 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 
 **Auktoritativ aktuell fas och aktivt PR-nummer:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Vid varje ny konversation kontrolleras live-läget först. Tidigare instruktioner att för alltid använda PR #3 eller behålla flera brancher gäller inte längre.
 
-**Stående användarbeslut 2026-12-12:** PR #3 och PR #4 är mergade. Båda tidigare tillfälliga brancherna har raderats. GitHub hade endast `main` och inga öppna PR före starten av [PR #5](https://github.com/Northsw-spec/Sim/pull/5), som endast synkroniserar P0:s slutstatus och nästa P1-fas. PR #5 är mergad och den tillfälliga branchen är raderad. **Inga parallella PR:er eller brancher; ingen merge utan uttryckligt godkännande.** Varje ny konversation läser [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först och verifierar live GitHub-tillstånd. Fas DONE får endast anges när exakt-SHA-verifiering och aktiva skyddsregler faktiskt är bevisade.
+**Historisk statussekvens per 2026-12-12:** PR #3 och PR #4 är mergade. Båda tidigare tillfälliga brancherna har raderats. GitHub hade endast `main` och inga öppna PR före starten av [PR #5](https://github.com/Northsw-spec/Sim/pull/5), som endast synkroniserar P0:s slutstatus och nästa P1-fas. PR #5 är mergad och den tillfälliga branchen är raderad. **Inga parallella PR:er eller brancher; ingen merge utan uttryckligt godkännande.** Varje ny konversation läser [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först och verifierar live GitHub-tillstånd. Fas DONE får endast anges när exakt-SHA-verifiering och aktiva skyddsregler faktiskt är bevisade.
 
 **Första uppladdningen av `MASTERPROMPT.md` och detta styrdokument i ett faktiskt tomt repository får göras som grundläggande bootstrap.** Därefter gäller normal PR-styrning.
 

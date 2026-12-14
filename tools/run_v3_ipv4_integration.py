@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Run typed NetworkDocument v2 IPv4/static-route cases on pinned INET.
+"""Run NetworkDocument v3 IPv4/static-route cases on pinned INET.
 
 This suite delegates execution to tools/run_scenario.py and delegates evidence
-replay to tools/verify_evidence.py. Its traffic probes are explicit PingApp
-test stimuli in inetOverrides; this does not bind the v2 traffic fact model.
+replay to tools/verify_evidence.py. Its PingApp stimuli are explicit test-only
+INI settings in inetOverrides; they do not bind network.traffic.icmp@2.
 """
 from __future__ import annotations
 

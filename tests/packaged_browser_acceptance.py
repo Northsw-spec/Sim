@@ -608,8 +608,7 @@ def reject_import_evidence_changes(manifest: Path, evidence: dict, verify, outpu
 
 
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
-           run_id: str, manifest_hash: str, *, migrated: bool = False,
-           reachable: bool | None = None) -> None:
+           run_id: str, manifest_hash: str, *, reachable: bool | None = None) -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         with tarfile.open(output / "browser-run-evidence.tar.gz") as archive:
@@ -675,12 +674,9 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         host_module = binding.get("nedName") or (
             "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
         )
-        if migrated:
-            assert source["id"] == "g2-direct-hosts"
-            assert {relation["id"] for relation in source["relations"]} == {"host-link"}
         replies = [entry for entry in evidence["scalars"]
                    if entry["name"] == "pingRxSeq:count"
-                   and (migrated or entry["module"].endswith(f".{host_module}.app[0]"))]
+                   and entry["module"].endswith(f".{host_module}.app[0]")]
         assert len(replies) == 1 and int(replies[0]["rawValue"]) > 0, replies
 
 

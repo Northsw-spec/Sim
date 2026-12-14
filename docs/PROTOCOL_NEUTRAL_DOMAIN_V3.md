@@ -1,11 +1,15 @@
 # Sim: protokollneutral domänmodell v3
 
-Status: arkitekturkandidat i separat Draft-PR. Detta är inte ett påstående om generell INET-funktionsbredd.
+Status: historisk arkitekturdesign från 2026-12-06. Den aktiva produktgränsen
+är nu kanonisk `NetworkDocument v3` genom hela inläsning, validering, EngineIR,
+kompilering, Save/Open och körning. NetworkDocument v1/v2 läses eller migreras
+inte. Aktuell fas, acceptansbevis och kvarvarande begränsningar finns i
+[docs/CURRENT_PHASE.md](CURRENT_PHASE.md) och
+[docs/P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md).
 
-Aktuell scope, native acceptans och kvarvarande begränsningar finns i
-[PR #3 capability status](CAPABILITY_STATUS_2026-12-12.md). Detta dokument
-behåller den ursprungliga arkitekturdesignens historik; körbevis är alltid
-commit-bundet.
+Designprinciperna nedan gäller där de stämmer med det uttryckliga v3-only
+kontraktet. Äldre migreringsförslag är ersatta och får inte tolkas som
+produktfunktion. Körbevis är alltid commit-bundet.
 
 ## Kanonisk modell
 
@@ -23,25 +27,47 @@ Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i
 2. Allt ägarskap och alla referenser är explicit dokumenterade; okända eller borttagna ID:n, dubbla globala ID:n, cykliskt ägarskap även mellan protokollfakta och dubbla kabelanslutningar avvisas. Referensgrafen får däremot innehålla cykler där protokollet behöver det.
 3. Det fysiska NED-gateregistret måste motsvara samtliga deklarerade INET-gates exakt. Nätverkets okända eller ännu ej bundna resurser behålls i dokumentet men hindrar exekvering tills verifierad adapter finns.
 4. Faktatyper utan installerat/schema-matchande kontrakt får sparas som dokumentation. Inga sådana fakta får exekveras via ett annat protokolls adapter, även om basnamnet är lika och versionen skiljer.
-5. V3-körning sammanställs via det separata versionsbundna registret i `sim/binding_registry.py`. IPv4/statisk route (`@1`), ICMP-trafikstimulus (`@2`), typad OSPFv2, RSTP samt INET-specifik VLAN-policy har nu källkodsimplementerade konfigurationsadaptrar, med faktisk INET-konfiguration, inte Python-simulerad routing. INET 4.7.0 är versionslåst. V2 och v3 sänks direkt till en gemensam normaliserad IPv4→INET-renderare; v3 går inte genom v2-adaptern. Den fysiska NED/INI-kompilatorn tar nu en typad protokollneutral EngineIR. V3 bygger IR direkt från grafresurserna; v1/v2 går in genom en isolerad kompatibilitetsport. Renderaren delar ett enda IPv4→INET-lowering-steg. V3 validerar fysisk topologi genom samma typade EngineIR-kontrakt som används för generering, utan att konstruera ett v1-dokument; en äldre formatprojektion finns kvar endast för explicit migrationsregression.
+5. V3-körning sammanställs via det versionsbundna registret i `sim/binding_registry.py`. IPv4/statisk route (`@1`), ICMP-trafikstimulus (`@2`), typad OSPFv2, RSTP och INET-specifik VLAN-policy har källkodsimplementerade adaptrar och använder faktisk INET-konfiguration. INET 4.7.0 är versionslåst. `EngineIR` byggs direkt från den kanoniska v3-grafen; den gemensamma NED/INI-kompilatorn och renderaren tar enbart denna IR. Det finns ingen intern NetworkDocument v1/v2-kompatibilitetsport eller formatprojektion. Varje ny faktatyp kräver sin egen versionsbunden adapter och native-bevis.
 6. Den råa `inetOverrides`-vägen får inte konkurrera med en typad adapters ägarskap. Kontrollen av dubbel auktoritet sker i adaptern och är fail-closed.
 7. Felsökningens gamla XML-reparationspolicy får inte felaktigt certifiera v3-dokument; en framtida generell kausal reparationsmodell kräver en egen acceptansgrind.
 
-## Kompatibilitet och migration
+## Formatstöd och framtida schemaövergångar
 
-V1 och v2 fortsätter att läsas enligt sina tidigare kontrakt. `migrate_v1_to_v3` och `migrate_v2_to_v3` bevarar topologi, namngivna binds och de sju befintliga familjerna av typade fakta. Den gamla v1/v2-modellen är inte den nya kanoniska datamodellen, utan en kompatibilitetsgräns. `POST /api/projects/migrate` med `targetVersion: 3` migrerar till v3; standard utan `targetVersion` är fortsatt v2 för befintligt UI.
+Aktuella produkt-API:er, projektsparning, validering och kompilering accepterar
+endast `NetworkDocument v3`. V1/v2-inläsare, migratorer, redigeringsvägar och
+kompatibilitetskompilatorer har tagits bort. Negativa regressioner kräver att
+äldre dokument avvisas före projekt- eller körningsändringar. Ingen automatisk
+konvertering erbjuds.
 
-API, projektlagring och körserver kan ta emot v3. `/advanced` är en separat v3-native arbetsyta med graf-/faktaredigering, source-faithful projekt- och CSV/XLSX/ODS-import, explicita kolumnmappningar, atomisk validering och körinitiering. Den gamla v1/v2-redigeraren har egen kompatibilitetsgrind och har inte förvandlats till en v3-projektion.
+En framtida NetworkDocument-version kräver ett nytt ägarbeslut, ett explicit
+versionskontrakt och separata migrations-/bakåtkompatibilitetstester innan
+övergången införs. Detta är ett framtida arkitekturkrav, inte stöd för v1/v2.
+Godkända CSV/XLSX/ODS-importer producerar v3 genom uttrycklig källmappning;
+dokumenterade relationer blir inte automatiskt exekverbara portar eller kablar.
 
 ## Testgrindar
 
-- Källkod: migrationsprov från samtliga nio referensfixturer, samtliga befintliga familjer, ett externt deklarerat BGP-schemakontrakt, underkända referenser, cykler, dubbel ID/port, VLAN-konflikter, versionerade fakta och v2/v3-identisk typad NED/INI.
-- Verklig motor: åttafallsmatrisen för IPv4/statisk routing kan köras med `python3 tools/run_typed_v2_integration.py --document-version 3 --engine-root <path> --output <path>`. Detta bevisar de avgränsade IPv4-scenarierna, inte IPv6, OSPF, VLAN eller bred INET-integrering.
-- Innan arkitekturen får ett brett acceptansbeslut återstår typade och exekverade VLAN/STP, OSPF och minst en olikartad modellkategori genom **samma v3-kontrakt**, utan att centrala valideraren eller körservern byggs om protokoll för protokoll.
+- Källkod: direkt v3-validering och kompilering, negativ avvisning av v1/v2,
+  källägarskap, cykler, dubbletter, port-/VLAN-konflikter och deterministisk
+  EngineIR/NED/INI-utdata. G2/G3-proveniens tester kontrollerar att alla tio
+  katalogkällor och fem reparationskällor är direkt v3 och behåller separata
+  ursprungliga orakel.
+- Verklig motor: den pinnade OMNeT++ 6.4.0 / INET 4.7.0-matrisen kör genom
+  produktens v3-compiler och runner; varje råobservation återspelas separat.
+  Commit-bundna resultat och artefakter finns i PR #6 och
+  [`tests/G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
+- Arkitekturbredd och enskilda protokoll förblir avgränsade till faktiskt
+  verifierade profilfall; v3-stöd eller kompilering i sig bevisar inte generell
+  INET-integrering.
 
 ## Kända begränsningar
 
-V3 är en robustare protokollneutral grund, inte en färdig täckning av hela INET. Schemakatalogen är en deklarativ representation, inte automatiserad upptäckt av alla upstream-parametrar. Användargränssnittets breda v3-användbarhet, djupare medie-/logikadapterprov och generell bevisad kausal feldiagnostik har separata produktgrindar. Äldre giltiga v2-dokument kan återanvända samma ID i olika objektsamlingar. Migreringen ger sådana kolliderande ID:n deterministiska, unika v3-identiteter och bevarar deras ursprung i `sourceIdentity` (samling och tidigare ID); alla explicita referenser skrivs om konsekvent. Modulers ursprungliga NED-identitet och länkarnas käll-ID bevaras vid legacyprojektion. En otillåten eller okänd källidentitet avvisas.
+V3 är en protokollneutral grund, inte en färdig täckning av hela INET.
+Schemakatalogen är deklarativ och upptäcker inte automatiskt alla upstream-
+parametrar. UI-användbarhet, medie-/logikadapterprov och kausal feldiagnostik
+har separata acceptansgrindar. Äldre NetworkDocument-format accepteras inte och
+ID-normalisering/migration hör inte till den aktuella körvägen. Okända eller
+otillåtna källidentiteter avvisas.
 
 
 ## Tillagd explicit ICMP-trafikfamilj @2 – 2026-12-06
@@ -86,18 +112,12 @@ och settings genererar identiska artefakter även när källans top-level-listor
 ändrar ordning. Stabilt dokument-ID, revision och exakta setting-värden ingår
 fortfarande i identiteten. Det gäller inte åtskilda semantiska förändringar.
 
-Vid explicit migration v1→v3 eller v2→v3 lagras endast ett begränsat
-`migrationMetadata` med `sourceSchemaVersion` och
-`namingPolicy: legacy-ordered-v1`. Den historiska ordningskänsliga hashen
-behålls då avsiktligt för kompatibilitet med äldre NED/INI-utdata och tester.
-Metadatat är **inte ett säkerhetsbevis eller en användarbehörighet**, utan
-versionsbunden namnkompatibilitet. Det ingår inte i motsvarande v1/v2-projektion.
-Felaktiga eller okända metadatafält avvisas innan kompilering.
+Kanoniskt v3-namngivningskontrakt: identiska nätverksfakta, relationer och
+inställningar ger samma nätverksnamn oberoende av irrelevanta listordningar.
+Dokumentfältet `migrationMetadata` och den äldre ordningskänsliga policyn
+`legacy-ordered-v1` avvisas; inga migreringsmetadata krävs eller tolkas.
+Regressioner kontrollerar både stabilt `EngineIR` och identisk NED/INI-utdata.
 
-För verklig v3-native körning av skalmatrisen avlägsnas uttryckligen det
-legacy-migreringsmetadata som sattes när en äldre fysisk topologi användes
-som startfixtur; alla exekverbara IP- och trafiksemantiker är fortfarande
-typade v3-fakta. Därmed verifierar motormatrisen även den kanoniska namnvägen.
 
 ## Fysiska media och leverantörsspecifik beteendeprofil
 
@@ -968,7 +988,7 @@ Nu kan **betrodd Python-kod** skicka ett explicit v3-registry genom
 `compile_document(..., bindings=...)` vidare till
 `project_v3_for_engine` och dess existerande projektion. Med
 `bindings=None` används oförändrat det vanliga produktregistret;
-v1/v2-dokument får inte en tyst ignorerad registry-parameter.
+dokument med `schemaVersion != 3` avvisas explicit; v3-registry-parametern ignoreras aldrig tyst.
 
 Ett nytt source-only integrationstest bygger nu en riktig NED-instans
 av `inet.applications.ipapp.IpApp` och genererar INI-värden
@@ -1703,10 +1723,10 @@ författade kanalparametrar. Även legitima men hittills
 **inte exekverbara** tills de fått separat
 native- och negativkontroll.
 
-Kontrollen körs både i `validate_physical_execution()`
+Kontrollen körs i `validate_physical_execution()`
 för v3-källdokument och i den gemensamma
 `compile_document()`-vägen för direkt deklarerade
-`ethg`-/`pppg`-kablar i v1/v2/v3.
+`ethg`-/`pppg`-kablar i v3.
 Källan kan fortfarande sparas och redigeras;
 `engine_binding_readiness` rapporterar då
 `UNVERIFIED_CHANNEL_PARAMETER` i stället för att

@@ -17,16 +17,32 @@
 
 ## Aktuell saneringsstatus – G2/G3 och interna v1/v2-kodvägar
 
-I arbetskopian har compiler, domänvalidering, semantisk validering, migration
-och EngineIR begränsats till `NetworkDocument v3`. Alla tio G2/G3-katalogfall
-och fem negativa/reparationsfall använder explicita v3-fixturer. De äldre
-v1-källornas SHA-256 och ursprungliga, separata beteendeassert-orakel finns
-i [`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md). Python-sviten
-passerade 1 152 tester i arbetskopian. Färsk pinned-native-matris,
-paketerad Linux-acceptans och browserkontroll för slutlig commit krävs innan
-detta räknas som integrerat verifierat. G2/G3 och P1 är fortsatt IN_PROGRESS;
-§6.1 är PARTIAL. Status för exakt SHA och GitHub-körningar finns i
-[`CURRENT_PHASE.md`](CURRENT_PHASE.md) och Draft PR #6.
+Commit `95a58a66fb0885bd9c1da5d33a3a34d27bcaaa41` tog bort interna
+NetworkDocument v1/v2-vägar för domän, semantic, migration, EngineIR och
+compiler. Publika API:er, projektlagring och direkta `AppState`-anrop accepterar
+endast v3. Alla tio G2/G3-katalogfall och fem reparationer använder direkta
+v3-fixturer; separata beteendeassert-orakel och råkällornas hashhistorik är
+bevarade i [`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
+
+På SHA `4a0030731da0a135d54d72c5bed9dca92e60c5a5` passerade Static CI-run
+[49382199134](https://github.com/Northsw-spec/Sim/actions/runs/49382199134)
+med 1 158 Python-tester och browser-jobb; Linuxrun
+[49382199077](https://github.com/Northsw-spec/Sim/actions/runs/49382199077)
+passerade paketerad app/Chromium/native/replay; pinned native-run
+[49382199427](https://github.com/Northsw-spec/Sim/actions/runs/49382199427)
+passerade hela matrisen, inklusive 10/10 G2/G3-katalogfall och 5/5 reparationer.
+Native-råarkiv: artifact `16806196248`, 52 357 457 byte,
+`sha256:4c7446d67f7c8ddab36ae219ef9c5811f258160efda313ba73b7a8dc9d83e6b3`.
+Linuxpaket: artifact `16803358964`, SHA-256
+`d6651061de0c172e992c6b013b7fe96e54665635ee90e7dcc73f2a10b6ad6d13`.
+Det manuella Extended-run `49382213308`, job `151983649356`, passerade A/B/D
+på samma SHA; artifact `16807578520` (28 881 418 byte,
+`sha256:ff37f7b320e86966fc17f3db555d3c82a5f5f9d33dda7aa1291efa60ac4f8c89`)
+bevarar rapporter och resursmätningar. Raw native evidence artifact
+`16804913323` är 52 349 293 byte (`sha256:c750801f86e294a7ed23a075586347cbee9de97c3d212695e41921f67dde2fd4`).
+Dessa exakta resultat gäller `4a00307`; senare HEAD-status och run-ID:n står i
+[live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 
 
@@ -43,7 +59,7 @@ detta räknas som integrerat verifierat. G2/G3 och P1 är fortsatt IN_PROGRESS;
 - Browserprovet observerar båda tillfälliga DOM-stegen i dokumentationsillustrationen. En lokal Chromium-körning hann förbi steg två under en skärmbild. Det nya provet kontrollerar båda stegens ruttmarkeringar, kontroller och frånvaro av paketmarkörer innan slutbilden tas.
 - Main-attesteringen väljer byggjobbets uppladdade artefakt-ID och kontrollerar exakt två revisionsbundna arkivnamn mot kontrollsumman från byggjobbet. Skrivbehörigheter för OIDC och attestering är begränsade till det separata main-jobbet. Kryptografisk releaseattestering väntar på en legitim main-körning.
 
-[Ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) kräver två Static CI-kontexter från GitHub Actions (integration `15368`). Som extra skydd bör ägaren lägga till de stabila kontexterna `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)` med samma app. Båda huvudjobben ska köra för varje PR mot main. Väntande eller uteblivna checkar saknar acceptansbevis. GitHub kan behandla en skippad check som godkänd, så den lokala grinden kräver faktiskt körda och godkända obligatoriska jobb och steg. Extended-jobbet och main-attesteringen ska inte bli obligatoriska PR-kontexter.
+[Ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) kräver för närvarande två Static CI-kontexter från GitHub Actions (integration `15368`): `Python contracts and static checks (no engine claimed)` och `Real supported browser UI smoke (engine unavailable on purpose)`. Den administrativa grinden är därför öppen för native/Linux-bortfall. Rekommendationen är att samma GitHub Actions-app (integration ID `15368`) även kräver de stabila kontexterna `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)`. Kör båda jobben på varje PR-head utan path-filter och tillåt endast senaste attempt med slutförd `success` på exakt PR-head. `pending`, `queued`, `skipped`, `cancelled`, saknad check/job/steg eller felaktig/utebliven råartefakt får inte räknas som godkänt; GitHub kan annars behandla vissa skippade checks som godkända. Ändra inte rulesetet utan ägarbeslut. Extended-jobbet och main-attesteringen ska inte bli obligatoriska PR-kontexter; PR-körningar ska aldrig få OIDC- eller attesteringens skrivbehörighet.
 
 PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. Ägaren behöver en skyldighet till oberoende granskning av workflow, grind och beviskod, eller ett obligatoriskt workflow vars källa skyddas separat från PR:n. Separata statuskontexter täcker oavsiktligt bortfall av arbetsflöden. Ruleset-grinden är öppen tills ett administrativt skydd för tillitsgränsen är verifierat.
 
@@ -154,10 +170,14 @@ P1 förblir **IN_PROGRESS**. Denna dokumentuppdatering ändrar inte produktkod e
 
 ## Resultatstatus
 
+> Tabellen nedan är en historisk snapshot från tidigare PR-heads. Den är inte
+> aktuell status för NetworkDocument v1/v2-stöd; aktuell produktgräns är v3-only
+> enligt saneringsstatusen överst och live-resultat i PR #6.
+
 | Status | Område | Underlag och avgränsning |
 |---|---|---|
 | **PARTIAL** | Källimport till v3 | Testade explicita mappningar importerar element, länkar och fakta från CSV, XLSX och ODS; hash, blad, rader, celler och användarens exkluderingar bevaras. Importerad graf jämförs med källgrafen. G5-SIM-beteende saknar ännu packet/routing-assertions på den importerade topologin. |
-| **PARTIAL** | Migrering och återläsning | De provade v1/v2-projekten migreras till v3; dokument-ID, fysiska länkar och `ViewLayout` bevaras genom export/import och Save/Open. Importerat v3-projekt når verklig pinned-motor och replay, men dess körningsstatus `ENGINE_TESTED` med noll semantiska assertions räcker inte som trafikbeteendebevis. |
+| **PARTIAL** | V3-projekt, persistens och återläsning | Endast `NetworkDocument v3` accepteras. V1/v2-projektmigrering är pensionerad; äldre Save/Open-resultat hör till historiska profiler. Importens källtrohet, projektrevision och semantiskt native-beteende är separata grindar. |
 | **VERIFIED** | Lagring, samtidighet och replay | Browserprovet avvisar korrupt projekt utan arbetsyteförlust, provar `503 LOCAL_IO_ERROR` och lyckad omförsökning, kör två samtidigt antagna native-runs med separata journaler och återspelar råbevis separat. Två samtidiga exporter jämför varje arkivmedlems SHA-256 med originalexporten. |
 | **VERIFIED** | Process- och återhämtningsgränser | Source CI regressionsprov täcker säkra flertrådade launcher-anrop, arvda resursgränser, processgruppsavbrytning, återtag av avbrutna journaler, rollback vid `fsync`/valideringsfel, begränsningar och autentiserad evidensåtkomst. Produktlaunchers använder inte `preexec_fn`. |
 | **VERIFIED** | §6 A–D, för de angivna profilerna | De avgränsade A–D-fallen körs genom v3 → EngineIR → verkliga INET → råbevis/replay. Det obligatoriska pinned-underlaget har 97 fall: **90 beteendeassertade och 7 konstruktionstestade (`ENGINE_TESTED`)**. De senare räknas inte som beteendebevis. |
@@ -180,7 +200,7 @@ På den första gränssnittsrevisionen passerade lokalt 1 185 tester, inklusive 
 | v3, layout och lagring | PARTIALLY_VERIFIED, behåll | `sim/projects.py` lagrar ViewLayout separat. `tests/test_import_documentation.py` sparar och öppnar Router-A och Switch-B utan portar. Både batch och live måste avvisa relationen före start. Layoutgeometri provas separat i `tests/documentation_overview_test.mjs`. |
 | EngineIR och kablar | PARTIALLY_VERIFIED, behåll | `sim/compiler.py` duplicerade gatefamiljer utanför portregistret. Direktlänkar använder nu registrets media. `tests/test_compiler_layer_boundaries.py` provar motstridiga registreringar och EthernetHub. Gatebaserad uppslagning kan inte särskilja två medier med samma gatenamn. Sådan registrering stoppas. |
 | Logiska interface | VERIFIED inom prövade kontrakt | Ny familj kräver registrering och egen modellkontroll. IPv4, association, liveinspektion och trafikstöd kräver separata adapterbevis. |
-| Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar medium till Ethernet. Länkbrott och återhämtning prövar verklig INET-tid. Upprepad identisk carrier-signal saknar injektion. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får därmed ingen generell inspektionsrätt. Kräv native-journal och replay för varje ny profil. |
+| Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar medium till Ethernet. Länkbrott och återhämtning prövar verklig INET-tid. Samma-state carrier-signaler har en native-injektions-/replayprobe; OSPF-resultatet är stabilt men direktanslutna IPv4-rutter omsätts fortfarande av en annan lyssnare. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får ingen generell inspektionsrätt. |
 | Körning, åtkomst och evidens | PARTIALLY_VERIFIED, behåll | `sim/app.py`, `sim/live_control.py` och `tools/verify_evidence.py` avgränsar start, styrning och replay. Testa fel token, tappad kanal, trunkerat manifest och omstart enligt live- och soakproven. Resursgränser utöver dessa laster är öppna. |
 
 **G5-DOC** omfattar explicit dokumentationsimport med källceller och dokumentationsrelationer. **G5-SIM** avser separat den explicit mappade CSV/XLSX/ODS-kedjan i `tests/packaged_browser_acceptance.py`. Paketerad körning når verklig motor och replay, men de importerade körningskvittona har noll semantiska assertions och `packetDeliveryVerifiedByTimeline: false`; därför är G5-SIM beteendeacceptans **PARTIAL**. Preview, Apply och Save/Open gäller endast befintliga profiler. Ingen generell automatisk mappning godkänns. Aktuella CI-resultat anges per revision i PR #6.
@@ -229,7 +249,13 @@ Browserprovet i [tests/packaged_browser_acceptance.py](../tests/packaged_browser
 
 Source-only Chromium-smoken i Static CI driver även den dokumenterade XLSX-profilen. Dess 16 rapportomslagsblad och okända kolumner visas var för sig i förhandsgranskning och full import. Kandidatknappen förblir spärrad tills varje post uttryckligen exkluderats; kvittot anger besluten, medan originalarbetsboken och dess hash bevaras.
 
-v1- och v2-formaten i detta prov är dokumenterade projektformat. v2-fixturen skapas av den riktiga v1→v2-migratorn, inte av en separat nätverksmodell. Båda migreras till giltig `NetworkDocument v3`; källidentitet, länk-ID:n och vykoordinater round-trippar genom Save/Open. Ett gammalt XML-konfigurationsfält hålls granskningsbar källdata; motorstart blockeras tills användaren uttryckligen anger typade IPv4- och ICMP-fakta. CSV/XLSX/ODS-importen jämförs sedan mot motorn genom den vanliga EngineIR/INET-vägen och råutdata verifieras av separat replay.
+Historisk G5-profil (formatstöd sedan pensionerat): ett äldre testflöde läste
+v1/v2-projekt och migrerade dem till v3. Det beskriver inte aktuell produkt-
+funktion och migreringsvägen är borttagen. Nuvarande projekt, import, Save/Open
+och körning använder endast `NetworkDocument v3`. Godkänd tabellimport kräver
+fortsatt uttrycklig källmappning; dokumentationsrelationer skapar inte kablar.
+Native-paketbeteende och oberoende replay redovisas separat från importens
+källtrohet.
 
 Parsern exekverar inte kalkylbladsformler och avvisar makro-/extern entitetsunderlag och osäkra ZIP/XML-strukturer. Tabeller är begränsade till 5 000 rader och 200 kolumner; arkiv, filer, mappningar och den samlade v3-recordbudgetten har kodade gränser. Överskridanden ger fel före kandidatutökning. Dokument som saknar verifierade portar, ändpunkter eller bindningar blir inte en exekverbar länk. Importen är fortfarande en expert-/kolumnmappad väg, inte generell automatisk tolkning av godtyckliga arbetsböcker.
 
@@ -282,7 +308,7 @@ och övriga avgränsningar redovisas i [Draft PR #6](https://github.com/Northsw-
 
 | Visionens del | Status | Kod-/bevisgrund och nästa falsifierande prov |
 |---|---|---|
-| Kanonisk identitet, layout, projekt, migrering | **VERIFIED för v1/v2 och v3-flödena ovan** | `NetworkDocument v3`, separat `ViewLayout`, atomiskt projektlager och browser Save/Open. Lägg till fler historiska revisioner innan bred migrationsgaranti. |
+| Kanonisk identitet, layout, projekt, persistens | **PARTIAL** | Nuvarande produktflöde accepterar endast `NetworkDocument v3`; v1/v2-inläsning och automatisk migration är pensionerade. Atomiskt projektlager och Save/Open har separata regressionsprov. Äldre avsnitt om formatmigration är historik, inte aktuellt stöd. |
 | Interface, gates, kapsling och fysiska medier | **PARTIAL** | Kapslad NED-komposition, explicit Ethernet/PPP och den nya källgranskade EthernetHub-`ethg[]`-enhetsadaptern är positivt/negativt verifierade i avgränsade nativefall. Okänt medium bevaras men stoppas; utöka resterande medietyper separat. |
 | L2, L3, routing och protokoll/applikationskomposition | **PARTIAL** | A–D och 97-fallsmatrisen påvisar varierad verklig trafik och fel. IPv6/NDP, BGP, bred OSPF, allmän AP/WLAN och andra kombinationer återstår. |
 | Adapter-/kompilatorgräns | **PARTIAL** | Protokollkontraktets beroende-DAG och ordningsoberoende registrering testas; kärnlagren importerar inte konkreta adaptrar. Ny EthernetHub-enhetsadapter använder det deklarativa fysiska registret utan central kompilatorändring. Nästa nya protokoll/mediafamilj kräver fortsatt positiv och negativ native-verifiering. |
@@ -293,11 +319,11 @@ och övriga avgränsningar redovisas i [Draft PR #6](https://github.com/Northsw-
 
 ### P1-exitbedömning
 
-Den här ändringen åtgärdar verifierade brister och täcker §6 A–D:s minimiprover i angivna profiler. En ny fysisk EthernetHub-enhetsadapter har passerat två separata native-beteendeprov med oberoende replay utan kompilatorspecialfall. Den bounded soakprofilen är också implementerad som obligatoriskt pinned-CI-steg. Extended soak, cleanup-jämförelsen och upprepad-process-resultaten länkas i PR #6 och förblir avgränsade evidensresultat; de bevisar inte obegränsad stabilitet eller generell frånvaro av minnesläckor. Det räcker inte för att markera P1 `DONE`: samma-state carrier-dubbelnotifiering saknar direkt runtime-injektionsväg och §6.1:s importbredd och bredare adapterfidelitet återstår. **Kommersiell licens-/distributionsutredning är inte ett P1-hinder eftersom Sim enligt ägarens beslut är gratis och icke-kommersiell.** P1 förblir `IN_PROGRESS` tills relevanta tekniska slutjobb passerar exakt slutlig kod-head, OSPF:s gränser accepteras och ägaren beslutar fasavslut. Merga inte utan uttryckligt godkännande.
+Den här ändringen åtgärdar verifierade brister och täcker §6 A–D:s minimiprover i angivna profiler. En ny fysisk EthernetHub-enhetsadapter har passerat två separata native-beteendeprov med oberoende replay utan kompilatorspecialfall. Den bounded soakprofilen är också implementerad som obligatoriskt pinned-CI-steg. Extended soak, cleanup-jämförelsen och upprepad-process-resultaten är avgränsade evidensresultat; de bevisar inte obegränsad stabilitet eller generell frånvaro av minnesläckor. Den verkliga same-state OSPF-signalproben verifierar OSPF-återhämtning men visar fortfarande direktanslutna IPv4-rutter som onödigt tas bort och återläggs av en annan lyssnare. Därför är produktintegrerad IPv4-idempotens PARTIAL. §6.1:s importbredd och bredare adapterfidelitet återstår. **Kommersiell licens-/distributionsutredning är inte ett P1-hinder eftersom Sim enligt ägarens beslut är gratis och icke-kommersiell.** P1 förblir `IN_PROGRESS` tills relevanta tekniska slutjobb passerar exakt slutlig kod-head, OSPF:s gränser accepteras och ägaren beslutar fasavslut. Merga inte utan uttryckligt godkännande.
 
 ## Interaktiv motorstyrning
 
-I `/advanced` startar **Starta interaktivt** ett kanoniskt v3-dokument och pausar efter initiering före första händelsen. Den vanliga batchknappen använder fortsatt OMNeT++:s ordinarie sekventiella schemaläggare. För interaktiv körning väljer produktens runner den versionsbundna `SimLiveScheduler`. I den pinnade källan hämtar `src/cmdenv/cmdenv.cc` en händelse via `cSimulation::takeNextEvent()` och kör den med `executeEvent()`. Bryggan använder `cSequentialScheduler` för kön och läser `getEventNumber()`, `getSimTime()` och nästa möjliga meddelandes destinationsmodul på motortråden. Steg bekräftas vid nästa händelsegräns, eller när en avslutande händelse leder till att motorn slutför körningen.
+I produktens enda UI på `/` startar **Starta interaktivt** ett kanoniskt v3-dokument och pausar efter initiering före första händelsen. Den vanliga batchknappen använder fortsatt OMNeT++:s ordinarie sekventiella schemaläggare. För interaktiv körning väljer produktens runner den versionsbundna `SimLiveScheduler`. I den pinnade källan hämtar `src/cmdenv/cmdenv.cc` en händelse via `cSimulation::takeNextEvent()` och kör den med `executeEvent()`. Bryggan använder `cSequentialScheduler` för kön och läser `getEventNumber()`, `getSimTime()` och nästa möjliga meddelandes destinationsmodul på motortråden. Steg bekräftas vid nästa händelsegräns, eller när en avslutande händelse leder till att motorn slutför körningen.
 
 HTTP styr bara en namngiven körning via dess privata kanal. Skrivning kräver appens vanliga lokala autentisering och en separat förmåga för körningen. Ett sekvensnummer förhindrar upprepning av gamla kommandon. HTTP kvitterar antagning, och motorn kvitterar utfallet. Befintliga väggklocks-, process- och resursgränser täcker även paus. Den interaktiva körningen är väggklockstaktad för att lämna tid åt kommandon. Blir klienten frånkopplad gäller den vanliga applivscykeln och 180 sekunders motorgräns. Linux behöver byggverktyg första gången bryggan byggs lokalt.
 

@@ -74,12 +74,10 @@ class OspfSourceBindingTests(unittest.TestCase):
         shuffled["elements"].reverse()
         shuffled["relations"].reverse()
         shuffled["facts"].reverse()
-        # This migrated-v1 document deliberately retains legacy-ordered
-        # source identity: the COMPLETE generated network digest therefore
-        # changes if input ordering changes. That is a compatibility
-        # guarantee, not an OSPF bug. Test only the adapter's invariant:
-        # identical source router IDs map to identical scoped Router XML.
+        # Canonical v3 projection and OSPF XML must ignore irrelevant
+        # element, relation, and fact list order.
         first_plan, second_plan = EngineIR.from_graph(doc), EngineIR.from_graph(shuffled)
+        self.assertEqual(first_plan.stable_fingerprint(), second_plan.stable_fingerprint())
         first = project_v3_ospfv2_to_ir(doc, first_plan, INV)
         second = project_v3_ospfv2_to_ir(shuffled, second_plan, INV)
         self.assertEqual(first_plan.resolved_ned_names()[2],
@@ -90,6 +88,16 @@ class OspfSourceBindingTests(unittest.TestCase):
                           if x.path == "ospf.ospfConfig")
         self.assertEqual(ET.tostring(ET.fromstring(first_xml)),
                          ET.tostring(ET.fromstring(second_xml)))
+        first_compiled = compile_document(doc, INV)
+        second_compiled = compile_document(shuffled, INV)
+        self.assertEqual(
+            (first_compiled.network_type, first_compiled.ned_path,
+             first_compiled.ned_source, first_compiled.ini_source,
+             first_compiled.module_names),
+            (second_compiled.network_type, second_compiled.ned_path,
+             second_compiled.ned_source, second_compiled.ini_source,
+             second_compiled.module_names),
+        )
 
     def test_two_scoped_ospf_routers_with_same_leaf_name_have_distinct_xml_paths(self):
         # This is an adapter-level structural unit test, NOT an

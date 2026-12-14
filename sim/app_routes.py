@@ -32,8 +32,8 @@ class UnknownApiRoute(LookupError):
 def _require_product_v3(document: Any) -> None:
     """Public product endpoints accept one canonical document format only.
 
-    Internal v1/v2 fixtures remain available for independent INET replay until
-    their test coverage has been migrated. They are NOT public product formats.
+    Both custom projects and reference scenarios use canonical NetworkDocument
+    v3. Versioned assertion rubrics are separate contracts, not document formats.
     """
     if not isinstance(document, dict) or type(document.get("schemaVersion")) is not int or document["schemaVersion"] != 3:
         raise ValueError("Only NetworkDocument v3 is supported; v1/v2 have no migration or runtime compatibility")
