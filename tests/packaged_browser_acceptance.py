@@ -535,12 +535,17 @@ def portless_documentation_flow(browser, page, origin: str, access_key: str, out
                 };
                 document.querySelector("#preview-documentation-approve").click();
                 await started;
-                document.querySelector("#preview-dialog").close();
+                const dialog=document.querySelector("#preview-dialog");
+                const closed=new Promise(resolve=>dialog.addEventListener("close",resolve,{once:true}));
+                dialog.close();
+                await closed;
+                dialog.showModal();
                 release();
             }finally{window.fetch=realFetch;}
         }""")
         expect(legacy.locator("#preview-documentation-approve")).to_be_enabled()
         expect(legacy.locator("#count-nodes")).to_have_text("0")
+        legacy.locator("#preview-close").click()
         preview()
         legacy.locator("#preview-documentation-approve").click()
         expect(legacy.locator("#topology [data-node-id]")).to_have_count(2)

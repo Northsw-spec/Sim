@@ -1,5 +1,13 @@
 # P1 – integrerad acceptans
 
+## Avgränsade G5-profiler
+
+Den paketerade importacceptansen använder samma versionsbundna custom-run-assertioner och replay som övriga Sim. Den explicita IPv4-källan ger sex ICMP-svar. Den matchade källan utelämnar en deklarerad statisk rutt och ger noll svar trots sex sändningar. INET:s IPv4-dump kontrolleras för destinationsinterface och installerad respektive utebliven rutt. PingApp och mottagarens ARP-skalär styrker profilen inom dessa observationsgränser. En fullständig paketväg ingår inte i provet.
+
+Portlös XLSX-dokumentation provas via Preview, avbruten Apply under riktig servervalidering, retry, Save/Open och nekad start. Lagringsproven injicerar skriv-, ersättnings- och synkfel i den verkliga projektlagringen. De kontrollerar att föregående projekt går att läsa med identisk layout, proveniens och dokumentrevision samt att parallella Save med samma revision har exakt en vinnare.
+
+CI-resultat, råbevis och separata statusbeslut för G5-SIM och G5-DOC publiceras i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6). Avsnitten nedan bevarar historiska observationer på respektive revision. Hela §6.1 är fortsatt **PARTIAL** och P1 är **IN_PROGRESS**.
+
 ## Exact-head-revalidering på dokument-HEAD 3ade6702279ca0fcf115335a50170198699dcb31
 
 Produktkoden var oförändrad från c14295fa52bab435e2ab03a288df43ec308c8cce; 3ade670 ändrade endast fas- och soakdokument. Följande kontroller exekverades på exakt dokument-HEAD 3ade670 och passerade:

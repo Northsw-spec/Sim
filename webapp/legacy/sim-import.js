@@ -305,6 +305,15 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     externalDocumentationDecisions:null,
     inspectionGeneration:0,externalDocumentationRecognized:false
   };
+  const dialogGenerations=new Map();
+  for(const id of ["preview-dialog","external-dialog"]){
+    dialogGenerations.set(id,0);
+    $(id).addEventListener("close",()=>dialogGenerations.set(id,dialogGenerations.get(id)+1));
+  }
+  function guardApproval(id,matchesCandidate){
+    const generation=dialogGenerations.get(id);
+    return ()=>$(id).open && dialogGenerations.get(id)===generation && matchesCandidate();
+  }
   const error=e=>notify("Källgranskning avvisad: "+(e?.message||String(e)));
   const bind=(id,fn)=>$(id)?.addEventListener("click",()=>Promise.resolve()
     .then(fn).catch(error));
@@ -412,7 +421,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     try{
       await applyCandidate(candidate.document,{documentationOnly:true,
         sourceTitle:candidate.sourceTitle,
-        isCurrent:()=>$("external-dialog").open && info.externalDocumentCandidate===candidate});
+        isCurrent:guardApproval("external-dialog",()=>info.externalDocumentCandidate===candidate)});
       $("external-dialog").close();
       info.lastReceipt=candidate.receipt;
       info.externalDocumentCandidate=null;
@@ -518,7 +527,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
             try{
               await applyCandidate(candidate.document,{documentationOnly:true,
                 sourceTitle:candidate.sourceTitle,
-                isCurrent:()=>$("preview-dialog").open && info.previewCandidate===candidate});
+                isCurrent:guardApproval("preview-dialog",()=>info.previewCandidate===candidate)});
               $("preview-dialog").close();
               info.lastReceipt=candidate.receipt;
               info.previewCandidate=null;info.previewFiles=[];
@@ -897,8 +906,8 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         "Kandidaten är inaktuell eller saknar explicit godkännande.");
     const candidate=info.candidate;
     await applyCandidate(candidate.document,{
-      isCurrent:()=>$("external-dialog").open && info.candidate===candidate &&
-        $("external-warning").checked
+      isCurrent:guardApproval("external-dialog",()=>info.candidate===candidate &&
+        $("external-warning").checked)
     });
     $("external-dialog").close();
     info.lastReceipt=candidate.receipt;
