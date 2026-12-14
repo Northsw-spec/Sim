@@ -1,0 +1,120 @@
+--- a/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc
++++ b/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc
+@@ -10,5 +10,7 @@
+ #include "inet/networklayer/ipv4/Ipv4RoutingTable.h"
+ 
+ #include <algorithm>
++#include <memory>
+ #include <sstream>
++#include <vector>
+ 
+@@ -669,42 +671,67 @@
+-void Ipv4RoutingTable::updateNetmaskRoutes()
+-{
+-    // first, delete all routes with src=IFACENETMASK
+-    for (unsigned int k = 0; k < routes.size(); k++) {
+-        if (routes[k]->getSourceType() == IRoute::IFACENETMASK) {
+-            auto it = routes.begin() + (k--); // '--' is necessary because indices shift down
+-            Ipv4Route *route = *it;
+-            routes.erase(it);
+-            invalidateCache();
+-            ASSERT(route->getRoutingTable() == this); // still filled in, for the listeners' benefit
+-            emit(routeDeletedSignal, route);
+-            delete route;
+-        }
+-    }
+-
+-    // then re-add them, according to actual interface configuration
+-    // TODO say there's a node somewhere in the network that belongs to the interface's subnet
+-    // TODO and it is not on the same link, and the gateway does not use proxy ARP, how will packets reach that node?
+-    PatternMatcher interfaceNameMatcher(netmaskRoutes, false, true, true);
+-    for (int i = 0; i < ift->getNumInterfaces(); i++) {
+-        NetworkInterface *ie = ift->getInterface(i);
+-        if (ie->isUp() && ie->hasCarrier() && interfaceNameMatcher.matches(ie->getFullName())) {
+-            auto ipv4Data = ie->findProtocolData<Ipv4InterfaceData>();
+-            if (ipv4Data && ipv4Data->getNetmask() != Ipv4Address::ALLONES_ADDRESS) {
+-                Ipv4Route *route = createNewRoute();
+-                route->setSourceType(IRoute::IFACENETMASK);
+-                route->setSource(ie);
+-                route->setDestination(ipv4Data->getIPAddress().doAnd(ipv4Data->getNetmask()));
+-                route->setNetmask(ipv4Data->getNetmask());
+-                route->setGateway(Ipv4Address());
+-                route->setAdminDist(Ipv4Route::dDirectlyConnected);
+-                route->setMetric(ipv4Data->getMetric());
+-                route->setInterface(ie);
+-                route->setRoutingTable(this);
+-                auto pos = upper_bound(routes.begin(), routes.end(), route, RouteLessThan(*this));
+-                routes.insert(pos, route);
+-                invalidateCache();
+-                emit(routeAddedSignal, route);
+-            }
+-        }
+-    }
+-}
++void Ipv4RoutingTable::updateNetmaskRoutes()
++{
++    PatternMatcher interfaceNameMatcher(netmaskRoutes, false, true, true);
++    std::vector<std::unique_ptr<Ipv4Route>> wanted;
++    // Construct the exact route attributes of the pinned upstream implementation.
++    for (int i = 0; i < ift->getNumInterfaces(); ++i) {
++        NetworkInterface *ie = ift->getInterface(i);
++        if (!ie->isUp() || !ie->hasCarrier() || !interfaceNameMatcher.matches(ie->getFullName()))
++            continue;
++        auto ipv4Data = ie->findProtocolData<Ipv4InterfaceData>();
++        if (!ipv4Data || ipv4Data->getNetmask() == Ipv4Address::ALLONES_ADDRESS)
++            continue;
++        std::unique_ptr<Ipv4Route> route(createNewRoute());
++        route->setSourceType(IRoute::IFACENETMASK);
++        route->setSource(ie);
++        route->setDestination(ipv4Data->getIPAddress().doAnd(ipv4Data->getNetmask()));
++        route->setNetmask(ipv4Data->getNetmask());
++        route->setGateway(Ipv4Address());
++        route->setAdminDist(Ipv4Route::dDirectlyConnected);
++        route->setMetric(ipv4Data->getMetric());
++        route->setInterface(ie);
++        wanted.push_back(std::move(route));
++    }
++
++    auto equivalent = [](const Ipv4Route *left, const Ipv4Route *right) {
++        return left->getSourceType() == right->getSourceType()
++            && left->getSource() == right->getSource()
++            && left->getDestination() == right->getDestination()
++            && left->getNetmask() == right->getNetmask()
++            && left->getGateway() == right->getGateway()
++            && left->getAdminDist() == right->getAdminDist()
++            && left->getMetric() == right->getMetric()
++            && left->getInterface() == right->getInterface();
++    };
++
++    for (size_t i = 0; i < routes.size();) {
++        Ipv4Route *existing = routes[i];
++        if (existing->getSourceType() != IRoute::IFACENETMASK) {
++            ++i;
++            continue;
++        }
++        auto match = std::find_if(wanted.begin(), wanted.end(),
++                                  [&](const std::unique_ptr<Ipv4Route>& candidate) {
++                                      return equivalent(existing, candidate.get());
++                                  });
++        if (match != wanted.end()) {
++            // Keep the original route pointer and DO NOT emit spurious -R/+R.
++            wanted.erase(match);
++            ++i;
++            continue;
++        }
++        routes.erase(routes.begin() + i);
++        invalidateCache();
++        ASSERT(existing->getRoutingTable() == this);
++        emit(routeDeletedSignal, existing);
++        delete existing;
++    }
++    for (auto& pending : wanted) {
++        Ipv4Route *route = pending.get();
++        auto pos = upper_bound(routes.begin(), routes.end(), route, RouteLessThan(*this));
++        routes.insert(pos, route);
++        route->setRoutingTable(this);
++        pending.release();
++        invalidateCache();
++        emit(routeAddedSignal, route);
++    }
++}
