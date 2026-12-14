@@ -14,11 +14,26 @@
 > körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
+>
+> **AKTUELL SANERINGSFAS 2026-12-14:** Användaren har provat den
+> verifierade Linuxappen från `ec907c0ce6515921568b6913b21d4c467d5488db`
+> och begärt fortsatt sanering. **Gör inte likhetstecken mellan v3-only
+> produkt-API och avvecklade interna v1/v2-kodgrenar.** Den historiska
+> elvafallsmatrisen för skalning har nu porterats till direkt v3 och
+> lagts i obligatorisk pinned-native-CI, med ursprungliga orakel och
+> oberoende raw replay bevarade. Denna nyare HEAD kräver egna gröna
+> Static/Chromium-, Linux-/packaged- och OMNeT++/INET-jobb. De äldre
+> compiler/domain/semantic/EngineIR-bryggorna och G2/G3-scenariokatalogen
+> återstår och får inte bara raderas. För nästa exakta HEAD,
+> aktuellt testläge, återstående skuld och nästa steg: **läs allra först
+> [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter GitHub live**.
+> Ingen ny PR, ingen merge, inget `main`-arbete.
 
 
 
-**Version:** 1.9<br>
-**Datum:** 2026-12-12<br>
+
+**Version:** 1.10<br>
+**Datum:** 2026-12-14<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
