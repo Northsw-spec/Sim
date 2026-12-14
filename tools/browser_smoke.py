@@ -132,6 +132,20 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#dhcp-pcap-open").click()
                     expect(page.locator("#dhcp-pcap-file")).to_be_visible(timeout=12000)
                     page.locator("#dhcp-pcap-close").click()
+                    # The former form editor's unique native-root and live-run
+                    # tools must now be accessible inside this same canvas.
+                    page.locator("#native-root-open").click()
+                    expect(page.locator("#native-root-dialog")).to_be_visible(timeout=12000)
+                    expect(page.locator("#native-root-type")).to_be_visible(timeout=12000)
+                    page.locator("#native-root-close").click()
+                    page.locator("#native-run-open").click()
+                    expect(page.locator("#native-run-panel")).to_be_visible(timeout=12000)
+                    expect(page.locator("#native-run-start")).to_be_enabled(timeout=12000)
+                    expect(page.locator("#native-run-interactive")).to_be_visible(timeout=12000)
+                    # No duplicate v3 form page or fallback emulator.
+                    for retired in ("/v3.js", "/v3.css", "/v3-run.js",
+                                    "/v3-native-root.js", "/v3-renderer.js"):
+                        assert page.request.get(origin + retired).status == 404, retired
                     assert not page_errors, page_errors
                     print(json.dumps({
                         "browserUi": "PASS",
@@ -141,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
                         "renderedNodes": 47, "documentedLinks": 46, "zones": 15,
                         "v3SaveOpen": "PASS",
                         "dhcpPcapSameWorkbench": "PASS",
+                        "nativeRootAndLiveRunSameWorkbench": "PASS",
+                        "retiredFormEditorAssets": "NOT_SERVED",
                         "pageErrors": page_errors,
                     }, indent=2))
                 finally:

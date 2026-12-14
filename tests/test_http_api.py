@@ -98,35 +98,27 @@ class HttpApiTests(unittest.TestCase):
                         "/app.js", "/classic-runs.js"):
             self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
 
-        script_status, script = self.call("GET", "/v3.js", authenticated=False)
-        self.assertEqual(script_status, 200)
-        self.assertIn(b"SimV3Dhcp.create", script)
-        self.assertIn(b'id="dhcp-pcap-dialog"', page)
-        module_status, module = self.call(
-            "GET", "/v3-dhcp.js", authenticated=False)
-        self.assertEqual(module_status, 200)
-        self.assertIn(b"/api/tools/dhcp-pcap/analyze", module)
-        self.assertIn(b"DHCP-PCAP", module)
+        # No second form editor is served; all native tools use one YadiLab v3 UI.
+        for retired_asset in ("/v3.js", "/v3.css", "/v3-run.js",
+                              "/v3-native-root.js", "/v3-renderer.js",
+                              "/v3-dhcp.js", "/styles.css"):
+            self.assertEqual(self.call("GET", retired_asset, authenticated=False)[0], 404)
+        status, module = self.call("GET", "/legacy/sim-native-workbench.js",
+                                   authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"attachNativeWorkbench", module)
+        self.assertIn(b"/api/runs", module)
+        self.assertIn(b"controlToken", module)
+        self.assertIn(b"simulation.nativeRoot", module)
         proof_status, proof_module = self.call(
             "GET", "/run-proof-label.js", authenticated=False)
         self.assertEqual(proof_status, 200)
         self.assertIn(b"CONSTRUCTION_ONLY", proof_module)
-        run_status, run_module = self.call("GET", "/v3-run.js", authenticated=False)
-        self.assertEqual(run_status, 200)
-        self.assertIn(b"/api/runs", run_module)
-        self.assertIn(b"SimRunProof.describe", run_module)
-        native_status, native_module = self.call(
-            "GET", "/v3-native-root.js", authenticated=False)
-        self.assertEqual(native_status, 200)
-        self.assertIn(b"SimV3NativeRoot", native_module)
-        self.assertIn(b"native-root-icmp-probe", native_module)
+        self.assertIn(b'src="/run-proof-label.js"', page)
         self.assertLess(page.index(b'src="/api-client.js"'),
                         page.index(b'src="/legacy/sim-ui.js"'))
-        self.assertNotIn(b'src="/v3.js"', page)
-        renderer_status, renderer_module = self.call(
-            "GET", "/v3-renderer.js", authenticated=False)
-        self.assertEqual(renderer_status, 200)
-        self.assertIn(b"SimV3Renderer", renderer_module)
+        self.assertLess(page.index(b'src="/run-proof-label.js"'),
+                        page.index(b'src="/legacy/sim-ui.js"'))
 
     def test_public_product_routes_reject_v1_v2_without_migration(self):
         for version in (1, 2):

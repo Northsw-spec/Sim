@@ -900,14 +900,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
                 return
         assets = {
-            "/styles.css": "styles.css",
             "/api-client.js": "api-client.js",
-            "/v3.css": "v3.css",
-            "/v3.js": "v3.js",
-            "/v3-renderer.js": "v3-renderer.js",
-            "/v3-dhcp.js": "v3-dhcp.js",
-            "/v3-run.js": "v3-run.js",
-            "/v3-native-root.js": "v3-native-root.js",
             "/run-proof-label.js": "run-proof-label.js",
             "/ui-lifecycle.js": "ui-lifecycle.js",
             "/favicon.svg": "favicon.svg",

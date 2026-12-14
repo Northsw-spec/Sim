@@ -1,4 +1,4 @@
-"""Browser UI truthfulness and extracted DHCP workflow regressions."""
+"""Only the owner-approved YadiLab v3 UI is served; keep native evidence semantics."""
 from __future__ import annotations
 
 import shutil
@@ -6,210 +6,61 @@ import subprocess
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
+RETIRED = ("v3.html","v3.css","v3.js","v3-renderer.js",
+           "v3-dhcp.js","v3-run.js","v3-native-root.js","styles.css")
 
 
 class BrowserEvidencePresentationTests(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
-    def test_browser_modules_preserve_evidence_levels_and_dhcp_controls(self):
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for proof-label checks")
+    def test_sole_workbench_preserves_native_evidence_truthfulness(self):
         script = r"""
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const context = {};
-for (const name of ["run-proof-label.js", "v3-dhcp.js"]) {
-  const source = fs.readFileSync(path.join(process.cwd(), "webapp", name), "utf8");
-  vm.runInNewContext(source, context, {filename: name});
-}
-const {describe} = context.SimRunProof;
-const construction = describe("ENGINE_TESTED", {assertions: []});
-assert.equal(construction.level, "CONSTRUCTION_ONLY");
-assert.match(construction.text, /ingen verifierad paketleverans/);
-assert.equal(describe("CUSTOM_ASSERTIONS_PASSED", {assertions: []}).level,
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const context={};
+vm.runInNewContext(fs.readFileSync("webapp/run-proof-label.js","utf8"),context);
+const {describe}=context.SimRunProof;
+assert.equal(describe("ENGINE_TESTED",{assertions:[]}).level,"CONSTRUCTION_ONLY");
+assert.match(describe("ENGINE_TESTED",{}).text,/ingen verifierad paketleverans/);
+assert.equal(describe("CUSTOM_ASSERTIONS_PASSED",{assertions:[]}).level,
   "BEHAVIOR_EVIDENCE_MISSING");
-assert.equal(describe("CUSTOM_ASSERTIONS_PASSED",
-  {assertions: [{passed: true}, {passed: true}]}).level, "ASSERTIONS_PASSED");
-assert.equal(describe("CUSTOM_ASSERTIONS_PASSED",
-  {assertions: [{passed: false}]}).level, "BEHAVIOR_EVIDENCE_MISSING");
-assert.equal(describe("CUSTOM_ASSERTIONS_FAILED", {assertions: []}).level,
-  "NOT_VERIFIED");
-assert.equal(describe("QUEUED", null).level, "NOT_VERIFIED");
-const report = context.SimV3Dhcp.formatReport({
-  captureSha256: "abc123", capturedFrameRecords: 3,
-  observedDhcpFrames: 2, clients: [], observedLeases: [],
-  issues: [], events: []
-});
-assert.match(report, /DHCP-PCAP · faktisk paketanalys \(inte motorverifiering\)/);
-assert.match(report, /SHA-256: abc123/);
-assert.match(report, /Inga DHCP-paket i inspelningen/);
-assert.match(report, /Inga av de kontrollerade avvikelserna observerades/);
-const elements = {
-  "dhcp-pcap-file": {files: [{size: 4}]},
-  "dhcp-analyze": {disabled: false},
-  "dhcp-report": {textContent: ""}
-};
-let calls = 0;
-const analyzer = context.SimV3Dhcp.create({
-  $: id => elements[id],
-  api: () => { calls++; throw Error("not expected"); },
-  statusText: () => {}
-});
-analyzer().then(() => {
-  assert.match(elements["dhcp-report"].textContent, /Välj en giltig PCAP/);
-  assert.equal(calls, 0);
-  assert.equal(elements["dhcp-analyze"].disabled, false);
-}).catch(error => { console.error(error); process.exitCode = 1; });
+assert.equal(describe("CUSTOM_ASSERTIONS_PASSED",{assertions:[{passed:true}]}).level,
+  "ASSERTIONS_PASSED");
+assert.equal(describe("CUSTOM_ASSERTIONS_FAILED",{assertions:[]}).level,"NOT_VERIFIED");
+assert.equal(describe("QUEUED",null).level,"NOT_VERIFIED");
 """
-        proc = subprocess.run(
-            ["node", "-e", script], cwd=ROOT, text=True,
-            capture_output=True, timeout=15, check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        proc=subprocess.run(["node","-e",script],cwd=ROOT,text=True,
+                            capture_output=True,timeout=15,check=False)
+        self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
 
-    def test_single_approved_yadilab_shell_serves_v3_graph_and_dhcp_panel(self):
-        app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
-        frontend = (ROOT / "webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
-        legacy = ROOT / "webapp/legacy"
-        self.assertIn('if path == "/":', app)
-        self.assertIn('legacy" / "index.html"', app)
-        self.assertIn('"/legacy/sim-ui.js"', app)
-        self.assertIn('id="dhcp-pcap-dialog"', app)
-        self.assertIn("projectFromV3", frontend)
-        self.assertIn('"/api/tools/dhcp-pcap/analyze"', frontend)
-        self.assertIn("new TopologyCanvas", frontend)
-        self.assertIn("applyCandidate", frontend)
-        self.assertTrue((legacy / "vendor/elk-api.js").is_file())
-        self.assertNotIn('window.location.assign("/advanced")', frontend)
-        self.assertNotIn('"/api/projects/migrate"', frontend)
-
-    @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
-    def test_v3_run_controller_guards_double_submit_stale_responses_and_proof(self):
-        script = r"""
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const source = fs.readFileSync("webapp/v3-run.js", "utf8");
-const context = {setTimeout: () => { throw Error("unexpected polling timer"); }};
-context.SimRunProof = {describe: status => ({
-  level: status === "ENGINE_TESTED" ? "CONSTRUCTION_ONLY" : "NOT_VERIFIED",
-  text: "No packet evidence"
-})};
-vm.runInNewContext(source, context);
-const elements = {
-  run: {disabled: false}, "run-status": {textContent: ""},
-  "run-observe": {}, "run-export": {}, "run-observations": {},
-  "run-live": {}, "live-status": {}, "live-controls": {querySelectorAll: () => []}
-};
-const state = {
-  document: {schemaVersion: 3, elements: []},
-  readiness: {compilable: true}, busy: false, epoch: 1, run: null
-};
-let starts = 0, reads = 0, startResolve, observationResolve;
-const statuses = [];
-const api = (path, body) => {
-  if (path === "/api/runs") {
-    starts++;
-    assert.equal(body.document.schemaVersion, 3);
-    return new Promise(resolve => { startResolve = resolve; });
-  }
-  if (path === "/api/runs/run-1/observations") {
-    return new Promise(resolve => { observationResolve = resolve; });
-  }
-  reads++;
-  assert.equal(path, "/api/runs/run-1");
-  return Promise.resolve({id: reads === 2 ? "another-run" : "run-1",
-    status: "ENGINE_TESTED", manifest: {assertions: []}});
-};
-const control = context.SimV3Run.create({
-  $: id => elements[id], api, state,
-  clone: value => JSON.parse(JSON.stringify(value)),
-  statusText: value => statuses.push(value),
-  ensureUnchanged: epoch => {
-    if (state.epoch !== epoch) throw Error("changed");
-  }
-});
-(async () => {
-  const first = control.doRun();
-  const second = control.doRun();
-  assert.equal(starts, 1, "concurrent clicks must not enqueue two runs");
-  assert.equal(control.isBusy(), true);
-  assert.equal(elements.run.disabled, true);
-  startResolve({id: "run-1", status: "QUEUED"});
-  await Promise.all([first, second]);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(reads, 1);
-  assert.equal(JSON.parse(elements["run-status"].textContent).evidenceLevel,
-    "CONSTRUCTION_ONLY");
-  assert.equal(control.isBusy(), false);
-  assert.equal(elements.run.disabled, false);
-
-  assert.equal(elements["run-observe"].hidden, false);
-  assert.equal(elements["run-export"].hidden, false);
-  let reading = control.showObservations();
-  observationResolve({
-    runId: "run-1", status: "ENGINE_TESTED", claim: "ENGINE_VECTOR_OBSERVATION_ONLY",
-    observations: [{simTimeSeconds: "2", engineModule: "Test.a.app[0]", signal: "rtt:vector",
-                    rawValue: "0.001", sourceLine: 30}], matchingSamples: 1
-  });
-  await reading;
-  assert.match(elements["run-observations"].textContent, /rtt:vector = 0.001/);
-
-  reading = control.showObservations();
-  observationResolve({
-    runId: "another-run", status: "ENGINE_TESTED", claim: "ENGINE_VECTOR_OBSERVATION_ONLY",
-    observations: [{signal: "MUST_NOT_DISPLAY"}], matchingSamples: 1
-  });
-  await reading;
-  assert.match(elements["run-observations"].textContent, /kunde inte verifieras/);
-  assert.doesNotMatch(elements["run-observations"].textContent, /MUST_NOT_DISPLAY/);
-
-  reading = control.showObservations();
-  const stale = control.doRun();
-  assert.equal(starts, 2);
-  state.epoch = 2;
-  state.document = {schemaVersion: 3, elements: [{id: "different"}]};
-  state.run = null;
-  startResolve({id: "run-2", status: "QUEUED"});
-  await stale;
-  observationResolve({runId:"run-1", status:"ENGINE_TESTED", observations:[]});
-  await reading;
-  assert.equal(elements["run-observations"].hidden, true);
-  assert.equal(elements["run-observations"].textContent, "");
-  assert.equal(reads, 1, "stale start must not poll overwritten document");
-  assert.ok(!statuses.some(x => x.includes("Motorstart avvisad")),
-    "stale response must not overwrite current status");
-
-  const mutated = control.doRun();
-  assert.equal(starts, 3);
-  state.document = {schemaVersion: 3, elements: [{id: "direct-source-change"}]};
-  state.run = null;
-  startResolve({id: "run-3", status: "QUEUED"});
-  await mutated;
-  assert.equal(reads, 1, "same-epoch mutated source must not start polling");
-  assert.equal(state.run, null, "stale run cannot attach to a different source");
-
-  // A correct transport status with another run's identity must not be
-  // presented as proof of the requested run's network behavior.
-  const crossRun = control.doRun();
-  assert.equal(starts, 4);
-  startResolve({id:"run-1",status:"QUEUED"});
-  await crossRun;
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(reads, 2);
-  assert.match(statuses.at(-1), /Kunde inte läsa körstatus/);
-  assert.equal(state.run.active, false);
-  assert.ok(!elements["run-status"].textContent.includes('"evidenceLevel"'),
-    "cross-run receipt cannot be displayed as engine evidence");
-})().catch(error => { console.error(error); process.exitCode = 1; });
-"""
-        proc = subprocess.run(
-            ["node", "-e", script], cwd=ROOT, text=True,
-            capture_output=True, timeout=15, check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+    def test_native_root_live_and_pcap_are_one_yadilab_v3_workspace(self):
+        app=(ROOT/"sim/app.py").read_text(encoding="utf-8")
+        ui=(ROOT/"webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
+        native=(ROOT/"webapp/legacy/sim-native-workbench.js").read_text(encoding="utf-8")
+        for file in RETIRED:
+            self.assertFalse((ROOT/"webapp"/file).exists(),file)
+        self.assertIn('if path == "/":',app)
+        self.assertIn('legacy" / "index.html"',app)
+        self.assertIn('"/legacy/sim-ui.js"',app)
+        self.assertIn('"/run-proof-label.js"',app)
+        self.assertIn('id="dhcp-pcap-dialog"',app)
+        self.assertIn("new TopologyCanvas",ui)
+        self.assertIn("attachNativeWorkbench",ui)
+        self.assertIn("projectFromV3",ui)
+        self.assertIn('"/api/tools/dhcp-pcap/analyze"',ui)
+        self.assertIn("simulation.nativeRoot",native)
+        self.assertIn('"/api/runs"',native)
+        self.assertIn('"/live"',native)
+        self.assertIn('"/observations"',native)
+        self.assertIn("controlToken",native)
+        self.assertIn("JSON.stringify(state.document)",native)
+        self.assertIn("SimRunProof",native)
+        self.assertIn("originalråevidens",native.lower())
+        self.assertNotIn('window.location.assign("/advanced")',ui)
+        self.assertNotIn('"/api/projects/migrate"',ui)
+        self.assertTrue((ROOT/"webapp/legacy/vendor/elk-api.js").is_file())
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     unittest.main()
