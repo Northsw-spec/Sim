@@ -89,7 +89,7 @@ class DirectV3Ipv4IntegrationTests(unittest.TestCase):
             {row["id"]: row["code"] for row in _source_negative_checks(INVENTORY)},
             {
                 "bad-address-mask": "INVALID_FACT_VALUE",
-                "wrong-owner-egress": "MISSING_REFERENCE",
+                "wrong-owner-egress": "INVALID_FACT_REFERENCE",
                 "competing-configurator-override": "DUPLICATE_SEMANTIC_AUTHORITY",
                 "competing-node-configurator-binding": "DUPLICATE_SEMANTIC_AUTHORITY",
             },
