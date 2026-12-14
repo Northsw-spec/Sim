@@ -176,7 +176,7 @@ def _source_negative_checks(inventory: dict[str, Any]) -> list[dict[str, str]]:
     checks: list[tuple[str, dict[str, Any], str]] = []
     wrong_address = two_router_document("typed-v3-invalid-address")
     _fact(wrong_address, "ip-host-a-eth0")["data"]["prefixLength"] = 33
-    checks.append(("bad-address-mask", wrong_address, "INVALID_IPV4"))
+    checks.append(("bad-address-mask", wrong_address, "INVALID_FACT_VALUE"))
     wrong_owner = two_router_document("typed-v3-wrong-owner-route")
     _fact(wrong_owner, "router-a-right-net")["references"][0]["targetId"] = port_id("router-b", 0)
     checks.append(("wrong-owner-egress", wrong_owner, "MISSING_REFERENCE"))
