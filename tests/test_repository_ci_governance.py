@@ -3,8 +3,13 @@
 This verifies repository configuration only; it is not native engine evidence.
 """
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import re
 import unittest
+
+from tools.relink_inet_ipv4_netmask import (
+    require_isolated_output, require_pristine_source,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +64,21 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", source)
         self.assertIn("sourceCommit", source)
         self.assertIn("Launch actual extracted distribution", source)
+
+    def test_ipv4_relink_cannot_modify_pinned_build_or_accept_unknown_source(self):
+        with TemporaryDirectory(prefix="sim-p1-relink-") as directory:
+            root = Path(directory)
+            build = root / "original-engine"
+            build.mkdir()
+            for candidate in (build, build / "candidate", build / "out" / "candidate"):
+                with self.subTest(candidate=str(candidate)):
+                    with self.assertRaises(ValueError):
+                        require_isolated_output(build, candidate)
+            require_isolated_output(build, root / "candidate")
+            tampered = root / "Ipv4RoutingTable.cc"
+            tampered.write_text("changed source", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                require_pristine_source(tampered)
 
     def test_attestation_write_permission_isolated_to_main_only_job(self):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")
