@@ -17,7 +17,7 @@ class RunStatusContractTests(unittest.TestCase):
         source = (ROOT / "webapp/v3-run.js").read_text(encoding="utf-8")
         match = re.search(r"const observable = new Set\((\[[^;]+\])\);", source, re.S)
         self.assertIsNotNone(match)
-        frontend_statuses = set(json.loads(match.group(1)))
+        frontend_statuses = set(re.findall(r'"([A-Z0-9_]+)"', match.group(1)))
         self.assertTrue(frontend_statuses.issubset(RUN_STATUSES))
         self.assertTrue(SUCCESS_STATUSES.issubset(frontend_statuses))
         self.assertEqual(AppState.TERMINAL_RUN_STATUSES, RUN_STATUSES)
