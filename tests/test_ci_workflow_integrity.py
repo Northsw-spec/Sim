@@ -24,7 +24,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_syntax_gate_covers_all_first_party_javascript_files(self):
         source = (WORKFLOWS / "static-ci.yml").read_text(encoding="utf-8")
         self.assertIn("find webapp -type f -name '*.js'", source)
-        self.assertIn("! -path 'webapp/legacy/vendor/*'", source)
+        self.assertNotIn("webapp/legacy/vendor", source)
         self.assertIn("xargs -0 -r -n 1 node --check", source)
 
     def test_evidence_artifacts_have_review_window(self):

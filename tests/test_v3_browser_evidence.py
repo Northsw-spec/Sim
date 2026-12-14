@@ -68,45 +68,22 @@ analyzer().then(() => {
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
-    def test_both_editors_load_modules_before_consumers(self):
+    def test_single_canonical_v3_editor_loads_required_modules(self):
         advanced = (ROOT / "webapp/v3.html").read_text(encoding="utf-8")
-        classic = (ROOT / "webapp/index.html").read_text(encoding="utf-8")
-        self.assertLess(advanced.index('/run-proof-label.js'), advanced.index('/v3.js'))
-        self.assertLess(advanced.index('/api-client.js'), advanced.index('/v3.js'))
-        self.assertLess(classic.index('/run-proof-label.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/api-client.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-document.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-runs.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-canvas.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-document-controller.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-projects.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-import.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-inspector.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-scenarios.js'), classic.index('/app.js'))
-        self.assertLess(classic.index('/classic-models.js'), classic.index('/app.js'))
-        self.assertLess(advanced.index('/v3-dhcp.js'), advanced.index('/v3.js'))
-        self.assertLess(advanced.index('/v3-run.js'), advanced.index('/v3.js'))
-        self.assertLess(advanced.index('/v3-native-root.js'), advanced.index('/v3.js'))
-        self.assertLess(advanced.index('/v3-renderer.js'), advanced.index('/v3.js'))
+        for path in ("/run-proof-label.js", "/api-client.js",
+                     "/v3-dhcp.js", "/v3-run.js", "/v3-native-root.js",
+                     "/v3-renderer.js"):
+            self.assertLess(advanced.index(path), advanced.index("/v3.js"))
         app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
-        self.assertIn('"/run-proof-label.js": "run-proof-label.js"', app)
-        self.assertIn('"/v3-dhcp.js": "v3-dhcp.js"', app)
-        self.assertIn('"/v3-run.js": "v3-run.js"', app)
-        self.assertIn('"/v3-native-root.js": "v3-native-root.js"', app)
-        self.assertIn('"/v3-renderer.js": "v3-renderer.js"', app)
-        self.assertIn('"/classic-runs.js": "classic-runs.js"', app)
-        self.assertIn('"/classic-canvas.js": "classic-canvas.js"', app)
-        self.assertIn('"/classic-document-controller.js": "classic-document-controller.js"', app)
-        self.assertIn('"/classic-projects.js": "classic-projects.js"', app)
-        self.assertIn('"/classic-import.js": "classic-import.js"', app)
-        self.assertIn('"/classic-inspector.js": "classic-inspector.js"', app)
-        self.assertIn('"/classic-scenarios.js": "classic-scenarios.js"', app)
-        self.assertIn('"/classic-models.js": "classic-models.js"', app)
+        for filename in ("v3-dhcp.js", "v3-run.js", "v3-native-root.js",
+                         "v3-renderer.js", "run-proof-label.js"):
+            self.assertIn(f'"/{filename}": "{filename}"', app)
+        self.assertNotIn('"/classic-runs.js"', app)
         native_editor = (ROOT / "webapp/v3-native-root.js").read_text(encoding="utf-8")
         self.assertIn('"native-root-icmp-probe"', native_editor)
         self.assertIn('"native-root-icmp-probes"', native_editor)
         self.assertIn('d.simulation.nativeRoot.icmpProbes=icmpProbes', native_editor)
-        self.assertIn("d.simulation.nativeRoot.icmpProbe=icmpProbe", native_editor)
+        self.assertIn('d.simulation.nativeRoot.icmpProbe=icmpProbe', native_editor)
 
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")

@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          find webapp -type f -name '*.js' ! -path 'webapp/legacy/vendor/*' -print0 \
+          find webapp -type f -name '*.js' -print0 \
             | sort -z | xargs -0 -r -n 1 node --check
 
       # This job name is already REQUIRED by main's active branch ruleset.
