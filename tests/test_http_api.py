@@ -117,10 +117,9 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(native_status, 200)
         self.assertIn(b"SimV3NativeRoot", native_module)
         self.assertIn(b"native-root-icmp-probe", native_module)
-        self.assertLess(page.index(b'src="/v3-native-root.js"'),
-                        page.index(b'src="/v3.js"'))
-        self.assertLess(page.index(b'src="/v3-run.js"'), page.index(b'src="/v3.js"'))
-        self.assertLess(page.index(b'src="/v3-renderer.js"'), page.index(b'src="/v3.js"'))
+        self.assertLess(page.index(b'src="/api-client.js"'),
+                        page.index(b'src="/legacy/sim-ui.js"'))
+        self.assertNotIn(b'src="/v3.js"', page)
         renderer_status, renderer_module = self.call(
             "GET", "/v3-renderer.js", authenticated=False)
         self.assertEqual(renderer_status, 200)

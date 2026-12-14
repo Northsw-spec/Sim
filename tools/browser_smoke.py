@@ -121,6 +121,9 @@ def main(argv: list[str] | None = None) -> int:
                     project_id = project["id"]
                     page.locator("#new-project").click()
                     expect(page.locator("#count-nodes")).to_have_text("0", timeout=15000)
+                    # Project selector belongs to a collapsed, accessible YadiLab panel.
+                    page.locator(".left-panel details").nth(1).locator("summary").click()
+                    expect(page.locator("#saved-projects")).to_be_visible(timeout=12000)
                     page.locator("#saved-projects").select_option(project_id)
                     page.locator("#open-project").click()
                     expect(page.locator("#count-nodes")).to_have_text("47", timeout=15000)

@@ -32,7 +32,8 @@ class WorkflowIntegrityTests(unittest.TestCase):
         for port in (18765, 18766):
             self.assertIn(f"http://127.0.0.1:{port}/ -o", source)
             self.assertNotIn(f"http://127.0.0.1:{port}/v3", source)
-        self.assertIn("NetworkDocument v3", source)
+        self.assertIn('id="topology"', source)
+        self.assertIn("approved-yadilab-v3.html", source)
         self.assertNotIn("portless-reopened-project.json", source)
         self.assertIn('"tabular-import", "tabular-import-unreachable"', source)
         self.assertIn('receipt["reopenedDocument"]["schemaVersion"] == 3', source)

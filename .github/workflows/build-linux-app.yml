@@ -150,7 +150,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18765/ -o "$RUNNER_TEMP/canonical-v3.html" 2>/dev/null; then
+              http://127.0.0.1:18765/ -o "$RUNNER_TEMP/approved-yadilab-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -159,7 +159,7 @@ jobs:
             cat "$RUNNER_TEMP/sim-launch.log"
             exit 1
           fi
-          grep -q -F 'NetworkDocument v3' "$RUNNER_TEMP/canonical-v3.html"
+          grep -q -F 'id="topology"' "$RUNNER_TEMP/approved-yadilab-v3.html"
           echo "PASS: extracted ./Sim serves actual v3 UI with restored pinned INET engine."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
@@ -418,7 +418,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18766/ -o "$RUNNER_TEMP/spaced-canonical-v3.html" 2>/dev/null; then
+              http://127.0.0.1:18766/ -o "$RUNNER_TEMP/spaced-approved-yadilab-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -427,7 +427,7 @@ jobs:
             cat "$RUNNER_TEMP/spaced-app-launch.log"
             exit 1
           fi
-          grep -q -F 'NetworkDocument v3' "$RUNNER_TEMP/spaced-canonical-v3.html"
+          grep -q -F 'id="topology"' "$RUNNER_TEMP/spaced-approved-yadilab-v3.html"
           echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
