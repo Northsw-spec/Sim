@@ -761,16 +761,102 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("request JSON must be an object")
         return result
 
+    @staticmethod
+    def _legacy_worker_bytes() -> bytes:
+        """Serve the exact vendored ELK worker, split only for Git transport.
+
+        No download or CDN occurs at runtime. The assembled bytes are checked
+        against the SHA-256 of the user-supplied YadiLab legacy worker.
+        """
+        parts = [
+            ROOT / "webapp" / "legacy" / "vendor" / f"elk-worker-part-{i:02d}.txt"
+            for i in range(25)
+        ]
+        if not all(path.is_file() and not path.is_symlink() for path in parts):
+            raise FileNotFoundError("complete pinned ELK worker is unavailable")
+        body = b"".join(path.read_bytes() for path in parts)
+        if hashlib.sha256(body).hexdigest() != (
+            "275e6caf4af71c06f5afd673939bdb4c9a0edf6ad97b32476cb7bc6cfdc09d86"
+        ):
+            raise RuntimeError("local ELK worker SHA256 mismatch")
+        return body
+
+    def _legacy_asset(self, path: str) -> tuple[bytes, str] | None:
+        """Explicit same-origin legacy UI assets; no arbitrary path traversal."""
+        allowed = {
+            "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
+            "documentation-layout.js", "documentation-rail-router.js",
+            "sim-import.js", "sim-projects.js", "sim-run-evidence.js",
+            "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
+            "sim-documentation.js", "sim-fault-lab.js",
+            "sim-kernel-replay.js", "sim-training.js",
+            "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
+            "features/layout/elk.js", "vendor/elk-api.js",
+            "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",
+        }
+        relative = path.removeprefix("/legacy/")
+        if path == "/legacy/vendor/elk-worker.js":
+            return self._legacy_worker_bytes(), "text/javascript; charset=utf-8"
+        if relative not in allowed:
+            return None
+        file_path = ROOT / "webapp" / "legacy" / relative
+        if file_path.is_symlink() or not file_path.is_file():
+            raise FileNotFoundError("missing declared local UI asset")
+        mime = {
+            ".css": "text/css; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".md": "text/plain; charset=utf-8",
+        }[file_path.suffix]
+        return file_path.read_bytes(), mime
+
     def do_GET(self) -> None:  # noqa: N802
         if not self._host_allowed():
             self._error(HTTPStatus.FORBIDDEN, "HOST_REJECTED", "Sim accepts requests only through 127.0.0.1")
             return
         path = urlsplit(self.path).path
         if path == "/":
-            raw = (ROOT / "webapp" / "v3.html").read_text(encoding="utf-8")
-            raw = raw.replace("</body>",
-                '<script defer src="/ui-lifecycle.js"></script>\n</body>')
-            raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
+            # The approved YadiLab topology workbench edits canonical
+            # NetworkDocument v3; this is NOT the old v1/v2 editor.
+            raw = (ROOT / "webapp" / "legacy" / "index.html").read_text(
+                encoding="utf-8"
+            )
+            raw = raw.replace("{{APP_NAME}}", "Sim")
+            raw = raw.replace(
+                'accept=".yadilab,application/json,.json,',
+                'accept=".sim,application/json,.json,'
+            )
+            raw = raw.replace(
+                "Spara skriver riktiga <code>.yadilab</code>-filer på din dator via den lokala servern.",
+                "Spara lagrar v3-projekt i Sims lokala projektarkiv. "
+                "Exportera JSON hämtar en .sim-kopia till datorn."
+            )
+            raw = raw.replace(
+                'href="/styles.css"', 'href="/legacy/styles.css"'
+            )
+            raw = raw.replace(
+                '<script src="/vendor/elk-api.js"></script>',
+                '<script src="/legacy/vendor/elk-api.js"></script>'
+            )
+            raw = raw.replace(
+                '<script type="module" src="/app.js"></script>',
+                '<script src="/api-client.js"></script>\n'
+                '<script type="module" src="/legacy/sim-ui.js"></script>'
+            )
+            raw = raw.replace(
+                "</head>",
+                '<link rel="stylesheet" href="/legacy/sim-overrides.css">\n'
+                '<link rel="icon" type="image/svg+xml" href="/favicon.svg">\n</head>'
+            )
+            raw = raw.replace(
+                "<body>", '<body data-csrf-token="{{CSRF_TOKEN}}">'
+            )
+            raw = raw.replace(
+                "</body>",
+                '<script defer src="/ui-lifecycle.js"></script>\n</body>'
+            )
+            raw = raw.replace(
+                "{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True)
+            )
             body = raw.encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -779,6 +865,21 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path.startswith("/legacy/"):
+            try:
+                local_asset = self._legacy_asset(path)
+            except (FileNotFoundError, RuntimeError) as error:
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "UI_ASSET_INVALID", str(error))
+                return
+            if local_asset is not None:
+                body, mime = local_asset
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(body)))
+                self._headers()
+                self.end_headers()
+                self.wfile.write(body)
+                return
         assets = {
             "/styles.css": "styles.css",
             "/api-client.js": "api-client.js",
