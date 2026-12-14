@@ -306,6 +306,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     inspectionGeneration:0,externalDocumentationRecognized:false
   };
   const dialogGenerations=new Map();
+  let externalCloseAfterDocumentationApply=false;
   for(const id of ["preview-dialog","external-dialog"]){
     dialogGenerations.set(id,0);
     $(id).addEventListener("close",()=>dialogGenerations.set(id,dialogGenerations.get(id)+1));
@@ -367,6 +368,18 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     guidedStatus.textContent=message||"Välj och inspektera en källfil.";
   }
 
+  $("external-dialog").addEventListener("close",()=>{
+    // A closed dialog ends the approval context. Discard even a fully built
+    // MappingView/documentation candidate and invalidate in-flight inspection
+    // before either can be approved after reopening the dialog.
+    ++info.inspectionGeneration;
+    resetCandidate();
+    resetGuidedImport(externalCloseAfterDocumentationApply?
+      "Dokumentationsnätet importerades. Spara projektet för att behålla det.":
+      "Dialogen stängdes. Kandidaten kasserades; inspektera källan igen.");
+    externalCloseAfterDocumentationApply=false;
+  });
+
   bind("external-documentation-build",async()=>{
     if(!info.externalDocumentationRecognized || info.files.length!==1)
       throw Error("Inspektera först en komplett XLSX-källprofil.");
@@ -422,6 +435,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       await applyCandidate(candidate.document,{documentationOnly:true,
         sourceTitle:candidate.sourceTitle,
         isCurrent:guardApproval("external-dialog",()=>info.externalDocumentCandidate===candidate)});
+      externalCloseAfterDocumentationApply=true;
       $("external-dialog").close();
       info.lastReceipt=candidate.receipt;
       info.externalDocumentCandidate=null;

@@ -264,14 +264,78 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#topology")).to_be_visible(timeout=12000)
     assert page.locator("#graph").count() == 0, "retired second editor remains"
 
+    # Seed and open an existing executable project so cancelling the
+    # documentation preview must preserve both the current canvas and bytes.
+    existing = typed_traffic_document()
+    _, sentinel = product_request(page, origin, access_key, "POST", "/api/projects/save", {
+        "name": "cancel-preservation-sentinel", "document": existing,
+        "viewLayout": {"positions": {}, "zoom": 1},
+    })
+    # The seed uses the product's authenticated Save API. Reload the packaged
+    # UI so its normal project-list initialization observes that saved record.
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+    expect(page.locator(
+        f"#saved-projects option[value='{sentinel['id']}']"
+    )).to_have_count(1, timeout=12000)
+    page.locator(".left-panel details").nth(1).locator("summary").click()
+    expect(page.locator("#saved-projects")).to_be_visible(timeout=12000)
+    page.locator("#saved-projects").select_option(sentinel["id"])
+    page.locator("#open-project").click()
+    before_counts = {
+        selector: page.locator(selector).inner_text()
+        for selector in ("#count-nodes", "#count-links", "#count-zones")
+    }
+
+    def live_topology_snapshot():
+        return page.locator("#topology").evaluate("""svg => ({
+          nodes: Array.from(svg.querySelectorAll('[data-node-id]'))
+            .map(node => [node.dataset.nodeId, node.getAttribute('transform')])
+            .sort((a, b) => a[0].localeCompare(b[0])),
+          links: Array.from(svg.querySelectorAll('path.network-edge'))
+            .map(link => [link.dataset.linkId, link.dataset.fromNode,
+              link.dataset.fromPort, link.dataset.toNode, link.dataset.toPort,
+              link.getAttribute('d')])
+            .sort((a, b) => a[0].localeCompare(b[0])),
+          zones: Array.from(svg.querySelectorAll('[data-zone-id]'))
+            .map(zone => zone.dataset.zoneId).sort(),
+        })""")
+
+    before_graph = live_topology_snapshot()
+    before_selected_project = page.locator("#saved-projects").input_value()
+
     # Explicit, source-only user approved documentation import: this graph
     # MUST NOT be passed off as an executable Ethernet network.
     page.locator("#external-import").click()
-    page.locator("#external-files").set_input_files({
+    documentation_source = {
         "name": "documented-graph-v3.xlsx",
         "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "buffer": workbook_bytes(report_wrapper=False),
-    })
+    }
+    page.locator("#external-files").set_input_files(documentation_source)
+    expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
+    page.locator("#external-inspect-files").click()
+    expect(page.locator("#external-documentation-build")).to_be_enabled(timeout=20000)
+    page.locator("#external-documentation-build").click()
+    expect(page.locator("#external-documentation-approve")).to_be_enabled(timeout=30000)
+    # Closing the dialog before approval cancels this preview candidate and
+    # leaves the live project untouched. Reimport below exercises a fresh
+    # source selection and the normal approval path after cancellation.
+    page.locator("#external-close").click()
+    expect(page.locator("#external-dialog")).to_be_hidden(timeout=12000)
+    for selector, count in before_counts.items():
+        expect(page.locator(selector)).to_have_text(count)
+    assert live_topology_snapshot() == before_graph, (
+        "cancelling documentation import changed the live topology")
+    expect(page.locator("#saved-projects")).to_have_value(before_selected_project)
+    _, preserved = product_request(page, origin, access_key, "GET",
+                                   "/api/projects/" + sentinel["id"])
+    assert preserved["document"] == sentinel["document"]
+    assert preserved["viewLayout"] == sentinel["viewLayout"]
+    page.locator("#external-import").click()
+    expect(page.locator("#external-documentation-approve")).to_be_disabled()
+    page.locator("#external-files").set_input_files([])
+    page.locator("#external-files").set_input_files(documentation_source)
     expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
     page.locator("#external-inspect-files").click()
     expect(page.locator("#external-documentation-build")).to_be_enabled(timeout=20000)

@@ -74,8 +74,9 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   orakel, gamla källhashar och repair-delta finns i
   [`tests/G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
   Negativa tester kräver avvisning av gamla dokumentformat.
-- **Senaste kompletta körningssnapshot på SHA `4a0030731da0a135d54d72c5bed9dca92e60c5a5`**
-  (senare HEAD kräver ny kontroll via [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks)):
+- **Dokumenterad historisk körningssnapshot på SHA `4a0030731da0a135d54d72c5bed9dca92e60c5a5`**
+  (den styrker endast den SHA:n; aktuell HEAD och senare resultat finns i
+  [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks)):
   Static CI `49382199134` **PASS**: source-only-jobbet körde 1 158 Python-tester
   och browser-jobbet passerade. Linux `49382199077` **PASS**; fullständigt paket
   `16803358964`, SHA-256
@@ -94,6 +95,22 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   `sha256:c750801f86e294a7ed23a075586347cbee9de97c3d212695e41921f67dde2fd4`.
   Mätningen är begränsad till den angivna körningen och visar ingen obegränsad
   minnesplatå eller frånvaro av minnesläckor.
+- **Senaste fullständiga körningssnapshot före browser-avbrytningsfixen på SHA
+  `b68fb016c80be9872a1d4d0e9c917d4004c9e92e`** (historisk; slutlig uppföljnings-HEAD
+  och körningar ska läsas från [PR #6](https://github.com/Northsw-spec/Sim/pull/6)):
+  Static CI `49390371138` **PASS** (1 158 Python-tester och browser-smoke-jobb);
+  Linux `49390371065` **PASS**, paketartifact `16808177171`, 241 209 003 byte,
+  `sha256:1b77632d745aca19272a528a9219632aae4ed7c753f3938a7379610d35f752b3`;
+  pinned native `49390371071` **PASS**, råbevisartifact `16810725253`,
+  52 362 535 byte, `sha256:954a9febd46b8a9f58a481ca3ec7c3aded9aea116ee4bfc787256e9d4acbf8b7`.
+  Nativekörningen revaliderade 10/10 G2/G3-scenarier och 5/5 reparationer.
+  Manuell Extended A/B/D-run `49390479637`, jobb `152013034458` **PASS**:
+  A körde 120 batch, 60 live, 30 grupper/60 native och 600 simulerade sekunder;
+  162 lyckade körningar replayades bland 251 unika run-ID:n. B replayade och
+  raderade 30/30 med noll kvarvarande historik/evidens; D fresh-process-kontroll
+  passerade. Rapportartifact `16812615975`, 28 888 975 byte,
+  `sha256:b83c5a859091eb3b6ac9bc0566f11c41408bc2f004c5446678294ea5a0f794e9`.
+  Dessa bounded mätningar bevisar varken minnesplatå eller frånvaro av läcka.
 - **Verifierat rotfel i tidigare Extended-fel:** `70d926c`-körningen fick en
   legitim `409 REVISION_CONFLICT`, eftersom ICMP-PingApp nådde sin `stopTime`
   5 s trots att endast `simTimeLimit` hade höjts. Commit `4a00307` höjer båda
@@ -105,9 +122,9 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   saknar separata obligatoriska native- och Linuxkontexter och förblir en öppen
   administrativ grind. PR-attestering körs inte; legitim post-merge `main`
   körning krävs. P1 är IN_PROGRESS och §6.1 PARTIAL.
-- **NEXT_ACTION:** läs aktuell branch HEAD och senaste workflow-attempts live,
-  uppdatera endast Draft PR #6 och verifiera varje ny commit på exakt SHA.
-  Ingen fasövergång, ny branch/PR eller merge.
+- **NEXT_ACTION vid nytt arbete:** läs aktuell branch HEAD och senaste
+  workflow-attempts live, uppdatera endast Draft PR #6 och verifiera varje ny
+  commit på exakt SHA. Ingen fasövergång, ny branch/PR eller merge.
 - **Säkerhets- och proveniensgrind:** Inga fabricerade motorkörningar,
   borttagna regressioner, CI-skips, hash-undantag, falska PASS, ändringar
   av gällande licensomfång eller merge till `main`. Varje code change
