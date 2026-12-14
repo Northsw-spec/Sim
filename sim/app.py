@@ -54,7 +54,7 @@ from .processes import terminate_group_id, terminate_process_group
 from .ui_lifecycle import BrowserTabLeases
 from .repair import validate_repair_candidate
 from .model_catalogue import DEVICE_PROFILES, MODEL_PROFILES, ModelCatalogueMixin
-from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
+from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post, _require_product_v3
 from .run_lifecycle import RunLifecycleMixin, now_utc, PROCESS_RUN_ROOT_ENV
 from .run_evidence_store import RunEvidenceStoreMixin
 from .run_observations import RunObservationsMixin
@@ -594,6 +594,13 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 raise ValueError("catalogue rubrics cannot be supplied by a client")
             if has_document and not scenario.get("repairExpectations"):
                 raise ValueError("scenario lacks a validated repair rubric")
+        # The public routes already require v3; enforce the same invariant on
+        # direct AppState calls for custom workspaces, before legacy validation,
+        # compilation or run-storage allocation. Catalogue-only reference and
+        # historical repair cases remain isolated until their native oracles
+        # are ported to directly authored v3 scenarios.
+        if has_document and not has_scenario:
+            _require_product_v3(request["document"])
         # Reject malformed models and unbound v2 protocol facts BEFORE allocating
         # run storage, starting a worker, or launching an expensive external engine.
         # This source-only compilation is not evidence that the protocol works.
