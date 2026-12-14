@@ -188,6 +188,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-scale-evidence" \
             --timeout 45
+      - name: Retain historical eleven-case scale matrix as native v3 and replay all raw evidence
+        run: |
+          python3 tools/run_engine_scale_matrix.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-historical-scale-evidence" \
+            --timeout 60
       - name: Run real typed UDP echo client-server OSPF with replay
         run: |
           python3 tools/run_v3_udp_integration.py \
