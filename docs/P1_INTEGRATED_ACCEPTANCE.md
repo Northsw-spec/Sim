@@ -25,7 +25,7 @@ v3-fixturer; separata beteendeassert-orakel, repair-delta, negativa kontroller
 och råkällornas hashhistorik är bevarade i
 [`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
 
-**Senaste fullständiga saneringsverifiering: SHA
+**Föregående integrerade verifiering före sista resolverfixen: SHA
 `79c84c3adc6c48044c31c336d0897c38392a40f9`, attempt 1.** Static CI
 [run `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488)
 passerade 1 158 Python-tester och Chromium browser smoke. Linuxpaketering
@@ -46,8 +46,15 @@ inre fullständigt arkiv SHA-256
 Den separata manuella Extended-körningen `49404771020` (workflow_dispatch,
 attempt 1, samma `79c84c3` SHA) har ännu inte avslutats; soak-jobbet är
 `IN_PROGRESS`, därför redovisas A/B/D inte som godkänt på den revisionen.
-Verifieringen ovan gäller kod-HEAD `79c84c3`; eventuella senare dokumentations-
-eller kodcommitar måste kontrolleras mot [PR #6:s live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
+En slutlig källgranskning efter den körningen hittade ännu en intern v1/v2-
+dispatch i `sim/model_binding.py`: modelltyp-resolvern kunde läsa `modules` v1
+eller `devices.binding` v2 innan adapterval. Dispatchen är nu borttagen och
+resolvern fail-closed på andra versioner än heltalsvärdet 3; en ny negativ
+regression täcker både modell- och extensionsresolvern med realistiska gamla
+former. Riktad lokal verifiering passerade 29 tester i
+`tests.test_networkdocument_schema` och `tests.test_executable_dhcp_product`.
+Körningarna ovan verifierar inte den resolverfixen; nuvarande SHA måste passera
+egna [PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 

@@ -46,7 +46,7 @@ Denna sektion är **nyare än de historiska resultat- och fassnapshotsen nedan**
 Vid varje ny konversation ska agenten först läsa denna sektion, därefter
 kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
 
-- **Senaste verifierade saneringskod-HEAD:**
+- **Föregående full verifieringssnapshot före sista resolverfixen:**
   `79c84c3adc6c48044c31c336d0897c38392a40f9` på PR #6. Alla tre obligatoriska
   PR-workflows passerade på samma commit, försök 1: [Static CI
   `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488)
@@ -60,11 +60,21 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   `sha256:eaa2bded632b76577afbf514ac5cd8ae299370c778d8ecba0937fb358e75a6f7`.
   Den manuella Extended A/B/D-körningen `49404771020` är separat, attempt 1,
   på samma SHA; dess soak-jobb pågår och räknas inte som PASS.
-- **Tolkning av exakt HEAD:** denna verifieringssnapshot gäller saneringskod-HEAD
-  `79c84c3`. En efterföljande dokumentationscommit måste själv passera de
-  obligatoriska PR-workflows; använd [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks)
-  för den faktiska aktuella SHA:n. Dokumentändringar ändrar inte evidensens
-  proveniens eller gör en äldre körning till ett test av ny kod.
+- **Slutlig v1/v2-källgranskning:** en sökning efter alla dokumentversions-
+  dispatchar hittade kvarvarande v1/v2-grenar i `sim/model_binding.py`, som
+  kunde välja NED-typer direkt från gamla dokument. De grenarna är nu borttagna;
+  resolvern kräver strikt heltalsversion 3 och regressionen matar tidigare
+  fungerande v1- och v2-former till både modell- och extensionsresolvern.
+  Riktade lokala tester passerade: 29 tester i
+  `tests.test_networkdocument_schema` och `tests.test_executable_dhcp_product`.
+  CI- och native-verifiering för denna sista kodkorrigering hör till nuvarande
+  PR-head och ska bedömas via [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks),
+  inte äldre run-ID:n.
+- **Tolkning av exakt HEAD:** den listade workflow-snapshoten gäller kod-HEAD
+  `79c84c3`, före resolverfixen. Nya commits måste verifieras på sin egen SHA;
+  använd [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks)
+  för faktisk aktuell status. Dokument- eller kodändringar ändrar inte
+  evidensens proveniens och gör inte en äldre körning till test av ny kod.
 
 - **ACTIVE_PHASE:** `P1-INTEGRATED-ACCEPTANCE`. **STATUS:** `IN_PROGRESS`;
   §6.1 **PARTIAL**. **CURRENT_PR:** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6)

@@ -9,6 +9,7 @@ from pathlib import Path
 from sim.compiler import compile_document
 from sim.domain import DocumentError, document_seed, validate_document
 from sim.engine_ir import EngineIR
+from sim.model_binding import executable_ned_types_for_document, model_types_for_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -54,6 +55,19 @@ class CanonicalNetworkDocumentTests(unittest.TestCase):
             with self.subTest(version=version), self.assertRaises(DocumentError) as caught:
                 document_seed({"schemaVersion": version, "seed": 7})
             self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+
+    def test_model_and_extension_resolution_reject_old_document_shapes(self):
+        old_documents = {
+            1: {"schemaVersion": 1, "modules": [{"nedType": "inet.node.inet.StandardHost"}]},
+            2: {"schemaVersion": 2, "devices": [{"binding": {"nedType": "inet.node.inet.StandardHost"}}]},
+        }
+        for version, document in old_documents.items():
+            for resolver in (model_types_for_document, executable_ned_types_for_document):
+                with self.subTest(version=version, resolver=resolver.__name__):
+                    with self.assertRaises(DocumentError) as caught:
+                        resolver(document)
+                    self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+                    self.assertEqual(caught.exception.path, "$.schemaVersion")
 
 
 if __name__ == "__main__":

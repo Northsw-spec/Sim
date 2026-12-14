@@ -132,3 +132,18 @@ Manual workflow-dispatch run `49404771020` started on the same SHA (attempt 1).
 Its normal native matrix passed, but the Extended soak job was still running at
 the time of this update; no A/B/D result is claimed from that run. Subsequent
 PR-head commits require fresh checks through the live [PR Actions list](https://github.com/Northsw-spec/Sim/pull/6/checks).
+
+## Resolver retirement follow-up
+
+A final source search found that `sim/model_binding.py` still had internal
+`schemaVersion == 1` and `schemaVersion == 2` branches for selecting NED types.
+Although normal product compilation already rejected those documents, the
+resolver itself could still read the old `modules` or `devices.binding` shapes.
+Those branches are removed: the resolver now rejects any non-integer or
+non-v3 document with `UNSUPPORTED_SCHEMA` before looking up model bindings.
+`tests/test_networkdocument_schema.py` supplies both former accepted shapes to
+both the model and extension resolvers, so this regression fails against the
+old implementation. Focused local verification passed all 29 tests across
+`tests.test_networkdocument_schema` and `tests.test_executable_dhcp_product`.
+The exact-head CI/native workflows must still pass on the commit containing
+this follow-up; the run IDs above predate it.

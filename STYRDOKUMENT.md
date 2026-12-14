@@ -26,6 +26,10 @@
 > [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md).
 > Manuella Extended A/B/D-resultat var ännu IN_PROGRESS vid senaste kontrollen
 > av run `49404771020`; verifiera dess live-status innan resultatsammanfattning.
+> En senare källgranskning fann en intern v1/v2-dispatch i
+> `sim/model_binding.py`; den är nu borttagen och negativa resolver-regressioner
+> passerade i 29 riktade lokala tester. Workflow-ID:na ovan avser tidigare kod
+> och bevisar inte denna korrigering. Använd PR-checkarna för aktuell SHA.
 > Ingen v1/v2-automatmigrering tillåts. Den framtida schemautvecklingens krav
 > på explicit ägarbeslut och tester gäller fortfarande. IPv4-idempotens är
 > PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.

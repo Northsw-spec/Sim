@@ -26,6 +26,10 @@
 > [tests/G2_G3_SANITIZATION.md](tests/G2_G3_SANITIZATION.md). Den manuella
 > Extended A/B/D-run `49404771020` på samma SHA var ännu IN_PROGRESS vid senaste
 > dokumenterade kontroll; läsare ska kontrollera live-status före nytt arbete.
+> En efterföljande source-audit fann dock en intern v1/v2-dispatch i
+> `sim/model_binding.py`. Den är borttagen, och negativa resolver-regressioner
+> passerade lokalt tillsammans med 29 riktade tester. Run-ID:na ovan föregår
+> denna sista kodfix; endast aktuella exakta-head-checkar bevisar den.
 > G2/G3-oraklen bevaras och IPv4-ruttidempotens är fortsatt PARTIAL eftersom
 > den korrigerade `libINET.so` inte ingår i produkten. P1 är IN_PROGRESS och §6.1
 > PARTIAL. För aktuell SHA, livebevis och öppna grindar: läs
