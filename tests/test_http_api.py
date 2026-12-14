@@ -406,7 +406,7 @@ class HttpApiTests(unittest.TestCase):
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
         status, run = self.call("POST", "/api/runs", {"document": self.fixture()})
         self.assertEqual(status, 202)
-        self.assertIn(run["evaluationMode"], {"CUSTOM", "USER_SUPPLIED", "SOURCE_ONLY"})
+        self.assertEqual(run["evaluationMode"], "CUSTOM_RUN")
         final_status = None
         for _ in range(60):
             status, state = self.call("GET", "/api/runs/" + run["id"])
