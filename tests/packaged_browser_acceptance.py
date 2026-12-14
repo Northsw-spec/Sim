@@ -288,7 +288,9 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#count-nodes")).to_have_text(
         str(expected_node_count), timeout=20000)
     before_counts = {
-        selector: page.locator(selector).inner_text()
+        # textContent preserves counters inside collapsed panels; innerText
+        # reports an empty string when those elements are not rendered.
+        selector: (page.locator(selector).text_content() or "").strip()
         for selector in ("#count-nodes", "#count-links", "#count-zones")
     }
 
