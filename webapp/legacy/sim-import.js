@@ -381,7 +381,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     try{
       const candidate=await api("/api/import/apply",{
         document:makeEmptyDocument(),files:info.files,
-        mode:"documentation-topology-v1",
+        mode:"source-documented-graph-v3",
         tableDecisions:decisions.tableDecisions,
         columnDecisions:decisions.columnDecisions
       });
@@ -499,7 +499,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         try{
           const candidate=await api("/api/import/apply",{
             document:makeEmptyDocument(),files:uploads,
-            mode:"documentation-topology-v1",
+            mode:"source-documented-graph-v3",
             tableDecisions:decisions.tableDecisions,
             columnDecisions:decisions.columnDecisions
           });

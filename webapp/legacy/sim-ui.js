@@ -558,7 +558,11 @@ function bind(){
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
-  click("load-example",()=>window.location.assign("/advanced"));
+  click("load-example",()=>{
+    const control=document.getElementById("training-refresh");
+    if(control){control.click();control.scrollIntoView({block:"center"});}
+    else details("Övningskatalogen läses här i samma YadiLab-arbetsyta. Ingen annan editor öppnas.");
+  });
   click("save-project",(...args)=>projects.saveProject(...args));
   click("export-project",(...args)=>projects.downloadProject(...args));
   click("export-xlsx",()=>projects.exportSpreadsheet("xlsx"));

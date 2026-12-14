@@ -118,17 +118,9 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     try{
       const result=await api("/api/scenarios/"+item.id+"/document");
       if(epoch!==getEpoch()||token!==sequence)return;
-      let doc=result.document;
-      if(!doc||![1,2,3].includes(doc.schemaVersion))
-        throw Error("Ingen validerbar källtopologi.");
-      if(doc.schemaVersion!==3){
-        const migrated=await api("/api/projects/migrate",{
-          document:doc,targetVersion:3});
-        if(epoch!==getEpoch()||token!==sequence)return;
-        if(migrated.schemaVersion!==3||migrated.losslessMigration!==true)
-          throw Error("Migreringen till v3 saknar dataförlustgaranti.");
-        doc=migrated.document;
-      }
+      const doc=result.document;
+      if(doc?.schemaVersion!==3)
+        throw Error("Detta äldre katalogscenario stöds inte utan en verifierad v3-källa.");
       loadingScenarioId=doc.id;
       await openSource(doc,item.title,epoch,()=>token===sequence);
       if(token!==sequence)return;

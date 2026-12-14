@@ -28,4 +28,9 @@ def _mapped_value(row: dict[str, Any], index: Any, field: str,
 def apply_import(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
     """Delegate exclusively to the canonical v3 importer."""
     from .import_v3 import apply_import_v3
+    if isinstance(payload, dict) and payload.get("mode") == "source-documented-graph-v3":
+        # Explicit, source-only named-sheet profile; candidate is still v3
+        # and is never a physical INET cable or inferred interface.
+        from .documented_graph_import_v3 import apply_documented_graph_v3
+        return apply_documented_graph_v3(payload, inventory)
     return apply_import_v3(payload, inventory)
