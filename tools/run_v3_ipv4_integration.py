@@ -179,7 +179,7 @@ def _source_negative_checks(inventory: dict[str, Any]) -> list[dict[str, str]]:
     checks.append(("bad-address-mask", wrong_address, "INVALID_FACT_VALUE"))
     wrong_owner = two_router_document("typed-v3-wrong-owner-route")
     _fact(wrong_owner, "router-a-right-net")["references"][0]["targetId"] = port_id("router-b", 0)
-    checks.append(("wrong-owner-egress", wrong_owner, "MISSING_REFERENCE"))
+    checks.append(("wrong-owner-egress", wrong_owner, "INVALID_FACT_REFERENCE"))
     duplicate_authority = two_router_document("typed-v3-competing-config")
     duplicate_authority["inetOverrides"]["settings"].append({
         "scope": "module", "moduleId": "configurator", "path": "config",
