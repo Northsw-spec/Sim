@@ -124,8 +124,7 @@ jobs:
             --timeout 55
       - name: Run typed v3 IPv4, static-route and ICMP traffic matrix with evidence replay
         run: |
-          python3 tools/run_typed_v2_integration.py \
-            --document-version 3 \
+          python3 tools/run_v3_ipv4_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-engine-evidence" \
             --timeout 25
