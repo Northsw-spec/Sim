@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import tests.native_soak_acceptance as soak
+from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
 
 
 class TrackingLock:
@@ -75,6 +76,34 @@ class RunStateSamplingTests(unittest.TestCase):
         self.assertIsNone(sample["runMetadataGraphBytes"])
         self.assertEqual(sample["activeRuns"], 1)
         self.assertEqual(sample["runHistoryCount"], 2)
+
+    def test_concurrency_horizon_extends_simulation_and_ping_app(self):
+        for source in (ppp_direct_document(), ethernet_ppp_document()):
+            with self.subTest(document=source["id"]):
+                extended = soak.extend_concurrent_fixture_horizon(source, seconds=3600)
+                self.assertEqual(extended["simulation"]["simTimeLimit"], "3600s")
+                probes = [fact for fact in extended["facts"]
+                          if fact["kind"] == "network.traffic.icmp"
+                          and fact["kindVersion"] == 2]
+                self.assertTrue(probes)
+                self.assertTrue(all(fact["data"]["stopTime"] == "3600s"
+                                    for fact in probes))
+                # The source fixture stays a short ordinary packet test.
+                original_probe = next(fact for fact in source["facts"]
+                                      if fact["kind"] == "network.traffic.icmp")
+                self.assertEqual(source["simulation"]["simTimeLimit"], "6s")
+                self.assertEqual(original_probe["data"]["stopTime"], "5s")
+
+    def test_concurrency_horizon_rejects_a_fixture_without_typed_icmp(self):
+        source = {"simulation": {"simTimeLimit": "6s"}, "facts": []}
+        with self.assertRaisesRegex(ValueError, "executable typed ICMP"):
+            soak.extend_concurrent_fixture_horizon(source, seconds=3600)
+        self.assertEqual(source["simulation"]["simTimeLimit"], "6s")
+
+    def test_concurrency_horizon_rejects_invalid_bound(self):
+        source = ppp_direct_document()
+        with self.assertRaisesRegex(ValueError, "integer number of seconds"):
+            soak.extend_concurrent_fixture_horizon(source, seconds=True)
 
 
 if __name__ == "__main__":

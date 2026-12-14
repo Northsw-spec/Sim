@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import gc
 import hashlib
@@ -20,6 +21,7 @@ import threading
 import time
 import tracemalloc
 from datetime import datetime, timezone
+from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -54,6 +56,37 @@ PROFILES = {
     "extended": {"batch": 120, "live": 60, "concurrentGroups": 30,
                   "simulatedSeconds": 600},
 }
+CONCURRENT_CONTROL_HORIZON_SECONDS = 3600
+
+
+def extend_concurrent_fixture_horizon(
+    document: dict[str, Any], *, seconds: int,
+) -> dict[str, Any]:
+    """Keep both the simulation and its native PingApp active for stop tests.
+
+    The simulation limit alone does not keep the event queue alive: typed
+    ICMP probes have their own stopTime. Require at least one executable ICMP
+    fact, then extend both boundaries on a detached fixture copy.
+    """
+    if type(seconds) is not int or seconds <= 1:
+        raise ValueError("concurrency horizon must be an integer number of seconds greater than one")
+    probes = [fact for fact in document.get("facts", [])
+              if fact.get("kind") == "network.traffic.icmp"
+              and fact.get("kindVersion") == 2]
+    if not probes:
+        raise ValueError("concurrency fixture requires an executable typed ICMP probe")
+    for probe in probes:
+        data = probe.get("data")
+        if not isinstance(data, dict) or "startTime" not in data:
+            raise ValueError("concurrency fixture contains an invalid typed ICMP probe")
+
+    fixture = copy.deepcopy(document)
+    horizon = f"{seconds}s"
+    fixture["simulation"]["simTimeLimit"] = horizon
+    for fact in fixture["facts"]:
+        if fact.get("kind") == "network.traffic.icmp" and fact.get("kindVersion") == 2:
+            fact["data"]["stopTime"] = horizon
+    return fixture
 
 
 def utc_now() -> str:
@@ -926,13 +959,13 @@ class Soak:
             pair = []
             for offset in range(2):
                 document = ethernet_ppp_document() if offset else ppp_direct_document()
-                # The test resumes both native instances and then sends a
-                # stop. A 600s horizon let a fast native engine complete
-                # naturally between the resume acknowledgement and stop
-                # request. Give the paired control requests a one-hour
-                # simulated horizon so this test measures concurrency and
-                # stop isolation rather than scheduler speed.
-                document["simulation"]["simTimeLimit"] = "3600s"
+                # The ICMP adapter schedules PingApp events only until its
+                # typed stopTime; raising simTimeLimit alone still lets the
+                # native event queue drain at the fixture's original 5s
+                # stopTime. Keep both horizons aligned so this tests live
+                # concurrency and stop isolation, not natural completion.
+                document = extend_concurrent_fixture_horizon(
+                    document, seconds=CONCURRENT_CONTROL_HORIZON_SECONDS)
                 document["simulation"]["seed"] = 2000 + group * 2 + offset
                 accepted, path, initial = self.new_live(document)
                 pair.append((accepted, path, initial))
