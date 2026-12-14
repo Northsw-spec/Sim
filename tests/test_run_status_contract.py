@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class RunStatusContractTests(unittest.TestCase):
     def test_backend_runner_and_frontend_share_terminal_statuses(self):
-        source = (ROOT / "webapp/v3-run.js").read_text(encoding="utf-8")
-        match = re.search(r"const observable = new Set\((\[[^;]+\])\);", source, re.S)
+        source = (ROOT / "webapp/legacy/sim-native-workbench.js").read_text(encoding="utf-8")
+        match = re.search(r"const terminal=new Set\((\[[^;]+\])\);", source, re.S)
         self.assertIsNotNone(match)
         frontend_statuses = set(re.findall(r'"([A-Z0-9_]+)"', match.group(1)))
         self.assertTrue(frontend_statuses.issubset(RUN_STATUSES))

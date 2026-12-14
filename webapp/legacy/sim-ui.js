@@ -52,7 +52,8 @@ const apiRequest=window.SimApiClient.create({
   getAccessKey:()=>sessionStorage.getItem(KEY)||"",
   csrfToken:document.body.dataset.csrfToken,
   includeErrorCode:true,
-  validatePath:path=>/^\/api\/[a-zA-Z0-9_/-]+$/.test(path),
+  validatePath:path=>/^\/api\/[a-zA-Z0-9_/-]+$/.test(path) ||
+    path==="/api/models?kind=network&contextStatus=SOURCE_SCHEMA_READY&limit=100",
   onUnauthorized:()=>{
     $("local-api-auth-dialog")?.showModal();
     return "Lokal API-nyckel krävs.";

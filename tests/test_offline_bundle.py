@@ -24,7 +24,8 @@ class OfflineBundleTests(unittest.TestCase):
             with tarfile.open(output_a, "r:gz") as archive:
                 manifest = json.load(archive.extractfile("package-manifest.json"))
                 self.assertFalse(manifest["engineIncluded"])
-                self.assertTrue({"sim/app.py", "sim/semantic.py", "webapp/v3.js",
+                self.assertTrue({"sim/app.py", "sim/semantic.py", "webapp/legacy/sim-ui.js",
+                                 "webapp/legacy/sim-native-workbench.js",
                                  "tools/run_local.py", "tools/source_only_manifest.json",
                                  "sim/runner_protocol.py", "tests/fixtures/g2/direct-hosts.json"}.issubset(manifest["filesSha256"]))
                 self.assertEqual(manifest["sourceAllowlistSha256"], manifest["filesSha256"]["tools/source_only_manifest.json"])
