@@ -48,9 +48,18 @@ def verify_candidate_patch(engine):
         target = Path(temp) / relative
         target.parent.mkdir(parents=True)
         target.write_text(original, encoding="utf-8")
-        subprocess.run(["patch", "--batch", "--fuzz=0", "-p1",
-                        "-i", str(IPV4_PATCH)], cwd=temp, check=True, timeout=15,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        command = ["patch", "--batch", "--fuzz=0", "-p1", "--no-backup-if-mismatch",
+                   "-i", str(IPV4_PATCH)]
+        result = subprocess.run(command, cwd=temp, check=False, timeout=15,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode:
+            raise RuntimeError(
+                f"pinned INET patch rejected (exit={result.returncode}): "
+                f"stdout={result.stdout!r}; stderr={result.stderr!r}; "
+                f"sourceSha256={sha256(source)}; patchSha256={sha256(IPV4_PATCH)}"
+            )
+        if not target.is_file():
+            raise RuntimeError("patch command did not produce the expected IPv4 source file")
         patched = target.read_text(encoding="utf-8")
     candidate = IPV4_SOURCE.read_text(encoding="utf-8")
     prefix = "void Ipv4RoutingTable::updateNetmaskRoutes()\n{\n"
