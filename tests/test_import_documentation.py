@@ -101,6 +101,36 @@ class DocumentationTopologyTests(unittest.TestCase):
                 self.assertEqual(rejected.exception.code, "NOT_SEMANTICALLY_BOUND")
             self.assertFalse(state.runs)
 
+    def test_promoting_portless_documentation_never_authorizes_motor_start(self):
+        from tempfile import TemporaryDirectory
+        from sim.app import AppState
+
+        source = apply_import(payload(workbook_bytes(report_wrapper=False, portless_pair=True)),
+                              INVENTORY)["document"]
+
+        def promote(document):
+            document["relations"][0]["kind"] = "network.physical-link"
+
+        def partial_interface(document):
+            document["elements"].append({
+                "id": "partial-port", "kind": "network.interface",
+                "properties": {"mediaKind": "network.ethernet", "binding": {"index": 0}},
+            })
+
+        def forge_receipt(document):
+            document["provenance"]["imports"][0]["sourceFiles"][0]["sha256"] = "0" * 64
+
+        with TemporaryDirectory() as root:
+            state = AppState(Path(root)/"engine", Path(root)/"data", "key", "csrf")
+            for mutate in (promote, partial_interface, forge_receipt):
+                document = copy.deepcopy(source)
+                mutate(document)
+                for interactive in (False, True):
+                    with self.subTest(case=mutate.__name__, interactive=interactive):
+                        with self.assertRaises(DocumentError):
+                            state.start_run({"document": document, "interactive": interactive})
+            self.assertEqual(state.runs, {})
+
     def test_portless_import_survives_failed_publish_and_retry(self):
         import errno
         import os

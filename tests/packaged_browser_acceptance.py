@@ -495,6 +495,86 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
     return receipts
 
 
+def portless_documentation_flow(browser, page, origin: str, access_key: str, output: Path) -> None:
+    from tools.documentation_source_fixture import workbook_bytes
+
+    raw = workbook_bytes(report_wrapper=False, portless_pair=True)
+    (output / "portless-source.xlsx").write_bytes(raw)
+    legacy = browser.new_page(viewport={"width": 1440, "height": 1000})
+    try:
+        legacy.add_init_script(
+            f"sessionStorage.setItem('sim-local-access-key', {json.dumps(access_key)})"
+        )
+        legacy.goto(origin + "/v3", wait_until="domcontentloaded")
+        expect(legacy.locator("#count-nodes")).to_have_text("0")
+        def preview():
+            legacy.locator("#preview-tables").click()
+            legacy.locator("#preview-file").set_input_files({
+                "name": "portless-source.xlsx",
+                "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "buffer": raw,
+            })
+            expect(legacy.locator("#preview-documentation-build")).to_be_enabled()
+            legacy.locator("#preview-documentation-build").click()
+            expect(legacy.locator("#preview-documentation-approve")).to_be_enabled()
+            expect(legacy.locator("#count-nodes")).to_have_text("0")
+
+        preview()
+        legacy.evaluate("""async () => {
+            const realFetch=window.fetch;
+            let announce,release;
+            const started=new Promise(resolve=>announce=resolve);
+            try{
+                window.fetch=(...args)=>{
+                    const response=realFetch(...args);
+                    if(String(args[0])!=="/api/projects/validate")return response;
+                    return response.then(value=>new Promise(resolve=>{
+                        release=()=>resolve(value);
+                        announce();
+                    }));
+                };
+                document.querySelector("#preview-documentation-approve").click();
+                await started;
+                document.querySelector("#preview-dialog").close();
+                release();
+            }finally{window.fetch=realFetch;}
+        }""")
+        expect(legacy.locator("#preview-documentation-approve")).to_be_enabled()
+        expect(legacy.locator("#count-nodes")).to_have_text("0")
+        preview()
+        legacy.locator("#preview-documentation-approve").click()
+        expect(legacy.locator("#topology [data-node-id]")).to_have_count(2)
+        expect(legacy.locator("#topology path.documentation-edge")).to_have_count(1)
+        with legacy.expect_response("**/api/projects/save") as saved:
+            legacy.locator("#save-project").click()
+        assert saved.value.ok, saved.value.json()
+        project = saved.value.json()
+    finally:
+        legacy.close()
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response(f"**/api/projects/{project['id']}") as opened:
+        page.locator("#open").click()
+        page.locator("#projects").select_option(project["id"])
+        page.locator("#confirm-open").click()
+    assert opened.value.ok, opened.value.json()
+    reopened = opened.value.json()
+    assert reopened["document"] == project["document"]
+    assert reopened["viewLayout"] == project["viewLayout"]
+    document = reopened["document"]
+    assert {node["id"] for node in document["elements"]} == {"Router-A", "Switch-B"}
+    assert all("binding" not in node["properties"] for node in document["elements"])
+    assert document["facts"] == []
+    relation, = document["relations"]
+    assert relation["kind"] == "documentation.connection"
+    receipt, = document["provenance"]["imports"]
+    assert receipt["sourceFiles"][0]["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert receipt["sourceFiles"][0]["fileName"] == "portless-source.xlsx"
+    assert all(item["sourceCells"] for item in receipt["objects"])
+    expect(page.locator("#run")).to_be_disabled()
+    expect(page.locator("#run-live")).to_be_disabled()
+    (output / "portless-reopened-project.json").write_text(json.dumps(reopened, indent=2))
+
+
 def imported_icmp_expectations(reachable: bool) -> dict:
     # Reviewed source profile: host-a sends at 1, 2, ..., 6 seconds.
     # Omitting router-a's only route to host-b prevents all six deliveries.
@@ -844,6 +924,13 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
             assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
             assert source == receipt["reopenedDocument"]
+            for imported in source["provenance"]["imports"]:
+                for entry in imported["sourceFiles"]:
+                    name = entry["fileName"]
+                    assert name in {"elements.csv", "relations.xlsx", "facts.ods"}
+                    assert hashlib.sha256((output / "source-files" / name).read_bytes()).hexdigest() == (
+                        receipt["sourceFileSha256"][name]
+                    ) == entry["sha256"]
             assert evidence["documentRevision"] == source["revision"]
             expectations = imported_icmp_expectations(reachable)
             assert json.loads((manifest.parent / "expectations.json").read_bytes()) == expectations
@@ -914,6 +1001,7 @@ def main() -> None:
                     unreachable = tabular_import_flow(page, origin, key, unreachable_output, reachable=False)
                     migrated = migrated_flow(page, origin, key, scratch / "data",
                                              distribution / "tests/fixtures/g2/direct-hosts.json", output)
+                    portless_documentation_flow(browser, page, origin, key, output)
                     assert not errors, errors
                     print(f"Chromium {browser.version} completed the packaged /advanced flow.")
                 finally:

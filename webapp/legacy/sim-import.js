@@ -411,7 +411,8 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     guidedApprove.disabled=true;
     try{
       await applyCandidate(candidate.document,{documentationOnly:true,
-        sourceTitle:candidate.sourceTitle});
+        sourceTitle:candidate.sourceTitle,
+        isCurrent:()=>$("external-dialog").open && info.externalDocumentCandidate===candidate});
       $("external-dialog").close();
       info.lastReceipt=candidate.receipt;
       info.externalDocumentCandidate=null;
@@ -516,7 +517,8 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
             approve.disabled=true;
             try{
               await applyCandidate(candidate.document,{documentationOnly:true,
-                sourceTitle:candidate.sourceTitle});
+                sourceTitle:candidate.sourceTitle,
+                isCurrent:()=>$("preview-dialog").open && info.previewCandidate===candidate});
               $("preview-dialog").close();
               info.lastReceipt=candidate.receipt;
               info.previewCandidate=null;info.previewFiles=[];
@@ -894,7 +896,10 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         !$("external-warning").checked)throw Error(
         "Kandidaten är inaktuell eller saknar explicit godkännande.");
     const candidate=info.candidate;
-    await applyCandidate(candidate.document);
+    await applyCandidate(candidate.document,{
+      isCurrent:()=>$("external-dialog").open && info.candidate===candidate &&
+        $("external-warning").checked
+    });
     $("external-dialog").close();
     info.lastReceipt=candidate.receipt;
     info.candidate=null;

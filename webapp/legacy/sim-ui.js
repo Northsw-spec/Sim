@@ -589,7 +589,8 @@ function bind(){
       const viewLayout=options.documentationOnly?
         documentationGridLayout(candidate):{positions:{},zoom:1};
       const verified=await validateSource(candidate,viewLayout);
-      if(epoch!==state.epoch)throw Error("Föråldrad importerad kandidat.");
+      if(epoch!==state.epoch || (options.isCurrent && !options.isCurrent()))
+        throw Error("Föråldrad importerad kandidat.");
       const entered=$("external-project-name").value.trim();
       setSource(verified,options.documentationOnly?
         (options.sourceTitle||"Dokumentationsnät"):(entered||state.name),{
