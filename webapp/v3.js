@@ -405,18 +405,13 @@ function createField(container, label, name, value, type="text", opts=null) {
     try{
       const project=await api("/api/projects/"+encodeURIComponent(id));
       requireCurrentReplacement(token);
-      let d=project.document, saved=d.schemaVersion===3;
-      if(!saved){
-        const migrated=await api("/api/projects/migrate",{document:d,targetVersion:3});
-        requireCurrentReplacement(token);
-        d=migrated.document;
-      }
+      const d=project.document;
+      if(d.schemaVersion!==3)throw Error("Endast NetworkDocument v3 stöds; äldre projektformat avvisas.");
       const verified=await validate(d,project.viewLayout);
       requireCurrentReplacement(token);
-      setDocument(verified,{id:saved?id:null,revision:saved?project.document.revision:null,
-        name:project.name,saved});
+      setDocument(verified,{id,revision:d.revision,name:project.name,saved:true});
       $("projects-dialog").close();
-      statusText(saved?"V3-projekt öppnat.":"Äldre projekt migrerat till v3 som ny osparad kopia.");
+      statusText("V3-projekt öppnat.");
     }catch(e){
       if(isCurrentReplacement(token))$("projects-error").textContent=e.message;
     }finally{
@@ -433,11 +428,8 @@ function createField(container, label, name, value, type="text", opts=null) {
       requireCurrentReplacement(token);
       const project=parsed.document?parsed:{document:parsed,viewLayout:{}};
       if(!project.document || typeof project.document!=="object")throw Error("Saknar dokument.");
-      let d=project.document;
-      if(d.schemaVersion!==3){
-        d=(await api("/api/projects/migrate",{document:d,targetVersion:3})).document;
-        requireCurrentReplacement(token);
-      }
+      const d=project.document;
+      if(d.schemaVersion!==3)throw Error("Endast NetworkDocument v3 kan importeras; ingen migrering erbjuds.");
       const result=await validate(d,project.viewLayout||{});
       requireCurrentReplacement(token);
       setDocument(result,{name:project.name||file.name.replace(/\.(sim|json)$/i,""),saved:false});

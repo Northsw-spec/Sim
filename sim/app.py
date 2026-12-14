@@ -761,116 +761,13 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("request JSON must be an object")
         return result
 
-    @staticmethod
-    def _legacy_worker_bytes() -> bytes:
-        """Serve the exact vendored ELK worker, split only for Git transport.
-
-        No download or CDN occurs at runtime. The assembled bytes are checked
-        against the SHA-256 of the user-supplied YadiLab legacy worker.
-        """
-        parts = [
-            ROOT / "webapp" / "legacy" / "vendor" / f"elk-worker-part-{i:02d}.txt"
-            for i in range(25)
-        ]
-        if not all(path.is_file() and not path.is_symlink() for path in parts):
-            raise FileNotFoundError("complete pinned ELK worker is unavailable")
-        body = b"".join(path.read_bytes() for path in parts)
-        if hashlib.sha256(body).hexdigest() != (
-            "275e6caf4af71c06f5afd673939bdb4c9a0edf6ad97b32476cb7bc6cfdc09d86"
-        ):
-            raise RuntimeError("local ELK worker SHA256 mismatch")
-        return body
-
-    def _legacy_asset(self, path: str) -> tuple[bytes, str] | None:
-        """Explicit same-origin legacy UI assets; no arbitrary path traversal."""
-        allowed = {
-            "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
-            "documentation-layout.js", "documentation-rail-router.js",
-            "sim-import.js", "sim-projects.js", "sim-run-evidence.js",
-            "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
-            "sim-documentation.js", "sim-fault-lab.js",
-            "sim-kernel-replay.js", "sim-training.js",
-            "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
-            "features/layout/elk.js", "vendor/elk-api.js",
-            "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",
-        }
-        relative = path.removeprefix("/legacy/")
-        if path == "/legacy/vendor/elk-worker.js":
-            return self._legacy_worker_bytes(), "text/javascript; charset=utf-8"
-        if relative not in allowed:
-            return None
-        file_path = ROOT / "webapp" / "legacy" / relative
-        if file_path.is_symlink() or not file_path.is_file():
-            raise FileNotFoundError("missing declared local UI asset")
-        mime = {
-            ".css": "text/css; charset=utf-8",
-            ".js": "text/javascript; charset=utf-8",
-            ".md": "text/plain; charset=utf-8",
-        }[file_path.suffix]
-        return file_path.read_bytes(), mime
-
     def do_GET(self) -> None:  # noqa: N802
         if not self._host_allowed():
             self._error(HTTPStatus.FORBIDDEN, "HOST_REJECTED", "Sim accepts requests only through 127.0.0.1")
             return
         path = urlsplit(self.path).path
-        if path in {"/", "/v3", "/legacy", "/classic", "/advanced"}:
-            if path in {"/", "/v3", "/legacy"}:
-                # Original YadiLab HTML and CSS are loaded intact. Only
-                # same-origin URLs, product branding, CSRF and the module
-                # entrypoint are rebound to Sim (never the Python legacy API).
-                raw = (ROOT / "webapp" / "legacy" / "index.html").read_text(
-                    encoding="utf-8"
-                )
-                raw = raw.replace("{{APP_NAME}}", "Sim")
-                # The reference HTML remains byte-identical on disk, but its
-                # legacy file-format claim would be false with Sim v3's
-                # source-validated project store and .sim JSON export.
-                raw = raw.replace(
-                    'accept=".yadilab,application/json,.json,',
-                    'accept=".sim,application/json,.json,'
-                )
-                raw = raw.replace(
-                    "Spara skriver riktiga <code>.yadilab</code>-filer på din dator via den lokala servern.",
-                    "Spara lagrar v3-projekt i Sims lokala projektarkiv. "
-                    "Exportera JSON hämtar en .sim-kopia till datorn."
-                )
-                # The faithful legacy source HTML stays untouched on disk.
-                # Add a discoverable link to the real, operational DHCP
-                # capture tool in the advanced workspace at response time.
-                original_save = '<button id="save-project" class="btn btn-primary" type="button">Spara projekt</button>'
-                if raw.count(original_save) != 1:
-                    raise RuntimeError("legacy application toolbar source changed")
-                raw = raw.replace(
-                    original_save,
-                    '<a class="btn btn-outline" href="/advanced" '
-                    'title="Analysera verklig DHCP-trafik från PCAP">DHCP-PCAP</a>'
-                    + original_save,
-                )
-                raw = raw.replace('href="/styles.css"', 'href="/legacy/styles.css"')
-                raw = raw.replace(
-                    '<script src="/vendor/elk-api.js"></script>',
-                    '<script src="/legacy/vendor/elk-api.js"></script>'
-                )
-                raw = raw.replace(
-                    '<script type="module" src="/app.js"></script>',
-                    '<script src="/api-client.js"></script>\n'
-                    '<script type="module" src="/legacy/sim-ui.js"></script>'
-                )
-                raw = raw.replace(
-                    "</head>",
-                    '<link rel="stylesheet" href="/legacy/sim-overrides.css">\n'
-                    '<link rel="icon" type="image/svg+xml" href="/favicon.svg">\n</head>'
-                )
-                raw = raw.replace(
-                    "<body>",
-                    '<body data-csrf-token="{{CSRF_TOKEN}}">'
-                )
-            else:
-                page = "v3.html" if path == "/advanced" else "index.html"
-                raw = (ROOT / "webapp" / page).read_text(encoding="utf-8")
-            # Same-origin, source-pinned lifecycle script, independent of the
-            # original Legacy HTML. Every editor tab owns its own lease.
+        if path == "/":
+            raw = (ROOT / "webapp" / "v3.html").read_text(encoding="utf-8")
             raw = raw.replace("</body>",
                 '<script defer src="/ui-lifecycle.js"></script>\n</body>')
             raw = raw.replace("{{CSRF_TOKEN}}", html.escape(self.state.csrf_token, quote=True))
@@ -882,22 +779,19 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path.startswith("/legacy/"):
-            try:
-                legacy = self._legacy_asset(path)
-            except (FileNotFoundError, RuntimeError) as error:
-                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "LEGACY_ASSET_INVALID", str(error))
-                return
-            if legacy is not None:
-                body, mime = legacy
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", mime)
-                self.send_header("Content-Length", str(len(body)))
-                self._headers()
-                self.end_headers()
-                self.wfile.write(body)
-                return
-        assets = {"/styles.css": "styles.css", "/app.js": "app.js", "/api-client.js": "api-client.js", "/classic-document.js": "classic-document.js", "/classic-document-controller.js": "classic-document-controller.js", "/classic-canvas.js": "classic-canvas.js", "/classic-projects.js": "classic-projects.js", "/classic-import.js": "classic-import.js", "/classic-inspector.js": "classic-inspector.js", "/classic-runs.js": "classic-runs.js", "/classic-scenarios.js": "classic-scenarios.js", "/classic-models.js": "classic-models.js", "/typed-editor.js": "typed-editor.js", "/v3.css": "v3.css", "/v3.js": "v3.js", "/v3-renderer.js": "v3-renderer.js", "/v3-dhcp.js": "v3-dhcp.js", "/v3-run.js": "v3-run.js", "/v3-native-root.js": "v3-native-root.js", "/run-proof-label.js": "run-proof-label.js", "/ui-lifecycle.js": "ui-lifecycle.js", "/favicon.svg": "favicon.svg"}
+        assets = {
+            "/styles.css": "styles.css",
+            "/api-client.js": "api-client.js",
+            "/v3.css": "v3.css",
+            "/v3.js": "v3.js",
+            "/v3-renderer.js": "v3-renderer.js",
+            "/v3-dhcp.js": "v3-dhcp.js",
+            "/v3-run.js": "v3-run.js",
+            "/v3-native-root.js": "v3-native-root.js",
+            "/run-proof-label.js": "run-proof-label.js",
+            "/ui-lifecycle.js": "ui-lifecycle.js",
+            "/favicon.svg": "favicon.svg",
+        }
         if path in assets:
             asset = ROOT / "webapp" / assets[path]
             body = asset.read_bytes()

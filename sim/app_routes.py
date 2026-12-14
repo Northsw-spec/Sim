@@ -21,8 +21,7 @@ from .domain import validate_document
 from .import_service import apply_import
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .projects import _document_device_ids, _project_layout
-from .semantic import engine_binding_readiness, migrate_v1_to_v2
-from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
+from .semantic import engine_binding_readiness
 from .semantic_v3 import FACT_SCHEMAS_PATH
 
 
@@ -125,28 +124,6 @@ def dispatch_post(
         return HTTPStatus.OK, {
             "document": document, "viewLayout": layout,
             "sourceDocumentSha256": source_sha256, **readiness,
-        }
-    if path == "/api/projects/migrate":
-        if set(payload) not in ({"document"}, {"document", "targetVersion"}):
-            raise ValueError("migration accepts document and optional targetVersion")
-        source = validate_document(payload["document"], state.inventory)
-        target = payload.get("targetVersion", 2)
-        if type(target) is not int or target not in {2, 3}:
-            raise ValueError("unsupported migration target version")
-        if target == 2 and source["schemaVersion"] == 1:
-            migrated = migrate_v1_to_v2(source, state.inventory)
-        elif target == 3 and source["schemaVersion"] == 1:
-            migrated = migrate_v1_to_v3(source, state.inventory)
-        elif target == 3 and source["schemaVersion"] == 2:
-            migrated = migrate_v2_to_v3(source, state.inventory)
-        elif target == source["schemaVersion"]:
-            migrated = source
-        else:
-            raise ValueError("downgrade is not a lossless migration")
-        return HTTPStatus.OK, {
-            "document": migrated, "schemaVersion": target,
-            "sourceSchemaVersion": source["schemaVersion"],
-            "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1,
         }
     if path == "/api/projects/save":
         return HTTPStatus.OK, state.save_project(payload)
