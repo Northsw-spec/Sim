@@ -29,6 +29,16 @@ class UnknownApiRoute(LookupError):
     """No declared product endpoint matches this complete path."""
 
 
+def _require_product_v3(document: Any) -> None:
+    """Public product endpoints accept one canonical document format only.
+
+    Internal v1/v2 fixtures remain available for independent INET replay until
+    their test coverage has been migrated. They are NOT public product formats.
+    """
+    if not isinstance(document, dict) or type(document.get("schemaVersion")) is not int or document["schemaVersion"] != 3:
+        raise ValueError("Only NetworkDocument v3 is supported; v1/v2 have no migration or runtime compatibility")
+
+
 def dispatch_get(
     state: Any, path: str, raw_path: str, *,
     root: Path, scenario_index: Mapping[str, Any],
@@ -49,6 +59,7 @@ def dispatch_get(
         if record is None:
             raise KeyError("scenario was not found")
         document = json.loads((root / record["document"]).read_text(encoding="utf-8"))
+        _require_product_v3(document)
         return {"document": validate_document(document, state.inventory)}
     if path == "/api/models/coverage":
         return state.model_coverage()
@@ -69,7 +80,9 @@ def dispatch_get(
         return {"items": state.list_runs()}
     project = re.fullmatch(r"/api/projects/([^/]+)", path)
     if project:
-        return state.load_project(project.group(1))
+        loaded = state.load_project(project.group(1))
+        _require_product_v3(loaded["document"])
+        return loaded
     # Prefer exact observation routes to generic run details. Resolve the
     # handler only when this complete path was matched.
     observation = re.fullmatch(
@@ -110,6 +123,7 @@ def dispatch_post(
         if set(payload) != {"project"} or not isinstance(payload["project"], dict):
             raise ValueError("project validation requires one project object")
         project = payload["project"]
+        _require_product_v3(project.get("document"))
         document = validate_document(project.get("document"), state.inventory)
         layout = _project_layout(
             project.get("viewLayout", {}), _document_device_ids(document),
@@ -126,8 +140,11 @@ def dispatch_post(
             "sourceDocumentSha256": source_sha256, **readiness,
         }
     if path == "/api/projects/save":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.OK, state.save_project(payload)
     if path == "/api/projects/layout":
+        project_id = payload.get("projectId")
+        _require_product_v3(state.load_project(project_id)["document"])
         return HTTPStatus.OK, state.save_project_layout(payload)
     if path == "/api/export/spreadsheet":
         if set(payload) != {"document", "format"}:
@@ -149,10 +166,13 @@ def dispatch_post(
             "excludesViewLayout": True,
         }
     if path == "/api/runs":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_run(payload)
     if path == "/api/probes/icmp":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_icmp_probe(payload)
     if path == "/api/probes/link-fault":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_link_fault_probe(payload)
     if path == "/api/import/inspect":
         if set(payload) != {"files"}:

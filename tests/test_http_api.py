@@ -125,6 +125,19 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(renderer_status, 200)
         self.assertIn(b"SimV3Renderer", renderer_module)
 
+    def test_public_product_routes_reject_v1_v2_without_migration(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                document = {"schemaVersion": version}
+                self.assertEqual(self.call("POST", "/api/projects/validate",
+                    {"project": {"document": document, "viewLayout": {}}})[0], 400)
+                self.assertEqual(self.call("POST", "/api/projects/save",
+                    {"name": "retired", "document": document})[0], 400)
+                self.assertEqual(self.call("POST", "/api/runs",
+                    {"document": document})[0], 400)
+        self.assertEqual(self.call("POST", "/api/projects/migrate",
+                    {"document": {"schemaVersion": 1}})[0], 404)
+
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
         self.assertEqual(self.call("POST", "/api/auth/check", {})[0], 200)
