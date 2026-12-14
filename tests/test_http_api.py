@@ -86,79 +86,15 @@ class HttpApiTests(unittest.TestCase):
                                   {"pcapBase64": "***="})[0], 400)
         self.assertEqual(self.call("POST", endpoint,
                                   {**payload, "path": "/etc/passwd"})[0], 400)
-        page_status, page = self.call("GET", "/advanced", authenticated=False)
+        page_status, page = self.call("GET", "/", authenticated=False)
         self.assertEqual(page_status, 200)
         self.assertIn(b'id="dhcp-analyze"', page)
         self.assertIn(b'id="dhcp-pcap-file"', page)
-        root_status, root = self.call("GET", "/", authenticated=False)
-        self.assertEqual(root_status, 200)
-        self.assertIn(b'href="/advanced"', root)
-        self.assertIn(b'DHCP-PCAP', root)
-        self.assertLess(root.index(b'src="/api-client.js"'),
-                        root.index(b'type="module" src="/legacy/sim-ui.js"'))
-        classic_status, classic = self.call("GET", "/classic", authenticated=False)
-        self.assertEqual(classic_status, 200)
-        self.assertLess(classic.index(b'src="/api-client.js"'),
-                        classic.index(b'src="/classic-document.js"'))
-        self.assertLess(classic.index(b'src="/classic-document.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-runs.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-canvas.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-document-controller.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-projects.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-import.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-inspector.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-scenarios.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-models.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(page.index(b'src="/api-client.js"'),
-                        page.index(b'src="/v3.js"'))
-        api_status, api_client = self.call("GET", "/api-client.js", authenticated=False)
-        self.assertEqual(api_status, 200)
-        self.assertIn(b"SimApiClient", api_client)
-        runs_status, runs_module = self.call(
-            "GET", "/classic-runs.js", authenticated=False)
-        self.assertEqual(runs_status, 200)
-        self.assertIn(b"SimClassicRuns", runs_module)
-        canvas_status, canvas_module = self.call(
-            "GET", "/classic-canvas.js", authenticated=False)
-        self.assertEqual(canvas_status, 200)
-        self.assertIn(b"SimClassicCanvas", canvas_module)
-        controller_status, controller_module = self.call(
-            "GET", "/classic-document-controller.js", authenticated=False)
-        self.assertEqual(controller_status, 200)
-        self.assertIn(b"SimClassicDocumentController", controller_module)
-        projects_status, projects_module = self.call(
-            "GET", "/classic-projects.js", authenticated=False)
-        self.assertEqual(projects_status, 200)
-        self.assertIn(b"SimClassicProjects", projects_module)
-        import_status, import_module = self.call(
-            "GET", "/classic-import.js", authenticated=False)
-        self.assertEqual(import_status, 200)
-        self.assertIn(b"SimClassicImport", import_module)
-        inspector_status, inspector_module = self.call(
-            "GET", "/classic-inspector.js", authenticated=False)
-        self.assertEqual(inspector_status, 200)
-        self.assertIn(b"SimClassicInspector", inspector_module)
-        scenarios_status, scenarios_module = self.call(
-            "GET", "/classic-scenarios.js", authenticated=False)
-        self.assertEqual(scenarios_status, 200)
-        self.assertIn(b"SimClassicScenarios", scenarios_module)
-        models_status, models_module = self.call(
-            "GET", "/classic-models.js", authenticated=False)
-        self.assertEqual(models_status, 200)
-        self.assertIn(b"SimClassicModels", models_module)
-        document_status, document_module = self.call(
-            "GET", "/classic-document.js", authenticated=False)
-        self.assertEqual(document_status, 200)
-        self.assertIn(b"SimClassicDocument", document_module)
+        self.assertIn(b'src="/v3.js"', page)
+        for retired in ("/advanced", "/classic", "/v3", "/legacy",
+                        "/app.js", "/classic-runs.js", "/legacy/sim-ui.js"):
+            self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
+
         script_status, script = self.call("GET", "/v3.js", authenticated=False)
         self.assertEqual(script_status, 200)
         self.assertIn(b"SimV3Dhcp.create", script)
@@ -197,10 +133,7 @@ class HttpApiTests(unittest.TestCase):
         status, html = self.call("GET", "/", authenticated=False)
         self.assertEqual(status, 200)
         self.assertIn(b"Sim", html)
-        self.assertEqual(self.call("GET", "/app.js", authenticated=False)[0], 200)
-        status, typed_script = self.call("GET", "/typed-editor.js", authenticated=False)
-        self.assertEqual(status, 200)
-        self.assertIn(b"openTypedEditor", typed_script)
+        self.assertEqual(self.call("GET", "/v3.js", authenticated=False)[0], 200)
 
     def test_exact_api_route_matching_preserves_transport_authorization(self):
         # Similar-looking paths are not aliases to a valid source, run,
@@ -231,22 +164,14 @@ class HttpApiTests(unittest.TestCase):
                 self.assertEqual(self.call("POST", path, {})[0], 404)
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
-        # The YadiLab legacy UI is now the public Sim root and /v3.
-        # The prior v3 editor is retained at /advanced for untransplanted
-        # protocols, and all old browser assets remain individually served.
-        for path, snippet in (("/", b'id="topology"'),
-                              ("/v3", b'id="topology"'),
-                              ("/legacy", b'id="topology"'),
-                              ("/advanced", b"NetworkDocument v3"),
-                              ("/classic", b"WORKSPACE"),
+        for path, snippet in (("/", b"NetworkDocument v3"),
                               ("/v3.js", b"commit("),
                               ("/v3.css", b".v3-workspace")):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
             self.assertIn(snippet, content)
-            if path in {"/","/v3","/legacy"}:
-                self.assertIn(b"Spara lagrar v3-projekt", content)
-                self.assertNotIn(b"Spara skriver riktiga", content)
+        for retired in ("/v3", "/legacy", "/classic", "/advanced"):
+            self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
         self.assertEqual(self.call("GET", "/api/fact-schema-v3", authenticated=False)[0], 401)
         code, schema = self.call("GET", "/api/fact-schema-v3")
         self.assertEqual(code, 200)
@@ -345,36 +270,6 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("Load rejection", response["error"]["message"])
         self.assertEqual(self.call("GET", "/api/projects")[1]["items"], [])
-
-    def test_schema_v2_migration_roundtrip_save_and_engine_binding(self):
-        original = self.fixture()
-        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
-        self.assertEqual(status, 200)
-        self.assertEqual(migrated["document"]["schemaVersion"], 2)
-        self.assertTrue(migrated["losslessV1Migration"])
-        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": migrated["document"], "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertEqual(validated["document"]["schemaVersion"], 2)
-        status, saved = self.call("POST", "/api/projects/save", {"name": "Typed", "document": migrated["document"], "viewLayout": {}})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 2)
-
-    def test_schema_v3_migration_validation_and_persisted_reload(self):
-        original = self.fixture()
-        status, response = self.call("POST", "/api/projects/migrate", {"document": original, "targetVersion": 3})
-        self.assertEqual(status, 200)
-        self.assertEqual(response["schemaVersion"], 3)
-        self.assertEqual(response["sourceSchemaVersion"], 1)
-        graph = response["document"]
-        self.assertEqual(len([x for x in graph["elements"] if x["kind"] == "network.device"]), len(original["modules"]))
-        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": graph, "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertEqual(validated["document"]["schemaVersion"], 3)
-        self.assertFalse(validated["engineCompilable"])
-        status, saved = self.call("POST", "/api/projects/save", {"name": "Graph v3", "document": graph, "viewLayout": {}})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 3)
-        self.assertEqual(self.call("POST", "/api/projects/migrate", {"document": graph, "targetVersion": 2})[0], 400)
 
     def test_duplicate_import_names_are_rejected(self):
         contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
@@ -506,50 +401,6 @@ class HttpApiTests(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
-
-    def test_v2_unbound_typed_facts_validate_and_save_without_claiming_engine_support(self):
-        original = self.fixture()
-        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
-        self.assertEqual(status, 200)
-        doc = migrated["document"]
-        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
-        status, validation = self.call("POST", "/api/projects/validate", {
-            "project": {"document": doc, "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertFalse(validation["engineCompilable"])
-        self.assertEqual(validation["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
-        self.assertEqual(validation["document"]["vlans"], doc["vlans"])
-        status, saved = self.call("POST", "/api/projects/save", {
-            "name": "Typed document-only", "document": doc, "viewLayout": {}})
-        self.assertEqual(status, 200)
-        status, reopened = self.call("GET", f"/api/projects/{saved['id']}")
-        self.assertEqual(status, 200)
-        self.assertEqual(reopened["document"]["vlans"], doc["vlans"])
-
-    def test_v2_broken_interface_reference_is_rejected_by_real_http(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        doc["interfaces"][0]["binding"]["index"] = 100
-        status, response = self.call("POST", "/api/projects/validate", {
-            "project": {"document": doc, "viewLayout": {}}})
-        self.assertEqual(status, 422)
-        self.assertEqual(response["error"]["code"], "UNBOUND_INTERFACE")
-
-    def test_v2_spreadsheet_import_uses_same_authenticated_api_without_false_engine_pass(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        port = next(item["id"] for item in doc["interfaces"] if item["binding"]["gate"] == "ethg")
-        source = f"vlanId,interfaceId,mode\n42,{port},access\n".encode("utf-8")
-        status, response = self.call("POST", "/api/import/apply", {
-            "document": doc,
-            "files": [{"fileName": "VLAN.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
-            "mappings": [{"fileName": "VLAN.csv", "tableIndex": 0, "target": "vlans",
-                          "columns": {"vlanId": 0, "interfaceId": 1, "mode": 2}}],
-        })
-        self.assertEqual(status, 200)
-        self.assertEqual(response["document"]["vlans"][0]["vlanId"], 42)
-        self.assertFalse(response["engineCompilable"])
-        self.assertEqual(response["added"]["vlans"], 1)
 
     def test_validate_returns_same_source_sha_for_layout_only_changes(self):
         import hashlib
@@ -1020,17 +871,6 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
         self.assertIn("historiska", catalog["statusNote"].lower())
 
-
-    def test_v2_unbound_network_facts_refused_before_any_run_is_enqueued(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
-        before = len(self.state.runs)
-        status, response = self.call("POST", "/api/runs", {"document": doc})
-        self.assertEqual(status, 422)
-        self.assertEqual(response["error"]["code"], "NOT_SEMANTICALLY_BOUND")
-        self.assertEqual(len(self.state.runs), before)
-        self.assertFalse(any(self.state.runs_root.iterdir()))
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
         doc = self.fixture()
