@@ -1,6 +1,7 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-- **Uppdaterad** 2026-12-13
+- **Uppdaterad** 2026-12-14
+- **Exact-head-verifiering före denna dokumentuppdatering** Dokument-HEAD 3ade6702279ca0fcf115335a50170198699dcb31 var endast dokumentändringar ovanpå produktkod c14295fa52bab435e2ab03a288df43ec308c8cce. På exakt 3ade670 passerade Static CI (run 49178155805), Linux-paketering (49178155812), pinned native (49178155803) och manuellt Extended A/B/D (49179214685). Produktkod ändrades inte i den rapporterade verifieringen. Denna dokumentcommit kräver nya exact-head-körningar; PR Checks efter commit är auktoritativa.
 - **Gäller** `Northsw-spec/Sim`
 - **Senast verifierade integrerade baslinje** `main` @ `15f470e85670546fb59a8fb57d0e173a073410f1`, squash-merge av [PR #5](https://github.com/Northsw-spec/Sim/pull/5). Den tidigare tillfälliga branchen är borttagen.
 - **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.

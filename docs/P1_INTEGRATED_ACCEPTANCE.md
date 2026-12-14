@@ -1,5 +1,40 @@
 # P1 – integrerad acceptans
 
+## Exact-head-revalidering på dokument-HEAD 3ade6702279ca0fcf115335a50170198699dcb31
+
+Produktkoden var oförändrad från c14295fa52bab435e2ab03a288df43ec308c8cce; 3ade670 ändrade endast fas- och soakdokument. Följande kontroller exekverades på exakt dokument-HEAD 3ade670 och passerade:
+
+| Kontroll | Resultat | Bevis |
+|---|---|---|
+| Static CI: 1 193 tester, scope/source-audit och browser-smoke | **PASS** | [Run 49178155805](https://github.com/Northsw-spec/Sim/actions/runs/49178155805); browserartefakt 16702489989, SHA-256 765b9e28c7887dcf33bb3c8bc51e4ee2ac56935f259a9a9f76064c9b5d7c656d |
+| Linux-paketering, paketerad Chromium, pinned-motor och replay | **PASS**; OIDC/Sigstore-attestering **SKIPPED** | [Run 49178155812](https://github.com/Northsw-spec/Sim/actions/runs/49178155812); paket 16702844319, SHA-256 58bfc19f4ffd440d4ba05fa9f6484b74791ff5935caa57a2f1ee3d4d62a503df; motor-/browserbevis 16702373426, SHA-256 470b00ba08170d5875903ea83918eb89ae78df545b4897356b0b60e86f8ea5a4 |
+| Pinned OMNeT++/INET v3-matris och bounded soak | **PASS**, 39/39 steg och 17/17 rapporterade suite-resultat | [Run 49178155803](https://github.com/Northsw-spec/Sim/actions/runs/49178155803); råarkiv 16703367002, SHA-256 54f2d76f8fd26a6c35cd95df52048cd3f2a42accd576de572342eb16597590ef, 37 881 652 byte |
+| Manuellt Extended A/B/D och native-matris | **PASS** på exakt 3ade670; båda workflow-jobben lyckades | [workflow_dispatch 49179214685](https://github.com/Northsw-spec/Sim/actions/runs/49179214685); A/B/D-arkiv 16705312096, SHA-256 97cc1d1c744f218aa118f635f2a05b408dc5729a27a49cf981acd842cd81fe94, 28 880 434 byte; native råarkiv 16704190477, SHA-256 12197e126fee83873a29d433ff363a11a1a74df36bef7189a8a9ed3518760cab, 37 878 469 byte |
+
+Det PR-utlösta Extended-steget i run 49178155803 var **SKIPPED** eftersom det är manuellt; det räknas inte som godkänt. Workflow-dispatchen 49179214685 körde Extended och native-jobben på samma SHA, båda **PASS**. Linux-paketet körde verklig Chromium/motor/replay, men den importerade CSV/XLSX/ODS-runnen hade ENGINE_TESTED, expectationCount 0 och assertions 0; detta räcker inte för G5-SIM-beteendeacceptans.
+
+Alla tre A/B/D-rapporter anger commitSha exakt 3ade6702279ca0fcf115335a50170198699dcb31, sourceTreeClean: true, OMNeT++ 6.4.0, INET 4.7.0 och inventariematchad libINET.so med SHA-256 f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7. Alla tre evidence-hashes.sha256-manifest kontrollerades utan mismatch.
+
+| Profil | Verifierat arbete | Väggtid | App-RSS start → peak → slut | Idle och slutläge |
+|---|---|---:|---|---|
+| A — extended | 120 batch, 60 live, 30 samtidighetsgrupper / 60 native runs, 600 simulerade sekunder / 16 816 händelser; 251 run-ID:n, 162 replayade, 749 trafikassertions / 609 godkända | 1 969,693 s | 37,10 → 177,92 → 169,83 MiB | 62,117 s; 178,14 → 178,12 MiB; 4 FD, 0 workers/native-processer/processgrupper; två recoveryposter; 137 011 059 byte evidence peak, 614 777 byte slutligen |
+| B — matchad cleanup | 30 batch; samtliga 30 replayade och raderade via produkt-API; noll kvarvarande historik och körningsevidens | 265,060 s | 36,79 → 71,37 → 71,35 MiB | 60,210 s; 5 FD, 0 workers/native-processer/processgrupper, historik och evidens 0 |
+| D — ny process/recovery | 30 batch, 15 live, 10 grupper / 20 native runs, 300 simulerade sekunder / 8 388 händelser; 76 run-ID:n, 45 replayade, 224 trafikassertions / 175 godkända | 570,608 s | 36,81 → 102,62 → 99,03 MiB | 60,828 s; 4 FD, 0 workers/native-processer/processgrupper; föregående journal INTERRUPTED, ny native-run CUSTOM_ASSERTIONS_PASSED |
+
+SHA-256 för rapport / resurs-CSV i A/B/D-artefakten:
+
+| Profil | Rapport | Resurs-CSV |
+|---|---|---|
+| A | 6e2b6ce10af17b8a2cc588cbab3f8e3c34069c8dda546f3073d46a70f5ce4075 | 772792f0ec9ca592c09269bdf6c3ad615f5fe6736bfc1f6851aaf843c0031163 |
+| B | 7b84dfaa83968767c14629c9678750c075990cf85e7557aab170e13cf3e3bc14 | 9488232222808843d12d3a37875455d8abba06e602a71ab23518b9fe8689a52a |
+| D | 3a70929ec084e1ff5a57695c354806a08417497ca779bf7c713374b12900cb06 | b0f88ab8553507e60261c396322f104c98b279ad4626e199d1198755fcb7517f |
+
+**Minnesbedömning:** A-processens RSS ökade från 38 903 808 byte till 186 593 280 peak och 178 114 560 vid slutet; 62,117 sekunders idle gav en liten nedgång. B rensade produktens historik/evidens till noll, men RSS låg kvar på 74 813 440 byte jämfört med 38 584 320 vid start. D slutade på 103 890 944 byte mot 38 604 800 vid start. Tracemalloc-delta var A +5 309 852, B +3 335 047 och D +3 668 142 byte; detta täcker inte native-allokeringar eller fragmentering. RSS-tillväxt är observerad, men dessa korta jämförande prov bevisar varken en Sim-läcka eller läckagefrihet och visar inte en långtidsplatå.
+
+A:s disconnect-after-stop-prov bevarade journal och hashad observation; slutliga soakresultat lämnade noll workers och native-processer. Det ursprungliga BrokenPipe-fyndet i [run 49158129345](https://github.com/Northsw-spec/Sim/actions/runs/49158129345) var förväntad klientfrånkoppling plus ett sekundärt produktfel där handlern försökte skriva ett felsvar efter bruten anslutning. sim/app.py fångar nu endast konkreta transportfrånkopplingar; disk- och applikationsfel behåller normal felhantering. Riktade tester täcker avbrott före, under och efter svarsskrivning.
+
+Denna dokumentuppdatering lägger till mätningarna för 3ade670; ändringarna här påverkar inte Sim-produktkod. Efter denna commit måste Static, Linux, pinned native och manuellt Extended A/B/D åter köras på den nya exakta PR-headen. Live PR Checks och den uppdaterade PR-beskrivningen ska ange dessa nya resultat. Full §6.1 är **PARTIAL**, G5-DOC och G5-SIM är separat **PARTIAL**, och P1 förblir **IN_PROGRESS**.
+
 **Aktiv ändring:** [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`. Basen är `15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är fortfarande `IN_PROGRESS`; denna rapport är avgränsad till verkligt verifierade produktflöden och kvarvarande hinder. Aktuell head och kontroller finns i [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
 ## Aktuell slutgranskning – produktkod-head `c14295fa52bab435e2ab03a288df43ec308c8cce`
