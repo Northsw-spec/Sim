@@ -198,4 +198,19 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     const token=active;if(!token||!current(token)||token.running)return;
     await api.download("/api/runs/"+token.id+"/evidence");
   });
+  return {reset(){
+    // A changed source invalidates every pending response and source-bound
+    // raw observation. Existing backend runs continue independently.
+    if(timer!==null)clearTimeout(timer);
+    timer=null;active=null;submitting=false;
+    $("native-run-start").disabled=false;
+    $("native-run-cancel").disabled=true;
+    $("native-run-observations").disabled=true;
+    $("native-run-evidence").disabled=true;
+    $("native-run-detail").textContent="";
+    $("native-run-observed").textContent="";
+    $("native-live-controls").replaceChildren();
+    $("native-live-controls").hidden=true;
+    $("native-run-status").textContent="Källdokumentet ändrades. Tidigare native-resultat hör till den gamla revisionen.";
+  }};
 }

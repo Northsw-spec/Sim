@@ -39,6 +39,7 @@ let documentation;
 let faultLab;
 let kernelReplay;
 let trainingLab;
+let nativeWorkbench;
 function notice(message){
   const node=$("save-indicator");
   if(node){node.textContent=String(message);node.title=String(message);}
@@ -149,6 +150,7 @@ function setSource(verified,name,info={},autoLayout=false){
   state.projectId=info.projectId||null;
   state.baseRevision=info.baseRevision??null;
   state.epoch++;
+  nativeWorkbench?.reset();
   trainingLab?.onWorkspaceChange(state.document,!!info.trainingContinuation);
   state.selected=null;state.pending=null;state.lastRun=null;
   $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
@@ -492,7 +494,7 @@ function chooseSupportedAction(){
 }
 function bind(){
   setupWorkspacePanels();
-  attachNativeWorkbench({$,state,api,clone,changeSource,details});
+  nativeWorkbench=attachNativeWorkbench({$,state,api,clone,changeSource,details});
   kernelReplay=attachSimKernelReplay({
     api,
     getDocument:()=>state.document,
