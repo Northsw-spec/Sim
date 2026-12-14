@@ -1,5 +1,15 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
+> **Nytt uttryckligt användarbeslut 2026-12-14 (överordnat äldre bakåtkompatibilitetsinstruktioner):**
+> Sim har endast ETT underhållet användargränssnitt: den kanoniska v3-editorn på `/`.
+> YadiLab Legacy och Classic v1/v2 är avvecklade. Inget krav på att läsa eller migrera
+> gamla v1/v2-projekt finns. Den historiska dokumentationsimportens separata implementation
+> avvecklas. Däremot BEHÅLLS den aktuella, källtroget explicita CSV/XLSX/ODS-importen
+> direkt till NetworkDocument v3. Avveckling av övrig intern legacy-testinfrastruktur
+> måste göras med bibehållna native-beteendebevis och verifierade källgränser.
+> P1 är fortfarande IN_PROGRESS och hela §6.1 PARTIAL på denna ändringsrevision.
+
+
 - **Uppdaterad** 2026-12-14
 - **Verifierad utgångsrevision för denna ändring** På `2eb8030eb31a5534025a029ad42444fae849a104` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49261404672), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/49261404553) och [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/49261404482) på försök 1. Extended och main-attestering hoppades över i PR-körningarna. Resultaten gäller utgångsrevisionen. [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks) anger resultaten för aktuell HEAD.
 - **Gäller** `Northsw-spec/Sim`

@@ -1,5 +1,15 @@
 # P1 – integrerad acceptans
 
+> **Nytt uttryckligt användarbeslut 2026-12-14 (överordnat äldre bakåtkompatibilitetsinstruktioner):**
+> Sim har endast ETT underhållet användargränssnitt: den kanoniska v3-editorn på `/`.
+> YadiLab Legacy och Classic v1/v2 är avvecklade. Inget krav på att läsa eller migrera
+> gamla v1/v2-projekt finns. Den historiska dokumentationsimportens separata implementation
+> avvecklas. Däremot BEHÅLLS den aktuella, källtroget explicita CSV/XLSX/ODS-importen
+> direkt till NetworkDocument v3. Avveckling av övrig intern legacy-testinfrastruktur
+> måste göras med bibehållna native-beteendebevis och verifierade källgränser.
+> P1 är fortfarande IN_PROGRESS och hela §6.1 PARTIAL på denna ändringsrevision.
+
+
 
 ## P1 – byggkontroll och bevisgrind den 14 december
 

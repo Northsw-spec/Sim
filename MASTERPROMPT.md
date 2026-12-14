@@ -1,5 +1,15 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
+> **Nytt uttryckligt användarbeslut 2026-12-14 (överordnat äldre bakåtkompatibilitetsinstruktioner):**
+> Sim har endast ETT underhållet användargränssnitt: den kanoniska v3-editorn på `/`.
+> YadiLab Legacy och Classic v1/v2 är avvecklade. Inget krav på att läsa eller migrera
+> gamla v1/v2-projekt finns. Den historiska dokumentationsimportens separata implementation
+> avvecklas. Däremot BEHÅLLS den aktuella, källtroget explicita CSV/XLSX/ODS-importen
+> direkt till NetworkDocument v3. Avveckling av övrig intern legacy-testinfrastruktur
+> måste göras med bibehållna native-beteendebevis och verifierade källgränser.
+> P1 är fortfarande IN_PROGRESS och hela §6.1 PARTIAL på denna ändringsrevision.
+
+
 **Version:** 1.9<br>
 **Datum:** 2026-12-12<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.

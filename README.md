@@ -39,3 +39,9 @@ Requirements: [MASTERPROMPT.md](MASTERPROMPT.md) and [STYRDOKUMENT.md](STYRDOKUM
 Native acceptance: [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md).
 Development remains in [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6);
 do not merge without explicit repository-owner approval.
+
+P0 is DONE; P1-INTEGRATED-ACCEPTANCE is IN_PROGRESS (not approved for merge).
+Main governance baseline `a52bed225581fbc9bc2712317bcf1b1961e5aba5`.
+Under the branch policy, only `main` is permanent; at most one temporary
+implementation branch and Draft PR may be open. Owner approval is always
+required before merge. Current base: `15f470e85670546fb59a8fb57d0e173a073410f1`.
