@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "inet/common/INETUtils.h"
 #include "inet/common/PatternMatcher.h"
 #include "inet/networklayer/contract/IInterfaceTable.h"
 #include "inet/networklayer/ipv4/Ipv4InterfaceData.h"

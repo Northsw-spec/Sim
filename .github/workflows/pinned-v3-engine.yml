@@ -77,6 +77,12 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Fail fast on exact IPv4 patch and pinned-ABI carrier probe compilation
+        run: |
+          python3 tests/ospf_carrier_acceptance.py \
+            --preflight \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-preflight-evidence"
       - name: Export pinned OMNeT++ NEDXML source AST into discovery-only structure index
         run: |
           python3 tools/inventory_ned_ast.py \

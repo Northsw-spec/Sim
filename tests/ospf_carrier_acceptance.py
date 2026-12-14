@@ -425,10 +425,18 @@ def main():
     parser.add_argument("--engine-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument("--preflight", action="store_true", help="Patch-validate and compile native probes before the full matrix")
     parser.add_argument("--worker", choices=("ordinary", "control", "inject", "candidate"))
     parser.add_argument("--probe-build", type=Path)
     args = parser.parse_args()
     output, engine = args.output.resolve(), args.engine_root.resolve(strict=True)
+    if args.preflight:
+        if args.replay or args.worker:
+            parser.error("--preflight cannot be combined with --replay or --worker")
+        with TemporaryDirectory(prefix="ospf-native-preflight-") as temp:
+            build(engine, Path(temp) / "probe-build")
+        print("PASS: exact zero-fuzz IPv4 patch and both pinned-ABI native probes compiled")
+        return 0
     if args.worker:
         return worker(engine, output, args.worker, args.probe_build)
     if not args.replay:
