@@ -28,6 +28,7 @@ SOURCE = ROOT / "tests/native/OspfCarrierProbe.cc"
 HOOK = "libOspfCarrierProbe.so"
 IPV4_SHIM = "libIpv4NetmaskIdempotent.so"
 IPV4_SOURCE = ROOT / "tests/native/Ipv4NetmaskIdempotent.cc"
+IPV4_PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
 PREFIX = "SIM_OSPF_CARRIER_V1\t"
 SCHEDULE = (
     ("42.25", "1"), ("43.25", "1"), ("49.25", "0"), ("52.25", "0"),
@@ -38,8 +39,34 @@ TIMES = (35, 80, 103, 112, 145)
 REPLIES = (True, False, True, False, True)
 
 
+def verify_candidate_patch(engine):
+    """Fail closed unless the C++ test implementation exactly matches the source patch."""
+    source = engine / "inet-4.7.0/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc"
+    relative = Path("src/inet/networklayer/ipv4/Ipv4RoutingTable.cc")
+    original = source.read_text(encoding="utf-8")
+    with TemporaryDirectory(prefix="sim-ipv4-patch-") as temp:
+        target = Path(temp) / relative
+        target.parent.mkdir(parents=True)
+        target.write_text(original, encoding="utf-8")
+        subprocess.run(["patch", "--batch", "--fuzz=0", "-p1",
+                        "-i", str(IPV4_PATCH)], cwd=temp, check=True, timeout=15,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        patched = target.read_text(encoding="utf-8")
+    candidate = IPV4_SOURCE.read_text(encoding="utf-8")
+    prefix = "void Ipv4RoutingTable::updateNetmaskRoutes()\n{\n"
+    def method(text):
+        if text.count(prefix) != 1:
+            raise RuntimeError("Missing or repeated pinned IPv4 method")
+        return text.split(prefix, 1)[1].split("\n}\n", 1)[0]
+    if method(patched) != method(candidate):
+        raise RuntimeError("Candidate implementation diverges from exact INET source patch")
+    return {"upstreamIpv4SourceSha256": sha256(source),
+            "candidateIpv4PatchSha256": sha256(IPV4_PATCH)}
+
+
 def build(engine, out):
     out.mkdir()
+    patch_provenance = verify_candidate_patch(engine)
     target = out / HOOK
     command = [
         "g++", "-std=c++17", "-O2", "-DNDEBUG=1", "-DOMNETPPLIBS_IMPORT", "-fPIC", "-shared",
@@ -59,9 +86,11 @@ def build(engine, out):
     subprocess.run(candidate_command, check=True, timeout=90)
     shutil.copyfile(SOURCE, out / SOURCE.name)
     shutil.copyfile(IPV4_SOURCE, out / IPV4_SOURCE.name)
+    shutil.copyfile(IPV4_PATCH, out / IPV4_PATCH.name)
     (out / "build.json").write_text(json.dumps({
         "command": command,
         "candidateCommand": candidate_command,
+        **patch_provenance,
         "candidateSourceSha256": sha256(IPV4_SOURCE),
         "candidateLibrarySha256": sha256(out / IPV4_SHIM),
         "compiler": subprocess.check_output(["g++", "--version"], text=True).splitlines()[0],
@@ -83,7 +112,7 @@ def worker(engine, output, mode, probe_build):
 
     def instrument(engine_root, run, results, libraries, ned_paths):
         command = build_command(engine_root, run, results, libraries, ned_paths)
-        for name in (HOOK, SOURCE.name, IPV4_SHIM, IPV4_SOURCE.name, "build.json"):
+        for name in (HOOK, SOURCE.name, IPV4_SHIM, IPV4_SOURCE.name, IPV4_PATCH.name, "build.json"):
             shutil.copyfile(probe_build / name, run / name)
         marker = "&& LD_DEBUG=libs "
         if command.count(marker) != 1:
@@ -319,6 +348,8 @@ def replay(engine, output):
                 if (sha256(path.parent / IPV4_SHIM) != raw.get(IPV4_SHIM)
                         or raw.get(IPV4_SHIM) != build_info["candidateLibrarySha256"]
                         or sha256(IPV4_SOURCE) != raw.get(IPV4_SOURCE.name)
+                        or sha256(IPV4_PATCH) != raw.get(IPV4_PATCH.name)
+                        or sha256(IPV4_PATCH) != build_info["candidateIpv4PatchSha256"]
                         or raw.get(IPV4_SOURCE.name) != build_info["candidateSourceSha256"]
                         or not any("calling init:" in row and row.rstrip().endswith("/" + IPV4_SHIM)
                                    for row in log.splitlines())):
