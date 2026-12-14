@@ -1177,20 +1177,6 @@ class AppServiceTests(unittest.TestCase):
                 state._persist_run(record)
             self.assertFalse((run_root / "run.json").exists())
 
-    def test_import_apply_preserves_sources_and_does_not_mutate_input(self):
-        source = b"id,nedType,nedName,gateSizes,parameters\nnode-01,inet.node.inet.StandardHost,Host01,\"{\"\"ethg\"\": 1}\",{}\n"
-        document = {"schemaVersion": 1, "id": "empty", "revision": 0, "simTimeLimit": "2s", "seed": 1, "modules": [], "links": [], "settings": []}
-        result = apply_import({
-            "document": document,
-            "files": [{"fileName": "Devices.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
-            "mappings": [{"fileName": "Devices.csv", "tableIndex": 0, "target": "devices", "columns": {"id": 0, "nedType": 1, "nedName": 2, "gateSizes": 3, "parameters": 4}}],
-        }, INVENTORY)
-        self.assertEqual(len(document["modules"]), 0)
-        self.assertEqual(result["document"]["modules"][0]["id"], "node-01")
-        receipt = result["receipt"]["objects"][0]
-        self.assertEqual(receipt["sourceCells"]["id"], "Devices.csv:R2C1")
-        self.assertEqual(len(result["document"]["provenance"]["imports"]), 1)
-
     def test_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
         document = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
         repaired = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
@@ -1225,17 +1211,6 @@ class AppServiceTests(unittest.TestCase):
             result, _doc, expected = state._materialize_run_inputs({"scenarioId": "direct-hosts"}, root)
             self.assertEqual(result["id"], "g2-direct-hosts")
             self.assertTrue(json.loads(expected.read_text())["assertions"])
-
-    def test_duplicate_import_names_are_rejected_without_overwriting_sources(self):
-        source = b"id,nedType\nhost-a,inet.node.inet.StandardHost\n"
-        uploaded = {"fileName": "Devices.csv", "contentBase64": base64.b64encode(source).decode("ascii")}
-        doc = {"schemaVersion": 1, "id": "empty", "revision": 0, "simTimeLimit": "2s", "seed": 1, "modules": [], "links": [], "settings": []}
-        with self.assertRaisesRegex(ValueError, "DUPLICATE_FILENAME"):
-            apply_import({
-                "document": doc, "files": [uploaded, uploaded],
-                "mappings": [{"fileName": "Devices.csv", "tableIndex": 0, "target": "devices",
-                              "columns": {"id": 0, "nedType": 1}}],
-            }, INVENTORY)
 
     def test_repair_request_and_reference_mode_are_distinct(self):
         document = json.loads((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))

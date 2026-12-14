@@ -64,6 +64,13 @@ def ods_upload(tables):
 
 
 class GraphImportTests(unittest.TestCase):
+    def test_retired_documentation_import_mode_is_rejected(self):
+        with self.assertRaises(DocumentImportError):
+            apply_import({
+                "mode": "documentation-topology-v1",
+                "document": graph(), "files": [], "mappings": [],
+            }, INV)
+
     def test_explicit_v3_graph_rows_preserve_source_provenance(self):
         item=csv_file("devices.csv",["id","kind","properties"],[
             ["host","network.device",json.dumps({"binding":{
