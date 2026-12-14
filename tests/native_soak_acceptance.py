@@ -109,6 +109,45 @@ def deep_container_size(value, seen: set[int] | None = None) -> int:
     return size
 
 
+def sample_run_state(state: AppState, *, detailed: bool) -> dict:
+    """Capture run counters, then size the detached top-level snapshot.
+
+    Deep graph traversal can take long enough to block API calls if it is done
+    while holding the product's global run lock. Copy each run record under
+    the lock, and do the approximate measurement after releasing it. Nested
+    containers are stable for terminal records; if an active nested value is
+    changing during traversal, omit this one approximate size sample instead
+    of failing the soak or blocking product requests.
+    """
+    with state.lock:
+        runs = {run_id: dict(run) for run_id, run in state.runs.items()}
+        workers = tuple(state.workers.values())
+        extension_count = len(state.extensions)
+
+    statuses: dict[str, int] = {}
+    for run in runs.values():
+        status = str(run.get("status", "UNKNOWN"))
+        statuses[status] = statuses.get(status, 0) + 1
+    try:
+        metadata_graph_bytes = deep_container_size(runs) if detailed else None
+    except RuntimeError:
+        # A nested active-run mapping may change while the detached snapshot
+        # is traversed. This approximate telemetry is optional per sample.
+        metadata_graph_bytes = None
+    return {
+        "runHistoryCount": len(runs),
+        "runStatuses": statuses,
+        "runMetadataGraphBytes": metadata_graph_bytes,
+        "runWorkerRegistryCount": len(workers),
+        "aliveRunWorkerThreads": sum(worker.is_alive() for worker in workers),
+        "extensionCacheCount": extension_count,
+        "activeRuns": sum(
+            run.get("status") in state.ACTIVE_RUN_STATUSES
+            for run in runs.values()
+        ),
+    }
+
+
 def smaps_rollup(pid: int) -> dict[str, int]:
     fields = {"Rss", "Pss", "Shared_Clean", "Shared_Dirty", "Private_Clean",
               "Private_Dirty", "Anonymous", "Swap"}
@@ -155,15 +194,7 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
         app_fds = -1
     usage_self = resource.getrusage(resource.RUSAGE_SELF)
     usage_children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    with state.lock:
-        run_values = list(state.runs.values())
-        run_statuses: dict[str, int] = {}
-        for run in run_values:
-            status = str(run.get("status", "UNKNOWN"))
-            run_statuses[status] = run_statuses.get(status, 0) + 1
-        run_metadata_graph_bytes = deep_container_size(state.runs) if detailed else None
-        worker_values = list(state.workers.values())
-        extension_count = len(state.extensions)
+    run_metrics = sample_run_state(state, detailed=detailed)
     with state._run_operation_lock_guard:
         operation_lock_count = len(state._run_operation_locks)
     threads = threading.enumerate()
@@ -171,11 +202,7 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
         "appRssBytes": read_proc_status(os.getpid()).get("VmRSS", 0),
         "appHighWaterRssBytes": read_proc_status(os.getpid()).get("VmHWM", 0),
         "appOpenFileDescriptors": app_fds,
-        "runHistoryCount": len(run_values), "runStatuses": run_statuses,
-        "runMetadataGraphBytes": run_metadata_graph_bytes,
-        "runWorkerRegistryCount": len(worker_values),
-        "aliveRunWorkerThreads": sum(worker.is_alive() for worker in worker_values),
-        "extensionCacheCount": extension_count,
+        **run_metrics,
         "runOperationLockCount": operation_lock_count,
         "threadCount": len(threads),
         "httpRequestThreadCount": sum("process_request_thread" in thread.name for thread in threads),
@@ -184,7 +211,6 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
         "activeNativeProcessMembers": len(active_pids),
         "activeNativeRssBytes": engine_rss,
         "activeNativeOpenFileDescriptors": engine_fds,
-        "activeRuns": state._active_run_count(),
         "cpuUserSeconds": round(usage_self.ru_utime + usage_children.ru_utime, 6),
         "cpuSystemSeconds": round(usage_self.ru_stime + usage_children.ru_stime, 6),
     }
