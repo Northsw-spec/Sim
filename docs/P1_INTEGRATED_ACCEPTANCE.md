@@ -79,6 +79,29 @@ Portlös XLSX-dokumentation provas via Preview, stängning före godkännande oc
 
 CI-resultat, råbevis och separata statusbeslut för G5-SIM och G5-DOC publiceras i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6). Avsnitten nedan bevarar historiska observationer på respektive revision. Hela §6.1 är fortsatt **PARTIAL** och P1 är **IN_PROGRESS**.
 
+### Senaste avgränsade G5-bevis
+
+På den senast helt godkända paketerade körningen, SHA
+`b68fb016c80be9872a1d4d0e9c917d4004c9e92e`, G5-SIM klarade två uttryckligen
+mappade profiler efter Save/Open: en nåbar och en utan den nödvändiga statiska
+routen. Varje profil tog in CSV, XLSX och ODS med explicita kolumn-/tabellval,
+bevarade källhash och v3-proveniens, kördes på verklig OMNeT++/INET och
+oberoende replayades. Fem scalar-/ARP-assertioner per profil verifierade
+skickade och mottagna ICMP-ping, förlustgrad och ARP-svar; IPv4-dumpen prövade
+även routens närvaro/frånvaro. Detta är **PASS för de två deklarerade
+profilerna**, inte ett allmänt bevis för alla importer eller en fullständig
+paketvägstidslinje (`packetDeliveryVerifiedByTimeline: false`). Linux-runnen
+49403417405 på `9708294` stoppade tidigare i browserflödet innan tabulärimporten
+nådde dessa assertioner; korrigerad Save/Open-panelhantering ska köras på ny
+exact HEAD.
+
+G5-DOC är fortfarande **PARTIAL**. Det nya paketerade motprovet passerade
+avbrytning av en färdig kandidat, oförändrad arbetsyta och ny inspektion före
+Apply, men Linux-runnen ovan föll när testet försökte välja ett sparat projekt
+från en kollapsad panel. Därför räknas den körningen inte som full Save/Open-
+acceptans. Testet öppnar nu panelen enbart när den är dold och kräver att den
+blir synlig innan valet. Ny paketerad körning på exakt uppdaterad HEAD krävs.
+
 ## Exact-head-revalidering på dokument-HEAD 3ade6702279ca0fcf115335a50170198699dcb31
 
 Produktkoden var oförändrad från c14295fa52bab435e2ab03a288df43ec308c8cce; 3ade670 ändrade endast fas- och soakdokument. Följande kontroller exekverades på exakt dokument-HEAD 3ade670 och passerade:
@@ -153,14 +176,14 @@ D återtog journalen från avbruten process med status `INTERRUPTED`, reapade de
 
 Native liveinspektionens råbevis innehåller faktiskt observerade PPP/Ethernet-gränssnitt och den installerade IPv4-rutten `192.0.2.0/24 via 10.77.2.2` på `ppp0`; den negativa routingskontrollen visar att en icke-installerad rutt saknas. Oberoende replay godkände 3 assertions med 12 råfiler. Detta native-underlag gäller de avgränsade profilerna, inte en generell WLAN-/OSPF-/vendor-inspektör.
 
-Linux-browserbeviset markerar importerade CSV/XLSX/ODS-runs och migrerade projekt `ENGINE_TESTED`, men har `expectationCount: 0`, `assertions: 0` och `packetDeliveryVerifiedByTimeline: false`. Importkedjan når alltså riktig motor och replay men bevisar ännu inte nätverkstrafikens semantik för importerad topologi.
+På den historiska `c14295f`-profilen markerade Linux-browserbeviset importerade CSV/XLSX/ODS-runs och migrerade projekt `ENGINE_TESTED`, med `expectationCount: 0`, `assertions: 0` och `packetDeliveryVerifiedByTimeline: false`. Den importerade topologin saknade då beteendeorakel. Detta är ersatt för de två avgränsade G5-SIM-profilerna av de senare fem-assertionsproven på `b68fb01`; det historiska resultatet gäller inte dessa senare profiler.
 
 HTTP BrokenPipe-fyndet i äldre [Run 49158129345](https://github.com/Northsw-spec/Sim/actions/runs/49158129345) var en kombination: `disconnecting_stop` stängde klienten avsiktligt efter accepterat stopp, och serverns bredare I/O-felhantering försökte skriva ett andra felsvar efter transportfelet. `sim/app.py` fångar nu enbart de konkreta socket-frånkopplingsfelen i transportgränsen och låter disk-/applikationsfel gå sin normala väg. Riktade tester täcker avbrott före, under och efter svar; pinned-run 49174309135 innehåller inga `BrokenPipeError`, `ConnectionResetError` eller sekundära handler-tracebackar. Soak-loggarna behåller journal/evidens och avslutar med noll workers/processer.
 
 ### Separat G5-bedömning och kvarstående arkitekturgränser
 
 - **G5-DOC — PARTIAL:** explicit dokumentationsimport, proveniens, portlösa dokumentationsrelationer och Save/Open finns i de provade profilerna. Ny importbredd byggdes inte.
-- **G5-SIM — PARTIAL:** explicit mappad CSV/XLSX/ODS körning når verklig motor och replay men saknar semantiska packet/routing-assertions på importerad topologi.
+- **G5-SIM — historiskt PARTIAL på `c14295f`:** den dåvarande importprofilen saknade semantiskt orakel. Se aktuell avgränsad profilstatus ovan; fem scalar-/ARP-assertioner och routingsdump tillkom senare på `b68fb01`.
 - **Interface-blockeraren — VERIFIED inom prövade kontrakt:** deklarativ validering, uniqueness, ownership, ordningsoberoende, native-aliaskontroll och andra testfamiljen passerade source, browser och pinned native på `c14295f`.
 - **Full §6.1 — PARTIAL:** adapter-/protokollbredd och kombinationer är inte generellt native-bevisade; dokument-/fysisk-exekveringsgränsen måste fortsätta prövas; importerad G5-SIM saknar beteendeorakel. OSPF same-state carrier-dubbelnotifiering saknar stödd runtime-injektionsväg. RSS observerades växa men läckagestatus är **INCONCLUSIVE**. Inga nya importprofiler eller ValueMaps lades till.
 
@@ -203,7 +226,7 @@ På den första gränssnittsrevisionen passerade lokalt 1 185 tester, inklusive 
 | Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar medium till Ethernet. Länkbrott och återhämtning prövar verklig INET-tid. Samma-state carrier-signaler har en native-injektions-/replayprobe; OSPF-resultatet är stabilt men direktanslutna IPv4-rutter omsätts fortfarande av en annan lyssnare. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får ingen generell inspektionsrätt. |
 | Körning, åtkomst och evidens | PARTIALLY_VERIFIED, behåll | `sim/app.py`, `sim/live_control.py` och `tools/verify_evidence.py` avgränsar start, styrning och replay. Testa fel token, tappad kanal, trunkerat manifest och omstart enligt live- och soakproven. Resursgränser utöver dessa laster är öppna. |
 
-**G5-DOC** omfattar explicit dokumentationsimport med källceller och dokumentationsrelationer. **G5-SIM** avser separat den explicit mappade CSV/XLSX/ODS-kedjan i `tests/packaged_browser_acceptance.py`. Paketerad körning når verklig motor och replay, men de importerade körningskvittona har noll semantiska assertions och `packetDeliveryVerifiedByTimeline: false`; därför är G5-SIM beteendeacceptans **PARTIAL**. Preview, Apply och Save/Open gäller endast befintliga profiler. Ingen generell automatisk mappning godkänns. Aktuella CI-resultat anges per revision i PR #6.
+**G5-DOC** omfattar explicit dokumentationsimport med källceller och dokumentationsrelationer. **G5-SIM** avser separat den explicit mappade CSV/XLSX/ODS-kedjan i `tests/packaged_browser_acceptance.py`. Den äldre `c14295f`-profilens noll assertions var verkliga på den revisionen; senare bounded profiler verifierade fem scalar-/ARP-assertioner vardera samt IPv4-routingsdump och oberoende replay på `b68fb01` (se avsnittet ovan). `packetDeliveryVerifiedByTimeline: false` förblir en begränsning: testet gör inte anspråk på full paketvägstidslinje eller generell importacceptans. Aktuella exact-head-resultat anges i PR #6.
 
 ## Native soak och stabilitet
 

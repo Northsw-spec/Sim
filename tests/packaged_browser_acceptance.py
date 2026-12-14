@@ -366,8 +366,11 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     assert not saved["document"]["facts"]
     page.locator("#new-project").click()
     expect(page.locator("#count-nodes")).to_have_text("0")
-    page.locator(".left-panel details").nth(1).locator("summary").click()
-    page.locator("#saved-projects").select_option(saved["id"])
+    saved_projects = page.locator("#saved-projects")
+    if not saved_projects.is_visible():
+        page.locator(".left-panel details").nth(1).locator("summary").click()
+    expect(saved_projects).to_be_visible(timeout=12000)
+    saved_projects.select_option(saved["id"])
     page.locator("#open-project").click()
     expect(page.locator("#count-nodes")).to_have_text("47", timeout=12000)
 
