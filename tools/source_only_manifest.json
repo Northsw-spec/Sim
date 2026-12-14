@@ -317,6 +317,7 @@
     "webapp/legacy/sim-import.js",
     "webapp/legacy/sim-inspector.js",
     "webapp/legacy/sim-kernel-replay.js",
+    "webapp/legacy/sim-native-workbench.js",
     "webapp/legacy/sim-overrides.css",
     "webapp/legacy/sim-projects.js",
     "webapp/legacy/sim-run-controller.js",

@@ -13,6 +13,7 @@ import {attachSimKernelReplay} from "./sim-kernel-replay.js";
 import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
+import {attachNativeWorkbench} from "./sim-native-workbench.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
         documentationGridLayout} from "./sim-adapter.js";
 
@@ -464,6 +465,10 @@ function chooseSupportedAction(){
     "training-refresh","training-load","training-run-reference","training-assess",
     "add-node","add-zone","empty-add","load-example",
     "dhcp-pcap-open","dhcp-pcap-close","dhcp-analyze",
+    "native-root-open","native-root-save","native-root-close",
+    "native-run-open","native-run-start","native-run-cancel",
+    "native-run-observations","native-run-evidence",
+    "native-live-step","native-live-inspect","native-live-resume","native-live-stop",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
     "external-inspect-files","external-add-view","external-plan-button",
@@ -486,6 +491,7 @@ function chooseSupportedAction(){
 }
 function bind(){
   setupWorkspacePanels();
+  attachNativeWorkbench({$,state,api,clone,changeSource,details});
   kernelReplay=attachSimKernelReplay({
     api,
     getDocument:()=>state.document,

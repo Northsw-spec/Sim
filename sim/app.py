@@ -789,7 +789,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             "sim-import.js", "sim-projects.js", "sim-run-evidence.js",
             "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
             "sim-documentation.js", "sim-fault-lab.js",
-            "sim-kernel-replay.js", "sim-training.js",
+            "sim-kernel-replay.js", "sim-training.js", "sim-native-workbench.js",
             "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
             "features/layout/elk.js", "vendor/elk-api.js",
             "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",
@@ -840,6 +840,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             raw = raw.replace(
                 '<script type="module" src="/app.js"></script>',
                 '<script src="/api-client.js"></script>\n'
+                '<script src="/run-proof-label.js"></script>\n'
                 '<script type="module" src="/legacy/sim-ui.js"></script>'
             )
             raw = raw.replace(

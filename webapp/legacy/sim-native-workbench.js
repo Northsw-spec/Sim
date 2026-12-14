@@ -1,0 +1,201 @@
+/* Native OMNeT++/INET product controls in the sole YadiLab v3 workbench.
+ * All network facts come from the canonical source; none are simulated here.
+ */
+export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) {
+  const toolbar=document.querySelector(".canvas-toolbar .canvas-tools");
+  const button=(id,label,parent=toolbar)=>{
+    const b=document.createElement("button");b.type="button";b.id=id;
+    b.className="btn btn-small btn-outline";b.textContent=label;parent.append(b);return b;
+  };
+  if(!toolbar)throw Error("YadiLab toolbar saknas.");
+  const rootOpen=button("native-root-open","Native NED-rot");
+  const runOpen=button("native-run-open","Kör verklig INET");
+  const root=document.createElement("dialog");root.id="native-root-dialog";
+  root.setAttribute("aria-label","Välj explicit native INET-nätverksrot");
+  root.innerHTML=[
+    "<h3>Native NED-nätverksrot · NetworkDocument v3</h3>",
+    "<p>En native rot kräver en tom v3-graf. NED-källschema är inte bevis för paketleverans.</p>",
+    "<label>INET-nätverkstyp<select id='native-root-type' class='control'></select></label>",
+    "<label>Rotparametrar (JSON-objekt)<textarea id='native-root-parameters' class='control' rows='3'></textarea></label>",
+    "<label>Modulparametrar (JSON-objekt)<textarea id='native-root-modules' class='control' rows='3'></textarea></label>",
+    "<label>ICMP-prob (JSON-objekt)<textarea id='native-root-icmp' class='control' rows='2'></textarea></label>",
+    "<label>Flera ICMP-prober (JSON-lista)<textarea id='native-root-icmps' class='control' rows='2'></textarea></label>",
+    "<button id='native-root-save' type='button'>Validera och spara i v3</button>",
+    "<button id='native-root-close' type='button'>Stäng</button>",
+    "<p id='native-root-status' role='status'></p>"
+  ].join("");
+  document.body.append(root);
+  const panel=document.createElement("section");panel.id="native-run-panel";
+  panel.className="panel-section";panel.hidden=true;
+  panel.innerHTML=[
+    "<h3>Verklig OMNeT++/INET · v3</h3>",
+    "<p>ENGINE_TESTED är konstruktion, inte verifierad leverans. Beteende kräver verifierad råevidens och assertioner.</p>",
+    "<label><input id='native-run-interactive' type='checkbox'> Starta med native paus/steg/inspektion</label>",
+    "<button id='native-run-start' type='button'>Starta native-körning</button>",
+    "<button id='native-run-cancel' type='button' disabled>Avbryt native-körning</button>",
+    "<p id='native-run-status' role='status'></p>",
+    "<div id='native-live-controls' hidden></div>",
+    "<pre id='native-run-detail'></pre>",
+    "<button id='native-run-observations' type='button' disabled>Visa verifierade vektorer</button>",
+    "<button id='native-run-evidence' type='button' disabled>Hämta originalråevidens</button>",
+    "<pre id='native-run-observed'></pre>"
+  ].join("");
+  document.querySelector(".canvas-column").append(panel);
+  const on=(id,fn)=>$(id).addEventListener("click",()=>Promise.resolve().then(fn)
+    .catch(error=>details("Åtgärd avvisad: "+error.message)));
+  const terminal=new Set(["ENGINE_TESTED","SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED",
+    "CUSTOM_ASSERTIONS_FAILED","ENGINE_ERROR","INVALID_MODEL","TIMEOUT",
+    "NOT_OBSERVABLE","RESOURCE_LIMIT","INTERRUPTED","CANCELLED",
+    "SCENARIO_REJECTED","REPAIR_OUTCOME_FAILED","REPAIR_OUTCOME_PASSED"]);
+  let active=null,submitting=false,timer=null;
+  const current=t=>t===active&&state.epoch===t.epoch&&
+    JSON.stringify(state.document)===t.fingerprint;
+  async function rootEditor(){
+    const epoch=state.epoch,original=JSON.stringify(state.document);
+    const response=await api("/api/models?kind=network&contextStatus=SOURCE_SCHEMA_READY&limit=100");
+    if(state.epoch!==epoch||JSON.stringify(state.document)!==original)return;
+    const select=$("native-root-type");
+    select.replaceChildren(new Option("Genererat nätverk från v3-graf",""));
+    for(const entry of response.items||[])if(entry.classification?.contextCoverage?.some(
+        x=>x.context==="simulation_root"&&x.status==="SOURCE_SCHEMA_READY"))
+      select.append(new Option(entry.type,entry.type));
+    const value=state.document.simulation.nativeRoot||{};
+    select.value=value.nedType||"";
+    for(const [id,body] of [["native-root-parameters",value.parameters||{}],
+      ["native-root-modules",value.moduleParameters||{}],
+      ["native-root-icmp",value.icmpProbe||{}],
+      ["native-root-icmps",value.icmpProbes||[]]])
+      $(id).value=JSON.stringify(body,null,2);
+    $("native-root-status").textContent="";root.showModal();
+  }
+  function parse(id,array=false){
+    const value=JSON.parse($(id).value.trim());
+    if(array?!Array.isArray(value):!value||Array.isArray(value)||typeof value!=="object")
+      throw Error("Fel JSON-typ i "+id);
+    return value;
+  }
+  on("native-root-open",rootEditor);
+  on("native-root-close",()=>root.close());
+  on("native-root-save",async()=>{
+    try{
+      const nedType=$("native-root-type").value;
+      const parameters=parse("native-root-parameters"),moduleParameters=parse("native-root-modules"),
+        icmpProbe=parse("native-root-icmp"),icmpProbes=parse("native-root-icmps",true);
+      if(Object.keys(icmpProbe).length&&icmpProbes.length)
+        throw Error("Välj en enkel ICMP-prob eller flera, inte båda.");
+      await changeSource(document=>{
+        if(!nedType){delete document.simulation.nativeRoot;return;}
+        if(document.elements.length||document.relations.length||document.facts.length)
+          throw Error("Native rot kräver tom v3-graf. Befintliga fakta raderas inte.");
+        if(document.inetOverrides.settings.length)
+          throw Error("Native rot kan inte kombineras med fria INI-expertinställningar.");
+        document.simulation.nativeRoot={nedType,modelContract:"inet-ast-4.7.0",
+          parameters,moduleParameters};
+        if(Object.keys(icmpProbe).length)document.simulation.nativeRoot.icmpProbe=icmpProbe;
+        if(icmpProbes.length)document.simulation.nativeRoot.icmpProbes=icmpProbes;
+      });
+      root.close();
+    }catch(error){$("native-root-status").textContent=error.message;}
+  });
+  runOpen.addEventListener("click",()=>{panel.hidden=!panel.hidden;});
+  function displayRun(record){
+    const proof=globalThis.SimRunProof?.describe(record.status,record.manifest||null)||
+      {level:"NOT_VERIFIED",text:"Ingen verifierad leverans."};
+    $("native-run-status").textContent="INET: "+record.status+" · "+proof.level;
+    $("native-run-detail").textContent=JSON.stringify({
+      id:record.id,status:record.status,proofLevel:proof.level,
+      proofExplanation:proof.text,verificationStatus:record.verificationStatus||null,
+      error:record.error||null
+    },null,2);
+  }
+  async function poll(token){
+    if(!current(token))return;
+    try{
+      const record=await api("/api/runs/"+token.id);
+      if(!current(token))return;
+      if(record.id!==token.id||typeof record.status!=="string")
+        throw Error("Körningssvar har fel identitet.");
+      displayRun(record);
+      if(token.controlToken&&!terminal.has(record.status)){
+        const live=await api("/api/runs/"+token.id+"/live");
+        if(!current(token))return;
+        if(live.runId!==token.id||live.documentId!==state.document.id)
+          throw Error("Native-ögonblicksbild saknar källbindning.");
+        token.live=live;
+        const buttons=$("native-live-controls");buttons.hidden=false;buttons.replaceChildren();
+        const allowed=Array.isArray(live.commands)?live.commands:[];
+        for(const command of ["step","inspect","resume","stop"]){
+          const b=button("native-live-"+command,command,buttons);
+          b.disabled=!allowed.includes(command)||live.pending;
+          b.onclick=()=>liveCommand(token,command).catch(e=>details(e.message));
+        }
+        $("native-run-observed").textContent=JSON.stringify({
+          state:live.state,sequence:live.observation?.sequence||0,
+          networkInspection:live.networkInspection,nodes:live.nodes||[],
+          observation:live.observation
+        },null,2);
+      }
+      if(terminal.has(record.status)){
+        token.running=false;
+        $("native-run-cancel").disabled=true;
+        $("native-run-observations").disabled=false;
+        $("native-run-evidence").disabled=false;
+        $("native-run-start").disabled=false;
+      }else timer=setTimeout(()=>{timer=null;void poll(token);},800);
+    }catch(error){
+      if(current(token)){$("native-run-status").textContent="Motorstatus inte verifierad: "+error.message;
+        token.running=false;$("native-run-start").disabled=false;}
+    }
+  }
+  async function liveCommand(token,command){
+    if(!current(token)||!token.controlToken||!token.live||
+       !token.live.commands?.includes(command)||token.live.pending)return;
+    const sequence=token.live.observation?.sequence;
+    if(!Number.isInteger(sequence))throw Error("Native observationssekvens saknas.");
+    token.live={...token.live,pending:true,commands:[]};
+    const receipt=await api("/api/runs/"+token.id+"/live",{
+      command,sequence,controlToken:token.controlToken});
+    if(current(token)&&receipt.runId!==token.id)throw Error("Fel kvittoidentitet.");
+    if(current(token))await poll(token);
+  }
+  on("native-run-start",async()=>{
+    if(active&&!current(active)){active=null;if(timer!==null)clearTimeout(timer);timer=null;}
+    if(submitting||active?.running)return;
+    if(state.document?.schemaVersion!==3)throw Error("Endast v3 kan köras.");
+    submitting=true;$("native-run-start").disabled=true;
+    const epoch=state.epoch,document=clone(state.document),fingerprint=JSON.stringify(document);
+    const interactive=$("native-run-interactive").checked;
+    try{
+      const receipt=await api("/api/runs",{document,...(interactive?{interactive:true}:{})});
+      if(state.epoch!==epoch||JSON.stringify(state.document)!==fingerprint)return;
+      if(!/^[a-f0-9]{32}$/.test(receipt.id||"")||receipt.status!=="QUEUED")
+        throw Error("Ogiltigt kökvitto från native-motorn.");
+      active={id:receipt.id,epoch,fingerprint,running:true,
+        controlToken:receipt.controlToken||null,live:null};
+      $("native-run-status").textContent="Köad INET-körning; inget beteende ännu verifierat.";
+      $("native-run-cancel").disabled=false;
+      $("native-run-observations").disabled=true;
+      $("native-run-evidence").disabled=true;
+      $("native-run-observed").textContent="";
+      await poll(active);
+    }catch(error){if(state.epoch===epoch)$("native-run-status").textContent="Motorstart avvisad: "+error.message;}
+    finally{submitting=false;if(!active?.running)$("native-run-start").disabled=false;}
+  });
+  on("native-run-cancel",async()=>{
+    const token=active;if(!token||!current(token)||!token.running)return;
+    await api("/api/runs/"+token.id+"/cancel",{});
+    if(current(token))$("native-run-status").textContent="Avbrott begärt; kräver bekräftelse från motorn.";
+  });
+  on("native-run-observations",async()=>{
+    const token=active;if(!token||!current(token)||token.running)return;
+    const result=await api("/api/runs/"+token.id+"/observations");
+    if(!current(token))return;
+    if(result.runId!==token.id||!/^[a-f0-9]{64}$/.test(result.manifestSha256||""))
+      throw Error("Observation saknar verifierad källbindning.");
+    $("native-run-observed").textContent=JSON.stringify(result,null,2);
+  });
+  on("native-run-evidence",async()=>{
+    const token=active;if(!token||!current(token)||token.running)return;
+    await api.download("/api/runs/"+token.id+"/evidence");
+  });
+}
