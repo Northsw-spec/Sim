@@ -44,10 +44,11 @@ def main() -> None:
     if not upstream.is_file() or not PATCH.is_file():
         parser.error("missing pinned IPv4 source or patch")
     makefile = (src / "Makefile").read_text(encoding="utf-8")
-    match = re.search(r"OBJS = \\\\(.+?)\n\n", makefile, re.DOTALL)
-    if not match:
+    marker = "OBJS = " + chr(92)
+    if marker not in makefile:
         parser.error("could not find the original INET object list")
-    names = re.findall(r"\$O/(\S+\.o)", match.group(1))
+    object_list = makefile.split(marker, 1)[1].split("\n\n", 1)[0]
+    names = re.findall(r"\$O/(\S+\.o)", object_list)
     if len(names) < 1000 or names.count(OBJECT) != 1:
         parser.error("original release object list is incomplete or ambiguous")
     release = inet / "out/gcc-release/src"
