@@ -82,67 +82,87 @@ def timed_link_failure_expectations(*, broken: bool = True, recovered: bool = Fa
 
 
 def direct_link_document(*, broken: bool = True, recovered: bool = False):
-    """Native v3 direct-host link: isolates physical recovery from OSPF routes."""
-    import json
-    from pathlib import Path
-    from sim.semantic_v3 import migrate_v2_to_v3
-    from tools.run_typed_v2_integration import (
-        _new_document, _device, _add_interface, _add_link,
-    )
+    """Author the native Ethernet fault case DIRECTLY in NetworkDocument v3.
 
+    No legacy v2 builder or migration; explicit source identities, same gate
+    ownership, seed, event times and native NED names as the prior proven case.
+    Legacy namingPolicy is retained only to keep independently checked native
+    module naming stable; it is not an accepted source format.
+    """
     if recovered and not broken:
         raise ValueError("recovery requires a preceding break")
-    source = _new_document(
-        "fault-direct-link-source",
-        [_device("host-a", "host", 1), _device("host-b", "host", 1),
-         _device("configurator", "configurator", 0)],
-        seed=17,
-    )
-    source["simulation"]["simTimeLimit"] = "110s"
-    source["inetOverrides"]["settings"].extend([
-        {"scope": "pattern", "pattern": "**", "path": "fcsMode", "value": "computed"},
-        {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"},
-    ])
-    port_a = _add_interface(source, "host-a", 0, "192.168.42.1")
-    port_b = _add_interface(source, "host-b", 0, "192.168.42.2")
-    _add_link(source, "access-cable", port_a, port_b)
-    root = Path(__file__).resolve().parents[1]
-    inventory = json.loads((root / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
-    doc = migrate_v2_to_v3(source, inventory)
-    doc["id"] = "typed-v3-direct-link"
-    doc["elements"].append({
-        "id": "scenario-manager", "kind": "network.device",
-        "properties": {"binding": {
-            "engine": "inet", "nedType": SCENARIO_TYPE,
-            "nedName": "scenarioManager",
-            "gateSizes": {}, "parameters": {},
-        }},
-    })
-    doc["facts"].append({
-        "id": "direct-link-ping", "kind": "network.traffic.icmp",
-        "kindVersion": 2, "ownerId": "host-a",
-        "data": {"destinationAddress": "192.168.42.2",
-                 "startTime": "35s", "stopTime": "95s"},
-        "references": [{"role": "destination", "targetId": "host-b"}],
-    })
-    links = [item for item in doc["relations"]
-             if item["kind"] == "network.physical-link"]
-    if len(links) != 1:
-        raise ValueError("direct recovery requires exactly one physical cable")
-    cable_id = links[0]["id"]
+
+    def device(identity, ned, ned_name, gates):
+        return {"id": identity, "kind": "network.device", "properties": {
+            "binding": {"engine": "inet", "nedType": ned, "nedName": ned_name,
+                        "gateSizes": gates, "parameters": {}}}}
+
+    def port(identity):
+        return {"id": "if-" + identity + "-eth0", "kind": "network.interface",
+                "parentId": identity, "properties": {
+                    "mediaKind": "network.ethernet", "adminState": "up",
+                    "binding": {"gate": "ethg", "index": 0}}}
+
+    document = {
+        "schemaVersion": 3, "id": "typed-v3-direct-link", "revision": 1,
+        "elements": [
+            device("host-a", "inet.node.inet.StandardHost", "HHosta", {"ethg": 1}),
+            device("host-b", "inet.node.inet.StandardHost", "HHostb", {"ethg": 1}),
+            device("configurator",
+                   "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+                   "cfgConfigurator", {}),
+            port("host-a"), port("host-b"),
+            device("scenario-manager", SCENARIO_TYPE, "scenarioManager", {}),
+        ],
+        "relations": [{
+            "id": "access-cable", "kind": "network.physical-link",
+            "sourceId": "if-host-a-eth0", "targetId": "if-host-b-eth0",
+            "properties": {
+                "channelType": "inet.node.ethernet.Eth100M",
+                "channelParameters": {},
+            },
+        }],
+        "facts": [
+            {"id": "ip-host-a-eth0", "kind": "network.ipv4.address",
+             "ownerId": "if-host-a-eth0", "kindVersion": 1,
+             "data": {"address": "192.168.42.1", "prefixLength": 24},
+             "references": []},
+            {"id": "ip-host-b-eth0", "kind": "network.ipv4.address",
+             "ownerId": "if-host-b-eth0", "kindVersion": 1,
+             "data": {"address": "192.168.42.2", "prefixLength": 24},
+             "references": []},
+            {"id": "direct-link-ping", "kind": "network.traffic.icmp",
+             "kindVersion": 2, "ownerId": "host-a",
+             "data": {"destinationAddress": "192.168.42.2",
+                      "startTime": "35s", "stopTime": "95s"},
+             "references": [{"role": "destination", "targetId": "host-b"}]},
+        ],
+        "simulation": {"simTimeLimit": "110s", "seed": 17},
+        "inetOverrides": {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+            {"scope": "pattern", "pattern": "**",
+             "path": "fcsMode", "value": "computed"},
+            {"scope": "pattern", "pattern": "**",
+             "path": "checksumMode", "value": "computed"},
+        ]},
+        "migrationMetadata": {
+            "sourceSchemaVersion": 2, "namingPolicy": "legacy-ordered-v1",
+        },
+    }
     if broken:
-        doc["facts"].append({
+        document["facts"].append({
             "id": "direct-cable-break-at-39s",
             "kind": "network.fault.link-down", "kindVersion": 2,
-            "ownerId": cable_id, "data": {"at": "39s"}, "references": [],
+            "ownerId": "access-cable", "data": {"at": "39s"},
+            "references": [],
         })
     if recovered:
-        doc["facts"].append({
+        document["facts"].append({
             "id": "direct-cable-restore-at-41s",
             "kind": "network.fault.link-up", "kindVersion": 1,
-            "ownerId": cable_id, "data": {"at": "41s"}, "references": [],
+            "ownerId": "access-cable", "data": {"at": "41s"},
+            "references": [],
         })
-    return doc
+    return document
 
 
 def high_volume_direct_link_document():
