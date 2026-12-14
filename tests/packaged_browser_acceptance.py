@@ -302,7 +302,7 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
 
     # A *distinct authored executable v3 source*, not the documentation graph,
     # goes through the real packaged AppState -> EngineIR -> compiled INET runner.
-    executable, _ = typed_traffic_document()
+    executable = typed_traffic_document()
     accepted_response, accepted = product_request(
         page, origin, access_key, "POST", "/api/runs", {"document": executable})
     assert accepted_response.status == 202
