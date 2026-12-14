@@ -370,7 +370,7 @@ def replay(engine, output):
         def semantic(mode):
             values = results[mode][key]
             return [{k: v for k, v in item.items() if k != "sourceLine"} for item in values]
-        if not semantic("ordinary") == semantic("control") == semantic("inject"):
+        if not semantic("ordinary") == semantic("control") == semantic("inject") == semantic("candidate"):
             raise ValueError(f"Same-state notifications changed {key} versus the controls")
     return {"schemaVersion": 1, "runs": results, "received": len(SCHEDULE),
             "suppressedInSetterControl": len(SCHEDULE), "snapshots": snapshots["inject"],
@@ -385,7 +385,7 @@ def main():
     parser.add_argument("--engine-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--replay", action="store_true")
-    parser.add_argument("--worker", choices=("ordinary", "control", "inject"))
+    parser.add_argument("--worker", choices=("ordinary", "control", "inject", "candidate"))
     parser.add_argument("--probe-build", type=Path)
     args = parser.parse_args()
     output, engine = args.output.resolve(), args.engine_root.resolve(strict=True)
