@@ -272,7 +272,7 @@ jobs:
         with:
           name: v3-pinned-raw-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
   extended-native-soak:
