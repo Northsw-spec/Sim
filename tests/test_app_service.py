@@ -54,6 +54,32 @@ class AppServiceTests(unittest.TestCase):
         from tools.typed_v3_fault_fixture import direct_link_document
         return direct_link_document(broken=False)
 
+    def test_direct_custom_run_boundary_refuses_v1_v2_before_compilation_or_storage(self):
+        from sim.semantic import migrate_v1_to_v2
+        old = json.loads(
+            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        typed_old = migrate_v1_to_v2(old, INVENTORY)
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(
+                Path("/workspace/Sim-engine"), Path(temporary) / "data",
+                "test-key", "test-csrf",
+            )
+            with mock.patch(
+                "sim.app.compile_document",
+                side_effect=AssertionError("legacy custom source reached compiler"),
+            ):
+                for document in (old, typed_old, {"schemaVersion": True}):
+                    with self.subTest(schema=document.get("schemaVersion")):
+                        with self.assertRaisesRegex(
+                            ValueError, "Only NetworkDocument v3",
+                        ):
+                            state.start_run({"document": document})
+            self.assertEqual(state.runs, {})
+            self.assertEqual(list(state.runs_root.iterdir()), [])
+
     def test_engine_info_checks_all_pinned_runtime_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
