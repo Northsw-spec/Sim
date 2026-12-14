@@ -27,6 +27,17 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertNotIn("webapp/legacy/vendor", source)
         self.assertIn("xargs -0 -r -n 1 node --check", source)
 
+    def test_linux_package_probes_canonical_v3_and_current_import_receipts(self):
+        source = (WORKFLOWS / "build-linux-app.yml").read_text(encoding="utf-8")
+        for port in (18765, 18766):
+            self.assertIn(f"http://127.0.0.1:{port}/ -o", source)
+            self.assertNotIn(f"http://127.0.0.1:{port}/v3", source)
+        self.assertIn("NetworkDocument v3", source)
+        self.assertNotIn("portless-reopened-project.json", source)
+        self.assertIn('"tabular-import", "tabular-import-unreachable"', source)
+        self.assertIn('receipt["reopenedDocument"]["schemaVersion"] == 3', source)
+        self.assertIn('len(receipt["importReceipts"]) == 3', source)
+
     def test_evidence_artifacts_have_review_window(self):
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
             source = workflow.read_text(encoding="utf-8")

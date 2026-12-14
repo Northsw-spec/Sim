@@ -150,7 +150,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18765/v3 -o "$RUNNER_TEMP/v3.html" 2>/dev/null; then
+              http://127.0.0.1:18765/ -o "$RUNNER_TEMP/canonical-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -159,7 +159,7 @@ jobs:
             cat "$RUNNER_TEMP/sim-launch.log"
             exit 1
           fi
-          grep -q -i 'v3' "$RUNNER_TEMP/v3.html"
+          grep -q -F 'NetworkDocument v3' "$RUNNER_TEMP/canonical-v3.html"
           echo "PASS: extracted ./Sim serves actual v3 UI with restored pinned INET engine."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
@@ -344,7 +344,7 @@ jobs:
           SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
           echo "PASS: genuine installed engine verified; modified original and injected extra library rejected; recovery verified."
 
-      - name: Verify the packaged advanced workbench in Chromium with the real engine
+      - name: Verify the packaged canonical v3 workbench in Chromium with the real engine
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -375,8 +375,17 @@ jobs:
           for filename in reports:
               report = json.loads((root / filename).read_bytes())
               assert report["verified"] is True and report["commitSha"] == head, filename
-          proof = root / "browser/portless-reopened-project.json"
-          assert json.loads(proof.read_bytes()), proof
+          # Retired documentation-topology import no longer creates a portless
+          # legacy artifact. Require the current, source-faithful v3 CSV/XLSX/ODS
+          # import receipts from both successful and unreachable native cases.
+          for case in ("tabular-import", "tabular-import-unreachable"):
+              proof = root / "browser" / case / "acceptance-receipt.json"
+              receipt = json.loads(proof.read_bytes())
+              assert receipt["reopenedDocument"]["schemaVersion"] == 3, proof
+              assert len(receipt["importReceipts"]) == 3, proof
+              assert set(receipt["sourceFileSha256"]) == {
+                  "elements.csv", "relations.xlsx", "facts.ods",
+              }, proof
           PY
 
       - name: Preserve extracted-package real engine evidence for audit
@@ -409,7 +418,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18766/v3 -o "$RUNNER_TEMP/spaced-v3.html" 2>/dev/null; then
+              http://127.0.0.1:18766/ -o "$RUNNER_TEMP/spaced-canonical-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -418,7 +427,7 @@ jobs:
             cat "$RUNNER_TEMP/spaced-app-launch.log"
             exit 1
           fi
-          grep -q -i 'v3' "$RUNNER_TEMP/spaced-v3.html"
+          grep -q -F 'NetworkDocument v3' "$RUNNER_TEMP/spaced-canonical-v3.html"
           echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
