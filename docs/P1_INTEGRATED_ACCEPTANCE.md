@@ -205,6 +205,24 @@ Det separata OSPF-provet bevarar varje körnings ursprungliga logg, `.rt`, scala
 
 **Fastställt användningsomfång 2026-12-13:** Sim utvecklas som en **gratis, icke-kommersiell** produkt. Kommersiell licensiering, kommersiell användning och kommersiell distribution ligger utanför den beslutade produktplanen och **är inte P1-exitvillkor**. INET:s LGPLv3-notiser, motsvarande källträd och OMNeT++ Academic Public License 1.1 ska fortfarande följas; vid eventuell vidarespridning får relevanta skyldigheter kring modifierade bibliotek, källkod och användarens rättigheter att ersätta/relänka dessa inte ignoreras. Den nuvarande strikt hashpinnade INET-installationen saknar en allmän slutanvändarväg för extern ersättning; detta redovisas som ett känt paketeringsförhållande, inte som en beställd P1-funktion eller kommersiell blockerare. Framtida uppgraderingar av den pinnade motorn ska fortsatt återskapa och verifiera patch, verkligt laddad `libINET.so`, hashmanifest och paketerade segment.
 
+## OSPF: levererad same-state carrier-signal
+
+[Det nya native-provet](../tests/OSPF_CARRIER.md) använder produktens pinnade
+libINET.so med en separat testbiblioteksladdning. Det skiljer en vanlig
+oförändrad setCarrier()-skrivning från en extra notifiering på samma
+InterfaceTable. Den senare når den verkliga, patchade OSPF-mottagaren.
+Rålogg och eventlogg binder mottagaren till Transit eth1 och de schemalagda
+native-händelserna. Matchad kontroll och ordinarie produktkörning använder
+samma topologi, seed och två fysiska återanslutningar.
+
+OSPF-assertionerna passerade i det avgränsade Ethernet-provet. Injektionen
+orsakar ingen extra Full-övergång, OSPF-ruttinstallation, SPF-beräkning eller
+observerad LSA-origination från de instrumenterade inträdespunkterna. Hela
+signalkedjans IPv4-idempotens förblir **PARTIAL**. Den råa .rt-loggen visar
+balanserad omsättning av direktanslutna rutter hos andra lyssnare, även när
+IPv4-tabellen före och efter händelsen är identisk. Exakt HEAD, CI, råbevis
+och övriga avgränsningar redovisas i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6).
+
 ## §6.1 – visionstäckning och nästa grind
 
 | Visionens del | Status | Kod-/bevisgrund och nästa falsifierande prov |

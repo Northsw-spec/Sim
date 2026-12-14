@@ -213,15 +213,7 @@ def ping_expectations(replies):
     return {"schemaVersion": 1, "assertions": assertions}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine-root", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    inventory_path = ROOT / "capabilities/inet-4.7.0.json"
-    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    intact = transit_network()
-    verify_recorder_boundary(intact, inventory)
+def recovery_cases(intact):
     cut = copy.deepcopy(intact)
     cut["facts"].append({"id": "break-core", "kind": "network.fault.link-down", "kindVersion": 2,
                          "ownerId": "router-core-east", "data": {"at": "45s"}, "references": []})
@@ -250,6 +242,19 @@ def main():
             ("cycle-e-after-second-reconnect", 145, 150),
         )
     )
+    return cut, restored, repeated
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    inventory_path = ROOT / "capabilities/inet-4.7.0.json"
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    intact = transit_network()
+    verify_recorder_boundary(intact, inventory)
+    cut, restored, repeated = recovery_cases(intact)
     # The stock hash and an unqualified OSPF profile must still fail closed.
     stock = copy.deepcopy(inventory)
     stock["engineArtifacts"]["inetLibrarySha256"] = (

@@ -231,6 +231,15 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-reference-catalogue-evidence" \
             --allow-extension-build
+      - name: Verify delivered same-state OSPF carrier signals and replay raw results
+        run: |
+          python3 tests/ospf_carrier_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence"
+          python3 tests/ospf_carrier_acceptance.py --replay \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence" \
+            > "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence/independent-replay.json"
       - name: Verify native event-boundary pause, step, resume, inspect and failure handling
         run: |
           python3 tests/live_engine_acceptance.py \
