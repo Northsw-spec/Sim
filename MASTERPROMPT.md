@@ -15,13 +15,19 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **SANERINGSSTATUS 2026-12-14:** v3-only-refaktoreringen och direkta G2/G3-
-> källor är committade; full pinned native-matris, Static CI, browser och
-> Linuxpaket passerade på `4a0030731da0a135d54d72c5bed9dca92e60c5a5`.
-> Extended A/B/D passerade separat på samma SHA i run `49382213308`.
-> Senare commits kräver nya exakta workflow-resultat.
-> G2/G3-orakel bevaras och IPv4-ruttidempotens är fortsatt PARTIAL eftersom
-> korrigerad `libINET.so` inte ingår i produkten. P1 är IN_PROGRESS och §6.1
+> **SANERINGSSTATUS 2026-12-14:** interna NetworkDocument v1/v2-vägar för
+> compiler/domain/semantic/migration/EngineIR är borttagna och de tio G2/G3-
+> katalogfallen samt fem reparationerna använder direkta v3-källor. På kod-HEAD
+> `79c84c3adc6c48044c31c336d0897c38392a40f9` passerade Static CI, Chromium,
+> Linuxpaketering med distribuerad Chromium/native och pinned OMNeT++/INET;
+> native-matrisen verifierade 10/10 fall och 5/5 reparationer med replay.
+> Run-ID:n, artifact-hashar och säkerhetsgränser finns i
+> [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md) och
+> [tests/G2_G3_SANITIZATION.md](tests/G2_G3_SANITIZATION.md). Den manuella
+> Extended A/B/D-run `49404771020` på samma SHA var ännu IN_PROGRESS vid senaste
+> dokumenterade kontroll; läsare ska kontrollera live-status före nytt arbete.
+> G2/G3-oraklen bevaras och IPv4-ruttidempotens är fortsatt PARTIAL eftersom
+> den korrigerade `libINET.so` inte ingår i produkten. P1 är IN_PROGRESS och §6.1
 > PARTIAL. För aktuell SHA, livebevis och öppna grindar: läs
 > [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera GitHub live.
 > Ingen ny PR, ingen merge och inget `main`-arbete.

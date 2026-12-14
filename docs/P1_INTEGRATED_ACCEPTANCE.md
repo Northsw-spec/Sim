@@ -21,27 +21,33 @@ Commit `95a58a66fb0885bd9c1da5d33a3a34d27bcaaa41` tog bort interna
 NetworkDocument v1/v2-vägar för domän, semantic, migration, EngineIR och
 compiler. Publika API:er, projektlagring och direkta `AppState`-anrop accepterar
 endast v3. Alla tio G2/G3-katalogfall och fem reparationer använder direkta
-v3-fixturer; separata beteendeassert-orakel och råkällornas hashhistorik är
-bevarade i [`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
+v3-fixturer; separata beteendeassert-orakel, repair-delta, negativa kontroller
+och råkällornas hashhistorik är bevarade i
+[`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
 
-På SHA `4a0030731da0a135d54d72c5bed9dca92e60c5a5` passerade Static CI-run
-[49382199134](https://github.com/Northsw-spec/Sim/actions/runs/49382199134)
-med 1 158 Python-tester och browser-jobb; Linuxrun
-[49382199077](https://github.com/Northsw-spec/Sim/actions/runs/49382199077)
-passerade paketerad app/Chromium/native/replay; pinned native-run
-[49382199427](https://github.com/Northsw-spec/Sim/actions/runs/49382199427)
-passerade hela matrisen, inklusive 10/10 G2/G3-katalogfall och 5/5 reparationer.
-Native-råarkiv: artifact `16806196248`, 52 357 457 byte,
-`sha256:4c7446d67f7c8ddab36ae219ef9c5811f258160efda313ba73b7a8dc9d83e6b3`.
-Linuxpaket: artifact `16803358964`, SHA-256
-`d6651061de0c172e992c6b013b7fe96e54665635ee90e7dcc73f2a10b6ad6d13`.
-Det manuella Extended-run `49382213308`, job `151983649356`, passerade A/B/D
-på samma SHA; artifact `16807578520` (28 881 418 byte,
-`sha256:ff37f7b320e86966fc17f3db555d3c82a5f5f9d33dda7aa1291efa60ac4f8c89`)
-bevarar rapporter och resursmätningar. Raw native evidence artifact
-`16804913323` är 52 349 293 byte (`sha256:c750801f86e294a7ed23a075586347cbee9de97c3d212695e41921f67dde2fd4`).
-Dessa exakta resultat gäller `4a00307`; senare HEAD-status och run-ID:n står i
-[live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+**Senaste fullständiga saneringsverifiering: SHA
+`79c84c3adc6c48044c31c336d0897c38392a40f9`, attempt 1.** Static CI
+[run `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488)
+passerade 1 158 Python-tester och Chromium browser smoke. Linuxpaketering
+[run `49404746547`](https://github.com/Northsw-spec/Sim/actions/runs/49404746547)
+passerade körning av den distribuerade appen i Chromium med verklig INET,
+oberoende replay samt installationens integritets- och manipuleringskontroller.
+Pinned native
+[run `49404746537`](https://github.com/Northsw-spec/Sim/actions/runs/49404746537)
+passerade den fulla matrisen med OMNeT++ 6.4.0 / INET 4.7.0, inklusive samtliga
+10/10 G2/G3-fall och 5/5 reparationer samt oberoende replay av råobservationer.
+Native-råarkiv: artifact `16816401277`, 52 434 862 byte,
+`sha256:eaa2bded632b76577afbf514ac5cd8ae299370c778d8ecba0937fb358e75a6f7`.
+Linuxpaketartifact `16815613461`, 241 209 289 byte,
+`sha256:1ea737e610ab5946e1df04136fc1139d1d798e217f09fc4bb163c293dc270683`;
+inre fullständigt arkiv SHA-256
+`2344c30f42d6f1eaf3f8d0f770273a4d2ff82e6aedbda4db2bacd885b97e991c`.
+
+Den separata manuella Extended-körningen `49404771020` (workflow_dispatch,
+attempt 1, samma `79c84c3` SHA) har ännu inte avslutats; soak-jobbet är
+`IN_PROGRESS`, därför redovisas A/B/D inte som godkänt på den revisionen.
+Verifieringen ovan gäller kod-HEAD `79c84c3`; eventuella senare dokumentations-
+eller kodcommitar måste kontrolleras mot [PR #6:s live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 

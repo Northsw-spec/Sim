@@ -101,3 +101,34 @@ bytes, artifact digest
 The artifact and its replay belong to `4a00307`; later PR-head commits must be
 checked in [live PR Actions](https://github.com/Northsw-spec/Sim/pull/6/checks)
 and do not inherit that evidence automatically.
+
+## Latest exact-HEAD revalidation
+
+On `79c84c3adc6c48044c31c336d0897c38392a40f9`, attempt 1 of the required PR
+workflows passed: [Static CI run `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488),
+[Linux package run `49404746547`](https://github.com/Northsw-spec/Sim/actions/runs/49404746547),
+and [pinned native run `49404746537`](https://github.com/Northsw-spec/Sim/actions/runs/49404746537).
+The native job ran all ten catalogue scenarios and five repairs through the
+product runner on pinned OMNeT++ 6.4.0 / INET 4.7.0. Each generated manifest
+records the same commit SHA; all 15 outcomes passed and the raw evidence replay
+step passed. The native raw artifact is `16816401277`
+(`v3-pinned-raw-evidence-49404746537-attempt-1`), 52,434,862 bytes,
+`sha256:eaa2bded632b76577afbf514ac5cd8ae299370c778d8ecba0937fb358e75a6f7`.
+The downloaded ZIP digest matched GitHub's artifact metadata and the ZIP CRC
+check passed. Its single tarball was enumerated (4,735 members, 3,398 regular
+files); no absolute or parent-traversal paths were present, and the six hard
+links resolved within the archive.
+
+The same SHA's Linux distribution artifact is `16815613461`,
+241,209,289 bytes, artifact digest
+`sha256:1ea737e610ab5946e1df04136fc1139d1d798e217f09fc4bb163c293dc270683`;
+the inner full-app tarball digest is
+`2344c30f42d6f1eaf3f8d0f770273a4d2ff82e6aedbda4db2bacd885b97e991c`.
+Static CI ran 1,158 Python tests and its supported Chromium smoke. The Linux
+job exercised the extracted distribution in Chromium with the real engine and
+independently replayed its evidence. These results prove the stated commit only.
+
+Manual workflow-dispatch run `49404771020` started on the same SHA (attempt 1).
+Its normal native matrix passed, but the Extended soak job was still running at
+the time of this update; no A/B/D result is claimed from that run. Subsequent
+PR-head commits require fresh checks through the live [PR Actions list](https://github.com/Northsw-spec/Sim/pull/6/checks).

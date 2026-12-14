@@ -15,15 +15,20 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **SANERINGSSTATUS 2026-12-14:** Produktens dokumentflöde är nu v3-only;
+> **SANERINGSSTATUS 2026-12-14:** Produktens dokumentflöde är v3-only;
 > interna NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
 > vägar är borttagna. Tio G2/G3-scenarier och fem reparationer använder direkta
-> v3-källor och bevarade separata beteendeorakel. Pinned native, Static CI,
-> browser, Linuxpaket och Extended A/B/D passerade på SHA
-> `4a0030731da0a135d54d72c5bed9dca92e60c5a5`; senare HEAD kräver egna resultat.
-> Ingen v1/v2-automatmigrering tillåts. Den
-> framtida schemautvecklingens krav på explicit ägarbeslut och tester gäller
-> fortfarande. IPv4-idempotens är PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.
+> v3-källor och bevarade separata beteendeorakel. Static CI, Chromium,
+> Linuxpaketering med distribuerad Chromium/native och pinned native-matris
+> passerade på kod-HEAD `79c84c3adc6c48044c31c336d0897c38392a40f9`, inklusive
+> 10/10 scenarier och 5/5 reparationer med oberoende replay. Run-ID:n och
+> råartefakternas SHA-256 finns i
+> [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md).
+> Manuella Extended A/B/D-resultat var ännu IN_PROGRESS vid senaste kontrollen
+> av run `49404771020`; verifiera dess live-status innan resultatsammanfattning.
+> Ingen v1/v2-automatmigrering tillåts. Den framtida schemautvecklingens krav
+> på explicit ägarbeslut och tester gäller fortfarande. IPv4-idempotens är
+> PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.
 > Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och live GitHub för aktuell
 > status. Ingen ny PR, ingen merge och inget `main`-arbete.
 

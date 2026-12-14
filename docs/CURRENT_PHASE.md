@@ -46,6 +46,26 @@ Denna sektion är **nyare än de historiska resultat- och fassnapshotsen nedan**
 Vid varje ny konversation ska agenten först läsa denna sektion, därefter
 kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
 
+- **Senaste verifierade saneringskod-HEAD:**
+  `79c84c3adc6c48044c31c336d0897c38392a40f9` på PR #6. Alla tre obligatoriska
+  PR-workflows passerade på samma commit, försök 1: [Static CI
+  `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488)
+  (1 158 Python-tester och Chromium browser smoke), [Linuxpaketering
+  `49404746547`](https://github.com/Northsw-spec/Sim/actions/runs/49404746547)
+  (distribuerad app, Chromium med riktig INET, replay och manipuleringskontroller)
+  samt [pinned native `49404746537`](https://github.com/Northsw-spec/Sim/actions/runs/49404746537).
+  Native-matrisen körde och replayade 10/10 G2/G3-scenarier och 5/5 reparationer
+  med den verkliga pinnade OMNeT++ 6.4.0 / INET 4.7.0-motorn. Råarkiv:
+  artifact `16816401277`, 52 434 862 byte,
+  `sha256:eaa2bded632b76577afbf514ac5cd8ae299370c778d8ecba0937fb358e75a6f7`.
+  Den manuella Extended A/B/D-körningen `49404771020` är separat, attempt 1,
+  på samma SHA; dess soak-jobb pågår och räknas inte som PASS.
+- **Tolkning av exakt HEAD:** denna verifieringssnapshot gäller saneringskod-HEAD
+  `79c84c3`. En efterföljande dokumentationscommit måste själv passera de
+  obligatoriska PR-workflows; använd [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks)
+  för den faktiska aktuella SHA:n. Dokumentändringar ändrar inte evidensens
+  proveniens eller gör en äldre körning till ett test av ny kod.
+
 - **ACTIVE_PHASE:** `P1-INTEGRATED-ACCEPTANCE`. **STATUS:** `IN_PROGRESS`;
   §6.1 **PARTIAL**. **CURRENT_PR:** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6)
   på `feature/p1-integrated-acceptance` mot `main`. **Ingen merge utan
