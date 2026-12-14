@@ -17,12 +17,10 @@ on:
   pull_request:
     branches: [main]
 
+# PR code and normal package tests must not receive attestation or OIDC
+# write grants. The separate post-build job receives them only on main.
 permissions:
   contents: read
-  # The Sigstore/GitHub OIDC identity authenticates the CI build's origin;
-  # no private signing keys are stored in the repository or release archive.
-  id-token: write
-  attestations: write
 
 concurrency:
   group: sim-linux-build-${{ github.ref }}
@@ -98,8 +96,8 @@ jobs:
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
             -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             "Sim-Linux-x86_64-$version"
-          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
-            | tee "$RUNNER_TEMP/dist/SHA256SUMS"
+          ( cd "$RUNNER_TEMP/dist" && \
+            sha256sum "Sim-Linux-x86_64-$version.tar.gz" | tee SHA256SUMS )
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-x86_64-$version/Sim" >/dev/null
 
@@ -122,8 +120,8 @@ jobs:
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
             -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
             "Sim-Linux-thin-x86_64-$version"
-          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
-            >> "$RUNNER_TEMP/dist/SHA256SUMS"
+          ( cd "$RUNNER_TEMP/dist" && \
+            sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz" >> SHA256SUMS )
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-thin-x86_64-$version/Sim" >/dev/null
 
@@ -396,16 +394,6 @@ jobs:
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
 
-      # Bind BOTH actual release archives (including their verifier and
-      # manifest bytes) to this GitHub workflow, repository and source ref.
-      # This is branch-build provenance, NOT an upstream vendor attestation
-      # or approval to publish a permanent release.
-      - name: Attest both release archives with GitHub OIDC and Sigstore
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/dist/*.tar.gz
-
       - name: Save executable Linux bundle and checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -414,3 +402,37 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  # Only a successful build from a trusted main push may be signed. This job
+  # never checks out or executes pull-request source, and its short-lived
+  # OIDC/attestation grants are not exposed to the build/test job.
+  attest-release:
+    name: Attest verified main release archives
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: linux-archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the exact successful build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Sim-Linux-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/dist
+      - name: Verify the two archive digests before signing
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/dist"
+          test "$(find . -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 2
+          test "$(wc -l < SHA256SUMS)" -eq 2
+          sha256sum --strict --check SHA256SUMS
+      # This is main-build provenance, not validation of a vendor component
+      # or permission to publish a separate permanent release.
+      - name: Attest both release archives with GitHub OIDC and Sigstore
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/*.tar.gz
