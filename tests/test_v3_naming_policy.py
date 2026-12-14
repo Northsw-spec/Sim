@@ -9,7 +9,8 @@ from pathlib import Path
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
-from tools.run_typed_v2_integration import _base_two_router
+from sim.semantic import migrate_v1_to_v2
+from tools.typed_v3_ipv4_fixture import two_router_document
 from tools.run_v3_scale_integration import build_typed_scale_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,10 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf
 
 class V3NetworkNamingTests(unittest.TestCase):
     def _migrated(self):
-        old = _base_two_router("canonical-v3-identity")
+        # Migration-only regression from the archived v1 G3 source, not a
+        # runtime dependency of the canonical v3 native test suite.
+        source = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
+        old = migrate_v1_to_v2(source, INV)
         return old, migrate_v2_to_v3(old, INV)
 
     def test_v2_migration_keeps_exact_legacy_network_names(self):
@@ -39,8 +43,7 @@ class V3NetworkNamingTests(unittest.TestCase):
         self.assertEqual(validate_document(graph, INV), graph)
 
     def test_native_v3_ignores_resource_fact_relation_and_setting_list_order(self):
-        _source, graph = self._migrated()
-        graph.pop("migrationMetadata")
+        graph = two_router_document("canonical-v3-identity")
         baseline = copy.deepcopy(graph)
         a = compile_document(graph, INV)
         permuted = copy.deepcopy(graph)
@@ -54,8 +57,7 @@ class V3NetworkNamingTests(unittest.TestCase):
         self.assertEqual(a.module_names, b.module_names)
 
     def test_native_naming_changes_when_model_semantics_change(self):
-        _old, graph = self._migrated()
-        graph.pop("migrationMetadata")
+        graph = two_router_document("canonical-v3-identity")
         a = compile_document(graph, INV)
         changed = copy.deepcopy(graph)
         next(f for f in changed["facts"] if f["kind"] == "network.ipv4.address")["data"]["address"] = "192.168.1.90"
