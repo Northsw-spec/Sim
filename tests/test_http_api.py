@@ -90,15 +90,15 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(page_status, 200)
         self.assertIn(b'id="dhcp-analyze"', page)
         self.assertIn(b'id="dhcp-pcap-file"', page)
-        self.assertIn(b'src="/v3.js"', page)
+        self.assertIn(b'src="/legacy/sim-ui.js"', page)
         for retired in ("/advanced", "/classic", "/v3", "/legacy",
-                        "/app.js", "/classic-runs.js", "/legacy/sim-ui.js"):
+                        "/app.js", "/classic-runs.js"):
             self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
 
         script_status, script = self.call("GET", "/v3.js", authenticated=False)
         self.assertEqual(script_status, 200)
         self.assertIn(b"SimV3Dhcp.create", script)
-        self.assertIn(b'src="/v3-dhcp.js"', page)
+        self.assertIn(b'id="dhcp-pcap-dialog"', page)
         module_status, module = self.call(
             "GET", "/v3-dhcp.js", authenticated=False)
         self.assertEqual(module_status, 200)
@@ -133,7 +133,7 @@ class HttpApiTests(unittest.TestCase):
         status, html = self.call("GET", "/", authenticated=False)
         self.assertEqual(status, 200)
         self.assertIn(b"Sim", html)
-        self.assertEqual(self.call("GET", "/v3.js", authenticated=False)[0], 200)
+        self.assertEqual(self.call("GET", "/legacy/sim-ui.js", authenticated=False)[0], 200)
 
     def test_exact_api_route_matching_preserves_transport_authorization(self):
         # Similar-looking paths are not aliases to a valid source, run,
@@ -164,9 +164,9 @@ class HttpApiTests(unittest.TestCase):
                 self.assertEqual(self.call("POST", path, {})[0], 404)
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
-        for path, snippet in (("/", b"NetworkDocument v3"),
-                              ("/v3.js", b"commit("),
-                              ("/v3.css", b".v3-workspace")):
+        for path, snippet in (("/", b'id="topology"'),
+                              ("/legacy/sim-ui.js", b"projectFromV3"),
+                              ("/legacy/canvas.js", b"TopologyCanvas")):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
             self.assertIn(snippet, content)

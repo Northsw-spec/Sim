@@ -850,6 +850,24 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             raw = raw.replace(
                 "<body>", '<body data-csrf-token="{{CSRF_TOKEN}}">'
             )
+            # Keep approved YadiLab source unchanged on disk; mount the
+            # current v3 DHCP capture tool as a same-page feature.
+            toolbar = '<button id="save-project" class="btn btn-primary" type="button">Spara projekt</button>'
+            if raw.count(toolbar) != 1:
+                raise RuntimeError("approved YadiLab toolbar source has changed")
+            raw = raw.replace(toolbar,
+                '<button id="dhcp-pcap-open" class="btn btn-outline" type="button">DHCP-PCAP</button>'
+                + toolbar)
+            raw = raw.replace("</body>", """
+<dialog id="dhcp-pcap-dialog" aria-label="Analys av verklig DHCP-PCAP">
+  <h2>Analysera DHCP-PCAP</h2>
+  <p>Analysen granskar original-PCAP och är inte i sig bevis för en körning i INET.</p>
+  <input id="dhcp-pcap-file" type="file" accept=".pcap,application/vnd.tcpdump.pcap">
+  <button id="dhcp-analyze" type="button">Analysera PCAP</button>
+  <button id="dhcp-pcap-close" type="button">Stäng</button>
+  <pre id="dhcp-pcap-result" role="status" aria-live="polite"></pre>
+</dialog>
+</body>""")
             raw = raw.replace(
                 "</body>",
                 '<script defer src="/ui-lifecycle.js"></script>\n</body>'

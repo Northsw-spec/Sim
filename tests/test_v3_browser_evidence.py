@@ -68,23 +68,21 @@ analyzer().then(() => {
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
-    def test_single_canonical_v3_editor_loads_required_modules(self):
-        advanced = (ROOT / "webapp/v3.html").read_text(encoding="utf-8")
-        for path in ("/run-proof-label.js", "/api-client.js",
-                     "/v3-dhcp.js", "/v3-run.js", "/v3-native-root.js",
-                     "/v3-renderer.js"):
-            self.assertLess(advanced.index(path), advanced.index("/v3.js"))
+    def test_single_approved_yadilab_shell_serves_v3_graph_and_dhcp_panel(self):
         app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
-        for filename in ("v3-dhcp.js", "v3-run.js", "v3-native-root.js",
-                         "v3-renderer.js", "run-proof-label.js"):
-            self.assertIn(f'"/{filename}": "{filename}"', app)
-        self.assertNotIn('"/classic-runs.js"', app)
-        native_editor = (ROOT / "webapp/v3-native-root.js").read_text(encoding="utf-8")
-        self.assertIn('"native-root-icmp-probe"', native_editor)
-        self.assertIn('"native-root-icmp-probes"', native_editor)
-        self.assertIn('d.simulation.nativeRoot.icmpProbes=icmpProbes', native_editor)
-        self.assertIn('d.simulation.nativeRoot.icmpProbe=icmpProbe', native_editor)
-
+        frontend = (ROOT / "webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
+        legacy = ROOT / "webapp/legacy"
+        self.assertIn('if path == "/":', app)
+        self.assertIn('legacy" / "index.html"', app)
+        self.assertIn('"/legacy/sim-ui.js"', app)
+        self.assertIn('id="dhcp-pcap-dialog"', app)
+        self.assertIn("projectFromV3", frontend)
+        self.assertIn('"/api/tools/dhcp-pcap/analyze"', frontend)
+        self.assertIn("new TopologyCanvas", frontend)
+        self.assertIn("applyCandidate", frontend)
+        self.assertTrue((legacy / "vendor/elk-api.js").is_file())
+        self.assertNotIn('window.location.assign("/advanced")', frontend)
+        self.assertNotIn('"/api/projects/migrate"', frontend)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for JavaScript UI contracts")
     def test_v3_run_controller_guards_double_submit_stale_responses_and_proof(self):

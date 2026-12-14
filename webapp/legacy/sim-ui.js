@@ -463,6 +463,7 @@ function chooseSupportedAction(){
     "run-archive-refresh",
     "training-refresh","training-load","training-run-reference","training-assess",
     "add-node","add-zone","empty-add","load-example",
+    "dhcp-pcap-open","dhcp-pcap-close","dhcp-analyze",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
     "external-inspect-files","external-add-view","external-plan-button",
@@ -562,6 +563,25 @@ function bind(){
     const control=document.getElementById("training-refresh");
     if(control){control.click();control.scrollIntoView({block:"center"});}
     else details("Övningskatalogen läses här i samma YadiLab-arbetsyta. Ingen annan editor öppnas.");
+  });
+  click("dhcp-pcap-open",()=>$("dhcp-pcap-dialog").showModal());
+  click("dhcp-pcap-close",()=>$("dhcp-pcap-dialog").close());
+  click("dhcp-analyze",async()=>{
+    const file=$("dhcp-pcap-file").files?.[0];
+    if(!file)throw Error("Välj en verklig PCAP-fil innan analys.");
+    if(file.size<24||file.size>10*1024*1024)
+      throw Error("PCAP måste vara mellan 24 byte och 10 MiB.");
+    const button=$("dhcp-analyze"),result=$("dhcp-pcap-result");
+    button.disabled=true;result.textContent="Analyserar originalbytes...";
+    try{
+      const data=new Uint8Array(await file.arrayBuffer());
+      let text="";
+      for(let offset=0;offset<data.length;offset+=8192)
+        text+=String.fromCharCode(...data.slice(offset,offset+8192));
+      const report=await api("/api/tools/dhcp-pcap/analyze",{pcapBase64:btoa(text)});
+      result.textContent=JSON.stringify(report,null,2);
+    }catch(error){result.textContent="Analys avvisad: "+error.message;}
+    finally{button.disabled=false;}
   });
   click("save-project",(...args)=>projects.saveProject(...args));
   click("export-project",(...args)=>projects.downloadProject(...args));
