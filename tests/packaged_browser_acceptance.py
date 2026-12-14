@@ -282,6 +282,11 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#saved-projects")).to_be_visible(timeout=12000)
     page.locator("#saved-projects").select_option(sentinel["id"])
     page.locator("#open-project").click()
+    expected_node_count = sum(
+        element["kind"] == "network.device" for element in existing["elements"]
+    )
+    expect(page.locator("#count-nodes")).to_have_text(
+        str(expected_node_count), timeout=20000)
     before_counts = {
         selector: page.locator(selector).inner_text()
         for selector in ("#count-nodes", "#count-links", "#count-zones")
