@@ -2166,6 +2166,47 @@ def main(argv: list[str] | None = None) -> int:
                     expect(graph_page.locator("#table-receipt")).to_contain_text(
                         '"previewOnly": true', timeout=12000)
                     expect(graph_page.locator("#facts-list .v3-record")).to_have_count(1)
+                    # A real successful validation arriving after dialog
+                    # cancellation cannot commit the now discarded candidate.
+                    graph_page.evaluate("""async () => {
+                        const realFetch=window.fetch;
+                        let announce,release;
+                        const started=new Promise(resolve=>announce=resolve);
+                        try{
+                            window.fetch=(...args)=>{
+                                const response=realFetch(...args);
+                                if(String(args[0])!=="/api/projects/validate")return response;
+                                return response.then(value=>new Promise(resolve=>{
+                                    release=()=>resolve(value);
+                                    announce();
+                                }));
+                            };
+                            document.querySelector("#table-apply").click();
+                            await started;
+                            document.querySelector("#table-dialog").close();
+                            release();
+                        }finally{window.fetch=realFetch;}
+                    }""")
+                    expect(graph_page.locator("#table-error")).to_contain_text(
+                        "Förhandsgranskningen är inaktuell")
+                    expect(graph_page.locator("#facts-list .v3-record")).to_have_count(1)
+                    graph_page.locator("#table-import").click()
+                    graph_page.locator("#table-files").set_input_files({
+                        "name": "facts.csv", "mimeType": "text/csv",
+                        "buffer": b"id,kind,kindVersion,data,references\n"
+                                  b"bgp-csv,network.routing.bgp,1,{},[]\n",
+                    })
+                    graph_page.locator("#table-inspect").click()
+                    expect(graph_page.locator("#table-mapping")).to_be_visible(timeout=12000)
+                    graph_page.locator("#table-target").select_option("facts")
+                    for field, column in (
+                        ("id", "0"), ("kind", "1"), ("kindVersion", "2"),
+                        ("data", "3"), ("references", "4"),
+                    ):
+                        graph_page.locator("#table-map-" + field).select_option(column)
+                    graph_page.locator("#table-preview").click()
+                    expect(graph_page.locator("#table-receipt")).to_contain_text(
+                        '"previewOnly": true', timeout=12000)
                     graph_page.locator("#table-apply").click()
                     expect(graph_page.locator("#table-dialog")).to_be_hidden(timeout=12000)
                     expect(graph_page.locator("#facts-list .v3-record")).to_have_count(2)

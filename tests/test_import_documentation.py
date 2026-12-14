@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import copy
 import io
+import hashlib
 import json
 import unittest
 import zipfile
@@ -99,6 +100,76 @@ class DocumentationTopologyTests(unittest.TestCase):
                     state.start_run({"document": reopened, "interactive": interactive})
                 self.assertEqual(rejected.exception.code, "NOT_SEMANTICALLY_BOUND")
             self.assertFalse(state.runs)
+
+    def test_portless_import_survives_failed_publish_and_retry(self):
+        import errno
+        import os
+        import stat
+        from concurrent.futures import ThreadPoolExecutor
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from sim.app import AppState
+
+        raw = workbook_bytes(report_wrapper=False, portless_pair=True)
+        candidate = apply_import(payload(raw), INVENTORY)
+        source_file, = candidate["receipt"]["sourceFiles"]
+        self.assertEqual(source_file["fileName"], "consultant-training.xlsx")
+        self.assertEqual(source_file["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(candidate["document"]["facts"], [])
+        with TemporaryDirectory() as root:
+            state = AppState(Path(root)/"engine", Path(root)/"data", "key", "csrf")
+            previous = state.save_project({"document": blank()})
+            project_id = previous["id"]
+            path = state.projects_root / f"{project_id}.json"
+            old_raw = path.read_bytes()
+            update = {"projectId": project_id, "baseRevision": previous["revision"],
+                      "document": candidate["document"],
+                      "viewLayout": {"positions": {"Router-A": {"x": 20, "y": 30}}}}
+            original_fsync = os.fsync
+            for fail_call in (1, 4):
+                calls = 0
+
+                def fail_once(fd):
+                    nonlocal calls
+                    calls += 1
+                    if calls == fail_call:
+                        self.assertEqual(stat.S_ISDIR(os.fstat(fd).st_mode), fail_call == 4)
+                        raise OSError(errno.ENOSPC, "injected persistence failure")
+                    return original_fsync(fd)
+
+                with self.subTest(fsync=fail_call), patch("sim.projects.os.fsync", side_effect=fail_once):
+                    with self.assertRaises(OSError):
+                        state.save_project(update)
+                self.assertEqual(path.read_bytes(), old_raw)
+                self.assertEqual(state.load_project(project_id)["document"], previous["document"])
+
+            with patch("sim.projects.os.replace", side_effect=OSError(errno.EIO, "replace failed")):
+                with self.assertRaises(OSError):
+                    state.save_project(update)
+            self.assertEqual(path.read_bytes(), old_raw)
+
+            def save():
+                try:
+                    return state.save_project(update)
+                except RuntimeError as error:
+                    self.assertIn("changed on disk", str(error))
+                    return None
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: save(), range(2)))
+            saved, = [result for result in results if result is not None]
+            reopened = state.load_project(project_id)
+            self.assertEqual(reopened["document"], saved["document"])
+            self.assertEqual(reopened["viewLayout"], saved["viewLayout"])
+            self.assertEqual(reopened["document"]["provenance"], candidate["document"]["provenance"])
+            self.assertEqual(reopened["document"]["revision"], previous["revision"] + 1)
+            committed = path.read_bytes()
+            for corrupt in (b"{", json.dumps({**reopened, "id": "wrong-id"}).encode()):
+                path.write_bytes(corrupt)
+                with self.assertRaises((ValueError, RuntimeError)):
+                    state.load_project(project_id)
+            path.write_bytes(committed)
+            self.assertEqual(state.load_project(project_id), reopened)
 
     def test_22_sheet_report_and_47_node_source_are_non_executable(self):
         source=blank()

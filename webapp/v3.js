@@ -73,7 +73,7 @@
     if (runController.isLiveBusy()) throw Error("Avsluta den interaktiva körningen först.");
   }
 
-  async function commit(change) {
+  async function commit(change, checkCurrent = () => {}) {
     requireLiveRunFinished();
     if (state.busy) throw Error("En annan operation pågår.");
     const epoch = state.epoch;
@@ -84,6 +84,7 @@
     try {
       const verified = await validate(candidate, layout);
       ensureUnchanged(epoch);
+      checkCurrent();
       state.document = verified.document;
       state.layout = verified.viewLayout;
       state.epoch++;
@@ -675,7 +676,11 @@ function createField(container, label, name, value, type="text", opts=null) {
     if(!sourceImport.candidate||sourceImport.epoch!==state.epoch)
       throw Error("Förhandsgranskningen är inaktuell. Granska igen.");
     const candidate=clone(sourceImport.candidate.document);
-    await commit(document=>Object.assign(document,candidate));
+    const epoch=state.epoch,generation=sourceImport.generation;
+    await commit(document=>Object.assign(document,candidate),()=>{
+      if(!currentTableOperation(epoch,generation))
+        throw Error("Förhandsgranskningen är inaktuell. Granska igen.");
+    });
     resetTablePreview();
     $("table-dialog").close();
     statusText("Källtroget v3-importkvitto verifierat; projektet har osparade ändringar.");

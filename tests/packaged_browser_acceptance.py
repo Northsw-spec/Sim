@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -127,11 +128,14 @@ def _ods(table_name: str, rows: list[list[str]]) -> bytes:
     return output.getvalue()
 
 
-def _write_tabular_sources(directory: Path) -> tuple[dict, dict]:
+def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, dict]:
     from tools.typed_v3_icmp_fixture import typed_traffic_document
 
     directory.mkdir(parents=True, exist_ok=True)
     source, _legacy = typed_traffic_document()
+    if not reachable:
+        source["facts"] = [fact for fact in source["facts"]
+                           if fact["id"] != "router-a-right-net"]
     elements_headers = ["id", "kind", "properties", "parentId"]
     elements_rows = [[item.get(name, "") if name not in {"properties", "sourceIdentity"}
                       else json.dumps(item[name], ensure_ascii=False)
@@ -491,9 +495,29 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
     return receipts
 
 
-def tabular_import_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
+def imported_icmp_expectations(reachable: bool) -> dict:
+    # Reviewed source profile: host-a sends at 1, 2, ..., 6 seconds.
+    # Omitting router-a's only route to host-b prevents all six deliveries.
+    rows = [
+        ("host-a", "app[0]", "Pings sent", 6),
+        ("host-a", "app[0]", "pingTxSeq:count", 6),
+        ("host-a", "app[0]", "pingRxSeq:count", 6 if reachable else 0),
+        ("host-a", "app[0]", "ping loss rate (%)", 0 if reachable else 100),
+        ("host-b", "ipv4.arp", "arpReplySent:count", 1 if reachable else 0),
+    ]
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": node, "moduleSuffix": path, "scalar": scalar,
+         "operator": "=", "value": value}
+        for node, path, scalar, value in rows
+    ]}
+
+
+def tabular_import_flow(page, origin: str, access_key: str, output: Path,
+                        *, reachable: bool) -> tuple[str, str]:
     """Import CSV/XLSX/ODS rows, retain decisions, save/open, run, and export."""
-    source, raw_files = _write_tabular_sources(output / "source-files")
+    expectations = imported_icmp_expectations(reachable)
+    (output / "reviewed-expectations.json").write_text(json.dumps(expectations, indent=2))
+    source, raw_files = _write_tabular_sources(output / "source-files", reachable=reachable)
     files = [output / "source-files" / name for name in ("elements.csv", "relations.xlsx", "facts.ods")]
     source_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
     (output / "source-sha256.json").write_text(json.dumps({
@@ -590,22 +614,32 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path) -> tup
         page.locator("#confirm-open").click()
     assert opened.value.ok, opened.value.json()
     reopened = opened.value.json()
-    assert reopened["document"]["id"] == destination_id
+    assert reopened["document"] == saved_project["document"]
     assert semantic_projection(reopened["document"]) == semantic_projection(source)
     assert reopened["viewLayout"] == saved_project["viewLayout"]
     expect(page.locator("#run")).to_be_enabled()
 
+    # Supply the preauthored rubric to the existing custom-run API while
+    # exercising the real Run button and checking its reopened document.
+    def with_expectations(route):
+        request = route.request.post_data_json
+        assert request["document"] == reopened["document"]
+        route.continue_(post_data=json.dumps({**request, "expectations": expectations}))
+
+    page.route("**/api/runs", with_expectations, times=1)
     with page.expect_response("**/api/runs") as accepted:
         page.locator("#run").click()
     assert accepted.value.status == 202, accepted.value.json()
     run_id = accepted.value.json()["id"]
-    expect(page.locator("#run-status")).to_contain_text("ENGINE_TESTED", timeout=90_000)
+    expect(page.locator("#run-status")).to_contain_text("CUSTOM_ASSERTIONS_PASSED", timeout=90_000)
     expect(page.locator("#run-status")).to_contain_text(run_id)
     with page.expect_response(f"**/api/runs/{run_id}/observations", timeout=30_000) as observation:
         page.locator("#run-observe").click()
     assert observation.value.ok, observation.value.json()
     evidence_receipt = observation.value.json()
-    assert evidence_receipt["runId"] == run_id and evidence_receipt["matchingSamples"] > 0
+    assert evidence_receipt["runId"] == run_id
+    if reachable:
+        assert evidence_receipt["matchingSamples"] > 0
     (output / "browser-observations.json").write_text(
         json.dumps(evidence_receipt, indent=2) + "\n", encoding="utf-8")
     with page.expect_download(timeout=30_000) as download:
@@ -647,6 +681,7 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path) -> tup
         "projectId": project_id, "documentId": destination_id, "runId": run_id,
         "manifestSha256": evidence_receipt["manifestSha256"],
         "sourceFileSha256": source_hashes,
+        "reopenedDocument": reopened["document"],
         "simultaneousRepeatedExports": 2,
         "importReceipts": receipts,
     }, indent=2) + "\n", encoding="utf-8")
@@ -694,8 +729,83 @@ def live_browser_flow(page, output: Path) -> tuple[str, str]:
     return run_id, hashlib.sha256(raw).hexdigest()
 
 
+def verify_imported_ipv4_dump(root: Path, evidence: dict, reachable: bool) -> None:
+    relative = "actual-config.xml"
+    raw = (root / relative).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == evidence["rawFilesSha256"][relative]
+    config = ElementTree.fromstring(raw)
+    ned, = root.rglob("*.ned")
+    network = ned.stem
+    modules = {"host-a": "HHosta", "host-b": "HHostb"}
+    for row in evidence["assertions"]:
+        path = f"{network}.{modules[row['moduleId']]}.{row['moduleSuffix']}"
+        matches = [scalar for scalar in evidence["scalars"]
+                   if scalar["module"] == path and scalar["name"] == row["scalar"]]
+        assert len(matches) == 1 and matches[0]["rawValue"] == row["actual"]
+    assert len(config.findall(
+        f"./interface[@hosts='{network}.HHostb'][@names='eth0'][@address='192.168.2.2']"
+    )) == 1
+    routes = config.findall(
+        f"./route[@hosts='{network}.RRoutera'][@destination='192.168.2.0']"
+    )
+    if reachable:
+        route, = routes
+        assert (route.get("netmask"), route.get("gateway"), route.get("interface")) == (
+            "255.255.255.0", "192.168.60.2", "eth1"
+        )
+    else:
+        assert not routes
+
+
+def reject_import_evidence_changes(manifest: Path, evidence: dict, verify, output: Path) -> None:
+    """Exercise offline replay with real exports and recomputed file digests."""
+    from sim.sca import parse_scalars
+
+    original_manifest = manifest.read_bytes()
+    scalar_name, = [name for name in evidence["rawFilesSha256"] if name.endswith(".sca")]
+    scalar_path = manifest.parent / scalar_name
+    raw = scalar_path.read_bytes()
+    record, = [line for line in raw.splitlines(keepends=True)
+               if line.startswith(b"scalar ") and b"pingRxSeq:count" in line]
+    cases = {
+        "missing replies": raw.replace(record, b""),
+        "duplicate replies": raw.replace(record, record * 2),
+        "wrong source module": raw.replace(record, record.replace(b".HHosta.", b".HHostb.")),
+        "changed scalar": raw.replace(record, record.rstrip().rsplit(None, 1)[0] + b" 0\n"),
+    }
+    rejected = {}
+    try:
+        for case, changed in cases.items():
+            assert changed != raw
+            scalar_path.write_bytes(changed)
+            altered = {**evidence, "scalars": parse_scalars(scalar_path), "rawFilesSha256": {
+                **evidence["rawFilesSha256"], scalar_name: hashlib.sha256(changed).hexdigest(),
+            }}
+            manifest.write_text(json.dumps(altered))
+            result = verify()
+            assert result.returncode != 0, case
+            assert "hash does not match" not in result.stderr, result.stderr
+            rejected[case] = result.stderr.strip()
+        scalar_path.write_bytes(raw)
+        for case, altered in {
+            "wrong revision": {**evidence, "documentRevision": evidence["documentRevision"] + 1},
+            "forged status": {**evidence, "status": "CUSTOM_ASSERTIONS_FAILED",
+                              "runStatus": "CUSTOM_ASSERTIONS_FAILED"},
+            "wrong expectations digest": {**evidence, "expectationsSha256": "0" * 64},
+        }.items():
+            manifest.write_text(json.dumps(altered))
+            result = verify()
+            assert result.returncode != 0, case
+            rejected[case] = result.stderr.strip()
+    finally:
+        scalar_path.write_bytes(raw)
+        manifest.write_bytes(original_manifest)
+    (output / "rejected-replay-mutations.json").write_text(json.dumps(rejected, indent=2))
+
+
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
-           run_id: str, manifest_hash: str, *, migrated: bool = False) -> None:
+           run_id: str, manifest_hash: str, *, migrated: bool = False,
+           reachable: bool | None = None) -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         with tarfile.open(output / "browser-run-evidence.tar.gz") as archive:
@@ -706,16 +816,22 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         manifest = manifests[0]
         assert hashlib.sha256(manifest.read_bytes()).hexdigest() == manifest_hash
         evidence = json.loads(manifest.read_bytes())
-        assert evidence["status"] == "ENGINE_TESTED"
+        assert evidence["status"] == (
+            "ENGINE_TESTED" if reachable is None else "CUSTOM_ASSERTIONS_PASSED"
+        )
         assert evidence["provenanceMode"] == "VERIFIED_LINUX_BUNDLE"
         assert evidence["commitSha"] == commit
-        result = subprocess.run(
-            [sys.executable, str(distribution / "tools/verify_evidence.py"), str(manifest),
-             "--inventory", str(distribution / "capabilities/inet-4.7.0.json"),
-             "--engine-root", str(engine)],
-            text=True, capture_output=True, timeout=45,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        command = [
+            sys.executable, str(distribution / "tools/verify_evidence.py"), str(manifest),
+            "--inventory", str(distribution / "capabilities/inet-4.7.0.json"),
+            "--engine-root", str(engine),
+        ]
+
+        def verify():
+            return subprocess.run(command, text=True, capture_output=True, timeout=45,
+                                  env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+
+        result = verify()
         assert result.returncode == 0, result.stderr or result.stdout
         verified = json.loads(result.stdout)
         assert verified["verified"] is True and verified["commitSha"] == commit
@@ -724,6 +840,24 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         # Match the generated NED name for the authored source device.
         source = json.loads((manifest.parent / "source-document.json").read_bytes())
         assert source["schemaVersion"] == 3
+        if reachable is not None:
+            receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
+            assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
+            assert source == receipt["reopenedDocument"]
+            assert evidence["documentRevision"] == source["revision"]
+            expectations = imported_icmp_expectations(reachable)
+            assert json.loads((manifest.parent / "expectations.json").read_bytes()) == expectations
+            assert verified["expectationCount"] == len(expectations["assertions"])
+            assert len(evidence["assertions"]) == verified["expectationCount"]
+            assert all(row["passed"] and row["matches"] == 1 for row in evidence["assertions"])
+            assert sum(fact["id"] == "probe-1" and fact["ownerId"] == "host-a"
+                       and fact["data"]["destinationAddress"] == "192.168.2.2"
+                       and fact["references"] == [{"role": "destination", "targetId": "host-b"}]
+                       for fact in source["facts"]) == 1
+            verify_imported_ipv4_dump(manifest.parent, evidence, reachable)
+            if reachable:
+                reject_import_evidence_changes(manifest, evidence, verify, output)
+            return
         host = next(item for item in source["elements"]
                     if item["kind"] == "network.device" and item["id"] == "host-a")
         binding = host["properties"]["binding"]
@@ -774,7 +908,10 @@ def main() -> None:
                     live = live_browser_flow(page, live_output)
                     tabular_output = output / "tabular-import"
                     tabular_output.mkdir(exist_ok=True)
-                    tabular = tabular_import_flow(page, origin, key, tabular_output)
+                    tabular = tabular_import_flow(page, origin, key, tabular_output, reachable=True)
+                    unreachable_output = output / "tabular-import-unreachable"
+                    unreachable_output.mkdir()
+                    unreachable = tabular_import_flow(page, origin, key, unreachable_output, reachable=False)
                     migrated = migrated_flow(page, origin, key, scratch / "data",
                                              distribution / "tests/fixtures/g2/direct-hosts.json", output)
                     assert not errors, errors
@@ -783,7 +920,8 @@ def main() -> None:
                     browser.close()
             replay(distribution, engine, output, args.commit, run_id, manifest_hash)
             replay(distribution, engine, live_output, args.commit, live[0], live[1])
-            replay(distribution, engine, tabular_output, args.commit, tabular[0], tabular[1])
+            replay(distribution, engine, tabular_output, args.commit, *tabular, reachable=True)
+            replay(distribution, engine, unreachable_output, args.commit, *unreachable, reachable=False)
             for index, (migrated_id, migrated_hash) in enumerate(migrated, 1):
                 replay(distribution, engine, output / f"migrated-concurrent-{index}",
                        args.commit, migrated_id, migrated_hash, migrated=True)
