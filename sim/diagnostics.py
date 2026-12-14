@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
 from .domain import DocumentError, validate_document
-from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
 
 PASS_STATUSES = frozenset({"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "REPAIR_OUTCOME_PASSED"})
 
@@ -22,10 +21,9 @@ def _canonical(value: Any) -> str:
 
 def _as_graph(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
     doc = validate_document(document, inventory)
-    if doc["schemaVersion"] == 1:
-        return migrate_v1_to_v3(doc, inventory)
-    if doc["schemaVersion"] == 2:
-        return migrate_v2_to_v3(doc, inventory)
+    if doc["schemaVersion"] != 3:
+        raise DocumentError("UNSUPPORTED_SCHEMA",
+                            "controlled diagnosis requires canonical NetworkDocument v3")
     return doc
 
 

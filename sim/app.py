@@ -44,8 +44,7 @@ from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .dhcp_capture_analysis import decode_dhcp_pcap_upload, analyze_dhcp_pcap
 from .link_fault_probes import prepare_link_fault_probe
-from .semantic import migrate_v1_to_v2, engine_binding_readiness
-from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
+from .semantic import engine_binding_readiness
 from .model_binding import executable_ned_types_for_document
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document

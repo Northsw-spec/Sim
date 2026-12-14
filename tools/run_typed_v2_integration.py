@@ -407,8 +407,11 @@ def main() -> int:
     if baseline["assertions"][-1]["actual"] != "100" or repaired_result["assertions"][-1]["actual"] != "0":
         raise RuntimeError("causal repair did not change observed ping loss from 100% to 0%")
     from sim.diagnostics import analyze_controlled_intervention
+    # The independent test-only historical runner retains native evidence,
+    # but the product diagnosis layer sees only canonical v3 graph documents.
     causal_analysis = analyze_controlled_intervention(
-        missing, irrelevant, repaired, baseline, no_op, repaired_result,
+        *(migrate_v2_to_v3(doc, inventory) for doc in (missing, irrelevant, repaired)),
+        baseline, no_op, repaired_result,
         inventory, "ping loss rate (%)",
     )
     if causal_analysis["classification"] != "CONTROLLED_ASSOCIATION":

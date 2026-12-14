@@ -39,14 +39,11 @@ def _finite_number(value: Any) -> bool:
 
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:
-    if document.get("schemaVersion") == 3:
-        # View-only coordinates are valid for every actual v3 graphical
-        # node, not merely physical INET devices. Generated NED groups and
-        # functional modules must remain freely draggable and persistable.
-        return {entry["id"] for entry in document["elements"]
-                if entry["kind"] in {"network.device", "network.module", "network.group"}}
-    key = "devices" if document.get("schemaVersion") == 2 else "modules"
-    return {entry["id"] for entry in document[key]}
+    # The durable project archive is v3-only, independent of HTTP callers.
+    if document.get("schemaVersion") != 3:
+        raise ValueError("project layout requires NetworkDocument v3")
+    return {entry["id"] for entry in document["elements"]
+            if entry["kind"] in {"network.device", "network.module", "network.group"}}
 
 
 def _project_layout(
@@ -203,6 +200,8 @@ class ProjectStoreMixin:
             raise ValueError("project name must be 1–120 printable characters")
 
         document = validate_document(project.get("document"), self.inventory)
+        if document["schemaVersion"] != 3:
+            raise ValueError("persisted projects must contain NetworkDocument v3")
         revision = document.get("revision")
         if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
             raise ValueError("persisted project document revision must be a positive integer")
@@ -412,6 +411,8 @@ class ProjectStoreMixin:
         if set(payload) - {"projectId", "baseRevision", "baseLayoutRevision", "name", "document", "viewLayout"}:
             raise ValueError("unsupported project fields")
         document = validate_document(payload.get("document"), self.inventory)
+        if document["schemaVersion"] != 3:
+            raise ValueError("new projects require NetworkDocument v3")
         name = payload.get("name", "Nytt nätverkslabb")
         if (
             not isinstance(name, str)
