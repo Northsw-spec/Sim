@@ -18,27 +18,85 @@
 
 
 - **Uppdaterad** 2026-12-14
-- **Verifierad utgångsrevision för denna ändring** På `2eb8030eb31a5534025a029ad42444fae849a104` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49261404672), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/49261404553) och [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/49261404482) på försök 1. Extended och main-attestering hoppades över i PR-körningarna. Resultaten gäller utgångsrevisionen. [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks) anger resultaten för aktuell HEAD.
+- **Historisk verifierad utgångsrevision (inte aktuell HEAD)** På `2eb8030eb31a5534025a029ad42444fae849a104` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49261404672), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/49261404553) och [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/49261404482) på försök 1. Extended och main-attestering hoppades över i PR-körningarna. Resultaten gäller utgångsrevisionen. [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks) anger resultaten för aktuell HEAD.
 - **Gäller** `Northsw-spec/Sim`
 - **Senast verifierade integrerade baslinje** `main` @ `15f470e85670546fb59a8fb57d0e173a073410f1`, squash-merge av [PR #5](https://github.com/Northsw-spec/Sim/pull/5). Den tidigare tillfälliga branchen är borttagen.
 - **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.
 - **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**.
 - **Aktiv PR** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6), `feature/p1-integrated-acceptance` → `main`.
 - **Beslutat användningsomfång 2026-12-13** **gratis och icke-kommersiell Sim**. Kommersiell licens, kommersiell distribution och yrkesmässig användning är utanför utvecklingsplanen och **inte P1-blockerare**. Befintliga OMNeT++/INET-licensnotiser, motsvarande källkod och relevanta villkor vid eventuell spridning ska alltjämt respekteras; avgränsningen är inget undantag från villkoren.
-- **Senast fullt verifierade produktkod-head** `c14295fa52bab435e2ab03a288df43ec308c8cce` i befintliga Draft PR #6. På exakt denna kod-SHA passerade Static CI (1 193 tester), Linux-paketering/Chromium, pinned OMNeT++/INET-matrisen och Extended A/B/D. Körningar: [Static 49174309120](https://github.com/Northsw-spec/Sim/actions/runs/49174309120), [Linux 49174309252](https://github.com/Northsw-spec/Sim/actions/runs/49174309252), [pinned native 49174309135](https://github.com/Northsw-spec/Sim/actions/runs/49174309135) och [Extended A/B/D 49174317510](https://github.com/Northsw-spec/Sim/actions/runs/49174317510). Dokumentändringar efter denna kodrevision får egna exakt-HEAD-körningar; live-HEAD och kontroller finns i [PR Checks](https://github.com/Northsw-spec/Sim/pull/6/checks).
+- **Historisk P1-acceptansbaslinje (ersatt av verifierad `ec907c0` ovan):** `c14295fa52bab435e2ab03a288df43ec308c8cce` hade [Static CI PASS](https://github.com/Northsw-spec/Sim/actions/runs/49174309120), [Linux PASS](https://github.com/Northsw-spec/Sim/actions/runs/49174309252), [native PASS](https://github.com/Northsw-spec/Sim/actions/runs/49174309135) och [Extended PASS](https://github.com/Northsw-spec/Sim/actions/runs/49174317510). Dess tidigare kompletterande mätvärden nedan är historiska och kan inte användas som bevis för ny HEAD.
 - **Basens CI** [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/49019636790), [Linux-bygge](https://github.com/Northsw-spec/Sim/actions/runs/49019636546) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/49019637065) exekverade och passerade på bas-SHA:n.
 - **Öppna grindar** Hela §6.1 är **PARTIAL**. Interface-specialfallsblockeraren är korrigerad och falsifierande tester passerar, men bred adapterkomposition, bredare dokument-/exekveringsacceptans och produktintegrerad IPv4-idempotens återstår. G5-SIM-beteendeoraklet och OSPF:s same-state-mottagning har avgränsad native-evidens. G5-DOC och G5-SIM bedöms separat. Extended A/B/D på `c14295f`: A 120 batch, 60 live, 30 grupper/60 native, 600 simulerade sekunder, 251 run-ID:n och 162 replay; B replayade/raderade 30/30 och lämnade noll historik/evidens; D återtog gammal körning som `INTERRUPTED` och godkände en ny native-körning. RSS ökade i A från 37,26 till 169,68 MiB efter arbetslasten och i D från 36,63 till 96,19 MiB; B rensade körningshistorik/evidens men slut-RSS var 65,50 MiB mot 36,79 MiB vid start. Idlefönstren var cirka 60 s. Minnesläcka varken bevisad eller utesluten. [Körning och råartefakter](https://github.com/Northsw-spec/Sim/actions/runs/49174317510). HTTP BrokenPipe var förväntat testavbrott plus sekundär skrivbugg; den nya native-loggen saknar disconnect-traceback efter fixen. Inga nya importprofiler eller ValueMaps byggdes.
 - **Senast fullt verifierade produktkod-head före omfattningsbeslutet** `500302a9f58ec335a76882e976df3636bb6a5e8a`: [Static CI 49040654866](https://github.com/Northsw-spec/Sim/actions/runs/49040654866) **PASS** (1 172 Python-tester och Chromium), [Linux-bygge 49040654832](https://github.com/Northsw-spec/Sim/actions/runs/49040654832) **PASS** med paketerat Chromium/native och [pinned OMNeT++/INET 49040654765](https://github.com/Northsw-spec/Sim/actions/runs/49040654765) **PASS**. Basens 97 obligatoriska nativefall förblir 90 beteendeassertade + 7 konstruktionstestade; två särskilda beteendeassertade EthernetHub-positiv/negativfall tillkom utanför basens 97. [Råbevis](https://github.com/Northsw-spec/Sim/actions/runs/49040654765/artifacts/16645476231) 30 879 718 byte, retention 2027-01-11 UTC. Senare enbart dokumentära commitar på PR-head är inte nya motorbevis och ska inte redovisas som sådana.
-- **Kod- och teststatus** På `c14295f` passerade alla 1 193 Python-tester, produktscope/source-audits och browser smoke. Adaptervalidering körs i deterministisk registreringsordning; samma NED/INI/EngineIR skapas oavsett ordning, tvärfamiljs-ID:n samexisterar, dubbletter/native-aliaser och registerkonflikter avvisas. HTTP-frånkopplingstesterna avvisar sekundärt felsvar utan att dölja diskfel. Exakta testloggar finns i [Static CI 49174309120](https://github.com/Northsw-spec/Sim/actions/runs/49174309120).
+- **Historisk kod- och teststatus** På `c14295f` passerade alla 1 193 Python-tester, produktscope/source-audits och browser smoke. Adaptervalidering körs i deterministisk registreringsordning; samma NED/INI/EngineIR skapas oavsett ordning, tvärfamiljs-ID:n samexisterar, dubbletter/native-aliaser och registerkonflikter avvisas. HTTP-frånkopplingstesterna avvisar sekundärt felsvar utan att dölja diskfel. Exakta testloggar finns i [Static CI 49174309120](https://github.com/Northsw-spec/Sim/actions/runs/49174309120).
 - **Liveinspektion** På `87f1808a302bac40b965d6d3ebfe6e38dcc73b08` passerade lokal HTTP-inspektion av PPP/Ethernet, statisk IPv4-routing, kabelbrott vid 0,5 s och paketerad Chromium 156 med replay. Se [kontrakt och gränser](P1_INTEGRATED_ACCEPTANCE.md#interaktiv-motorstyrning). Slutlig HEAD kräver egna CI-resultat.
 - **Soak-underlag** Den historiska lokala körningen på `ca518fcd8a652e94e998b02fc482a98d8b0d8d04` innehöll 30 batchruns, 15 live-sessioner, 10 samtidighetsgrupper/20 samtidiga runs, 300 simulerade sekunder, 76 unika run-ID:n och 45 replay-verifierade lyckade runs; 214 resursprov under 276,307 s. RSS ökade ca 24,0 MB och peakade på 53,5 MB; detta bevisar inte en minnesplatå. Den rapporten hör till sin egen commit och ersätter inte extended-evidens på aktuell PR-head. Se [native soak-protokollet](../tests/NATIVE_SOAK.md) samt PR #6 för aktuell commitbunden rårapport och CI-status.
-- **§6.1 – interface-blockeraren korrigerad; helheten PARTIAL** på produktkod-head `c14295fa52bab435e2ab03a288df43ec308c8cce`. Generisk compiler-validering dispatchar till versionerade adapterdeklarationer; WLAN-kännedomen ligger hos adaptern. Testad andra logisk familj valideras utan kärnändring. Samma identitet inom familj och native-interface-aliaser avvisas, oberoende familjeindex är tillåtna, tomma bindningar/resolverfel och registerkonflikter fallerar stängt. Exakt-head-resultat och aktuell PR-head finns i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6).
+- **Historisk §6.1-interfacekontroll (helheten alltjämt PARTIAL)** på produktkod-head `c14295fa52bab435e2ab03a288df43ec308c8cce`. Generisk compiler-validering dispatchar till versionerade adapterdeklarationer; WLAN-kännedomen ligger hos adaptern. Testad andra logisk familj valideras utan kärnändring. Samma identitet inom familj och native-interface-aliaser avvisas, oberoende familjeindex är tillåtna, tomma bindningar/resolverfel och registerkonflikter fallerar stängt. Exakt-head-resultat och aktuell PR-head finns i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6).
 - **IPv4-ruttidempotens, kandidat – EJ produktfix** Den pinnade originalmotorn f8f85c0 behålls oförändrad. Ett isolerat C++-interposerprov och versionsbunden källpatch jämför delta-uppdatering av direktanslutna IFACENETMASK-rutter med originalets faktiska 64 borttagningar och 64 återläggningar. Provet kräver 0 borttagningar/återläggningar av oförändrade direktanslutna rutter under 11 verkliga notifieringar och oförändrat OSPF-/ICMP-beteende. Kandidaten måste först passera native CI; den fulla produktfixen kräver separat relänkning/repackning av pinnen med originalets release-objekt, nytt hashmanifest och fulla relevanta native-/Linux-/replaygrindar. §6.1 PARTIAL, P1 IN_PROGRESS.
 - **G5-arbete i Draft #6** Den explicit mappade IPv4-profilen har nu två förhandsdefinierade ICMP-fall som körs från sparade och återöppnade CSV/XLSX/ODS-projekt. Lokal paketerad verklig Chromium/INET och oberoende replay gav fem av fem assertioner per fall. Portlös dokumentation har riktade prov för avbruten Apply och lagringsfel. PR-beskrivningen anger exakt verifierad revision och separata G5-resultat. Hela §6.1 är **PARTIAL**. P1 förblir **IN_PROGRESS**.
 
 - **OSPF same-state** Den testade signalen levereras till den pinnade OSPF-mottagaren bakom en separat native-prob. OSPF-tillstånd, grannskap och lärda rutter är stabila över notifieringarna. Direktanslutna IPv4-rutter tas bort och återläggs av andra lyssnare under samma händelse. Hela signalkedjans routingidempotens är därför **PARTIAL**. Reproduktion och gränser finns i [native-provet](../tests/OSPF_CARRIER.md).
 
 > **Läs detta dokument FÖRST i varje ny konversation eller agentkörning.** Verifiera därefter live-tillstånd i GitHub (standardbranch, HEAD, öppna PR, check runs, branch protection). Detta dokument är en *versionshanterad plan och senast dokumenterad status*, inte en ersättning för API-observationer. Om GitHub avviker: redovisa skillnaden, uppdatera denna fil i den enda aktiva PR:n och låt aldrig en gammal fasrad övertrumfa verkligheten. Planen gäller från 2026-12-12 och ersätter äldre PR #3-instruktioner om fortsatt arbete i den numera raderade branchen. Produkt-/säkerhetskraven i `MASTERPROMPT.md` och `STYRDOKUMENT.md` består.
+
+## AKTUELL FAS OCH SANERINGSBACKLOGG — 2026-12-14 (LÄS FÖRST)
+
+Denna sektion är **nyare än de historiska resultat- och fassnapshotsen nedan**.
+Vid varje ny konversation ska agenten först läsa denna sektion, därefter
+kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
+
+- **ACTIVE_PHASE:** `P1-INTEGRATED-ACCEPTANCE`. **STATUS:** `IN_PROGRESS`;
+  §6.1 **PARTIAL**. **CURRENT_PR:** [Draft #6](https://github.com/Northsw-spec/Sim/pull/6)
+  på `feature/p1-integrated-acceptance` mot `main`. **Ingen merge utan
+  användarens uttryckliga godkännande.** Ändra inte `main`, öppna inte ny PR
+  eller parallell branch. YadiLab Legacy är det godkända enda UI:t; namnet
+  `legacy` beskriver visuell härkomst, inte ett andra simulatorsystem.
+- **Senast verifierade P1-produktbaslinje före pågående saneringsändringar:**
+  `ec907c0ce6515921568b6913b21d4c467d5488db`. [Static CI PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151751),
+  [Linux/packaged Chromium/native PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151752)
+  och [full pinned OMNeT++/INET PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151749)
+  på **samma SHA**. Användaren har provat denna byggda Linux-app och
+  uttryckligen godkänt att saneringen fortsätter. Dessa körningar verifierar
+  **inte** senare kod-/dokumentcommitar.
+- **Redan sanerat och verifierat på den baslinjen:** borttagning av
+  parallellt Classic/v1-v2-UI och den separata formulär-v3-editorn; publika
+  projekt/import/kör-API använder endast v3; direkt `AppState.start_run`
+  för egna anpassade dokument avvisar v1/v2; native IPv4/statisk-route/ICMP-
+  matris och den stora v3-typed skalningsmatrisen bygger direkt v3-fakta
+  utan v1-migrering. Native bevis, negativa fall, paketerat Chromium,
+  checksummor och raw replay har behållits.
+- **Pågående sanering på samma PR:** `tools/run_engine_scale_matrix.py`
+  (separat historisk elvafallsmatris, bland annat 75/150/200 hosts,
+  upprepad 100-host-körning och idle-kontroll) har ändrats från att bygga
+  råa v1-NED/INI-dokument till att återanvända direkt v3-builder.
+  `tests/test_engine_scale_generator.py` skyddar alla elva käll-/trafik-
+  orakel; `.github/workflows/pinned-v3-engine.yml` kör nu även alla elva
+  i verklig INET och oberoende replay. **Verifikation för den nya PR-HEAD
+  måste kontrolleras live och får inte ärvas från `ec907c0`.**
+- **BLOCKERS / återstående teknisk skuld:** äldre `sim/compiler.py`-dispatch
+  för v1/v2, `sim/domain.py`-validering för v1/v2,
+  `sim/semantic.py` och `sim/v3_migration.py` (migreringsbryggor),
+  `sim/engine_ir.py` (legacy IR/naming), `capabilities/scenarios.json`
+  och `tests/fixtures/g2/` + `tests/fixtures/g3/` (historiska källor
+  och negativa/reparation-orakel). De är **inte avvecklade**.
+  Därför är **SANERINGEN INTE KOMPLETT**, även när CI är grönt.
+- **NEXT_ACTION:** (1) Kräv exakt-head Static CI + Chromium, Linuxpaket
+  inklusive verklig INET, och native OMNeT++/INET inklusive 11 historiska
+  v3-skalningsfall. (2) Porta nästa återstående katalog-/G2/G3-orakel till
+  **direkt** NetworkDocument v3, inte v1→v2→v3-runtime-konvertering.
+  Bevara samma positiva/negativa kausalitet, IP/rutt-/OSPF/VLAN/STP-
+  observationer, ursprungshashar, fri arbetsyta och faktisk native
+  evidensreplay. (3) Endast när fulla v3-ersättningar finns och
+  verifierats får deras v1/v2-kodgrenar raderas. (4) Uppdatera denna
+  status och PR-beskrivningen utan att felaktigt markera P1 DONE.
+- **Säkerhets- och proveniensgrind:** Inga fabricerade motorkörningar,
+  borttagna regressioner, CI-skips, hash-undantag, falska PASS, ändringar
+  av gällande licensomfång eller merge till `main`. Varje code change
+  får ny HEAD och kräver eget bevis. Fånga resultat-/artifactlänkar på
+  **exakt HEAD** i PR #6.
+
+---
 
 ## Permanent Git-policy: `main` + högst en tillfällig utvecklingsbranch
 
