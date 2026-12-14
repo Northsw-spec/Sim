@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "inet/networklayer/common/InterfaceTable.h"
+#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"
 #include "inet/networklayer/ipv4/Ipv4Route.h"
+#include "inet/networklayer/ipv4/Ipv4RoutingTable.h"
 #include "inet/routing/ospfv2/Ospfv2.h"
 
 namespace inet::ospfv2 {
@@ -209,3 +211,98 @@ void Ospfv2Interface::processEvent(Ospfv2InterfaceEventType event)
 }
 
 } // namespace inet::ospfv2
+
+namespace inet {
+
+class Ipv4NetmaskProbe : public cSimpleModule, public cListener
+{
+    const NetworkInterface *observed = nullptr;
+    int removals = 0;
+
+  protected:
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto *route = check_and_cast<const Ipv4Route *>(value);
+        if (route->getSourceType() == IRoute::IFACENETMASK && route->getInterface() == observed)
+            ++removals;
+    }
+
+    void initialize() override { scheduleAt(1, new cMessage("netmask-transitions")); }
+
+    void handleMessage(cMessage *msg) override
+    {
+        delete msg;
+        auto *node = getParentModule()->getSubmodule("subject");
+        auto *ift = check_and_cast<InterfaceTable *>(node->getSubmodule("interfaceTable"));
+        auto *table = check_and_cast<Ipv4RoutingTable *>(node->getSubmodule("ipv4")->getSubmodule("routingTable"));
+        auto *first = ift->findInterfaceByName("eth0");
+        auto *second = ift->findInterfaceByName("eth1");
+        if (!first || !second)
+            throw cRuntimeError("IPv4 netmask probe: missing Ethernet interfaces");
+        const Ipv4Address destination("192.0.2.77");
+        const Ipv4Address mask("255.255.255.0");
+        auto connected = [&](const NetworkInterface *port) -> const Ipv4Route * {
+            for (int i = 0; i < table->getNumRoutes(); ++i) {
+                auto *route = table->getRoute(i);
+                if (route->getSourceType() == IRoute::IFACENETMASK && route->getInterface() == port)
+                    return route;
+            }
+            return nullptr;
+        };
+        auto expect = [&](const char *name, const NetworkInterface *preferred) {
+            auto *route = table->findBestMatchingRoute(destination);
+            if ((route ? route->getInterface() : nullptr) != preferred)
+                throw cRuntimeError("IPv4 netmask probe: unexpected best route after %s", name);
+            std::cout << "SIM_IPV4_NETMASK_V1 " << name << ' '
+                      << (preferred ? preferred->getInterfaceName() : "none") << std::endl;
+        };
+
+        auto *firstData = first->getProtocolDataForUpdate<Ipv4InterfaceData>();
+        auto *secondData = second->getProtocolDataForUpdate<Ipv4InterfaceData>();
+        firstData->setIPAddress(Ipv4Address("192.0.2.1"));
+        firstData->setMetric(1);
+        firstData->setNetmask(mask);
+        secondData->setIPAddress(Ipv4Address("192.0.2.2"));
+        secondData->setMetric(1);
+        secondData->setNetmask(mask);
+        expect("initial", first);
+        const auto *retained = connected(second);
+        if (!retained)
+            throw cRuntimeError("IPv4 netmask probe: second route never installed");
+
+        observed = second;
+        table->subscribe(routeDeletedSignal, this);
+        first->setCarrier(false);
+        expect("carrier-down", second);
+        first->setCarrier(true);
+        expect("carrier-up", first);
+        first->setState(NetworkInterface::DOWN);
+        expect("admin-down", second);
+        first->setState(NetworkInterface::UP);
+        expect("admin-up-without-carrier", second);
+        first->setCarrier(true);
+        expect("admin-up-with-carrier", first);
+        firstData->setNetmask(Ipv4Address::ALLONES_ADDRESS);
+        if (connected(first))
+            throw cRuntimeError("IPv4 netmask probe: /32 retained an interface netmask route");
+        expect("host-mask", second);
+        firstData->setNetmask(mask);
+        expect("subnet-mask", first);
+        firstData->setMetric(2);
+        expect("metric-higher", second);
+        firstData->setMetric(1);
+        expect("metric-equal", first);
+
+        NetworkInterfaceChangeDetails unchanged(first, NetworkInterface::F_CARRIER);
+        ift->emit(interfaceStateChangedSignal, &unchanged);
+        expect("same-carrier", first);
+        table->unsubscribe(routeDeletedSignal, this);
+        std::cout << "SIM_IPV4_NETMASK_V1 unaffected-removals " << removals << std::endl;
+        if (removals == 0 && connected(second) != retained)
+            throw cRuntimeError("IPv4 netmask probe: unaffected route identity changed silently");
+    }
+};
+
+Define_Module(Ipv4NetmaskProbe);
+
+} // namespace inet

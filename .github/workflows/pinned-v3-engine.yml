@@ -255,6 +255,22 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --verify-existing "$RUNNER_TEMP/sim-engine" \
             > "$RUNNER_TEMP/v3-reference-catalogue-evidence/installed-engine-verification.json"
+      - name: Require complete native evidence before archiving
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP"
+          test -s v3-coverage-evidence/coverage-report.json
+          test -s v3-reference-catalogue-evidence/installed-engine-verification.json
+          test -s v3-live-control-evidence/live-report.json
+          test -s v3-native-soak-evidence/resource-samples.csv
+          python3 - "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          report = json.loads(Path("v3-native-soak-evidence/soak-report.json").read_bytes())
+          assert report["sourceTreeClean"] is True and report["commitSha"] == sys.argv[1]
+          PY
+
       - name: Package actual raw INET observations for independent offline verification
         if: always()
         run: |
@@ -270,7 +286,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: v3-pinned-raw-evidence-${{ github.run_id }}
+          name: v3-pinned-raw-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
           if-no-files-found: error
           retention-days: 30

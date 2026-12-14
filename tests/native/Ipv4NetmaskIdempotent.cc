@@ -69,12 +69,18 @@ void Ipv4RoutingTable::updateNetmaskRoutes()
         routes.erase(routes.begin() + i);
         invalidateCache();
         ASSERT(existing->getRoutingTable() == this);
-        emit(routeDeletedSignal, existing);
-        delete existing;
+        std::unique_ptr<Ipv4Route> removed(existing);
+        emit(routeDeletedSignal, removed.get());
     }
     for (auto& pending : wanted) {
         Ipv4Route *route = pending.get();
-        auto pos = upper_bound(routes.begin(), routes.end(), route, RouteLessThan(*this));
+        // The pinned InterfaceTable enumerates interfaces by ascending ID.
+        // Match upstream's tie break when an earlier interface comes back.
+        const auto tied = std::equal_range(routes.begin(), routes.end(), route, RouteLessThan(*this));
+        auto pos = std::find_if(tied.first, tied.second, [&](const Ipv4Route *other) {
+            return other->getSourceType() == IRoute::IFACENETMASK
+                && other->getInterface()->getInterfaceId() > route->getInterface()->getInterfaceId();
+        });
         routes.insert(pos, route);
         route->setRoutingTable(this);
         pending.release();

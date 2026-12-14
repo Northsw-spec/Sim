@@ -12,6 +12,7 @@ import sys
 import json
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -60,6 +61,43 @@ class RunServiceBoundariesTests(unittest.TestCase):
             # This does not execute the native engine or create new evidence.
             if module != "run_observations":
                 self.assertNotIn("compile_document(", text)
+
+    def test_history_projects_fields_while_run_records_are_locked(self):
+        store = RunEvidenceStoreMixin()
+        store.lock = threading.Lock()
+        store.MAX_TOTAL_RUNS = 2
+
+        class GuardedRun(dict):
+            def __contains__(self, key):
+                if not store.lock.locked():
+                    raise AssertionError("history read an unlocked mutable run record")
+                return super().__contains__(key)
+
+        store.runs = {"run": GuardedRun(id="run", status="RUNNING", process=object())}
+        self.assertEqual(store.list_runs(), [{"id": "run", "status": "RUNNING"}])
+
+    def test_archive_rejects_replaced_file_even_when_its_size_matches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary) / "data"
+            state = AppState(Path(temporary) / "engine", data, "secret", "csrf")
+            run_id = "a" * 32
+            root = data / "runs" / run_id
+            root.mkdir()
+            evidence = root / "proof"
+            evidence.write_bytes(b"old")
+            replacement = root / "replacement"
+            replacement.write_bytes(b"new")
+            state.runs[run_id] = {"status": "CANCELLED"}
+            open_file = os.open
+
+            def replace_before_open(path, flags, *args, **kwargs):
+                if path == evidence:
+                    replacement.replace(evidence)
+                return open_file(path, flags, *args, **kwargs)
+
+            with mock.patch("sim.run_evidence_store.os.open", side_effect=replace_before_open):
+                with self.assertRaisesRegex(RuntimeError, "evidence changed"):
+                    state.archive_run_evidence(run_id)
 
     def test_terminal_journal_survives_restart_and_archives_original_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:

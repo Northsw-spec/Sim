@@ -20,13 +20,16 @@ from .projects import ID_RE
 class RunEvidenceStoreMixin:
     def list_runs(self) -> list[dict[str, Any]]:
         """Return bounded, non-secret summary of retained local evidence."""
-        with self.lock:
-            values = list(self.runs.values())
         safe_fields = ("id", "status", "scenarioId", "evaluationMode",
                        "createdAt", "updatedAt", "finishedAt", "error", "exitCode",
                        "sourceBinding")
+        with self.lock:
+            summaries = [
+                {key: run[key] for key in safe_fields if key in run}
+                for run in self.runs.values()
+            ]
         return sorted(
-            [{key: run[key] for key in safe_fields if key in run} for run in values],
+            summaries,
             key=lambda item: (item.get("createdAt", ""), item.get("id", "")), reverse=True,
         )[:self.MAX_TOTAL_RUNS]
 
@@ -98,9 +101,12 @@ class RunEvidenceStoreMixin:
                         if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
                             raise RuntimeError("run archive exceeds export limits")
                         relative = candidate.relative_to(root)
-                        with os.fdopen(os.open(candidate, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as stream:
+                        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                        with os.fdopen(os.open(candidate, flags), "rb") as stream:
                             fd_info = os.fstat(stream.fileno())
-                            if not stat.S_ISREG(fd_info.st_mode) or fd_info.st_size != info.st_size:
+                            if (not stat.S_ISREG(fd_info.st_mode)
+                                    or not os.path.samestat(info, fd_info)
+                                    or fd_info.st_size != info.st_size):
                                 raise RuntimeError("run evidence changed while being archived")
                             item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
                             item.size = fd_info.st_size

@@ -11,11 +11,14 @@ import argparse
 import hashlib
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_LIB_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
 CURRENT_SOURCE_SHA256 = "1ab623654711cb8c869e79e710cf229f9ce96b8afc4c5e9e10c65f6740ef003f"
+PRISTINE_LIB_SHA256 = "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096"
+OSPF_OBJECT = "inet/routing/ospfv2/Ospfv2.o"
 OBJECT = "inet/networklayer/ipv4/Ipv4RoutingTable.o"
 PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
 
@@ -51,8 +54,8 @@ def main() -> None:
     src = inet / "src"
     upstream = src / "inet/networklayer/ipv4/Ipv4RoutingTable.cc"
     original_lib = src / "libINET.so"
-    if digest(original_lib) != CURRENT_LIB_SHA256:
-        parser.error("input library is not the verified, OSPF-corrected pinned INET binary")
+    if digest(original_lib) != PRISTINE_LIB_SHA256:
+        parser.error("input library is not the original unpatched INET 4.7.0 release binary")
     if not upstream.is_file() or not PATCH.is_file():
         parser.error("missing pinned IPv4 source or patch")
     try:
@@ -66,17 +69,28 @@ def main() -> None:
         parser.error("could not find the original INET object list")
     object_list = makefile.split(marker, 1)[1].split("\n\n", 1)[0]
     names = re.findall(r"\$O/(\S+\.o)", object_list)
-    if (len(names) < 1000 or names.count(OBJECT) != 1
+    if (len(names) < 1000 or OBJECT not in names or OSPF_OBJECT not in names
             or len(names) != len(set(names))
             or any(Path(name).is_absolute() or ".." in Path(name).parts for name in names)):
         parser.error("original release object list is incomplete, unsafe or ambiguous")
     release = inet / "out/gcc-release/src"
-    missing = [str(release / name) for name in names if name != OBJECT and not (release / name).is_file()]
+    missing = [str(release / name) for name in names if not (release / name).is_file()]
     if missing:
         parser.error(f"original pinned release objects are missing ({len(missing)}); first: {missing[0]}")
 
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
+    # Reproduce the shipping OSPF-corrected binary before trusting these
+    # objects and linker inputs. An installed library alone proves neither.
+    ospf_control = output / "ospf-control"
+    subprocess.run([
+        sys.executable, str(ROOT / "tools/relink_inet_ospfv2.py"),
+        "--build-root", str(build), "--python-runtime", str(args.python_runtime),
+        "--output", str(ospf_control),
+    ], check=True)
+    if digest(ospf_control / "libINET.so") != CURRENT_LIB_SHA256:
+        parser.error("release objects and linker inputs failed to reproduce the pinned OSPF library")
+
     corrected = output / "Ipv4RoutingTable.cc"
     subprocess.run(["patch", "--fuzz=0", "--output", str(corrected),
                     str(upstream), str(PATCH)], check=True)
@@ -89,7 +103,8 @@ def main() -> None:
         "-o", str(compiled), str(corrected)
     ], cwd=src, check=True)
 
-    objects = [str(compiled if name == OBJECT else release / name) for name in names]
+    replacements = {OBJECT: compiled, OSPF_OBJECT: ospf_control / "Ospfv2.o"}
+    objects = [str(replacements.get(name, release / name)) for name in names]
     host_libraries = build / "host-deps/usr/lib/x86_64-linux-gnu"
     target = output / "libINET.so"
     subprocess.run([

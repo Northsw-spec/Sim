@@ -4,7 +4,11 @@ This verifies repository configuration only; it is not native engine evidence.
 """
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import hashlib
+import os
 import re
+import subprocess
+import textwrap
 import unittest
 
 from tools.relink_inet_ipv4_netmask import (
@@ -103,12 +107,48 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("needs: linux-archive", signer)
         self.assertIn("id-token: write", signer)
         self.assertIn("attestations: write", signer)
-        self.assertIn("sha256sum --strict --check SHA256SUMS", signer)
+        self.assertIn("artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}", signer)
+        self.assertIn('sha256sum "$full" "$thin" | cmp - SHA256SUMS', signer)
+        self.assertIn("CHECKSUM_DIGEST: ${{ needs.linux-archive.outputs.release-checksum-digest }}", signer)
         self.assertIn("actions/download-artifact@", signer)
         # Portable checksums refer only to artifact filenames, not to the
         # previous runner's absolute temporary directory.
         self.assertIn('sha256sum "Sim-Linux-x86_64-$version.tar.gz"', normal)
         self.assertIn('sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz"', normal)
+
+    def test_signing_step_rejects_missing_or_changed_archive_bytes(self):
+        workflow = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        check = workflow.split("- name: Verify the two archive digests before signing", 1)[1]
+        script = textwrap.dedent(check.split("        run: |\n", 1)[1].split("\n      #", 1)[0])
+        head = "1" * 40
+        filenames = [f"Sim-Linux{suffix}-x86_64-{head[:12]}.tar.gz" for suffix in ("", "-thin")]
+
+        for mutation in (None, "modified", "missing", "extra", "duplicated checksum", "wrong revision"):
+            with self.subTest(mutation=mutation), TemporaryDirectory() as directory:
+                dist = Path(directory) / "dist"
+                dist.mkdir()
+                paths = [dist / name for name in filenames]
+                for path in paths:
+                    path.write_bytes(path.name.encode())
+                def sha(path):
+                    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+                checksums = dist / "SHA256SUMS"
+                sums = [f"{sha(path)}  {path.name}\n" for path in paths]
+                checksums.write_text("".join(sums), encoding="utf-8")
+                if mutation == "duplicated checksum":
+                    checksums.write_text(sums[0] * 2, encoding="utf-8")
+                env = {**os.environ, "RUNNER_TEMP": directory,
+                       "RELEASE_SHA": head if mutation != "wrong revision" else "2" * 40,
+                       "CHECKSUM_DIGEST": sha(checksums)}
+                if mutation == "modified":
+                    paths[0].write_bytes(b"changed")
+                if mutation == "missing":
+                    paths[1].unlink()
+                if mutation == "extra":
+                    (dist / "unexpected.tar.gz").write_bytes(b"extra")
+                result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode == 0, mutation is None, result.stderr)
 
     def test_single_permanent_branch_policy_is_recorded(self):
         """The lifecycle must be available to future sessions in authoritative docs."""
@@ -156,7 +196,8 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
                 self.assertNotIn("Draft PR #5", text)
 
         self.assertIn("P0-CI-GOVERNANCE` är **DONE**", steering)
-        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
+        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS**", master)
+        self.assertNotIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
         self.assertIn("P0 is DONE", readme)
 
 

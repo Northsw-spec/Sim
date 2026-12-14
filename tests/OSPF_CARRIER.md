@@ -79,7 +79,21 @@ The source-to-binary promotion path is recorded in
 `tools/inet-4.7.0-ipv4-netmask-idempotence.patch` and
 `tools/relink_inet_ipv4_netmask.py`. The latter requires the original full
 release-object tree: the shipped smaller engine bundle omits these objects.
-No alternate engine library hash is registered and the product engine still
-exhibits the original IPv4 route churn. Exact native validation is required
+The relink tool requires its original objects and inputs to reproduce the
+shipping OSPF build byte for byte before replacing the IPv4 object. The
+installation remains pinned to the original library. Exact native validation is required
 before claiming the candidate passed, and complete re-attestation is needed
 before shipping a changed engine.
+
+## Connected routes with equal priority
+
+The carrier acceptance also runs a separate two-port native fixture. The
+ports share a prefix and metric. Loss and restoration of carrier on the
+first port must preserve the second port's route and reselect the first port
+when both return to equal priority. The previous delta update appended the
+returning route behind its peer and failed at carrier restoration. The
+fixture also tests separate administrative and carrier state, /32 exclusion,
+metric changes, and a forced same-state signal. The original library remains
+a control and emits 11 removals of the unaffected route. The corrected
+candidate must emit zero and retain its object. Replay checks the native
+observations, route-history removals and hashes of the recorded files.

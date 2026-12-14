@@ -20,6 +20,7 @@ from three_router_ospf_acceptance import (
 )
 
 from sim.compiler import compile_document
+from sim.evidence_io import hash_regular_run_files
 from tools import run_scenario
 from tools.verify_evidence import sha256, verify_evidence
 
@@ -109,6 +110,101 @@ def build(engine, out):
         "productPatchSha256": sha256(ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch"),
     }, indent=2))
     return out
+
+
+NETMASK_NED = """import inet.node.inet.StandardHost;
+import inet.node.ethernet.Eth1G;
+import inet.networklayer.ipv4.RoutingTableRecorder;
+
+simple Ipv4NetmaskProbe
+{
+    parameters:
+        @class(inet::Ipv4NetmaskProbe);
+}
+
+network NetmaskTransitions
+{
+    submodules:
+        subject: StandardHost;
+        peer[2]: StandardHost;
+        recorder: RoutingTableRecorder;
+        probe: Ipv4NetmaskProbe;
+    connections:
+        for i=0..1 {
+            subject.ethg++ <--> Eth1G <--> peer[i].ethg++;
+        }
+}
+"""
+NETMASK_INI = """[General]
+network = NetmaskTransitions
+sim-time-limit = 2s
+record-eventlog = true
+**.ipv4.configurator.networkConfiguratorModule = ""
+"""
+NETMASK_STEPS = (
+    "initial eth0", "carrier-down eth1", "carrier-up eth0", "admin-down eth1",
+    "admin-up-without-carrier eth1", "admin-up-with-carrier eth0",
+    "host-mask eth1", "subnet-mask eth0", "metric-higher eth1",
+    "metric-equal eth0", "same-carrier eth0",
+)
+
+
+def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=False):
+    """Run an independent two-interface routing test in the native kernel."""
+    out.mkdir()
+    (out / "NetmaskTransitions.ned").write_text(NETMASK_NED, encoding="utf-8")
+    (out / "omnetpp.ini").write_text(NETMASK_INI, encoding="utf-8")
+    native = run_scenario.build_engine_command(
+        engine, out, out / "results", [inet_library, probe_build / HOOK],
+        [out, engine / "inet-4.7.0/src"],
+    )
+    if interpose:
+        preload = shlex.quote(str(probe_build / IPV4_SHIM))
+        native = native.replace("&& LD_DEBUG=libs ", f"&& LD_PRELOAD={preload} LD_DEBUG=libs ", 1)
+    command = [
+        str(engine / "opp-env-venv/bin/opp_env"), "run", "-w", str(engine),
+        "--init", "--nixless-workspace", "--no-isolated", "inet-4.7.0", "omnetpp-6.4.0",
+        "--no-build", "-c", native,
+    ]
+    launch = ["bash", "-lc",
+              f"source {shlex.quote(str(engine / 'activate.sh'))} && {shlex.join(command)}"]
+    with (out / "native.log").open("w") as stream:
+        subprocess.run(launch, cwd=out, stdout=stream, stderr=subprocess.STDOUT,
+                       check=True, timeout=30)
+    match = re.findall(r"calling init: (.+/libINET\.so)$",
+                       (out / "native.log").read_text(), re.MULTILINE)
+    if match != [str(inet_library)]:
+        raise ValueError(f"{out.name}: native loader selected unexpected INET libraries: {match}")
+    (out / "launch.json").write_text(json.dumps({
+        "command": launch, "inetSha256": sha256(inet_library),
+        "probeSha256": sha256(probe_build / HOOK),
+        "preloadSha256": sha256(probe_build / IPV4_SHIM) if interpose else None,
+    }, indent=2) + "\n")
+    (out / "manifest.json").write_text(json.dumps({
+        "commitSha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "sha256ByPath": hash_regular_run_files(out),
+    }, indent=2) + "\n")
+
+
+def replay_netmask_transitions(out, expected_removals):
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    if hash_regular_run_files(out) != manifest["sha256ByPath"]:
+        raise ValueError(f"{out.name}: raw transition evidence hashes differ")
+    prefix = "SIM_IPV4_NETMASK_V1 "
+    rows = [line.removeprefix(prefix) for line in (out / "native.log").read_text().splitlines()
+            if line.startswith(prefix)]
+    if tuple(rows) != NETMASK_STEPS + (f"unaffected-removals {expected_removals}",):
+        raise ValueError(f"{out.name}: unexpected native connected-route observations: {rows}")
+    logs = list((out / "results").glob("*.rt"))
+    if len(logs) != 1 or not logs[0].stat().st_size:
+        raise ValueError(f"{out.name}: missing raw route history")
+    removed = [line for line in logs[0].read_text().splitlines()
+               if re.match(r"-R #\d+\s+1s\s+", line) and re.search(
+                   r"\bNetmaskTransitions\.subject\s+<unspec>\s+192\.0\.2\.0/24\s+<unspec>\s+eth1\s*$",
+                   line)]
+    if len(removed) != expected_removals:
+        raise ValueError(f"{out.name}: raw route history disagrees with native removal count")
+    return {"bestRoutes": rows[:-1], "unaffectedRouteRemovals": expected_removals}
 
 
 def worker(engine, output, mode, probe_build):
@@ -450,7 +546,14 @@ def main():
                     sys.executable, __file__, "--engine-root", str(engine), "--output",
                     str(destination), "--worker", mode, "--probe-build", str(probe_build),
                 ], stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=90)
+        inet = engine / "inet-4.7.0/src/libINET.so"
+        run_netmask_transitions(engine, output / "netmask-original", probe_build, inet)
+        run_netmask_transitions(engine, output / "netmask-candidate", probe_build, inet, interpose=True)
     report = replay(engine, output)
+    report["netmaskTransitions"] = {
+        "original": replay_netmask_transitions(output / "netmask-original", 11),
+        "candidate": replay_netmask_transitions(output / "netmask-candidate", 0),
+    }
     if not args.replay:
         (output / "carrier-report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

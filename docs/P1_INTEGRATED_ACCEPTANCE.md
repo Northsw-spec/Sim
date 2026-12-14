@@ -1,5 +1,18 @@
 # P1 – integrerad acceptans
 
+
+## P1 – byggkontroll och bevisgrind den 14 december
+
+- IPv4-relänkningen använder det ursprungliga fullständiga releaseobjektträdet. Verktyget relänkar först OSPF-kontrollen och kräver en byteidentisk kopia av den levererade `libINET.so` (`f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7`). Efter kontrollen byggs en separat kandidat med båda korrigerade objekten. Den installerade motorn och alla dess hashpinnar behålls i detta ändringssteg.
+- Det nya tvåportsprovet i verklig INET kontrollerar prioritet vid lika prefix, administrativt tillstånd, carrier, /32, nätmask och metrik. Föregående kandidat väljer fel port vid återställd carrier. Den justerade kandidaten behåller den opåverkade ruttens identitet och väljer samma port som originalet. Provet arkiverar native logg, rutthistorik och hashmanifest.
+- Körningslistan projicerar statusfält under samma lås som journaluppdateringarna använder. Evidensexport öppnar en fil icke-blockerande, kontrollerar inode och enhet och avvisar en ersatt fil även om den har samma storlek.
+- CI-grinden kräver hela API-svar, entydig workflow-/jobbidentitet och bevisartefakter bundna till senaste försök, run-ID och käll-SHA. Producentjobben kontrollerar att obligatoriska rapporter och replayfiler finns innan uppladdning. Artefaktmetadata visar vilken ZIP som ska verifieras. Råobservationernas innehåll verifieras genom separat replay.
+- Main-attesteringen väljer byggjobbets uppladdade artefakt-ID och kontrollerar exakt två revisionsbundna arkivnamn mot kontrollsumman från byggjobbet. Skrivbehörigheter för OIDC och attestering är begränsade till det separata main-jobbet. Kryptografisk releaseattestering väntar på en legitim main-körning.
+
+[Ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) kräver två Static CI-kontexter från GitHub Actions (integration `15368`). Som extra skydd bör ägaren lägga till de stabila kontexterna `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)` med samma app. Båda huvudjobben ska köra för varje PR mot main. Väntande eller uteblivna checkar saknar acceptansbevis. GitHub kan behandla en skippad check som godkänd, så den lokala grinden kräver faktiskt körda och godkända obligatoriska jobb och steg. Extended-jobbet och main-attesteringen ska inte bli obligatoriska PR-kontexter.
+
+PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. Ägaren behöver en skyldighet till oberoende granskning av workflow, grind och beviskod, eller ett obligatoriskt workflow vars källa skyddas separat från PR:n. Separata statuskontexter täcker oavsiktligt bortfall av arbetsflöden. Ruleset-grinden är öppen tills ett administrativt skydd för tillitsgränsen är verifierat.
+
 ## P1 – IPv4 netmask-route idempotence: testisolerad kandidat
 
 Källgranskning av pinnad INET 4.7.0 visar att `Ipv4RoutingTable::updateNetmaskRoutes()` raderar samtliga `IFACENETMASK`-rutter och återskapar dem trots oförändrad källa, destination, mask, gateway, interface, administrativ distans och metrik. Same-state-injektionen når även `Ipv4NodeConfigurator`, vars övriga routing- och interfaceuppdateringar måste omfattas av verkliga regressioner; det räcker inte att endast kontrollera tabellen före och efter. Produktmotorn är oförändrad.

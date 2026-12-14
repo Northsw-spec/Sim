@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +19,7 @@ spec.loader.exec_module(guard)
 class MandatoryEngineGateTests(unittest.TestCase):
     def row(self, status, conclusion, *, sha="a"*40, event="pull_request", run_id=31):
         return {"head_sha": sha, "event": event, "id": run_id,
-                "run_number": run_id, "status": status, "conclusion": conclusion}
+                "run_number": run_id, "run_attempt": 2, "status": status, "conclusion": conclusion}
 
     def test_exact_sha_success(self):
         actual = guard.classify([self.row("completed", "success")], "a"*40, "pull_request")
@@ -76,6 +77,7 @@ class MandatoryEngineGateTests(unittest.TestCase):
                 [original, original],
                 [dict(original, name="renamed product job")],
                 [dict(original, run_attempt=1)],
+                [{key: value for key, value in original.items() if key != "run_attempt"}],
             )
             for jobs in scenarios:
                 with self.subTest(job=contract["job"], jobs=jobs):
@@ -105,8 +107,9 @@ class MandatoryEngineGateTests(unittest.TestCase):
 
     def test_jobs_response_must_be_complete_and_well_formed(self):
         def supplied(payload):
-            return patch.object(guard.urllib.request, "urlopen",
-                                return_value=io.BytesIO(json.dumps(payload).encode()))
+            response = io.BytesIO(json.dumps(payload).encode())
+            response.headers = {}
+            return patch.object(guard.urllib.request, "urlopen", return_value=response)
         with supplied({"total_count": 1, "jobs": [{}]}):
             self.assertEqual(len(guard.fetch_jobs("Northsw-spec/Sim", 31, "token")), 1)
         for payload in (
@@ -128,6 +131,74 @@ class MandatoryEngineGateTests(unittest.TestCase):
             actual = guard.check_once("Northsw-spec/Sim", "a" * 40, "pull_request", "token")
         self.assertEqual(len(actual), 2)
         self.assertTrue(all(status == "FAIL" for status, _ in actual.values()))
+
+    def test_newest_malformed_exact_run_cannot_be_ignored(self):
+        older = self.row("completed", "success", run_id=30)
+        newest = self.row("completed", "failure")
+        for mutation in ({"run_number": None}, {"id": 30}, {"run_number": 30}):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                guard.classify([older, dict(newest, **mutation)], "a"*40, "pull_request")
+
+    def test_run_collection_rejects_truncation_and_wrong_workflow_identity(self):
+        workflow = "pinned-v3-engine.yml"
+        row = dict(self.row("completed", "success"), path=f".github/workflows/{workflow}")
+        cases = (
+            ({"total_count": 1, "workflow_runs": [row]}, {}, True),
+            ({"total_count": 2, "workflow_runs": [row]}, {}, False),
+            ({"total_count": 1, "workflow_runs": [row]}, {"Link": '<page2>; rel="next"'}, False),
+            ({"total_count": 1, "workflow_runs": [dict(row, path="another.yml")]}, {}, False),
+            ({"total_count": 1, "workflow_runs": [dict(row, run_attempt=None)]}, {}, False),
+        )
+        for payload, headers, accepted in cases:
+            response = io.BytesIO(json.dumps(payload).encode())
+            response.headers = headers
+            with self.subTest(payload=payload, headers=headers), patch.object(
+                guard.urllib.request, "urlopen", return_value=response
+            ):
+                if accepted:
+                    self.assertEqual(guard.fetch_runs("Northsw-spec/Sim", workflow,
+                                                     "a"*40, "pull_request", "token"), [row])
+                else:
+                    with self.assertRaises(ValueError):
+                        guard.fetch_runs("Northsw-spec/Sim", workflow, "a"*40,
+                                         "pull_request", "token")
+
+    def test_required_artifact_metadata_binds_source_run_and_job_window(self):
+        run = self.row("completed", "success")
+        job = {"started_at": "2026-12-14T10:00:00Z", "completed_at": "2026-12-14T10:20:00Z"}
+        artifact = {
+            "id": 123, "name": "proof", "digest": "sha256:" + "1"*64,
+            "created_at": "2026-12-14T10:19:00Z", "expired": False, "size_in_bytes": 1000,
+            "workflow_run": {"id": 31, "head_sha": run["head_sha"]},
+        }
+        guard.require_artifacts([artifact], ("proof",), run, job)
+        for artifacts in (
+            [], [artifact, artifact], [dict(artifact, size_in_bytes=0)],
+            [dict(artifact, digest=None)], [dict(artifact, expired=True)],
+            [dict(artifact, created_at="2026-12-14T09:59:59Z")],
+            [dict(artifact, created_at="2026-12-14T10:20:01Z")],
+            [dict(artifact, workflow_run={"id": 30, "head_sha": run["head_sha"]})],
+            [dict(artifact, workflow_run={"id": 31, "head_sha": "b"*40})],
+        ):
+            with self.subTest(artifacts=artifacts), self.assertRaises(ValueError):
+                guard.require_artifacts(artifacts, ("proof",), run, job)
+
+    def test_cli_fails_closed_on_missing_workflow_timeout_and_api_errors(self):
+        environment = {"GITHUB_REPOSITORY": "Northsw-spec/Sim", "SIM_CHECK_HEAD": "a"*40,
+                       "SIM_CHECK_EVENT": "pull_request", "GH_TOKEN": "token"}
+        for action in (TimeoutError(), urllib.error.HTTPError("", 429, "rate limit", {}, None),
+                       ValueError("invalid metadata")):
+            with self.subTest(action=action), patch.dict(guard.os.environ, environment), patch(
+                "sys.argv", ["ci_require_engine.py", "--max-wait", "0"]
+            ), patch.object(guard, "check_once", side_effect=action):
+                self.assertEqual(guard.main(), 1)
+        for missing in guard.WORKFLOWS.values():
+            states = {row["label"]: ("PASS", "complete") for row in guard.WORKFLOWS.values()}
+            states[missing["label"]] = ("WAIT", "no exact-HEAD run found")
+            with self.subTest(missing=missing["label"]), patch.dict(guard.os.environ, environment), patch(
+                "sys.argv", ["ci_require_engine.py", "--max-wait", "0"]
+            ), patch.object(guard, "check_once", return_value=states):
+                self.assertEqual(guard.main(), 1)
 
     def test_job_contracts_match_actual_workflow_files(self):
         root = SCRIPT.parents[1]

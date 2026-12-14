@@ -33,6 +33,9 @@ jobs:
     container:
       image: debian:trixie
     timeout-minutes: 18
+    outputs:
+      release-artifact-id: ${{ steps.upload-release.outputs.artifact-id }}
+      release-checksum-digest: ${{ steps.build-release.outputs.checksum-digest }}
     # pull_request GITHUB_SHA is a synthetic merge commit, not the source
     # actually exercised by the pinned v3 engine proof. Use the same exact
     # head SHA on both push and PR, including package identity and artifact.
@@ -68,6 +71,7 @@ jobs:
           (cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS)
 
       - name: Build offline source and native Linux release archive
+        id: build-release
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -124,6 +128,9 @@ jobs:
             sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz" >> SHA256SUMS )
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-thin-x86_64-$version/Sim" >/dev/null
+
+          checksum_digest="$(sha256sum < "$RUNNER_TEMP/dist/SHA256SUMS")"
+          printf 'checksum-digest=%s\n' "${checksum_digest%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Launch actual extracted distribution with compiled engine
         shell: bash
@@ -350,11 +357,33 @@ jobs:
             --output "$RUNNER_TEMP/linux-package-engine-proof/browser" \
             --commit "$VERIFIED_HEAD_SHA"
 
+      - name: Verify that the Linux evidence includes all required replays
+        shell: bash
+        run: |
+          python3 - "$RUNNER_TEMP/linux-package-engine-proof" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          root, head = Path(sys.argv[1]), sys.argv[2]
+          reports = [
+              "positive-direct-ppp-independent-replay.json",
+              "negative-missing-routes-independent-replay.json",
+              "browser/browser-independent-replay.json",
+              "browser/tabular-import/browser-independent-replay.json",
+              "browser/tabular-import-unreachable/browser-independent-replay.json",
+          ]
+          for filename in reports:
+              report = json.loads((root / filename).read_bytes())
+              assert report["verified"] is True and report["commitSha"] == head, filename
+          proof = root / "browser/portless-reopened-project.json"
+          assert json.loads(proof.read_bytes()), proof
+          PY
+
       - name: Preserve extracted-package real engine evidence for audit
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}
+          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/linux-package-engine-proof/
           if-no-files-found: error
           retention-days: 30
@@ -395,9 +424,10 @@ jobs:
           wait "$pid" 2>/dev/null || true
 
       - name: Save executable Linux bundle and checksum
+        id: upload-release
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}
+          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
           retention-days: 30
@@ -417,19 +447,34 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Require the successful build's artifact ID
+        shell: bash
+        env:
+          RELEASE_ARTIFACT_ID: ${{ needs.linux-archive.outputs.release-artifact-id }}
+        run: '[[ "$RELEASE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
       - name: Download the exact successful build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: Sim-Linux-x86_64-${{ github.sha }}
+          artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}
           path: ${{ runner.temp }}/dist
       - name: Verify the two archive digests before signing
         shell: bash
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          CHECKSUM_DIGEST: ${{ needs.linux-archive.outputs.release-checksum-digest }}
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/dist"
-          test "$(find . -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 2
-          test "$(wc -l < SHA256SUMS)" -eq 2
-          sha256sum --strict --check SHA256SUMS
+          [[ "$CHECKSUM_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          version="${RELEASE_SHA:0:12}"
+          full="Sim-Linux-x86_64-$version.tar.gz"
+          thin="Sim-Linux-thin-x86_64-$version.tar.gz"
+          for file in "$full" "$thin" SHA256SUMS; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          test "$(find . -mindepth 1 | wc -l)" -eq 3
+          printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --strict --check -
+          sha256sum "$full" "$thin" | cmp - SHA256SUMS
       # This is main-build provenance, not validation of a vendor component
       # or permission to publish a separate permanent release.
       - name: Attest both release archives with GitHub OIDC and Sigstore
