@@ -22,99 +22,32 @@ if str(ROOT) not in sys.path:
 from sim.runner_protocol import evidence_directory_relative_to_output  # noqa: E402
 
 
-def scale_host_address(index: int) -> str:
-    """Unique usable hosts across /24-size boundaries without .0/.255."""
-    if type(index) is not int or index < 0 or index >= 1000:
-        raise ValueError("scale host index is outside the bounded address pool")
-    return f"10.77.{index // 254}.{index % 254 + 1}"
+# The canonical v3 builder is shared with the separately verified native
+# scale suite. Historical probe sizes and evidence oracles stay unchanged.
+from tools.run_v3_scale_integration import (  # noqa: E402
+    build_typed_scale_document, scale_host_address,
+)
 
 
-def build_topology(host_count: int, *, topology: str, traffic: bool, label: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    if type(host_count) is not int or host_count < 2 or host_count > 1000:
-        raise ValueError("scale probes support 2..1000 hosts")
-    if topology not in {"one-switch", "two-switch"}:
-        raise ValueError("topology must be one-switch or two-switch")
-    doc_id = f"scale-{label}-{topology}-{host_count}"
-    host_ids = [f"host-{index:03d}" for index in range(host_count)]
-    modules: list[dict[str, Any]] = []
-    links: list[dict[str, Any]] = []
-    config_id = "ip-config"
-    if topology == "one-switch":
-        switch_defs = [("switch-a", host_count)]
-        assignments = [(index, "switch-a", index) for index in range(host_count)]
-    else:
-        left_count = host_count // 2
-        right_count = host_count - left_count
-        switch_defs = [("switch-a", left_count + 1), ("switch-b", right_count + 1)]
-        assignments = []
-        for index in range(host_count):
-            if index < left_count:
-                assignments.append((index, "switch-a", index))
-            else:
-                assignments.append((index, "switch-b", index - left_count))
-        links.append({
-            "id": "switch-core", "source": {"moduleId": "switch-a", "gate": "ethg", "index": left_count},
-            "destination": {"moduleId": "switch-b", "gate": "ethg", "index": right_count},
-            "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {},
-        })
-    for switch_id, gate_count in switch_defs:
-        modules.append({
-            "id": switch_id, "nedType": "inet.node.ethernet.EthernetSwitch",
-            "nedName": switch_id.replace("-", ""),
-            "gateSizes": {"ethg": gate_count}, "parameters": {"numEthInterfaces": gate_count},
-        })
-    modules.append({
-        "id": config_id, "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
-        "nedName": "configurator", "gateSizes": {}, "parameters": {},
-    })
-    for host_id in host_ids:
-        modules.append({
-            "id": host_id, "nedType": "inet.node.inet.StandardHost", "nedName": host_id.replace("-", ""),
-            "gateSizes": {"ethg": 1}, "parameters": {},
-        })
-    xml_rows = []
-    # The earlier /24 fixtures and all their hashes remain unchanged up to
-    # 200 hosts; larger bounded cases use one explicit /16 and valid addresses.
-    subnet_mask = "255.255.255.0" if host_count <= 200 else "255.255.0.0"
-    for index, (host_id, switch_id, switch_port) in enumerate(
-        ( (host_ids[row[0]], row[1], row[2]) for row in assignments )
-    ):
-        links.append({
-            "id": f"access-{index:03d}",
-            "source": {"moduleId": host_id, "gate": "ethg", "index": 0},
-            "destination": {"moduleId": switch_id, "gate": "ethg", "index": switch_port},
-            "channelType": "inet.node.ethernet.Eth100M", "channelParameters": {},
-        })
-        xml_rows.append(
-            f'<interface hosts="{{{{module:{host_id}}}}}" address="{scale_host_address(index)}" netmask="{subnet_mask}" />'
+def build_topology(
+    host_count: int, *, topology: str, traffic: bool, label: str,
+    inventory: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Construct the historical scale workload directly as NetworkDocument v3.
+
+    No legacy NED/INI XML, v1/v2 projection, or synthetic packet output.
+    This suite retains its distinct 11-case size/repetition matrix, raw engine
+    assertions and independent replay.
+    """
+    if inventory is None:
+        inventory = json.loads(
+            (ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8")
         )
-    settings: list[dict[str, Any]] = [
-        {"scope": "module", "moduleId": config_id, "path": "config",
-         "value": {"type": "xml", "value": "<config>" + "".join(xml_rows) + "</config>"}},
-        {"scope": "pattern", "pattern": "**", "path": "fcsMode", "value": "computed"},
-        {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"},
-    ]
-    if traffic:
-        settings.extend([
-            {"scope": "module", "moduleId": host_ids[0], "path": "numApps", "value": 1},
-            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].typename", "value": "PingApp"},
-            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].destAddr",
-             "value": scale_host_address(host_count - 1)},
-            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].startTime", "value": {"type": "duration", "value": "0.2s"}},
-            {"scope": "module", "moduleId": host_ids[0], "path": "app[0].stopTime", "value": {"type": "duration", "value": "1.5s"}},
-        ])
-    document = {
-        "schemaVersion": 1, "id": doc_id, "revision": 1, "simTimeLimit": "2s", "seed": 13,
-        "modules": modules, "links": links, "settings": settings,
-    }
-    assertions = []
-    if traffic:
-        assertions = [
-            {"moduleId": host_ids[0], "moduleSuffix": "app[0]", "scalar": "Pings sent", "operator": ">=", "value": 1},
-            {"moduleId": host_ids[0], "moduleSuffix": "app[0]", "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
-            {"moduleId": host_ids[0], "moduleSuffix": "app[0]", "scalar": "ping loss rate (%)", "operator": "=", "value": 0},
-        ]
-    return document, {"schemaVersion": 1, "assertions": assertions}
+    document, expectations = build_typed_scale_document(
+        host_count, topology=topology, traffic=traffic, inventory=inventory,
+    )
+    document["id"] = f"scale-{label}-{topology}-{host_count}"
+    return document, expectations
 
 
 def _write(path: Path, value: Any) -> None:
@@ -161,14 +94,21 @@ def run_case(name: str, document: dict[str, Any], expectations: dict[str, Any], 
         raise RuntimeError(f"{name}: OMNeT++ produced no vector index")
     vector_count = sum(1 for line in vec_index.read_text(encoding="utf-8").splitlines() if line.startswith("vector "))
     return {
-        "id": name, "hostCount": len([item for item in document["modules"] if item["nedType"] == "inet.node.inet.StandardHost"]),
-        "topology": "two-switch" if sum(item["nedType"] == "inet.node.ethernet.EthernetSwitch" for item in document["modules"]) == 2 else "one-switch",
+        "id": name,
+        "hostCount": sum(
+            element["properties"]["binding"]["nedType"] == "inet.node.inet.StandardHost"
+            for element in document["elements"] if element["kind"] == "network.device"
+        ),
+        "topology": "two-switch" if sum(
+            element["properties"]["binding"]["nedType"] == "inet.node.ethernet.EthernetSwitch"
+            for element in document["elements"] if element["kind"] == "network.device"
+        ) == 2 else "one-switch",
         "traffic": bool(expectations["assertions"]),
         "activePingAppSources": [
-            item["moduleId"] for item in document["settings"]
-            if item["scope"] == "module" and item["path"] == "app[0].typename" and item["value"] == "PingApp"
+            fact["ownerId"] for fact in document["facts"]
+            if fact["kind"] == "network.traffic.icmp" and fact["kindVersion"] == 2
         ],
-        "simTimeLimit": document["simTimeLimit"],
+        "simTimeLimit": document["simulation"]["simTimeLimit"],
         "status": manifest["status"], "commitSha": manifest["commitSha"], "seed": manifest["seed"],
         "workingTreeClean": manifest["workingTreeClean"],
         "addressSpaceLimitBytes": manifest["resourceLimits"]["addressSpaceBytes"],
@@ -191,6 +131,7 @@ def main() -> int:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     engine_root, inventory = args.engine_root.resolve(), args.inventory.resolve()
+    source_inventory = json.loads(inventory.read_text(encoding="utf-8"))
     cases = [(count, "one-switch", True, f"one-switch-{count}") for count in (10, 25, 50, 75, 100, 150, 200)]
     cases.extend([
         (100, "one-switch", True, "one-switch-100-repeat"),
@@ -200,7 +141,10 @@ def main() -> int:
     ])
     results = []
     for count, topology, traffic, name in cases:
-        document, expectations = build_topology(count, topology=topology, traffic=traffic, label=name)
+        document, expectations = build_topology(
+            count, topology=topology, traffic=traffic, label=name,
+            inventory=source_inventory,
+        )
         results.append(run_case(name, document, expectations, engine_root=engine_root,
                                 inventory=inventory, output=output, timeout=args.timeout))
         print(json.dumps({"id": name, "status": results[-1]["status"], "outputVectorCount": results[-1]["outputVectorCount"],
