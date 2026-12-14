@@ -1,6 +1,6 @@
 --- a/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc
 +++ b/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc
-@@ -10,5 +10,7 @@
+@@ -10,7 +10,9 @@
  #include "inet/networklayer/ipv4/Ipv4RoutingTable.h"
  
  #include <algorithm>
@@ -8,7 +8,12 @@
  #include <sstream>
 +#include <vector>
  
-@@ -669,42 +671,67 @@
+ #include "inet/common/INETUtils.h"
+ #include "inet/common/ModuleAccess.h"
+@@ -666,48 +668,73 @@
+     emit(mrouteChangedSignal, entry); // TODO include fieldCode in the notification
+ }
+ 
 -void Ipv4RoutingTable::updateNetmaskRoutes()
 -{
 -    // first, delete all routes with src=IFACENETMASK
@@ -118,3 +123,6 @@
 +        emit(routeAddedSignal, route);
 +    }
 +}
+ 
+ bool Ipv4RoutingTable::handleOperationStage(LifecycleOperation *operation, IDoneCallback *doneCallback)
+ {
