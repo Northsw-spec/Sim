@@ -102,7 +102,7 @@ The artifact and its replay belong to `4a00307`; later PR-head commits must be
 checked in [live PR Actions](https://github.com/Northsw-spec/Sim/pull/6/checks)
 and do not inherit that evidence automatically.
 
-## Latest exact-HEAD revalidation
+## Historical exact-HEAD revalidation before resolver retirement
 
 On `79c84c3adc6c48044c31c336d0897c38392a40f9`, attempt 1 of the required PR
 workflows passed: [Static CI run `49404746488`](https://github.com/Northsw-spec/Sim/actions/runs/49404746488),
