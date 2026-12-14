@@ -3,15 +3,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from sim.semantic_v3 import migrate_v1_to_v3
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 def typed_vlan_document():
-    inventory=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
-    old=json.loads((ROOT/"tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
-    doc=migrate_v1_to_v3(old,inventory)
+    # Direct, reviewable canonical v3 source; no product-time v1/v2 bridge.
+    doc=json.loads((ROOT/"tests/fixtures/v3/native-base/vlan-two-switch.json").read_text(encoding="utf-8"))
     # This native v3 product fixture does not inherit legacy G3 catalogue approval.
     doc["id"]="typed-v3-vlan-two-switch"
     # Convert only the known explicit IPv4 configurator addresses.

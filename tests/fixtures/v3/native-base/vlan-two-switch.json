@@ -1,0 +1,519 @@
+{
+  "schemaVersion": 3,
+  "id": "g3-vlan-two-switch",
+  "revision": 1,
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-switch-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-switch-a-ethg-1",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "switch-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-switch-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-switch-b-ethg-1",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "host-a-access",
+      "kind": "network.physical-link",
+      "sourceId": "if-host-a-ethg-0",
+      "targetId": "if-switch-a-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "switch-trunk",
+      "kind": "network.physical-link",
+      "sourceId": "if-switch-a-ethg-1",
+      "targetId": "if-switch-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "host-b-access",
+      "kind": "network.physical-link",
+      "sourceId": "if-switch-b-ethg-1",
+      "targetId": "if-host-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [],
+  "simulation": {
+    "simTimeLimit": "1s",
+    "seed": 11
+  },
+  "inetOverrides": {
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "fcsMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "llc.typename",
+        "value": ""
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ethernet.typename",
+        "value": "EthernetLayer"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].typename",
+        "value": "LayeredEthernetInterface"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].bitrate",
+        "value": {
+          "type": "quantity",
+          "value": "100Mbps"
+        }
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "bridging.typename",
+        "value": "BridgingLayer"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "bridging.macTableModule",
+        "value": ""
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ieee8021q.typename",
+        "value": "Ieee8021qProtocol"
+      },
+      {
+        "scope": "module",
+        "moduleId": "configurator",
+        "path": "config",
+        "value": {
+          "type": "xml",
+          "value": "<config><interface hosts='{{module:host-a}}' address='10.42.0.1' netmask='255.255.255.0'/><interface hosts='{{module:host-b}}' address='10.42.0.2' netmask='255.255.255.0'/></config>"
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "numApps",
+        "value": 1
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].typename",
+        "value": "TcpSessionApp"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].connectAddress",
+        "value": "10.42.0.2"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].connectPort",
+        "value": 1000
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].sendBytes",
+        "value": {
+          "type": "quantity",
+          "value": "1048576B"
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].tOpen",
+        "value": {
+          "type": "duration",
+          "value": "0s"
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "app[0].tSend",
+        "value": {
+          "type": "duration",
+          "value": "0s"
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "numApps",
+        "value": 1
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "app[0].typename",
+        "value": "TcpEchoApp"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "app[0].localAddress",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "app[0].localPort",
+        "value": 1000
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.directionReverser.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.interfaceRelay.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.directionReverser.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.interfaceRelay.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.vlanPolicy.typename",
+        "value": "VlanPolicyLayer"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.vlanPolicy.outboundMapper.mappedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": {
+              "-1": 42
+            }
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.vlanPolicy.inboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.vlanPolicy.typename",
+        "value": "VlanPolicyLayer"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.vlanPolicy.outboundMapper.mappedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": {
+              "-1": 42
+            }
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.vlanPolicy.inboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "eth0": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-a",
+        "path": "bridging.vlanPolicy.typename",
+        "value": "VlanPolicyLayer"
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-a",
+        "path": "bridging.vlanPolicy.inboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "*": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-a",
+        "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "*": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-b",
+        "path": "bridging.vlanPolicy.typename",
+        "value": "VlanPolicyLayer"
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-b",
+        "path": "bridging.vlanPolicy.inboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "*": [
+              42
+            ]
+          }
+        }
+      },
+      {
+        "scope": "module",
+        "moduleId": "switch-b",
+        "path": "bridging.vlanPolicy.outboundFilter.acceptedVlanIds",
+        "value": {
+          "type": "map",
+          "value": {
+            "*": [
+              42
+            ]
+          }
+        }
+      }
+    ],
+    "status": "NOT_SEMANTICALLY_BOUND"
+  },
+  "migrationMetadata": {
+    "sourceSchemaVersion": 1,
+    "namingPolicy": "legacy-ordered-v1"
+  }
+}
