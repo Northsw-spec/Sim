@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Relink the pinned Sim INET library with the IPv4 netmask delta update.
+
+Requires the ORIGINAL complete release-object build tree, not the smaller
+verified runtime archive in third_party/. Never changes the supplied build.
+The output is a CANDIDATE until it has its own pinned manifest and native CI.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CURRENT_LIB_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
+OBJECT = "inet/networklayer/ipv4/Ipv4RoutingTable.o"
+PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-root", required=True, type=Path,
+                        help="full original OMNeT++/INET release build, including .o files")
+    parser.add_argument("--python-runtime", required=True, type=Path,
+                        help="original Python 3.12 linker runtime")
+    parser.add_argument("--output", required=True, type=Path,
+                        help="new candidate output directory; must not exist")
+    args = parser.parse_args()
+    build = args.build_root.resolve(strict=True)
+    inet = build / "inet-4.7.0"
+    omnet = build / "omnetpp-6.4.0"
+    src = inet / "src"
+    upstream = src / "inet/networklayer/ipv4/Ipv4RoutingTable.cc"
+    original_lib = src / "libINET.so"
+    if digest(original_lib) != CURRENT_LIB_SHA256:
+        parser.error("input library is not the verified, OSPF-corrected pinned INET binary")
+    if not upstream.is_file() or not PATCH.is_file():
+        parser.error("missing pinned IPv4 source or patch")
+    makefile = (src / "Makefile").read_text(encoding="utf-8")
+    match = re.search(r"OBJS = \\\\(.+?)\n\n", makefile, re.DOTALL)
+    if not match:
+        parser.error("could not find the original INET object list")
+    names = re.findall(r"\$O/(\S+\.o)", match.group(1))
+    if len(names) < 1000 or names.count(OBJECT) != 1:
+        parser.error("original release object list is incomplete or ambiguous")
+    release = inet / "out/gcc-release/src"
+    missing = [str(release / name) for name in names if name != OBJECT and not (release / name).is_file()]
+    if missing:
+        parser.error(f"original pinned release objects are missing ({len(missing)}); first: {missing[0]}")
+
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    corrected = output / "Ipv4RoutingTable.cc"
+    subprocess.run(["patch", "--fuzz=0", "--output", str(corrected),
+                    str(upstream), str(PATCH)], check=True)
+    compiled = output / "Ipv4RoutingTable.o"
+    subprocess.run([
+        "g++", "-c", "-std=c++17", "-O3", "-DNDEBUG=1", "-g1",
+        "-ffp-contract=off", "-fPIC", "-fno-omit-frame-pointer",
+        "-DOMNETPPLIBS_IMPORT", "-DINET_EXPORT", "-I.",
+        f"-I{omnet}/include", f"-ffile-prefix-map={output}=inet/networklayer/ipv4",
+        "-o", str(compiled), str(corrected)
+    ], cwd=src, check=True)
+
+    objects = [str(compiled if name == OBJECT else release / name) for name in names]
+    host_libraries = build / "host-deps/usr/lib/x86_64-linux-gnu"
+    target = output / "libINET.so"
+    subprocess.run([
+        "g++", "-shared", "-fPIC", "-o", str(target), *objects, "-Wl,--no-as-needed",
+        "-Wl,--whole-archive", f"-L{host_libraries}",
+        "-lavcodec", "-lavformat", "-lavutil", "-lswresample", "-lz3",
+        "-fopenmp", "-Wl,--no-whole-archive", "-loppenvir", "-loppsim",
+        "-lstdc++", "-lpython3.12", "-lpthread", "-ldl", "-lutil", "-lm",
+        f"-L{args.python_runtime.resolve(strict=True)}/lib",
+        f"-Wl,-rpath,{omnet}/lib", "-Wl,-rpath,.",
+        f"-Wl,-rpath,{omnet}/tools/linux.x86_64/lib",
+        "-Wl,--export-dynamic", f"-L{omnet}/lib"
+    ], cwd=src, check=True)
+    print(f"candidate libINET.so SHA-256: {digest(target)}")
+    print(f"patched Ipv4RoutingTable.cc SHA-256: {digest(corrected)}")
+    print(f"source patch SHA-256: {digest(PATCH)}")
+    print("CANDIDATE ONLY: do not update a shipping engine hash until native "
+          "regressions, replay and full bundle reproducibility have passed.")
+
+
+if __name__ == "__main__":
+    main()
