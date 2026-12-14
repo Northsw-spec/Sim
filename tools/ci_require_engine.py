@@ -31,6 +31,8 @@ WORKFLOWS = {
             "Verify delivered same-state OSPF carrier signals and replay raw results",
             "Run bounded repeated, concurrent and long-duration native soak acceptance",
             "Confirm the runtime and extension builds preserved the pinned installation",
+            "Package actual raw INET observations for independent offline verification",
+            "Preserve complete real-engine evidence even on failure",
         ),
     },
     "build-linux-app.yml": {
@@ -43,6 +45,8 @@ WORKFLOWS = {
             "Execute AND independently replay real INET from the extracted Linux distribution",
             "Run actual pinned INET from the thin Linux release using only external chunks",
             "Verify the packaged advanced workbench in Chromium with the real engine",
+            "Preserve extracted-package real engine evidence for audit",
+            "Save executable Linux bundle and checksum",
         ),
     },
 }
