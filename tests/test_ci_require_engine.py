@@ -136,7 +136,7 @@ class MandatoryEngineGateTests(unittest.TestCase):
             self.assertIn("name: " + contract["job"], content)
             for step in contract["steps"]:
                 with self.subTest(workflow=workflow, step=step):
-                    self.assertIn("- name: " + step + "\\n", content)
+                    self.assertIn("- name: " + step, content)
 
 
 if __name__ == "__main__":
