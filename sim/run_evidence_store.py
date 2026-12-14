@@ -104,13 +104,17 @@ class RunEvidenceStoreMixin:
                             children.sort()
                             for child in children:
                                 info = os.stat(child, dir_fd=parent_fd, follow_symlinks=False)
+                                if stat.S_ISLNK(info.st_mode):
+                                    raise RuntimeError("run archive contains a symlink")
                                 if not stat.S_ISDIR(info.st_mode):
                                     raise RuntimeError("run archive contains an unsafe directory entry")
                                 directories[relative_dir / child] = info
                             for name in sorted(files):
                                 info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+                                if stat.S_ISLNK(info.st_mode):
+                                    raise RuntimeError("run archive contains a symlink")
                                 if not stat.S_ISREG(info.st_mode):
-                                    raise RuntimeError("run archive contains a link or nonregular file")
+                                    raise RuntimeError("run archive contains a nonregular file")
                                 file_count += 1
                                 total_bytes += info.st_size
                                 if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
