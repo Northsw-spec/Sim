@@ -143,7 +143,10 @@ Those branches are removed: the resolver now rejects any non-integer or
 non-v3 document with `UNSUPPORTED_SCHEMA` before looking up model bindings.
 `tests/test_networkdocument_schema.py` supplies both former accepted shapes to
 both the model and extension resolvers, so this regression fails against the
-old implementation. Focused local verification passed all 29 tests across
-`tests.test_networkdocument_schema` and `tests.test_executable_dhcp_product`.
-The exact-head CI/native workflows must still pass on the commit containing
-this follow-up; the run IDs above predate it.
+old implementation. Focused local verification passed 38 tests across
+`tests.test_networkdocument_schema`, `tests.test_executable_dhcp_product`,
+`tests.test_v3_scenario_provenance`, and `tests.test_scenario_provenance`.
+The resolver is also included in `EVIDENCE_SOURCE_FILES`; the provenance
+regression asserts that native source hashes pin the code that selects product
+NED extensions. The exact-head CI/native workflows must still pass on the
+commit containing these follow-ups; the run IDs above predate them.

@@ -51,8 +51,11 @@ dispatch i `sim/model_binding.py`: modelltyp-resolvern kunde läsa `modules` v1
 eller `devices.binding` v2 innan adapterval. Dispatchen är nu borttagen och
 resolvern fail-closed på andra versioner än heltalsvärdet 3; en ny negativ
 regression täcker både modell- och extensionsresolvern med realistiska gamla
-former. Riktad lokal verifiering passerade 29 tester i
-`tests.test_networkdocument_schema` och `tests.test_executable_dhcp_product`.
+former. `sim/model_binding.py` har också lagts in i
+`EVIDENCE_SOURCE_FILES`, och provenance-regressionen kräver att dess hash ingår
+i nya native-manifest. Riktad lokal verifiering passerade 38 tester i
+`tests.test_networkdocument_schema`, `tests.test_executable_dhcp_product`,
+`tests.test_v3_scenario_provenance` och `tests.test_scenario_provenance`.
 Körningarna ovan verifierar inte den resolverfixen; nuvarande SHA måste passera
 egna [PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.

@@ -65,8 +65,12 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   kunde välja NED-typer direkt från gamla dokument. De grenarna är nu borttagna;
   resolvern kräver strikt heltalsversion 3 och regressionen matar tidigare
   fungerande v1- och v2-former till både modell- och extensionsresolvern.
-  Riktade lokala tester passerade: 29 tester i
-  `tests.test_networkdocument_schema` och `tests.test_executable_dhcp_product`.
+  `sim/model_binding.py` är även tillagd i `EVIDENCE_SOURCE_FILES`, med ett
+  källprovenienskrav i regressionssviten, eftersom den väljer produktens
+  exekverbara NED-utökningar.
+  Riktad lokal verifiering passerade 38 tester i
+  `tests.test_networkdocument_schema`, `tests.test_executable_dhcp_product`,
+  `tests.test_v3_scenario_provenance` och `tests.test_scenario_provenance`.
   CI- och native-verifiering för denna sista kodkorrigering hör till nuvarande
   PR-head och ska bedömas via [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks),
   inte äldre run-ID:n.

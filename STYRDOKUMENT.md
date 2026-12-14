@@ -28,8 +28,10 @@
 > av run `49404771020`; verifiera dess live-status innan resultatsammanfattning.
 > En senare källgranskning fann en intern v1/v2-dispatch i
 > `sim/model_binding.py`; den är nu borttagen och negativa resolver-regressioner
-> passerade i 29 riktade lokala tester. Workflow-ID:na ovan avser tidigare kod
+> passerade i 38 riktade lokala tester. Workflow-ID:na ovan avser tidigare kod
 > och bevisar inte denna korrigering. Använd PR-checkarna för aktuell SHA.
+> Resolverns SHA-256 är nu en explicit del av native-källproveniensen och
+> provenance-testet kräver att den inkluderas i nya manifest.
 > Ingen v1/v2-automatmigrering tillåts. Den framtida schemautvecklingens krav
 > på explicit ägarbeslut och tester gäller fortfarande. IPv4-idempotens är
 > PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.

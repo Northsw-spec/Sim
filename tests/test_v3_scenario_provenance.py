@@ -79,6 +79,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
     def test_typed_compiler_and_fact_catalogue_are_hashed_for_engine_replay(self):
         required = (
             "capabilities/fact-model-v3.json", "sim/semantic_v3.py", "sim/engine_ir.py",
+            "sim/model_binding.py",
             "sim/inet_icmp_traffic_binding.py", "sim/inet_ospfv2_binding.py",
             "sim/inet_stp_binding.py", "sim/inet_vlan_binding.py",
             "sim/runtime_interactions.py",
