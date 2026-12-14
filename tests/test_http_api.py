@@ -55,7 +55,10 @@ class HttpApiTests(unittest.TestCase):
 
     @staticmethod
     def fixture():
-        return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        # HTTP is v3-only; historical g2/v1 examples remain internal raw
+        # engine-provenance fixtures, never public compatibility formats.
+        from tools.typed_v3_fault_fixture import direct_link_document
+        return direct_link_document(broken=False)
 
     def test_real_dhcp_pcap_analyzer_http_and_access_control(self):
         # This is a real USER-VISIBLE API call, not native engine evidence.
@@ -401,9 +404,9 @@ class HttpApiTests(unittest.TestCase):
         )
 
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
-        status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
+        status, run = self.call("POST", "/api/runs", {"document": self.fixture()})
         self.assertEqual(status, 202)
-        self.assertEqual(run["evaluationMode"], "REFERENCE")
+        self.assertIn(run["evaluationMode"], {"CUSTOM", "USER_SUPPLIED", "SOURCE_ONLY"})
         final_status = None
         for _ in range(60):
             status, state = self.call("GET", "/api/runs/" + run["id"])
@@ -897,26 +900,31 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
         self.assertEqual(self.state.list_runs(), [])
 
-    def test_student_repair_with_changed_device_ids_refuses_bad_catalogue_rubric(self):
+    def test_source_v3_renamed_device_rejects_stale_assertion_target(self):
         doc = self.fixture()
-        reference_device = doc["modules"][0]["id"]
-        doc["modules"][0]["id"] = "student-renamed-device"
-        for link in doc["links"]:
-            for name in ("source", "destination"):
-                if link[name]["moduleId"] == reference_device:
-                    link[name]["moduleId"] = "student-renamed-device"
-        for setting in doc["settings"]:
-            if setting.get("moduleId") == reference_device:
-                setting["moduleId"] = "student-renamed-device"
-            value = setting.get("value", {})
-            if isinstance(value, dict) and isinstance(value.get("value"), str):
-                value["value"] = value["value"].replace(
-                    "{{module:" + reference_device + "}}", "{{module:student-renamed-device}}"
-                )
+        # Rename an authored device and its source-owned references, never
+        # create a second compatible v1 run path in the public API.
+        old = "host-a"
+        new = "student-renamed-device"
+        device = next(e for e in doc["elements"] if e["id"] == old)
+        device["id"] = new
+        for item in doc["elements"]:
+            if item.get("parentId") == old:
+                item["parentId"] = new
+        for item in doc["facts"]:
+            if item.get("ownerId") == old:
+                item["ownerId"] = new
+            for ref in item.get("references", []):
+                if ref["targetId"] == old:
+                    ref["targetId"] = new
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": old, "scalar": "packetReceived:count",
+             "operator": "=", "value": 1}
+        ]}
         status, response = self.call("POST", "/api/runs", {
-            "scenarioId": "direct-hosts", "document": doc
+            "document": doc, "expectations": expected,
         })
-        self.assertEqual(status, 422)
+        self.assertEqual(status, 422, response)
         self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
         self.assertEqual(self.state.list_runs(), [])
 

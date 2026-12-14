@@ -992,8 +992,10 @@ class AppServiceTests(unittest.TestCase):
                     state, "start_run",
                     side_effect=OSError("injected full disk at /secret/path"),
                 ):
+                    from tools.typed_v3_fault_fixture import direct_link_document
+                    request = json.dumps({"document": direct_link_document(broken=False)})
                     connection.request(
-                        "POST", "/api/runs", body=b"{}",
+                        "POST", "/api/runs", body=request.encode("utf-8"),
                         headers={
                             "Host": f"127.0.0.1:{server.server_port}",
                             "Origin": origin,
