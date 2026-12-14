@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import json
+import shlex
 import signal
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from sim.processes import terminate_process_group
+from sim.processes import locked_opp_env_launch, terminate_process_group
 from tools.run_scenario import _write_process_group_or_reap
 
 
@@ -47,6 +48,46 @@ class ProcessGroupTests(unittest.TestCase):
             self.assertEqual(observed["cpu"], [25, 26])
             self.assertEqual(observed["fsize"], [256 * 1024 * 1024] * 2)
             self.assertEqual(observed["as"], [4 * 1024 * 1024 * 1024] * 2)
+
+    def test_opp_env_lock_ends_at_native_command_boundary(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            engine = Path(temporary)
+            entered, proceed = engine / "entered", engine / "proceed"
+            started, finish = engine / "started", engine / "finish"
+            activate = engine / "activate.sh"
+            activate.write_text(
+                f"touch {shlex.quote(str(entered))}\n"
+                f"while [ ! -e {shlex.quote(str(proceed))} ]; do sleep 0.02; done\n",
+                encoding="utf-8",
+            )
+            wrapper = engine / "opp-env-wrapper.sh"
+            wrapper.write_text('exec bash "$@"\n', encoding="utf-8")
+            native = (
+                f"touch {shlex.quote(str(started))}; "
+                f"while [ ! -e {shlex.quote(str(finish))} ]; do sleep 0.02; done"
+            )
+            launch = locked_opp_env_launch(activate, ["bash", str(wrapper)], native)
+
+            def wait_for(marker):
+                deadline = time.monotonic() + 5
+                while not marker.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(marker.exists(), marker)
+
+            process = subprocess.Popen(["bash", "-lc", launch], start_new_session=True)
+            try:
+                wait_for(entered)
+                probe = ["flock", "-nx", str(activate), "true"]
+                self.assertNotEqual(subprocess.run(probe, timeout=5).returncode, 0)
+                proceed.touch()
+                wait_for(started)
+                self.assertIsNone(process.poll())
+                self.assertEqual(subprocess.run(probe, timeout=5).returncode, 0)
+                finish.touch()
+                self.assertEqual(process.wait(timeout=5), 0)
+            finally:
+                if process.poll() is None:
+                    terminate_process_group(process, grace=0.1)
 
     def test_product_launchers_do_not_use_post_fork_python_hooks(self):
         root = Path(__file__).resolve().parents[1]

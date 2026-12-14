@@ -9,10 +9,12 @@ from __future__ import annotations
 import argparse
 import os
 import resource
+import shlex
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 
@@ -58,6 +60,20 @@ def terminate_process_group(process: subprocess.Popen[Any], grace: float = 2.0) 
         except ProcessLookupError:
             pass
         process.wait()
+
+
+def locked_opp_env_launch(activate: Path, argv: list[str], command: str) -> str:
+    """Serialize opp_env's project-state writes and release before simulation or build.
+
+    Bash and opp_env's child inherit the same open activation-script
+    descriptor as stdin. The child unlocks it after setup and gives the
+    native command ordinary noninteractive stdin.
+    """
+    child = "flock -u 0 && exec </dev/null && " + command
+    return (
+        f"exec <{shlex.quote(str(activate))} && flock -x 0 && "
+        f"source {shlex.quote(str(activate))} && {shlex.join([*argv, '-c', child])}"
+    )
 
 
 PREPARATION_CPU_SECONDS = 185

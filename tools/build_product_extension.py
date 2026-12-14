@@ -19,6 +19,11 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from sim.processes import locked_opp_env_launch  # noqa: E402
+
 HEADER = ROOT / "sim/observers/cpp/ForwardingGraph.h"
 # Explicit source code sets. No user-defined build files or paths.
 PRODUCT_EXTENSION_SOURCES = {
@@ -93,9 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         str(opp_env), "run", "-w", str(engine_root),
         "--init", "--nixless-workspace", "--no-isolated",
         "inet-4.7.0", "omnetpp-6.4.0", "--no-build",
-        "-c", command,
     ]
-    launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
+    launch = locked_opp_env_launch(activate_script, argv, command)
     process = subprocess.run(
         ["bash", "-lc", launch], cwd=engine_root, text=True,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

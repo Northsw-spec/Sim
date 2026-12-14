@@ -21,6 +21,7 @@ from three_router_ospf_acceptance import (
 
 from sim.compiler import compile_document
 from sim.evidence_io import hash_regular_run_files
+from sim.processes import locked_opp_env_launch
 from tools import run_scenario
 from tools.verify_evidence import sha256, verify_evidence
 
@@ -164,10 +165,9 @@ def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=Fa
     command = [
         str(engine / "opp-env-venv/bin/opp_env"), "run", "-w", str(engine),
         "--init", "--nixless-workspace", "--no-isolated", "inet-4.7.0", "omnetpp-6.4.0",
-        "--no-build", "-c", native,
+        "--no-build",
     ]
-    launch = ["bash", "-lc",
-              f"source {shlex.quote(str(engine / 'activate.sh'))} && {shlex.join(command)}"]
+    launch = ["bash", "-lc", locked_opp_env_launch(engine / "activate.sh", command, native)]
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     env.pop("LD_PRELOAD", None)
     with (out / "native.log").open("w") as stream:

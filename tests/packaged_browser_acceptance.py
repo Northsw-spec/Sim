@@ -479,6 +479,12 @@ def migrated_flow(page, origin: str, access_key: str, data: Path,
             if summary["status"] not in active_statuses:
                 break
             time.sleep(0.25)
+        if summary["status"] not in active_statuses and summary["status"] != "ENGINE_TESTED":
+            # Preserve the real engine log before the launcher's temporary
+            # application data is removed on a failed packaged-browser test.
+            proof = page.request.get(run_url + "/evidence", headers=auth)
+            if proof.ok:
+                (output / f"migrated-failed-{run_id}.tar.gz").write_bytes(proof.body())
         assert summary["id"] == run_id and summary["status"] == "ENGINE_TESTED", summary
         observation = page.request.get(run_url + "/observations", headers=auth)
         assert observation.ok, observation.json()
@@ -1022,6 +1028,7 @@ def main() -> None:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=15)
+            (output / "launcher.log").write_bytes(log.read_bytes())
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ from sim.domain import document_seed  # noqa: E402
 from sim.model_binding import executable_ned_types_for_document  # noqa: E402
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.runner_protocol import SUCCESS_STATUSES, make_runner_control, publish_manifest  # noqa: E402
-from sim.processes import terminate_process_group  # noqa: E402
+from sim.processes import locked_opp_env_launch, terminate_process_group  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.storage_quota import regular_tree_bytes  # noqa: E402
@@ -337,7 +337,7 @@ def main() -> int:
                    + " && " + command + f" --scheduler-class={SCHEDULER}")
     argv = [
         str(opp_env), "run", "-w", str(engine_root), "--init", "--nixless-workspace", "--no-isolated",
-        "inet-4.7.0", "omnetpp-6.4.0", "--no-build", "-c", command,
+        "inet-4.7.0", "omnetpp-6.4.0", "--no-build",
     ]
     cancelled = False
     timed_out = False
@@ -348,7 +348,7 @@ def main() -> int:
     memory_series = MemorySeries()
     process: subprocess.Popen[str] | None = None
     try:
-        launch = f"source {shlex.quote(str(activate_script))} && {shlex.join(argv)}"
+        launch = locked_opp_env_launch(activate_script, argv, command)
         with tempfile.TemporaryFile() as output_stream:
             process = subprocess.Popen(
                 [sys.executable, "-m", "sim.processes", "--profile", "engine",
