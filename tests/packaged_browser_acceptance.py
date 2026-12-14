@@ -249,6 +249,9 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     from tools.documentation_source_fixture import workbook_bytes
     from tools.typed_v3_icmp_fixture import typed_traffic_document
 
+    # The approved YadiLab workbench asks before discarding unsaved v3 edits.
+    # Playwright otherwise dismisses confirmation dialogs automatically.
+    page.on("dialog", lambda dialog: dialog.accept())
     response = page.goto(origin + "/", wait_until="domcontentloaded")
     assert response.status == 200
     expect(page.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
@@ -450,9 +453,14 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path,
     # Collect two independently fetched archives and compare every raw
     # member digest. No fabricated report can satisfy the verifier.
     def fetch_archive(_):
-        response, raw = product_request(page, origin, access_key, "GET",
-                                        "/api/runs/" + run_id + "/evidence")
-        return raw
+        # Playwright's synchronous request context is not cross-thread safe.
+        # Use independent authenticated HTTP clients for concurrent exports.
+        request = urllib.request.Request(
+            origin + "/api/runs/" + run_id + "/evidence",
+            headers={"X-Sim-Access-Key": access_key}, method="GET")
+        with urllib.request.urlopen(request, timeout=40) as response:
+            assert response.status == 200
+            return response.read()
     with ThreadPoolExecutor(max_workers=2) as pool:
         repeated = list(pool.map(fetch_archive, range(2)))
     def digests(raw):
