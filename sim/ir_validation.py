@@ -28,7 +28,7 @@ _Models = dict[str, Mapping[str, Any]]
 
 
 def _validate_limits(plan: EngineIR) -> None:
-    if plan.naming_policy not in {"legacy-ordered-v1", "canonical-v3"}:
+    if plan.naming_policy != "canonical-v3":
         raise DocumentError("INVALID_NAMING_POLICY", "unknown versioned NED identity policy")
     if len(plan.nodes) + len(plan.groups) > MAX_DOCUMENT_DEVICES or len(plan.connections) > MAX_DOCUMENT_LINKS:
         raise DocumentError("RESOURCE_LIMIT", "too many physical devices, compound groups or links")
@@ -312,6 +312,11 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     narrow_patterns = [s for s in plan.settings
                        if s.scope == "pattern" and s.pattern != "**"]
     pattern_bindings: dict[tuple[str, str], tuple[tuple[type, str], int]] = {}
+    # Validate values before fingerprinting settings to derive resolved NED
+    # paths. Malformed JSON-like input must fail as a controlled contract
+    # error, never leak TypeError from json.dumps while building the digest.
+    for index, setting in enumerate(plan.settings):
+        validate_ini_value(setting.value, f"$.settings[{index}].value")
     # Explicit module INI settings are rendered ahead of every pattern,
     # so a pattern cannot change their effective value on that node.
     direct_bindings = {(s.module_id, s.path) for s in plan.settings

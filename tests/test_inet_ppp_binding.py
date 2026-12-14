@@ -12,7 +12,7 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_ppp_fixture import (
     ethernet_ppp_document, ppp_direct_document, ppp_expectations,
 )

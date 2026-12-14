@@ -18,7 +18,7 @@ from sim.ned_channel_source_contracts import NED_CHANNEL_SOURCE_CONTRACTS
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import PHYSICAL_PORTS, validate_physical_execution
-from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_ppp_fixture import ppp_direct_document, ethernet_ppp_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 
@@ -380,35 +380,23 @@ class ExecutableChannelParameterProofTests(unittest.TestCase):
                     compile_document(doc, INV)
                 self.assertEqual(doc, snapshot)
 
-    def test_v1_and_v2_compiler_cannot_bypass_channel_profile_proof(self):
-        original = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text("utf-8")
-        )
-        self.assertEqual(
-            compile_document(original, INV).status, "GENERATED_NOT_RUN",
-        )
+    def test_product_compiler_requires_v3_and_checks_authored_channel_profile(self):
+        for version in (1, 2):
+            with self.subTest(version=version), self.assertRaisesRegex(
+                DocumentError, "UNSUPPORTED_SCHEMA",
+            ):
+                compile_document({"schemaVersion": version}, INV)
         for params in (
             {"length": "10m"},
             {"datarate": "100Mbps"},
         ):
             with self.subTest(params=params):
-                v1 = copy.deepcopy(original)
-                v1["links"][0]["channelParameters"] = params
-                self.assertEqual(validate_document(v1, INV), v1)
+                v3 = typed_vlan_document()
+                physical_link(v3)["properties"]["channelParameters"] = params
                 with self.assertRaisesRegex(
                     DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"
                 ):
-                    compile_document(v1, INV)
-                v2_source = copy.deepcopy(v1)
-                v2_source["settings"] = [
-                    item for item in v2_source["settings"]
-                    if not (item["scope"] == "module" and item["path"] == "config")
-                ]
-                v2 = migrate_v1_to_v2(v2_source, INV)
-                with self.assertRaisesRegex(
-                    DocumentError, "UNVERIFIED_CHANNEL_PARAMETER"
-                ):
-                    compile_document(v2, INV)
+                    compile_document(v3, INV)
 
 
 if __name__ == "__main__":

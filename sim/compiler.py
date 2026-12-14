@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 if TYPE_CHECKING:
     from .binding_registry import GraphBindingContract
 
-from .domain import DocumentError, validate_document
+from .domain import DocumentError
 from .engine_ir import EngineIR
 from .ini_renderer import (
     render_ini, OUTPUT_VECTOR_BUFFER_BYTES, OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
@@ -115,48 +115,24 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         raise ValueError("Ethernet PCAP recording must be an explicit bool")
     if type(record_wifi_pcap) is not bool:
         raise ValueError("Wi-Fi PCAP recording must be an explicit bool")
-    if record_wifi_pcap and (not isinstance(document, Mapping) or document.get("schemaVersion") != 3):
-        raise DocumentError("UNSUPPORTED_WIFI_PCAP_SCOPE",
-                            "runner-owned native Wi-Fi capture requires a canonical v3 source")
-    if record_pcap and (not isinstance(document, Mapping) or document.get("schemaVersion") != 3):
-        raise DocumentError("UNSUPPORTED_PCAP_SCOPE",
-                            "source-bound PCAP requires canonical NetworkDocument v3 port IDs")
-    if isinstance(document, Mapping) and document.get("schemaVersion") == 3:
-        from .semantic_v3 import project_v3_for_engine
-        plan = project_v3_for_engine(document, inventory, bindings=bindings)
-    elif isinstance(document, Mapping) and document.get("schemaVersion") == 2:
-        if bindings is not None:
-            raise DocumentError(
-                "UNSUPPORTED_BINDING_REGISTRY",
-                "protocol adapter injection requires a v3 source document",
-            )
-        from .semantic import project_v2_for_engine
-        plan = EngineIR.from_legacy(project_v2_for_engine(document, inventory))
-    else:
-        if bindings is not None:
-            raise DocumentError(
-                "UNSUPPORTED_BINDING_REGISTRY",
-                "protocol adapter injection requires a v3 source document",
-            )
-        plan = EngineIR.from_legacy(validate_document(document, inventory))
-    # v3 applies this guard during its final post-adapter EngineIR pass.
-    # Older v1/v2 documents historically bypass that full IR validator;
-    # enforce this narrowly reviewed safety invariant at the shared compiler
-    # boundary too, without changing unrelated legacy compatibility rules.
-    from .gate_size_authority import validate_authored_gate_size_authorities
-    validate_authored_gate_size_authorities(
-        plan.nodes, plan.settings, inventory.get("inet", {}).get("version"),
-    )
+    if not isinstance(document, Mapping):
+        from .domain import validate_document
+        validate_document(document, inventory)
+    if document.get("schemaVersion") != 3:
+        raise DocumentError(
+            "UNSUPPORTED_SCHEMA",
+            "the product compiler accepts canonical NetworkDocument schemaVersion 3 only",
+            "$.schemaVersion",
+        )
+    from .semantic_v3 import project_v3_for_engine
+    plan = project_v3_for_engine(document, inventory, bindings=bindings)
     # Concrete source constraints are owned by versioned adapter contracts;
     # the compiler only dispatches the product registry.
     from .binding_registry import validate_source_contracts
     validate_source_contracts(plan, inventory)
     _validate_runner_owned_result_options(plan)
-    # Legacy v1/v2 compilers do not pass through the v3 physical adapter.
-    # An authored direct ethg/pppg link must nevertheless obey the same
-    # native-reviewed channel/media/parameter profile at the COMMON
-    # compiler boundary. Generated compound boundary arcs and functional
-    # NED connections are handled by their separate source contracts.
+    # An authored direct ethg/pppg link must obey the same native-reviewed
+    # channel/media/parameter profile as generated compound boundaries.
     from .channel_parameter_contracts import require_channel_parameter_profile
     from .physical_bindings import direct_gate_media
     physical_gates = None

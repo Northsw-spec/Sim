@@ -167,7 +167,7 @@ class _Ports:
     def check_relations(self, elements: Records, relations: Records) -> None:
         occupied: set[str] = set()
         for relation in relations.values():
-            _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, {"sourceIdentity"}, "$.relations")
+            _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, set(), "$.relations")
             kind = _kind(relation["kind"], "$.relations.kind")
             source = _reference_id(relation["sourceId"], "$.relations.sourceId")
             target = _reference_id(relation["targetId"], "$.relations.targetId")
@@ -222,7 +222,7 @@ def validate_topology(elements: Records, relations: Records) -> dict[str, str]:
     ports = _Ports()
     parents: dict[str, str] = {}
     for element in elements.values():
-        _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
+        _shape(element, {"id", "kind", "properties"}, {"parentId"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
         properties = _mapping(element["properties"], "$.elements.properties")
         parent = element.get("parentId")

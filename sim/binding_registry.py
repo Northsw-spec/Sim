@@ -11,88 +11,15 @@ from dataclasses import dataclass
 import json
 from typing import Any, Callable, Mapping, Sequence
 
-from .domain import DocumentError, validate_document
+from .domain import DocumentError
 from .engine_ir import (
     EngineIR,
 )
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
-    has_legacy_configurator_config, project_ipv4_to_inet,
+    has_configurator_config,
 )
-
-FACT_KINDS = (
-    "ipv4Addresses", "staticRoutes", "vlans", "ospfInstances",
-    "services", "traffic", "faults",
-)
-
-
-@dataclass(frozen=True)
-class BindingContract:
-    id: str
-    inet_version: str
-    facts: tuple[str, ...]
-    nodes: frozenset[str]
-    gate_mapping: str
-    renderer: Callable[[dict[str, Any], dict[str, Any], Mapping[str, Any]], dict[str, Any]]
-
-
-BINDINGS = (
-    BindingContract(
-        id=IPV4_BINDING_ID, inet_version=INET_VERSION,
-        facts=("ipv4Addresses", "staticRoutes"),
-        nodes=ETHERNET_NODE_TYPES, gate_mapping="ethg[index] -> eth{index}",
-        renderer=project_ipv4_to_inet,
-    ),
-)
-
-bound_facts = [fact for binding in BINDINGS for fact in binding.facts]
-if len(bound_facts) != len(set(bound_facts)) or not set(bound_facts).issubset(FACT_KINDS):
-    raise RuntimeError("semantic INET binding registry has overlapping or unknown fact ownership")
-
-
-def describe_binding_contracts() -> list[dict[str, Any]]:
-    """Source-level descriptions; never decorate a binding as motor-verified."""
-    return [{
-        "id": item.id, "inetVersion": item.inet_version,
-        "facts": list(item.facts), "nodeTypes": sorted(item.nodes),
-        "gateFamily": item.gate_mapping, "sourceStatus": "BINDING_IMPLEMENTED",
-        "engineStatus": "ENGINE_REVALIDATION_REQUIRED",
-        "statusNote": "Source compilation is not proof of actual protocol execution on this HEAD.",
-    } for item in BINDINGS]
-
-
-def project_v2_network(
-    document: dict[str, Any],
-    legacy: dict[str, Any],
-    inventory: Mapping[str, Any],
-    *,
-    require_engine_bindings: bool = False,
-) -> dict[str, Any]:
-    """Fail closed on any fact lacking an explicit versioned adapter."""
-    if any(item["adminState"] != "up" for item in document["interfaces"]):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "interface adminState=down has no verified INET adapter")
-    owners = {fact for item in BINDINGS for fact in item.facts}
-    unbound = [fact for fact in FACT_KINDS if fact not in owners and document[fact]]
-    if unbound:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "no versioned INET adapter owns typed facts: " + ", ".join(sorted(unbound)))
-    has_owned_network_facts = any(document[fact] for item in BINDINGS for fact in item.facts)
-    if require_engine_bindings and not has_owned_network_facts and any(
-        has_legacy_configurator_config(legacy, item["id"])
-        for item in legacy["modules"] if item["nedType"] == CONFIGURATOR
-    ):
-        raise DocumentError(
-            "NOT_SEMANTICALLY_BOUND",
-            "NetworkDocument v2 cannot execute legacy configurator XML; migrate its addresses and routes to typed facts",
-        )
-    for item in BINDINGS:
-        if any(document[fact] for fact in item.facts):
-            if inventory.get("inet", {}).get("version") != item.inet_version:
-                raise DocumentError("UNSUPPORTED_BINDING", item.id + " requires its pinned INET version")
-            legacy = item.renderer(document, legacy, inventory)
-    return validate_document(legacy, inventory)
 
 
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
@@ -285,13 +212,13 @@ def project_v3_network(
     """Compatibility facade: validation and protocol-neutral v3 lowering."""
     if bindings is None:
         bindings = GRAPH_BINDINGS
-    # V3 source facts must replace legacy, unowned INET configurator XML.
-    # This migration boundary belongs to the IPv4 registration, not to
-    # the protocol-neutral engine projection.
+    # Typed v3 source facts must replace unowned INET configurator XML.
+    # This constraint belongs to the IPv4 registration, not to the
+    # protocol-neutral engine projection.
     if not document["facts"] and any(
-        has_legacy_configurator_config(
-            {"modules": [n.legacy_fingerprint() for n in plan.nodes],
-             "settings": [s.legacy_fingerprint() for s in plan.settings]}, item.identity)
+        has_configurator_config(
+            [n.stable_fingerprint() for n in plan.nodes],
+            [s.stable_fingerprint() for s in plan.settings], item.identity)
         for item in plan.nodes if item.ned_type == CONFIGURATOR
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",

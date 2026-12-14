@@ -371,10 +371,6 @@ class HttpApiTests(unittest.TestCase):
         status, response = self.call("GET", "/api/capabilities")
         self.assertEqual(status, 200)
         self.assertEqual(response["discoveredDeclarationCount"], 1274)
-        bindings = response["typedBindingContracts"]
-        self.assertEqual(len(bindings), 1)
-        self.assertEqual(bindings[0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
-        self.assertIn("staticRoutes", bindings[0]["facts"])
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
         self.assertEqual(len(declared), 10)

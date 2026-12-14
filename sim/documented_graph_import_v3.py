@@ -16,7 +16,7 @@ from .importers import (
     decode_upload, inspect_document, review_import_coverage,
     ImportError as SourceImportError,
 )
-from .semantic import engine_binding_readiness
+from .engine_readiness import engine_binding_readiness
 
 MODE = "source-documented-graph-v3"
 SOURCE_TABLES = ("Nodes", "Interfaces", "Links", "Zones", "Layout", "Metadata")

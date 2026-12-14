@@ -11525,11 +11525,11 @@
       "type": "sim.observers.StpResultRecorder",
       "verification": {
         "limit": "INET 4.7.0 RSTP ring behavior only; this does not establish full IEEE conformance.",
-        "negativeControl": "tests/fixtures/g3/rstp-disabled-loop-control.json",
+        "negativeControl": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.json",
         "negativeExpectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
         "observerSampleTime": "8s",
         "positiveExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
-        "positiveScenario": "tests/fixtures/g3/rstp-ring.json"
+        "positiveScenario": "tests/fixtures/v3/scenarios/g3/rstp-ring.json"
       },
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },

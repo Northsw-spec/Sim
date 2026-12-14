@@ -10,7 +10,7 @@ from pathlib import Path
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineGroup, validate_engine_ir
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_compound_fixture import (
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
     cross_pod_document, cross_pod_expectations, cross_pod_physical_document,

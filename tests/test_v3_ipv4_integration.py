@@ -8,7 +8,7 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_ipv4_fixture import (
     two_router_document, three_router_document, traffic_document, port_id,
 )

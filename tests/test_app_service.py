@@ -55,13 +55,8 @@ class AppServiceTests(unittest.TestCase):
         return direct_link_document(broken=False)
 
     def test_direct_custom_run_boundary_refuses_v1_v2_before_compilation_or_storage(self):
-        from sim.semantic import migrate_v1_to_v2
-        old = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        typed_old = migrate_v1_to_v2(old, INVENTORY)
+        old_inputs = ({"schemaVersion": 1}, {"schemaVersion": 2},
+                      {"schemaVersion": True})
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(
                 Path("/workspace/Sim-engine"), Path(temporary) / "data",
@@ -71,7 +66,7 @@ class AppServiceTests(unittest.TestCase):
                 "sim.app.compile_document",
                 side_effect=AssertionError("legacy custom source reached compiler"),
             ):
-                for document in (old, typed_old, {"schemaVersion": True}):
+                for document in old_inputs:
                     with self.subTest(schema=document.get("schemaVersion")):
                         with self.assertRaisesRegex(
                             ValueError, "Only NetworkDocument v3",

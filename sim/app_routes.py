@@ -21,7 +21,7 @@ from .domain import validate_document
 from .import_service import apply_import
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .projects import _document_device_ids, _project_layout
-from .semantic import engine_binding_readiness
+from .engine_readiness import engine_binding_readiness
 from .semantic_v3 import FACT_SCHEMAS_PATH
 
 

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .binding_registry import describe_binding_contracts, describe_graph_capabilities
+from .binding_registry import describe_graph_capabilities
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICE_PROFILES = json.loads((ROOT / "capabilities/device_profiles.json").read_text(encoding="utf-8"))["profiles"]
@@ -48,10 +48,9 @@ class ModelCatalogueMixin:
             "profiles": DEVICE_PROFILES,
             "discoveredDeclarations": len(self.inventory["declarations"]),
             "productModules": self.inventory.get("productModules", []),
-            "typedBindingContracts": describe_binding_contracts(),
-            # Engine support is declared per versioned fact family. An INET
-            # model being discovered upstream does not make its protocol
-            # executable, and source registration is not native evidence.
+            # Engine support is declared once per versioned v3 fact family.
+            # An INET model being discovered upstream does not make its
+            # protocol executable, and source registration is not native proof.
             "graphBindingContracts": describe_graph_capabilities(),
             "statusNote": "Upstream NED discovery, implemented source bindings and real-engine verification are different claims. Historical evidence does not certify this HEAD.",
         }

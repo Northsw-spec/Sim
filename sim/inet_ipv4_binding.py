@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from typing import Any
 
-from .domain import DocumentError, validate_document
+from .domain import DocumentError
 from .physical_bindings import resolve_port
 from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, resolve_wlan_interface
 # A data-only kind key avoids a protocol-adapter import cycle here.
@@ -73,25 +73,7 @@ def has_configurator_config(
     )
 
 
-def has_legacy_configurator_config(legacy: dict[str, Any], config_id: str) -> bool:
-    return has_configurator_config(legacy["modules"], legacy["settings"], config_id)
-
-
-def project_ipv4_to_inet(
-    document: dict[str, Any],
-    legacy: dict[str, Any],
-    inventory: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Compatibility entry point for v2; delegates to shared INET lowering."""
-    return _lower_ipv4_to_inet(
-        document["ipv4Addresses"], document["staticRoutes"],
-        {item["id"]: item for item in document["devices"]},
-        {item["id"]: item for item in document["interfaces"]},
-        legacy, inventory,
-    )
-
-
-def _ipv4_settings(
+def _render_ipv4_settings(
     addresses: list[dict[str, Any]], routes: list[dict[str, Any]],
     devices: dict[str, dict[str, Any]], ports: dict[str, dict[str, Any]],
     modules: list[dict[str, Any]], settings: list[dict[str, Any]],
@@ -99,7 +81,7 @@ def _ipv4_settings(
     *, config_module_path: str | None = None,
     dynamic_ports: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """One typed IPv4-to-INET lowering; both legacy and graph adapters use it."""
+    """Render typed v3 IPv4 facts into the pinned INET configuration."""
     dynamic_ports = dynamic_ports or []
     if not addresses and not routes and not dynamic_ports:
         return []
@@ -237,17 +219,6 @@ def _ipv4_settings(
         "value": {"type": "xml", "value": xml},
     })
     return emitted
-
-
-def _lower_ipv4_to_inet(
-    addresses: list[dict[str, Any]], routes: list[dict[str, Any]],
-    devices: dict[str, dict[str, Any]], ports: dict[str, dict[str, Any]],
-    legacy: dict[str, Any], inventory: Mapping[str, Any],
-) -> dict[str, Any]:
-    extra = _ipv4_settings(addresses, routes, devices, ports,
-                           legacy["modules"], legacy["settings"], inventory)
-    legacy["settings"].extend(extra)
-    return validate_document(legacy, inventory)
 
 
 def source_ipv4_ini_contract(
@@ -481,12 +452,12 @@ def project_v3_ipv4_to_ir(
     module_paths = plan.resolved_ned_names()[2]
     config_module_path = (module_paths[config_nodes[0].identity]
                           if len(config_nodes) == 1 else None)
-    extras = _ipv4_settings(
+    extras = _render_ipv4_settings(
         ipv4_addresses, static_routes,
         {item["id"]: item for item in devices},
         {item["id"]: item for item in interfaces},
-        [node.legacy_fingerprint() for node in plan.nodes],
-        [setting.legacy_fingerprint() for setting in plan.settings],
+        [node.stable_fingerprint() for node in plan.nodes],
+        [setting.stable_fingerprint() for setting in plan.settings],
         inventory, config_module_path=config_module_path,
         dynamic_ports=[
             interface for interface in interfaces
@@ -494,5 +465,5 @@ def project_v3_ipv4_to_ir(
         ],
     )
     return replace(plan, settings=plan.settings +
-                   tuple(EngineSetting.from_legacy(item) for item in extras))
+                   tuple(EngineSetting.from_mapping(item) for item in extras))
 

@@ -5,7 +5,6 @@ from typing import Any
 
 from .domain import DocumentError, ID_RE
 from .fact_schema import KIND_RE
-from .v3_migration import MIGRATION_COLLECTIONS
 
 Records = dict[str, dict[str, Any]]
 
@@ -57,12 +56,5 @@ def _unique(items: Any, path: str, ids: set[str]) -> dict[str, dict[str, Any]]:
         if identity in ids:
             _error("DUPLICATE_ID", "graph IDs are globally unique across elements, relations and facts", path)
         ids.add(identity)
-        source = item.get("sourceIdentity")
-        if source is not None:
-            source = _mapping(source, f"{path}[{index}].sourceIdentity")
-            _shape(source, {"collection", "id"}, set(), f"{path}[{index}].sourceIdentity")
-            if source["collection"] not in MIGRATION_COLLECTIONS:
-                _error("INVALID_SOURCE_IDENTITY", "unknown migration source collection", path)
-            _id(source["id"], f"{path}[{index}].sourceIdentity.id")
         result[identity] = item
     return result

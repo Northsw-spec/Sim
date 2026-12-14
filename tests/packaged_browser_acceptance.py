@@ -407,7 +407,7 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path,
     document["simulation"] = source["simulation"]
     document["inetOverrides"] = source["inetOverrides"]
     if "migrationMetadata" in source:
-        document["migrationMetadata"] = source["migrationMetadata"]
+        raise AssertionError("source import must not propagate historical migration metadata")
     _, valid = product_request(page, origin, access_key, "POST",
                                "/api/projects/validate",
                                {"project": {"document": document, "viewLayout": {}}})

@@ -18,7 +18,7 @@ from sim.binding_registry import project_v3_network
 from sim.engine_ir import EngineIR
 from sim.domain import DocumentError, validate_document
 from sim.model_binding import executable_ned_types_for_document
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,

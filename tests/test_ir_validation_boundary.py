@@ -25,9 +25,9 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(
 
 class IrValidationBoundaryTests(unittest.TestCase):
     def _plan(self):
-        fixture = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+        fixture = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(
             encoding="utf-8"))
-        return EngineIR.from_legacy(fixture)
+        return EngineIR.from_graph(fixture)
 
     def test_public_boundary_delegates_to_exact_same_ir_validation(self):
         plan = self._plan()
@@ -93,8 +93,8 @@ class IrValidationBoundaryTests(unittest.TestCase):
              "INVALID_CHANNEL_TYPE", "$.relations[0]"),
             (replace(plan, settings=plan.settings[:1] * 2),
              "DUPLICATE_SETTING", "$.settings[1]"),
-            (replace(plan, nodes=(replace(node, parameters={"numApps": True}), *others)),
-             "DUPLICATE_SEMANTIC_AUTHORITY", "$.settings[1]"),
+            (replace(plan, nodes=(replace(node, parameters={"fcsMode": "fixed"}), *others)),
+             "DUPLICATE_SEMANTIC_AUTHORITY", "$.settings[0]"),
         ]
         for invalid, code, path in cases:
             with self.subTest(code=code):

@@ -1,0 +1,60 @@
+"""The product accepts canonical NetworkDocument v3 only."""
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from sim.compiler import compile_document
+from sim.domain import DocumentError, document_seed, validate_document
+from sim.engine_ir import EngineIR
+
+ROOT = Path(__file__).resolve().parents[1]
+INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+DIRECT_V3 = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(encoding="utf-8"))
+
+
+class CanonicalNetworkDocumentTests(unittest.TestCase):
+    def test_domain_and_compiler_reject_v1_and_v2_deterministically(self):
+        for version in (1, 2):
+            source = {"schemaVersion": version}
+            for entry in (validate_document, compile_document):
+                with self.subTest(version=version, entry=entry.__name__):
+                    for _ in range(2):
+                        with self.assertRaises(DocumentError) as caught:
+                            entry(source, INVENTORY)
+                        self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+                        self.assertEqual(caught.exception.path, "$.schemaVersion")
+
+    def test_direct_v3_validation_and_compile_are_stable(self):
+        source = copy.deepcopy(DIRECT_V3)
+        validated = validate_document(source, INVENTORY)
+        self.assertEqual(validated, source)
+        self.assertEqual(document_seed(validated), source["simulation"]["seed"])
+        first = compile_document(source, INVENTORY)
+        second = compile_document(copy.deepcopy(source), INVENTORY)
+        self.assertEqual((first.network_type, first.ned_source, first.ini_source),
+                         (second.network_type, second.ned_source, second.ini_source))
+        plan = EngineIR.from_graph(validated)
+        self.assertEqual(plan.naming_policy, "canonical-v3")
+        self.assertFalse(hasattr(EngineIR, "from_legacy"))
+
+    def test_v1_v2_conversion_modules_and_projectors_are_retired(self):
+        for module in ("semantic.py", "v3_migration.py"):
+            self.assertFalse((ROOT / "sim" / module).exists())
+        import sim.semantic_v3 as semantic_v3
+        import sim.binding_registry as binding_registry
+        self.assertFalse(hasattr(semantic_v3, "migrate_v1_to_v3"))
+        self.assertFalse(hasattr(semantic_v3, "migrate_v2_to_v3"))
+        self.assertFalse(hasattr(binding_registry, "project_v2_network"))
+
+    def test_seed_accessor_rejects_non_v3_documents(self):
+        for version in (1, 2):
+            with self.subTest(version=version), self.assertRaises(DocumentError) as caught:
+                document_seed({"schemaVersion": version, "seed": 7})
+            self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+
+
+if __name__ == "__main__":
+    unittest.main()

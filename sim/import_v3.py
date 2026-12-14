@@ -17,7 +17,7 @@ from .importers import (
     review_import_coverage, validate_mapping_shapes,
 )
 from .json_contract import loads_strict
-from .semantic import engine_binding_readiness
+from .engine_readiness import engine_binding_readiness
 
 REQUIRED = {
     "elements": frozenset({"id", "kind", "properties"}),
@@ -25,11 +25,11 @@ REQUIRED = {
     "facts": frozenset({"id", "kind", "kindVersion", "data", "references"}),
 }
 OPTIONAL = {
-    "elements": frozenset({"parentId", "sourceIdentity"}),
-    "relations": frozenset({"sourceIdentity"}),
-    "facts": frozenset({"ownerId", "sourceIdentity"}),
+    "elements": frozenset({"parentId"}),
+    "relations": frozenset(),
+    "facts": frozenset({"ownerId"}),
 }
-JSON_FIELDS = frozenset({"properties", "data", "references", "sourceIdentity"})
+JSON_FIELDS = frozenset({"properties", "data", "references"})
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
 MAX_FILES = 20
 MAX_MAPPINGS = 50

@@ -52,7 +52,7 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   användarens uttryckliga godkännande.** Ändra inte `main`, öppna inte ny PR
   eller parallell branch. YadiLab Legacy är det godkända enda UI:t; namnet
   `legacy` beskriver visuell härkomst, inte ett andra simulatorsystem.
-- **Senast verifierade P1-produktbaslinje före pågående saneringsändringar:**
+- **Senast fullt verifierade P1-produktbaslinje före saneringsändringarna:**
   `ec907c0ce6515921568b6913b21d4c467d5488db`. [Static CI PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151751),
   [Linux/packaged Chromium/native PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151752)
   och [full pinned OMNeT++/INET PASS](https://github.com/Northsw-spec/Sim/actions/runs/49310151749)
@@ -66,30 +66,32 @@ kontrollera GitHub live; ingen dokumenterad SHA får tolkas som en senare HEAD.
   matris och den stora v3-typed skalningsmatrisen bygger direkt v3-fakta
   utan v1-migrering. Native bevis, negativa fall, paketerat Chromium,
   checksummor och raw replay har behållits.
-- **Pågående sanering på samma PR:** `tools/run_engine_scale_matrix.py`
-  (separat historisk elvafallsmatris, bland annat 75/150/200 hosts,
-  upprepad 100-host-körning och idle-kontroll) har ändrats från att bygga
-  råa v1-NED/INI-dokument till att återanvända direkt v3-builder.
-  `tests/test_engine_scale_generator.py` skyddar alla elva käll-/trafik-
-  orakel; `.github/workflows/pinned-v3-engine.yml` kör nu även alla elva
-  i verklig INET och oberoende replay. **Verifikation för den nya PR-HEAD
-  måste kontrolleras live och får inte ärvas från `ec907c0`.**
-- **BLOCKERS / återstående teknisk skuld:** äldre `sim/compiler.py`-dispatch
-  för v1/v2, `sim/domain.py`-validering för v1/v2,
-  `sim/semantic.py` och `sim/v3_migration.py` (migreringsbryggor),
-  `sim/engine_ir.py` (legacy IR/naming), `capabilities/scenarios.json`
-  och `tests/fixtures/g2/` + `tests/fixtures/g3/` (historiska källor
-  och negativa/reparation-orakel). De är **inte avvecklade**.
-  Därför är **SANERINGEN INTE KOMPLETT**, även när CI är grönt.
-- **NEXT_ACTION:** (1) Kräv exakt-head Static CI + Chromium, Linuxpaket
-  inklusive verklig INET, och native OMNeT++/INET inklusive 11 historiska
-  v3-skalningsfall. (2) Porta nästa återstående katalog-/G2/G3-orakel till
-  **direkt** NetworkDocument v3, inte v1→v2→v3-runtime-konvertering.
-  Bevara samma positiva/negativa kausalitet, IP/rutt-/OSPF/VLAN/STP-
-  observationer, ursprungshashar, fri arbetsyta och faktisk native
-  evidensreplay. (3) Endast när fulla v3-ersättningar finns och
-  verifierats får deras v1/v2-kodgrenar raderas. (4) Uppdatera denna
-  status och PR-beskrivningen utan att felaktigt markera P1 DONE.
+- **Genomförd refaktorering i den aktuella arbetskopian:** gamla interna
+  `NetworkDocument` v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
+  vägar är borttagna; dokumentinläsning, validering, kompilation, EngineIR
+  och reparation accepterar kanoniskt v3. Alla tio katalogfall G2/G3 och
+  fem reparationer använder nu direkta v3-källor. Ursprungliga separata
+  `.expected.json` assert-orakel har bevarats, och de tio v1-källornas
+  SHA-256, topologier och oracle-delta dokumenteras i
+  [`tests/G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md).
+  Negativa schematester avvisar v1/v2; full Python-svit gav 1 152 PASS i
+  arbetskopian. Detta är inte ett exakt-HEAD native-/CI-bevis.
+- **Native-förhandsbevis:** den direkta G2/G3-matrisen passerade tidigare
+  10/10 fall och 5/5 reparationer på `785cb05f151db10cf89b013b47a2af0ae7276a61`
+  med den pinnade OMNeT++ 6.4.0 / INET 4.7.0. Det beviset föregår den nuvarande
+  interna refaktoreringen och är historiskt; källa och raw-replayarkiv finns
+  i `work/evidence/native-g2g3-785cb05/`.
+- **Öppna grindar:** den nya committen behöver färska Static CI + browser,
+  paketerad Linuxapplikation och full pinned native OMNeT++/INET inklusive
+  G2/G3 och skalningsmatriser, samtliga på samma SHA. Rulesetets oberoende
+  skydd av native/Linux-statuskontroller är fortsatt en administrativ grind.
+  Produktintegrerad IPv4-ruttidempotens är fortfarande PARTIAL; den testisolerade
+  kandidaten ändrar inte den levererade `libINET.so`.
+- **NEXT_ACTION:** granska och committa arbetskopian i befintlig branch,
+  kör riktad browser- och native-acceptans och pusha normalt till Draft PR #6.
+  Bekräfta därefter senaste attempt, obligatoriska jobb/steg och råarkiv på
+  exakt ny PR-HEAD. Uppdatera status utan att markera P1 DONE eller §6.1
+  VERIFIED; ingen automatisk fasövergång eller merge.
 - **Säkerhets- och proveniensgrind:** Inga fabricerade motorkörningar,
   borttagna regressioner, CI-skips, hash-undantag, falska PASS, ändringar
   av gällande licensomfång eller merge till `main`. Varje code change

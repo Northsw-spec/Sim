@@ -17,17 +17,16 @@
 >
 > **AKTUELL SANERINGSFAS 2026-12-14:** Användaren har provat den
 > verifierade Linuxappen från `ec907c0ce6515921568b6913b21d4c467d5488db`
-> och begärt fortsatt sanering. **Gör inte likhetstecken mellan v3-only
-> produkt-API och avvecklade interna v1/v2-kodgrenar.** Den historiska
-> elvafallsmatrisen för skalning har nu porterats till direkt v3 och
-> lagts i obligatorisk pinned-native-CI, med ursprungliga orakel och
-> oberoende raw replay bevarade. Denna nyare HEAD kräver egna gröna
-> Static/Chromium-, Linux-/packaged- och OMNeT++/INET-jobb. De äldre
-> compiler/domain/semantic/EngineIR-bryggorna och G2/G3-scenariokatalogen
-> återstår och får inte bara raderas. För nästa exakta HEAD,
-> aktuellt testläge, återstående skuld och nästa steg: **läs allra först
-> [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter GitHub live**.
-> Ingen ny PR, ingen merge, inget `main`-arbete.
+> och begärt fortsatt sanering. I den nuvarande arbetskopian har interna
+> NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
+> kodvägar tagits bort och G2/G3:s tio scenarier samt fem reparationer
+> byggts om som direkta v3-källor; separata trafikassert-orakel bevaras.
+> Full Python-svit har passerat i arbetskopian, men den nya committen måste
+> fortfarande verifieras i pinned OMNeT++/INET, Linuxpaket och browser på
+> exakt HEAD. Detta gör inte IPv4-idempotens eller §6.1 VERIFIED och innebär
+> inte att P1 är klar. För aktuell SHA, bevis och återstående grindar:
+> **läs allra först [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), därefter
+> GitHub live**. Ingen ny PR, ingen merge, inget `main`-arbete.
 
 
 

@@ -144,9 +144,6 @@ def direct_link_document(*, broken: bool = True, recovered: bool = False):
             {"scope": "pattern", "pattern": "**",
              "path": "checksumMode", "value": "computed"},
         ]},
-        "migrationMetadata": {
-            "sourceSchemaVersion": 2, "namingPolicy": "legacy-ordered-v1",
-        },
     }
     if broken:
         document["facts"].append({

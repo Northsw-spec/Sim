@@ -9,7 +9,7 @@ import unittest
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from sim.dhcp_source_contracts import CLIENT, SERVER, plan_dhcp_source
 from sim.source_semantic_contracts import (
     SOURCE_SEMANTIC_CONTRACTS, SourceSemanticContract,

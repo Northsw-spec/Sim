@@ -14,7 +14,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.physical_bindings import resolve_port
 from sim.reviewed_ned_gate_shapes import REVIEWED, require_reviewed_ned_gate_shape
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_ppp_fixture import ethernet_hub_document
 
 ROOT = Path(__file__).resolve().parents[1]

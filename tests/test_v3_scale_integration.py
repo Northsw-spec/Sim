@@ -5,7 +5,6 @@ import copy
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import validate_document
@@ -88,9 +87,7 @@ class V3NativeScaleTests(unittest.TestCase):
         ))
         self.assertEqual(len(expected["assertions"]), 3)
         original = copy.deepcopy(doc)
-        with patch("sim.semantic_v3._legacy_topology",
-                   side_effect=AssertionError("v1 must not compile v3")):
-            model = compile_document(doc, INV)
+        model = compile_document(doc, INV)
         self.assertEqual(doc, original)
         self.assertIn("Ipv4NetworkConfigurator", model.ned_source)
         self.assertIn(".config = xml(", model.ini_source)

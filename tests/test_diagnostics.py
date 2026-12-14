@@ -37,12 +37,15 @@ class CausalComparisonTests(unittest.TestCase):
         return missing,noop,repaired
 
     def test_legacy_sources_are_not_silently_migrated_for_diagnosis(self):
-        legacy=json.loads((ROOT/"tests/fixtures/g2/direct-hosts.json").read_text(
-            encoding="utf-8"))
-        with self.assertRaisesRegex(DocumentError,"UNSUPPORTED_SCHEMA"):
-            analyze_controlled_intervention(
-                legacy,legacy,legacy,record(100),record(100),record(0),
-                INV,"ping loss rate (%)")
+        for version in (1, 2):
+            source = {"schemaVersion": version}
+            with self.subTest(version=version), self.assertRaisesRegex(
+                DocumentError, "UNSUPPORTED_SCHEMA",
+            ):
+                analyze_controlled_intervention(
+                    source, source, source, record(100), record(100), record(0),
+                    INV, "ping loss rate (%)",
+                )
 
     def test_controlled_one_fact_change_is_association_not_proven_cause(self):
         cases=self.cases()

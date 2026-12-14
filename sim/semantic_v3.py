@@ -23,19 +23,14 @@ if TYPE_CHECKING:
 from .domain import (
     MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
     MAX_DOCUMENT_LINKS, TIME_RE,
-    validate_document,
 )
+from .json_contract import check_json_complexity
 from .v3_structure import Records, _error, _id, _kind, _mapping, _reference_id, _shape, _unique
 from .v3_topology import validate_topology
 from .fact_schema import (
     KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
     _check_field_schema, _field, load_fact_catalogue,
 )
-# Stable ingress API remains here while migration is a separate layer.
-from .v3_migration import (
-    MIGRATION_COLLECTIONS, _legacy_topology, migrate_v1_to_v3, migrate_v2_to_v3,
-)
-
 ROOT = Path(__file__).resolve().parents[1]
 FACT_SCHEMAS_PATH = ROOT / "capabilities" / "fact-model-v3.json"
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
@@ -55,7 +50,7 @@ def _validate_fact(
     role_targets: dict[tuple[str, str], list[str]],
     path: str,
 ) -> None:
-    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId", "sourceIdentity"}, path)
+    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId"}, path)
     kind = _kind(fact["kind"], path + ".kind")
     if type(fact["kindVersion"]) is not int or fact["kindVersion"] < 1 or fact["kindVersion"] > 65535:
         _error("INVALID_FACT_VERSION", "kindVersion must be positive bounded integer", path)
@@ -133,16 +128,9 @@ def _validate_fact(
 def _index_document(value: Any) -> tuple[dict[str, Any], Records, Records, Records]:
     doc = _mapping(value, "$")
     _shape(doc, {"schemaVersion", "id", "revision", "elements", "relations", "facts",
-                 "simulation", "inetOverrides"}, {"provenance", "migrationMetadata"}, "$")
+                 "simulation", "inetOverrides"}, {"provenance"}, "$")
     if doc["schemaVersion"] != 3:
         _error("UNSUPPORTED_SCHEMA", "expected NetworkDocument version 3")
-    if "migrationMetadata" in doc:
-        metadata = _mapping(doc["migrationMetadata"], "$.migrationMetadata")
-        _shape(metadata, {"sourceSchemaVersion", "namingPolicy"}, set(), "$.migrationMetadata")
-        if (type(metadata["sourceSchemaVersion"]) is not int
-                or metadata["sourceSchemaVersion"] not in {1, 2}
-                or metadata["namingPolicy"] != "legacy-ordered-v1"):
-            _error("INVALID_MIGRATION_METADATA", "only explicit legacy naming migration is supported")
     _id(doc["id"], "$.id")
     if type(doc["revision"]) is not int or doc["revision"] < 0:
         _error("INVALID_REVISION", "invalid document revision")
@@ -229,6 +217,10 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 
     Unknown namespaced kinds are preservable, not asserted to be supported.
     """
+    try:
+        check_json_complexity(value)
+    except ValueError as error:
+        _error("RESOURCE_LIMIT", str(error))
     doc, elements, relations, facts = _index_document(value)
     parents = validate_topology(elements, relations)
     _validate_simulation(doc, inventory)
@@ -257,8 +249,3 @@ def project_v3_for_engine(
     from .engine_ir import EngineIR
     return project_v3_network(doc, EngineIR.from_graph(doc), inventory,
                               bindings=bindings)
-
-
-def project_v3_physical_only(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
-    """For exact v1 fixture roundtrip proof; *not* an executable endorsement."""
-    return validate_document(_legacy_topology(validate_v3(document, inventory)), inventory)

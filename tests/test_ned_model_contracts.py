@@ -383,7 +383,7 @@ class EffectiveNedContractTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(document, INVENTORY)
 
-        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING_REGISTRY"):
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_SCHEMA"):
             compile_document(
                 {"schemaVersion": 1}, INVENTORY, bindings=(adapter,),
             )

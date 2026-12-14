@@ -15,6 +15,19 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 
+## Aktuell saneringsstatus – G2/G3 och interna v1/v2-kodvägar
+
+I arbetskopian har compiler, domänvalidering, semantisk validering, migration
+och EngineIR begränsats till `NetworkDocument v3`. Alla tio G2/G3-katalogfall
+och fem negativa/reparationsfall använder explicita v3-fixturer. De äldre
+v1-källornas SHA-256 och ursprungliga, separata beteendeassert-orakel finns
+i [`G2_G3_SANITIZATION.md`](../tests/G2_G3_SANITIZATION.md). Python-sviten
+passerade 1 152 tester i arbetskopian. Färsk pinned-native-matris,
+paketerad Linux-acceptans och browserkontroll för slutlig commit krävs innan
+detta räknas som integrerat verifierat. G2/G3 och P1 är fortsatt IN_PROGRESS;
+§6.1 är PARTIAL. Status för exakt SHA och GitHub-körningar finns i
+[`CURRENT_PHASE.md`](CURRENT_PHASE.md) och Draft PR #6.
+
 
 
 

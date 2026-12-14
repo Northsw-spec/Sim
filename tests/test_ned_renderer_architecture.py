@@ -35,10 +35,10 @@ class NedRendererArchitectureTests(unittest.TestCase):
         self.assertEqual(compile_document(reverse, INV).ned_source,
                          compiled.ned_source)
 
-    def test_legacy_ned_bytes_remain_identical_after_renderer_extraction(self):
-        doc = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+    def test_canonical_v3_ned_bytes_match_the_independent_renderer(self):
+        doc = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(
             encoding="utf-8"))
-        rendered = render_ned(EngineIR.from_legacy(doc))
+        rendered = render_ned(project_v3_for_engine(doc, INV))
         product = compile_document(doc, INV)
         self.assertEqual(rendered.ned_source, product.ned_source)
         self.assertEqual(rendered.module_names, product.module_names)

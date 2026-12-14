@@ -28,14 +28,7 @@ class EngineNode:
     model_contract: str | None = None
     model_source_contract_sha256: str | None = None
 
-    @classmethod
-    def from_legacy(cls, item: Mapping[str, Any]) -> "EngineNode":
-        return cls(item["id"], item["nedType"], item.get("nedName"),
-                   copy.deepcopy(item.get("gateSizes", {})),
-                   copy.deepcopy(item.get("parameters", {})),
-                   "gateSizes" in item, "parameters" in item)
-
-    def legacy_fingerprint(self) -> dict[str, Any]:
+    def stable_fingerprint(self) -> dict[str, Any]:
         record: dict[str, Any] = {"id": self.identity, "nedType": self.ned_type}
         if self.ned_name is not None:
             record["nedName"] = self.ned_name
@@ -81,11 +74,7 @@ class EngineEndpoint:
     gate: str
     index: int | None
 
-    @classmethod
-    def from_legacy(cls, item: Mapping[str, Any]) -> "EngineEndpoint":
-        return cls(item["moduleId"], item["gate"], item["index"])
-
-    def legacy_fingerprint(self) -> dict[str, Any]:
+    def stable_fingerprint(self) -> dict[str, Any]:
         record: dict[str, Any] = {"moduleId": self.node_id, "gate": self.gate}
         if self.index is not None:
             record["index"] = self.index
@@ -99,7 +88,6 @@ class EngineConnection:
     target: EngineEndpoint
     channel_type: str | None
     channel_parameters: Mapping[str, Any]
-    legacy_identity: str | None = None
     channel_parameters_present: bool = False
     direction: str = "bidirectional"
     # Owning NED compound (None at root); required at generated group gates.
@@ -108,18 +96,11 @@ class EngineConnection:
     channel_model_contract: str | None = None
     channel_source_contract_sha256: str | None = None
 
-    @classmethod
-    def from_legacy(cls, item: Mapping[str, Any]) -> "EngineConnection":
-        return cls(item["id"], EngineEndpoint.from_legacy(item["source"]),
-                   EngineEndpoint.from_legacy(item["destination"]),
-                   item.get("channelType"), copy.deepcopy(item.get("channelParameters", {})),
-                   None, "channelParameters" in item)
-
-    def legacy_fingerprint(self) -> dict[str, Any]:
+    def stable_fingerprint(self) -> dict[str, Any]:
         item: dict[str, Any] = {
-            "id": self.legacy_identity or self.identity,
-            "source": self.source.legacy_fingerprint(),
-            "destination": self.target.legacy_fingerprint(),
+            "id": self.identity,
+            "source": self.source.stable_fingerprint(),
+            "destination": self.target.stable_fingerprint(),
         }
         if self.channel_type is not None:
             item["channelType"] = self.channel_type
@@ -144,7 +125,7 @@ class EngineSetting:
     pattern: str | None = None
 
     @classmethod
-    def from_legacy(cls, item: Mapping[str, Any]) -> "EngineSetting":
+    def from_mapping(cls, item: Mapping[str, Any]) -> "EngineSetting":
         from .domain import DocumentError
         if not isinstance(item, Mapping):
             raise DocumentError("INVALID_OVERRIDE", "INI setting must be an object")
@@ -165,7 +146,7 @@ class EngineSetting:
         return cls(scope, item["path"], copy.deepcopy(item["value"]),
                    item.get("moduleId"), item.get("pattern"))
 
-    def legacy_fingerprint(self) -> dict[str, Any]:
+    def stable_fingerprint(self) -> dict[str, Any]:
         item: dict[str, Any] = {"scope": self.scope, "path": self.path, "value": copy.deepcopy(self.value)}
         if self.scope == "module":
             item["moduleId"] = self.module_id
@@ -184,20 +165,9 @@ class EngineIR:
     connections: tuple[EngineConnection, ...]
     settings: tuple[EngineSetting, ...]
     provenance: Any = None
-    naming_policy: str = "legacy-ordered-v1"
+    naming_policy: str = "canonical-v3"
     groups: tuple[EngineGroup, ...] = ()
     native_root: EngineNativeRoot | None = None
-
-    @classmethod
-    def from_legacy(cls, document: Mapping[str, Any]) -> "EngineIR":
-        return cls(
-            document["id"], document["revision"], document["seed"],
-            document["simTimeLimit"],
-            tuple(EngineNode.from_legacy(n) for n in document["modules"]),
-            tuple(EngineConnection.from_legacy(c) for c in document["links"]),
-            tuple(EngineSetting.from_legacy(s) for s in document["settings"]),
-            copy.deepcopy(document.get("provenance")),
-        )
 
     @classmethod
     def from_graph(cls, document: Mapping[str, Any]) -> "EngineIR":
@@ -275,7 +245,6 @@ class EngineIR:
             connections.append(EngineConnection(
                 relation["id"], endpoint(relation["sourceId"]), endpoint(relation["targetId"]),
                 props.get("channelType"), copy.deepcopy(props.get("channelParameters", {})),
-                relation.get("sourceIdentity", {}).get("id"),
                 "channelParameters" in props,
                 "directed" if directed else "bidirectional",
                 props.get("scopeGroupId"), "scopeGroupId" in props,
@@ -286,9 +255,9 @@ class EngineIR:
         return cls(
             document["id"], document["revision"], document["simulation"]["seed"],
             document["simulation"]["simTimeLimit"], tuple(nodes), tuple(connections),
-            tuple(EngineSetting.from_legacy(s) for s in document["inetOverrides"]["settings"]),
+            tuple(EngineSetting.from_mapping(s) for s in document["inetOverrides"]["settings"]),
             copy.deepcopy(document.get("provenance")),
-            "legacy-ordered-v1" if document.get("migrationMetadata") else "canonical-v3",
+            "canonical-v3",
             groups,
             native_root_from_graph(document["simulation"], source_hashes),
         )
@@ -345,17 +314,17 @@ class EngineIR:
         return local_names, group_names, paths
 
     def stable_fingerprint(self) -> dict[str, Any]:
-        """Preserve legacy hashes; canonical v3 sorts source resources and settings."""
-        modules = [n.legacy_fingerprint() for n in self.nodes]
-        links = [c.legacy_fingerprint() for c in self.connections]
-        settings = [s.legacy_fingerprint() for s in self.settings]
-        if self.naming_policy == "canonical-v3":
-            def canonical(record: dict[str, Any]) -> str:
-                return json.dumps(record, sort_keys=True, ensure_ascii=False,
-                                  separators=(",", ":"), allow_nan=False)
-            modules.sort(key=canonical)
-            links.sort(key=canonical)
-            settings.sort(key=canonical)
+        """Hash the canonical, order-independent source projection."""
+        modules = [n.stable_fingerprint() for n in self.nodes]
+        links = [c.stable_fingerprint() for c in self.connections]
+        settings = [s.stable_fingerprint() for s in self.settings]
+
+        def canonical(record: dict[str, Any]) -> str:
+            return json.dumps(record, sort_keys=True, ensure_ascii=False,
+                              separators=(",", ":"), allow_nan=False)
+        modules.sort(key=canonical)
+        links.sort(key=canonical)
+        settings.sort(key=canonical)
         result: dict[str, Any] = {
             "schemaVersion": 1, "id": self.identity, "revision": self.revision,
             "modules": modules, "links": links, "settings": settings,
@@ -368,9 +337,7 @@ class EngineIR:
                 (group.stable_fingerprint() for group in self.groups),
                 key=lambda item: (item["id"], item["parentGroup"] or ""),
             )
-        if self.naming_policy == "canonical-v3":
-            # Domain-separate the new naming hash from legacy ordered hashes.
-            result["namingPolicy"] = self.naming_policy
+        result["namingPolicy"] = self.naming_policy
         if self.native_root is not None: result["nativeRoot"] = self.native_root.stable_fingerprint()
         if self.provenance is not None:
             result["provenance"] = copy.deepcopy(self.provenance)
@@ -385,7 +352,6 @@ def validate_engine_ir(
 ) -> EngineIR:
     """Stable public boundary for the independently maintained IR validator.
 
-    Keep old imports working for legacy clients and v3 projection adapters.
     The canonical EngineIR dataclasses do not own executable validation.
     """
     from .ir_validation import validate_engine_ir as validate

@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from sim.compiler import compile_document
 from tools import run_engine_scale_matrix as scale_matrix
@@ -95,9 +94,7 @@ class EngineScaleGeneratorContractTests(unittest.TestCase):
                 ]), count)
                 self.assertEqual(len(expected["assertions"]),
                                  3 if traffic else 0)
-                with patch("sim.semantic_v3._legacy_topology",
-                           side_effect=AssertionError("v1 projection forbidden")):
-                    result = compile_document(document, INV)
+                result = compile_document(document, INV)
                 self.assertIn("Ipv4NetworkConfigurator", result.ned_source)
                 if traffic:
                     self.assertIn('app[0].typename = "PingApp"', result.ini_source)
