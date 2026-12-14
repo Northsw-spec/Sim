@@ -145,7 +145,7 @@ NETMASK_STEPS = (
     "initial eth0", "carrier-down eth1", "carrier-up eth0", "admin-down eth1",
     "admin-up-without-carrier eth1", "admin-up-with-carrier eth0",
     "host-mask eth1", "subnet-mask eth0", "metric-higher eth1",
-    "metric-equal eth0", "same-carrier eth0",
+    "metric-equal eth0", "same-carrier eth0", "manual-after-return eth1",
 )
 
 
@@ -186,8 +186,10 @@ def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=Fa
     }, indent=2) + "\n")
 
 
-def replay_netmask_transitions(out, expected_removals):
+def replay_netmask_transitions(out, expected_removals, *, commit=None):
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    if commit is not None and manifest.get("commitSha") != commit:
+        raise ValueError(f"{out.name}: transition evidence belongs to a different source revision")
     if hash_regular_run_files(out) != manifest["sha256ByPath"]:
         raise ValueError(f"{out.name}: raw transition evidence hashes differ")
     prefix = "SIM_IPV4_NETMASK_V1 "
@@ -483,6 +485,7 @@ def replay(engine, output):
         results[mode] = {
             "runDirectory": path.parent.name,
             "documentId": reference_document["id"],
+            "commitSha": result["commitSha"],
             "documentRevision": reference_document["revision"],
             "manifestSha256": verified["manifestSha256"],
             "inetSha256": result["loadedInetLibrarySha256"],
@@ -550,9 +553,10 @@ def main():
         run_netmask_transitions(engine, output / "netmask-original", probe_build, inet)
         run_netmask_transitions(engine, output / "netmask-candidate", probe_build, inet, interpose=True)
     report = replay(engine, output)
+    commit = report["runs"]["ordinary"]["commitSha"]
     report["netmaskTransitions"] = {
-        "original": replay_netmask_transitions(output / "netmask-original", 11),
-        "candidate": replay_netmask_transitions(output / "netmask-candidate", 0),
+        "original": replay_netmask_transitions(output / "netmask-original", 13, commit=commit),
+        "candidate": replay_netmask_transitions(output / "netmask-candidate", 0, commit=commit),
     }
     if not args.replay:
         (output / "carrier-report.json").write_text(json.dumps(report, indent=2) + "\n")

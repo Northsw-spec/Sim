@@ -91,12 +91,28 @@ class RunServiceBoundariesTests(unittest.TestCase):
             open_file = os.open
 
             def replace_before_open(path, flags, *args, **kwargs):
-                if path == evidence:
+                if path == evidence.name and kwargs.get("dir_fd") is not None:
                     replacement.replace(evidence)
                 return open_file(path, flags, *args, **kwargs)
 
             with mock.patch("sim.run_evidence_store.os.open", side_effect=replace_before_open):
                 with self.assertRaisesRegex(RuntimeError, "evidence changed"):
+                    state.archive_run_evidence(run_id)
+
+    def test_archive_rejects_directory_walk_that_skips_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary) / "data"
+            state = AppState(Path(temporary) / "engine", data, "secret", "csrf")
+            run_id = "a" * 32
+            root = data / "runs" / run_id
+            (root / "results").mkdir(parents=True)
+            state.runs[run_id] = {"status": "CANCELLED"}
+
+            def incomplete_walk(path, *, dir_fd, **kwargs):
+                yield path, ["results"], [], dir_fd
+
+            with mock.patch("sim.run_evidence_store.os.fwalk", side_effect=incomplete_walk):
+                with self.assertRaisesRegex(RuntimeError, "directory disappeared"):
                     state.archive_run_evidence(run_id)
 
     def test_terminal_journal_survives_restart_and_archives_original_bytes(self):

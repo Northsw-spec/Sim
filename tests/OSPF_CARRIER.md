@@ -93,7 +93,8 @@ first port must preserve the second port's route and reselect the first port
 when both return to equal priority. The previous delta update appended the
 returning route behind its peer and failed at carrier restoration. The
 fixture also tests separate administrative and carrier state, /32 exclusion,
-metric changes, and a forced same-state signal. The original library remains
-a control and emits 11 removals of the unaffected route. The corrected
+metric changes, a forced same-state signal and the priority of a manual
+route tied with the connected routes. The original library remains a
+control and emits 13 removals of the unaffected route. The corrected
 candidate must emit zero and retain its object. Replay checks the native
 observations, route-history removals and hashes of the recorded files.

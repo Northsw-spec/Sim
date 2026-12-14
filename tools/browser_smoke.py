@@ -1265,24 +1265,42 @@ def main(argv: list[str] | None = None) -> int:
                     # Explicit visual walkthrough, never a fake packet or
                     # motor timeline. Real Chromium should step link-by-link,
                     # announce source IDs and stop/cancel without mutations.
+                    # A screenshot can take longer than one animation frame.
+                    # Observe both DOM transitions before clicking Play.
+                    source_ui.locator("#documentation-walk-status").evaluate("""status => {
+                        const trace = [];
+                        const count = selector => document.querySelectorAll(selector).length;
+                        const observer = new MutationObserver(() => {
+                            if (!status.textContent.startsWith("ILLUSTRATION – steg ")) return;
+                            trace.push({
+                                status: status.textContent,
+                                active: count("#topology path.documentation-edge.documentation-walk-active"),
+                                waiting: count("#topology path.documentation-edge.documentation-walk-waiting"),
+                                completed: count("#topology path.documentation-edge.documentation-walk-completed"),
+                                markers: count("#topology .packet-marker"),
+                                playDisabled: document.getElementById("documentation-walk-play").disabled,
+                                stopDisabled: document.getElementById("documentation-walk-stop").disabled,
+                            });
+                        });
+                        observer.observe(status, {childList: true});
+                        window.simSmokeWalkTrace = {trace, observer};
+                    }""")
                     source_ui.locator("#documentation-walk-play").click()
                     expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
-                        "ILLUSTRATION – steg 1 av 2",timeout=5000)
-                    expect(source_ui.locator(
-                        "#topology path.documentation-edge.documentation-walk-active")).to_have_count(1)
-                    expect(source_ui.locator(
-                        "#topology path.documentation-edge.documentation-walk-waiting")).to_have_count(1)
-                    expect(source_ui.locator("#documentation-walk-play")).to_be_disabled()
-                    expect(source_ui.locator("#documentation-walk-stop")).to_be_enabled()
-                    if source_ui.locator("#topology .packet-marker").count():
-                        raise AssertionError("documentation walk fabricated a packet marker")
-                    source_ui.screenshot(path=str(screenshot_dir / "legacy-documentation-walk-step-1.png"))
-                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
-                        "ILLUSTRATION – steg 2 av 2",timeout=6000)
-                    expect(source_ui.locator(
-                        "#topology path.documentation-edge.documentation-walk-completed")).to_have_count(1)
-                    expect(source_ui.locator("#documentation-walk-status")).to_contain_text(
                         "Källvägen genomgången",timeout=6000)
+                    trace = source_ui.evaluate("""() => {
+                        const {trace, observer} = window.simSmokeWalkTrace;
+                        observer.disconnect();
+                        delete window.simSmokeWalkTrace;
+                        return trace;
+                    }""")
+                    assert len(trace) == 2, trace
+                    for index, frame in enumerate(trace, 1):
+                        assert f"ILLUSTRATION – steg {index} av 2" in frame["status"], trace
+                        assert frame["active"] == 1 and frame["waiting"] == 2 - index, trace
+                        assert frame["completed"] == index - 1 and frame["markers"] == 0, trace
+                        assert frame["playDisabled"] and not frame["stopDisabled"], trace
+                    source_ui.screenshot(path=str(screenshot_dir / "legacy-documentation-walk-complete.png"))
                     expect(source_ui.locator("#documentation-walk-play")).to_be_enabled()
                     expect(source_ui.locator("#documentation-walk-stop")).to_be_disabled()
                     expect(source_ui.locator(

@@ -296,6 +296,18 @@ class Ipv4NetmaskProbe : public cSimpleModule, public cListener
         NetworkInterfaceChangeDetails unchanged(first, NetworkInterface::F_CARRIER);
         ift->emit(interfaceStateChangedSignal, &unchanged);
         expect("same-carrier", first);
+        auto *manual = check_and_cast<Ipv4Route *>(table->createRoute());
+        manual->setSourceType(IRoute::MANUAL);
+        manual->setDestination(Ipv4Address("192.0.2.0"));
+        manual->setNetmask(mask);
+        manual->setMetric(1);
+        manual->setInterface(second);
+        table->addRoute(manual);
+        first->setCarrier(false);
+        first->setCarrier(true);
+        if (table->findBestMatchingRoute(destination) != manual)
+            throw cRuntimeError("IPv4 netmask probe: connected route displaced the upstream manual tie");
+        expect("manual-after-return", second);
         table->unsubscribe(routeDeletedSignal, this);
         std::cout << "SIM_IPV4_NETMASK_V1 unaffected-removals " << removals << std::endl;
         if (removals == 0 && connected(second) != retained)

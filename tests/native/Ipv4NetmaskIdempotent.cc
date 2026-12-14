@@ -50,6 +50,7 @@ void Ipv4RoutingTable::updateNetmaskRoutes()
             && left->getInterface() == right->getInterface();
     };
 
+    bool removedRoute = false;
     for (size_t i = 0; i < routes.size();) {
         Ipv4Route *existing = routes[i];
         if (existing->getSourceType() != IRoute::IFACENETMASK) {
@@ -67,20 +68,34 @@ void Ipv4RoutingTable::updateNetmaskRoutes()
             continue;
         }
         routes.erase(routes.begin() + i);
+        removedRoute = true;
         invalidateCache();
         ASSERT(existing->getRoutingTable() == this);
         std::unique_ptr<Ipv4Route> removed(existing);
         emit(routeDeletedSignal, removed.get());
     }
+    if (!removedRoute && wanted.empty())
+        return;
+
+    // Upstream inserts connected routes after existing equal-priority routes,
+    // in the ascending interface-ID order of the pinned InterfaceTable.
+    const auto upstreamOrder = [&](const Ipv4Route *left, const Ipv4Route *right) {
+        if (routeLessThan(left, right))
+            return true;
+        if (routeLessThan(right, left))
+            return false;
+        const bool leftConnected = left->getSourceType() == IRoute::IFACENETMASK;
+        const bool rightConnected = right->getSourceType() == IRoute::IFACENETMASK;
+        if (leftConnected != rightConnected)
+            return rightConnected;
+        return leftConnected
+            && left->getInterface()->getInterfaceId() < right->getInterface()->getInterfaceId();
+    };
+    std::stable_sort(routes.begin(), routes.end(), upstreamOrder);
+    invalidateCache();
     for (auto& pending : wanted) {
         Ipv4Route *route = pending.get();
-        // The pinned InterfaceTable enumerates interfaces by ascending ID.
-        // Match upstream's tie break when an earlier interface comes back.
-        const auto tied = std::equal_range(routes.begin(), routes.end(), route, RouteLessThan(*this));
-        auto pos = std::find_if(tied.first, tied.second, [&](const Ipv4Route *other) {
-            return other->getSourceType() == IRoute::IFACENETMASK
-                && other->getInterface()->getInterfaceId() > route->getInterface()->getInterfaceId();
-        });
+        auto pos = std::upper_bound(routes.begin(), routes.end(), route, upstreamOrder);
         routes.insert(pos, route);
         route->setRoutingTable(this);
         pending.release();
