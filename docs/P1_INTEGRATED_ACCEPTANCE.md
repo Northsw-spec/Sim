@@ -89,11 +89,11 @@ PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. �
 - Relänkningen började med den ursprungliga kompletta Debian 13/GCC 14.2.0 releaseobjektmängden. OSPF-only-kontrollbygget återskapade den gamla produktbinärens SHA-256 `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte för byte. Den slutliga relänkningen ersatte OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; alla 1 684 release-/länkobjekt har SHA-256 i byggmanifestet.
 - Produkten innehåller den befintliga `inet-4.7.0-ospfv2-carrier.patch`, `inet-4.7.0-ipv4-netmask-idempotence.patch` och `inet-4.7.0-ipv4-configurator-idempotence.patch`. Patcherna tillämpas med `--fuzz=0` mot hashkontrollerade upstream-källor.
 - Distribuerad kandidat `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, storlek 221,040,064 byte. Den gamla OSPF-produktbinären är endast en isolerad negativ kontroll.
-- Sexdelat komprimerat motorarkiv i den testade paketkandidaten: 233,986,700 byte, SHA-256 `7a3eeb1d492ca7ea548bd5040cdca7460f3aaa9614cd352d3884f6c994c4555d`. Det genererade motor-manifestet efter inlagd native-teststatus hade SHA-256 `7581fb9bf59e73ade5dbbf8d98468938c2b46e1e1bbf07632660ca498070d44b`.
+- Sexdelat komprimerat motorarkiv i den testade paketkandidaten: 233,607,808 byte, SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`. Det genererade motor-manifestet efter inlagd native-teststatus hade SHA-256 `08f402aec1f00a576ac71988062e193694ff746227f6d739663ebd22bf99f5ef`.
 
 ### Native-resultat på återställd produktdistribution
 
-Körningarna avsåg ren Sim-HEAD `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`. Testet återställde hela motorn från det sexdelade arkivet i en ny, isolerad katalog och validerade extraherat filträd och faktiskt laddat bibliotek mot inventariet. Den ordinarie OSPF-, setter-control- och injektionskörningen använde samma restaurerade produktmotor; probe-biblioteket förmedlade endast signalprov och observationsmarkörer, inte IPv4-route-implementationen.
+Körningarna avsåg ren Sim-HEAD `979e9f01b497740037fe65acafc697cc5e007821`. Testet återställde hela motorn från det sexdelade arkivet i en ny, isolerad katalog och validerade extraherat filträd och faktiskt laddat bibliotek mot inventariet. Den ordinarie OSPF-, setter-control- och injektionskörningen använde samma restaurerade produktmotor; probe-biblioteket förmedlade endast signalprov och observationsmarkörer, inte IPv4-route-implementationen.
 
 - Elva same-state-notifieringar nådde den verkliga mottagarkedjan; setter-control filtrerade elva redundanta setter-anrop. OSPF-grannskaps-, route-, SPF-/LSA- och ICMP-assertioner matchade mellan vanlig körning, control och injicerad signal.
 - Vid injektionshändelserna fanns inga `+R/-R`-operationer för oförändrade direktanslutna rutter. De kvarvarande `*I`-raderna är interfaceobservationer, inte route remove/add.
@@ -101,7 +101,7 @@ Körningarna avsåg ren Sim-HEAD `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`. Tes
 - Oberoende replay accepterade rå `.rt`, `.sca`, `.vec`, `.vci`, `.elog`, körningsmanifest och motoridentitet. Femton manipulerade eller felkopplade evidensfall avvisades.
 - Negativ kontroll med den tidigare faktiska `f8f85c…`-motorn avvisade samma-state UP med det förväntade felet om multicast route-table reconfiguration.
 
-Lokalt bevarat återställt paketbevis: `work/evidence/ipv4-restored-450b4d7.tar.xz`, 1,837,368 byte, SHA-256 `f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`. Separat negativ kontroll: `work/evidence/ipv4-negative-f8.tar.gz`, SHA-256 `a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. Körnings- och buildmanifesten binder råfilerna till Sim-HEAD, INET-källrevisionen, patcharna och bibliotekshashen. Exact-head GitHub Actions ska tillhandahålla reproducerbar, nedladdningsbar CI-evidens för slutliga paketversionen.
+Lokalt bevarat återställt paketbevis: `work/evidence/ipv4-restored-979e9f0.tar.xz`, 1,835,752 byte, SHA-256 `13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`. Separat negativ kontroll: `work/evidence/ipv4-negative-f8.tar.gz`, SHA-256 `a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. Körnings- och buildmanifesten binder råfilerna till Sim-HEAD, INET-källrevisionen, patcharna och bibliotekshashen. Exact-head GitHub Actions ska tillhandahålla reproducerbar, nedladdningsbar CI-evidens för slutliga paketversionen.
 
 ### Falsifierings- och livscykelgränser
 

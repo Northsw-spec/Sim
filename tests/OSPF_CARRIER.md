@@ -85,9 +85,9 @@ library, wrong document identity and wrong raw-route digest (15 rejected
 mutations). The raw run archive retains `.sca`, `.vec`, `.vci`, `.rt`, `.elog`,
 launch/build logs, probe source/library, manifests and hash lists. On the
 restored-package run at Sim commit
-`cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`, its local archive was 1,837,368
+`979e9f01b497740037fe65acafc697cc5e007821`, its local archive was 1,835,752
 bytes with SHA-256
-`f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`.
+`13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`.
 
 The separate old-library negative-control archive has SHA-256
 `a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. The

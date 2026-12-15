@@ -136,13 +136,13 @@ regardless of the user's private intended use.
 
 The active Draft PR #6 package includes the corrected product `libINET.so`:
 SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`,
-221,040,064 bytes. It was linked from the pinned full release objects after a
+221,040,064 bytes. The engine archive is 233,607,808 bytes with SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`. It was linked from the pinned full release objects after a
 byte-identical rebuild of the previous OSPF-corrected library. The package
 manifest records the source/patch hashes and the per-object build provenance.
 The focused acceptance restored the six-part package in isolation and passed
 same-state route, configurator, OSPF, route-priority and replay checks on Sim
-commit `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`. Raw evidence SHA-256:
-`f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`.
+commit `979e9f01b497740037fe65acafc697cc5e007821`. Raw evidence SHA-256:
+`13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`.
 This focused proof is not the full P1 exit: the final PR HEAD still needs the
 full native matrix, exact-head Static/Linux CI and applicable A/B/D acceptance.
 
