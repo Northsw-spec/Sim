@@ -301,6 +301,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     files:[],reports:[],choices:[],candidate:null,
     candidateEpoch:null,previewed:false,lastReceipt:null,
     pendingProfile:null,profileEpoch:null,rowDecisions:[],
+    tableDecisions:[],columnDecisions:[],lastReceiptFiles:null,lastReceiptReports:null,
     previewFiles:[],previewCandidate:null,previewEpoch:null,
     externalDocumentCandidate:null,externalDocumentEpoch:null,
     externalDocumentationDecisions:null,
@@ -363,7 +364,23 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       "hör till avancerad MappingView-import och behövs INTE för detta "+
       "dokument. Dokumenterade samband blir inte automatiskt körbara "+
       "INET-kablar.","source-note"));
+
   $("external-inspect-files").after(guide);
+  const coveragePanel=document.createElement("section");
+  coveragePanel.id="external-coverage-decisions";
+  coveragePanel.className="sim-documentation-import";
+  coveragePanel.append(txt("h4","Granska alla tabeller och kolumner"),
+    txt("p","Varje informationsbärande källa måste vara mappad eller uttryckligen exkluderad. "+
+      "Kolumnbeslut gäller endast data; originalfilerna förblir oförändrade.","source-note"));
+  const coverageStatus=txt("p","Inspektera originalfiler först.","source-note");
+  coverageStatus.id="external-coverage-status";
+  coverageStatus.setAttribute("role","status");
+  coverageStatus.setAttribute("aria-live","polite");
+  const coverageList=document.createElement("div");
+  coverageList.id="external-coverage-list";
+  coverageList.setAttribute("aria-live","polite");
+  coveragePanel.append(coverageStatus,coverageList);
+  $("external-views").after(coveragePanel);
 
   function resetGuidedImport(message) {
     info.externalDocumentCandidate=null;
@@ -378,11 +395,27 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
   }
 
   $("external-dialog").addEventListener("close",()=>{
-    // A closed dialog ends the approval context. Discard even a fully built
-    // MappingView/documentation candidate and invalidate in-flight inspection
-    // before either can be approved after reopening the dialog.
+    // Closing ends both the approval context and its source-binding context.
+    // Reopening must require fresh files and MappingViews, never stale choices.
     ++info.inspectionGeneration;
     resetCandidate();
+    info.files=[];info.reports=[];info.choices=[];
+    info.tableDecisions=[];info.columnDecisions=[];info.rowDecisions=[];
+    info.pendingProfile=null;info.profileEpoch=null;
+    $("external-files").value="";
+    $("external-file-choices").textContent="";
+    $("external-sources").replaceChildren();
+    $("external-source-focus").textContent="";
+    $("external-views").replaceChildren();
+    $("external-profile-bindings").replaceChildren();
+    $("external-profile-confirm").disabled=true;
+    $("external-profile-export").disabled=true;
+    $("external-bundle-export").disabled=true;
+    $("external-inspect-files").disabled=true;
+    $("external-add-view").disabled=true;
+    $("external-warning").checked=false;
+    renderRowEditor();
+    renderCoverageDecisions();
     resetGuidedImport(externalCloseAfterDocumentationApply?
       "Dokumentationsnätet importerades. Spara projektet för att behålla det.":
       "Dialogen stängdes. Kandidaten kasserades; inspektera källan igen.");
@@ -460,6 +493,15 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     const inspection=++info.inspectionGeneration;
     info.candidate=null;info.previewed=false;
     info.previewCandidate=null;info.previewEpoch=null;
+    info.files=[];info.reports=[];info.choices=[];
+    info.tableDecisions=[];info.columnDecisions=[];info.rowDecisions=[];
+    $("external-views").replaceChildren();
+    $("external-sources").replaceChildren();
+    $("external-source-focus").textContent="";
+    $("external-profile-bindings").replaceChildren();
+    resetCandidate();
+    renderRowEditor();
+    renderCoverageDecisions();
     resetGuidedImport(previewOnly?
       "Förhandsgranskning öppnad. Avancerad import behöver ny källinspektion.":
       "Inspekterar originalfilen…");
@@ -604,6 +646,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         "hittades. Använd avancerade MappingViews nedan för andra dokument.";
       $("external-dialog").scrollTop=0;
       info.pendingProfile=null;info.profileEpoch=null;info.lastReceipt=null;
+      info.lastReceiptFiles=null;info.lastReceiptReports=null;
       info.rowDecisions=[];
       $("external-profile-bindings").replaceChildren();
       $("external-profile-confirm").disabled=true;
@@ -612,6 +655,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       $("external-source-focus").textContent=reports.map(x=>x.fileName+
         " · SHA-256 "+x.sha256).join("\n");
       $("external-add-view").disabled=!info.choices.length;
+      renderCoverageDecisions();
       $("external-bundle-export").disabled=true;
       $("external-profile-export").disabled=true;
       renderRowEditor();
@@ -633,11 +677,167 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     $("external-apply").disabled=true;
     $("external-plan-result").replaceChildren();
     $("external-candidate-result").replaceChildren();
-    $("external-plan-button").disabled=!$("external-views")
-      .querySelector(".sim-mapping-view");
+    $("external-plan-button").disabled=!coverageReady();
     $("external-profile-export").disabled=!$("external-views")
       .querySelector(".sim-mapping-view");
   };
+  const coverageKey=(fileName,tableIndex)=>JSON.stringify([fileName,tableIndex]);
+  const hasSourceValue=value=>value!==null&&value!==undefined&&value!=="";
+  function tableHasInformation(table){
+    return Boolean(table?.headers?.length||table?.rows?.length);
+  }
+  function columnHasInformation(table,index){
+    const header=table?.headers?.[index];
+    return hasSourceValue(header)||Boolean(table?.rows?.some(row=>
+      hasSourceValue(row?.values?.[index])||
+      Object.prototype.hasOwnProperty.call(row?.formulas||{},String(index))));
+  }
+  function mappedCoverage(){
+    const mapped=new Map();
+    const boxes=[...$("external-views").querySelectorAll(".sim-mapping-view")];
+    boxes.forEach((box,viewIndex)=>{
+      const selects=box.querySelectorAll("select");
+      const source=info.choices[Number(selects[0]?.value)];
+      if(!source||!selects[1])return;
+      const key=coverageKey(source.fileName,source.tableIndex);
+      let entry=mapped.get(key);
+      if(!entry){entry={views:[],columns:new Set()};mapped.set(key,entry);}
+      entry.views.push(viewIndex+1);
+      for(const field of box.querySelectorAll("select[data-map]"))
+        if(field.value!=="")entry.columns.add(Number(field.value));
+    });
+    return mapped;
+  }
+  function coverageIssues(){
+    const issues=[];
+    if(!info.reports.length)return ["Inspektera originalfiler först."];
+    const mapped=mappedCoverage();
+    if(!mapped.size)issues.push("Skapa minst en MappingView.");
+    for(const report of info.reports){
+      for(const [tableIndex,table] of (report.tables||[]).entries()){
+        const binding=mapped.get(coverageKey(report.fileName,tableIndex));
+        const excludedTable=info.tableDecisions.some(d=>
+          d.fileName===report.fileName&&d.tableIndex===tableIndex);
+        const hasExcludedColumns=info.columnDecisions.some(d=>
+          d.fileName===report.fileName&&d.tableIndex===tableIndex);
+        if(!binding){
+          if(tableHasInformation(table)&&!excludedTable)
+            issues.push(report.fileName+" · "+table.name+" måste mappas eller exkluderas.");
+          if(excludedTable&&hasExcludedColumns)
+            issues.push(report.fileName+" · "+table.name+
+              " kan inte exkluderas både som tabell och som kolumner.");
+          continue;
+        }
+        if(excludedTable)
+          issues.push(report.fileName+" · "+table.name+
+            " är mappad och kan inte samtidigt exkluderas.");
+        for(let columnIndex=0;columnIndex<(table.headers||[]).length;columnIndex++){
+          const mappedColumn=binding.columns.has(columnIndex);
+          const excluded=info.columnDecisions.some(d=>
+            d.fileName===report.fileName&&d.tableIndex===tableIndex&&
+            d.columnIndex===columnIndex);
+          if(mappedColumn&&excluded)
+            issues.push(report.fileName+" · "+table.name+
+              " kolumn "+(columnIndex+1)+" är mappad och exkluderad.");
+          else if(!mappedColumn&&columnHasInformation(table,columnIndex)&&!excluded)
+            issues.push(report.fileName+" · "+table.name+
+              " kolumn "+(columnIndex+1)+" måste mappas eller exkluderas.");
+        }
+      }
+    }
+    return issues;
+  }
+  function coverageReady(){
+    return mappedCoverage().size>0&&coverageIssues().length===0;
+  }
+  function renderCoverageDecisions(){
+    coveragePanel.hidden=!info.reports.length;
+    coverageList.replaceChildren();
+    const mapped=mappedCoverage();
+    const columnReviewInputs=info.reports.reduce((total,report)=>
+      total+(report.tables||[]).reduce((sum,table,tableIndex)=>{
+        const key=coverageKey(report.fileName,tableIndex);
+        const binding=mapped.get(key);
+        const hasPriorDecision=info.columnDecisions.some(d=>
+          d.fileName===report.fileName&&d.tableIndex===tableIndex);
+        return sum+((binding||hasPriorDecision)?(table.headers||[]).length:0);
+      },0),0);
+    if(columnReviewInputs>5000){
+      coverageList.append(txt("p","För många mappade kolumner för en säker interaktiv granskning. "+
+        "Ta bort MappingViews eller välj färre källfiler innan du fortsätter.","source-note"));
+      coverageStatus.textContent="Importplanen är låst: högst 5 000 kolumnbeslut kan granskas i UI:t.";
+      $("external-plan-button").disabled=true;
+      return;
+    }
+    for(const report of info.reports){
+      for(const [tableIndex,table] of (report.tables||[]).entries()){
+        const binding=mapped.get(coverageKey(report.fileName,tableIndex));
+        const card=document.createElement("fieldset");
+        card.className="panel-section";
+        card.append(txt("legend",report.fileName+" · "+table.name));
+        card.append(txt("p",(table.rows?.length||0)+" datarader · "+
+          (table.headers?.length||0)+" kolumner"+
+          (binding?" · MappingView "+binding.views.join(", "):" · ingen MappingView"),
+          "muted tiny"));
+        const tableLabel=txt("label","Exkludera hela tabellen (EXCLUDED_BY_USER)");
+        const tableBox=document.createElement("input");
+        tableBox.type="checkbox";tableBox.dataset.excludeTable="true";
+        tableBox.dataset.fileName=report.fileName;
+        tableBox.dataset.tableIndex=String(tableIndex);
+        tableBox.checked=info.tableDecisions.some(d=>
+          d.fileName===report.fileName&&d.tableIndex===tableIndex);
+        tableLabel.prepend(tableBox);
+        tableBox.addEventListener("change",()=>{
+          info.tableDecisions=info.tableDecisions.filter(d=>
+            !(d.fileName===report.fileName&&d.tableIndex===tableIndex));
+          if(tableBox.checked)info.tableDecisions.push({
+            fileName:report.fileName,tableIndex,action:"exclude"});
+          resetCandidate();renderCoverageDecisions();
+        });
+        card.append(tableLabel);
+        const showColumnDecisions=Boolean(binding)||info.columnDecisions.some(d=>
+          d.fileName===report.fileName&&d.tableIndex===tableIndex);
+        if(showColumnDecisions)for(let columnIndex=0;
+            columnIndex<(table.headers||[]).length;columnIndex++){
+          const header=table.headers[columnIndex];
+          const mappedColumn=binding?.columns.has(columnIndex)||false;
+          const checkboxLabel=txt("label",
+            "Exkludera kolumn "+(columnIndex+1)+" · "+
+            (header||"(utan rubrik)")+" (EXCLUDED_BY_USER)");
+          const checkbox=document.createElement("input");
+          checkbox.type="checkbox";checkbox.dataset.excludeColumn="true";
+          checkbox.dataset.fileName=report.fileName;
+          checkbox.dataset.tableIndex=String(tableIndex);
+          checkbox.dataset.columnIndex=String(columnIndex);
+          checkbox.checked=info.columnDecisions.some(d=>
+            d.fileName===report.fileName&&d.tableIndex===tableIndex&&
+            d.columnIndex===columnIndex);
+          checkboxLabel.prepend(checkbox);
+          checkbox.addEventListener("change",()=>{
+            info.columnDecisions=info.columnDecisions.filter(d=>
+              !(d.fileName===report.fileName&&d.tableIndex===tableIndex&&
+                d.columnIndex===columnIndex));
+            if(checkbox.checked)info.columnDecisions.push({
+              fileName:report.fileName,tableIndex,columnIndex,action:"exclude"});
+            resetCandidate();renderCoverageDecisions();
+          });
+          const columnStatus=mappedColumn?"mappad":
+            columnHasInformation(table,columnIndex)?"granskning krävs":"ingen information";
+          const columnBlock=document.createElement("div");
+          columnBlock.className="check-line";
+          columnBlock.append(checkboxLabel,txt("span"," · "+columnStatus,"muted tiny"));
+          card.append(columnBlock);
+        }
+        coverageList.append(card);
+      }
+    }
+    const issues=coverageIssues();
+    coverageStatus.textContent=issues.length?
+      "Importplanen är låst: "+issues.slice(0,4).join(" ")+
+        (issues.length>4?" Fler beslut krävs.":""):
+      "Alla informationsbärande tabeller och kolumner är uttryckligen mappade eller exkluderade.";
+    $("external-plan-button").disabled=!coverageReady();
+  }
   function renderRowEditor(){
     const editor=$("external-decision-editor"),listing=$("external-decision-list");
     editor.replaceChildren();listing.replaceChildren();
@@ -694,6 +894,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     info.rowDecisions=[];
     resetCandidate();
     renderRowEditor();
+    renderCoverageDecisions();
   };
   $("external-files").addEventListener("change",e=>{
     ++info.inspectionGeneration;
@@ -704,18 +905,25 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       "Välj en XLSX-fil för att börja.");
     $("external-inspect-files").disabled=!files.length;
     $("external-file-choices").textContent=files.map(x=>x.name+" · "+x.size+" B").join("\n");
-    info.pendingProfile=null;info.profileEpoch=null;info.rowDecisions=[];
+    info.files=[];info.reports=[];info.choices=[];
+    info.tableDecisions=[];info.columnDecisions=[];info.rowDecisions=[];
+    info.pendingProfile=null;info.profileEpoch=null;
+    $("external-views").replaceChildren();
+    $("external-sources").replaceChildren();
+    $("external-source-focus").textContent="";
     $("external-profile-bindings").replaceChildren();
     renderRowEditor();
     $("external-profile-confirm").disabled=true;
     $("external-bundle-export").disabled=true;
+    $("external-add-view").disabled=true;
     resetCandidate();
+    renderCoverageDecisions();
   });
   bind("external-inspect-files",()=>inspect([...$("external-files").files]));
   bind("external-add-view",()=>{
     if(!info.choices.length)throw Error("Inspektera originalfiler först.");
     createView($("external-views"),info.choices,resetMapping);
-    $("external-plan-button").disabled=false;
+    $("external-plan-button").disabled=!coverageReady();
   });
 
   bind("external-profile-export",()=>{
@@ -802,16 +1010,18 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       "Explicit tabellbindning bekräftad. Kontrollera fälten och bygg ny granskningsplan.";
   });
   bind("external-bundle-export",()=>{
-    const receipt=info.lastReceipt||info.candidate?.receipt;
-    if(!receipt||!info.files.length||!info.reports.length)
+    const receipt=info.candidate?.receipt||info.lastReceipt;
+    const files=info.candidate?info.files:info.lastReceiptFiles;
+    const reports=info.candidate?info.reports:info.lastReceiptReports;
+    if(!receipt||!files?.length||!reports?.length)
       throw Error("Inget komplett original- och importkvitto tillgängligt.");
-    matchingSources(info.reports,receipt);
+    matchingSources(reports,receipt);
     jsonDownload("sim-v3-source-bundle.json",{
       schemaVersion:1,kind:BUNDLE_KIND,
       receipt:structuredClone(receipt),
-      originals:info.files.map((file,i)=>({
+      originals:files.map((file,i)=>({
         fileName:file.fileName,contentBase64:file.contentBase64,
-        sizeBytes:info.reports[i].sizeBytes,sha256:info.reports[i].sha256
+        sizeBytes:reports[i].sizeBytes,sha256:reports[i].sha256
       }))
     });
     notify("Separat källpaket exporterat med originalbytes och SHA-256. "+
@@ -901,7 +1111,9 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     const document=getDocument();
     const result=await api("/api/import/apply",{
       document,files:info.files,mappings,
-      rowDecisions:info.rowDecisions.map(x=>({...x}))
+      rowDecisions:info.rowDecisions.map(x=>({...x})),
+      tableDecisions:info.tableDecisions.map(x=>({...x})),
+      columnDecisions:info.columnDecisions.map(x=>({...x}))
     });
     if(inspection!==info.inspectionGeneration||epoch!==getEpoch())return;
     info.candidate=result;
@@ -914,6 +1126,8 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         added:result.added,
         excluded:result.excluded,
         excludedRows:result.receipt?.excludedRows,
+        excludedTables:result.receipt?.excludedTables,
+        excludedColumns:result.receipt?.excludedColumns,
         originalFiles:result.receipt?.sourceFiles,
         sourceCells:result.receipt?.objects?.slice(0,15),
         engineCompilable:result.engineCompilable,
@@ -947,8 +1161,10 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       isCurrent:guardApproval("external-dialog",()=>info.candidate===candidate &&
         $("external-warning").checked)
     });
-    $("external-dialog").close();
     info.lastReceipt=candidate.receipt;
+    info.lastReceiptFiles=info.files;
+    info.lastReceiptReports=info.reports;
+    $("external-dialog").close();
     info.candidate=null;
     $("external-bundle-export").disabled=false;
     refreshHistory();

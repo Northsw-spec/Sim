@@ -10,7 +10,9 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -244,6 +246,200 @@ def retrieve_native_evidence(page, origin, access_key, run_id, output):
     return observed
 
 
+
+def _independent_xlsx_tables(raw: bytes) -> dict[str, list[list[str]]]:
+    """Read the small source fixture without using Sim's spreadsheet importer."""
+    with zipfile.ZipFile(BytesIO(raw)) as archive:
+        members = set(archive.namelist())
+        workbook = ElementTree.fromstring(archive.read("xl/workbook.xml"))
+        rel_root = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+        rels = {node.attrib["Id"]: node.attrib["Target"]
+                for node in rel_root.findall("{*}Relationship")}
+        shared = []
+        if "xl/sharedStrings.xml" in members:
+            root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+            shared = ["".join(node.text or "" for node in item.findall(".//{*}t"))
+                      for item in root.findall("{*}si")]
+        result = {}
+        for sheet in workbook.findall(".//{*}sheet"):
+            name = sheet.attrib["name"]
+            target = rels[sheet.attrib["{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"]]
+            member = posixpath.normpath(posixpath.join("xl", target))
+            if member.startswith("../") or not member.startswith("xl/worksheets/"):
+                raise AssertionError("source fixture points outside its worksheet directory")
+            root = ElementTree.fromstring(archive.read(member))
+            rows = []
+            for row in root.findall(".//{*}row"):
+                cells = {}
+                for cell in row.findall("{*}c"):
+                    if cell.find("{*}f") is not None:
+                        raise AssertionError("source fixture unexpectedly contains a formula")
+                    reference = cell.attrib["r"]
+                    match = re.fullmatch(r"([A-Z]+)[0-9]+", reference)
+                    if match is None:
+                        raise AssertionError("source fixture has an invalid cell reference")
+                    column = 0
+                    for letter in match.group(1):
+                        column = column * 26 + ord(letter) - ord("A") + 1
+                    column -= 1
+                    kind = cell.attrib.get("t")
+                    if kind == "inlineStr":
+                        value = "".join(node.text or "" for node in cell.findall(".//{*}t"))
+                    elif kind == "s":
+                        value = shared[int(cell.findtext("{*}v") or "0")]
+                    else:
+                        value = cell.findtext("{*}v") or ""
+                    cells[column] = value
+                width = max(cells, default=-1) + 1
+                rows.append([cells.get(column, "") for column in range(width)])
+            result[name] = rows
+        return result
+
+
+def _documentation_semantic_oracle(raw: bytes) -> dict:
+    """Independent expected source projection and cell provenance for the fixture."""
+    tables = _independent_xlsx_tables(raw)
+
+    def table_rows(name: str):
+        rows = tables[name]
+        headers = rows[0]
+        for row_number, values in enumerate(rows[1:], 2):
+            yield row_number, headers, {
+                header: values[index] if index < len(values) else ""
+                for index, header in enumerate(headers)
+            }
+
+    def source_cells(table: str, headers: list[str], row_number: int) -> dict[str, str]:
+        def column_name(index: int) -> str:
+            result = ""
+            while index >= 0:
+                result = chr(index % 26 + 65) + result
+                index = index // 26 - 1
+            return result
+        return {header: table + "!" + column_name(index) + str(row_number)
+                for index, header in enumerate(headers)}
+
+    objects = []
+    zones = []
+    for row_number, headers, values in table_rows("Zones"):
+        identity = values["zoneId"]
+        zones.append({"id": identity, "label": values["displayName"],
+                      "kind": values["kind"],
+                      "subnet": values.get("Illustrative Subnet", "")})
+        objects.append({"target": "documentation.zone", "objectId": identity,
+                        "fileName": "documented-graph-v3.xlsx", "table": "Zones",
+                        "sourceRow": row_number,
+                        "sourceCells": source_cells("Zones", headers, row_number)})
+
+    ranks = {}
+    for row_number, headers, values in table_rows("Layout"):
+        identity = values["nodeId"]
+        ranks[identity] = int(values["rank"])
+        objects.append({"target": "documentation.layout", "objectId": identity,
+                        "fileName": "documented-graph-v3.xlsx", "table": "Layout",
+                        "sourceRow": row_number,
+                        "sourceCells": source_cells("Layout", headers, row_number)})
+
+    interfaces_by_node = {}
+    for row_number, headers, values in table_rows("Interfaces"):
+        owner, identity = values["nodeId"], values["interfaceId"]
+        prefix = values["prefix"]
+        interfaces_by_node.setdefault(owner, []).append({
+            "id": identity, "name": values["name"], "ipv4": values["IPv4"],
+            "prefix": int(prefix) if prefix else None,
+        })
+        objects.append({"target": "documentation.interface",
+                        "objectId": owner + ":" + identity,
+                        "fileName": "documented-graph-v3.xlsx", "table": "Interfaces",
+                        "sourceRow": row_number,
+                        "sourceCells": source_cells("Interfaces", headers, row_number)})
+
+    elements = []
+    for row_number, headers, values in table_rows("Nodes"):
+        identity = values["nodeId"]
+        elements.append({"id": identity, "kind": "network.device", "properties": {
+            "label": values["displayName"], "documentedType": values["type"],
+            "documentation": {
+                "scope": "DOCUMENTATION_ONLY", "zoneId": values["zoneId"],
+                "rank": ranks.get(identity), "department": values.get("Department", ""),
+                "area": values.get("Floor / Area", ""),
+                "function": values.get("Function", ""),
+                "interfaces": interfaces_by_node.get(identity, []),
+            },
+        }})
+        objects.append({"target": "elements", "objectId": identity,
+                        "fileName": "documented-graph-v3.xlsx", "table": "Nodes",
+                        "sourceRow": row_number,
+                        "sourceCells": source_cells("Nodes", headers, row_number)})
+
+    relations = []
+    for row_number, headers, values in table_rows("Links"):
+        identity = values["linkId"]
+        relations.append({"id": identity, "kind": "documentation.connection",
+                          "sourceId": values["nodeA"], "targetId": values["nodeB"],
+                          "properties": {
+                              "sourceKind": values["kind"],
+                              "medium": values.get("Medium", ""),
+                              "note": values.get("Training Note", ""),
+                              "portIdentity": "NOT_DOCUMENTED",
+                              "scope": "DOCUMENTATION_ONLY",
+                          }})
+        objects.append({"target": "documentation.connection", "objectId": identity,
+                        "fileName": "documented-graph-v3.xlsx", "table": "Links",
+                        "sourceRow": row_number,
+                        "sourceCells": source_cells("Links", headers, row_number)})
+
+    metadata = list(table_rows("Metadata"))
+    if len(metadata) != 1:
+        raise AssertionError("source fixture must contain one metadata row")
+    row_number, headers, values = metadata[0]
+    objects.append({"target": "documentation.metadata",
+                    "objectId": values["scenarioId"],
+                    "fileName": "documented-graph-v3.xlsx", "table": "Metadata",
+                    "sourceRow": row_number,
+                    "sourceCells": source_cells("Metadata", headers, row_number)})
+    overview = {
+        "scope": "DOCUMENTATION_ONLY", "title": values["title"],
+        "notice": values["notice"], "sourceScenarioId": values["scenarioId"],
+        "zones": zones,
+        "identityClaim": "SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",
+    }
+    # Import receipts are ordered by the product's documented table traversal.
+    order = {"documentation.zone": 0, "documentation.layout": 1,
+             "elements": 2, "documentation.interface": 3,
+             "documentation.connection": 4, "documentation.metadata": 5}
+    objects.sort(key=lambda item: (
+        order[item["target"]], item["sourceRow"]))
+    return {"elements": elements, "relations": relations, "facts": [],
+            "documentationOverview": overview, "objects": objects}
+
+
+def _assert_documentation_projection(document: dict, raw: bytes) -> None:
+    expected = _documentation_semantic_oracle(raw)
+    assert document["schemaVersion"] == 3
+    assert document["elements"] == expected["elements"]
+    assert document["relations"] == expected["relations"]
+    assert document["facts"] == []
+    assert document["provenance"]["documentationOverview"] == expected["documentationOverview"]
+    imports = document["provenance"]["imports"]
+    assert len(imports) == 1, imports
+    receipt = imports[0]
+    assert receipt["mode"] == "source-documented-graph-v3"
+    assert receipt["excludedTables"] == [] and receipt["excludedColumns"] == []
+    assert receipt["objects"] == expected["objects"]
+    assert receipt["sourceFiles"] == [{
+        "fileName": "documented-graph-v3.xlsx",
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sizeBytes": len(raw),
+    }]
+    assert all(
+        relation["kind"] == "documentation.connection" and
+        relation["properties"]["portIdentity"] == "NOT_DOCUMENTED" and
+        relation["properties"]["scope"] == "DOCUMENTATION_ONLY"
+        for relation in document["relations"]
+    )
+
+
 def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str, str]:
     """Actual packaged YadiLab UI, then separately a real v3 native product run."""
     from tools.documentation_source_fixture import workbook_bytes
@@ -405,7 +601,13 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
     page.locator("#external-inspect-files").click()
     expect(page.locator("#external-documentation-build")).to_be_enabled(timeout=20000)
-    page.locator("#external-documentation-build").click()
+    with page.expect_response("**/api/import/apply", timeout=30000) as doc_candidate_response:
+        page.locator("#external-documentation-build").click()
+    doc_candidate = doc_candidate_response.value.json()
+    assert doc_candidate["documentationOnly"] is True
+    assert doc_candidate["engineCompilable"] is False
+    assert doc_candidate["added"] == {"elements": 47, "relations": 46, "facts": 0}
+    assert doc_candidate["zoneCount"] == 15
     expect(page.locator("#external-documentation-approve")).to_be_enabled(timeout=30000)
     page.locator("#external-documentation-approve").click()
     expect(page.locator("#external-dialog")).to_be_hidden(timeout=20000)
@@ -423,6 +625,7 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     assert len(saved["document"]["relations"]) == 46
     assert all(r["kind"] == "documentation.connection" for r in saved["document"]["relations"])
     assert not saved["document"]["facts"]
+    _assert_documentation_projection(saved["document"], documentation_source["buffer"])
     page.locator("#new-project").click()
     expect(page.locator("#count-nodes")).to_have_text("0")
     saved_projects = page.locator("#saved-projects")
@@ -432,6 +635,11 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     saved_projects.select_option(saved["id"])
     page.locator("#open-project").click()
     expect(page.locator("#count-nodes")).to_have_text("47", timeout=12000)
+    _, persisted_documentation = product_request(
+        page, origin, access_key, "GET", "/api/projects/" + saved["id"])
+    assert persisted_documentation["document"] == saved["document"]
+    _assert_documentation_projection(
+        persisted_documentation["document"], documentation_source["buffer"])
 
     # A *distinct authored executable v3 source*, not the documentation graph,
     # goes through the real packaged AppState -> EngineIR -> compiled INET runner.
@@ -466,7 +674,7 @@ def imported_icmp_expectations(reachable: bool) -> dict:
 
 def tabular_import_flow(page, origin: str, access_key: str, output: Path,
                         *, reachable: bool) -> tuple[str, str]:
-    """Native executable source from three explicitly reviewed v3 data tables."""
+    """Backend API regression for reviewed v3 tabular source; UI parity is separate."""
     output.mkdir(parents=True, exist_ok=True)
     expected = imported_icmp_expectations(reachable)
     (output / "reviewed-expectations.json").write_text(
@@ -615,6 +823,218 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path,
     return run_id, observed["manifestSha256"]
 
 
+
+def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
+                             *, reachable: bool) -> tuple[str, str]:
+    """Full packaged YadiLab MappingView -> Save/Open -> native run -> raw export."""
+    output.mkdir(parents=True, exist_ok=True)
+    source, raw_files = _write_tabular_sources(output / "source-files",
+                                               reachable=reachable)
+    paths = [output / "source-files" / name for name in raw_files]
+    hashes = {name: hashlib.sha256(raw).hexdigest()
+              for name, raw in raw_files.items()}
+    oracle = imported_icmp_expectations(reachable)
+    (output / "independent-raw-expectations.json").write_text(
+        json.dumps(oracle, indent=2) + "\n", encoding="utf-8")
+    (output / "source-sha256.json").write_text(
+        json.dumps({"sha256": hashes}, indent=2) + "\n", encoding="utf-8")
+
+    page.locator("#new-project").click()
+    expect(page.locator("#count-nodes")).to_have_text("0", timeout=20000)
+
+    def inspect_sources():
+        if not page.locator("#external-dialog").is_visible():
+            page.locator("#external-import").click()
+        page.locator("#external-files").set_input_files([str(path) for path in paths])
+        expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
+        page.locator("#external-inspect-files").click()
+        expect(page.locator("#external-add-view")).to_be_enabled(timeout=30000)
+        expect(page.locator("#external-coverage-list")).to_contain_text(
+            "Notes", timeout=30000)
+
+    def configure_views():
+        specs = [
+            ("elements", "elements.csv", "elements.csv"),
+            ("relations", "relations.xlsx", "Links"),
+            ("facts", "facts.ods", "Facts"),
+        ]
+        for target, filename, table_name in specs:
+            page.locator("#external-add-view").click()
+            box = page.locator(".sim-mapping-view").last
+            selects = box.locator("select")
+            source_select = selects.nth(0)
+            options = source_select.locator("option").all()
+            selected_value = None
+            wanted = filename + " · " + table_name
+            for option in options:
+                if option.inner_text().strip() == wanted:
+                    selected_value = option.get_attribute("value")
+                    break
+            assert selected_value is not None, (wanted, [
+                option.inner_text().strip() for option in options])
+            source_select.select_option(selected_value)
+            selects.nth(1).select_option(target)
+            required_fields = {
+                "elements": ("id", "kind", "properties"),
+                "relations": ("id", "kind", "sourceId", "targetId", "properties"),
+                "facts": ("id", "kind", "kindVersion", "data", "references"),
+            }[target]
+            for field in required_fields:
+                expect(box.locator('select[data-map="' + field + '"]')).not_to_have_value(
+                    "", timeout=10000)
+
+    def review_coverage_and_build():
+        plan_button = page.locator("#external-plan-button")
+        expect(plan_button).to_be_disabled()
+        mapped_table_exclusion = page.locator(
+            '#external-coverage-list input[data-exclude-table]'
+            '[data-file-name="elements.csv"][data-table-index="0"]')
+        mapped_table_exclusion.check()
+        expect(plan_button).to_be_disabled()
+        mapped_table_exclusion.uncheck()
+        mapped_column_exclusion = page.locator(
+            '#external-coverage-list input[data-exclude-column]'
+            '[data-file-name="relations.xlsx"][data-table-index="0"]'
+            '[data-column-index="0"]')
+        mapped_column_exclusion.check()
+        expect(plan_button).to_be_disabled()
+        mapped_column_exclusion.uncheck()
+        expect(plan_button).to_be_disabled()
+        table_exclusion = page.locator(
+            '#external-coverage-list input[data-exclude-table]'
+            '[data-file-name="relations.xlsx"][data-table-index="1"]')
+        column_exclusion = page.locator(
+            '#external-coverage-list input[data-exclude-column]'
+            '[data-file-name="relations.xlsx"][data-table-index="0"]'
+            '[data-column-index="5"]')
+        expect(table_exclusion).to_have_count(1)
+        expect(column_exclusion).to_have_count(1)
+        table_exclusion.check()
+        expect(plan_button).to_be_disabled()
+        column_exclusion.check()
+        expect(plan_button).to_be_enabled()
+        with page.expect_response(
+                lambda response: response.url.endswith("/api/import/apply")
+                and response.request.method == "POST", timeout=30000) as response:
+            plan_button.click()
+        result = response.value
+        assert result.status == 200, result.text()[:400]
+        candidate = result.json()
+        receipt = candidate["receipt"]
+        assert candidate["engineCompilable"] is True, candidate
+        assert len(receipt["sourceFiles"]) == 3, receipt
+        excluded_table, = receipt["excludedTables"]
+        assert excluded_table["table"] == "Notes"
+        assert excluded_table["decision"] == "EXCLUDED_BY_USER"
+        excluded_column, = receipt["excludedColumns"]
+        assert excluded_column["header"] == "analystComment"
+        assert excluded_column["decision"] == "EXCLUDED_BY_USER"
+        plan_text = page.locator("#external-plan-result").inner_text()
+        assert "excludedTables" in plan_text and "excludedColumns" in plan_text
+        assert "analystComment" in plan_text and "Notes" in plan_text
+        expect(page.locator("#external-candidate-button")).to_be_enabled()
+        return candidate
+
+    inspect_sources()
+    configure_views()
+    first_candidate = review_coverage_and_build()
+    assert first_candidate["document"]["facts"]
+    # A close/reopen boundary discards the candidate and every old table binding.
+    page.locator("#external-close").click()
+    expect(page.locator("#external-dialog")).to_be_hidden(timeout=12000)
+    page.locator("#external-import").click()
+    expect(page.locator("#external-candidate-button")).to_be_disabled()
+    expect(page.locator("#external-views .sim-mapping-view")).to_have_count(0)
+    expect(page.locator("#external-coverage-list input")).to_have_count(0)
+    expect(page.locator("#external-plan-button")).to_be_disabled()
+    inspect_sources()
+    configure_views()
+    candidate = review_coverage_and_build()
+    receipt = candidate["receipt"]
+
+    page.locator("#external-candidate-button").click()
+    page.locator("#external-warning").check()
+    page.locator("#external-apply").click()
+    expect(page.locator("#external-dialog")).to_be_hidden(timeout=20000)
+    candidate_document = candidate["document"]
+    def without_source_identity(items):
+        return [{key: value for key, value in item.items()
+                 if key != "sourceIdentity"} for item in items]
+    for target in ("elements", "relations", "facts"):
+        assert without_source_identity(candidate_document[target]) == source[target]
+    assert candidate_document["schemaVersion"] == 3
+    assert len(candidate_document["provenance"]["imports"]) == 1
+    assert candidate_document["provenance"]["imports"][0] == receipt
+
+    with page.expect_response("**/api/projects/save", timeout=20000) as saved_response:
+        page.locator("#save-project").click()
+    assert saved_response.value.status == 200
+    saved = saved_response.value.json()
+    project_id = saved["id"]
+    page.locator("#new-project").click()
+    expect(page.locator("#count-nodes")).to_have_text("0", timeout=20000)
+    saved_projects = page.locator("#saved-projects")
+    if not saved_projects.is_visible():
+        page.locator(".left-panel details").nth(1).locator("summary").click()
+    saved_projects.select_option(project_id)
+    page.locator("#open-project").click()
+    _, reopened = product_request(page, origin, access_key, "GET",
+                                  "/api/projects/" + project_id)
+    document = reopened["document"]
+    assert document == saved["document"]
+    assert document["schemaVersion"] == 3
+    assert len(document["provenance"]["imports"]) == 1
+    assert document["provenance"]["imports"][0] == receipt
+    for target in ("elements", "relations", "facts"):
+        assert document[target] == saved["document"][target]
+        assert without_source_identity(document[target]) == source[target]
+    for entry in receipt["sourceFiles"]:
+        assert hashes[entry["fileName"]] == entry["sha256"]
+        assert hashlib.sha256(
+            (output / "source-files" / entry["fileName"]).read_bytes()
+        ).hexdigest() == entry["sha256"]
+
+    if not page.locator("#native-run-panel").is_visible():
+        page.locator("#native-run-open").click()
+    expect(page.locator("#native-run-panel")).to_be_visible(timeout=12000)
+    with page.expect_response(
+            lambda response: response.url.rstrip("/").endswith("/api/runs")
+            and response.request.method == "POST", timeout=30000) as run_response:
+        page.locator("#native-run-start").click()
+    accepted = run_response.value.json()
+    assert run_response.value.status == 202 and accepted["status"] == "QUEUED", accepted
+    expect(page.locator("#native-run-observations")).to_be_enabled(timeout=180000)
+    detail = json.loads(page.locator("#native-run-detail").inner_text())
+    assert detail["id"] == accepted["id"] and detail["status"] == "ENGINE_TESTED", detail
+    expect(page.locator("#native-run-evidence")).to_be_enabled()
+    page.locator("#native-run-observations").click()
+    expect(page.locator("#native-run-observed")).to_contain_text(
+        "manifestSha256", timeout=30000)
+    observations = json.loads(page.locator("#native-run-observed").inner_text())
+    assert observations["runId"] == accepted["id"]
+    assert re.fullmatch(r"[a-f0-9]{64}", observations["manifestSha256"])
+    with page.expect_download(timeout=30000) as download_info:
+        page.locator("#native-run-evidence").click()
+    download_info.value.save_as(str(output / "browser-run-evidence.tar.gz"))
+    with tarfile.open(output / "browser-run-evidence.tar.gz", "r:gz") as archive:
+        manifest_members = [member for member in archive.getmembers()
+                            if member.isfile() and member.name.endswith("/manifest.json")]
+        assert len(manifest_members) == 1, [member.name for member in manifest_members]
+        manifest_raw = archive.extractfile(manifest_members[0]).read()
+        manifest_hash = hashlib.sha256(manifest_raw).hexdigest()
+        assert manifest_hash == observations["manifestSha256"]
+    (output / "browser-observations.json").write_text(
+        json.dumps(observations, indent=2) + "\n", encoding="utf-8")
+    (output / "acceptance-receipt.json").write_text(json.dumps({
+        "projectId": project_id, "documentId": document["id"],
+        "runId": accepted["id"], "manifestSha256": manifest_hash,
+        "sourceFileSha256": hashes, "reopenedDocument": document,
+        "importReceipt": receipt, "reachable": reachable,
+        "nativePath": "YadiLab MappingView, Save/Open, native workbench UI",
+    }, indent=2) + "\n", encoding="utf-8")
+    return accepted["id"], manifest_hash
+
+
 def live_browser_flow(page, origin: str, access_key: str,
                       output: Path) -> tuple[str, str]:
     """Real native pause/step/inspect/resume through authenticated product API."""
@@ -740,8 +1160,41 @@ def reject_import_evidence_changes(manifest: Path, evidence: dict, verify, outpu
     (output / "rejected-replay-mutations.json").write_text(json.dumps(rejected, indent=2))
 
 
+def _assert_independent_imported_icmp(root: Path, source: dict, reachable: bool) -> None:
+    """Compare raw native scalar lines to a test-owned positive/negative oracle."""
+    scalar_path, = root.glob("*.sca")
+    network_file, = root.glob("*.ned")
+    network_name = network_file.stem
+    modules = {}
+    for identity in ("host-a", "host-b"):
+        element, = [item for item in source["elements"]
+                    if item.get("id") == identity and item.get("kind") == "network.device"]
+        modules[identity] = element["properties"]["binding"]["nedName"]
+    records = []
+    for line_number, line in enumerate(
+            scalar_path.read_text(encoding="utf-8", errors="strict").splitlines(), 1):
+        if line.startswith("scalar "):
+            fields = shlex.split(line, posix=True)
+            assert len(fields) == 4, (scalar_path, line_number, line)
+            records.append({"module": fields[1], "name": fields[2],
+                            "value": float(fields[3])})
+    for assertion in imported_icmp_expectations(reachable)["assertions"]:
+        module_id = assertion["moduleId"]
+        expected_module = (network_name + "." + modules[module_id] + "." +
+                           assertion["moduleSuffix"])
+        matches = [record for record in records
+                   if record["module"] == expected_module and
+                   record["name"] == assertion["scalar"]]
+        assert len(matches) == 1, (assertion, matches)
+        assert matches[0]["value"] == assertion["value"], (assertion, matches[0])
+    has_route = any(item.get("id") == "router-a-right-net"
+                    for item in source.get("facts", []))
+    assert has_route is reachable
+
+
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
-           run_id: str, manifest_hash: str, *, reachable: bool | None = None) -> None:
+           run_id: str, manifest_hash: str, *, reachable: bool | None = None,
+           mapping_view: bool = False) -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         with tarfile.open(output / "browser-run-evidence.tar.gz") as archive:
@@ -753,7 +1206,8 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         assert hashlib.sha256(manifest.read_bytes()).hexdigest() == manifest_hash
         evidence = json.loads(manifest.read_bytes())
         assert evidence["status"] == (
-            "ENGINE_TESTED" if reachable is None else "CUSTOM_ASSERTIONS_PASSED"
+            "ENGINE_TESTED" if reachable is None or mapping_view
+            else "CUSTOM_ASSERTIONS_PASSED"
         )
         assert evidence["provenanceMode"] == "VERIFIED_LINUX_BUNDLE"
         assert evidence["commitSha"] == commit
@@ -776,6 +1230,31 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         # Match the generated NED name for the authored source device.
         source = json.loads((manifest.parent / "source-document.json").read_bytes())
         assert source["schemaVersion"] == 3
+        if mapping_view:
+            receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
+            assert reachable is not None and receipt["reachable"] is reachable
+            assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
+            assert source == receipt["reopenedDocument"]
+            assert source["provenance"]["imports"] == [receipt["importReceipt"]]
+            assert evidence["documentRevision"] == source["revision"]
+            assert verified["expectationCount"] == 0 and evidence["assertions"] == []
+            assert json.loads((output / "independent-raw-expectations.json").read_bytes()) == (
+                imported_icmp_expectations(reachable)
+            )
+            for entry in receipt["importReceipt"]["sourceFiles"]:
+                name = entry["fileName"]
+                assert name in {"elements.csv", "relations.xlsx", "facts.ods"}
+                assert hashlib.sha256((output / "source-files" / name).read_bytes()).hexdigest() == (
+                    receipt["sourceFileSha256"][name]
+                ) == entry["sha256"]
+            traffic = [fact for fact in source["facts"]
+                       if fact.get("id") == "probe-1"
+                       and fact.get("ownerId") == "host-a"
+                       and fact.get("data", {}).get("destinationAddress") == "192.168.2.2"]
+            assert len(traffic) == 1, traffic
+            verify_imported_ipv4_dump(manifest.parent, evidence, reachable)
+            _assert_independent_imported_icmp(manifest.parent, source, reachable)
+            return
         if reachable is not None:
             receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
             assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
@@ -852,6 +1331,12 @@ def main() -> None:
                     unreachable_output = output / "tabular-import-unreachable"
                     unreachable_output.mkdir()
                     unreachable = tabular_import_flow(page, origin, key, unreachable_output, reachable=False)
+                    mapping_output = output / "mapping-view-import"
+                    mapping = mapping_view_import_flow(
+                        page, origin, key, mapping_output, reachable=True)
+                    unreachable_mapping_output = output / "mapping-view-import-unreachable"
+                    unreachable_mapping = mapping_view_import_flow(
+                        page, origin, key, unreachable_mapping_output, reachable=False)
                     assert not errors, errors
                     print(f"Chromium {browser.version} completed the canonical v3 package.")
                 finally:
@@ -860,6 +1345,10 @@ def main() -> None:
             replay(distribution, engine, live_output, args.commit, live[0], live[1])
             replay(distribution, engine, tabular_output, args.commit, *tabular, reachable=True)
             replay(distribution, engine, unreachable_output, args.commit, *unreachable, reachable=False)
+            replay(distribution, engine, mapping_output, args.commit, *mapping,
+                   reachable=True, mapping_view=True)
+            replay(distribution, engine, unreachable_mapping_output, args.commit,
+                   *unreachable_mapping, reachable=False, mapping_view=True)
         finally:
             if process.poll() is None:
                 process.terminate()
