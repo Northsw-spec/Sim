@@ -180,10 +180,10 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#external-add-view")).to_be_enabled(timeout=12000)
                     assert page.locator("#external-candidate-button").is_disabled(), (
                         "A delayed MappingView candidate survived source selection")
-                    node_count=page.locator("#count-nodes").inner_text().strip()
+                    node_count=page.locator("#count-nodes").text_content()
                     page.screenshot(path=str(evidence / "mapping-source-switch.png"),
                                     full_page=True)
-                    assert node_count == "0", (
+                    assert node_count is not None and node_count.strip() == "0", (
                         "Source selection mutated the untouched workbench node count: "
                         + repr(node_count))
                     page.locator("#external-dialog").evaluate("(dialog)=>dialog.close()")
