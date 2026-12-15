@@ -196,7 +196,17 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
   });
   on("native-run-evidence",async()=>{
     const token=active;if(!token||!current(token)||token.running)return;
-    await api.download("/api/runs/"+token.id+"/evidence");
+    const archive=await api.download("/api/runs/"+token.id+"/evidence");
+    if(!current(token))throw Error("Dokumentet ändrades medan originalråevidensen hämtades.");
+    if(!archive.size)throw Error("Native-evidensarkivet är tomt.");
+    const href=URL.createObjectURL(archive);
+    const download=document.createElement("a");
+    download.href=href;
+    download.download="sim-native-evidence-"+token.id+".tar.gz";
+    document.body.append(download);
+    download.click();
+    download.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),1200);
   });
   return {reset(){
     // A changed source invalidates every pending response and source-bound

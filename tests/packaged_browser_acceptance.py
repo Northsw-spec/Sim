@@ -1015,6 +1015,8 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     assert re.fullmatch(r"[a-f0-9]{64}", observations["manifestSha256"])
     with page.expect_download(timeout=30000) as download_info:
         page.locator("#native-run-evidence").click()
+    assert download_info.value.suggested_filename == (
+        "sim-native-evidence-" + accepted["id"] + ".tar.gz")
     download_info.value.save_as(str(output / "browser-run-evidence.tar.gz"))
     with tarfile.open(output / "browser-run-evidence.tar.gz", "r:gz") as archive:
         manifest_members = [member for member in archive.getmembers()
