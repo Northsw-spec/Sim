@@ -6,6 +6,7 @@ import argparse
 import base64
 import csv
 import html
+from decimal import Decimal
 import hashlib
 import io
 import json
@@ -139,6 +140,16 @@ def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, d
     if not reachable:
         source["facts"] = [fact for fact in source["facts"]
                            if fact["id"] != "router-a-right-net"]
+    # Explicit native instrumentation in the reviewed source profile. It
+    # observes actual INET route changes; the importer does not synthesize it.
+    source["elements"].append({
+        "id": "routing-recorder", "kind": "network.module",
+        "properties": {"binding": {
+            "engine": "inet",
+            "nedType": "inet.networklayer.ipv4.RoutingTableRecorder",
+            "gateSizes": {}, "parameters": {},
+        }},
+    })
     elements_headers = ["id", "kind", "properties", "parentId"]
     elements_rows = [[item.get(name, "") if name not in {"properties", "sourceIdentity"}
                       else json.dumps(item[name], ensure_ascii=False)
@@ -1215,6 +1226,82 @@ def _assert_mapping_view_ipv4_config(root: Path, evidence: dict,
         assert not routes, routes
 
 
+def _assert_imported_ipv4_route_history(root: Path, evidence: dict,
+                                           source: dict, reachable: bool) -> dict:
+    """Replay installed route state from the native INET RoutingTableRecorder."""
+    recorder, = [item for item in source["elements"]
+                 if item.get("id") == "routing-recorder"]
+    assert recorder["kind"] == "network.module"
+    assert recorder["properties"]["binding"]["nedType"] == (
+        "inet.networklayer.ipv4.RoutingTableRecorder")
+    router, = [item for item in source["elements"]
+               if item.get("id") == "router-a" and item.get("kind") == "network.device"]
+    owner_module = router["properties"]["binding"]["nedName"]
+
+    route_names = [name for name in evidence["rawFilesSha256"] if name.endswith(".rt")]
+    assert len(route_names) == 1, route_names
+    route_name, = route_names
+    route_raw = (root / route_name).read_bytes()
+    route_digest = hashlib.sha256(route_raw).hexdigest()
+    assert route_digest == evidence["rawFilesSha256"][route_name]
+
+    ned_names = [name for name in evidence["rawFilesSha256"] if name.endswith(".ned")]
+    assert len(ned_names) == 1, ned_names
+    ned_name, = ned_names
+    ned_raw = (root / ned_name).read_bytes()
+    assert hashlib.sha256(ned_raw).hexdigest() == evidence["nedSha256"]
+    assert b"inet.networklayer.ipv4.RoutingTableRecorder" in ned_raw
+
+    route_events = []
+    for line_number, line in enumerate(route_raw.decode("utf-8", errors="strict").splitlines(), 1):
+        fields = line.split()
+        if len(fields) < 8 or fields[0] not in {"+R", "-R", "*R"}:
+            continue
+        if not fields[3].endswith("." + owner_module):
+            continue
+        if fields[5] != "192.168.2.0/24":
+            continue
+        route_events.append({
+            "timeSeconds": str(Decimal(fields[2].removesuffix("s"))),
+            "operation": fields[0],
+            "ownerPath": fields[3],
+            "destinationPrefix": fields[5],
+            "nextHop": fields[6],
+            "outgoingInterface": fields[7],
+            "line": line_number,
+        })
+
+    expected_route = {
+        "destinationPrefix": "192.168.2.0/24",
+        "nextHop": "192.168.60.2",
+        "outgoingInterface": "eth1",
+    }
+    early_events = [event for event in route_events
+                    if Decimal(event["timeSeconds"]) <= Decimal("7")]
+    if reachable:
+        assert early_events, "the native route recorder did not observe the configured route"
+        assert all({key: event[key] for key in expected_route} == expected_route
+                   for event in early_events), early_events
+        at_first_ping = [event for event in early_events
+                         if Decimal(event["timeSeconds"]) <= Decimal("1")]
+        assert at_first_ping and at_first_ping[-1]["operation"] in {"+R", "*R"}, at_first_ping
+    else:
+        assert not early_events, early_events
+
+    return {
+        "schemaVersion": 1,
+        "runId": evidence["runId"],
+        "commitSha": evidence["commitSha"],
+        "documentRevision": evidence["documentRevision"],
+        "routeLog": route_name,
+        "routeLogSha256": route_digest,
+        "ownerModuleSuffix": owner_module,
+        "expectedRoute": expected_route,
+        "installedAtFirstPing": reachable,
+        "observedRouteEvents": route_events,
+    }
+
+
 def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
                                       reachable: bool) -> None:
     """Check manifest-bound raw native scalars against the independent behavior oracle."""
@@ -1369,8 +1456,16 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             assert len(traffic) == 1, traffic
             _assert_mapping_view_ipv4_config(manifest.parent, evidence, reachable)
             _assert_independent_imported_icmp(manifest.parent, evidence, source, reachable)
+            route_replay = _assert_imported_ipv4_route_history(
+                manifest.parent, evidence, source, reachable)
+            (output / "native-route-table-replay.json").write_text(
+                json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
             return
         if reachable is not None:
+            route_replay = _assert_imported_ipv4_route_history(
+                manifest.parent, evidence, source, reachable)
+            (output / "native-route-table-replay.json").write_text(
+                json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
             receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
             assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
             assert source == receipt["reopenedDocument"]
