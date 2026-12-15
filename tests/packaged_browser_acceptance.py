@@ -971,9 +971,11 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     assert saved_response.value.status == 200
     saved = saved_response.value.json()
     project_id = saved["id"]
+    saved_projects = page.locator("#saved-projects")
+    expect(saved_projects.locator(f'option[value="{project_id}"]')).to_have_count(
+        1, timeout=20000)
     page.locator("#new-project").click()
     expect(page.locator("#count-nodes")).to_have_text("0", timeout=20000)
-    saved_projects = page.locator("#saved-projects")
     if not saved_projects.is_visible():
         page.locator(".left-panel details").nth(1).locator("summary").click()
     saved_projects.select_option(project_id)
