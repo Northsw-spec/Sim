@@ -59,6 +59,10 @@ class ScenarioProvenanceTests(unittest.TestCase):
                 self.assertTrue((ROOT / relative).is_file())
                 self.assertEqual(len(sha256_file(ROOT / relative)), 64)
 
+    def test_product_evidence_sources_are_in_offline_source_manifest(self):
+        manifest = json.loads((ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8"))
+        self.assertTrue(set(EVIDENCE_SOURCE_FILES).issubset(set(manifest["files"])))
+
     def test_reference_evidence_binds_exact_catalogue_inputs(self):
         document = ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json"
         expectations = ROOT / "tests/fixtures/g2/direct-hosts.expected.json"
