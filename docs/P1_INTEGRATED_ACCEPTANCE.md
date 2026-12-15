@@ -1,6 +1,39 @@
 # P1 – integrerad acceptans
 
-## Aktuell verifieringssnapshot — produktkod-HEAD 4bc7e9091350d6666bcd5ede136a728099a7cff4 (2026-12-15)
+## Senaste verifierade dokumentations-HEAD — `81227bf9ab38c3729d97ae06910efd2dcbbc6e73` (2026-12-15)
+
+Produktkodens senaste ändring är `4bc7e9091350d6666bcd5ede136a728099a7cff4`; tre efterföljande commits fram till testad HEAD ändrade endast dokumentation. Alla tre obligatoriska PR-workflows och en separat manuellt dispatchad Extended A/B/D-körning kördes på exakt `81227bf9ab38c3729d97ae06910efd2dcbbc6e73`. Denna statusuppdatering skapar en ny dokumentationsrevision; senare exact-HEAD-checkar syns i live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+
+| Kontroll | Exakt-HEAD-resultat |
+|---|---|
+| Static CI + Chrome-smoke | **PASS**, [49552909425](https://github.com/Northsw-spec/Sim/actions/runs/49552909425), attempt 1; Python-jobb 152571682580, 1 172 tester; browser-jobb 152571682249. Artifact [16884798166](https://github.com/Northsw-spec/Sim/actions/runs/49552909425/artifacts/16884798166), 420 520 byte, SHA-256 `54b70e922d049a44acf229c57d7c7fe73ee908538a8f762cbe706c66d51a1de7`. |
+| Linuxpaketering | **PASS**, [49552909452](https://github.com/Northsw-spec/Sim/actions/runs/49552909452), attempt 1; distribuerad app + återställd INET + Chromium + replay. App-artefakt [16883679812](https://github.com/Northsw-spec/Sim/actions/runs/49552909452/artifacts/16883679812), 241 523 647 byte, SHA-256 `c0eccb4878a6536f9a8a3f65e4aea5078071a9db50e04f648ae905cf573d92a6`; motorbevis [16884269041](https://github.com/Northsw-spec/Sim/actions/runs/49552909452/artifacts/16884269041), 1 217 614 byte, SHA-256 `89ef1de203d4f538e24bc4b1d68f60016b70e8e446c4d425d852c18791cc0318`. |
+| Pinned native | **PASS**, [49552909438](https://github.com/Northsw-spec/Sim/actions/runs/49552909438), attempt 1; native-jobb 152571755634, alla 44 steg godkända. Råartefakt [16885804579](https://github.com/Northsw-spec/Sim/actions/runs/49552909438/artifacts/16885804579), 51 342 882 byte, SHA-256 `c33c603d48018e21bca8dc89706fbd4241b21b1a4d57b578a9093871eaae2341`. |
+| Extended A/B/D | **PASS**, [workflow_dispatch 49555591203](https://github.com/Northsw-spec/Sim/actions/runs/49555591203), attempt 1, exact same SHA; Extended-jobb 152581161026 och native-jobb 152581161449 båda PASS. Råartefakt [16891942748](https://github.com/Northsw-spec/Sim/actions/runs/49555591203/artifacts/16891942748), 29 048 468 byte, SHA-256 `2155d8668943ad69d5abe9059f3394057ceeaf36c69417b8adcf13300cd51fa6`. |
+| Releaseattestering | **NOT_RUN**; begränsad till godkänd main-build. |
+| Ruleset 29378914 | **PARTIAL**; native/Linux är inte separata obligatoriska kontexter. Rulesetet ändrades inte. |
+
+### Produktkod, verifierad motor och G5 på samma testade HEAD
+
+Native-jobbet verifierade OMNeT++ 6.4.0 / INET 4.7.0, källmetadata `inet-4.7.0-dfe270b21f`, och laddad produktbibliotekshash `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. Carrier-/routingprovet rapporterade `wholeSignalIpv4Idempotence=VERIFIED`, `productIpv4ConnectedRouteIdempotence=VERIFIED`, `productIpv4ConfiguratorIdempotence=VERIFIED` och `ospfAssertions=PASS`; oberoende replay passerade. Same-state-signaler gav 0 onödiga route remove/add-operationer för oförändrade connected routes; opåverkade removals var 0 och multicast route add/remove 0/0. Riktiga carrier-, admin-, netmask-, prefix-, metric- och tie-priority-förändringar samt tre-router OSPF-grannskaps-, route- och pakethämtning prövades.
+
+Linuxproofet verifierade den avgränsade G5-SIM-kedjan CSV/XLSX/ODS → explicit mappning → NetworkDocument v3 → Save/Open revision 1 → EngineIR → verklig OMNeT++/INET → manifestbundna råfiler → independent replay. Nåbar körning `7cf78ecefcc04a60a72d379a7420e9d7`, manifest-SHA `8cb24478239a09da794a6d129f5c41ddec06f4285455c521a4ae0ff45ecf145b`: 6/6 ping, 0 % förlust, en ARP-reply, 5/5 assertions. Kausal negativ körning `fa7d7d645b5a42f782a00bf86b508851`, manifest-SHA `606983a84c6a8345069e93b8ff64dbbeb7befd6cbd8f701db6575f75783e1a2d`: 6/0 ping, 100 % förlust, 0 ARP, 5/5 förväntade assertions. G5-SIM förblir **PARTIAL** eftersom hela importprofil-/beteendematrisen inte är täckt; G5-DOC är **PARTIAL** eftersom Apply/Cancel, avbrott, revisionskonflikt, fsync, rollback och återstart inte verifierats i en full adversariell matris.
+
+### Extended A/B/D och råbeviskontroll
+
+Körningen genomförde exakt 120 batch, 60 live-sessioner, 30 samtidighetsgrupper/60 native runs och 600 simulerade sekunder. A rapporterar 251 unika run-ID:n, 162 replayade körningar, 35 053 positiva paketsampel, 33 922 native events samt 749 trafikassertioner, varav 608 markeras passing. Råarkivet hade godkänd ZIP-CRC, 5 757 ZIP-poster, inga osäkra sökvägar/symlänkar; 249 manifest och alla 2 732 råfiler (113 244 334 byte) kontrollerades mot SHA-256, med exakt commit- och produktbibliotekshash och noll mismatch.
+
+Rapport/CSV SHA-256: A `157bdd0fc1cdfdab79ddc2e9730de1bed4bc60064cb861da5c08289656fe1041` / `84540d644aecc19a750ed0a883b344237fd5a7b7a36da8c4d6f7a90deec5d9a0`; B `cfc5c694a13b6329b0281112ad9a3aa9307bb87e54d6bbb3535a3fe4b21256dd` / `b01d6c47a9c4226e41b9e7cf4a8e7f512436dc6e2aa381f437eef84ce8aaa461`; D `2dbe87bca52476c071f380e48470dcffcc05e4c1fd7f5d31bf919dafc2605604` / `b3fdd5ad5fe5e1e1ab86f0b53f236eeb3b68ef8d92b6b53f36308428b8371bd4`. B replayade och tog bort 30/30 med 0 kvarvarande körningshistorik/evidens; D upprepade profilen i separat process.
+
+RSS i A: 38 817 792 byte start, 178 982 912 slut, 187 469 824 peak; tracemalloc 1 320 141 start, 6 519 576 slut och 92 900 379 peak. Slutprov: 0 workers, native processer/grupper, 4 app-FD; kvarhållen soak-output 139 247 104 byte, körningsevidens 615 966 byte. Idlefönstret var 61,671 s med −3 057,6 byte/min lutning. B:s RSS steg ändå 38 076 416 byte trots tom historik/evidens. Dessa bounded mätningar är inte bevis för minnesplatå eller läckagefrihet; RSS-tillväxten och avsiktligt kvarhållen output ska redovisas.
+
+### Kvarstående grindar
+
+PR-eventets Extended-steg är avsiktligt `skipped`; den separata manuella dispatchen ovan är det faktiska Extended-beviset. Releaseattestering är **NOT_RUN** tills legitim main-build finns. Ruleset 29378914 kräver bara `Python contracts and static checks (no engine claimed)` och `Real supported browser UI smoke (engine unavailable on purpose)`, båda GitHub Actions integration 15368. Rekommendera dessutom obligatoriska `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)`; pending/skipped/cancelled/stale checks får inte räknas som godkända. Rulesetet ändrades inte. P1 är `IN_PROGRESS`, §6.1 `PARTIAL`; ingen automatisk fasövergång eller merge.
+
+
+
+## Historisk verifieringssnapshot — produktkod-HEAD 4bc7e9091350d6666bcd5ede136a728099a7cff4 (2026-12-15)
 
 Denna snapshot gäller produktkod-HEAD `4bc7e9091350d6666bcd5ede136a728099a7cff4`; dokumentationen uppdaterades separat efter kodändringarna och kan därför ha en annan HEAD-SHA. Exakta kontroller på aktuell dokumentations-HEAD framgår av live PR-checkarna. Draft PR #6 är öppen mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`, branchen är `feature/p1-integrated-acceptance`. P1 är `IN_PROGRESS`, §6.1 `PARTIAL`; ingen merge eller ändring av `main`.
 
@@ -50,7 +83,7 @@ Native bounded-soak på exakt `4bc7e9091350d6666bcd5ede136a728099a7cff4` tog 159
 
 Ruleset `29378914` är aktivt men kräver endast Static CI-kontexterna `Python contracts and static checks (no engine claimed)` och `Real supported browser UI smoke (engine unavailable on purpose)`, båda via integration 15368. Det kräver inte native eller Linux separat, så den administrativa merge-grinden är **PARTIAL/öppen**. Rekommenderad ruleset-konfiguration är att även kräva stabila jobbnamen `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)` från GitHub Actions (integration 15368); pending, skipped, cancelled och stale-head checks ska inte godtas. Rulesetet ändrades inte.
 
-Post-merge main-only OIDC/Sigstore release-attestering är **NOT_RUN** tills en legitim, godkänd main-build finns; inga PR-körningar fick `id-token: write`. Full G5-DOC, bred adapter-/protokollkomposition och Extended A/B/D på final documentation SHA återstår. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`; detta dokument medför ingen fasövergång eller merge.
+Post-merge main-only OIDC/Sigstore release-attestering är **NOT_RUN** tills en legitim, godkänd main-build finns; inga PR-körningar fick `id-token: write`. Full G5-DOC, bred adapter-/protokollkomposition, längre minnesstabilitet, ruleset-enforcement och main-attestering återstår; den separata Extended A/B/D-körningen på exact SHA 812 är registrerad ovan. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`; detta dokument medför ingen fasövergång eller merge.
 
 
 
