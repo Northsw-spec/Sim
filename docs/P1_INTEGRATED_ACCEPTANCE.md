@@ -17,21 +17,20 @@
 
 ## Aktuell exact-head-status — produktintegrerad IPv4-idempotens
 
-**Verifierad produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` på `feature/p1-integrated-acceptance`; Draft PR #6 → `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
+**Produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`; fullständig Static/Linux/native-körning på `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` i `feature/p1-integrated-acceptance`. Draft PR #6 → `main@15f470e85670546fb59a8fb57d0e173a073410f1`; P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
 
-| Kontroll | Resultat på `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` |
+| Kontroll | Resultat på `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` |
 |---|---|
-| Static CI + Chromium UI-smoke | **PASS**, [run 49490305815](https://github.com/Northsw-spec/Sim/actions/runs/49490305815); 1,160 Python-tester. |
-| Linux distribution + verklig INET + Chromium + replay | **PASS**, [run 49490305823](https://github.com/Northsw-spec/Sim/actions/runs/49490305823); apparkiv [16856011482](https://github.com/Northsw-spec/Sim/actions/runs/49490305823/artifacts/16856011482), 241,423,536 byte, SHA-256 `1bcab7a6c6e53423879115e4a444de15c310a655529867f66f2d8a59646dd1a2`. |
-| Pinned native OMNeT++ 6.4.0 / INET 4.7.0 | **PASS**, [run 49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863); 99 fall och oberoende replay. Råarkiv [16855193470](https://github.com/Northsw-spec/Sim/actions/runs/49490305863/artifacts/16855193470), 51,043,591 byte, SHA-256 `902be3464eb475d0a2a41d168fc088b2f8badc60a4d6baf9f83874b290df6eee`. |
-| IPv4-idempotens + OSPF-återhämtning | **PASS inom testade profiler**; pinned-native-steg 32/34 passerade. Produktbibliotek SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. |
-| Bounded native soak | **PASS**; 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs, 300-simulerat-sekunders scenario. Detta är inte Extended A/B/D. |
-| Extended A/B/D | **NOT_RUN**; PR-jobbet `skipped`, manuell dispatch blockerad av att workflowet saknas från default-branchen (GitHub 404). |
+| Static CI + Chromium UI-smoke | **PASS**, [run 49497165197](https://github.com/Northsw-spec/Sim/actions/runs/49497165197); 1,160 Python-tester. Browserartefakt [16857719706](https://github.com/Northsw-spec/Sim/actions/runs/49497165197/artifacts/16857719706), 228,946 byte, `sha256:b2be20f1086c35d8d6b922102847d938b55f83f902bb225f9e54b1d7806efda2`. |
+| Linux distribution + verklig INET + Chromium + replay | **PASS**, [run 49497165148](https://github.com/Northsw-spec/Sim/actions/runs/49497165148); apparkiv [16858476285](https://github.com/Northsw-spec/Sim/actions/runs/49497165148/artifacts/16858476285), 241,423,542 byte, `sha256:19c394352974e4503221dc669361a5b8587c5008f2c52481e903abdfa0e53d7d`; motorbevis [16859325229](https://github.com/Northsw-spec/Sim/actions/runs/49497165148/artifacts/16859325229). |
+| Pinned native OMNeT++ 6.4.0 / INET 4.7.0 | **PASS**, [run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155); 99 fall och oberoende replay. Råarkiv [16859850134](https://github.com/Northsw-spec/Sim/actions/runs/49497165155/artifacts/16859850134), 50,968,725 byte, `sha256:7187aa5414823461b77bc68239687b3a9d0f5388b4b86be105a1aeb852e9eb65`. |
+| IPv4-idempotens + OSPF-återhämtning | **PASS inom testade profiler**; native-steg 32/34. Produktbibliotek SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`; 15 negativa evidensmutationer avvisades. |
+| Bounded native soak | **PASS**; 30 batch, 15 live, 10 grupper/20 native runs, 300-simulerat-sekunders scenario. RSS 35,254,272 start / 66,351,104 slut / 66,392,064 high-water; ingen idle-serie eller tracemalloc. Inte Extended A/B/D och inget läck- eller platåbevis. |
+| Extended A/B/D | **NOT_RUN**; PR-jobbet `skipped`, manuell dispatch blockerad eftersom workflow saknas från default-branchen (GitHub 404). |
 | Releaseattestering | **NOT_RUN**; PR-jobbet `skipped` enligt main-only-villkoret. |
 | Ruleset 29378914 | **PARTIAL**; endast två Static CI-kontexter är administrativa krav. |
 
-Den tidigare current-statusdelen för G2/G3 nedan är en historisk produktrevision. Den senaste verifierade IPv4-productstatusen och dess begränsningar finns i avsnittet nedan. G5-DOC, full G5-SIM-importacceptans, bred §6.1-adapter-/protokolltäckning, Extended A/B/D, längre minnesstabilitet, ruleset-enforcement och main-attestering är fortfarande öppna. Ingen fasövergång eller merge.
-
+G5-DOC, full G5-SIM-importacceptans, bred §6.1-adapter-/protokolltäckning, Extended A/B/D, längre minnesstabilitet, ruleset-enforcement och main-attestering är fortfarande öppna. Ingen fasövergång eller merge.
 
 ## Historisk saneringsstatus — G2/G3 och interna v1/v2-kodvägar
 
@@ -97,35 +96,32 @@ PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. �
 
 ## P1 – IPv4-ruttidempotens: integrerad produktverifiering på exakt HEAD
 
-**Status:** produktintegrerad IPv4-idempotens är `VERIFIED` inom de listade native- och paketerade profilerna på Sim-kodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`. Detta verifierar inte hela P1: §6.1 är fortsatt `PARTIAL` och fasen `IN_PROGRESS`.
+**Status:** produktintegrerad IPv4-idempotens är `VERIFIED` inom de listade native- och paketerade profilerna på produktkodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`. Static CI, Linuxpaketering och pinned native passerade på Sim-revision `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826`. Detta verifierar inte hela P1: §6.1 är fortsatt `PARTIAL` och fasen `IN_PROGRESS`.
 
 ### Produktbinär och proveniens
 
 - INET-källrevision `dfe270b21f38856874e3ba50ef964bd557e4bb99`; OMNeT++-källrevision `2cf25223fee7c2386f4c610f6fcb12d9585497ab`; Debian 13 och GCC 14.2.0.
-- Relänkningen använde den fullständiga, hashkontrollerade ursprungliga releaseobjektmängden. OSPF-only-kontrollbygget återskapade den tidigare levererade `libINET.so`-hashen `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte-identiskt. Kandidaten relänkade OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; manifestet har hash för samtliga 1,684 release-/länkobjekt.
+- Relänkningen använde fullständig, hashkontrollerad releaseobjektmängd. OSPF-only-kontrollbygget återskapade tidigare levererad `libINET.so`-hash `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte-identiskt. Kandidaten relänkade OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; manifestet hashar 1,684 release-/länkobjekt.
 - Noll-fuzz-patchar mot pinnad källa: `inet-4.7.0-ospfv2-carrier.patch`, `inet-4.7.0-ipv4-netmask-idempotence.patch` och `inet-4.7.0-ipv4-configurator-idempotence.patch`.
-- Distribuerad `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, 221,040,064 byte. Motorarkivet är sexdelat, 233,607,808 byte, SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`; Linux-restore verifierade alla 35,438 filträdsobjekt och att OMNeT++ 6.4.0 / INET 4.7.0 laddades från den extraherade distributionen.
-- Både exakt-HEAD Linuxpaketeringen och pinned-native-jobbet passerade på `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`. Linux-arkiv: [artifact 16856011482](https://github.com/Northsw-spec/Sim/actions/runs/49490305823/artifacts/16856011482), 241,423,536 byte, `sha256:1bcab7a6c6e53423879115e4a444de15c310a655529867f66f2d8a59646dd1a2`. Native-råarkiv: [artifact 16855193470](https://github.com/Northsw-spec/Sim/actions/runs/49490305863/artifacts/16855193470), 51,043,591 byte, `sha256:902be3464eb475d0a2a41d168fc088b2f8badc60a4d6baf9f83874b290df6eee`. Native-jobbet utförde produktkörning, 15 negativa evidence-mutationer, oberoende replay och råarkivering.
+- Distribuerad `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, 221,040,064 byte. Sexdelat motorarkiv: SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`, 233,607,808 byte. Linux-restore verifierade 35,438 filträdsobjekt och att OMNeT++ 6.4.0 / INET 4.7.0 laddades från distributionen.
+- På revision `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` passerade Static CI [run 49497165197](https://github.com/Northsw-spec/Sim/actions/runs/49497165197), Linuxpaketering [run 49497165148](https://github.com/Northsw-spec/Sim/actions/runs/49497165148) och pinned native [run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155). Linux-app artifact [16858476285](https://github.com/Northsw-spec/Sim/actions/runs/49497165148/artifacts/16858476285), 241,423,542 byte, `sha256:19c394352974e4503221dc669361a5b8587c5008f2c52481e903abdfa0e53d7d`; motorbevis artifact 16859325229, `sha256:b0d462bc1b1282cf1560db1e39050282929459639e83655dc3e7fba73a4caee8`. Native-råarkiv artifact [16859850134](https://github.com/Northsw-spec/Sim/actions/runs/49497165155/artifacts/16859850134), 50,968,725 byte, `sha256:7187aa5414823461b77bc68239687b3a9d0f5388b4b86be105a1aeb852e9eb65`. Browserartefakt [16857719706](https://github.com/Northsw-spec/Sim/actions/runs/49497165197/artifacts/16857719706), `sha256:b2be20f1086c35d8d6b922102847d938b55f83f902bb225f9e54b1d7806efda2`.
 
 ### Same-state-signal och verkliga förändringar
 
-Native-steg [34 i run 49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863) godkände `tests/ospf_carrier_acceptance.py` mot den riktiga återställda produktmotorn. Probe-koden förmedlar endast signalprov/observationsmarkörer; IPv4-route-implementationen är den kompilerade `libINET.so`.
+Native-steg [34 i run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155) godkände `tests/ospf_carrier_acceptance.py` mot den riktiga återställda produktmotorn. Probe-koden förmedlar signalprov och observationsmarkörer; IPv4-route-implementationen är den kompilerade `libINET.so`.
 
-- Råresultatet klassificerar hela signalkedjans IPv4-idempotens, connected-route-idempotens och configurator-idempotens som `VERIFIED`. OSPF-assertioner och oberoende replay passerade.
-- Samma-state-signaler skapade ingen onödig connected-route `+R/-R)-omsättning. De loggade `*I)-raderna är interfaceobservationer; opåverkade connected-route-removals var 0. Samma-state multicast-route add/remove var 0/0.
-- Tvåportsprovet prövade carrier DOWN/UP, separat administrativ DOWN/UP, administrativ UP utan carrier, `/32)-hostmask, prefix-/nätmaskbyte, metrikhöjning/återställning, lika-prioritetsval och manuell lika-prefix-rutt. Ruttvalet följde pinnad INET-prioritet och opåverkad route-identitet bestod.
-- Femton förfalskade eller inkonsekventa evidence-mutationer (bl.a. interface/owner/signal/tid/OSPF-state/SPF-count/neighbor, dubblett, saknad scheduler och fel library/dokument/raw digest) avvisades.
-- Separat fokuserat återställt-paketprov på tidigare rena Sim-revisioner visade den gamla `f8f85c…`-motorn som negativ kontroll och bevarade råa `.rt`, `.sca`, `.vec`, `.vci`, `.elog` samt hashmanifest. Det beviset hör till sin egen angivna revision, inte till `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`.
+- Råresultatet säger `wholeSignalIpv4Idempotence: VERIFIED`, `productIpv4ConnectedRouteIdempotence: VERIFIED` och `productIpv4ConfiguratorIdempotence: VERIFIED`. OSPF-assertioner och oberoende replay passerade.
+- Samma-state-signaler skapade ingen onödig connected-route `+R/-R`-omsättning; `*I`-raderna är interfaceobservationer, opåverkade connected-route-removals 0 och multicast add/remove 0/0.
+- Tvåportsprovet prövade carrier DOWN/UP, separat administrativ DOWN/UP, administrativ UP utan carrier, `/32`-hostmask, prefix-/nätmaskbyte, metrikhöjning/återställning, lika-prioritetsval och manuell lika-prefix-rutt. Ruttvalet följde pinnad INET-prioritet och opåverkad route-identitet bestod.
+- Femton förfalskade eller inkonsekventa evidence-mutationer avvisades. Native-matrisen passerade 99 fall; tre-router OSPF-återhämtning godkändes.
 
-### Native-matris, G5 och gränser
+### Native soak, G5 och gränser
 
-Pinned native-run [49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863) passerade 99 fall på OMNeT++ 6.4.0 / INET 4.7.0. Tre-router OSPF-recovery och bounded soak godkändes; råarkivet behåller körningsdata och rapporthashar. Bounded soak körde 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs och ett 300-simulerat-sekunders långt scenario. RSS start/slut var 35,364,864/63,930,368 byte och high-water 63,971,328; slutsamplingen hade noll workers och native processgrupper. Denna kortare profil saknade idle-serie/tracemalloc och bevisar varken minnesplatå eller frånvaro av läcka.
+Bounded soak körde 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs och ett 300-simulerat-sekunders långt scenario: 76 run records, 45 replay och 224 trafikassertioner (178 rapporterade som passing), 13,490 positiva paketsampel, 12,944 native events. RSS start/slut var 35,254,272/66,351,104 byte, high-water 66,392,064; 180 resursprov. Slutprovet hade noll workers och native processgrupper; retained run evidence var 617,912 byte. Idle-serie och tracemalloc saknades; detta bevisar varken minnesplatå eller frånvaro av läcka. Rapport-SHA-256 `639753d9b839ab286fd75df7f0cf68b51d96f9e4654b4c61e4fe934f78f99599`; resursprovens SHA-256 `a22fc0797919d49436c47f652c31453e9be0d9fa43889e9f481957a295624039`.
 
-Extended A/B/D **NOT_RUN**: PR-workflowets Extended-jobb är `skipped`. Försök till manuell dispatch av `native-soak.yml` gav 404 eftersom workflowet inte är tillgängligt från default-branchen. Inga ändringar på `main` eller merge gjordes för att kringgå detta.
+Extended A/B/D **NOT_RUN**: PR-workflowets Extended-jobb är `skipped`; manuell dispatch gav 404 eftersom workflowet inte är tillgängligt från default-branchen. Inga ändringar på `main` eller merge gjordes för att kringgå detta.
 
-G5-SIM och G5-DOC förblir **PARTIAL** utanför de avgränsade profilerna: hela importkedjans revisions-/beteendeoracle och dokumentationsimportens kompletta adversariella Apply-/lagringsmatris har inte verifierats samlat på denna revision. Browser/Linux-grinden är **PASS** på de paketerade UI- och native-kontrollerna ovan, men det gör inte importens semantiska bredd fullt verifierad. Ruleset 29378914 saknar separat obligatoriska native/Linux-checkar och lämnas oförändrat. Releaseattestering är **NOT_RUN** i PR och inväntar en legitim main-körning. Därför är P1 `IN_PROGRESS` och §6.1 `PARTIAL`.
-
-
+G5-SIM och G5-DOC är **PARTIAL** utanför de avgränsade profilerna: hela importkedjans revisions-/beteendeoracle och dokumentationsimportens kompletta adversariella Apply-/lagringsmatris har inte verifierats samlat. Ruleset 29378914 saknar separat obligatoriska native/Linux-checkar och lämnas oförändrat. Releaseattestering är **NOT_RUN** i PR och inväntar en legitim main-körning. Därför är P1 `IN_PROGRESS` och §6.1 `PARTIAL`.
 
 ## Avgränsade G5-profiler
 
