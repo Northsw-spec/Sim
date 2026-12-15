@@ -71,6 +71,19 @@ def exercise(engine: Path, output: Path):
         call("/api/runs/" + "0" * 32 + "/live", status=404)
         snapshot = Path(created["runDirectory"]) / "live" / "snapshot"
         raw = snapshot.read_bytes()
+        journal = snapshot.with_name("native-control.tsv")
+        journal_raw = journal.read_bytes()
+        journal_rows = journal_raw.splitlines(keepends=True)
+        if len(journal_rows) < 2:
+            raise AssertionError("initial live pause did not produce both native journal rows")
+        # A concurrent scheduler publish can leave snapshot one authentic
+        # row behind the append-only journal. This must remain observable.
+        try:
+            snapshot.write_bytes(journal_rows[-2])
+            lagged = call(path)
+            assert lagged["observation"]["sequence"] == initial["observation"]["sequence"]
+        finally:
+            snapshot.write_bytes(raw)
         binding = state.runs[created["id"]]["liveProfile"]
         names = list(binding["nodes"])
         for bad in (raw.replace(created["id"].encode(), b"0" * 32),

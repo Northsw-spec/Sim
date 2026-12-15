@@ -109,11 +109,16 @@ class LiveControlMixin:
                 raise KeyError("interactive run was not found")
             channel = Path(run["runDirectory"]) / "live"
             try:
-                # The journal append precedes the atomic snapshot rename.
+                # The scheduler appends a complete native row before it
+                # atomically replaces snapshot. A concurrent publish can make
+                # the journal newer than this snapshot; accept the snapshot
+                # only when its exact bytes are a complete row in that journal.
+                # Sequence checks below still reject observations that are too old.
                 for attempt in range(4):
                     raw = read_bounded_regular_bytes(channel / "snapshot", MAX_SNAPSHOT)
                     journal = read_bounded_regular_bytes(channel / "native-control.tsv", MAX_JOURNAL)
-                    if journal == raw or journal.endswith(b"\n" + raw):
+                    journal_rows = journal.splitlines(keepends=True)
+                    if raw.endswith(b"\n") and raw in journal_rows:
                         break
                     time.sleep(.002)
                 else:
