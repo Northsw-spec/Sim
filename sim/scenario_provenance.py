@@ -85,6 +85,9 @@ EVIDENCE_SOURCE_FILES = (
     "sim/verified_arp_observation.py",
     "sim/verified_icmp_reply.py",
     "sim/verified_isolated_probe.py",
+    # Evidence replay reconstructs source-bound candidates with these exact builders.
+    "sim/icmp_probes.py",
+    "sim/link_fault_probes.py",
     "sim/scenario_provenance.py",
     "sim/source_provenance.py",
     "sim/runner_protocol.py",
@@ -98,9 +101,11 @@ EVIDENCE_SOURCE_FILES = (
     # the runtime/compiler source modules.
     "tools/run_v3_compound_integration.py",
     "tools/run_v3_directed_integration.py",
+    "tools/run_v3_ethernet_hub_integration.py",
     "tools/run_v3_ppp_integration.py",
     "tools/typed_v3_compound_fixture.py",
     "tools/run_v3_wireless_integration.py",
+    "tools/run_v3_wlan_infrastructure_integration.py",
     "tools/typed_v3_wireless_fixture.py",
     "tools/typed_v3_dhcp_product_fixture.py",
     "tools/run_v3_dhcp_product_integration.py",
@@ -125,6 +130,11 @@ EVIDENCE_SOURCE_FILES = (
     "tools/run_probe_source_acceptance.py",
     "tools/build_product_extension.py",
     "tests/live_engine_acceptance.py",
+    # These acceptance harnesses define expected behavior and resource evidence.
+    "tests/native_soak_acceptance.py",
+    "tests/ospf_carrier_acceptance.py",
+    "tests/packaged_browser_acceptance.py",
+    "tests/three_router_ospf_acceptance.py",
     "tools/run_v3_ipv4_integration.py",
     "tools/typed_v3_ipv4_fixture.py",
     "tools/run_v3_ospf_integration.py",

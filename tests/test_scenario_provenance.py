@@ -15,15 +15,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ScenarioProvenanceTests(unittest.TestCase):
-    def test_all_engine_evidence_interpreters_are_source_pinned(self):
+    def test_all_engine_evidence_sources_are_pinned(self):
         # A change in the parser that attributes a kernel SendHop or a native
         # vector sample changes the meaning of displayed engine evidence.
         # All such readers must be part of the authenticated source set;
         # omission previously allowed an incomplete sourceSha256 record.
+        # Probe transforms and acceptance harnesses also define evidence meaning.
         required = {
             "sim/kernel_cable_hops.py",
             "sim/observed_timeline.py",
             "sim/verified_isolated_probe.py",
+            "sim/icmp_probes.py",
+            "sim/link_fault_probes.py",
             "sim/pcap.py",
             "sim/pcap_wifi.py",
             "sim/sca.py",
@@ -31,6 +34,8 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/run_probe_source_acceptance.py",
             "tools/run_v3_compound_integration.py",
             "tools/run_v3_directed_integration.py",
+            "tools/run_v3_ethernet_hub_integration.py",
+            "tools/run_v3_wlan_infrastructure_integration.py",
             "tools/run_v3_ppp_integration.py",
             "sim/inet_wlan_interface_binding.py",
             "tools/typed_v3_compound_fixture.py",
@@ -38,7 +43,15 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/typed_v3_ppp_fixture.py",
             "tools/run_v3_wireless_integration.py",
             "tools/typed_v3_wireless_fixture.py",
+            "tests/native_soak_acceptance.py",
+            "tests/ospf_carrier_acceptance.py",
+            "tests/packaged_browser_acceptance.py",
+            "tests/three_router_ospf_acceptance.py",
         }
+        required.update(path.relative_to(ROOT).as_posix()
+                        for path in ROOT.glob("tools/run_v3_*_integration.py"))
+        required.update(path.relative_to(ROOT).as_posix()
+                        for path in (ROOT / "tests").glob("*_acceptance.py"))
         self.assertTrue(required.issubset(set(EVIDENCE_SOURCE_FILES)))
         self.assertEqual(len(EVIDENCE_SOURCE_FILES), len(set(EVIDENCE_SOURCE_FILES)))
         for relative in required:
