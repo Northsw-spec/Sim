@@ -21,6 +21,7 @@
 **Produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`, verifierad med fullständiga PR-körningar på `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` i `feature/p1-integrated-acceptance`. Draft PR #6 riktas mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`; öppen och omömergead.
 
 - **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**.
+**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**; arkitekturgrind §6.1 **PARTIAL**.
 - **Fas:** `P1-INTEGRATED-ACCEPTANCE` `IN_PROGRESS`; arkitekturgrind §6.1 `PARTIAL`.
 - **Produktmotor:** INET 4.7.0 `libINET.so` med OSPF-, IPv4-routingtabell- och IPv4-konfiguratorfixar; SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, 221,040,064 byte. Sexdelat, hashpinnat motorarkiv: SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`, 233,607,808 byte. Linux-restore verifierade 35,438 filträdsobjekt.
 - **Static CI — PASS**, [run 49497165197](https://github.com/Northsw-spec/Sim/actions/runs/49497165197), attempt 1: 1,160 Python-tester och Chromium browser smoke utan sidfel. Browserartefakt [16857719706](https://github.com/Northsw-spec/Sim/actions/runs/49497165197/artifacts/16857719706), 228,946 byte, `sha256:b2be20f1086c35d8d6b922102847d938b55f83f902bb225f9e54b1d7806efda2`.
