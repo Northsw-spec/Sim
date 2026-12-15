@@ -38,6 +38,16 @@ class InetModelClassificationTests(unittest.TestCase):
             "double", {"type": "quantity", "value": "1Mbps"}, "m"))
         self.assertTrue(_generic_value_matches_unit(
             "int", {"type": "quantity", "value": "64B"}, "B"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "100B"}, "b"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "100.1B"}, "b"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1KiB"}, "b"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1kbps"}, "bps"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1Kbps"}, "bps"))
         self.assertFalse(_generic_value_matches_unit(
             "int", {"type": "quantity", "value": "64.5B"}, "B"))
         self.assertFalse(_generic_value_matches_unit(

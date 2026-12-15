@@ -216,7 +216,9 @@ class DocumentationTopologyTests(unittest.TestCase):
         self.assertFalse(result['engineCompilable'])
         self.assertEqual(result['engineBlocker']['code'],'NOT_SEMANTICALLY_BOUND')
         self.assertEqual(result['receipt']['sourceFiles'][0]['fileName'],'consultant-training.xlsx')
-        self.assertEqual(result['receipt']['objects'][0]['sourceCells']['nodeId'],'SRC Nodes!A2')
+        self.assertEqual(next(item['sourceCells']['nodeId'] for item in result['receipt']['objects']
+                            if item['target']=='elements' and item['objectId']=='node000'),
+                         'SRC Nodes!A2')
         d=result['document']
         self.assertEqual(len(d['provenance']['documentationOverview']['zones']),15)
         self.assertEqual([x['kind'] for x in d['relations']],['documentation.connection']*46)
@@ -253,7 +255,10 @@ class DocumentationTopologyTests(unittest.TestCase):
             apply_import(payload(source),INVENTORY)
 
     def test_documentation_receipts_bind_each_imported_value_to_its_cell(self):
-        result=apply_import(payload(workbook_bytes(report_wrapper=True)),INVENTORY)
+        decisions=[{'fileName':'consultant-training.xlsx','tableIndex':i,
+                    'action':'exclude'} for i in range(16)]
+        request={**payload(workbook_bytes(report_wrapper=True)),'tableDecisions':decisions}
+        result=apply_import(request,INVENTORY)
         objects=result['receipt']['objects']
 
         def source_cells(target, object_id):

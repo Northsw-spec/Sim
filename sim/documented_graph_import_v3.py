@@ -132,8 +132,7 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
 
     def source_receipt(target: str, object_id: str, table_key: str,
                        row: dict[str, Any]) -> dict[str, Any]:
-        fields = (field for field in columns[table_key]
-                  if field in SOURCE_HEADERS[table_key])
+        fields = columns[table_key]
         return {
             "target": target, "objectId": object_id, "fileName": name,
             "table": sources[table_key]["name"], "sourceRow": row["rowNumber"],

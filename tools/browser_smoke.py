@@ -79,8 +79,13 @@ def main(argv: list[str] | None = None) -> int:
                         if(gate.holdNext&&url.includes("/api/import/apply")){
                           gate.holdNext=false;
                           gate.waiting=true;
+                          document.documentElement.dataset.simApplyGate="waiting";
                           await new Promise(resolve=>{
-                            gate.release=()=>{gate.waiting=false;resolve();};
+                            gate.release=()=>{
+                              gate.waiting=false;
+                              document.documentElement.dataset.simApplyGate="released";
+                              resolve();
+                            };
                           });
                         }
                         return response;
@@ -111,7 +116,8 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#preview-documentation-build")).to_be_enabled(timeout=20000)
                     page.evaluate("window.__simApplyGate.holdNext=true")
                     page.locator("#preview-documentation-build").click()
-                    page.wait_for_function("window.__simApplyGate.waiting", timeout=30000)
+                    expect(page.locator("html")).to_have_attribute(
+                        "data-sim-apply-gate", "waiting", timeout=30000)
                     with page.expect_response("**/api/import/inspect", timeout=20000) as broken_preview:
                         page.locator("#preview-file").set_input_files({
                             "name": "preview-source-b.xlsx",
@@ -156,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#external-plan-button")).to_be_enabled(timeout=12000)
                     page.evaluate("window.__simApplyGate.holdNext=true")
                     page.locator("#external-plan-button").click()
-                    page.wait_for_function("window.__simApplyGate.waiting", timeout=30000)
+                    expect(page.locator("html")).to_have_attribute(
+                        "data-sim-apply-gate", "waiting", timeout=30000)
                     page.locator("#external-files").set_input_files({
                         "name": "elements-b.csv", "mimeType": "text/csv",
                         "buffer": b"id,kind,properties\nsource-b,network.device,{}\n",

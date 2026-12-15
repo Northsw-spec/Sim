@@ -466,6 +466,9 @@ class HttpApiTests(unittest.TestCase):
                  "kernelEventlogRequested":True}
         record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
                 "runDirectory":str(folder),"sourceBinding":binding}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
@@ -553,6 +556,9 @@ class HttpApiTests(unittest.TestCase):
                 "sourceBinding":{"kind":"LINK_FAULT","kernelEventlogRequested":True,
                     "sourceDocumentId":doc["id"],"sourceRevision":doc["revision"],
                     "sourceDocumentSha256":"a"*64}}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
@@ -790,6 +796,9 @@ class HttpApiTests(unittest.TestCase):
         record={"id":run_id,"status":"ENGINE_TESTED",
                 "manifestPath":str(manifest),
                 "runDirectory":str(folder),"sourceBinding":binding}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED",

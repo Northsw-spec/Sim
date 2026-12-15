@@ -28,8 +28,9 @@ _GENERIC_SCHEMA_BLOCKERS = frozenset({
     "UNSUPPORTED_REQUIRED_PARAMETER_TYPE",
 })
 _GENERIC_PARAMETER_VALUE_TYPES = frozenset({"bool", "int", "double", "string", "xml"})
-# These families have reviewed cross-unit scales. Other pinned NED units may
-# use an explicit literal in their declared unit; unreviewed conversions fail closed.
+# These OMNeT++ 6.4.0 unit families are backed by unitconversion.cc.
+# Other pinned NED units may use an explicit literal in their declared unit;
+# unreviewed conversions fail closed.
 _GENERIC_UNIT_SCALES = {
     "ns": ("time", Decimal("0.000000001")),
     "us": ("time", Decimal("0.000001")),
@@ -38,19 +39,33 @@ _GENERIC_UNIT_SCALES = {
     "min": ("time", Decimal("60")),
     "h": ("time", Decimal("3600")),
     "bps": ("rate", Decimal("1")),
-    "Kbps": ("rate", Decimal("1000")),
+    "kbps": ("rate", Decimal("1000")),
     "Mbps": ("rate", Decimal("1000000")),
     "Gbps": ("rate", Decimal("1000000000")),
     "Tbps": ("rate", Decimal("1000000000000")),
-    "B": ("bytes", Decimal("1")),
-    "kB": ("bytes", Decimal("1000")),
-    "MB": ("bytes", Decimal("1000000")),
-    "GB": ("bytes", Decimal("1000000000")),
+    "b": ("data", Decimal("1")),
+    "kb": ("data", Decimal("1000")),
+    "Mb": ("data", Decimal("1000000")),
+    "Gb": ("data", Decimal("1000000000")),
+    "Tb": ("data", Decimal("1000000000000")),
+    "Kib": ("data", Decimal("1024")),
+    "Mib": ("data", Decimal("1048576")),
+    "Gib": ("data", Decimal("1073741824")),
+    "Tib": ("data", Decimal("1099511627776")),
+    "B": ("data", Decimal("8")),
+    "kB": ("data", Decimal("8000")),
+    "MB": ("data", Decimal("8000000")),
+    "GB": ("data", Decimal("8000000000")),
+    "TB": ("data", Decimal("8000000000000")),
+    "KiB": ("data", Decimal("8192")),
+    "MiB": ("data", Decimal("8388608")),
+    "GiB": ("data", Decimal("8589934592")),
+    "TiB": ("data", Decimal("8796093022208")),
 }
 _GENERIC_NUMBER = r"(?P<number>[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
 _GENERIC_UNIT_LITERAL = re.compile(
     r"^" + _GENERIC_NUMBER + r"(?P<unit>"
-    r"Tbps|Gbps|Mbps|Kbps|bps|GB|MB|kB|B|min|ns|us|ms|h|s)$"
+    r"Tbps|Gbps|Mbps|kbps|bps|TiB|GiB|MiB|KiB|Tib|Gib|Mib|Kib|TB|GB|MB|kB|Tb|Gb|Mb|kb|B|b|min|ns|us|ms|h|s)$"
 )
 
 
