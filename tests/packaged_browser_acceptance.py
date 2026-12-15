@@ -978,6 +978,8 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
         page.locator(".left-panel details").nth(1).locator("summary").click()
     saved_projects.select_option(project_id)
     page.locator("#open-project").click()
+    expect(page.locator("#save-indicator")).to_contain_text(
+        "Sparat v3-projekt öppnat.", timeout=20000)
     _, reopened = product_request(page, origin, access_key, "GET",
                                   "/api/projects/" + project_id)
     document = reopened["document"]
@@ -1003,9 +1005,12 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
         page.locator("#native-run-start").click()
     accepted = run_response.value.json()
     assert run_response.value.status == 202 and accepted["status"] == "QUEUED", accepted
-    expect(page.locator("#native-run-observations")).to_be_enabled(timeout=180000)
+    completed = await_product_run(
+        page, origin, access_key, accepted["id"], {"ENGINE_TESTED"}, timeout=180)
+    expect(page.locator("#native-run-observations")).to_be_enabled(timeout=20000)
     detail = json.loads(page.locator("#native-run-detail").inner_text())
     assert detail["id"] == accepted["id"] and detail["status"] == "ENGINE_TESTED", detail
+    assert completed["status"] == detail["status"], (completed, detail)
     expect(page.locator("#native-run-evidence")).to_be_enabled()
     page.locator("#native-run-observations").click()
     expect(page.locator("#native-run-observed")).to_contain_text(
