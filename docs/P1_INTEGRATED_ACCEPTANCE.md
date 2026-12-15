@@ -1,6 +1,30 @@
 # P1 – integrerad acceptans
 
-## Senaste verifierade dokumentations-HEAD — `81227bf9ab38c3729d97ae06910efd2dcbbc6e73` (2026-12-15)
+## Senaste produktkorrigeringar — exakt produktkod-HEAD `d2a28d7963fea53d795d0345b8137090bdd2b22a` (2026-12-15)
+
+PR #6 är fortsatt Draft mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Denna produktkodrevision har exakt-HEAD PASS i Static CI, Linuxpaketering och pinned OMNeT++/INET. Den här dokumentationsuppdateringen skapar en ny HEAD; verifiera den separat i [live PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+
+| Finding | Allvar | Bevisad rotorsak och faktisk korrigering | Regression / verifiering |
+|---|---|---|---|
+| Import Preview återanvände gammal approval efter stäng/öppna | MEDIUM | Sen Apply-respons fick publicera en kandidat efter att dialoggeneration och källepok ändrats. `sim-import.js` ogiltigförklarar nu generation/kandidat; gammal asynkron Preview kan inte återöppna approval. | Fördröjd autentisk importrespons, stäng/öppna, gammal approval saknas. Först CSP-blockerad harness-synkronisering ersattes med console-event, assertionen behölls. |
+| Receipt-fält kunde manipuleras utan semantisk replay-avvisning | HIGH | ICMP/LINK_FAULT-bindningen utelämnade semantiska receipt-fält och exakt typkontroll. Verifieraren kräver nu exakt fältmängd/värden/typer, appen lagrar hela kvittot och verifieringsversionen är `r0-4`. | Root-manifestreceipt muteras medan råfilshashar lämnas oförändrade; `verify_evidence` avvisar. Historiska `r0-3)-bevis kräver historisk verifierare. |
+| Proveniens saknade semantiskt kritiska källfiler | HIGH | Fyra källfiler (`channel_parameter_contracts.py`, `dhcp_source_contracts.py`, `source_semantic_contracts.py`, `app.py`) saknades i `EVIDENCE_SOURCE_FILES`; de har lagts till. | Källset-test och Static CI passerar; native source-bound probe och oberoende replay passerar. |
+| Samtidig publicering gav falskt 400 från live read-API | MEDIUM | Native journal kunde vara en rad nyare än atomiskt snapshot. Läsaren accepterar nu enbart komplett byte-exakt snapshotrad i journalen plus sekvensfönster. | Native-test tvingar snapshot ett äkta journalsteg efter; malformerade varianter avvisas. Linuxpaketerat live-flöde och native eventgränsprov passerade. |
+
+### Exakt-HEAD-matris — produktkod-HEAD `d2a28d7`
+
+- **Static CI PASS:** run [49581447004](https://github.com/Northsw-spec/Sim/actions/runs/49581447004), attempt 1; 1 172 source-only-tester, båda obligatoriska jobb och permanent-branch-governance-testet godkända.
+- **Linuxpaketering PASS:** run [49581447079](https://github.com/Northsw-spec/Sim/actions/runs/49581447079), attempt 1; paketerad canonical v3-workbench i Chromium med riktiga hashpinnade native-motorn, live-körning och replay.
+- **Pinned native PASS:** run [49581446875](https://github.com/Northsw-spec/Sim/actions/runs/49581446875), attempt 1; 99 native-/replayfall på OMNeT++ 6.4.0 / INET 4.7.0, laddad `libINET.so` SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. Native IPv4 connected-route/configurator-idempotens rapporterades `VERIFIED`; OSPF `PASS).
+- **Raw evidence:** native artifact [16900463047](https://github.com/Northsw-spec/Sim/actions/runs/49581446875/artifacts/16900463047), 51 289 913 byte, GitHub SHA-256 `4bc5e0e241967231567355190c627c43ed1942dea135aca519607859bdde66d3`; Linux app [16899189058](https://github.com/Northsw-spec/Sim/actions/runs/49581447079/artifacts/16899189058), 241 527 426 byte, SHA-256 `b5a2984514b5a3c4a74870a24802f2f5493140c5a2046830731e999e91660aa4`; Linux engine proof [16902000362](https://github.com/Northsw-spec/Sim/actions/runs/49581447079/artifacts/16902000362), 1 220 549 byte, SHA-256 `4d97b6c5be59d96feddc343a1dbdc0fb18d5f8fd6f80db3218e31f0718faa701`.
+- **G5-SIM PARTIAL:** positiv och kausalt negativ importprofil replayade med fem assertioner per körning; API-import verifierad, MappingView UI-paritet återstår. **G5-DOC PARTIAL:** dokumentationsprofil hade noll beteendeassertioner; full Apply/Save/Open- och felåterhämtningsmatris saknas.
+- **Extended A/B/D NOT_RUN:** PR-jobbet är `skipped` på pull_request; separat workflow dispatch kunde inte startas från aktuell miljö. Den bounded native-soaken är 30 batch / 15 live / 10 grupper med 20 native-körningar / 300 simulerade sekunder, inte Extended. Den visar RSS-tillväxt och saknar idle-/tracemalloc-serie; ingen minnesplatå hävdas.
+- **Ruleset 29378914 PARTIAL:** endast Python Static CI och source-only browser-smoke är administrativt obligatoriska. Native/Linux separata checks saknas. Releaseattestering `NOT_RUN`, main-only.
+
+Replay och SHA-256 ger integritet/semantisk konsistens inom verifierarens förtroendemodell, inte kryptografiskt bevis för ursprunglig motors autenticitet. Full import-/dokumentationsmatris, adapterkompositioner och Extended A/B/D återstår. Se [CURRENT_PHASE.md](CURRENT_PHASE.md) för gränser och resursmätningar. Aktiv fas förblir `P1-INTEGRATED-ACCEPTANCE / IN_PROGRESS`; §6.1 förblir `PARTIAL`.
+
+
+## Historisk verifierad dokumentations-HEAD — `81227bf9ab38c3729d97ae06910efd2dcbbc6e73` (2026-12-15)
 
 Produktkodens senaste ändring är `4bc7e9091350d6666bcd5ede136a728099a7cff4`; tre efterföljande commits fram till testad HEAD ändrade endast dokumentation. Alla tre obligatoriska PR-workflows och en separat manuellt dispatchad Extended A/B/D-körning kördes på exakt `81227bf9ab38c3729d97ae06910efd2dcbbc6e73`. Denna statusuppdatering skapar en ny dokumentationsrevision; senare exact-HEAD-checkar syns i live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
