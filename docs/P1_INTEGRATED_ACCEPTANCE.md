@@ -2,7 +2,7 @@
 
 ## Aktuell verifieringssnapshot — produktkod-HEAD 4bc7e9091350d6666bcd5ede136a728099a7cff4 (2026-12-15)
 
-Denna snapshot gäller produktkod-HEAD `4bc7e9091350d6666bcd5ede136a728099a7cff4`; den dokumentationscommit som följer är en separat SHA och måste ha sina egna exact-HEAD-körningar. Draft PR #6 är öppen mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`, branchen är `feature/p1-integrated-acceptance`. P1 är `IN_PROGRESS`, §6.1 `PARTIAL`; ingen merge eller ändring av `main`.
+Denna snapshot gäller produktkod-HEAD `4bc7e9091350d6666bcd5ede136a728099a7cff4`; dokumentationen uppdaterades separat efter kodändringarna och kan därför ha en annan HEAD-SHA. Exakta kontroller på aktuell dokumentations-HEAD framgår av live PR-checkarna. Draft PR #6 är öppen mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`, branchen är `feature/p1-integrated-acceptance`. P1 är `IN_PROGRESS`, §6.1 `PARTIAL`; ingen merge eller ändring av `main`.
 
 ### Exact-HEAD-körningar och artefakter
 
