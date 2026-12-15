@@ -313,12 +313,70 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
 
     # Explicit, source-only user approved documentation import: this graph
     # MUST NOT be passed off as an executable Ethernet network.
-    page.locator("#external-import").click()
     documentation_source = {
         "name": "documented-graph-v3.xlsx",
         "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "buffer": workbook_bytes(report_wrapper=False),
     }
+
+    # Hold delivery of the authentic product response to the UI, then cross a
+    # dialog close/reopen boundary. The old candidate must be discarded.
+    page.evaluate("""() => {
+      const originalFetch = window.fetch.bind(window);
+      let releaseApply;
+      window.__simPreviewOriginalFetch = window.fetch;
+      window.__simPreviewApplyHeld = false;
+      window.__simPreviewApplyParsed = false;
+      window.__simReleasePreviewApply = () => releaseApply?.();
+      window.fetch = async (input, init = {}) => {
+        const response = await originalFetch(input, init);
+        const path = typeof input === "string" ? input : input.url;
+        if (path.endsWith("/api/import/apply") && init.method === "POST") {
+          window.__simPreviewApplyHeld = true;
+          await new Promise(resolve => { releaseApply = resolve; });
+          const originalJson = response.json.bind(response);
+          response.json = async (...args) => {
+            const data = await originalJson(...args);
+            window.__simPreviewApplyParsed = true;
+            return data;
+          };
+        }
+        return response;
+      };
+    }""")
+    page.locator("#preview-tables").click()
+    page.evaluate("""() => {
+      window.__simPreviewCloseSeen = false;
+      document.querySelector("#preview-dialog").addEventListener(
+        "close", () => { window.__simPreviewCloseSeen = true; }, { once: true });
+    }""")
+    page.locator("#preview-file").set_input_files(documentation_source)
+    expect(page.locator("#preview-documentation-build")).to_be_enabled(timeout=20000)
+    page.locator("#preview-documentation-build").click()
+    page.wait_for_function(
+        "window.__simPreviewApplyHeld === true", timeout=30000)
+    page.locator("#preview-close").click()
+    expect(page.locator("#preview-dialog")).to_be_hidden(timeout=12000)
+    page.wait_for_function("window.__simPreviewCloseSeen === true", timeout=5000)
+    page.locator("#preview-tables").click()
+    page.evaluate("window.__simReleasePreviewApply()")
+    page.wait_for_function(
+        "window.__simPreviewApplyParsed === true", timeout=30000)
+    page.evaluate("""() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)))""")
+    expect(page.locator("#preview-documentation-approve")).to_have_count(0)
+    page.evaluate("""() => {
+      window.fetch = window.__simPreviewOriginalFetch;
+      delete window.__simPreviewOriginalFetch;
+      delete window.__simReleasePreviewApply;
+      delete window.__simPreviewApplyHeld;
+      delete window.__simPreviewApplyParsed;
+      delete window.__simPreviewCloseSeen;
+    }""")
+    page.locator("#preview-close").click()
+    expect(page.locator("#preview-dialog")).to_be_hidden(timeout=12000)
+
+    page.locator("#external-import").click()
     page.locator("#external-files").set_input_files(documentation_source)
     expect(page.locator("#external-inspect-files")).to_be_enabled(timeout=12000)
     page.locator("#external-inspect-files").click()

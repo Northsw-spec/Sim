@@ -312,6 +312,14 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     dialogGenerations.set(id,0);
     $(id).addEventListener("close",()=>dialogGenerations.set(id,dialogGenerations.get(id)+1));
   }
+  $("preview-dialog").addEventListener("close",()=>{
+    // A Preview dialog close invalidates any apply response still in flight.
+    // Reopening the dialog must never revive the prior source approval.
+    ++info.inspectionGeneration;
+    info.previewCandidate=null;
+    info.previewEpoch=null;
+    info.previewFiles=[];
+  });
   function guardApproval(id,matchesCandidate){
     const generation=dialogGenerations.get(id);
     return ()=>$(id).open && dialogGenerations.get(id)===generation && matchesCandidate();
@@ -514,7 +522,8 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         if(!decisions?.ready){error(Error(
           "Exkludera varje omappat blad och varje omappad kolumn uttryckligen."));return;}
         build.disabled=true;outcome.replaceChildren();
-        const inspection=info.inspectionGeneration,epoch=getEpoch();
+        const inspection=info.inspectionGeneration,epoch=getEpoch(),
+          dialogGeneration=dialogGenerations.get("preview-dialog");
         try{
           const candidate=await api("/api/import/apply",{
             document:makeEmptyDocument(),files:uploads,
@@ -522,7 +531,9 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
             tableDecisions:decisions.tableDecisions,
             columnDecisions:decisions.columnDecisions
           });
-          if(inspection!==info.inspectionGeneration||epoch!==getEpoch())return;
+          if(inspection!==info.inspectionGeneration||epoch!==getEpoch()||
+             dialogGeneration!==dialogGenerations.get("preview-dialog")||
+             !$("preview-dialog").open)return;
           if(candidate.documentationOnly!==true || candidate.engineCompilable!==false ||
               candidate.added?.facts!==0 || !candidate.receipt?.sourceFiles?.length)
             throw Error("Importkvittot saknar dokumentationsgräns eller originalidentitet.");
