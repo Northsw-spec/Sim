@@ -17,10 +17,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_LIB_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
 CURRENT_SOURCE_SHA256 = "1ab623654711cb8c869e79e710cf229f9ce96b8afc4c5e9e10c65f6740ef003f"
+CURRENT_CONFIGURATOR_SOURCE_SHA256 = "1bf2a88043864ee0937c2cf1b0f2bf4d832d3b52ebe29b7232e44c1df12fffe0"
 PRISTINE_LIB_SHA256 = "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096"
 OSPF_OBJECT = "inet/routing/ospfv2/Ospfv2.o"
 OBJECT = "inet/networklayer/ipv4/Ipv4RoutingTable.o"
+CONFIGURATOR_OBJECT = "inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.o"
 PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
+CONFIGURATOR_PATCH = ROOT / "tools/inet-4.7.0-ipv4-configurator-idempotence.patch"
 
 
 def digest(path: Path) -> str:
@@ -31,6 +34,11 @@ def digest(path: Path) -> str:
 def require_pristine_source(source: Path) -> None:
     if digest(source) != CURRENT_SOURCE_SHA256:
         raise ValueError("IPv4 input source is not the exact pinned INET 4.7.0 release source")
+
+
+def require_pristine_configurator_source(source: Path) -> None:
+    if digest(source) != CURRENT_CONFIGURATOR_SOURCE_SHA256:
+        raise ValueError("IPv4 configurator input source is not the exact pinned INET 4.7.0 release source")
 
 
 def require_isolated_output(build_root: Path, output: Path) -> None:
@@ -53,13 +61,15 @@ def main() -> None:
     omnet = build / "omnetpp-6.4.0"
     src = inet / "src"
     upstream = src / "inet/networklayer/ipv4/Ipv4RoutingTable.cc"
+    upstream_configurator = src / "inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.cc"
     original_lib = src / "libINET.so"
     if digest(original_lib) != PRISTINE_LIB_SHA256:
         parser.error("input library is not the original unpatched INET 4.7.0 release binary")
-    if not upstream.is_file() or not PATCH.is_file():
-        parser.error("missing pinned IPv4 source or patch")
+    if not upstream.is_file() or not upstream_configurator.is_file() or not PATCH.is_file() or not CONFIGURATOR_PATCH.is_file():
+        parser.error("missing pinned IPv4 source or product patch")
     try:
         require_pristine_source(upstream)
+        require_pristine_configurator_source(upstream_configurator)
         require_isolated_output(build, args.output.resolve())
     except ValueError as exc:
         parser.error(str(exc))
@@ -69,7 +79,7 @@ def main() -> None:
         parser.error("could not find the original INET object list")
     object_list = makefile.split(marker, 1)[1].split("\n\n", 1)[0]
     names = re.findall(r"\$O/(\S+\.o)", object_list)
-    if (len(names) < 1000 or OBJECT not in names or OSPF_OBJECT not in names
+    if (len(names) < 1000 or OBJECT not in names or CONFIGURATOR_OBJECT not in names or OSPF_OBJECT not in names
             or len(names) != len(set(names))
             or any(Path(name).is_absolute() or ".." in Path(name).parts for name in names)):
         parser.error("original release object list is incomplete, unsafe or ambiguous")
@@ -103,7 +113,20 @@ def main() -> None:
         "-o", str(compiled), str(corrected)
     ], cwd=src, check=True)
 
-    replacements = {OBJECT: compiled, OSPF_OBJECT: ospf_control / "Ospfv2.o"}
+    corrected_configurator = output / "Ipv4NetworkConfigurator.cc"
+    subprocess.run(["patch", "--fuzz=0", "--output", str(corrected_configurator),
+                    str(upstream_configurator), str(CONFIGURATOR_PATCH)], check=True)
+    compiled_configurator = output / "Ipv4NetworkConfigurator.o"
+    subprocess.run([
+        "g++", "-c", "-std=c++17", "-O3", "-DNDEBUG=1", "-g1",
+        "-ffp-contract=off", "-fPIC", "-fno-omit-frame-pointer",
+        "-DOMNETPPLIBS_IMPORT", "-DINET_EXPORT", "-I.",
+        f"-I{omnet}/include", f"-ffile-prefix-map={output}=inet/networklayer/configurator/ipv4",
+        "-o", str(compiled_configurator), str(corrected_configurator)
+    ], cwd=src, check=True)
+
+    replacements = {OBJECT: compiled, CONFIGURATOR_OBJECT: compiled_configurator,
+                    OSPF_OBJECT: ospf_control / "Ospfv2.o"}
     objects = [str(replacements.get(name, release / name)) for name in names]
     host_libraries = build / "host-deps/usr/lib/x86_64-linux-gnu"
     target = output / "libINET.so"
@@ -120,7 +143,9 @@ def main() -> None:
     ], cwd=src, check=True)
     print(f"candidate libINET.so SHA-256: {digest(target)}")
     print(f"patched Ipv4RoutingTable.cc SHA-256: {digest(corrected)}")
+    print(f"patched Ipv4NetworkConfigurator.cc SHA-256: {digest(corrected_configurator)}")
     print(f"source patch SHA-256: {digest(PATCH)}")
+    print(f"configurator patch SHA-256: {digest(CONFIGURATOR_PATCH)}")
     print("CANDIDATE ONLY: do not update a shipping engine hash until native "
           "regressions, replay and full bundle reproducibility have passed.")
 

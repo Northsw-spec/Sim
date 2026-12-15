@@ -409,7 +409,7 @@ jobs:
           mkdir -p "$HOME"
           unset SIM_ENGINE_ROOT XDG_DATA_HOME
           "$nested/Sim/Sim" --prepare-engine
-          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-f8f85c03"
+          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-4774436c"
           test -x "$engine/opp-env-venv/bin/opp_env"
           test ! -e "$nested/Sim/engine"
           "$nested/Sim/Sim" --port 18766 > "$RUNNER_TEMP/spaced-app-launch.log" 2>&1 &

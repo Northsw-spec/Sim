@@ -11479,7 +11479,7 @@
     "nedFileCount": 1262,
     "sharedLibrary": {
       "path": "src/libINET.so",
-      "sha256": "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7",
+      "sha256": "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0",
       "sizeBytes": 220972504
     },
     "sourceCommit": "dfe270b21f38856874e3ba50ef964bd557e4bb99",
@@ -11492,7 +11492,7 @@
   },
   "engineArtifacts": {
     "activateScriptSha256": "1e8716da5103f87cc0c2855bd10eda285b88ab0f90d0f8274de8ae6b1de0d215",
-    "inetLibrarySha256": "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7",
+    "inetLibrarySha256": "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0",
     "omnetppBuild": "260506-2cf25223fe",
     "omnetppVersion": "6.4.0",
     "oppEnvPath": "opp-env-venv/bin/opp_env",

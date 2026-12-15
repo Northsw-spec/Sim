@@ -37,9 +37,9 @@ COMPOSITION_BLOCKS: tuple[UnverifiedComposition, ...] = (
 )
 
 
-# SHA-256 of INET 4.7.0 with tools/inet-4.7.0-ospfv2-carrier.patch,
-# independently pinned again when the native runner opens libINET.so.
-OSPF_CARRIER_INET_LIBRARY_SHA256 = "f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7"
+# SHA-256 of the product INET 4.7.0 library with the OSPF carrier and IPv4
+# route-idempotence patches, independently pinned when the native runner opens it.
+PRODUCT_INET_LIBRARY_SHA256 = "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0"
 
 
 def _verified_ospf_reconnect(document: Mapping[str, Any], link: Mapping[str, Any],
@@ -110,7 +110,7 @@ def require_verified_compositions(
                 continue
             if (rule.identity == "inet-4.7.0-ospfv2-physical-reconnect-v1"
                     and inventory.get("engineArtifacts", {}).get("inetLibrarySha256")
-                    == OSPF_CARRIER_INET_LIBRARY_SHA256
+                    == PRODUCT_INET_LIBRARY_SHA256
                     and _verified_ospf_reconnect(document, link, node_types, elements)):
                 continue
             raise DocumentError(

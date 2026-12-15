@@ -262,6 +262,7 @@
     "tools/ci_require_engine.py",
     "tools/classify_inet_models.py",
     "tools/documentation_source_fixture.py",
+    "tools/inet-4.7.0-ipv4-configurator-idempotence.patch",
     "tools/inet-4.7.0-ipv4-netmask-idempotence.patch",
     "tools/inet-4.7.0-ospfv2-carrier.patch",
     "tools/inventory_inet.py",

@@ -28,9 +28,9 @@ from tools.verify_evidence import sha256, verify_evidence
 INVENTORY = ROOT / "capabilities/inet-4.7.0.json"
 SOURCE = ROOT / "tests/native/OspfCarrierProbe.cc"
 HOOK = "libOspfCarrierProbe.so"
-IPV4_SHIM = "libIpv4NetmaskIdempotent.so"
 IPV4_SOURCE = ROOT / "tests/native/Ipv4NetmaskIdempotent.cc"
 IPV4_PATCH = ROOT / "tools/inet-4.7.0-ipv4-netmask-idempotence.patch"
+CONFIGURATOR_PATCH = ROOT / "tools/inet-4.7.0-ipv4-configurator-idempotence.patch"
 PREFIX = "SIM_OSPF_CARRIER_V1\t"
 SCHEDULE = (
     ("42.25", "1"), ("43.25", "1"), ("49.25", "0"), ("52.25", "0"),
@@ -42,27 +42,45 @@ REPLIES = (True, False, True, False, True)
 
 
 def verify_candidate_patch(engine):
-    """Fail closed unless the C++ test implementation exactly matches the source patch."""
-    source = engine / "inet-4.7.0/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc"
-    relative = Path("src/inet/networklayer/ipv4/Ipv4RoutingTable.cc")
-    original = source.read_text(encoding="utf-8")
-    with TemporaryDirectory(prefix="sim-ipv4-patch-") as temp:
-        target = Path(temp) / relative
-        target.parent.mkdir(parents=True)
-        target.write_text(original, encoding="utf-8")
-        command = ["patch", "--batch", "--fuzz=0", "-p1", "--no-backup-if-mismatch",
-                   "-i", str(IPV4_PATCH)]
-        result = subprocess.run(command, cwd=temp, check=False, timeout=15,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        if result.returncode:
-            raise RuntimeError(
-                f"pinned INET patch rejected (exit={result.returncode}): "
-                f"stdout={result.stdout!r}; stderr={result.stderr!r}; "
-                f"sourceSha256={sha256(source)}; patchSha256={sha256(IPV4_PATCH)}"
-            )
-        if not target.is_file():
-            raise RuntimeError("patch command did not produce the expected IPv4 source file")
-        patched = target.read_text(encoding="utf-8")
+    """Prove the bundled sources equal the exact zero-fuzz pinned patches."""
+    route_source = engine / "inet-4.7.0/src/inet/networklayer/ipv4/Ipv4RoutingTable.cc"
+    config_source = engine / "inet-4.7.0/src/inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.cc"
+    route_pristine = "1ab623654711cb8c869e79e710cf229f9ce96b8afc4c5e9e10c65f6740ef003f"
+    config_pristine = "1bf2a88043864ee0937c2cf1b0f2bf4d832d3b52ebe29b7232e44c1df12fffe0"
+
+    def apply_or_reverse(source, patch_path, relative, pristine_hash):
+        current_hash = sha256(source)
+        with TemporaryDirectory(prefix="sim-ipv4-patch-") as temp:
+            target = Path(temp) / relative
+            target.parent.mkdir(parents=True)
+            target.write_bytes(source.read_bytes())
+            patched = current_hash != pristine_hash
+            command = ["patch", "--batch", "--fuzz=0", "-p1", "--no-backup-if-mismatch"]
+            if patched:
+                command.append("--reverse")
+            command += ["-i", str(patch_path)]
+            result = subprocess.run(command, cwd=temp, check=False, timeout=15,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if result.returncode:
+                raise RuntimeError(
+                    f"pinned INET patch rejected (exit={result.returncode}): "
+                    f"stdout={result.stdout!r}; stderr={result.stderr!r}; "
+                    f"sourceSha256={current_hash}; patchSha256={sha256(patch_path)}"
+                )
+            if not target.is_file():
+                raise RuntimeError("patch command did not produce the expected INET source file")
+            result_source = target.read_text(encoding="utf-8")
+            if patched and sha256(target) != pristine_hash:
+                raise RuntimeError("reversing the product patch did not recover exact upstream source")
+            return (source.read_text(encoding="utf-8") if patched else result_source)
+
+    patched = apply_or_reverse(route_source, IPV4_PATCH,
+                               Path("src/inet/networklayer/ipv4/Ipv4RoutingTable.cc"), route_pristine)
+    patched_configurator = apply_or_reverse(
+        config_source, CONFIGURATOR_PATCH,
+        Path("src/inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.cc"),
+        config_pristine,
+    )
     candidate = IPV4_SOURCE.read_text(encoding="utf-8")
     prefix = "void Ipv4RoutingTable::updateNetmaskRoutes()\n{\n"
     def method(text):
@@ -71,8 +89,12 @@ def verify_candidate_patch(engine):
         return text.split(prefix, 1)[1].split("\n}\n", 1)[0]
     if method(patched) != method(candidate):
         raise RuntimeError("Candidate implementation diverges from exact INET source patch")
-    return {"upstreamIpv4SourceSha256": sha256(source),
-            "candidateIpv4PatchSha256": sha256(IPV4_PATCH)}
+    if "if (!contains(node->routingTableNetworkInterfaces, networkInterface))" not in patched_configurator:
+        raise RuntimeError("IPv4 configurator patch does not guard duplicate active interfaces")
+    return {"upstreamIpv4SourceSha256": route_pristine,
+            "candidateIpv4PatchSha256": sha256(IPV4_PATCH),
+            "upstreamIpv4ConfiguratorSourceSha256": config_pristine,
+            "candidateIpv4ConfiguratorPatchSha256": sha256(CONFIGURATOR_PATCH)}
 
 
 def build(engine, out):
@@ -83,31 +105,24 @@ def build(engine, out):
         "g++", "-std=c++17", "-O2", "-DNDEBUG=1", "-DOMNETPPLIBS_IMPORT", "-fPIC", "-shared",
         "-I", str(engine / "inet-4.7.0/src"), "-I", str(engine / "omnetpp-6.4.0/include"),
         str(SOURCE), "-L", str(engine / "inet-4.7.0/src"), "-L", str(engine / "omnetpp-6.4.0/lib"),
-        "-lINET", "-loppsim", "-ldl", "-o", str(target),
+        "-lINET", "-loppsim", "-ldl",
+        f"-Wl,-rpath,{engine / 'inet-4.7.0/src'}",
+        f"-Wl,-rpath,{engine / 'omnetpp-6.4.0/lib'}", "-o", str(target),
     ]
     subprocess.run(command, check=True, timeout=90)
-    # Build the candidate against the same pinned shared library; never replace libINET.so.
-    candidate_command = [
-        "g++", "-std=c++17", "-O2", "-DNDEBUG=1", "-DOMNETPPLIBS_IMPORT", "-fPIC", "-shared",
-        "-I", str(engine / "inet-4.7.0/src"), "-I", str(engine / "omnetpp-6.4.0/include"),
-        str(IPV4_SOURCE), "-L", str(engine / "inet-4.7.0/src"),
-        "-L", str(engine / "omnetpp-6.4.0/lib"), "-lINET", "-loppsim",
-        "-o", str(out / IPV4_SHIM),
-    ]
-    subprocess.run(candidate_command, check=True, timeout=90)
     shutil.copyfile(SOURCE, out / SOURCE.name)
     shutil.copyfile(IPV4_SOURCE, out / IPV4_SOURCE.name)
     shutil.copyfile(IPV4_PATCH, out / IPV4_PATCH.name)
+    shutil.copyfile(CONFIGURATOR_PATCH, out / CONFIGURATOR_PATCH.name)
     (out / "build.json").write_text(json.dumps({
         "command": command,
-        "candidateCommand": candidate_command,
         **patch_provenance,
         "candidateSourceSha256": sha256(IPV4_SOURCE),
-        "candidateLibrarySha256": sha256(out / IPV4_SHIM),
         "compiler": subprocess.check_output(["g++", "--version"], text=True).splitlines()[0],
         "sourceSha256": sha256(SOURCE),
         "librarySha256": sha256(target),
         "inetSha256": sha256(engine / "inet-4.7.0/src/libINET.so"),
+        "configuratorPatchSha256": sha256(CONFIGURATOR_PATCH),
         "productPatchSha256": sha256(ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch"),
     }, indent=2))
     return out
@@ -116,6 +131,7 @@ def build(engine, out):
 NETMASK_NED = """import inet.node.inet.StandardHost;
 import inet.node.ethernet.Eth1G;
 import inet.networklayer.ipv4.RoutingTableRecorder;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 
 simple Ipv4NetmaskProbe
 {
@@ -129,6 +145,7 @@ network NetmaskTransitions
         subject: StandardHost;
         peer[2]: StandardHost;
         recorder: RoutingTableRecorder;
+        configurator: Ipv4NetworkConfigurator;
         probe: Ipv4NetmaskProbe;
     connections:
         for i=0..1 {
@@ -140,17 +157,20 @@ NETMASK_INI = """[General]
 network = NetmaskTransitions
 sim-time-limit = 2s
 record-eventlog = true
-**.ipv4.configurator.networkConfiguratorModule = ""
+**.ipv4.configurator.networkConfiguratorModule = "configurator"
+**.subject.multicastForwarding = true
+**.configurator.config = xml("<config><multicast-route hosts='subject' groups='239.1.1.1' children='eth0'/></config>")
 """
 NETMASK_STEPS = (
     "initial eth0", "carrier-down eth1", "carrier-up eth0", "admin-down eth1",
     "admin-up-without-carrier eth1", "admin-up-with-carrier eth0",
     "host-mask eth1", "subnet-mask eth0", "metric-higher eth1",
-    "metric-equal eth0", "same-carrier eth0", "manual-after-return eth1",
+    "metric-equal eth0", "same-carrier-mroute-events 0 0", "same-carrier eth0",
+    "manual-after-return eth1",
 )
 
 
-def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=False):
+def run_netmask_transitions(engine, out, probe_build, inet_library):
     """Run an independent two-interface routing test in the native kernel."""
     out.mkdir()
     (out / "NetmaskTransitions.ned").write_text(NETMASK_NED, encoding="utf-8")
@@ -159,9 +179,6 @@ def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=Fa
         engine, out, out / "results", [inet_library, probe_build / HOOK],
         [out, engine / "inet-4.7.0/src"],
     )
-    if interpose:
-        preload = shlex.quote(str(probe_build / IPV4_SHIM))
-        native = native.replace("&& LD_DEBUG=libs ", f"&& LD_PRELOAD={preload} LD_DEBUG=libs ", 1)
     command = [
         str(engine / "opp-env-venv/bin/opp_env"), "run", "-w", str(engine),
         "--init", "--nixless-workspace", "--no-isolated", "inet-4.7.0", "omnetpp-6.4.0",
@@ -180,7 +197,6 @@ def run_netmask_transitions(engine, out, probe_build, inet_library, interpose=Fa
     (out / "launch.json").write_text(json.dumps({
         "command": launch, "inetSha256": sha256(inet_library),
         "probeSha256": sha256(probe_build / HOOK),
-        "preloadSha256": sha256(probe_build / IPV4_SHIM) if interpose else None,
     }, indent=2) + "\n")
     (out / "manifest.json").write_text(json.dumps({
         "commitSha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -221,15 +237,14 @@ def worker(engine, output, mode, probe_build):
 
     def instrument(engine_root, run, results, libraries, ned_paths):
         command = build_command(engine_root, run, results, libraries, ned_paths)
-        for name in (HOOK, SOURCE.name, IPV4_SHIM, IPV4_SOURCE.name, IPV4_PATCH.name, "build.json"):
+        for name in (HOOK, SOURCE.name, IPV4_SOURCE.name, IPV4_PATCH.name,
+                     CONFIGURATOR_PATCH.name, "build.json"):
             shutil.copyfile(probe_build / name, run / name)
         marker = "&& LD_DEBUG=libs "
         if command.count(marker) != 1:
             raise RuntimeError("Carrier probe could not identify the native launch site")
-        native_mode = "inject" if mode == "candidate" else mode
+        native_mode = mode
         libraries = str(run / HOOK)
-        if mode == "candidate":
-            libraries += ":" + str(run / IPV4_SHIM)
         return command.replace(marker, marker + f"SIM_OSPF_CARRIER_PROBE={native_mode} "
                                + f"LD_PRELOAD={shlex.quote(libraries)} ", 1)
 
@@ -246,7 +261,7 @@ def worker(engine, output, mode, probe_build):
 def read_probes(log, network, mode):
     rows = [line.removeprefix(PREFIX).split("\t") for line in log.splitlines()
             if line.startswith(PREFIX)]
-    kinds = ("before", "received", "after") if mode in {"inject", "candidate"} else ("before", "after")
+    kinds = ("before", "received", "after") if mode == "inject" else ("before", "after")
     if len(rows) != len(SCHEDULE) * len(kinds):
         raise ValueError(f"{mode}: wrong number of native observations: {len(rows)}")
     probes = []
@@ -384,6 +399,14 @@ def falsify(log, elog, rt, probes, network):
         changed = rt.replace(route_line, route_line.replace("<unspec>", "192.0.2.1"), 1)
         rejected.append(require_rejection(lambda: route_activity(changed, probes, network),
                                           "tampered routing operation"))
+    else:
+        event = probes[0]
+        injected_route = (f"-R #{event[1]} {event[0]}s {network}.Transit 192.168.61.2 "
+                          "192.168.61.0/24 <unspec> eth1\n")
+        rejected.append(require_rejection(
+            lambda: route_activity(rt + "\n" + injected_route, probes, network),
+            "tampered routing operation",
+        ))
     return rejected
 
 
@@ -423,7 +446,7 @@ def replay(engine, output):
     rubric = ping_expectations(REPLIES)
     generated = compile_document(reference_document, json.loads(INVENTORY.read_text()))
     network = generated.network_type.rsplit(".", 1)[-1]
-    for mode in ("ordinary", "control", "inject", "candidate"):
+    for mode in ("ordinary", "control", "inject"):
         path, = (output / mode).glob("scenario-*/manifest.json")
         verified = verify_evidence(path, INVENTORY, engine)
         result = json.loads(path.read_text())
@@ -442,29 +465,24 @@ def replay(engine, output):
             build_info = json.loads((path.parent / "build.json").read_text())
             library_hash = sha256(path.parent / HOOK)
             raw = result["rawFilesSha256"]
-            if (f"SIM_OSPF_CARRIER_PROBE={'inject' if mode == 'candidate' else mode} " not in result["command"]
+            if (f"SIM_OSPF_CARRIER_PROBE={mode} " not in result["command"]
                     or "LD_PRELOAD=" not in result["command"] or HOOK not in result["command"]
                     or not any("calling init:" in line and line.rstrip().endswith("/" + HOOK)
                                for line in log.splitlines())
                     or library_hash != sha256(output / "probe-build" / HOOK)
                     or library_hash != raw.get(HOOK) or library_hash != build_info["librarySha256"]
                     or sha256(SOURCE) != raw.get(SOURCE.name)
+                    or sha256(CONFIGURATOR_PATCH) != raw.get(CONFIGURATOR_PATCH.name)
+                    or sha256(CONFIGURATOR_PATCH) != build_info["candidateIpv4ConfiguratorPatchSha256"]
                     or sha256(SOURCE) != build_info["sourceSha256"]
                     or result["loadedInetLibrarySha256"] != build_info["inetSha256"]
                     or sha256(ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch") != build_info["productPatchSha256"]):
                 raise ValueError(f"{mode}: pinned test instrumentation was not authenticated")
-            if mode == "candidate":
-                if (sha256(path.parent / IPV4_SHIM) != raw.get(IPV4_SHIM)
-                        or raw.get(IPV4_SHIM) != build_info["candidateLibrarySha256"]
-                        or sha256(IPV4_SOURCE) != raw.get(IPV4_SOURCE.name)
-                        or sha256(IPV4_PATCH) != raw.get(IPV4_PATCH.name)
-                        or sha256(IPV4_PATCH) != build_info["candidateIpv4PatchSha256"]
-                        or raw.get(IPV4_SOURCE.name) != build_info["candidateSourceSha256"]
-                        or not any("calling init:" in row and row.rstrip().endswith("/" + IPV4_SHIM)
-                                   for row in log.splitlines())):
-                    raise ValueError("Candidate IPv4 interposer was not loaded or hash-verified")
-            elif IPV4_SHIM in result["command"]:
-                raise ValueError("Only the candidate run may use the IPv4 interposer")
+            if (sha256(IPV4_SOURCE) != raw.get(IPV4_SOURCE.name)
+                    or sha256(IPV4_PATCH) != raw.get(IPV4_PATCH.name)
+                    or raw.get(IPV4_SOURCE.name) != build_info["candidateSourceSha256"]
+                    or sha256(IPV4_PATCH) != build_info["candidateIpv4PatchSha256"]):
+                raise ValueError("Product source-patch comparison was not authenticated")
             snapshots[mode] = read_probes(log, network, mode)
             elog = (path.parent / "results/sim-kernel.elog").read_text()
             verify_kernel_schedule(elog, snapshots[mode])
@@ -474,11 +492,10 @@ def replay(engine, output):
         route_traces[mode] = trace
         if mode == "inject":
             connected_churn = churn
+            if any(row[0] in {"+R", "-R"} for row in churn):
+                raise ValueError("Product engine churned unchanged connected routes after delivered same-state notifications")
             rejected = falsify(log, elog, route_text, snapshots[mode], network)
             rejected.extend(falsify_identity(path, engine, result))
-        elif mode == "candidate":
-            if any(row[0] in {"+R", "-R"} for row in churn):
-                raise ValueError("Candidate still removes or reinstalls an unchanged connected IPv4 route")
         elif churn:
             raise ValueError("Unexpected route churn in carrier setter control")
         verify_routes(output, mode, result, list(REPLIES), TIMES)
@@ -501,49 +518,50 @@ def replay(engine, output):
     if [row[0:1] + row[2:] for row in snapshots["control"]] != [
             row[0:1] + row[2:] for row in snapshots["inject"]]:
         raise ValueError("Observed state or protocol activity differs from matched control")
-    if [row[0:1] + row[2:] for row in snapshots["control"]] != [
-            row[0:1] + row[2:] for row in snapshots["candidate"]]:
-        raise ValueError("Candidate affected OSPF state or route snapshots")
-    if not any(row[0] in {"+R", "-R"} for row in connected_churn):
-        raise ValueError("Unmodified product baseline did not reproduce connected-route churn")
+    if any(row[0] in {"+R", "-R"} for row in connected_churn):
+        raise ValueError("Product engine churned unchanged connected routes after delivered same-state notifications")
     for key in ("routes", "neighbors", "assertions"):
         # Scalar source lines may move when instrumentation adds kernel events.
         def semantic(mode):
             values = results[mode][key]
             return [{k: v for k, v in item.items() if k != "sourceLine"} for item in values]
-        if not semantic("ordinary") == semantic("control") == semantic("inject") == semantic("candidate"):
+        if not semantic("ordinary") == semantic("control") == semantic("inject"):
             raise ValueError(f"Same-state notifications changed {key} versus the controls")
     return {"schemaVersion": 1, "runs": results, "received": len(SCHEDULE),
             "suppressedInSetterControl": len(SCHEDULE), "snapshots": snapshots["inject"],
             "ospfAssertions": "PASS",
-            "wholeSignalIpv4Idempotence": "PARTIAL" if connected_churn else "VERIFIED",
-            "candidateIpv4ConnectedRouteIdempotence": "VERIFIED",
+            "wholeSignalIpv4Idempotence": "VERIFIED",
+            "productIpv4ConnectedRouteIdempotence": "VERIFIED",
+            "productIpv4ConfiguratorIdempotence": "VERIFIED",
             "connectedRouteChurn": connected_churn, "rejectedMutations": rejected}
 
 
 def main():
+    global INVENTORY
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--inventory", type=Path, default=INVENTORY)
     parser.add_argument("--replay", action="store_true")
     parser.add_argument("--preflight", action="store_true", help="Patch-validate and compile native probes before the full matrix")
-    parser.add_argument("--worker", choices=("ordinary", "control", "inject", "candidate"))
+    parser.add_argument("--worker", choices=("ordinary", "control", "inject"))
     parser.add_argument("--probe-build", type=Path)
     args = parser.parse_args()
+    INVENTORY = args.inventory.resolve(strict=True)
     output, engine = args.output.resolve(), args.engine_root.resolve(strict=True)
     if args.preflight:
         if args.replay or args.worker:
             parser.error("--preflight cannot be combined with --replay or --worker")
         with TemporaryDirectory(prefix="ospf-native-preflight-") as temp:
             build(engine, Path(temp) / "probe-build")
-        print("PASS: exact zero-fuzz IPv4 patch and both pinned-ABI native probes compiled")
+        print("PASS: both exact zero-fuzz IPv4 patches verified and native probe compiled")
         return 0
     if args.worker:
         return worker(engine, output, args.worker, args.probe_build)
     if not args.replay:
         output.mkdir(parents=True, exist_ok=True)
         probe_build = build(engine, output / "probe-build")
-        for mode in ("ordinary", "control", "inject", "candidate"):
+        for mode in ("ordinary", "control", "inject"):
             destination = output / mode
             destination.mkdir()
             with (destination / "runner-output.log").open("w") as stream:
@@ -552,13 +570,11 @@ def main():
                     str(destination), "--worker", mode, "--probe-build", str(probe_build),
                 ], stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=90)
         inet = engine / "inet-4.7.0/src/libINET.so"
-        run_netmask_transitions(engine, output / "netmask-original", probe_build, inet)
-        run_netmask_transitions(engine, output / "netmask-candidate", probe_build, inet, interpose=True)
+        run_netmask_transitions(engine, output / "netmask-product", probe_build, inet)
     report = replay(engine, output)
     commit = report["runs"]["ordinary"]["commitSha"]
     report["netmaskTransitions"] = {
-        "original": replay_netmask_transitions(output / "netmask-original", 13, commit=commit),
-        "candidate": replay_netmask_transitions(output / "netmask-candidate", 0, commit=commit),
+        "product": replay_netmask_transitions(output / "netmask-product", 0, commit=commit),
     }
     if not args.replay:
         (output / "carrier-report.json").write_text(json.dumps(report, indent=2) + "\n")

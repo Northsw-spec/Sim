@@ -12,7 +12,7 @@ import textwrap
 import unittest
 
 from tools.relink_inet_ipv4_netmask import (
-    require_isolated_output, require_pristine_source,
+    require_isolated_output, require_pristine_configurator_source, require_pristine_source,
 )
 
 
@@ -94,6 +94,8 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
             tampered.write_text("changed source", encoding="utf-8")
             with self.assertRaises(ValueError):
                 require_pristine_source(tampered)
+            with self.assertRaises(ValueError):
+                require_pristine_configurator_source(tampered)
 
     def test_attestation_write_permission_isolated_to_main_only_job(self):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")

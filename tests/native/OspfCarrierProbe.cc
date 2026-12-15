@@ -218,10 +218,20 @@ class Ipv4NetmaskProbe : public cSimpleModule, public cListener
 {
     const NetworkInterface *observed = nullptr;
     int removals = 0;
+    int multicastAdds = 0;
+    int multicastRemovals = 0;
 
   protected:
-    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
     {
+        if (signal == mrouteAddedSignal) {
+            ++multicastAdds;
+            return;
+        }
+        if (signal == mrouteDeletedSignal) {
+            ++multicastRemovals;
+            return;
+        }
         const auto *route = check_and_cast<const Ipv4Route *>(value);
         if (route->getSourceType() == IRoute::IFACENETMASK && route->getInterface() == observed)
             ++removals;
@@ -294,7 +304,23 @@ class Ipv4NetmaskProbe : public cSimpleModule, public cListener
         expect("metric-equal", first);
 
         NetworkInterfaceChangeDetails unchanged(first, NetworkInterface::F_CARRIER);
+        const int multicastRoutesBefore = table->getNumMulticastRoutes();
+        if (multicastRoutesBefore == 0)
+            throw cRuntimeError("IPv4 configurator probe: expected a configured multicast route");
+        table->subscribe(mrouteAddedSignal, this);
+        table->subscribe(mrouteDeletedSignal, this);
+        const int multicastAddsBefore = multicastAdds;
+        const int multicastRemovalsBefore = multicastRemovals;
         ift->emit(interfaceStateChangedSignal, &unchanged);
+        const int multicastAddsDuring = multicastAdds - multicastAddsBefore;
+        const int multicastRemovalsDuring = multicastRemovals - multicastRemovalsBefore;
+        if (multicastAddsDuring != 0 || multicastRemovalsDuring != 0 ||
+                table->getNumMulticastRoutes() != multicastRoutesBefore)
+            throw cRuntimeError("IPv4 configurator probe: same-state UP reconfigured the multicast route table");
+        std::cout << "SIM_IPV4_NETMASK_V1 same-carrier-mroute-events "
+                  << multicastRemovalsDuring << ' ' << multicastAddsDuring << std::endl;
+        table->unsubscribe(mrouteAddedSignal, this);
+        table->unsubscribe(mrouteDeletedSignal, this);
         expect("same-carrier", first);
         auto *manual = check_and_cast<Ipv4Route *>(table->createRoute());
         manual->setSourceType(IRoute::MANUAL);
