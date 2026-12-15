@@ -1169,11 +1169,54 @@ def reject_import_evidence_changes(manifest: Path, evidence: dict, verify, outpu
     (output / "rejected-replay-mutations.json").write_text(json.dumps(rejected, indent=2))
 
 
-def _assert_independent_imported_icmp(root: Path, source: dict, reachable: bool) -> None:
-    """Compare raw native scalar lines to a test-owned positive/negative oracle."""
-    scalar_path, = root.glob("*.sca")
-    network_file, = root.glob("*.ned")
-    network_name = network_file.stem
+def _assert_mapping_view_ipv4_config(root: Path, evidence: dict,
+                                         reachable: bool) -> None:
+    """Check the exact INET XML config embedded in the engine's raw INI."""
+    relative = "omnetpp.ini"
+    raw = (root / relative).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == evidence["rawFilesSha256"][relative]
+    lines = raw.decode("utf-8", errors="strict").splitlines()
+    settings = [line.partition("=")[2].strip() for line in lines
+                if line.partition("=")[0].strip() == "*.cfgConfigurator.config"]
+    assert len(settings) == 1, settings
+    match = re.fullmatch(r'xml\("(<config>.*</config>)"\)', settings[0], re.DOTALL)
+    assert match, settings[0]
+    config_xml = match.group(1).replace(chr(92) + '"', '"')
+    config = ElementTree.fromstring(config_xml)
+    addresses = config.findall(
+        "./interface[@hosts='HHostb'][@names='eth0'][@address='192.168.2.2']"
+        "[@netmask='255.255.255.0']"
+    )
+    assert len(addresses) == 1, addresses
+    routes = config.findall(
+        "./route[@hosts='RRoutera'][@destination='192.168.2.0']"
+    )
+    if reachable:
+        route, = routes
+        assert (route.get("netmask"), route.get("gateway"), route.get("interface")) == (
+            "255.255.255.0", "192.168.60.2", "eth1"
+        )
+    else:
+        assert not routes, routes
+
+
+def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
+                                      reachable: bool) -> None:
+    """Check manifest-bound raw native scalars against the independent behavior oracle."""
+    scalar_relatives = [name for name in evidence["rawFilesSha256"]
+                        if name.endswith(".sca")]
+    ned_relatives = [name for name in evidence["rawFilesSha256"]
+                     if name.endswith(".ned")]
+    assert len(scalar_relatives) == 1, scalar_relatives
+    assert len(ned_relatives) == 1, ned_relatives
+    scalar_relative, = scalar_relatives
+    ned_relative, = ned_relatives
+    scalar_path = root / scalar_relative
+    scalar_raw = scalar_path.read_bytes()
+    assert hashlib.sha256(scalar_raw).hexdigest() == evidence["rawFilesSha256"][scalar_relative]
+    ned_raw = (root / ned_relative).read_bytes()
+    assert hashlib.sha256(ned_raw).hexdigest() == evidence["rawFilesSha256"][ned_relative]
+    network_name = Path(ned_relative).stem
     modules = {}
     for identity in ("host-a", "host-b"):
         element, = [item for item in source["elements"]
@@ -1181,13 +1224,14 @@ def _assert_independent_imported_icmp(root: Path, source: dict, reachable: bool)
         modules[identity] = element["properties"]["binding"]["nedName"]
     records = []
     for line_number, line in enumerate(
-            scalar_path.read_text(encoding="utf-8", errors="strict").splitlines(), 1):
+            scalar_raw.decode("utf-8", errors="strict").splitlines(), 1):
         if line.startswith("scalar "):
             fields = shlex.split(line, posix=True)
             assert len(fields) == 4, (scalar_path, line_number, line)
             records.append({"module": fields[1], "name": fields[2],
                             "value": float(fields[3])})
     for assertion in imported_icmp_expectations(reachable)["assertions"]:
+        assert assertion["operator"] == "="
         module_id = assertion["moduleId"]
         expected_module = (network_name + "." + modules[module_id] + "." +
                            assertion["moduleSuffix"])
@@ -1196,9 +1240,48 @@ def _assert_independent_imported_icmp(root: Path, source: dict, reachable: bool)
                    record["name"] == assertion["scalar"]]
         assert len(matches) == 1, (assertion, matches)
         assert matches[0]["value"] == assertion["value"], (assertion, matches[0])
-    has_route = any(item.get("id") == "router-a-right-net"
-                    for item in source.get("facts", []))
-    assert has_route is reachable
+    routes = [item for item in source.get("facts", [])
+              if item.get("id") == "router-a-right-net"]
+    if reachable:
+        route, = routes
+        assert (route["kind"], route["ownerId"], route["data"], route["references"]) == (
+            "network.ipv4.static-route", "router-a",
+            {"destination": "192.168.2.0/24", "nextHop": "192.168.60.2"},
+            [{"role": "outgoing-interface", "targetId": "if-router-a-eth1"}],
+        )
+    else:
+        assert not routes, routes
+
+
+def _assert_mapping_view_pair(positive_output: Path, negative_output: Path) -> None:
+    """Require the negative import to differ by only its reviewed route fact."""
+    positive = json.loads((positive_output / "acceptance-receipt.json").read_bytes())
+    negative = json.loads((negative_output / "acceptance-receipt.json").read_bytes())
+    assert positive["reachable"] is True and negative["reachable"] is False
+    positive_doc = positive["reopenedDocument"]
+    negative_doc = negative["reopenedDocument"]
+    for field in ("elements", "relations", "simulation", "inetOverrides"):
+        assert positive_doc[field] == negative_doc[field], field
+    positive_route, = [fact for fact in positive_doc["facts"]
+                       if fact.get("id") == "router-a-right-net"]
+    assert positive_route["data"] == {
+        "destination": "192.168.2.0/24", "nextHop": "192.168.60.2"
+    }
+    assert positive_route["references"] == [
+        {"role": "outgoing-interface", "targetId": "if-router-a-eth1"}
+    ]
+    assert [fact for fact in positive_doc["facts"]
+            if fact.get("id") != "router-a-right-net"] == negative_doc["facts"]
+    positive_files = positive["sourceFileSha256"]
+    negative_files = negative["sourceFileSha256"]
+    assert positive_files.keys() == negative_files.keys()
+    for name in positive_files:
+        positive_raw = (positive_output / "source-files" / name).read_bytes()
+        negative_raw = (negative_output / "source-files" / name).read_bytes()
+        assert hashlib.sha256(positive_raw).hexdigest() == positive_files[name]
+        assert hashlib.sha256(negative_raw).hexdigest() == negative_files[name]
+    assert positive_files["elements.csv"] == negative_files["elements.csv"]
+    assert positive_files["facts.ods"] != negative_files["facts.ods"]
 
 
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
@@ -1261,8 +1344,8 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
                        and fact.get("ownerId") == "host-a"
                        and fact.get("data", {}).get("destinationAddress") == "192.168.2.2"]
             assert len(traffic) == 1, traffic
-            verify_imported_ipv4_dump(manifest.parent, evidence, reachable)
-            _assert_independent_imported_icmp(manifest.parent, source, reachable)
+            _assert_mapping_view_ipv4_config(manifest.parent, evidence, reachable)
+            _assert_independent_imported_icmp(manifest.parent, evidence, source, reachable)
             return
         if reachable is not None:
             receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
@@ -1358,6 +1441,7 @@ def main() -> None:
                    reachable=True, mapping_view=True)
             replay(distribution, engine, unreachable_mapping_output, args.commit,
                    *unreachable_mapping, reachable=False, mapping_view=True)
+            _assert_mapping_view_pair(mapping_output, unreachable_mapping_output)
         finally:
             if process.poll() is None:
                 process.terminate()
