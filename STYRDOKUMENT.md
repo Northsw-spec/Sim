@@ -15,7 +15,9 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **SANERINGSSTATUS 2026-12-14:** Produktens dokumentflöde är v3-only;
+> **AKTUELL IPv4-PRODUKTSTATUS 2026-12-15:** Produktmotorns OMNeT++ 6.4.0 / INET 4.7.0 `libINET.so` har relänkats med den befintliga OSPF-korrigeringen och de korrigerade IPv4-routingtabell-/konfiguratorvägarna. Produktbibliotekets SHA-256 är `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0` (221,040,064 byte). Den sexdelade motordistributionen återställdes isolerat och fokuserade native OSPF-, idempotens-, routingprioritets- och replaykontroller passerade på `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`; råarkiv SHA-256 `f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`. Detta är **fokuserad produktverifiering**, inte full P1-exit: samma slutliga PR-HEAD behöver Static/browser, Linux, hela native-matrisen/replay och tillämplig A/B/D. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`, PR #6 Draft. Historiska körningar längre ned gäller endast sina angivna SHA:n.
+>
+> **HISTORISK SANERINGSSTATUS 2026-12-14 (ersatt av aktuell status nedan):** Produktens dokumentflöde är v3-only;
 > interna NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
 > vägar är borttagna. Tio G2/G3-scenarier och fem reparationer använder direkta
 > v3-källor och bevarade separata beteendeorakel. Static CI, Chromium,

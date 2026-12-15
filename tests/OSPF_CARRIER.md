@@ -1,100 +1,97 @@
-# Pinned OSPFv2 same-state carrier acceptance
+# Pinned OSPFv2 and IPv4 route-idempotence acceptance
 
-Use the verified Sim build of OMNeT++ 6.4.0 / INET 4.7.0 (INET source
-dfe270b21f38856874e3ba50ef964bd557e4bb99). The INET release library SHA-256
-is f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7 and includes
-the existing tools/inet-4.7.0-ospfv2-carrier.patch. The product binary is used
-as installed. A separate, test-only ELF library interposes and delegates to
-native INET symbols. It is built with the pinned headers and release ABI
-(NDEBUG enabled; ModuleRefByPar layout depends on it). The build JSON archives
-the compiler, full command, binary and source hashes and patch identity.
+The product engine is OMNeT++ 6.4.0 / INET 4.7.0, with INET source commit
+`dfe270b21f38856874e3ba50ef964bd557e4bb99` and OMNeT++ source commit
+`2cf25223fee7c2386f4c610f6fcb12d9585497ab`. Current product `libINET.so`
+SHA-256 is `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`
+(size 221,040,064 bytes). It contains the existing OSPF carrier correction,
+the IPv4 connected-route delta update and the IPv4 configurator duplicate-UP
+guard. The original shipped OSPF-only library (`f8f85c…`) is retained only as
+a negative control.
 
-Run from a clean checkout:
+## Build and package provenance
 
-    python3 tests/ospf_carrier_acceptance.py --engine-root "$ENGINE" --output "$RESULTS"
-    python3 tests/ospf_carrier_acceptance.py --replay --engine-root "$ENGINE" --output "$RESULTS"
+`tools/relink_inet_ipv4_netmask.py` requires the original full Debian 13 release
+build, including the complete pinned INET release object tree. It first runs
+`tools/relink_inet_ospfv2.py` and refuses to continue unless that control
+reproduces the prior product `libINET.so` byte-for-byte. The corrected library
+then relinks the same 1,684-object release list, replacing only
+`Ospfv2.o`, `Ipv4RoutingTable.o` and `Ipv4NetworkConfigurator.o`. The selected
+compiler is GCC/G++ 14.2.0. Both IPv4 source patches apply with `--fuzz=0` after
+exact upstream source hash checks; the build manifest records each release and
+linked object hash, all compile/link commands, patched source hashes, toolchain
+and binary hash.
 
-The existing scenario runner builds the same source document and rubric in
-all three runs. Only the test process decorates its native launch. The
-ordinary run uses no extra library. The setter control and injection run
-use identical probe timers on Transit. The setter control repeats the current
-value through setCarrier(), which must produce zero deliveries. The injection
-uses the real InterfaceTable as signal source and emits interfaceStateChanged
-with a NetworkInterfaceChangeDetails object for F_CARRIER and the registered
-eth1 interface. The probe verifies the exact subscribed OSPF instance and
-records the receipt only after calling the pinned native receiveSignal body.
-No interface is disconnected or reconfigured by the extra signal itself.
+The library is inside the six-part ordinary-Git-blob package described by
+`third_party/sim_engine_linux_x86_64/manifest.json`, not an overlay, loader shim
+or runtime fallback. Acceptance restores the complete archive to a new isolated
+engine root and verifies the restored tree, runtime identity and loaded INET
+hash. The test probe can deliver/observe carrier notifications through native
+INET/OSPF event paths, but it does not replace `Ipv4RoutingTable` or its
+route-change methods.
 
-There are eleven probe events (six UP and five DOWN) starting before the
-first physical cut and continuing after both reconnects. Physical cycles
-occur at 45/90 and 110/125 seconds. The paired runs share topology, seed,
-script, traffic and timer schedule. Replay binds each receipt to the native
-registration and kernel event, checks synchronous OSPF state, neighbor and
-IPv4 route snapshots, requires real SPF and Router-LSA activity in the
-controls, and checks that probes add no SPF, Router-/Network-LSA origination
-or INTERFACE_UP dispatches. Native logs and PingApp scalar assertions check
-the two Full re-establishments, route reinstalls and traffic recovery.
-The existing three-router test separately covers intact, permanently cut,
-once-recovered and twice-recovered product runs.
+## Same-state OSPF signal proof
 
-## Observed limitation
+Run from a clean checkout and a restored product engine:
 
-A forced, otherwise valid interface signal reaches every subscriber. In the
-pinned build, Ipv4RoutingTable rebuilds connected netmask routes on the carrier
-signal, and Ipv4NodeConfigurator also refreshes IPv4 configuration on UP.
-This causes real remove/add operations during the probe event even though the
-IPv4 snapshots before and after are equal. Replay preserves and reports these
-operations separately. It checks that they balance, rejects any OSPF-route
-change or unrelated change in route history, and reports whole-signal IPv4
-idempotence as PARTIAL when the churn exists. OSPF-specific assertions can
-pass with this finding. The regular setter filters duplicate carrier values
-before broadcasting, including on the unchanged product build.
+```bash
+python3 tests/ospf_carrier_acceptance.py --engine-root "$ENGINE" --output "$RESULTS"
+python3 tests/ospf_carrier_acceptance.py --replay --engine-root "$ENGINE" --output "$RESULTS"
+```
 
-The pinned workflow retains the OSPF probe library, build metadata, .sca,
-.vec, .vci, .rt, .elog, launch logs and run manifests. Replay uses the existing
-whole-archive verifier and recomputes the OSPF assertions. Negative samples
-modify receipt identity, signal, time, counters, state, routes, or manifest
-bindings and must be rejected.
+The paired ordinary, setter-control and injected-signal runs share one source
+document, seed, traffic profile and schedule. Eleven signal events (six UP,
+five DOWN) are scheduled across real link cycles. The setter-control repeats
+the existing value through `setCarrier()` and must suppress all eleven
+redundant calls. The injection emits `interfaceStateChanged` through the real
+`InterfaceTable` for the subscribed `eth1` and `F_CARRIER`; native kernel event
+logs bind each delivery to the intended OSPF receiver. Replay verifies the
+synchronous OSPF state, neighbors, routes, SPF/LSA activity, packet assertions
+and raw route history across all three runs.
 
-## Idempotent IPv4 route candidate (test-only)
+For the product library, the eleven delivered same-state events produce no
+unnecessary `+R`/`-R` operations for unchanged connected routes. Remaining
+`*I` interface rows are classified separately. OSPF neighbor recovery, learned
+routes and ICMP behavior match the paired controls. This OSPF proof does not by
+itself cover the configurator, so the two-port test below independently checks
+its multicast route effects.
 
-The native suite additionally compiles `tests/native/Ipv4NetmaskIdempotent.cc` as a
-separate candidate interposer against exactly the pinned 4.7.0 headers and
-`libINET.so`. Its `Ipv4RoutingTable::updateNetmaskRoutes()` computes desired
-`IFACENETMASK` routes and retains existing objects if source, destination,
-netmask, gateway, interface, metric and administrative distance are unchanged.
-Only stale routes are deleted and only missing routes added. The candidate
-uses the same carrier signal injection, OSPF tests and raw route recorder as
-the unchanged product binary. Replay requires **zero +/- route operations**
-for directly connected routes at the eleven delivered same-state events;
-`*I` interface observations are still permitted. The ordinary and unchanged
-injection controls continue to run on the original verified product binary.
+## Connected-route identity, priority and legitimate changes
 
-This is an isolated **candidate**: the shipping pinned libINET.so and installed
-engine manifest are not changed. The candidate must not be presented as a
-production fix until packaging/engine provenance, other media and lifecycle
-regressions have been independently verified and adopted.
+The native two-interface fixture checks equal-prefix/equal-metric selection;
+actual carrier DOWN/UP; administrative DOWN/UP separately from carrier; UP
+without carrier; `/32` exclusion; prefix changes; metric increase and return to
+equal metric; and an explicit manual route tied with connected routes. At equal
+connected-route priority, the returning route must regain the same selection
+as the original INET ordering. The unaffected connected route must remain the
+same route object. The product test observed zero unrelated connected-route
+removals and no same-state route churn.
 
-The source-to-binary promotion path is recorded in
-`tools/inet-4.7.0-ipv4-netmask-idempotence.patch` and
-`tools/relink_inet_ipv4_netmask.py`. The latter requires the original full
-release-object tree: the shipped smaller engine bundle omits these objects.
-The relink tool requires its original objects and inputs to reproduce the
-shipping OSPF build byte for byte before replacing the IPv4 object. The
-installation remains pinned to the original library. Exact native validation is required
-before claiming the candidate passed, and complete re-attestation is needed
-before shipping a changed engine.
+A configured IPv4 multicast route is also observed around a same-state UP
+notification. The product configurator must emit zero multicast-route add and
+remove events and preserve route count. The current native result was `0 0`.
 
-## Connected routes with equal priority
+## Negative controls and raw evidence
 
-The carrier acceptance also runs a separate two-port native fixture. The
-ports share a prefix and metric. Loss and restoration of carrier on the
-first port must preserve the second port's route and reselect the first port
-when both return to equal priority. The previous delta update appended the
-returning route behind its peer and failed at carrier restoration. The
-fixture also tests separate administrative and carrier state, /32 exclusion,
-metric changes, a forced same-state signal and the priority of a manual
-route tied with the connected routes. The original library remains a
-control and emits 13 removals of the unaffected route. The corrected
-candidate must emit zero and retain its object. Replay checks the native
-observations, route-history removals and hashes of the recorded files.
+The old `f8f85c…` library was tested in a separate clean engine root. It failed
+the same-state UP configurator assertion with the expected
+`same-state UP reconfigured the multicast route table` error. This confirms
+the test distinguishes the old product binary from the corrected library.
+
+The replay rejects wrong interface/owner/signal/time, altered OSPF state or SPF
+count, wrong neighbor, missing route snapshot or recipient, duplicate receipt,
+missing native scheduler evidence, tampered route operation, wrong pinned
+library, wrong document identity and wrong raw-route digest (15 rejected
+mutations). The raw run archive retains `.sca`, `.vec`, `.vci`, `.rt`, `.elog`,
+launch/build logs, probe source/library, manifests and hash lists. On the
+restored-package run at Sim commit
+`cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`, its local archive was 1,837,368
+bytes with SHA-256
+`f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`.
+
+The separate old-library negative-control archive has SHA-256
+`a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. The
+full native matrix, G5, packaged browser/Linux E2E and same-final-HEAD CI are
+separate P1 gates. A focused pass does not mark the entire product acceptance
+or phase complete; P1 remains `IN_PROGRESS` and §6.1 remains `PARTIAL` until
+all applicable exit conditions pass.

@@ -79,13 +79,35 @@ P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. Ägaren behöver en skyldighet till oberoende granskning av workflow, grind och beviskod, eller ett obligatoriskt workflow vars källa skyddas separat från PR:n. Separata statuskontexter täcker oavsiktligt bortfall av arbetsflöden. Ruleset-grinden är öppen tills ett administrativt skydd för tillitsgränsen är verifierat.
 
-## P1 – IPv4 netmask-route idempotence: testisolerad kandidat
+## P1 – IPv4 netmask-route idempotence: produktpaketerad fokuserad verifiering
 
-Källgranskning av pinnad INET 4.7.0 visar att `Ipv4RoutingTable::updateNetmaskRoutes()` raderar samtliga `IFACENETMASK`-rutter och återskapar dem trots oförändrad källa, destination, mask, gateway, interface, administrativ distans och metrik. Same-state-injektionen når även `Ipv4NodeConfigurator`, vars övriga routing- och interfaceuppdateringar måste omfattas av verkliga regressioner; det räcker inte att endast kontrollera tabellen före och efter. Produktmotorn är oförändrad.
+**Status per 2026-12-15:** den korrigerade binären finns i den versionslåsta produktmotorn och har passerat fokuserad native-verifiering efter att den sexdelade produktdistributionen återställts i en separat sökväg. Detta är inte ett godkännande av hela P1 eller av den fulla native-matrisen; exact-head CI och bredare acceptans ska fortfarande passera.
 
-`tests/native/Ipv4NetmaskIdempotent.cc` implementerar en källtroget avgränsad delta-uppdatering: behåll matchande befintliga ruttobjekt, radera endast överflödiga och lägg till endast saknade. `tools/inet-4.7.0-ipv4-netmask-idempotence.patch` innehåller motsvarande källpatch mot den exakta upstreamfilen. `tests/ospf_carrier_acceptance.py` verifierar vid native-bygge att patchen appliceras med noll fuzz på återställd upstreamkälla och att dess metodtext är identisk med kandidatens implementation. Den fjärde körningen använder en **testisolerad** extra ELF-library med originalets pinnade `libINET.so` intakt. Replay kräver elva mottagna notifieringar, samma OSPF-/ICMP-/ruttsemantik som de tre originalkontrollerna och **noll +R/-R för oförändrade direktanslutna rutter** vid injektionshändelserna. `*I`-interfaceobservationer är en separat effekt och får inte förväxlas med route-operationer.
+### Bygg- och paketidentitet
 
-**Acceptansgräns:** En godkänd testkandidat betyder inte att den levererade produktmotorn har reparerats. `tools/relink_inet_ipv4_netmask.py` kan skapa en ny kandidatbinär enbart med rätt fullständigt, gammalt release-objektträd; repositoryts mindre återställningsarkiv innehåller inte dessa .o-filer. Relänkning/repackning, binärhashpinnar, source-only/Linux, positiv och negativ native-matris, G5-regressioner och replay krävs innan en produktkorrigering eller hela signalkedjans idempotens får klassificeras `VERIFIED`. Den aktuella produktstatusen är **PARTIAL**. P1 förblir `IN_PROGRESS`; ingen merge.
+- Pinned INET 4.7.0 source commit `dfe270b21f38856874e3ba50ef964bd557e4bb99`; OMNeT++ 6.4.0 source commit `2cf25223fee7c2386f4c610f6fcb12d9585497ab`.
+- Relänkningen började med den ursprungliga kompletta Debian 13/GCC 14.2.0 releaseobjektmängden. OSPF-only-kontrollbygget återskapade den gamla produktbinärens SHA-256 `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte för byte. Den slutliga relänkningen ersatte OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; alla 1 684 release-/länkobjekt har SHA-256 i byggmanifestet.
+- Produkten innehåller den befintliga `inet-4.7.0-ospfv2-carrier.patch`, `inet-4.7.0-ipv4-netmask-idempotence.patch` och `inet-4.7.0-ipv4-configurator-idempotence.patch`. Patcherna tillämpas med `--fuzz=0` mot hashkontrollerade upstream-källor.
+- Distribuerad kandidat `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, storlek 221,040,064 byte. Den gamla OSPF-produktbinären är endast en isolerad negativ kontroll.
+- Sexdelat komprimerat motorarkiv i den testade paketkandidaten: 233,986,700 byte, SHA-256 `7a3eeb1d492ca7ea548bd5040cdca7460f3aaa9614cd352d3884f6c994c4555d`. Det genererade motor-manifestet efter inlagd native-teststatus hade SHA-256 `7581fb9bf59e73ade5dbbf8d98468938c2b46e1e1bbf07632660ca498070d44b`.
+
+### Native-resultat på återställd produktdistribution
+
+Körningarna avsåg ren Sim-HEAD `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`. Testet återställde hela motorn från det sexdelade arkivet i en ny, isolerad katalog och validerade extraherat filträd och faktiskt laddat bibliotek mot inventariet. Den ordinarie OSPF-, setter-control- och injektionskörningen använde samma restaurerade produktmotor; probe-biblioteket förmedlade endast signalprov och observationsmarkörer, inte IPv4-route-implementationen.
+
+- Elva same-state-notifieringar nådde den verkliga mottagarkedjan; setter-control filtrerade elva redundanta setter-anrop. OSPF-grannskaps-, route-, SPF-/LSA- och ICMP-assertioner matchade mellan vanlig körning, control och injicerad signal.
+- Vid injektionshändelserna fanns inga `+R/-R`-operationer för oförändrade direktanslutna rutter. De kvarvarande `*I`-raderna är interfaceobservationer, inte route remove/add.
+- Tvåportsprovet verifierade initial ruttprioritet, carrier DOWN/UP, separat administrativ DOWN/UP, administrativ UP utan carrier, `/32`-uteslutning, prefixbyte, metrikändring och återgång till lika metrik. En manuell rutt med lika prefix/metrik behöll den ursprungliga tie-prioriteten. Ovidkommande route-removals: 0. Den opåverkade connected-route-pekaren bevarades; samma-state multicast-route add/remove-events: 0/0.
+- Oberoende replay accepterade rå `.rt`, `.sca`, `.vec`, `.vci`, `.elog`, körningsmanifest och motoridentitet. Femton manipulerade eller felkopplade evidensfall avvisades.
+- Negativ kontroll med den tidigare faktiska `f8f85c…`-motorn avvisade samma-state UP med det förväntade felet om multicast route-table reconfiguration.
+
+Lokalt bevarat återställt paketbevis: `work/evidence/ipv4-restored-450b4d7.tar.xz`, 1,837,368 byte, SHA-256 `f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`. Separat negativ kontroll: `work/evidence/ipv4-negative-f8.tar.gz`, SHA-256 `a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. Körnings- och buildmanifesten binder råfilerna till Sim-HEAD, INET-källrevisionen, patcharna och bibliotekshashen. Exact-head GitHub Actions ska tillhandahålla reproducerbar, nedladdningsbar CI-evidens för slutliga paketversionen.
+
+### Falsifierings- och livscykelgränser
+
+Routingtabellspatchen bygger önskade rutter med RAII, matchar alla routedefinierande attribut, behåller matchande route-objekt och tar bort endast överflödiga. Ny rutt prioriteras enligt upstreams sorteringsordning och interface-ID vid lika connected-rutter. Route-delete-signalen avges före frigöring, som i upstream. Konfiguratorpatchen hindrar upprepade UP-notifieringar från att duplicera aktiva interface eller utlösa onödig hel omkonfigurering. Native-provet täcker route selection, interface-/carrier-/admin-/prefix-/metric-förändringar samt multicast-konfiguratorns same-state-sida.
+
+Detta bevisar de listade profilerna, inte full protokollfidelitet, generell långtidssäkerhet eller frånvaro av minnesläckor. Hela obligatoriska native-matrisen, G5-regressionerna, paketerat Chromium/Linux och same-HEAD Static/Linux/native/A/B/D behöver slutligt CI-resultat innan deluppgiften får markeras VERIFIED. Därför är **PRODUCT-INTEGRATED IPV4 IDEMPOTENCE INCOMPLETE**, §6.1 **PARTIAL** och P1 **IN_PROGRESS**.
 
 ## Avgränsade G5-profiler
 

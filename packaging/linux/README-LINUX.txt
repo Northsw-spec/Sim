@@ -35,7 +35,7 @@ Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.
 ./Sim återställer motorn automatiskt första gången om --prepare-engine
 inte körts. Restore kontrollerar arkivets SHA-256, bibliotek och opp_run.
 Den kompilerade motorn installeras separat från appkatalogen, normalt i
-~/.local/share/Sim-engine-omnetpp6.4-inet4.7-f8f85c03/.
+~/.local/share/Sim-engine-omnetpp6.4-inet4.7-4774436c/.
 Motorns installationskatalog måste sakna mellanslag och & eftersom den
 medföljande opp_env-startkedjan annars inte klarar den sökvägen.
 Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure delivered same-state notifications on the original pinned INET binary."""
+"""Verify same-state notifications against the restored pinned product INET binary."""
 from __future__ import annotations
 
 import argparse

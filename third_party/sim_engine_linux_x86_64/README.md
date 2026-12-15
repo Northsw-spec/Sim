@@ -12,22 +12,26 @@ and the four exact top-level license copies before redistribution.
 
 Repository: <https://github.com/Northsw-spec/Sim>
 
-Branch: `feature/protocol-neutral-domain-v3`
+Branch: `feature/p1-integrated-acceptance`
 
-PR: <https://github.com/Northsw-spec/Sim/pull/3> (keep Draft)
+PR: <https://github.com/Northsw-spec/Sim/pull/6> (keep Draft)
 
-The clean GitHub checkout used for the real-engine verification was commit
-`16cb94fa11d404cec6ea9ac8e2063447eedc351d`. The current PR branch contains
+The earlier real-engine verification at commit
+`16cb94fa11d404cec6ea9ac8e2063447eedc351d` is a historical package baseline.
+The current PR branch contains the updated product package and manifest; its
+IPv4-specific build/test provenance is recorded below and in `manifest.json`.
+It contains
 the package at
-[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/)
-and its current [manifest](https://github.com/Northsw-spec/Sim/blob/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/manifest.json).
-The report-only commits after the test revision update results and download
-instructions; they do not change the engine archive or Sim's scenario code.
+[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/feature/p1-integrated-acceptance/third_party/sim_engine_linux_x86_64/)
+and its current [manifest](https://github.com/Northsw-spec/Sim/blob/feature/p1-integrated-acceptance/third_party/sim_engine_linux_x86_64/manifest.json).
+The paragraph above describes the historical `16cb94f` package only. The
+current package includes a changed INET library and must be identified from the
+current manifest, not from that historical snapshot.
 
 A clean branch checkout downloads all six archive parts as ordinary Git blobs:
 
 ```bash
-git clone --branch feature/protocol-neutral-domain-v3 --depth 1 \
+git clone --branch feature/p1-integrated-acceptance --depth 1 \
   https://github.com/Northsw-spec/Sim.git
 cd Sim
 git lfs ls-files
@@ -128,11 +132,26 @@ and license are included. INET and `opp_env` LGPL source and notices are also
 included. Public redistribution still carries those license obligations,
 regardless of the user's private intended use.
 
+## INET 4.7.0 product IPv4 route idempotence (2026-12-15)
+
+The active Draft PR #6 package includes the corrected product `libINET.so`:
+SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`,
+221,040,064 bytes. It was linked from the pinned full release objects after a
+byte-identical rebuild of the previous OSPF-corrected library. The package
+manifest records the source/patch hashes and the per-object build provenance.
+The focused acceptance restored the six-part package in isolation and passed
+same-state route, configurator, OSPF, route-priority and replay checks on Sim
+commit `cbe626b3c289b0c4e0409f3ca64af67bee4f6c24`. Raw evidence SHA-256:
+`f8e0cd93b0932ae3370cb7906bc0357d020852d80df14d0307e8c38be851d62c`.
+This focused proof is not the full P1 exit: the final PR HEAD still needs the
+full native matrix, exact-head Static/Linux CI and applicable A/B/D acceptance.
+
 ## INET 4.7.0 carrier-reconnect correction
 
-The package retains OMNeT++ 6.4.0 and INET upstream commit
+The historical OSPF-only package retained OMNeT++ 6.4.0 and INET upstream commit
 `dfe270b21f38856874e3ba50ef964bd557e4bb99` as its source base. The
-only modified upstream source is `src/inet/routing/ospfv2/Ospfv2.cc`.
+OSPF correction modifies `src/inet/routing/ospfv2/Ospfv2.cc`; the current
+product package also includes the two IPv4 source corrections documented above.
 [The source correction](../../tools/inet-4.7.0-ospfv2-carrier.patch)
 uses the upstream interface state machine.
 
