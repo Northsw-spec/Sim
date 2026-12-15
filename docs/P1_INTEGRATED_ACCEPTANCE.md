@@ -13,9 +13,27 @@
 > Äldre interna native-testfixturer får avvecklas först när likvärdiga v3-bevis
 > körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
-> §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
+> §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
-## Aktuell saneringsstatus – G2/G3 och interna v1/v2-kodvägar
+## Aktuell exact-head-status — produktintegrerad IPv4-idempotens
+
+**Verifierad produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` på `feature/p1-integrated-acceptance`; Draft PR #6 → `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
+
+| Kontroll | Resultat på `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` |
+|---|---|
+| Static CI + Chromium UI-smoke | **PASS**, [run 49490305815](https://github.com/Northsw-spec/Sim/actions/runs/49490305815); 1,160 Python-tester. |
+| Linux distribution + verklig INET + Chromium + replay | **PASS**, [run 49490305823](https://github.com/Northsw-spec/Sim/actions/runs/49490305823); apparkiv [16856011482](https://github.com/Northsw-spec/Sim/actions/runs/49490305823/artifacts/16856011482), 241,423,536 byte, SHA-256 `1bcab7a6c6e53423879115e4a444de15c310a655529867f66f2d8a59646dd1a2`. |
+| Pinned native OMNeT++ 6.4.0 / INET 4.7.0 | **PASS**, [run 49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863); 99 fall och oberoende replay. Råarkiv [16855193470](https://github.com/Northsw-spec/Sim/actions/runs/49490305863/artifacts/16855193470), 51,043,591 byte, SHA-256 `902be3464eb475d0a2a41d168fc088b2f8badc60a4d6baf9f83874b290df6eee`. |
+| IPv4-idempotens + OSPF-återhämtning | **PASS inom testade profiler**; pinned-native-steg 32/34 passerade. Produktbibliotek SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. |
+| Bounded native soak | **PASS**; 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs, 300-simulerat-sekunders scenario. Detta är inte Extended A/B/D. |
+| Extended A/B/D | **NOT_RUN**; PR-jobbet `skipped`, manuell dispatch blockerad av att workflowet saknas från default-branchen (GitHub 404). |
+| Releaseattestering | **NOT_RUN**; PR-jobbet `skipped` enligt main-only-villkoret. |
+| Ruleset 29378914 | **PARTIAL**; endast två Static CI-kontexter är administrativa krav. |
+
+Den tidigare current-statusdelen för G2/G3 nedan är en historisk produktrevision. Den senaste verifierade IPv4-productstatusen och dess begränsningar finns i avsnittet nedan. G5-DOC, full G5-SIM-importacceptans, bred §6.1-adapter-/protokolltäckning, Extended A/B/D, längre minnesstabilitet, ruleset-enforcement och main-attestering är fortfarande öppna. Ingen fasövergång eller merge.
+
+
+## Historisk saneringsstatus — G2/G3 och interna v1/v2-kodvägar
 
 Commit `95a58a66fb0885bd9c1da5d33a3a34d27bcaaa41` tog bort interna
 NetworkDocument v1/v2-vägar för domän, semantic, migration, EngineIR och
@@ -56,9 +74,7 @@ former. `sim/model_binding.py` har också lagts in i
 i nya native-manifest. Riktad lokal verifiering passerade 38 tester i
 `tests.test_networkdocument_schema`, `tests.test_executable_dhcp_product`,
 `tests.test_v3_scenario_provenance` och `tests.test_scenario_provenance`.
-Körningarna ovan verifierar inte den resolverfixen; nuvarande SHA måste passera
-egna [PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
-P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
+Körningarna ovan gäller SHA `79c84c3adc6c48044c31c336d0897c38392a40f9`, inte aktuell HEAD. Resolverfixen verifierades därefter på aktuell produktkodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`: Static CI passerade 1,160 Python-tester och pinned-native passerade 99 fall med råbevisreplay (se aktuell status ovan). P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 
 
@@ -79,35 +95,37 @@ P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL.
 
 PR-koden styr definitionerna och kan ändra både workflow och kontrollskript. Ägaren behöver en skyldighet till oberoende granskning av workflow, grind och beviskod, eller ett obligatoriskt workflow vars källa skyddas separat från PR:n. Separata statuskontexter täcker oavsiktligt bortfall av arbetsflöden. Ruleset-grinden är öppen tills ett administrativt skydd för tillitsgränsen är verifierat.
 
-## P1 – IPv4 netmask-route idempotence: produktpaketerad fokuserad verifiering
+## P1 – IPv4-ruttidempotens: integrerad produktverifiering på exakt HEAD
 
-**Status per 2026-12-15:** den korrigerade binären finns i den versionslåsta produktmotorn och har passerat fokuserad native-verifiering efter att den sexdelade produktdistributionen återställts i en separat sökväg. Detta är inte ett godkännande av hela P1 eller av den fulla native-matrisen; exact-head CI och bredare acceptans ska fortfarande passera.
+**Status:** produktintegrerad IPv4-idempotens är `VERIFIED` inom de listade native- och paketerade profilerna på Sim-kodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`. Detta verifierar inte hela P1: §6.1 är fortsatt `PARTIAL` och fasen `IN_PROGRESS`.
 
-### Bygg- och paketidentitet
+### Produktbinär och proveniens
 
-- Pinned INET 4.7.0 source commit `dfe270b21f38856874e3ba50ef964bd557e4bb99`; OMNeT++ 6.4.0 source commit `2cf25223fee7c2386f4c610f6fcb12d9585497ab`.
-- Relänkningen började med den ursprungliga kompletta Debian 13/GCC 14.2.0 releaseobjektmängden. OSPF-only-kontrollbygget återskapade den gamla produktbinärens SHA-256 `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte för byte. Den slutliga relänkningen ersatte OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; alla 1 684 release-/länkobjekt har SHA-256 i byggmanifestet.
-- Produkten innehåller den befintliga `inet-4.7.0-ospfv2-carrier.patch`, `inet-4.7.0-ipv4-netmask-idempotence.patch` och `inet-4.7.0-ipv4-configurator-idempotence.patch`. Patcherna tillämpas med `--fuzz=0` mot hashkontrollerade upstream-källor.
-- Distribuerad kandidat `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, storlek 221,040,064 byte. Den gamla OSPF-produktbinären är endast en isolerad negativ kontroll.
-- Sexdelat komprimerat motorarkiv i den testade paketkandidaten: 233,607,808 byte, SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`. Det genererade motor-manifestet efter inlagd native-teststatus hade SHA-256 `08f402aec1f00a576ac71988062e193694ff746227f6d739663ebd22bf99f5ef`.
+- INET-källrevision `dfe270b21f38856874e3ba50ef964bd557e4bb99`; OMNeT++-källrevision `2cf25223fee7c2386f4c610f6fcb12d9585497ab`; Debian 13 och GCC 14.2.0.
+- Relänkningen använde den fullständiga, hashkontrollerade ursprungliga releaseobjektmängden. OSPF-only-kontrollbygget återskapade den tidigare levererade `libINET.so`-hashen `f8f85c034f92573bb11b16035348009459ab866030cc021c975a589ed5da31a7` byte-identiskt. Kandidaten relänkade OSPF-, IPv4-routingtabell- och IPv4-konfiguratorobjekten; manifestet har hash för samtliga 1,684 release-/länkobjekt.
+- Noll-fuzz-patchar mot pinnad källa: `inet-4.7.0-ospfv2-carrier.patch`, `inet-4.7.0-ipv4-netmask-idempotence.patch` och `inet-4.7.0-ipv4-configurator-idempotence.patch`.
+- Distribuerad `libINET.so`: SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, 221,040,064 byte. Motorarkivet är sexdelat, 233,607,808 byte, SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`; Linux-restore verifierade alla 35,438 filträdsobjekt och att OMNeT++ 6.4.0 / INET 4.7.0 laddades från den extraherade distributionen.
+- Både exakt-HEAD Linuxpaketeringen och pinned-native-jobbet passerade på `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`. Linux-arkiv: [artifact 16856011482](https://github.com/Northsw-spec/Sim/actions/runs/49490305823/artifacts/16856011482), 241,423,536 byte, `sha256:1bcab7a6c6e53423879115e4a444de15c310a655529867f66f2d8a59646dd1a2`. Native-råarkiv: [artifact 16855193470](https://github.com/Northsw-spec/Sim/actions/runs/49490305863/artifacts/16855193470), 51,043,591 byte, `sha256:902be3464eb475d0a2a41d168fc088b2f8badc60a4d6baf9f83874b290df6eee`. Native-jobbet utförde produktkörning, 15 negativa evidence-mutationer, oberoende replay och råarkivering.
 
-### Native-resultat på återställd produktdistribution
+### Same-state-signal och verkliga förändringar
 
-Körningarna avsåg ren Sim-HEAD `979e9f01b497740037fe65acafc697cc5e007821`. Testet återställde hela motorn från det sexdelade arkivet i en ny, isolerad katalog och validerade extraherat filträd och faktiskt laddat bibliotek mot inventariet. Den ordinarie OSPF-, setter-control- och injektionskörningen använde samma restaurerade produktmotor; probe-biblioteket förmedlade endast signalprov och observationsmarkörer, inte IPv4-route-implementationen.
+Native-steg [34 i run 49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863) godkände `tests/ospf_carrier_acceptance.py` mot den riktiga återställda produktmotorn. Probe-koden förmedlar endast signalprov/observationsmarkörer; IPv4-route-implementationen är den kompilerade `libINET.so`.
 
-- Elva same-state-notifieringar nådde den verkliga mottagarkedjan; setter-control filtrerade elva redundanta setter-anrop. OSPF-grannskaps-, route-, SPF-/LSA- och ICMP-assertioner matchade mellan vanlig körning, control och injicerad signal.
-- Vid injektionshändelserna fanns inga `+R/-R`-operationer för oförändrade direktanslutna rutter. De kvarvarande `*I`-raderna är interfaceobservationer, inte route remove/add.
-- Tvåportsprovet verifierade initial ruttprioritet, carrier DOWN/UP, separat administrativ DOWN/UP, administrativ UP utan carrier, `/32`-uteslutning, prefixbyte, metrikändring och återgång till lika metrik. En manuell rutt med lika prefix/metrik behöll den ursprungliga tie-prioriteten. Ovidkommande route-removals: 0. Den opåverkade connected-route-pekaren bevarades; samma-state multicast-route add/remove-events: 0/0.
-- Oberoende replay accepterade rå `.rt`, `.sca`, `.vec`, `.vci`, `.elog`, körningsmanifest och motoridentitet. Femton manipulerade eller felkopplade evidensfall avvisades.
-- Negativ kontroll med den tidigare faktiska `f8f85c…`-motorn avvisade samma-state UP med det förväntade felet om multicast route-table reconfiguration.
+- Råresultatet klassificerar hela signalkedjans IPv4-idempotens, connected-route-idempotens och configurator-idempotens som `VERIFIED`. OSPF-assertioner och oberoende replay passerade.
+- Samma-state-signaler skapade ingen onödig connected-route `+R/-R)-omsättning. De loggade `*I)-raderna är interfaceobservationer; opåverkade connected-route-removals var 0. Samma-state multicast-route add/remove var 0/0.
+- Tvåportsprovet prövade carrier DOWN/UP, separat administrativ DOWN/UP, administrativ UP utan carrier, `/32)-hostmask, prefix-/nätmaskbyte, metrikhöjning/återställning, lika-prioritetsval och manuell lika-prefix-rutt. Ruttvalet följde pinnad INET-prioritet och opåverkad route-identitet bestod.
+- Femton förfalskade eller inkonsekventa evidence-mutationer (bl.a. interface/owner/signal/tid/OSPF-state/SPF-count/neighbor, dubblett, saknad scheduler och fel library/dokument/raw digest) avvisades.
+- Separat fokuserat återställt-paketprov på tidigare rena Sim-revisioner visade den gamla `f8f85c…`-motorn som negativ kontroll och bevarade råa `.rt`, `.sca`, `.vec`, `.vci`, `.elog` samt hashmanifest. Det beviset hör till sin egen angivna revision, inte till `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`.
 
-Lokalt bevarat återställt paketbevis: `work/evidence/ipv4-restored-979e9f0.tar.xz`, 1,835,752 byte, SHA-256 `13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`. Separat negativ kontroll: `work/evidence/ipv4-negative-f8.tar.gz`, SHA-256 `a43bfed8b0b24021488248ee445f9703fef715401793a727410aaa54cc4ef1e4`. Körnings- och buildmanifesten binder råfilerna till Sim-HEAD, INET-källrevisionen, patcharna och bibliotekshashen. Exact-head GitHub Actions ska tillhandahålla reproducerbar, nedladdningsbar CI-evidens för slutliga paketversionen.
+### Native-matris, G5 och gränser
 
-### Falsifierings- och livscykelgränser
+Pinned native-run [49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863) passerade 99 fall på OMNeT++ 6.4.0 / INET 4.7.0. Tre-router OSPF-recovery och bounded soak godkändes; råarkivet behåller körningsdata och rapporthashar. Bounded soak körde 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs och ett 300-simulerat-sekunders långt scenario. RSS start/slut var 35,364,864/63,930,368 byte och high-water 63,971,328; slutsamplingen hade noll workers och native processgrupper. Denna kortare profil saknade idle-serie/tracemalloc och bevisar varken minnesplatå eller frånvaro av läcka.
 
-Routingtabellspatchen bygger önskade rutter med RAII, matchar alla routedefinierande attribut, behåller matchande route-objekt och tar bort endast överflödiga. Ny rutt prioriteras enligt upstreams sorteringsordning och interface-ID vid lika connected-rutter. Route-delete-signalen avges före frigöring, som i upstream. Konfiguratorpatchen hindrar upprepade UP-notifieringar från att duplicera aktiva interface eller utlösa onödig hel omkonfigurering. Native-provet täcker route selection, interface-/carrier-/admin-/prefix-/metric-förändringar samt multicast-konfiguratorns same-state-sida.
+Extended A/B/D **NOT_RUN**: PR-workflowets Extended-jobb är `skipped`. Försök till manuell dispatch av `native-soak.yml` gav 404 eftersom workflowet inte är tillgängligt från default-branchen. Inga ändringar på `main` eller merge gjordes för att kringgå detta.
 
-Detta bevisar de listade profilerna, inte full protokollfidelitet, generell långtidssäkerhet eller frånvaro av minnesläckor. Hela obligatoriska native-matrisen, G5-regressionerna, paketerat Chromium/Linux och same-HEAD Static/Linux/native/A/B/D behöver slutligt CI-resultat innan deluppgiften får markeras VERIFIED. Därför är **PRODUCT-INTEGRATED IPV4 IDEMPOTENCE INCOMPLETE**, §6.1 **PARTIAL** och P1 **IN_PROGRESS**.
+G5-SIM och G5-DOC förblir **PARTIAL** utanför de avgränsade profilerna: hela importkedjans revisions-/beteendeoracle och dokumentationsimportens kompletta adversariella Apply-/lagringsmatris har inte verifierats samlat på denna revision. Browser/Linux-grinden är **PASS** på de paketerade UI- och native-kontrollerna ovan, men det gör inte importens semantiska bredd fullt verifierad. Ruleset 29378914 saknar separat obligatoriska native/Linux-checkar och lämnas oförändrat. Releaseattestering är **NOT_RUN** i PR och inväntar en legitim main-körning. Därför är P1 `IN_PROGRESS` och §6.1 `PARTIAL`.
+
+
 
 ## Avgränsade G5-profiler
 
@@ -261,7 +279,7 @@ På den första gränssnittsrevisionen passerade lokalt 1 185 tester, inklusive 
 | v3, layout och lagring | PARTIALLY_VERIFIED, behåll | `sim/projects.py` lagrar ViewLayout separat. `tests/test_import_documentation.py` sparar och öppnar Router-A och Switch-B utan portar. Både batch och live måste avvisa relationen före start. Layoutgeometri provas separat i `tests/documentation_overview_test.mjs`. |
 | EngineIR och kablar | PARTIALLY_VERIFIED, behåll | `sim/compiler.py` duplicerade gatefamiljer utanför portregistret. Direktlänkar använder nu registrets media. `tests/test_compiler_layer_boundaries.py` provar motstridiga registreringar och EthernetHub. Gatebaserad uppslagning kan inte särskilja två medier med samma gatenamn. Sådan registrering stoppas. |
 | Logiska interface | VERIFIED inom prövade kontrakt | Ny familj kräver registrering och egen modellkontroll. IPv4, association, liveinspektion och trafikstöd kräver separata adapterbevis. |
-| Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar medium till Ethernet. Länkbrott och återhämtning prövar verklig INET-tid. Samma-state carrier-signaler har en native-injektions-/replayprobe; OSPF-resultatet är stabilt men direktanslutna IPv4-rutter omsätts fortfarande av en annan lyssnare. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får ingen generell inspektionsrätt. |
+| Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar den verifierade OSPF-kompositionen till Ethernet. På `cc6d772` passerade same-state carrier-signal/replay och den produktintegrerade IPv4 connected-route/configurator-idempotensen i den listade profilen; bred OSPF- och adapterfidelitet är inte verifierad. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får ingen generell inspektionsrätt. |
 | Körning, åtkomst och evidens | PARTIALLY_VERIFIED, behåll | `sim/app.py`, `sim/live_control.py` och `tools/verify_evidence.py` avgränsar start, styrning och replay. Testa fel token, tappad kanal, trunkerat manifest och omstart enligt live- och soakproven. Resursgränser utöver dessa laster är öppna. |
 
 **G5-DOC** omfattar explicit dokumentationsimport med källceller och dokumentationsrelationer. **G5-SIM** avser separat den explicit mappade CSV/XLSX/ODS-kedjan i `tests/packaged_browser_acceptance.py`. Den äldre `c14295f`-profilens noll assertions var verkliga på den revisionen; senare bounded profiler verifierade fem scalar-/ARP-assertioner vardera samt IPv4-routingsdump och oberoende replay på `b68fb01` (se avsnittet ovan). `packetDeliveryVerifiedByTimeline: false` förblir en begränsning: testet gör inte anspråk på full paketvägstidslinje eller generell importacceptans. Aktuella exact-head-resultat anges i PR #6.
@@ -347,23 +365,13 @@ Det separata OSPF-provet bevarar varje körnings ursprungliga logg, `.rt`, scala
 
 **Fastställt användningsomfång 2026-12-13:** Sim utvecklas som en **gratis, icke-kommersiell** produkt. Kommersiell licensiering, kommersiell användning och kommersiell distribution ligger utanför den beslutade produktplanen och **är inte P1-exitvillkor**. INET:s LGPLv3-notiser, motsvarande källträd och OMNeT++ Academic Public License 1.1 ska fortfarande följas; vid eventuell vidarespridning får relevanta skyldigheter kring modifierade bibliotek, källkod och användarens rättigheter att ersätta/relänka dessa inte ignoreras. Den nuvarande strikt hashpinnade INET-installationen saknar en allmän slutanvändarväg för extern ersättning; detta redovisas som ett känt paketeringsförhållande, inte som en beställd P1-funktion eller kommersiell blockerare. Framtida uppgraderingar av den pinnade motorn ska fortsatt återskapa och verifiera patch, verkligt laddad `libINET.so`, hashmanifest och paketerade segment.
 
-## OSPF: levererad same-state carrier-signal
+## OSPF: levererad same-state carrier-signal och IPv4-idempotens
 
-[Det nya native-provet](../tests/OSPF_CARRIER.md) använder produktens pinnade
-libINET.so med en separat testbiblioteksladdning. Det skiljer en vanlig
-oförändrad setCarrier()-skrivning från en extra notifiering på samma
-InterfaceTable. Den senare når den verkliga, patchade OSPF-mottagaren.
-Rålogg och eventlogg binder mottagaren till Transit eth1 och de schemalagda
-native-händelserna. Matchad kontroll och ordinarie produktkörning använder
-samma topologi, seed och två fysiska återanslutningar.
+På exakt produktkodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` passerade native-steg 32, 34 och 39 i [pinned v3 engine run 49490305863](https://github.com/Northsw-spec/Sim/actions/runs/49490305863). Steg 34 körde `tests/ospf_carrier_acceptance.py` mot den återställda och verifierade INET 4.7.0-`libINET.so` med SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`, och därefter oberoende replay. Probe-biblioteket förmedlade endast signalprov och observationsmarkörer; route- och configurator-implementationen var produktens kompilerade `libINET.so`.
 
-OSPF-assertionerna passerade i det avgränsade Ethernet-provet. Injektionen
-orsakar ingen extra Full-övergång, OSPF-ruttinstallation, SPF-beräkning eller
-observerad LSA-origination från de instrumenterade inträdespunkterna. Hela
-signalkedjans IPv4-idempotens förblir **PARTIAL**. Den råa .rt-loggen visar
-balanserad omsättning av direktanslutna rutter hos andra lyssnare, även när
-IPv4-tabellen före och efter händelsen är identisk. Exakt HEAD, CI, råbevis
-och övriga avgränsningar redovisas i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6).
+Råresultatet gav `ospfAssertions: PASS`, `wholeSignalIpv4Idempotence: VERIFIED`, `productIpv4ConnectedRouteIdempotence: VERIFIED` och `productIpv4ConfiguratorIdempotence: VERIFIED`. Same-state-injektionen skapade ingen onödig `+R/-R`-omsättning av oförändrade connected routes. Kvarvarande `*I`-rader är interfaceobservationer; opåverkade connected-route-removals var 0 och same-state multicast add/remove 0/0. Tvåportsprovet prövade carrier, separat administrativ status, /32, prefix/nätmask, metrik, tie-priority och manuell lika-prefix-rutt. Femton manipulerade evidence-varianter avvisades. Trefaldig OSPF-grannskaps-/rutt-/paketåterhämtning passerade separat i steg 32.
+
+Detta verifierar de specificerade topologierna och inte generell OSPF-komposition, vendor-beteende eller full §6.1. Äldre rader nedan som anger route-churn och status PARTIAL avser den tidigare, oförändrade produktbinären före integreringen; de gäller inte den korrigerade produktmotorn på `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`.
 
 ## §6.1 – visionstäckning och nästa grind
 
@@ -380,7 +388,7 @@ och övriga avgränsningar redovisas i [Draft PR #6](https://github.com/Northsw-
 
 ### P1-exitbedömning
 
-Den här ändringen åtgärdar verifierade brister och täcker §6 A–D:s minimiprover i angivna profiler. En ny fysisk EthernetHub-enhetsadapter har passerat två separata native-beteendeprov med oberoende replay utan kompilatorspecialfall. Den bounded soakprofilen är också implementerad som obligatoriskt pinned-CI-steg. Extended soak, cleanup-jämförelsen och upprepad-process-resultaten är avgränsade evidensresultat; de bevisar inte obegränsad stabilitet eller generell frånvaro av minnesläckor. Den verkliga same-state OSPF-signalproben verifierar OSPF-återhämtning men visar fortfarande direktanslutna IPv4-rutter som onödigt tas bort och återläggs av en annan lyssnare. Därför är produktintegrerad IPv4-idempotens PARTIAL. §6.1:s importbredd och bredare adapterfidelitet återstår. **Kommersiell licens-/distributionsutredning är inte ett P1-hinder eftersom Sim enligt ägarens beslut är gratis och icke-kommersiell.** P1 förblir `IN_PROGRESS` tills relevanta tekniska slutjobb passerar exakt slutlig kod-head, OSPF:s gränser accepteras och ägaren beslutar fasavslut. Merga inte utan uttryckligt godkännande.
+På produktkodrevision `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf` är IPv4 route/configurator-idempotens verifierad inom de testade native-profilerna och det paketerade biblioteket; same-state, riktiga carrier-/admin-/netmask-/metrikförändringar, OSPF-återhämtning och oberoende replay passerade. Static, Linuxpaketering och pinned-native passerade på denna kodrevision. Den bounded native soakprofilen passerade men visar RSS-tillväxt och saknar idle-/tracemalloc-serie; den bevisar inte minnesplatå eller frånvaro av läcka. Extended A/B/D är NOT_RUN eftersom workflow-dispatchen gav 404 från default-branchen. G5-DOC och full G5-SIM-importacceptans, bred adapter-/protokollfidelitet, ruleset-enforcement och main-releaseattestering återstår. **Kommersiell licensiering/distribution är inte en P1-blockerare eftersom produkten är gratis och icke-kommersiell.** P1 förblir `IN_PROGRESS` och §6.1 `PARTIAL`; ingen automatisk fasövergång eller merge.
 
 ## Interaktiv motorstyrning
 
