@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -49,24 +50,47 @@ def main() -> None:
         check=True,
     )
     corrected_object = work / "Ospfv2.o"
-    subprocess.run(
-        ["g++", "-c", "-std=c++17", "-O3", "-DNDEBUG=1", "-g1", "-ffp-contract=off",
-         "-fPIC", "-fno-omit-frame-pointer", "-DOMNETPPLIBS_IMPORT", "-DINET_EXPORT",
-         "-I.", f"-I{omnet}/include", f"-ffile-prefix-map={work}=inet/routing/ospfv2",
-         "-o", str(corrected_object), str(corrected)], cwd=source_root, check=True,
-    )
+    compile_command = [
+        "g++", "-c", "-std=c++17", "-O3", "-DNDEBUG=1", "-g1", "-ffp-contract=off",
+        "-fPIC", "-fno-omit-frame-pointer", "-DOMNETPPLIBS_IMPORT", "-DINET_EXPORT",
+        "-I.", f"-I{omnet}/include", f"-ffile-prefix-map={work}=inet/routing/ospfv2",
+        "-o", str(corrected_object), str(corrected),
+    ]
+    subprocess.run(compile_command, cwd=source_root, check=True)
     release = inet / "out/gcc-release/src"
     objects = [str(corrected_object if name == OSPF_OBJECT else release / name) for name in names]
     host_libraries = build / "host-deps/usr/lib/x86_64-linux-gnu"
     library = work / "libINET.so"
-    subprocess.run(
-        ["g++", "-shared", "-fPIC", "-o", str(library), *objects, "-Wl,--no-as-needed",
-         "-Wl,--whole-archive", f"-L{host_libraries}", "-lavcodec", "-lavformat", "-lavutil",
-         "-lswresample", "-lz3", "-fopenmp", "-Wl,--no-whole-archive", "-loppenvir", "-loppsim",
-         "-lstdc++", "-lpython3.12", "-lpthread", "-ldl", "-lutil", "-lm",
-         f"-L{args.python_runtime.resolve()}/lib", f"-Wl,-rpath,{omnet}/lib", "-Wl,-rpath,.",
-         f"-Wl,-rpath,{omnet}/tools/linux.x86_64/lib", "-Wl,--export-dynamic", f"-L{omnet}/lib"],
-        cwd=source_root, check=True,
+    link_command = [
+        "g++", "-shared", "-fPIC", "-o", str(library), *objects, "-Wl,--no-as-needed",
+        "-Wl,--whole-archive", f"-L{host_libraries}", "-lavcodec", "-lavformat", "-lavutil",
+        "-lswresample", "-lz3", "-fopenmp", "-Wl,--no-whole-archive", "-loppenvir", "-loppsim",
+        "-lstdc++", "-lpython3.12", "-lpthread", "-ldl", "-lutil", "-lm",
+        f"-L{args.python_runtime.resolve(strict=True)}/lib", f"-Wl,-rpath,{omnet}/lib", "-Wl,-rpath,.",
+        f"-Wl,-rpath,{omnet}/tools/linux.x86_64/lib", "-Wl,--export-dynamic", f"-L{omnet}/lib",
+    ]
+    subprocess.run(link_command, cwd=source_root, check=True)
+    build_manifest = {
+        "schemaVersion": 1,
+        "source": {
+            "inetVersion": "4.7.0",
+            "inetCommit": "dfe270b21f38856874e3ba50ef964bd557e4bb99",
+            "upstreamLibrarySha256": UPSTREAM_LIB,
+            "ospfSourceSha256": UPSTREAM_SOURCE,
+            "ospfPatchSha256": digest(ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch"),
+            "patchedOspfSourceSha256": digest(corrected),
+        },
+        "compiler": subprocess.check_output(["g++", "--version"], text=True).splitlines()[0],
+        "pythonRuntime": sys.version.splitlines()[0],
+        "releaseObjectCount": len(names),
+        "correctedOspfObjectSha256": digest(corrected_object),
+        "compileCommand": compile_command,
+        "linkCommand": link_command,
+        "library": {"path": "libINET.so", "sha256": digest(library),
+                    "sizeBytes": library.stat().st_size},
+    }
+    (work / "build-manifest.json").write_text(
+        json.dumps(build_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(f"{digest(library)}  {library}")
     print(f"{digest(corrected)}  {corrected}")

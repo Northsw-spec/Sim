@@ -97,6 +97,17 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 require_pristine_configurator_source(tampered)
 
+    def test_ipv4_relink_records_all_release_and_replacement_object_hashes(self):
+        source = (ROOT / "tools/relink_inet_ipv4_netmask.py").read_text(encoding="utf-8")
+        self.assertIn('EXPECTED_GCC = "g++ (Debian 14.2.0-19) 14.2.0"', source)
+        self.assertIn("CANDIDATE_LIB_SHA256", source)
+        self.assertIn('"releaseObjects": release_object_sha256', source)
+        self.assertIn('"linkedObjects": linked_objects', source)
+        self.assertIn('"sha256": digest(object_path)', source)
+        self.assertIn('"compileIpv4RoutingTable": compile_route_command', source)
+        self.assertIn('"compileIpv4NetworkConfigurator": compile_configurator_command', source)
+        self.assertIn('"linkProductLibrary": link_command', source)
+
     def test_attestation_write_permission_isolated_to_main_only_job(self):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")
         header, jobs = source.split("\n" + "jobs:\n", 1)
