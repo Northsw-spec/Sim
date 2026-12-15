@@ -180,7 +180,12 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#external-add-view")).to_be_enabled(timeout=12000)
                     assert page.locator("#external-candidate-button").is_disabled(), (
                         "A delayed MappingView candidate survived source selection")
-                    assert page.locator("#count-nodes").inner_text().strip() == "0"
+                    node_count=page.locator("#count-nodes").inner_text().strip()
+                    page.screenshot(path=str(evidence / "mapping-source-switch.png"),
+                                    full_page=True)
+                    assert node_count == "0", (
+                        "Source selection mutated the untouched workbench node count: "
+                        + repr(node_count))
                     page.locator("#external-dialog").evaluate("(dialog)=>dialog.close()")
 
                     # Inspect and explicitly approve the same six-table source schema
