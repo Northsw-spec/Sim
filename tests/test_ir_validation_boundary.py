@@ -58,7 +58,9 @@ class IrValidationBoundaryTests(unittest.TestCase):
             three_family_document: (
                 "b1a86ba03080fbe350b92f2ae30c40a1060789065aa5f511a9823ae8733cc20a",
                 "cf3435117a7f539c1894f5e15612225a27ce80f444fffc82ffc884680b344a3b",
-                "656c0472ab1b94ebad7dfb319b8d84013977ef4a7df3f7804250b2c8b57777dc",
+                # The explicit INET dumpRoutes request now preserves its native
+                # route snapshot in the runner log under Cmdenv.
+                "5f842ce854e54846111c6a06f4534ec39265406ff56b61eab79684261272122e",
             ),
             directed_packet_document: (
                 "dc0e6a58a41c32322315fdb022f663f7429e2aa0bb0954ca031de36f09fe12a1",
