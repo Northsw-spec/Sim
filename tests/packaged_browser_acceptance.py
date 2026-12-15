@@ -1049,7 +1049,8 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     }, indent=2) + "\n", encoding="utf-8")
     # A new document must clear the prior run's explicit behavior rubric.
     expectations_input.fill(json.dumps(oracle, sort_keys=True))
-    page.once("dialog", lambda dialog: dialog.accept())
+    # browser_flow installs the sole dialog handler for this page; a second
+    # accept() handler would race it and emit a Playwright callback error.
     page.locator("#new-project").click()
     expect(expectations_input).to_have_value("", timeout=12000)
     expect(page.locator("#count-nodes")).to_have_text("0", timeout=12000)
