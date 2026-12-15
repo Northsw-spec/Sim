@@ -137,11 +137,6 @@ def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, d
 
     directory.mkdir(parents=True, exist_ok=True)
     source = typed_traffic_document()
-    # Use OMNeT++'s documented Cmdenv mode so INET's own dumpRoutes output is
-    # retained in the hash-bound run.log as an actual routing-table snapshot.
-    source["inetOverrides"]["settings"].append({
-        "scope": "global", "path": "cmdenv-express-mode", "value": False,
-    })
     if not reachable:
         source["facts"] = [fact for fact in source["facts"]
                            if fact["id"] != "router-a-right-net"]
@@ -1245,9 +1240,6 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
     configurator, = [item for item in source["elements"]
                      if item.get("id") == "configurator"]
     assert configurator["properties"]["binding"]["parameters"]["dumpRoutes"] is True
-    assert {"scope": "global", "path": "cmdenv-express-mode", "value": False} in (
-        source["inetOverrides"]["settings"])
-
     route_names = [name for name in evidence["rawFilesSha256"] if name.endswith(".rt")]
     assert len(route_names) == 1, route_names
     route_name, = route_names

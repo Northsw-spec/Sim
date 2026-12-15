@@ -190,6 +190,41 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertIn('cmdenv-log-level = "debug"', compiled.ini_source)
         self.assertNotIn("**.cmdenv-log-level", compiled.ini_source)
 
+    def test_native_route_dump_is_retained_in_runner_log(self):
+        document = load_fixture("direct-hosts.json")
+        compiled = compile_document(document, INVENTORY)
+        self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
+
+        # An explicit, correctly scoped request is preserved without a duplicate.
+        document["inetOverrides"]["settings"].append({
+            "scope": "global", "path": "cmdenv-express-mode", "value": False,
+        })
+        compiled = compile_document(document, INVENTORY)
+        self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
+
+    def test_native_route_dump_rejects_suppressed_or_ambiguous_logging(self):
+        for setting in (
+            {"scope": "global", "path": "cmdenv-express-mode", "value": True},
+            {"scope": "pattern", "pattern": "**", "path": "cmdenv-express-mode", "value": False},
+        ):
+            with self.subTest(setting=setting):
+                document = load_fixture("direct-hosts.json")
+                document["inetOverrides"]["settings"].append(setting)
+                with self.assertRaisesRegex(
+                    DocumentError, "ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING",
+                ):
+                    compile_document(document, INVENTORY)
+
+    def test_native_route_dump_does_not_change_runs_that_do_not_request_it(self):
+        document = load_fixture("direct-hosts.json")
+        configurator = next(
+            item for item in document["elements"]
+            if item.get("id") == "configurator"
+        )
+        configurator["properties"]["binding"]["parameters"]["dumpRoutes"] = False
+        compiled = compile_document(document, INVENTORY)
+        self.assertNotIn("cmdenv-express-mode = false", compiled.ini_source)
+
     def test_project_ini_cannot_override_engine_owned_loader_or_output_paths(self):
         for path in ("load-libs", "ned-path", "output-scalar-file", "**.sim-time-limit", "result-dir"):
             with self.subTest(path=path):
