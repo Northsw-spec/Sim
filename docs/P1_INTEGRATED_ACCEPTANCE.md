@@ -1,5 +1,59 @@
 # P1 – integrerad acceptans
 
+## Aktuell verifieringssnapshot — produktkod-HEAD 4bc7e9091350d6666bcd5ede136a728099a7cff4 (2026-12-15)
+
+Denna snapshot gäller produktkod-HEAD `4bc7e9091350d6666bcd5ede136a728099a7cff4`; den dokumentationscommit som följer är en separat SHA och måste ha sina egna exact-HEAD-körningar. Draft PR #6 är öppen mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`, branchen är `feature/p1-integrated-acceptance`. P1 är `IN_PROGRESS`, §6.1 `PARTIAL`; ingen merge eller ändring av `main`.
+
+### Exact-HEAD-körningar och artefakter
+
+| Kontroll | Resultat på `4bc7e9091350d6666bcd5ede136a728099a7cff4` |
+|---|---|
+| Static CI | **PASS**, [run 49548317325](https://github.com/Northsw-spec/Sim/actions/runs/49548317325), attempt 1. Static-jobbet körde 1 172 Python-tester; source-only Chrome-smoken passerade. Gate-steget bekräftade native- och Linux-PASS på samma PR-HEAD. Browser-artefakt [16882324141](https://github.com/Northsw-spec/Sim/actions/runs/49548317325/artifacts/16882324141), 420 524 byte, SHA-256 `dc6d8b1130e7342699b965c8f23f18f0d7c851489544aa78d2aa654320a4b501`. |
+| Linuxpaketering | **PASS**, [run 49548317169](https://github.com/Northsw-spec/Sim/actions/runs/49548317169), attempt 1. Den distribuerade Debian 13-appen startades i Chromium 156.0.8078.149 med verklig återställd INET, native-run och oberoende replay. Apparkiv [16883561114](https://github.com/Northsw-spec/Sim/actions/runs/49548317169/artifacts/16883561114), 241 523 627 byte, SHA-256 `90e39b6ed2fc063eaef894ac68f4b33865f4395f78770bdd6083210fd3212c5a`; motorbevis [16884320342](https://github.com/Northsw-spec/Sim/actions/runs/49548317169/artifacts/16884320342), 1 217 331 byte, SHA-256 `078c16ae03305b5fc1537b86000ac172212ecfc26be724daf35ab59aea6feea4`. Motorbevisets ZIP-hash och CRC validerades lokalt. |
+| Pinned native OMNeT++/INET | **PASS**, [run 49548317304](https://github.com/Northsw-spec/Sim/actions/runs/49548317304), attempt 1. Native-jobbets obligatoriska steg, råbeviskontroller och bounded soak passerade; eventjobbet för Extended A/B/D hoppades över på PR-event. Råartefakt [16885500517](https://github.com/Northsw-spec/Sim/actions/runs/49548317304/artifacts/16885500517), 51 307 107 byte, SHA-256 `d09fb09661afd3f11c171e8dccdba2ee926dfc8f8cf9d6a86d946e5bdd13aac8`. ZIP-CRC, artefakthash och inre tar.gz kunde kontrolleras; tar.gz SHA-256 `d330dc54b48af9cc556fb8b988bb47ce24ee1571f0f327a0badae1458bd9e947`, 4 745 tar-poster/3 400 filer. |
+| Releaseattestering | **NOT_RUN**. Main-only OIDC/Sigstore-jobbet hoppades korrekt över i PR. |
+| Extended A/B/D | **NOT_RUN på denna product-code-HEAD**. PR-jobbet hoppades över enligt workflowvillkoret; bounded 30/15/10-profilen nedan är inte Extended. |
+
+Alla tre huvudworkflows är `pull_request`, attempt 1, och har exakt `4bc7e9091350d6666bcd5ede136a728099a7cff4` som fullständig `head_sha`. Linux- och native-jobben slutfördes före Static-gaten; Static-gatens logg bekräftar båda. Inga äldre körningar räknas för denna snapshot.
+
+### Verklig motor, IPv4 och OSPF
+
+Native restore verifierade OMNeT++ 6.4.0 och INET 4.7.0, källmetadata `inet-4.7.0-dfe270b21f`, med den laddade produktens korrigerade `libINET.so` SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. Samma hash förekommer i Linuxens positive/negative G5-manifest och nativeproven.
+
+Native carrier-/routingprovet rapporterade `wholeSignalIpv4Idempotence=VERIFIED`, `productIpv4ConnectedRouteIdempotence=VERIFIED`, `productIpv4ConfiguratorIdempotence=VERIFIED` och `ospfAssertions=PASS`; oberoende replay gav samma resultat. Oförändrade connected routes roterades inte vid same-state-signaler; opåverkade route-removals var 0 och same-carrier multicast route add/remove var 0/0. Jobbet provade även verkliga tillståndsförändringar och separat tre-router OSPF-grannskaps-, route- och pakethämtning. Resultatet gäller profilerna i råarkivet, inte generell OSPF-komposition.
+
+### G5-SIM importkedja i den paketerade applikationen
+
+Motorbevisets ZIP-SHA verifierades mot GitHubs artifact digest. För både positiva och kausala negativa CSV/XLSX/ODS-fall matchade källfilerna sina SHA-256-kvitton, det sparade/återöppnade `NetworkDocument v3` var byte-/JSON-identiskt med körningens dokument i arkivet (revision 1), de 11 manifestbundna råfilerna hade matchande hash, och independent replay band till `4bc7e9091350d6666bcd5ede136a728099a7cff4` med fem godkända assertioner.
+
+| Fall | Run-ID / manifest-SHA-256 | Verkliga INET-resultat |
+|---|---|---|
+| Nåbar | `5569fb8c73734056978a98850c667456` / `3515aababe8b434b7616811bb396652cf1e0b2c5825370934b600deac5463e6d` | 6 ping skickade, 6 mottagna, 0 % förlust, en ARP-reply; `CUSTOM_ASSERTIONS_PASSED`. |
+| Ej nåbar kontroll | `c97c46abdf79484486fb0d998ea54c6b` / `65dc08cb0df6f608b70fb5d8914ee41ab7031f7a9ef1729e5ea7f6e7195b4256` | 6 ping skickade, 0 mottagna, 100 % förlust, 0 ARP-reply; `CUSTOM_ASSERTIONS_PASSED` för den förväntade negativa profilen. |
+
+Båda replays anger samma produktbibliotekshash, 11 råfiler och fem beteendeassertioner. Detta verifierar den avgränsade end-to-end-profilen med explicit mappning, Save/Open, verklig motor och replay. G5-SIM är fortfarande **PARTIAL** eftersom den bredare importprofil-/beteendematrisen inte är täckt. G5-DOC är **PARTIAL** eftersom den samlade fel-, Apply/Cancel-, revisionskonflikt-, fsync-, rollback- och återstartsacceptansen återstår.
+
+### Korrigeringar och fel som fångades under denna audit
+
+- Evidensverifieraren undantog tidigare alla filer med basnamnet `manifest.json`; ett nästlat manifest kunde därmed undgå hashning. Undantaget begränsas nu till rotmanifestet. Regressionen kräver hashning av nästlade manifest.
+- Native-runnern hashade alla `EVIDENCE_SOURCE_FILES`, medan offlinepaketeraren endast inkluderar `tools/source_only_manifest.json`. Fyra acceptance-harnessar saknades i allowlisten, vilket gav korrekt Linux-FAIL på run 49542417974 och Static-gate-FAIL på 49542417962. Harnessarna lades till och en regression kräver att evidenskällor ingår i source-only-paketet. Nästa körning avslöjade att listan måste vara sorterad; 49545622196/49545622171 misslyckades på den regeln. Allowlisten sorterades och exact-HEAD-kontrollerna på 4bc7e9091350d6666bcd5ede136a728099a7cff4 passerade.
+- NED-valideringen accepterade tidigare `1000ms` för ett `int @unit(s)` trots att OMNeT++ 6.4.0:s `cIntParImpl::intValue()`/ `cValue::intValueInUnit()` avvisar konverteringsfaktorn 0,001. Den korrekta negativa regressionsprofilen använder INET 4.7.0:s `Tcp.msl @unit(s)`; implementationen följer pinnad OMNeT-konverteringssemantik med exakt rationell faktor, heltalskontroll och signed-64-bit-gräns. `1000ms` avvisas, `1s` godtas.
+- Isolerade ICMP- och link-fault-prober bevarar nu ursprungligt kanoniskt dokument och typat transformkvitto; verifieraren rekonstruerar kandidaten från samma pinnade transformkälla. Proveniens krävs från journal till manifest och replay. Fyrsökningar/harnessar som ingår i evidenskällorna är pinnade i offlinepaketet.
+- Importpreview och MappingView avvisar nu svar från äldre `inspectionGeneration`; dubbla kompletta dokumentationsprofiler avvisas; UI:t exponerar inte längre unsupported `sourceIdentity`; importerade dokumentationsvärden behåller källcellens blad/rad/cell-attribution. Browser-regressionen bekräftar dessa negativa fall.
+- Independent read-only adversarial review hittade de två återstående rotorsakerna: integer-unit false acceptance och de fyra utelämnade source-only harnessarna. G5-reviewen identifierade och verifierade stale-response-race, tvetydiga sexbladsprofiler, otillåtet `sourceIdentity` och ofullständig cellproveniens; Chromium-smoken täcker dessa förändringar.
+
+### Bounded soak — resultat och tolkningsgräns
+
+Native bounded-soak på exakt `4bc7e9091350d6666bcd5ede136a728099a7cff4` tog 159,017 s: 30 batch, 15 live-sessioner, 10 samtidighetsgrupper/20 native-körningar, 76 run-records, 45 replay och 300 simulerade sekunder i långscenariot. Den rapporterade 224 trafikassertioner (178 markerade som passing), 13 492 positiva paketsampel och 12 955 native events. RSS var 35 287 040 byte vid start, 68 296 704 vid slut och 68 337 664 high-water. Vid slutet fanns 0 native processgrupper, processer och workertrådar; retained run evidence var 618 898 byte och avsiktligt kvarhållen soak-output 42 948 928 byte. Rapportens SHA-256 är `89c10eb3672f0b18c587169f4846454bbbd5c17eef5e2ba4f1b313da2c431a0d`; resource CSV `47420f92ab65af32939cb0042998ff51048181de8d52a70563b7e9343b114876`. Tracemalloc och idle-serie saknas. Ökad RSS och kvarhållen körningsevidens är observerad; detta bevisar varken minnesplatå eller en läcka.
+
+### Öppna grindar
+
+Ruleset `29378914` är aktivt men kräver endast Static CI-kontexterna `Python contracts and static checks (no engine claimed)` och `Real supported browser UI smoke (engine unavailable on purpose)`, båda via integration 15368. Det kräver inte native eller Linux separat, så den administrativa merge-grinden är **PARTIAL/öppen**. Rekommenderad ruleset-konfiguration är att även kräva stabila jobbnamen `Real OMNeT++/INET v3 integration (not an emulator)` och `Linux x86_64 app + pinned compiled INET (Debian 13)` från GitHub Actions (integration 15368); pending, skipped, cancelled och stale-head checks ska inte godtas. Rulesetet ändrades inte.
+
+Post-merge main-only OIDC/Sigstore release-attestering är **NOT_RUN** tills en legitim, godkänd main-build finns; inga PR-körningar fick `id-token: write`. Full G5-DOC, bred adapter-/protokollkomposition och Extended A/B/D på final documentation SHA återstår. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`; detta dokument medför ingen fasövergång eller merge.
+
+
+
 > **Nyast giltiga användarbeslut 2026-12-14 (ersätter tidigare felaktig UI-avveckling):**
 > Den användargodkända **YadiLab Legacy-designen med fri interaktiv topologicanvas,
 > inventering, inspektör, portar, länkar och ELK-layout är Sims ENDA publika UI på `/`**.
@@ -15,20 +69,20 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
-## Adversarial audit corrections (baseline-bound evidence)
+## Historisk adversarial auditbaslinje — fbf557f (före senaste korrigeringar)
 
 The prior exact-HEAD baseline was fbf557f52fff0ca0377ee814901c6e8dea1bfa70. Its Static CI failed only the README permanent-branch wording check (run [49511254777](https://github.com/Northsw-spec/Sim/actions/runs/49511254777)); packaged Chromium passed. Linux packaging passed in [49511254946](https://github.com/Northsw-spec/Sim/actions/runs/49511254946), and the pinned OMNeT++ 6.4.0 / INET 4.7.0 matrix passed in [49511254794](https://github.com/Northsw-spec/Sim/actions/runs/49511254794). The native raw archive is artifact 16865251693, SHA-256 127c57f52f852d8b780be9adcb58b1e20aa726e19c21ff1515bd3ce8d5bf49aa. None of that is evidence for later edits.
 
-The current audit revision adds the following code-level protections:
+The fbf557f audit baseline had started the following code-level protections; later fixes and exact-head evidence are in the current snapshot at the start of this document:
 
 - Generic NED parameter literals now check unit families for time, rate, and bytes. Other pinned NED dimensions accept only an explicit literal in the exact declared unit until conversions have a reviewed mapping. Integer conversions use exact rational arithmetic and reject fractional or out-of-range values.
 - Raw evidence hashing excludes only the root manifest.json; nested manifests are hashed and must be listed.
 - Source-bound ICMP/link-fault runs archive the canonical original NetworkDocument and a typed transform receipt inside the engine evidence. The pinned runner and independent verifier recreate the candidate from that source. Observation APIs require the run journal receipt to equal the independently replayed manifest receipt; recovered journal-only hash edits cannot establish source attribution. The pinned native workflow now runs both probe kinds through OMNeT++/INET and independent replay with status limited to ENGINE_TESTED.
 - Import preview and MappingView discard responses from older inspection generations. The UI and backend reject workbooks containing two complete named source profiles. The UI no longer offers the v3-unsupported sourceIdentity mapping. Documentation imports record source cell references for zones, layout, interfaces, metadata, nodes, and links when those cells exist.
 
-These changes do not expand protocol coverage or imply native support from structural contracts. Their exact-HEAD results are tracked in the live [PR #6 checks](https://github.com/Northsw-spec/Sim/pull/6/checks); only workflows on that final SHA count. P1 remains IN_PROGRESS, and §6.1 remains PARTIAL.
+Those historical changes did not expand protocol coverage or imply native support from structural contracts. Current exact-HEAD results and remaining limits are in the snapshot at the start of this document and in the live [PR #6 checks](https://github.com/Northsw-spec/Sim/pull/6/checks). P1 remains IN_PROGRESS; §6.1 remains PARTIAL.
 
-## Produktintegrerad IPv4-idempotens — historisk exact-head-snapshot
+## Äldre verifieringssnapshot — IPv4-idempotens fca6c5d
 
 Se [CURRENT_PHASE.md](CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision. Tabellen nedan gäller enbart angiven SHA, inte senare commits.
 
