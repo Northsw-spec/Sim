@@ -29,7 +29,7 @@ from sim.sca import expectations_require_packet_activity, inspect_result_set, pa
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
-from sim.json_contract import loads_strict  # noqa: E402
+from sim.json_contract import canonical_json_sha256, loads_strict  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
@@ -436,6 +436,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
                 raise EvidenceVerificationError(f"product extension NED source hash mismatch: {ned_type}")
     return {
         "manifestSha256": manifest_sha256,
+        "sourceDocumentContentSha256": canonical_json_sha256(source_document),
+        "assertionResultsSha256": canonical_json_sha256(recomputed),
         "verified": True,
         "status": manifest["status"],
         "commitSha": manifest["commitSha"],

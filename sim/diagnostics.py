@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
 from .domain import DocumentError, validate_document
+from .json_contract import canonical_json_sha256
 
 PASS_STATUSES = frozenset({"SCENARIO_VERIFIED", "CUSTOM_ASSERTIONS_PASSED", "REPAIR_OUTCOME_PASSED"})
 
@@ -72,7 +73,7 @@ def analyze_controlled_intervention(
     sources = [_as_graph(doc, inventory) for doc in (baseline, negative_control, intervention)]
     runs = [baseline_run, control_run, intervention_run]
     replay_keys = ("commitSha", "seed", "inetLibrarySha256", "oppRunSha256")
-    for run in runs:
+    for source, run in zip((baseline, negative_control, intervention), runs):
         replay = run.get("independentReplay")
         if (run.get("status") not in PASS_STATUSES or not isinstance(replay, Mapping)
                 or replay.get("verified") is not True
@@ -82,6 +83,22 @@ def analyze_controlled_intervention(
         if any((run.get(key) if key in run else engine_meta.get(key)) != replay.get(key)
                for key in replay_keys):
             raise DocumentError("EVIDENCE_UNVERIFIED", "replay and case provenance disagree")
+        # A document ID and seed are deliberately shared across interventions.
+        # They do not bind the evidence to the exact source or observed values.
+        # The independent verifier derives these content digests from archived
+        # input and recomputed raw scalar assertions, not a caller's pass flag.
+        try:
+            bound = (isinstance(run.get("manifestSha256"), str)
+                     and len(run["manifestSha256"]) == 64
+                     and all(c in "0123456789abcdef" for c in run["manifestSha256"])
+                     and replay.get("manifestSha256") == run["manifestSha256"]
+                     and replay.get("sourceDocumentContentSha256") == canonical_json_sha256(source)
+                     and isinstance(run.get("assertions"), list)
+                     and replay.get("assertionResultsSha256") == canonical_json_sha256(run["assertions"]))
+        except (ValueError, TypeError) as error:
+            raise DocumentError("EVIDENCE_UNVERIFIED", "invalid replay-bound content") from error
+        if not bound:
+            raise DocumentError("EVIDENCE_UNVERIFIED", "replay is not bound to the exact source and assertions")
 
     common_id = len({doc["id"] for doc in sources}) == 1
     common_seed = len({doc["simulation"]["seed"] for doc in sources}) == 1 and all(

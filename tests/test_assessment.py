@@ -51,6 +51,23 @@ class AssessmentTests(unittest.TestCase):
         scalars = evaluate_assertions(item, NAMES, [SCALAR])
         self.assertEqual(classify_assertion_result(item, scalars, evaluate_log_assertions(item, "unrelated log")), "SCENARIO_REJECTED")
 
+    def test_missing_or_substituted_log_observation_cannot_pass(self):
+        item = {**EXPECTED, "logContains": ["required marker"]}
+        scalars = evaluate_assertions(item, NAMES, [SCALAR])
+        for log_results in ([], [{"contains": "different marker", "passed": True}]):
+            with self.subTest(log_results=log_results):
+                self.assertEqual(classify_assertion_result(item, scalars, log_results), "NOT_OBSERVABLE")
+
+    def test_substituted_scalar_or_false_pass_marker_cannot_pass(self):
+        scalars = evaluate_assertions(EXPECTED, NAMES, [SCALAR])
+        for changes in ({"scalar": "other:count"}, {"moduleId": "other-host"},
+                        {"operator": "<="}, {"expected": 0}):
+            with self.subTest(changes=changes):
+                self.assertEqual(classify_assertion_result(
+                    EXPECTED, [{**scalars[0], **changes}], []), "NOT_OBSERVABLE")
+        self.assertEqual(classify_assertion_result(
+            EXPECTED, [{**scalars[0], "actual": "0", "passed": True}], []), "SCENARIO_REJECTED")
+
     def test_scalar_value_and_line_are_replayable(self):
         result = evaluate_assertions(EXPECTED, NAMES, [SCALAR])[0]
         self.assertEqual((result["actual"], result["sourceLine"], result["matches"]), ("10", 8, 1))

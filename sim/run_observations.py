@@ -215,7 +215,7 @@ class RunObservationsMixin:
         return self._observed_isolated_icmp_probe(run_id, summarize_verified_arp_counters)
 
     def observed_ethernet_pcap(self, run_id: str) -> dict[str, Any]:
-        """Actual signed per-interface Ethernet PCAP bytes, never a fake journey."""
+        """Hash-verified per-interface Ethernet PCAP bytes, never a reconstructed journey."""
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}",run_id):
             raise KeyError("run was not found")
         with self._run_operation(run_id):

@@ -152,10 +152,26 @@ def classify_assertion_result(
     validate_expectations(expectations)
     if not expectations["assertions"]:
         return "ENGINE_TESTED"
-    if len(scalar_results) != len(expectations["assertions"]):
+    required_logs = expectations.get("logContains", [])
+    if (len(scalar_results) != len(expectations["assertions"])
+            or len(log_results) != len(required_logs)):
         return "NOT_OBSERVABLE"
-    if any(item.get("matches") != 1 or item.get("actual") is None for item in scalar_results):
-        return "NOT_OBSERVABLE"
-    if all(item.get("passed") for item in scalar_results) and all(item.get("passed") for item in log_results):
+    for requirement, item in zip(expectations["assertions"], scalar_results):
+        if (not isinstance(item, Mapping)
+                or type(item.get("matches")) is not int or item["matches"] != 1
+                or item.get("actual") is None
+                or item.get("moduleId") != requirement["moduleId"]
+                or item.get("moduleSuffix") != requirement.get("moduleSuffix", "")
+                or item.get("scalar") != requirement["scalar"]
+                or item.get("operator") != requirement["operator"]
+                or item.get("expected") != requirement["value"]):
+            return "NOT_OBSERVABLE"
+    for requirement, item in zip(required_logs, log_results):
+        if not isinstance(item, Mapping) or item.get("contains") != requirement:
+            return "NOT_OBSERVABLE"
+    if (all(item.get("passed") is True
+            and _compare(item["actual"], requirement["operator"], requirement["value"])
+            for requirement, item in zip(expectations["assertions"], scalar_results))
+            and all(item.get("passed") is True for item in log_results)):
         return "SCENARIO_VERIFIED"
     return "SCENARIO_REJECTED"
