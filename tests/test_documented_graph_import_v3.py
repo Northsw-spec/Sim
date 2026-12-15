@@ -246,8 +246,9 @@ class DocumentationTopologyTests(unittest.TestCase):
         result=apply_import(payload(workbook_bytes(report_wrapper=False)),INVENTORY)
         self.assertEqual(result['added']['elements'],47)
         self.assertEqual(result['added']['relations'],46)
-        self.assertTrue(any('SRC Nodes!A2' in str(item)
-                            for item in result['receipt']['objects']))
+        node_receipt=next(item for item in result['receipt']['objects']
+                          if item['target']=='elements' and item['objectId']=='node000')
+        self.assertEqual(node_receipt['sourceCells']['nodeId'],'Nodes!A2')
 
     def test_two_complete_documentation_profiles_are_rejected_as_ambiguous(self):
         source=workbook_bytes(report_wrapper=False,both_profiles=True)

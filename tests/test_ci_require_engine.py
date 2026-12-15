@@ -200,6 +200,12 @@ class MandatoryEngineGateTests(unittest.TestCase):
             ), patch.object(guard, "check_once", return_value=states):
                 self.assertEqual(guard.main(), 1)
 
+    def test_source_bound_probe_replay_is_a_mandatory_native_gate_step(self):
+        required = (
+            "Run and independently replay source-bound ICMP and link-fault probes through pinned INET"
+        )
+        self.assertIn(required, guard.WORKFLOWS["pinned-v3-engine.yml"]["steps"])
+
     def test_job_contracts_match_actual_workflow_files(self):
         root = SCRIPT.parents[1]
         for workflow, contract in guard.WORKFLOWS.items():

@@ -126,12 +126,14 @@ def main(argv: list[str] | None = None) -> int:
                         })
                     assert broken_preview.value.status >= 400
                     page.evaluate("window.__simApplyGate.release()")
-                    page.wait_for_load_state('networkidle', timeout=10000)
-                    assert page.locator("#preview-documentation-approve").count() == 0, (
-                        "A delayed candidate from a replaced preview file remained approvable")
+                    expect(page.locator("#sim-engine-info")).to_contain_text(
+                        "Källgranskning avvisad:", timeout=12000)
                     page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
 
                     # Two complete but differently prefixed source profiles are ambiguous.
+                    # Waiting for the replacement's actual inspection response also drains
+                    # the prior released apply callback without relying on networkidle; the
+                    # authenticated UI keeps a periodic session request in flight.
                     page.locator("#preview-dialog").evaluate("(dialog)=>dialog.showModal()")
                     with page.expect_response("**/api/import/inspect", timeout=20000) as both_profiles:
                         page.locator("#preview-file").set_input_files({
@@ -143,6 +145,8 @@ def main(argv: list[str] | None = None) -> int:
                     expect(page.locator("#preview-documentation-build")).to_be_disabled(timeout=12000)
                     assert "Flera kompletta dokumentationsprofiler" in (
                         page.locator("#preview-result").inner_text())
+                    assert page.locator("#preview-documentation-approve").count() == 0, (
+                        "A delayed candidate from a replaced preview file remained approvable")
                     page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
 
                     # MappingView must also discard an apply response when the
@@ -170,7 +174,10 @@ def main(argv: list[str] | None = None) -> int:
                     })
                     expect(page.locator("#external-candidate-button")).to_be_disabled(timeout=12000)
                     page.evaluate("window.__simApplyGate.release()")
-                    page.wait_for_load_state('networkidle', timeout=10000)
+                    with page.expect_response("**/api/import/inspect", timeout=20000) as replacement_mapping:
+                        page.locator("#external-inspect-files").click()
+                    assert replacement_mapping.value.status == 200
+                    expect(page.locator("#external-add-view")).to_be_enabled(timeout=12000)
                     assert page.locator("#external-candidate-button").is_disabled(), (
                         "A delayed MappingView candidate survived source selection")
                     assert page.locator("#count-nodes").inner_text().strip() == "0"

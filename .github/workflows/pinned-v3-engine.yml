@@ -224,7 +224,7 @@ jobs:
             --evidence-root "$RUNNER_TEMP" \
             --commit "$(git rev-parse HEAD)" \
             --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
-      - name: Replay source-bound ICMP and link-fault probes through pinned INET
+      - name: Run and independently replay source-bound ICMP and link-fault probes through pinned INET
         run: |
           python3 tools/run_probe_source_acceptance.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \

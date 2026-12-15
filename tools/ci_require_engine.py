@@ -29,6 +29,7 @@ WORKFLOWS = {
             "Assert source provenance and verify all six binary parts",
             "Restore and verify compiled OMNeT++ 6.4.0 / INET 4.7.0 from supplied chunks",
             "Fail fast on exact IPv4 patch and pinned-ABI carrier probe compilation",
+            "Run and independently replay source-bound ICMP and link-fault probes through pinned INET",
             "Verify delivered same-state OSPF carrier signals and replay raw results",
             "Run bounded repeated, concurrent and long-duration native soak acceptance",
             "Confirm the runtime and extension builds preserved the pinned installation",
