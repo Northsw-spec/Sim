@@ -137,6 +137,11 @@ def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, d
 
     directory.mkdir(parents=True, exist_ok=True)
     source = typed_traffic_document()
+    # Use OMNeT++'s documented Cmdenv mode so INET's own dumpRoutes output is
+    # retained in the hash-bound run.log as an actual routing-table snapshot.
+    source["inetOverrides"]["settings"].append({
+        "scope": "global", "path": "cmdenv-express-mode", "value": False,
+    })
     if not reachable:
         source["facts"] = [fact for fact in source["facts"]
                            if fact["id"] != "router-a-right-net"]
@@ -1226,9 +1231,9 @@ def _assert_mapping_view_ipv4_config(root: Path, evidence: dict,
         assert not routes, routes
 
 
-def _assert_imported_ipv4_route_history(root: Path, evidence: dict,
+def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
                                            source: dict, reachable: bool) -> dict:
-    """Replay installed route state from the native INET RoutingTableRecorder."""
+    """Verify actual INET route-table rows and preserve its change-event log."""
     recorder, = [item for item in source["elements"]
                  if item.get("id") == "routing-recorder"]
     assert recorder["kind"] == "network.module"
@@ -1237,6 +1242,11 @@ def _assert_imported_ipv4_route_history(root: Path, evidence: dict,
     router, = [item for item in source["elements"]
                if item.get("id") == "router-a" and item.get("kind") == "network.device"]
     owner_module = router["properties"]["binding"]["nedName"]
+    configurator, = [item for item in source["elements"]
+                     if item.get("id") == "configurator"]
+    assert configurator["properties"]["binding"]["parameters"]["dumpRoutes"] is True
+    assert {"scope": "global", "path": "cmdenv-express-mode", "value": False} in (
+        source["inetOverrides"]["settings"])
 
     route_names = [name for name in evidence["rawFilesSha256"] if name.endswith(".rt")]
     assert len(route_names) == 1, route_names
@@ -1252,53 +1262,100 @@ def _assert_imported_ipv4_route_history(root: Path, evidence: dict,
     assert hashlib.sha256(ned_raw).hexdigest() == evidence["nedSha256"]
     assert b"inet.networklayer.ipv4.RoutingTableRecorder" in ned_raw
 
+    ini_raw = (root / "omnetpp.ini").read_bytes()
+    assert hashlib.sha256(ini_raw).hexdigest() == evidence["iniSha256"]
+    assert b"cmdenv-express-mode = false" in ini_raw
+
+    log_raw = (root / "run.log").read_bytes()
+    log_digest = hashlib.sha256(log_raw).hexdigest()
+    assert log_digest == evidence["rawFilesSha256"]["run.log"]
+    log_lines = log_raw.decode("utf-8", errors="strict").splitlines()
+    assert any("Printing routes of" in line for line in log_lines), (
+        "INET did not emit its configured route-table snapshot")
+
+    # INET 4.7.0's Ipv4NetworkConfigurator::dumpRoutes() calls the real
+    # IIpv4RoutingTable::printRoutingTable() after configuration and before
+    # event processing. The Node heading is the table-owning network module.
+    route_sections: dict[str, list[str]] = {}
+    current_owner = None
+    for line in log_lines:
+        node = re.search(r"\bNode\s+([^\s]+)", line)
+        if node:
+            current_owner = node.group(1)
+            route_sections[current_owner] = []
+        elif current_owner is not None:
+            route_sections[current_owner].append(line)
+    owner_paths = [owner for owner in route_sections
+                   if owner.endswith("." + owner_module)]
+    assert len(owner_paths) == 1, owner_paths
+    owner_path, = owner_paths
+    owner_lines = route_sections[owner_path]
+    assert any("-- Routing table --" in line for line in owner_lines), owner_lines
+
+    installed_routes = []
+    for line_number, line in enumerate(owner_lines, 1):
+        fields = line.split()
+        for index, token in enumerate(fields):
+            if token != "192.168.2.0":
+                continue
+            assert len(fields) >= index + 6, (line_number, line)
+            netmask, next_hop, outgoing, interface_address, metric = fields[index + 1:index + 6]
+            assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+", netmask), line
+            assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+", next_hop), line
+            assert re.fullmatch(r"[A-Za-z0-9_.:-]+", outgoing), line
+            assert re.fullmatch(r"\([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\)", interface_address), line
+            assert metric.isdigit(), line
+            installed_routes.append({
+                "destination": token, "netmask": netmask, "prefixLength": 24,
+                "nextHop": next_hop, "outgoingInterface": outgoing,
+                "interfaceAddress": interface_address[1:-1],
+                "metric": int(metric), "tableLine": line_number,
+            })
+
+    expected_route = {
+        "destination": "192.168.2.0", "netmask": "255.255.255.0",
+        "prefixLength": 24, "nextHop": "192.168.60.2",
+        "outgoingInterface": "eth1",
+    }
+    if reachable:
+        assert len(installed_routes) == 1, installed_routes
+        assert {key: installed_routes[0][key] for key in expected_route} == expected_route, (
+            owner_path, installed_routes)
+    else:
+        assert not installed_routes, installed_routes
+
+    # RoutingTableRecorder is a change log, not an initial-state snapshot: its
+    # INITSTAGE_NETWORK_LAYER hook runs after static routing initialization.
+    # Keep any target-route change events as raw evidence but do not infer the
+    # configured route's initial state from the absence of a +R record.
     route_events = []
     for line_number, line in enumerate(route_raw.decode("utf-8", errors="strict").splitlines(), 1):
         fields = line.split()
         if len(fields) < 8 or fields[0] not in {"+R", "-R", "*R"}:
             continue
-        if not fields[3].endswith("." + owner_module):
-            continue
-        if fields[5] != "192.168.2.0/24":
+        if not fields[3].endswith("." + owner_module) or fields[5] != "192.168.2.0/24":
             continue
         route_events.append({
             "timeSeconds": str(Decimal(fields[2].removesuffix("s"))),
-            "operation": fields[0],
-            "ownerPath": fields[3],
-            "destinationPrefix": fields[5],
-            "nextHop": fields[6],
-            "outgoingInterface": fields[7],
-            "line": line_number,
+            "operation": fields[0], "ownerPath": fields[3],
+            "destinationPrefix": fields[5], "nextHop": fields[6],
+            "outgoingInterface": fields[7], "line": line_number,
         })
 
-    expected_route = {
-        "destinationPrefix": "192.168.2.0/24",
-        "nextHop": "192.168.60.2",
-        "outgoingInterface": "eth1",
-    }
-    early_events = [event for event in route_events
-                    if Decimal(event["timeSeconds"]) <= Decimal("7")]
-    if reachable:
-        assert early_events, "the native route recorder did not observe the configured route"
-        assert all({key: event[key] for key in expected_route} == expected_route
-                   for event in early_events), early_events
-        at_first_ping = [event for event in early_events
-                         if Decimal(event["timeSeconds"]) <= Decimal("1")]
-        assert at_first_ping and at_first_ping[-1]["operation"] in {"+R", "*R"}, at_first_ping
-    else:
-        assert not early_events, early_events
-
     return {
-        "schemaVersion": 1,
-        "runId": evidence["runId"],
+        "schemaVersion": 1, "runId": evidence["runId"],
         "commitSha": evidence["commitSha"],
         "documentRevision": evidence["documentRevision"],
-        "routeLog": route_name,
-        "routeLogSha256": route_digest,
-        "ownerModuleSuffix": owner_module,
-        "expectedRoute": expected_route,
-        "installedAtFirstPing": reachable,
-        "observedRouteEvents": route_events,
+        "snapshotSource": "INET Ipv4NetworkConfigurator.dumpRoutes / IIpv4RoutingTable.printRoutingTable",
+        "snapshotStage": "post-configuration, pre-simulation event processing",
+        "snapshotOwnerPath": owner_path, "runLogSha256": log_digest,
+        "installedRoute": installed_routes[0] if installed_routes else None,
+        "expectedRoutePresent": reachable,
+        "routeChangeLog": {
+            "path": route_name, "sha256": route_digest,
+            "targetRouteEvents": route_events,
+            "semantics": "native change events only; not an initial-state snapshot",
+        },
     }
 
 
@@ -1456,13 +1513,13 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             assert len(traffic) == 1, traffic
             _assert_mapping_view_ipv4_config(manifest.parent, evidence, reachable)
             _assert_independent_imported_icmp(manifest.parent, evidence, source, reachable)
-            route_replay = _assert_imported_ipv4_route_history(
+            route_replay = _assert_imported_ipv4_route_snapshot(
                 manifest.parent, evidence, source, reachable)
             (output / "native-route-table-replay.json").write_text(
                 json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
             return
         if reachable is not None:
-            route_replay = _assert_imported_ipv4_route_history(
+            route_replay = _assert_imported_ipv4_route_snapshot(
                 manifest.parent, evidence, source, reachable)
             (output / "native-route-table-replay.json").write_text(
                 json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
