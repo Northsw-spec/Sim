@@ -1,35 +1,43 @@
 # P1 – integrerad acceptans
 
-## Senast verifierade produktkod-commit — 24ed8cb071d856022d3998bdfc03987f0ef3aedf (2026-12-15)
+## Senast verifierade produktkod-commit — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (lokal verifiering, 2026-12-15)
 
-PR #6 är Draft på feature/p1-integrated-acceptance mot oförändrad main@15f470e85670546fb59a8fb57d0e173a073410f1. Produktcommit 24ed8cb följer tidigare PR-HEAD 772495a91b9e1733ca546af5aaeb1ea96109bef4. Äldre GitHub-körningar gäller inte den nya produktkoden. Lokala resultat nedan gäller exakt 24ed8cb; live PR-checkar är auktoritativa för GitHub-verifiering av aktuell branch-HEAD.
+PR #6 förblir Draft på `feature/p1-integrated-acceptance` mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Arbetsstartens live PR-HEAD var `772495a91b9e1733ca546af5aaeb1ea96109bef4`; `19c2f72` är lokal produktkod och saknar ännu egna GitHub Actions-resultat. Tidigare checks på `772495a9` räknas inte för denna kod. P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
 
-### Produktkorrigering — caller-authored assertions i YadiLab
+### Rotorsak: route dump fanns i INET men inte i råbevisets logg
 
-Före ändringen postade YadiLab Native Workbench endast dokumentet till /api/runs. Därför saknade MappingView förväntningar (expectationCount=0) och fick korrekt ENGINE_TESTED, medan API-/tabellimport redan kunde skicka beteendeassertioner. Workbenchen tar nu valfria, uttryckliga schema-v1-förväntningar genom samma API-validering. Tomt fält innebär fortsatt legitim ENGINE_TESTED; UI:t hittar inte på nätverksförväntningar. Varje setSource-dokumentändring nollställer rubricen och ett ändrat rubric invaliderar visad tidigare evidens.
+`Ipv4NetworkConfigurator::dumpRoutes()` skriver den faktiska `IIpv4RoutingTable::printRoutingTable()`-tabellen genom `EV_INFO`. Den paketerade route-profilen bad om dumpen via explicit `dumpRoutes=true`, men Cmdenv express mode undertryckte diagnostic output. Testfixturen lade själv till `cmdenv-express-mode=false`, vilket dolde att den vanliga MappingView-importerade grafen inte emitterade denna override.
 
-Produktens 32-teckens run-ID skickas till run_scenario.py, arkiveras i manifestet och krävs av worker och oberoende verify_evidence.py-replay. Run-ID, dokumentrevision, dokumenthash och expectations-hash kontrolleras mot den exakta produktkörningen. Regression avvisar saknat, felaktigt och annat run-ID; paketerat acceptance muterar arkivmanifestets run-ID och kräver avvisning. API-/tabellflödets actual-config.xml-orakel är oförändrat.
+`sim/ini_renderer.py` kopplar nu uttrycklig boolesk `dumpRoutes=true` på den exakta INET IPv4-konfiguratorn till ett globalt `cmdenv-express-mode=false`. Ett authored läge som inte är en ensam global boolesk `false` ger `ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING`; det går inte att tyst hävda snapshotbevis med undertryckt logg. `dumpRoutes=false` lämnar INI opåverkad. `tests/test_domain_compiler.py` täcker injektion, explicit giltig override, konflikter/fel scope och frånvaro av injektion för false; `tests/test_ir_validation_boundary.py` behåller IR-, NED- och INI-fingerprints med den avsiktliga INI-förändringen. `tests/packaged_browser_acceptance.py` använder inte längre en testfixtur-override.
 
-### Lokal verifiering på exakt produktcommit 24ed8cb
+Lösningen ändrar endast loggning för ett explicit begärt native snapshot. Den fabricerar inga rutter eller paket och använder ingen testinterposer. `.rt` innehåller förändringssignaler och är inte ett initialt routingtabellsfoto. `run.log` kontrolleras från manifestets SHA-256, med native modulägare, destination, prefix/netmask, next-hop och outgoing interface.
 
-| Kontroll | Resultat | Bevisgrund |
+### Exakt lokal verifiering — produktkod `19c2f72`
+
+| Kontroll | Resultat | Evidens |
 |---|---|---|
-| Python | PASS | 1 173 tester med unittest discover -s tests -v. |
-| Käll-/kapabilitetsgrind | PASS | audit_product_scope.py, audit_engine_coverage.py --mode static, samtliga first-party node --check och C++ forwarding graph. |
-| Extraherad Linuxdistribution + Chromium | PASS | 373 allowlistade paketerade källfiler; Chromium 156.0.8078.79; OMNeT++ 6.4.0 / INET 4.7.0 återställda från sex hashverifierade chunks. |
-| Nåbart MappingView native-fall | PASS | Run 6f86943e80f0483685973f1b2cb3726c, dokumentrevision 1, exakt run-ID, 5/5 assertions och oberoende replay. Manifest SHA-256 e6598847f022915e3849e99ef3fc010a2cd268231bd18965b11406dc770b3fb5; expectations SHA-256 d7cb335ad1a505fa2fc4d7b6b4a5cc579f7b7e5099855030f52797175824edc4; lokalt raw archive SHA-256 74d7881d0fb5a791f0c76e30e26bae2349058aab61a6555e357c3e0f09bbfde9. |
-| Kausalt negativt MappingView native-fall | PASS | Run 566dc91f87d5441fb4c9d08c4e66665c, dokumentrevision 1, exakt run-ID, 5/5 förväntade negativa assertions och oberoende replay. Manifest SHA-256 361c8e1aa028a7a30405fd8a10dd89ab27dd67796ffd13467b13111099afca67; expectations SHA-256 b0a2c9f935449b32c8d2549564c32d258bad178e9c66138d593016ee5879ff20; lokalt raw archive SHA-256 c7b9a2f847df4447ae5ac1b0b7bf00ee8c4557f6379ea31923f0899ae0b12419. |
-| G5-DOC | PARTIAL | Paketerat UI testade Preview/Cancel utan mutation av sparat sentinel-projekt, Apply, Save/Open samt 47 noder / 46 dokumentationsrelationer / 15 zoner. |
-| Fullständig pinned-native-matris | NOT_RUN | Den lokala G5-profilen körde verklig motor men inte hela native-workflowen på GitHub. |
-| Extended A/B/D | NOT_RUN | Ingen dispatch för produktcommit 24ed8cb. |
-| Releaseattestering | NOT_RUN | Avsiktligt main-only; inte körd. |
-| Ruleset-enforcement | PARTIAL | Ruleset 29378914 ändrades inte och kräver inte separat native/Linux statuskontext. |
+| Full Python-svit | PASS | 1 176 tester, `unittest discover -s tests -q`. |
+| Statiska grindar | PASS | Produktomfång; EngineIR source audit (18 fact kinds, 17 suites); first-party JS syntax; `git diff --check`. |
+| Paketbygge | PASS | 373 källfiler; source SHA-256 `e717bf0e44533404be241c9e11ab2ed0e68cbdb5d69c364d650ff867dbebf83f`; full Linux-app SHA-256 `1612628b5476d93cd3358441ca6bf30c62ff7c9fcb8a5dffd31fe7cc172d4922`. Embedded chunks och 35 438 återställda motorposter verifierade. |
+| Browser/native | PASS lokalt | Extraherad Linuxdistribution, Chromium `156.0.8078.79`, OMNeT++ `6.4.0`, INET `4.7.0`; `libINET.so` SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. |
+| Positiv/negativ import | PASS för profilen | API-/tabell- och MappingView-flöden; båda kausala riktningarna, fem produktbundna assertions per körning och oberoende replay. |
+| G5-DOC | PARTIAL | 47 noder, 46 dokumentationsrelationer, 15 zoner; Preview/Cancel, Apply, Save/Open och oberoende semantisk källoracle. Full crash/disconnect/fsync/rollback/restart-matris ej genomförd. |
+| GitHub workflows på `19c2f72` | NOT_RUN | Commits ännu ej pushed vid denna lokala snapshot. Tidigare gröna run IDs gäller `772495a9`, inte detta SHA. |
+| Extended A/B/D / post-merge attestering | NOT_RUN | Ingen dispatch; releaseattestering är main-only. |
+| Ruleset 29378914 | PARTIAL | Ej ändrat; native/Linux är inte separat administrativt obligatoriska checks. |
 
-### G5 och bevisgränser
+#### Import-run och native routing snapshot
 
-De fem positiva respektive negativa assertions lästes om från hashbundna råa INET-skalärer, exakt dokumentrevision och expectations från körningens arkiv. Nåbar körning: 6 ping skickade/mottagna, 0 % förlust, en ARP-reply. Kausalt negativ kontroll: 6 skickade, 0 mottagna, 100 % förlust, ingen ARP-reply. Status CUSTOM_ASSERTIONS_PASSED är grundad i de explicit begärda scalarassertionerna; den gör inte produkten generellt semantiskt verifierad.
+| Profil | Run-ID | Manifest SHA-256 | Native route result |
+|---|---|---|---|
+| API/tabell positiv | `963f6d06472b432ebf69955bd2505e1e` | `2756b96f626a2a9003ffbf46675ad86e4202910d3f667cdfd2551f7d6cc0722e` | `192.168.2.0/24`, next-hop `192.168.60.2`, outgoing `eth1`, owner `RRoutera`; 5/5 assertions. |
+| API/tabell negativ | `e9e61cff83874c09a41b4b296ee5afa2` | `bdbe22f3babdca1b239acbf24d171061db38027b50dd2c3914e49e5202d0f2b5` | Installerad route saknas; fem väntade negativa trafikassertions passerade. |
+| MappingView positiv | `cde817a521f84c18bd44e71f6b550249` | `4fcaf566a0fb45a4b80bd36149a7ceee6b59337c6f8046d02d152e448de427f9` | Samma faktiska route och owner; 5/5 assertions. |
+| MappingView negativ | `be33544e814e43e6ae9319e5adeb9114` | `ba3c9d8233d684b277b45aa53fc7c4a484e479b66e0858f467afad0dde9c32e0` | Installerad route saknas; fem väntade negativa assertions passerade. |
 
-Den verifierade MappingView-körningen på 24ed8cb läste manifesthashad `omnetpp.ini` och native-paketskalärer, men dess källdokument deklarerade ingen `RoutingTableRecorder`. Ett senare verkligt native-prov visade att INET 4.7.0:s recorder endast loggar ändringar efter statisk routningsinitiering; den statiska rutten saknar därför `+R` i `.rt`, vilket falsifierade försöket att använda ändringsloggen som initialtillståndsbevis. Produkten tillåter en uttrycklig recorder-bindning, avvisar källägda `logfile`-sökvägar och hashbinder alla reguljära run-filer. Den korrigerade acceptansen använder i stället INET:s egen `Ipv4NetworkConfigurator::dumpRoutes()` och `IIpv4RoutingTable::printRoutingTable()` i manifesthashad `run.log`, med dokumenterad Cmdenv-logging aktiverad, för att observera faktisk routingtabell efter konfigurering och före händelsebehandling. Den nya snapshot-replayen förväntar exakt routerägare, destination/prefix, next-hop och utgående interface, men inväntar omkörning på exakt aktuell commit. Snapshotten visar inte full paket-hop-sekvens. G5-SIM är fortsatt PARTIAL tills replayen passerar och den bredare import-/format-/protokollmatrisen är täckt. G5-DOC förblir PARTIAL eftersom krasch, klientfrånkoppling, fsync/rollback och omstartsprofiler inte är uttömmande verifierade. §6.1 är PARTIAL och P1 IN_PROGRESS. Lokala resultat ersätter aldrig GitHub-checkar på aktuell branch-HEAD.
+Alla fyra rapporter anger `CUSTOM_ASSERTIONS_PASSED` endast för de uttryckligen begärda importassertionerna; oberoende verifieraren band run-ID, dokumentrevision, manifest, källa och råfiler. En separat replay från kopior av alla sex paketerade körningsarkiv passerade. Grundläggande generisk/live-körning saknar fortfarande förväntningar och är korrekt `ENGINE_TESTED` med noll assertions.
+
+G5-SIM förblir **PARTIAL**: den här testprofilen importerar `elements.csv`, `relations.xlsx` och `facts.ods` i kombination, och är inte bevis för varje format separat eller hela formatmatrisen. G5-DOC förblir **PARTIAL** tills avbrott, krasch, stale revision, samtidighet, rollback, I/O/fsync-fel och återstart verifierats end-to-end. Full native workflow, Extended A/B/D och slutliga PR-checkar återstår på remote HEAD. Ingen IPv6/NDP, fasövergång, merge eller `main`-ändring.
 
 ## Historisk verifierad dokumentations-HEAD — `81227bf9ab38c3729d97ae06910efd2dcbbc6e73` (2026-12-15)
 
