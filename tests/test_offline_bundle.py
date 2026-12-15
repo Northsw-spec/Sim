@@ -27,6 +27,7 @@ class OfflineBundleTests(unittest.TestCase):
                 self.assertTrue({"sim/app.py", "sim/semantic_v3.py", "sim/engine_readiness.py", "webapp/legacy/sim-ui.js",
                                  "webapp/legacy/sim-native-workbench.js",
                                  "tools/run_local.py", "tools/source_only_manifest.json",
+                                 "tools/run_probe_source_acceptance.py",
                                  "sim/runner_protocol.py", "tests/fixtures/v3/scenarios/g2/direct-hosts.json"}.issubset(manifest["filesSha256"]))
                 self.assertEqual(manifest["sourceAllowlistSha256"], manifest["filesSha256"]["tools/source_only_manifest.json"])
                 names = archive.getnames()

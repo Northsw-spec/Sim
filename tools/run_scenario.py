@@ -43,6 +43,10 @@ from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_memory import MemorySeries  # noqa: E402
 from sim.storage_quota import regular_tree_bytes  # noqa: E402
 from sim.evidence_io import hash_regular_run_files, read_bounded_regular_bytes  # noqa: E402
+from sim.json_contract import loads_strict  # noqa: E402
+from sim.verified_isolated_probe import (  # noqa: E402
+    MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding,
+)
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
@@ -140,6 +144,10 @@ def main() -> int:
                         help="Private explicit-probe recording, bounded kernel eventlog.")
     parser.add_argument("--record-pcap", action="store_true",
                         help="Opt-in bounded Ethernet PCAP from exact INET interface modules.")
+    parser.add_argument("--probe-source-document", type=Path,
+                        help="Original canonical source document for a private isolated probe.")
+    parser.add_argument("--probe-source-binding", type=Path,
+                        help="Typed transformation receipt for a private isolated probe.")
     parser.add_argument("--record-wifi-pcap", action="store_true",
                         help="Runner-owned bounded native IEEE 802.11 PCAP from exact station and AP modules.")
     parser.add_argument("--live-scheduler", type=Path)
@@ -153,6 +161,10 @@ def main() -> int:
         parser.error("--timeout must be from 1 to 86400 seconds")
     if args.record_pcap and not args.record_eventlog:
         parser.error("--record-pcap requires explicit --record-eventlog")
+    if bool(args.probe_source_document) != bool(args.probe_source_binding):
+        parser.error("probe source document and transformation receipt must be supplied together")
+    if args.probe_source_document and not args.record_eventlog:
+        parser.error("source-bound probes require explicit --record-eventlog")
 
     if bool(args.live_scheduler) != bool(args.live_channel):
         parser.error("live scheduler and private channel must be supplied together")
@@ -172,6 +184,23 @@ def main() -> int:
         document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
     )
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    probe_source_binding = None
+    probe_source_bytes = None
+    if args.probe_source_document:
+        try:
+            probe_source_bytes = read_bounded_regular_bytes(
+                args.probe_source_document, MAX_PROBE_SOURCE_BYTES)
+            probe_binding_bytes = read_bounded_regular_bytes(
+                args.probe_source_binding, 128 * 1024)
+            probe_source_document = loads_strict(probe_source_bytes)
+            probe_source_binding = loads_strict(probe_binding_bytes)
+            validate_probe_source_binding(
+                probe_source_document, document, inventory, probe_source_binding)
+            if (probe_source_binding.get("pcapCaptureRequested") is not args.record_pcap
+                    or probe_source_binding.get("kernelEventlogRequested") is not args.record_eventlog):
+                raise ValueError("probe receipt differs from native capture options")
+        except (OSError, ValueError, TypeError) as error:
+            parser.error("invalid source-bound probe archive: " + str(error))
     repair_constraints = None
     if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
         catalog = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
@@ -274,6 +303,10 @@ def main() -> int:
     source_expectations_archive = run_root / "source-expectations.json"
     source_document_archive.write_bytes(source_document_bytes)
     source_expectations_archive.write_bytes(source_expectations_bytes)
+    probe_source_archive = None
+    if probe_source_bytes is not None:
+        probe_source_archive = run_root / "probe-source-document.json"
+        probe_source_archive.write_bytes(probe_source_bytes)
 
     archived_extension_manifest = None
     if args.extensions:
@@ -631,6 +664,10 @@ def main() -> int:
         "vectorObservation": vector_observation,
         "resultSetError": result_set_error,
         "rawFilesSha256": raw_hashes,
+        **({
+            "probeSourceBinding": probe_source_binding,
+            "probeSourceDocumentSha256": sha256(probe_source_archive),
+        } if probe_source_archive is not None else {}),
     }
     manifest_sha256 = publish_manifest(run_root, manifest)
     runner_exit_code = 130 if cancelled else (0 if status in SUCCESS_STATUSES else 1)

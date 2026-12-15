@@ -55,9 +55,9 @@ def hash_regular_run_files(
             info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError("native evidence contains a link or nonregular file")
-            # The root manifest is published only after this snapshot.
-            # Keep the existing independent verifier's exclusion convention.
-            if name == "manifest.json":
+            name_relative = (Path(current).relative_to(root) / name).as_posix()
+            # Exclude only the root manifest published after this raw snapshot.
+            if name_relative == "manifest.json":
                 continue
             total_bytes += info.st_size
             if len(hashes) >= max_files or total_bytes > max_bytes:
@@ -77,6 +77,5 @@ def hash_regular_run_files(
                 if (after.st_size != opened.st_size
                         or after.st_mtime_ns != opened.st_mtime_ns):
                     raise ValueError("native evidence file changed during hashing")
-            name_relative = (Path(current).relative_to(root) / name).as_posix()
             hashes[name_relative] = digest.hexdigest()
     return dict(sorted(hashes.items()))

@@ -28,6 +28,7 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/pcap_wifi.py",
             "sim/sca.py",
             "tools/verify_evidence.py",
+            "tools/run_probe_source_acceptance.py",
             "tools/run_v3_compound_integration.py",
             "tools/run_v3_directed_integration.py",
             "tools/run_v3_ppp_integration.py",

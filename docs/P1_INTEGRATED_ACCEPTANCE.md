@@ -15,6 +15,19 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
+## Adversarial audit corrections (baseline-bound evidence)
+
+The prior exact-HEAD baseline was fbf557f52fff0ca0377ee814901c6e8dea1bfa70. Its Static CI failed only the README permanent-branch wording check (run [49511254777](https://github.com/Northsw-spec/Sim/actions/runs/49511254777)); packaged Chromium passed. Linux packaging passed in [49511254946](https://github.com/Northsw-spec/Sim/actions/runs/49511254946), and the pinned OMNeT++ 6.4.0 / INET 4.7.0 matrix passed in [49511254794](https://github.com/Northsw-spec/Sim/actions/runs/49511254794). The native raw archive is artifact 16865251693, SHA-256 127c57f52f852d8b780be9adcb58b1e20aa726e19c21ff1515bd3ce8d5bf49aa. None of that is evidence for later edits.
+
+The current audit revision adds the following code-level protections:
+
+- Generic NED parameter literals now check unit families for time, rate, and bytes. Other pinned NED dimensions accept only an explicit literal in the exact declared unit until conversions have a reviewed mapping. Integer conversions use exact rational arithmetic and reject fractional or out-of-range values.
+- Raw evidence hashing excludes only the root manifest.json; nested manifests are hashed and must be listed.
+- Source-bound ICMP/link-fault runs archive the canonical original NetworkDocument and a typed transform receipt inside the engine evidence. The pinned runner and independent verifier recreate the candidate from that source. Observation APIs require the run journal receipt to equal the independently replayed manifest receipt; recovered journal-only hash edits cannot establish source attribution. The pinned native workflow now runs both probe kinds through OMNeT++/INET and independent replay with status limited to ENGINE_TESTED.
+- Import preview and MappingView discard responses from older inspection generations. The UI and backend reject workbooks containing two complete named source profiles. The UI no longer offers the v3-unsupported sourceIdentity mapping. Documentation imports record source cell references for zones, layout, interfaces, metadata, nodes, and links when those cells exist.
+
+These changes do not expand protocol coverage or imply native support from structural contracts. Their exact-HEAD results are tracked in the live [PR #6 checks](https://github.com/Northsw-spec/Sim/pull/6/checks); only workflows on that final SHA count. P1 remains IN_PROGRESS, and §6.1 remains PARTIAL.
+
 ## Produktintegrerad IPv4-idempotens — historisk exact-head-snapshot
 
 Se [CURRENT_PHASE.md](CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision. Tabellen nedan gäller enbart angiven SHA, inte senare commits.

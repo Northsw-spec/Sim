@@ -69,6 +69,23 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     page = browser.new_page(viewport={"width": 1600, "height": 1000},
                                             device_scale_factor=1)
+                    page.add_init_script("""(() => {
+                      const gate={holdNext:false,waiting:false,release:null};
+                      window.__simApplyGate=gate;
+                      const realFetch=window.fetch.bind(window);
+                      window.fetch=async (...args)=>{
+                        const response=await realFetch(...args);
+                        const url=typeof args[0]==="string"?args[0]:args[0]?.url||"";
+                        if(gate.holdNext&&url.includes("/api/import/apply")){
+                          gate.holdNext=false;
+                          gate.waiting=true;
+                          await new Promise(resolve=>{
+                            gate.release=()=>{gate.waiting=false;resolve();};
+                          });
+                        }
+                        return response;
+                      };
+                    })();""")
                     page.on("pageerror", lambda error: page_errors.append(str(error)))
                     page.on("dialog", lambda dialog: dialog.accept())
                     response = page.goto(origin + "/", wait_until="domcontentloaded")
@@ -80,6 +97,78 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#local-api-auth-submit").click()
                     expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
                     expect(page.locator("#count-nodes")).to_have_text("0", timeout=12000)
+
+                    # Exercise stale-response guards with real import API responses.
+                    # The browser delays only delivery to the UI after the product
+                    # has already produced the candidate; no API output is fabricated.
+                    source = workbook_bytes(report_wrapper=False)
+                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.showModal()")
+                    page.locator("#preview-file").set_input_files({
+                        "name": "preview-source-a.xlsx",
+                        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "buffer": source,
+                    })
+                    expect(page.locator("#preview-documentation-build")).to_be_enabled(timeout=20000)
+                    page.evaluate("window.__simApplyGate.holdNext=true")
+                    page.locator("#preview-documentation-build").click()
+                    page.wait_for_function("window.__simApplyGate.waiting", timeout=30000)
+                    with page.expect_response("**/api/import/inspect", timeout=20000) as broken_preview:
+                        page.locator("#preview-file").set_input_files({
+                            "name": "preview-source-b.xlsx",
+                            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "buffer": b"not a workbook",
+                        })
+                    assert broken_preview.value.status >= 400
+                    page.evaluate("window.__simApplyGate.release()")
+                    page.wait_for_load_state('networkidle', timeout=10000)
+                    assert page.locator("#preview-documentation-approve").count() == 0, (
+                        "A delayed candidate from a replaced preview file remained approvable")
+                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
+
+                    # Two complete but differently prefixed source profiles are ambiguous.
+                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.showModal()")
+                    with page.expect_response("**/api/import/inspect", timeout=20000) as both_profiles:
+                        page.locator("#preview-file").set_input_files({
+                            "name": "ambiguous-source.xlsx",
+                            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "buffer": workbook_bytes(report_wrapper=False,both_profiles=True),
+                        })
+                    assert both_profiles.value.status == 200
+                    expect(page.locator("#preview-documentation-build")).to_be_disabled(timeout=12000)
+                    assert "Flera kompletta dokumentationsprofiler" in (
+                        page.locator("#preview-result").inner_text())
+                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
+
+                    # MappingView must also discard an apply response when the
+                    # selected source changes while the request is in flight.
+                    page.locator("#external-import").click()
+                    expect(page.locator("#external-dialog")).to_be_visible(timeout=12000)
+                    page.locator("#external-files").set_input_files({
+                        "name": "elements-a.csv", "mimeType": "text/csv",
+                        "buffer": b"id,kind,properties\nsource-a,network.device,{}\n",
+                    })
+                    page.locator("#external-inspect-files").click()
+                    expect(page.locator("#external-add-view")).to_be_enabled(timeout=12000)
+                    page.locator("#external-add-view").click()
+                    view = page.locator(".sim-mapping-view").first
+                    assert view.locator('select[data-map="sourceIdentity"]').count() == 0, (
+                        "The UI offered sourceIdentity although the v3 import API rejects it")
+                    expect(page.locator("#external-plan-button")).to_be_enabled(timeout=12000)
+                    page.evaluate("window.__simApplyGate.holdNext=true")
+                    page.locator("#external-plan-button").click()
+                    page.wait_for_function("window.__simApplyGate.waiting", timeout=30000)
+                    page.locator("#external-files").set_input_files({
+                        "name": "elements-b.csv", "mimeType": "text/csv",
+                        "buffer": b"id,kind,properties\nsource-b,network.device,{}\n",
+                    })
+                    expect(page.locator("#external-candidate-button")).to_be_disabled(timeout=12000)
+                    page.evaluate("window.__simApplyGate.release()")
+                    page.wait_for_load_state('networkidle', timeout=10000)
+                    assert page.locator("#external-candidate-button").is_disabled(), (
+                        "A delayed MappingView candidate survived source selection")
+                    assert page.locator("#count-nodes").inner_text().strip() == "0"
+                    page.locator("#external-dialog").evaluate("(dialog)=>dialog.close()")
+
                     # Inspect and explicitly approve the same six-table source schema
                     # used by the approved 47-node fictional municipal documentation.
                     source = workbook_bytes(report_wrapper=False)
@@ -150,6 +239,10 @@ def main(argv: list[str] | None = None) -> int:
                     print(json.dumps({
                         "browserUi": "PASS",
                         "browser": browser_name, "browserVersion": browser.version,
+                        "stalePreviewResponseRejected": "PASS",
+                        "staleMappingViewResponseRejected": "PASS",
+                        "ambiguousSourceProfileRejected": "PASS",
+                        "unsupportedSourceIdentityMappingHidden": "PASS",
                         "approvedYadiLabWorkbench": "PASS",
                         "v3SourceDocumentationImport": "PASS",
                         "renderedNodes": 47, "documentedLinks": 46, "zones": 15,

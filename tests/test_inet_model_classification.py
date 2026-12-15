@@ -13,6 +13,7 @@ from sim.domain import DocumentError
 from sim.ned_source_classification import (
     CONTRACT_ID, classify_index, load_classification,
     validate_general_model_bindings, validate_generic_model_gate,
+    _generic_value_matches_unit,
 )
 from sim.physical_bindings import validate_physical_execution
 from tools.typed_v3_directed_fixture import directed_packet_document
@@ -30,6 +31,18 @@ def opted_document() -> dict:
 
 
 class InetModelClassificationTests(unittest.TestCase):
+    def test_generic_unit_check_accepts_same_unit_for_unreviewed_dimensions(self):
+        self.assertTrue(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1.5m"}, "m"))
+        self.assertFalse(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1Mbps"}, "m"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "64B"}, "B"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "64.5B"}, "B"))
+        self.assertFalse(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1e999999999m"}, "m"))
+
     def test_all_pinned_declarations_classified_without_execution_claims(self):
         result = load_classification()
         rows = result["models"]
@@ -742,6 +755,16 @@ class InetModelClassificationTests(unittest.TestCase):
         invalid["relations"][0]["properties"]["channelParameters"] = {"datarate": 1}
         with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
             compile_document(invalid, INVENTORY)
+        for incompatible in (
+            {"type": "quantity", "value": "100B"},
+            {"type": "duration", "value": "1s"},
+        ):
+            invalid = copy.deepcopy(document)
+            invalid["relations"][0]["properties"]["channelParameters"] = {
+                "datarate": incompatible}
+            with self.subTest(datarate=incompatible):
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+                    compile_document(invalid, INVENTORY)
 
         physical = copy.deepcopy(document)
         physical["relations"][0]["kind"] = "network.physical-link"
@@ -791,6 +814,13 @@ class InetModelClassificationTests(unittest.TestCase):
         validate_physical_execution(doc, INVENTORY)
         model = compile_document(doc, INVENTORY)
         self.assertIn("UdpBasicApp", model.ned_source)
+        for incompatible in ("1Mbps", "1.5B"):
+            invalid = copy.deepcopy(doc)
+            invalid["elements"][0]["properties"]["binding"]["parameters"][
+                "messageLength"]["value"] = incompatible
+            with self.subTest(messageLength=incompatible):
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+                    compile_document(invalid, INVENTORY)
         with self.assertRaisesRegex(DocumentError, "INVALID_NED_GATE"):
             validate_generic_model_gate(app_type, "socketOut", "input",
                                         indexed=False, inventory=INVENTORY)

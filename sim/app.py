@@ -44,6 +44,7 @@ from .import_service import apply_import
 from .icmp_probes import prepare_icmp_probe
 from .dhcp_capture_analysis import decode_dhcp_pcap_upload, analyze_dhcp_pcap
 from .link_fault_probes import prepare_link_fault_probe
+from .verified_isolated_probe import MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding
 from .engine_readiness import engine_binding_readiness
 from .model_binding import executable_ned_types_for_document
 from .domain import DocumentError, validate_document
@@ -337,6 +338,11 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 "--cancel-file", str(cancel_file),
                 "--process-pgid-file", str(run_root / "engine-process-group"),
             ]
+            if record_eventlog:
+                run_args.extend([
+                    "--probe-source-document", str(run_root / "probe-source-document.json"),
+                    "--probe-source-binding", str(run_root / "probe-source-binding.json"),
+                ])
             if request.get("interactive"):
                 scheduler = self._ensure_extension(SCHEDULER, run_id, cancel_file)
                 run_args.extend(["--live-scheduler", str(scheduler),
@@ -544,7 +550,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")}
         run = self.start_run({"document": candidate},
                              source_binding={"kind": "LINK_FAULT", **binding},
-                             record_eventlog=True)
+                             record_eventlog=True, probe_source_document=payload["document"])
         return {**run, **metadata}
 
     def start_icmp_probe(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -557,13 +563,15 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         run = self.start_run({"document": candidate},
                              source_binding={"kind": "ICMP", **binding},
                              record_eventlog=True,
-                             record_pcap=metadata["captureEthernetPcapRequested"])
+                             record_pcap=metadata["captureEthernetPcapRequested"],
+                             probe_source_document=payload["document"])
         return {**run, **metadata}
 
     def start_run(self, request: dict[str, Any],
                   *, source_binding: dict[str, Any] | None = None,
                   record_eventlog: bool = False,
-                  record_pcap: bool = False) -> dict[str, Any]:
+                  record_pcap: bool = False,
+                  probe_source_document: dict[str, Any] | None = None) -> dict[str, Any]:
         if type(record_eventlog) is not bool:
             raise ValueError("only a private explicit probe can request kernel event logging")
         if type(record_pcap) is not bool:
@@ -611,6 +619,31 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             requested_document = validate_document(
                 json.loads((ROOT / scenario["document"]).read_text(encoding="utf-8")), self.inventory
             )
+        probe_source_bytes = None
+        probe_binding = None
+        if source_binding is None:
+            if probe_source_document is not None:
+                raise ValueError("probe source archive requires a private source binding")
+        else:
+            if not isinstance(source_binding, dict) or not isinstance(probe_source_document, dict):
+                raise ValueError("private source-bound runs require the original NetworkDocument")
+            probe_binding = {
+                **copy.deepcopy(source_binding),
+                "kernelEventlogRequested": record_eventlog,
+                "pcapCaptureRequested": record_pcap,
+            }
+            source_pair = validate_probe_source_binding(
+                probe_source_document, requested_document, self.inventory, probe_binding)
+            probe_source_bytes = (json.dumps(
+                source_pair["sourceDocument"], sort_keys=True, ensure_ascii=False,
+                separators=(",", ":"), allow_nan=False,
+            ) + "\n").encode("utf-8")
+            if len(probe_source_bytes) > MAX_PROBE_SOURCE_BYTES:
+                raise ValueError("probe source document exceeds its bounded archive limit")
+            probe_binding_bytes = (json.dumps(
+                probe_binding, sort_keys=True, ensure_ascii=False,
+                separators=(",", ":"), allow_nan=False,
+            ) + "\n").encode("utf-8")
         if interactive and requested_document["schemaVersion"] != 3:
             raise ValueError("live control requires a canonical v3 document")
         generated = compile_document(requested_document, self.inventory,
@@ -641,6 +674,26 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             run_id = uuid.uuid4().hex
             run_root = self.runs_root / run_id
             run_root.mkdir(mode=0o700)
+            try:
+                if probe_source_bytes is not None:
+                    for name, data in (
+                        ("probe-source-document.json", probe_source_bytes),
+                        ("probe-source-binding.json", probe_binding_bytes),
+                    ):
+                        descriptor = os.open(
+                            run_root / name,
+                            os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                            | getattr(os, "O_NOFOLLOW", 0),
+                            0o600,
+                        )
+                        with os.fdopen(descriptor, "wb") as stream:
+                            stream.write(data)
+                            stream.flush()
+                            os.fsync(stream.fileno())
+            except BaseException:
+                if run_root.is_dir() and not run_root.is_symlink() and shutil.rmtree.avoids_symlink_attacks:
+                    shutil.rmtree(run_root)
+                raise
             record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
             if interactive:
                 (run_root / "live").mkdir(mode=0o700)
@@ -648,12 +701,10 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                               liveDocumentSha256=hashlib.sha256(json.dumps(
                                   requested_document, sort_keys=True, ensure_ascii=False
                               ).encode()).hexdigest())
-            if source_binding is not None:
-                # The UI cannot submit a run sourceBinding directly. Only
-                # internally generated, validated probe receipts are recorded.
-                record["sourceBinding"] = copy.deepcopy(source_binding)
-                record["sourceBinding"]["kernelEventlogRequested"] = record_eventlog
-                record["sourceBinding"]["pcapCaptureRequested"] = record_pcap
+            if probe_binding is not None:
+                # The UI cannot submit a run sourceBinding directly. Persist
+                # only the receipt already rederived from the archived source.
+                record["sourceBinding"] = copy.deepcopy(probe_binding)
             self.runs[run_id] = record
             try:
                 self._persist_run(record)

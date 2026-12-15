@@ -93,10 +93,13 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
     if len({table["name"] for table in report["tables"]}) != len(report["tables"]):
         _reject("duplicate worksheet names are ambiguous for the documented source profile")
     tables = {t["name"]: t for t in report["tables"]}
-    profile = ("SRC " if all("SRC " + t in tables for t in SOURCE_TABLES)
-               else "" if all(t in tables for t in SOURCE_TABLES) else None)
-    if profile is None:
+    profiles = [prefix for prefix in ("", "SRC ")
+                if all(prefix + table in tables for table in SOURCE_TABLES)]
+    if len(profiles) != 1:
+        if len(profiles) > 1:
+            _reject("multiple complete documentation source profiles are ambiguous")
         _reject("expected the complete Nodes/Interfaces/Links/Zones/Layout/Metadata source profile; no positional inference")
+    profile = profiles[0]
     sources = {key: tables[profile + key] for key in SOURCE_TABLES}
     columns = {}
     table_mappings = []
@@ -125,6 +128,23 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
             fields = columns[table]
             yield row, lambda field, required=True: _read(row, fields, field, required=required)
 
+    receipts = []
+
+    def source_receipt(target: str, object_id: str, table_key: str,
+                       row: dict[str, Any]) -> dict[str, Any]:
+        fields = (field for field in columns[table_key]
+                  if field in SOURCE_HEADERS[table_key])
+        return {
+            "target": target, "objectId": object_id, "fileName": name,
+            "table": sources[table_key]["name"], "sourceRow": row["rowNumber"],
+            "sourceCells": {
+                field: row["cells"][columns[table_key][field]]
+                for field in fields
+                if (columns[table_key][field] < len(row["cells"])
+                    and row["cells"][columns[table_key][field]] is not None)
+            },
+        }
+
     zones = []
     seen_zones = set()
     for row, get in entries("Zones"):
@@ -134,6 +154,7 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
         seen_zones.add(identity)
         zones.append({"id": identity, "label": get("displayName"), "kind": get("kind"),
                       "subnet": get("Illustrative Subnet", False)})
+        receipts.append(source_receipt("documentation.zone", identity, "Zones", row))
 
     rank = {}
     for row, get in entries("Layout"):
@@ -144,10 +165,10 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
         if identity in rank:
             _reject("duplicate layout rank identity: " + identity)
         rank[identity] = int(value)
+        receipts.append(source_receipt("documentation.layout", identity, "Layout", row))
 
     elements = []
     seen_nodes = set()
-    receipts = []
     for row, get in entries("Nodes"):
         identity = _id(get("nodeId"), "node")
         zone = _id(get("zoneId"), "zone reference")
@@ -165,11 +186,7 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
                               "area": get("Floor / Area", False),
                               "function": get("Function", False)},
         }})
-        receipts.append({"target": "elements", "objectId": identity,
-                         "fileName": name, "table": sources["Nodes"]["name"],
-                         "sourceRow": row["rowNumber"], "sourceCells": {
-                             field: row["cells"][index] for field, index in columns["Nodes"].items()
-                             if index < len(row["cells"]) and row["cells"][index] and row["values"][index] not in (None, "")}})
+        receipts.append(source_receipt("elements", identity, "Nodes", row))
     if set(rank) != seen_nodes:
         _reject("layout table must name each documented node exactly once")
 
@@ -195,9 +212,8 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
             _positive_prefix(prefix)
         interfaces[key] = {"id": interface, "name": get("name"), "ipv4": ipv4,
                            "prefix": int(prefix) if prefix else None}
-        receipts.append({"target": "documentation.interface", "objectId": owner + ":" + interface,
-                         "fileName": name, "table": sources["Interfaces"]["name"],
-                         "sourceRow": row["rowNumber"]})
+        receipts.append(source_receipt(
+            "documentation.interface", owner + ":" + interface, "Interfaces", row))
     for element in elements:
         element["properties"]["documentation"]["interfaces"] = [
             item for (owner, _), item in interfaces.items() if owner == element["id"]]
@@ -220,19 +236,19 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
                                          "note": get("Training Note", False),
                                          "portIdentity": "NOT_DOCUMENTED",
                                          "scope": "DOCUMENTATION_ONLY"}})
-        receipts.append({"target": "documentation.connection", "objectId": identity,
-                         "fileName": name, "table": sources["Links"]["name"],
-                         "sourceRow": row["rowNumber"], "sourceCells": {
-                             field: row["cells"][index] for field, index in columns["Links"].items()
-                             if index < len(row["cells"]) and row["cells"][index] and row["values"][index] not in (None, "")}})
+        receipts.append(source_receipt(
+            "documentation.connection", identity, "Links", row))
     if set(seen_links) & set(seen_zones):
         _reject("link and zone IDs overlap")
 
     metadata = list(entries("Metadata"))
     if len(metadata) != 1:
         _reject("one unambiguous source metadata record is required")
-    _, get = metadata[0]
+    metadata_row, get = metadata[0]
+    scenario_id = get("scenarioId")
     title, notice = get("title"), get("notice")
+    receipts.append(source_receipt(
+        "documentation.metadata", scenario_id, "Metadata", metadata_row))
     receipt = {"sourceFiles": [{"fileName": name, "sha256": report["sha256"],
                                 "sizeBytes": report["sizeBytes"]}],
                "appliedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -245,7 +261,7 @@ def apply_documented_graph_v3(payload: dict[str, Any], inventory: dict[str, Any]
     provenance.setdefault("imports", []).append(receipt)
     provenance["documentationOverview"] = {
         "scope": "DOCUMENTATION_ONLY", "title": title, "notice": notice,
-        "sourceScenarioId": get("scenarioId"), "zones": zones,
+        "sourceScenarioId": scenario_id, "zones": zones,
         "identityClaim": "SOURCE_DOCUMENTATION_NOT_ENGINE_EVIDENCE",
     }
     candidate = {**document, "elements": elements, "relations": relations,

@@ -232,6 +232,19 @@ class RunEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
                 verify_raw_artifacts(run_root, manifest)
 
+    def test_nested_manifest_must_be_named_in_raw_hash_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run_root = Path(temporary)
+            results = run_root / "results"
+            results.mkdir()
+            scalar = results / "run.sca"
+            nested_manifest = results / "manifest.json"
+            scalar.write_text("scalar evidence\n", encoding="utf-8")
+            nested_manifest.write_text("unlisted raw metadata\n", encoding="utf-8")
+            manifest = {"rawFilesSha256": {"results/run.sca": sha256(scalar)}}
+            with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
+                verify_raw_artifacts(run_root, manifest)
+
     def test_external_symlink_in_raw_evidence_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

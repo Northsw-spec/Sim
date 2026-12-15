@@ -50,8 +50,6 @@ approval. See [CURRENT_PHASE](docs/CURRENT_PHASE.md) and
 
 P0 is DONE. The last independently verified P0 protected-main governance
 baseline is `a52bed225581fbc9bc2712317bcf1b1961e5aba5`.
-Only `main` is permanent between phases,
-and at most one temporary feature branch / Draft PR is permitted during
-development. This repository's one implementation PR is Draft #6.
+The permanent-branch rule is that only `main` is permanent between phases; at most one temporary feature branch / Draft PR is permitted during development. This repository's one implementation PR is Draft #6.
 No merge until the owner explicitly approves it. The exact current
 phase and current CI are recorded in `docs/CURRENT_PHASE.md` and GitHub.

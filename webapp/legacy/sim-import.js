@@ -11,17 +11,18 @@ const DOCUMENTATION_SOURCE_HEADERS = {
   Layout:["nodeId","rank"],
   Metadata:["scenarioId","title","notice"]
 };
-function documentationProfile(reports) {
-  if(reports.length!==1 || !reports[0].fileName?.toLowerCase().endsWith(".xlsx"))return null;
+function documentationProfileCandidates(reports) {
+  if(reports.length!==1 || !reports[0].fileName?.toLowerCase().endsWith(".xlsx"))return [];
   const tables=reports[0].tables||[];
-  // A single, complete, explicitly named workbook profile is required.
-  // Never infer that unrelated tables form a network from column positions.
-  for(const prefix of ["","SRC "]){
-    if(DOCUMENTATION_SHEETS.every(name=>
-      tables.filter(t=>t.name===prefix+name).length===1))
-      return {prefix,sourceNames:new Set(DOCUMENTATION_SHEETS.map(name=>prefix+name))};
-  }
-  return null;
+  // Keep the frontend and backend's named source-profile choices identical.
+  return ["","SRC "].filter(prefix=>DOCUMENTATION_SHEETS.every(name=>
+    tables.filter(t=>t.name===prefix+name).length===1));
+}
+function documentationProfile(reports) {
+  const profiles=documentationProfileCandidates(reports);
+  if(profiles.length!==1)return null;
+  const prefix=profiles[0];
+  return {prefix,sourceNames:new Set(DOCUMENTATION_SHEETS.map(name=>prefix+name))};
 }
 function recognizedDocumentationProfile(reports) {
   return documentationProfile(reports)!==null;
@@ -91,9 +92,9 @@ const SOURCE_REQUIRED = {
   facts:["id","kind","kindVersion","data","references"]
 };
 const SOURCE_OPTIONAL = {
-  elements:["parentId","sourceIdentity"],
-  relations:["sourceIdentity"],
-  facts:["ownerId","sourceIdentity"]
+  elements:["parentId"],
+  relations:[],
+  facts:["ownerId"]
 };
 function txt(tag,value,cls){
   const element=document.createElement(tag);
@@ -466,11 +467,15 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       const controls=document.createElement("section");
       controls.className="sim-documentation-import";
       controls.append(txt("h3","Importera efter förhandsgranskning"));
-      const recognize=recognizedDocumentationProfile(reports);
+      const profileCount=documentationProfileCandidates(reports).length;
+      const recognize=profileCount===1;
       controls.append(txt("p",recognize?
         "Källprofilen känns igen. Bygg först en granskbar DOKUMENTATIONSKANDIDAT. "+
         "Noder, zoner och dokumenterade samband kan visas utan att påstå fysiska "+
         "INET-portar, körbara kablar eller paketresultat.":
+        profileCount>1?
+        "Flera kompletta dokumentationsprofiler hittades. Importen är tvetydig; "+
+        "välj och mappa källtabeller uttryckligen.":
         "För annan tabellstruktur: fortsätt till den explicita kolumnmappningen. "+
         "Ingen automatisk tolkning eller import görs.","source-note"));
       const decisionPanel=document.createElement("div");
@@ -509,7 +514,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         if(!decisions?.ready){error(Error(
           "Exkludera varje omappat blad och varje omappad kolumn uttryckligen."));return;}
         build.disabled=true;outcome.replaceChildren();
-        const epoch=getEpoch();
+        const inspection=info.inspectionGeneration,epoch=getEpoch();
         try{
           const candidate=await api("/api/import/apply",{
             document:makeEmptyDocument(),files:uploads,
@@ -517,7 +522,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
             tableDecisions:decisions.tableDecisions,
             columnDecisions:decisions.columnDecisions
           });
-          if(epoch!==getEpoch())throw Error("Arbetsytan ändrades under granskningen.");
+          if(inspection!==info.inspectionGeneration||epoch!==getEpoch())return;
           if(candidate.documentationOnly!==true || candidate.engineCompilable!==false ||
               candidate.added?.facts!==0 || !candidate.receipt?.sourceFiles?.length)
             throw Error("Importkvittot saknar dokumentationsgräns eller originalidentitet.");
@@ -550,13 +555,18 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
                 "Nätet är INTE motorbundet; spara projektet för att behålla layouten.");
             }catch(e){approve.disabled=false;error(e);}
           });
-        }catch(e){build.disabled=false;error(e);
-          outcome.append(txt("p","Kandidat avvisad: "+e.message));}
+        }catch(e){
+          if(inspection===info.inspectionGeneration&&epoch===getEpoch()){
+            build.disabled=false;error(e);
+            outcome.append(txt("p","Kandidat avvisad: "+e.message));
+          }
+        }
       });
       notify("Källfil granskad. Använd knappen för att godkänna import efter kandidatkontroll.");
     }else{
       info.files=uploads;info.reports=reports;info.choices=mappedSources(reports);
       const profile=documentationProfile(reports);
+      const ambiguousProfile=documentationProfileCandidates(reports).length>1;
       info.externalDocumentationRecognized=profile!==null;
       if(profile)info.externalDocumentationDecisions=renderDocumentationDecisions(
         guidedDecisions,reports,profile,()=>{
@@ -576,6 +586,9 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
         "Komplett XLSX-källprofil hittad i "+reports[0].fileName+
         ". Granska och exkludera extra källinformation uttryckligen; klicka sedan Bygg dokumentationskandidat, granska antalet noder och "+
         "samband och godkänn därefter importen. Ingen MappingView behövs.":
+        ambiguousProfile?
+        "Flera kompletta dokumentationsprofiler hittades. Källan är tvetydig; "+
+        "använd explicita MappingViews och välj tabellerna manuellt.":
         "Ingen komplett Nodes/Interfaces/Links/Zones/Layout/Metadata-profil "+
         "hittades. Använd avancerade MappingViews nedan för andra dokument.";
       $("external-dialog").scrollTop=0;
@@ -873,13 +886,13 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     const choices=[...$("external-views").querySelectorAll(".sim-mapping-view")];
     if(!choices.length)throw Error("Skapa minst en MappingView.");
     const mappings=choices.map(x=>mappingFor(x,info.choices));
-    const epoch=getEpoch();
+    const inspection=info.inspectionGeneration,epoch=getEpoch();
     const document=getDocument();
     const result=await api("/api/import/apply",{
       document,files:info.files,mappings,
       rowDecisions:info.rowDecisions.map(x=>({...x}))
     });
-    if(epoch!==getEpoch())throw Error("Arbetsytan ändrades under granskningen.");
+    if(inspection!==info.inspectionGeneration||epoch!==getEpoch())return;
     info.candidate=result;
     info.candidateEpoch=epoch;
     $("external-bundle-export").disabled=true;

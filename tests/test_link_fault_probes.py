@@ -9,6 +9,7 @@ from pathlib import Path
 from sim.compiler import compile_document
 from sim.domain import DocumentError
 from sim.link_fault_probes import prepare_link_fault_probe
+from sim.verified_isolated_probe import validate_probe_source_binding
 from tools.typed_v3_fault_fixture import direct_link_document
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -27,6 +28,17 @@ class LinkFaultProbeTests(unittest.TestCase):
         self.assertEqual(payload["document"],original)
         self.assertEqual(candidate["id"],original["id"])
         self.assertEqual(candidate["revision"],original["revision"])
+        binding = {
+            "kind": "LINK_FAULT",
+            **{key: receipt[key] for key in (
+                "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")},
+            "kernelEventlogRequested": True, "pcapCaptureRequested": False,
+        }
+        validate_probe_source_binding(original, candidate, INV, binding)
+        tampered_binding = {**binding, "sourcePortId": "different-port"}
+        with self.assertRaisesRegex(ValueError, "cannot be reproduced|differs from the original"):
+            validate_probe_source_binding(original, candidate, INV, tampered_binding)
         self.assertFalse(receipt["originalNetworkModified"])
         self.assertFalse(receipt["physicalTransitionObserved"])
         self.assertFalse(receipt["packetLossObserved"])
@@ -52,6 +64,14 @@ class LinkFaultProbeTests(unittest.TestCase):
         source=copy.deepcopy(payload["document"])
         candidate,receipt=prepare_link_fault_probe(payload,INV)
         self.assertTrue(receipt["temporaryScenarioManagerAdded"])
+        binding = {
+            "kind": "LINK_FAULT",
+            **{key: receipt[key] for key in (
+                "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")},
+            "kernelEventlogRequested": True, "pcapCaptureRequested": False,
+        }
+        validate_probe_source_binding(source, candidate, INV, binding)
         self.assertEqual(payload["document"],source)
         self.assertEqual(len(candidate["elements"]),len(source["elements"])+1)
         self.assertTrue(any(e["properties"].get("binding",{}).get("nedType")==

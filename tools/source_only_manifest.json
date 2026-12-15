@@ -277,6 +277,7 @@
     "tools/run_engine_matrix.py",
     "tools/run_engine_scale_matrix.py",
     "tools/run_local.py",
+    "tools/run_probe_source_acceptance.py",
     "tools/run_scenario.py",
     "tools/run_v3_compound_integration.py",
     "tools/run_v3_dhcp_product_integration.py",

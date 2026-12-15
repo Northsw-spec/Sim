@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import json
 import hashlib
+import re
+from decimal import Decimal
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
@@ -25,6 +28,85 @@ _GENERIC_SCHEMA_BLOCKERS = frozenset({
     "UNSUPPORTED_REQUIRED_PARAMETER_TYPE",
 })
 _GENERIC_PARAMETER_VALUE_TYPES = frozenset({"bool", "int", "double", "string", "xml"})
+# These families have reviewed cross-unit scales. Other pinned NED units may
+# use an explicit literal in their declared unit; unreviewed conversions fail closed.
+_GENERIC_UNIT_SCALES = {
+    "ns": ("time", Decimal("0.000000001")),
+    "us": ("time", Decimal("0.000001")),
+    "ms": ("time", Decimal("0.001")),
+    "s": ("time", Decimal("1")),
+    "min": ("time", Decimal("60")),
+    "h": ("time", Decimal("3600")),
+    "bps": ("rate", Decimal("1")),
+    "Kbps": ("rate", Decimal("1000")),
+    "Mbps": ("rate", Decimal("1000000")),
+    "Gbps": ("rate", Decimal("1000000000")),
+    "Tbps": ("rate", Decimal("1000000000000")),
+    "B": ("bytes", Decimal("1")),
+    "kB": ("bytes", Decimal("1000")),
+    "MB": ("bytes", Decimal("1000000")),
+    "GB": ("bytes", Decimal("1000000000")),
+}
+_GENERIC_NUMBER = r"(?P<number>[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
+_GENERIC_UNIT_LITERAL = re.compile(
+    r"^" + _GENERIC_NUMBER + r"(?P<unit>"
+    r"Tbps|Gbps|Mbps|Kbps|bps|GB|MB|kB|B|min|ns|us|ms|h|s)$"
+)
+
+
+def _generic_decimal(text: str) -> Decimal | None:
+    if len(text) > 64:
+        return None
+    try:
+        number = Decimal(text)
+    except ArithmeticError:
+        return None
+    if not number.is_finite() or abs(number.as_tuple().exponent) > 128:
+        return None
+    return number
+
+
+def _generic_value_matches_unit(kind: str, value: Any, declared_unit: Any) -> bool:
+    if (kind not in {"int", "double"} or not isinstance(declared_unit, str)
+            or not declared_unit or len(declared_unit) > 32 or type(value) is not dict
+            or set(value) != {"type", "value"} or not isinstance(value.get("value"), str)):
+        return False
+    declared = _GENERIC_UNIT_SCALES.get(declared_unit)
+    literal_type = "duration" if declared is not None and declared[0] == "time" else "quantity"
+    if value.get("type") != literal_type:
+        return False
+
+    text = value["value"]
+    match = _GENERIC_UNIT_LITERAL.fullmatch(text)
+    if declared is not None:
+        if match is None:
+            return False
+        actual = _GENERIC_UNIT_SCALES.get(match.group("unit"))
+        if actual is None or actual[0] != declared[0]:
+            return False
+        number = _generic_decimal(match.group("number"))
+        if number is None:
+            return False
+        if kind == "int":
+            converted = Fraction(number) * Fraction(actual[1]) / Fraction(declared[1])
+            return (converted.denominator == 1
+                    and -(1 << 63) <= converted.numerator < (1 << 63))
+        return kind == "double"
+
+    # Unknown but explicitly version-pinned native units remain usable when
+    # their authored literal carries that exact unit. Conversions are refused
+    # until a dimensional equivalence has been reviewed.
+    exact_unit = re.fullmatch(_GENERIC_NUMBER + re.escape(declared_unit), text)
+    if exact_unit is None or len(text) > 128:
+        return False
+    number = _generic_decimal(exact_unit.group("number"))
+    if number is None:
+        return False
+    if kind == "int":
+        exact = Fraction(number)
+        return (exact.denominator == 1
+                and -(1 << 63) <= exact.numerator < (1 << 63))
+    return kind == "double"
 
 
 def _builtin_ned_channels(inventory: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
@@ -536,11 +618,7 @@ def _validate_generic_parameters(model: Mapping[str, Any], authored: Any) -> Non
             valid = (type(value) is int if kind == "int"
                      else type(value) in {int, float})
             if contract["unit"] is not None:
-                valid = (type(value) is dict
-                         and set(value) == {"type", "value"}
-                         and value["type"] == (
-                             "duration" if contract["unit"] in {"s", "ms", "us", "ns"}
-                             else "quantity"))
+                valid = _generic_value_matches_unit(kind, value, contract["unit"])
         elif kind == "xml":
             valid = (type(value) is dict
                      and set(value) == {"type", "value"}

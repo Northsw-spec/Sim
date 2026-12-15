@@ -24,6 +24,9 @@ from sim.compiler import (  # noqa: E402
     compile_document,
 )
 from sim.domain import document_seed  # noqa: E402
+from sim.verified_isolated_probe import (  # noqa: E402
+    MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding,
+)
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
@@ -79,8 +82,9 @@ def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
     for candidate in run_root.rglob("*"):
         if candidate.is_symlink():
             raise EvidenceVerificationError(f"evidence directory contains a symlink: {candidate.relative_to(run_root)}")
-        if candidate.is_file() and candidate.name != "manifest.json":
-            actual_files.add(str(candidate.relative_to(run_root)))
+        relative = candidate.relative_to(run_root).as_posix()
+        if candidate.is_file() and relative != "manifest.json":
+            actual_files.add(relative)
             total_bytes += candidate.stat().st_size
             if len(actual_files) > MAX_RAW_ARTIFACTS or total_bytes > MAX_EVIDENCE_BYTES:
                 raise EvidenceVerificationError("evidence archive exceeds its file-count or byte limit")
@@ -236,6 +240,32 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     source_expectations = json.loads(source_expectations_path.read_text(encoding="utf-8"))
     if source_document != document or source_expectations != expectations:
         raise EvidenceVerificationError("archived input files do not match the compiled document and expectations")
+    probe_binding = manifest.get("probeSourceBinding")
+    probe_source_sha = manifest.get("probeSourceDocumentSha256")
+    probe_source_name = "probe-source-document.json"
+    if probe_binding is None:
+        if probe_source_sha is not None or probe_source_name in raw_names:
+            raise EvidenceVerificationError("probe source archive has no typed transformation receipt")
+    else:
+        if not isinstance(probe_binding, dict):
+            raise EvidenceVerificationError("probe source transformation receipt is malformed")
+        raw_probe_sha = manifest["rawFilesSha256"].get(probe_source_name)
+        if not isinstance(raw_probe_sha, str) or raw_probe_sha != probe_source_sha:
+            raise EvidenceVerificationError("probe source archive hash is not bound to raw-file evidence")
+        if (probe_binding.get("kernelEventlogRequested") is not True
+                or manifest.get("kernelEventlogRequested") is not True
+                or probe_binding.get("pcapCaptureRequested")
+                is not manifest.get("pcapCaptureRequested", False)):
+            raise EvidenceVerificationError("probe source receipt differs from native capture options")
+        probe_source_path = checked_file(probe_source_name, probe_source_sha)
+        try:
+            probe_source = loads_strict(read_bounded_regular_bytes(
+                probe_source_path, MAX_PROBE_SOURCE_BYTES))
+            validate_probe_source_binding(probe_source, document, inventory, probe_binding)
+        except (ValueError, TypeError, KeyError) as error:
+            raise EvidenceVerificationError(
+                "probe source cannot reproduce the engine candidate: " + str(error)
+            ) from error
     scenario_binding = bind_scenario_sources(
         document.get("id"),
         manifest.get("sourceDocumentSha256"),

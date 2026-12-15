@@ -12,7 +12,8 @@ from xml.sax.saxutils import escape
 
 def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
                    formula_cell: bool = False, worksheet_count: int | None = None,
-                   portless_pair: bool = False, hub_topology: bool = False, unmapped_column: bool = False) -> bytes:
+                   portless_pair: bool = False, hub_topology: bool = False,
+                   unmapped_column: bool = False, both_profiles: bool = False) -> bytes:
     zones = [["zoneId", "displayName", "kind", "Illustrative Subnet"]] + [
         [f"zone{i:02d}", f"Department {i:02d}", "department", ""] for i in range(15)]
     nodes = [["nodeId", "displayName", "type", "zoneId"]] + [
@@ -53,6 +54,9 @@ def workbook_bytes(*, report_wrapper: bool = True, invalid_link: bool = False,
                "Zones":zones,"Layout":ranks,"Metadata":metadata}
     prefix="SRC " if report_wrapper else ""
     sheets=[(prefix+name,rows) for name,rows in content.items()]
+    if both_profiles:
+        other_prefix="" if prefix else "SRC "
+        sheets.extend((other_prefix+name,rows) for name,rows in content.items())
     if report_wrapper:
         sheets=[(f"Report {i:02d}",[["Read-only report"],["Not topology source"]])
                 for i in range(16)] + sheets

@@ -29,7 +29,7 @@ from .runner_protocol import ASSERTION_FAILURE_STATUSES, SUCCESS_STATUSES
 from .sca import MAX_SCA_BYTES
 from .verified_arp_observation import summarize_verified_arp_counters
 from .verified_icmp_reply import summarize_verified_ping_app
-from .verified_isolated_probe import validate_isolated_probe_source
+from .verified_isolated_probe import match_probe_bindings, validate_isolated_probe_source
 from tools.verify_evidence import EvidenceVerificationError, verify_evidence
 
 INVENTORY_PATH = Path(__file__).resolve().parents[1] / "capabilities" / "inet-4.7.0.json"
@@ -93,6 +93,7 @@ class RunObservationsMixin:
                 verified, raw, meta = self._verified_manifest_snapshot(manifest_path, status)
                 if meta.get("kernelEventlogRequested") is not True:
                     raise ValueError("archived INET kernel eventlog was not requested")
+                binding = match_probe_bindings(meta.get("probeSourceBinding"), binding)
                 source_path = manifest_path.parent / "document.json"
                 eventlog = manifest_path.parent / "results" / "sim-kernel.elog"
                 if (source_path.is_symlink() or eventlog.is_symlink()
@@ -167,6 +168,7 @@ class RunObservationsMixin:
                 raise RuntimeError("ICMP evidence manifest is outside the protected run")
             try:
                 verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, status)
+                binding = match_probe_bindings(evidence.get("probeSourceBinding"), binding)
                 hashes = evidence.get("rawFilesSha256", {})
                 source_path = manifest_path.parent / "document.json"
                 results = manifest_path.parent / "results"
@@ -248,6 +250,7 @@ class RunObservationsMixin:
                     manifest_path,status)
                 if manifest.get("pcapCaptureRequested") is not True:
                     raise ValueError("the independently verified run never requested PCAP")
+                binding = match_probe_bindings(manifest.get("probeSourceBinding"), binding)
                 document_path=manifest_path.parent/"document.json"
                 if document_path.is_symlink():
                     raise ValueError("PCAP source document is symlinked")

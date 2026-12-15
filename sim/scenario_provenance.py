@@ -122,6 +122,7 @@ EVIDENCE_SOURCE_FILES = (
     "tools/typed_v3_udp_fixture.py",
     "tools/typed_v3_mixed_fixture.py",
     "tools/run_scenario.py",
+    "tools/run_probe_source_acceptance.py",
     "tools/build_product_extension.py",
     "tests/live_engine_acceptance.py",
     "tools/run_v3_ipv4_integration.py",

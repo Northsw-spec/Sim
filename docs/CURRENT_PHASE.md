@@ -15,6 +15,14 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
+## Adversarial audit — baseline and current corrections
+
+**Baseline immediately before this audit:** fbf557f52fff0ca0377ee814901c6e8dea1bfa70. Its exact-HEAD workflows were Static CI **FAIL** ([49511254777](https://github.com/Northsw-spec/Sim/actions/runs/49511254777)) on the README permanent-branch wording assertion; the packaged browser job passed. Linux packaging **PASS** ([49511254946](https://github.com/Northsw-spec/Sim/actions/runs/49511254946)); pinned OMNeT++ 6.4.0 / INET 4.7.0 **PASS** ([49511254794](https://github.com/Northsw-spec/Sim/actions/runs/49511254794)). The native raw archive was artifact 16865251693, SHA-256 127c57f52f852d8b780be9adcb58b1e20aa726e19c21ff1515bd3ce8d5bf49aa. These results predate the code below and do not verify it.
+
+This audit revision corrects the governance wording, rejects NED unit-family mismatches while preserving exact-unit literals for other pinned dimensions, hashes nested manifest.json files, archives original probe source and typed transform receipts for independent candidate rederivation, prevents stale import responses from reviving a replaced source, rejects ambiguous duplicate documentation profiles, removes the unsupported sourceIdentity mapping option, and records workbook cell provenance for every imported documentation table.
+
+Final status for this revision is determined only by checks attached to the live [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6/checks). P1 stays IN_PROGRESS; §6.1 stays PARTIAL. No phase transition, merge, or change to main.
+
 
 ## Aktuell fas och senast dokumenterade evidens
 

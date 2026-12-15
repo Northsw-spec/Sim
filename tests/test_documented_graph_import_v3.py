@@ -244,7 +244,48 @@ class DocumentationTopologyTests(unittest.TestCase):
         result=apply_import(payload(workbook_bytes(report_wrapper=False)),INVENTORY)
         self.assertEqual(result['added']['elements'],47)
         self.assertEqual(result['added']['relations'],46)
-        self.assertIn('Nodes!A2',str(result['receipt']['objects'][0]))
+        self.assertTrue(any('SRC Nodes!A2' in str(item)
+                            for item in result['receipt']['objects']))
+
+    def test_two_complete_documentation_profiles_are_rejected_as_ambiguous(self):
+        source=workbook_bytes(report_wrapper=False,both_profiles=True)
+        with self.assertRaisesRegex(DocumentImportError,'multiple complete documentation source profiles'):
+            apply_import(payload(source),INVENTORY)
+
+    def test_documentation_receipts_bind_each_imported_value_to_its_cell(self):
+        result=apply_import(payload(workbook_bytes(report_wrapper=True)),INVENTORY)
+        objects=result['receipt']['objects']
+
+        def source_cells(target, object_id):
+            item=next(item for item in objects
+                      if item['target']==target and item['objectId']==object_id)
+            return item['sourceCells']
+
+        for target, object_id, fields in (
+            ('documentation.zone','zone00', {
+                'zoneId':'SRC Zones!A2', 'displayName':'SRC Zones!B2',
+                'kind':'SRC Zones!C2'}),
+            ('documentation.layout','node000', {
+                'nodeId':'SRC Layout!A2', 'rank':'SRC Layout!B2'}),
+            ('elements','node000', {
+                'nodeId':'SRC Nodes!A2', 'displayName':'SRC Nodes!B2',
+                'type':'SRC Nodes!C2', 'zoneId':'SRC Nodes!D2'}),
+            ('documentation.interface','node000:primary', {
+                'nodeId':'SRC Interfaces!A2', 'interfaceId':'SRC Interfaces!B2',
+                'name':'SRC Interfaces!C2', 'IPv4':'SRC Interfaces!D2',
+                'prefix':'SRC Interfaces!E2'}),
+            ('documentation.connection','link000', {
+                'linkId':'SRC Links!A2', 'nodeA':'SRC Links!B2',
+                'nodeB':'SRC Links!C2', 'kind':'SRC Links!D2',
+                'Medium':'SRC Links!E2'}),
+            ('documentation.metadata','fixture', {
+                'scenarioId':'SRC Metadata!A2', 'title':'SRC Metadata!B2',
+                'notice':'SRC Metadata!C2'}),
+        ):
+            with self.subTest(target=target, object_id=object_id):
+                cells=source_cells(target,object_id)
+                for field, expected in fields.items():
+                    self.assertEqual(cells[field],expected)
 
     def test_no_invented_endpoints_duplicate_import_or_formula_evaluation(self):
         original=blank()
