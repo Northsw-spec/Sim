@@ -15,33 +15,7 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **AKTUELL IPv4-PRODUKTSTATUS 2026-12-15:** Produktmotorns OMNeT++ 6.4.0 / INET 4.7.0 `libINET.so` har relänkats med den befintliga OSPF-korrigeringen och de korrigerade IPv4-routingtabell-/konfiguratorvägarna. Produktbibliotekets SHA-256 är `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0` (221,040,064 byte). Den sexdelade motordistributionen återställdes isolerat och fokuserade native OSPF-, idempotens-, routingprioritets- och replaykontroller passerade på `979e9f01b497740037fe65acafc697cc5e007821`; råarkiv SHA-256 `13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`. Detta är **fokuserad produktverifiering**, inte full P1-exit: samma slutliga PR-HEAD behöver Static/browser, Linux, hela native-matrisen/replay och tillämplig A/B/D. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`, PR #6 Draft. Historiska körningar längre ned gäller endast sina angivna SHA:n.
->
-> **HISTORISK SANERINGSSTATUS 2026-12-14 (ersatt av aktuell status nedan):** Produktens dokumentflöde är v3-only;
-> interna NetworkDocument v1/v2 compiler-/domain-/semantic-/migration-/EngineIR-
-> vägar är borttagna. Tio G2/G3-scenarier och fem reparationer använder direkta
-> v3-källor och bevarade separata beteendeorakel. Static CI, Chromium,
-> Linuxpaketering med distribuerad Chromium/native och pinned native-matris
-> passerade på kod-HEAD `79c84c3adc6c48044c31c336d0897c38392a40f9`, inklusive
-> 10/10 scenarier och 5/5 reparationer med oberoende replay. Run-ID:n och
-> råartefakternas SHA-256 finns i
-> [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md).
-> Manuella Extended A/B/D-resultat var ännu IN_PROGRESS vid senaste kontrollen
-> av run `49404771020`; verifiera dess live-status innan resultatsammanfattning.
-> En senare källgranskning fann en intern v1/v2-dispatch i
-> `sim/model_binding.py`; den är nu borttagen och negativa resolver-regressioner
-> passerade i 38 riktade lokala tester. Workflow-ID:na ovan avser tidigare kod
-> och bevisar inte denna korrigering. Använd PR-checkarna för aktuell SHA.
-> Resolverns SHA-256 är nu en explicit del av native-källproveniensen och
-> provenance-testet kräver att den inkluderas i nya manifest.
-> Ingen v1/v2-automatmigrering tillåts. Den framtida schemautvecklingens krav
-> på explicit ägarbeslut och tester gäller fortfarande. IPv4-idempotens är
-> PARTIAL, P1 IN_PROGRESS, §6.1 PARTIAL.
-> Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och live GitHub för aktuell
-> status. Ingen ny PR, ingen merge och inget `main`-arbete.
-
-
-
+> **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
 **Version:** 1.11
 **Datum:** 2026-12-14
@@ -51,6 +25,13 @@
 **Bindande omfattningsbeslut 2026-12-13:** Sim är en **gratis, icke-kommersiell** produkt. Arbeten om kommersiell licensiering, kommersiell distribution och yrkesmässig användning ingår inte i produktplanen och får inte läggas tillbaka som P1-blockerare utan nytt uttryckligt användarbeslut. Befintliga licensnotiser, motsvarande källkod och komponentvillkor ska fortsatt respekteras vid eventuell spridning; omfattningsbeslutet är inte en befrielse från tillämpliga villkor.
 
 **Aktuell statusreferens:** `P0-CI-GOVERNANCE` är **DONE** efter att [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades och Static CI, Linux-bygge samt riktig pinned OMNeT++/INET-matris passerade på exakt `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Branchskyddet är aktivt via [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914). Produktfasen `P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS** i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6). [PR #5](https://github.com/Northsw-spec/Sim/pull/5) är mergad och övergångsbranchen är borttagen. Merge och fasavslut kräver ägarens uttryckliga godkännande. Slutliga SHA-/CI-/regeldetaljer finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
+
+## Evidensdisciplin och autonom produktivitet
+
+- Långa autonoma körningar är tillåtna när de ger verifierbara produktförbättringar. Ingen godtycklig tidsgräns; fortsätt med nästa oberoende blockerare när den föregående är löst. Upprepa inte resultatlösa försök utan ändrad hypotes eller ny evidens.
+- Skilj faktisk källkod, registrerade kapabiliteter, native-beteende, historiska snapshots, aktuell HEAD och framtida mål. Varje positivt beteendepåstående kräver relevant råevidens och oberoende replay; saknat eller överhoppat bevis är inte PASS. Ändra inte gamla hashvärden eller påståenden för att få dem att motsvara nyare revisioner.
+- Vid CI: samla sammanhängande ändringar, kör riktade tester under implementationen och fulla obligatoriska grindar på integrationsrevisionen. Undvik passiv pollning och upprepade dokumentcommitar; utför oberoende produktivt arbete medan verifiering pågår. Slutacceptans kräver fortsatt exakt HEAD.
+- Redovisa verkliga kodändringar, uppmätta körtider där de finns, verifiering och blockerare; gissa aldrig en tidsuppdelning eller en framgång. Öppna påståenden ska kontrolleras mot källkod och faktisk evidens innan de ändras.
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
 
@@ -65,7 +46,7 @@
 
 ## OBLIGATORISK KÄLLTROGEN OCH BOUNDED V3-RENDERING
 
-- `webapp/v3.js` ska undvika onödig rekonstruktion av oförändrade källkort och SVG; omritningar ska grundas på hela dokumentets och layoutens verkliga aktuella värden, inte på osäkra antaganden om objektidentitet.
+- Det godkända YadiLab-gränssnittet (`webapp/legacy/`) ska undvika onödigt renderingsarbete; omritningar ska grundas på verkliga käll- och layoutvärden, inte på osäkra antaganden om objektidentitet. Det tidigare formulärgränssnittets renderingsimplementation är pensionerad.
 - Stora objektlistor får vara stegvis renderade men alla objekt måste förbli åtkomliga och de ursprungliga `NetworkDocument v3`-data får aldrig trunkeras för UI-prestanda.
 - Nya optimeringar måste verifieras i verklig browser-smoke med många källobjekt, bevarad DOM-identitet vid presentationsändringar, och samma servervalidering/körningsgrindar. Källdokumentet, länkar, interface, adresser och paket får inte ändras eller hittas på av ritmotorn.
 

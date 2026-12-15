@@ -5,6 +5,7 @@ This verifies repository configuration only; it is not native engine evidence.
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -212,6 +213,17 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS**", master)
         self.assertNotIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
         self.assertIn("P0 is DONE", readme)
+
+    def test_documented_engine_coverage_matches_machine_contract(self):
+        """Current prose may not silently lag the executable proof contract."""
+        contract = json.loads((ROOT / "capabilities/engine-proof-coverage-v1.json").read_text(encoding="utf-8"))
+        prose = (ROOT / "docs/ENGINE_PROOF_COVERAGE.md").read_text(encoding="utf-8")
+        cases = sum(suite["expectedCases"] for suite in contract["suites"])
+        for count, label in ((len(contract["requiredBoundFactKinds"]), "executable fact kinds"),
+                             (len(contract["suites"]), "source-owned suites"),
+                             (cases, "mandatory native cases")):
+            with self.subTest(label=label):
+                self.assertEqual(re.findall(r"\*\*(\d+) " + re.escape(label) + r"\*\*", prose), [str(count)])
 
 
 if __name__ == "__main__":

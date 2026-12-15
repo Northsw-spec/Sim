@@ -15,7 +15,9 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
-## Aktuell exact-head-status — produktintegrerad IPv4-idempotens
+## Produktintegrerad IPv4-idempotens — historisk exact-head-snapshot
+
+Se [CURRENT_PHASE.md](CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision. Tabellen nedan gäller enbart angiven SHA, inte senare commits.
 
 **Produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`; fullständig Static/Linux/native-körning på `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` i `feature/p1-integrated-acceptance`. Draft PR #6 → `main@15f470e85670546fb59a8fb57d0e173a073410f1`; P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
 
@@ -26,7 +28,7 @@
 | Pinned native OMNeT++ 6.4.0 / INET 4.7.0 | **PASS**, [run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155); 99 fall och oberoende replay. Råarkiv [16859850134](https://github.com/Northsw-spec/Sim/actions/runs/49497165155/artifacts/16859850134), 50,968,725 byte, `sha256:7187aa5414823461b77bc68239687b3a9d0f5388b4b86be105a1aeb852e9eb65`. |
 | IPv4-idempotens + OSPF-återhämtning | **PASS inom testade profiler**; native-steg 32/34. Produktbibliotek SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`; 15 negativa evidensmutationer avvisades. |
 | Bounded native soak | **PASS**; 30 batch, 15 live, 10 grupper/20 native runs, 300-simulerat-sekunders scenario. RSS 35,254,272 start / 66,351,104 slut / 66,392,064 high-water; ingen idle-serie eller tracemalloc. Inte Extended A/B/D och inget läck- eller platåbevis. |
-| Extended A/B/D | **NOT_RUN**; PR-jobbet `skipped`, manuell dispatch blockerad eftersom workflow saknas från default-branchen (GitHub 404). |
+| Extended A/B/D | **NOT_RUN på denna SHA**; PR-jobbet `skipped` och dispatch av det separata `native-soak.yml` gav 404. Registrerade `pinned-v3-engine.yml` är den dokumenterade alternativa dispatch-vägen, se `tests/NATIVE_SOAK.md`. |
 | Releaseattestering | **NOT_RUN**; PR-jobbet `skipped` enligt main-only-villkoret. |
 | Ruleset 29378914 | **PARTIAL**; endast två Static CI-kontexter är administrativa krav. |
 
@@ -119,7 +121,7 @@ Native-steg [34 i run 49497165155](https://github.com/Northsw-spec/Sim/actions/r
 
 Bounded soak körde 30 batch, 15 live, 10 samtidighetsgrupper/20 native runs och ett 300-simulerat-sekunders långt scenario: 76 run records, 45 replay och 224 trafikassertioner (178 rapporterade som passing), 13,490 positiva paketsampel, 12,944 native events. RSS start/slut var 35,254,272/66,351,104 byte, high-water 66,392,064; 180 resursprov. Slutprovet hade noll workers och native processgrupper; retained run evidence var 617,912 byte. Idle-serie och tracemalloc saknades; detta bevisar varken minnesplatå eller frånvaro av läcka. Rapport-SHA-256 `639753d9b839ab286fd75df7f0cf68b51d96f9e4654b4c61e4fe934f78f99599`; resursprovens SHA-256 `a22fc0797919d49436c47f652c31453e9be0d9fa43889e9f481957a295624039`.
 
-Extended A/B/D **NOT_RUN**: PR-workflowets Extended-jobb är `skipped`; manuell dispatch gav 404 eftersom workflowet inte är tillgängligt från default-branchen. Inga ändringar på `main` eller merge gjordes för att kringgå detta.
+Extended A/B/D **NOT_RUN på denna historiska revision**: PR-jobbet var `skipped`; dispatch av `native-soak.yml` gav 404. Detta utesluter inte den registrerade `pinned-v3-engine.yml`-vägen. Inga ändringar på `main` eller merge gjordes.
 
 G5-SIM och G5-DOC är **PARTIAL** utanför de avgränsade profilerna: hela importkedjans revisions-/beteendeoracle och dokumentationsimportens kompletta adversariella Apply-/lagringsmatris har inte verifierats samlat. Ruleset 29378914 saknar separat obligatoriska native/Linux-checkar och lämnas oförändrat. Releaseattestering är **NOT_RUN** i PR och inväntar en legitim main-körning. Därför är P1 `IN_PROGRESS` och §6.1 `PARTIAL`.
 
@@ -237,7 +239,7 @@ HTTP BrokenPipe-fyndet i äldre [Run 49158129345](https://github.com/Northsw-spe
 - **G5-DOC — PARTIAL:** explicit dokumentationsimport, proveniens, portlösa dokumentationsrelationer och Save/Open finns i de provade profilerna. Ny importbredd byggdes inte.
 - **G5-SIM — historiskt PARTIAL på `c14295f`:** den dåvarande importprofilen saknade semantiskt orakel. Se aktuell avgränsad profilstatus ovan; fem scalar-/ARP-assertioner och routingsdump tillkom senare på `b68fb01`.
 - **Interface-blockeraren — VERIFIED inom prövade kontrakt:** deklarativ validering, uniqueness, ownership, ordningsoberoende, native-aliaskontroll och andra testfamiljen passerade source, browser och pinned native på `c14295f`.
-- **Full §6.1 — PARTIAL:** adapter-/protokollbredd och kombinationer är inte generellt native-bevisade; dokument-/fysisk-exekveringsgränsen måste fortsätta prövas; importerad G5-SIM saknar beteendeorakel. En avgränsad test-only native-probe injicerar och replayar nu en same-state carrier-notifiering genom den verkliga signalkedjan och korrigerade produktbinären; generell same-state-injektion för användarscenarier är inte en produktkapabilitet. RSS observerades växa men läckagestatus är **INCONCLUSIVE**. Inga nya importprofiler eller ValueMaps lades till.
+- **Full §6.1 — PARTIAL:** adapter-/protokollbredd och kombinationer är inte generellt native-bevisade; dokument-/fysisk-exekveringsgränsen måste fortsätta prövas; G5-SIM saknade beteendeorakel i den äldre profilen; senare avgränsade profiler har scalar-/ARP-orakel men saknar full tidslinjeverifiering. En avgränsad test-only native-probe injicerar och replayar nu en same-state carrier-notifiering genom den verkliga signalkedjan och korrigerade produktbinären; generell same-state-injektion för användarscenarier är inte en produktkapabilitet. RSS observerades växa men läckagestatus är **INCONCLUSIVE**. Inga nya importprofiler eller ValueMaps lades till.
 
 P1 förblir **IN_PROGRESS**. Denna dokumentuppdatering ändrar inte produktkod efter `c14295f`. PR:ens slutliga dokument-HEAD måste ändå ha egna Static/Linux/pinned- och Extended A/B/D-resultat; länkar och körningshashar uppdateras i samma Draft PR #6 efter dessa körningar.
 
@@ -272,7 +274,7 @@ På den första gränssnittsrevisionen passerade lokalt 1 185 tester, inklusive 
 
 | Gräns | Bedömning och beslut | Motprov och beroende |
 |---|---|---|
-| v3, layout och lagring | PARTIALLY_VERIFIED, behåll | `sim/projects.py` lagrar ViewLayout separat. `tests/test_import_documentation.py` sparar och öppnar Router-A och Switch-B utan portar. Både batch och live måste avvisa relationen före start. Layoutgeometri provas separat i `tests/documentation_overview_test.mjs`. |
+| v3, layout och lagring | PARTIALLY_VERIFIED, behåll | `sim/projects.py` lagrar ViewLayout separat. Det dåvarande, sedan pensionerade testet för dokumentationsimport sparade och öppnade Router-A och Switch-B utan portar. Historiskt bevis, inte en aktiv testfil. Både batch och live måste avvisa relationen före start. Layoutgeometri provas separat i `tests/documentation_overview_test.mjs`. |
 | EngineIR och kablar | PARTIALLY_VERIFIED, behåll | `sim/compiler.py` duplicerade gatefamiljer utanför portregistret. Direktlänkar använder nu registrets media. `tests/test_compiler_layer_boundaries.py` provar motstridiga registreringar och EthernetHub. Gatebaserad uppslagning kan inte särskilja två medier med samma gatenamn. Sådan registrering stoppas. |
 | Logiska interface | VERIFIED inom prövade kontrakt | Ny familj kräver registrering och egen modellkontroll. IPv4, association, liveinspektion och trafikstöd kräver separata adapterbevis. |
 | Protokoll, motortid och observation | PARTIALLY_VERIFIED, behåll avgränsning | `sim/inet_ospfv2_binding.py` begränsar den verifierade OSPF-kompositionen till Ethernet. På `cc6d772` passerade same-state carrier-signal/replay och den produktintegrerade IPv4 connected-route/configurator-idempotensen i den listade profilen; bred OSPF- och adapterfidelitet är inte verifierad. `sim/live_network.py` profilerar Router/StandardHost med ethg/pppg. En körbar AP får ingen generell inspektionsrätt. |
@@ -308,7 +310,7 @@ Resultat för den här revisionen är giltiga först när de relevanta jobben ha
 | **D. Breddprobe** | `tools/run_v3_wireless_integration.py` verifierar WLAN-när/avlägsen ICMP-fall. `tools/run_v3_multiapp_integration.py`, DHCP-, TCP-, UDP- och blandad native-svit kombinerar routing, applikationer och negativa kontroller. WLAN-resultatet gäller den angivna ad-hoc-profilen, inte AP-association eller generell Wi-Fi-fidelitet. |
 | **Fail-closed-kontroll** | Oregistrerad namespaced media bevaras i dokumentet men stoppas som `NOT_SEMANTICALLY_BOUND`; okända fakta blir inte körbara. Medvetet obundna vendor-profiler och OSPF-sammansättningar får namngivna blockerare. |
 
-Matrisens omfattning är de explicit listade profilerna, inte alla INET-moduler eller alla möjliga interoperabiliteter. `capabilities/engine-proof-coverage-v1.json` och `tools/audit_engine_coverage.py` håller de obligatoriska 97 fallen åtskilda från tio referenskatalogfall och de separata OSPF-transitfallen. De sju konstruktionstesterade fallen behåller statusen `ENGINE_TESTED`; de räknas aldrig in bland 90 beteendeassertioner.
+Matrisens omfattning är de explicit listade profilerna, inte alla INET-moduler eller alla möjliga interoperabiliteter. `capabilities/engine-proof-coverage-v1.json` och `tools/audit_engine_coverage.py` håller den obligatoriska matrisen åtskild från tio referenskatalogfall och de separata OSPF-transitfallen. Historisk bas: 97 fall, varav sju konstruktionstester (`ENGINE_TESTED`) och 90 beteendefall. Infrastruktur-WLAN-tillägget nedan utökade kontraktet till 99 fall; de sju konstruktionsfallen är fortfarande inte beteendebevis.
 
 ## Infrastruktur-WLAN
 

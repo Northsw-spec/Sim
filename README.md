@@ -8,8 +8,7 @@ YadiLab graphical topology design is the **sole public workbench** at
 
 - Only **NetworkDocument v3** is the supported source model for product
   Save/Open, imports and simulator runs. Legacy v1/v2 product formats and
-  migrations are deliberately rejected. Existing v1/v2 engine fixtures
-  are retained only as internal verification until equivalent v3 tests exist.
+  migrations are deliberately rejected. The historical v1/v2 NetworkDocument fixtures have been replaced by direct-v3 sources; independently versioned assertion rubrics are not legacy NetworkDocuments.
 - The one YadiLab workspace provides a topology canvas, inspector,
   inventory, explicit link editing, layout and evidence-facing tools.
   Some features still require full v3 integration and independent evidence.
@@ -51,7 +50,7 @@ approval. See [CURRENT_PHASE](docs/CURRENT_PHASE.md) and
 
 P0 is DONE. The last independently verified P0 protected-main governance
 baseline is `a52bed225581fbc9bc2712317bcf1b1961e5aba5`.
-Only `main` is permanent: only `main` is permanent between phases,
+Only `main` is permanent between phases,
 and at most one temporary feature branch / Draft PR is permitted during
 development. This repository's one implementation PR is Draft #6.
 No merge until the owner explicitly approves it. The exact current

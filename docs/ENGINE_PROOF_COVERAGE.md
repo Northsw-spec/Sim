@@ -19,8 +19,8 @@ is an executable product feature.
 ## Required CI acceptance
 
 At this revision the signed-off acceptance contract contains
-**17 executable fact kinds**, **16 source-owned suites** and
-**97 mandatory native cases**. Each suite has named case identities,
+**18 executable fact kinds**, **17 source-owned suites** and
+**99 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -31,8 +31,12 @@ test-file names.
 - Timed link-down/link-up and restored-control cases.
 - Physical PPP, directed gate connections and compound hierarchy.
 - Product WLAN IPv4/ICMP near/far acceptance on explicit `wlan0`
-  interfaces using the stationary INET `AdhocHost` profile. Neither case
+  interfaces using the stationary INET `AdhocHost` profile. Neither ad-hoc case
   asserts AP association, WPA, multi-radio operation or dynamic mobility.
+- Separate stationary open infrastructure WLAN: one access point and one
+  station; same-channel positive and off-channel negative controls exercise
+  scanning, authentication, association and ICMP. No WPA, roaming or general
+  multi-BSS support is implied.
 - Native bounded v3 scale profiles, including 500 hosts and ten
   simultaneous ICMP sources. The additional scale cases require 50 hosts
   with ten simultaneous ICMP sources plus native UDP and TCP traffic
@@ -66,8 +70,8 @@ digital signature attesting that a third party ran the engine.
 ## Scope of verification
 
 The existence of a type or an INET upstream model does not prove
-production fidelity. In particular, the tested stationary ad-hoc WLAN
-profile is not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
+production fidelity. In particular, the tested stationary ad-hoc and open
+single-BSS infrastructure WLAN profiles are not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
 automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
 cases do not imply a complete lease lifecycle. Relay, multi-server,
 general lease expiry and DHCPv6 remain outside the accepted DHCP scope.

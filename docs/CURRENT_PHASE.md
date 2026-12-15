@@ -16,7 +16,11 @@
 > §6.1 PARTIAL tills samtliga tillämpliga exitvillkor faktiskt är uppfyllda.
 
 
-## Aktuell status 2026-12-15 — produktintegrerad IPv4-idempotens
+## Aktuell fas och senast dokumenterade evidens
+
+Aktuell HEAD och senaste workflow-attempts hämtas från [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks), inte från en statisk SHA i detta dokument. Alla nedanstående körningsresultat är revisionsbundna historiska observationer. Den senaste verifierade utgångsrevisionen före denna sanering var `7c220da5b7ebe44d130616e0362e6c3f92ca5ab3`: [Static](https://github.com/Northsw-spec/Sim/actions/runs/49505099636), [Linux](https://github.com/Northsw-spec/Sim/actions/runs/49505099452) och [native](https://github.com/Northsw-spec/Sim/actions/runs/49505099410) har bekräftad success-status. Det är inte ett PASS för senare commits.
+
+### Produktintegrerad IPv4-idempotens – verifieringssnapshot fca6c5d
 
 **Produktkodrevision:** `cc6d7720c14a6e908b722f5133eb1a75d0ace0cf`, verifierad med fullständiga PR-körningar på `fca6c5d4feeb4575b609e8dd9d0be41f3ce94826` i `feature/p1-integrated-acceptance`. Draft PR #6 riktas mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`; öppen och omömergead.
 
@@ -29,7 +33,7 @@
 - **Pinned native OMNeT++/INET — PASS**, [run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155), attempt 1: alla 99 native-/replayfall godkända på OMNeT++ 6.4.0 / INET 4.7.0; laddad produktbibliotekshash `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. Råarkiv [16859850134](https://github.com/Northsw-spec/Sim/actions/runs/49497165155/artifacts/16859850134), 50,968,725 byte, `sha256:7187aa5414823461b77bc68239687b3a9d0f5388b4b86be105a1aeb852e9eb65`.
 - **IPv4-idempotens och OSPF — PASS inom prövade profiler:** native-stegen 32 och 34 passerade. Råresultatet säger `wholeSignalIpv4Idempotence: VERIFIED`, `productIpv4ConnectedRouteIdempotence: VERIFIED` och `productIpv4ConfiguratorIdempotence: VERIFIED`; OSPF-assertioner och oberoende replay passerade. Inga onödiga connected-route `+R/-R`-operationer vid same-state-signaler; opåverkade connected-route-removals 0 och same-state multicast add/remove 0/0. Nätmask-, prefix-, carrier-, admin-, metrik- och tie-priority-förändringar prövades. Femton manipulerade evidensmutationer avvisades.
 - **Bounded native soak — PASS, inte Extended A/B/D:** 30 batch, 15 live, 10 grupper/20 samtidiga native runs och 300 simulerade sekunder i långscenariot; 76 run records, 45 replay, 224 trafikassertioner, 13,490 positiva paketsampel och 12,944 native events. RSS var 35,254,272 byte vid start, 66,351,104 vid slut och high-water 66,392,064; 180 resursprov. Vid slutet fanns noll workertrådar/native processgrupper. Ingen idle-serie eller tracemalloc-mätning fanns; detta visar inte minnesplatå eller frånvaro av läcka. Rapport-SHA-256 `639753d9b839ab286fd75df7f0cf68b51d96f9e4654b4c61e4fe934f78f99599`; resurs-CSV SHA-256 `a22fc0797919d49436c47f652c31453e9be0d9fa43889e9f481957a295624039`.
-- **Extended A/B/D — NOT_RUN:** PR-körningens Extended-jobb är `skipped`. Manuell dispatch blockerades eftersom `native-soak.yml` inte är tillgängligt från default-branchen; GitHub svarade 404. Ingen ändring eller merge av `main` för dispatch.
+- **Extended A/B/D — NOT_RUN på denna snapshot:** PR-jobbet var `skipped` och försök via `native-soak.yml` gav 404. Detta blockerar inte den registrerade vägen `.github/workflows/pinned-v3-engine.yml` (workflow-ID `443138528`), som finns på både main och PR-branchen och har `workflow_dispatch`. Kör på exakt aktuell PR-ref och verifiera `extended-native-soak` samt samtliga tre rapporter; tidigare [dispatch 49418176952](https://github.com/Northsw-spec/Sim/actions/runs/49418176952) visar att vägen fungerat på äldre SHA. Ingen merge krävs för detta försök; status för en ny dispatch är inte PASS förrän verklig verifiering avslutats.
 - **Main-releaseattestering — NOT_RUN:** OIDC/Sigstore-jobbet hoppades korrekt över i PR och får endast köras efter godkänd main-build. Inget `main`-pushförsök gjordes.
 - **Ruleset 29378914 — PARTIAL/öppen administrativ grind:** rulesetet kräver två Static CI-kontexter, inte separata native- och Linuxkontexter. Rulesetet ändrades inte.
 - **Öppna P1-grindar:** G5-DOC och full G5-SIM-importkedja/beteendeoracle, generell §6.1-adapter-/protokollbredd, Extended A/B/D, längre minnesstabilitet, ruleset-enforcement och legitim main-attestering. Ingen fasövergång eller merge.
@@ -145,14 +149,12 @@ GitHub innan en äldre SHA används som bevis.
   tidshorisonterna för varje typad ICMP-fixture på en frikopplad kopia.
   Negativa och positiva unit-regressioner passerade lokalt; de ändrar inte
   produktens nätverkssemantik.
-- **Kvarvarande grindar:** produktintegrerad IPv4-ruttidempotens är PARTIAL;
-  kandidatbiblioteket ändrar inte levererade `libINET.so`. Ruleset 29378914
+- **Historiskt kvarvarande grindar före produktintegreringen:** IPv4-ruttidempotens var PARTIAL vid denna äldre snapshot; den senare distribuerade korrigeringen beskrivs överst. Ruleset 29378914
   saknar separata obligatoriska native- och Linuxkontexter och förblir en öppen
   administrativ grind. PR-attestering körs inte; legitim post-merge `main`
   körning krävs. P1 är IN_PROGRESS och §6.1 PARTIAL.
 - **NEXT_ACTION vid nytt arbete:** läs aktuell branch HEAD och senaste
-  workflow-attempts live, uppdatera endast Draft PR #6 och verifiera varje ny
-  commit på exakt SHA. Ingen fasövergång, ny branch/PR eller merge.
+  workflow-attempts live, uppdatera endast Draft PR #6 och verifiera integrationsrevisionen på exakt SHA. Följ den autonoma evidensdisciplinen i STYRDOKUMENT.md. Ingen fasövergång, ny branch/PR eller merge.
 - **Säkerhets- och proveniensgrind:** Inga fabricerade motorkörningar,
   borttagna regressioner, CI-skips, hash-undantag, falska PASS, ändringar
   av gällande licensomfång eller merge till `main`. Varje code change

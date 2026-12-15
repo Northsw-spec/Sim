@@ -15,33 +15,7 @@
 > Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
 > §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
 >
-> **AKTUELL IPv4-PRODUKTSTATUS 2026-12-15:** Produktmotorns OMNeT++ 6.4.0 / INET 4.7.0 `libINET.so` har relänkats med den befintliga OSPF-korrigeringen och de korrigerade IPv4-routingtabell-/konfiguratorvägarna. Produktbibliotekets SHA-256 är `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0` (221,040,064 byte). Den sexdelade motordistributionen återställdes isolerat och fokuserade native OSPF-, idempotens-, routingprioritets- och replaykontroller passerade på `979e9f01b497740037fe65acafc697cc5e007821`; råarkiv SHA-256 `13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`. Detta är **fokuserad produktverifiering**, inte full P1-exit: samma slutliga PR-HEAD behöver Static/browser, Linux, hela native-matrisen/replay och tillämplig A/B/D. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`, PR #6 Draft. Historiska körningar längre ned gäller endast sina angivna SHA:n.
->
-> **HISTORISK SANERINGSSTATUS 2026-12-14 (ersatt av aktuell status nedan):** interna NetworkDocument v1/v2-vägar för
-> compiler/domain/semantic/migration/EngineIR är borttagna och de tio G2/G3-
-> katalogfallen samt fem reparationerna använder direkta v3-källor. På kod-HEAD
-> `79c84c3adc6c48044c31c336d0897c38392a40f9` passerade Static CI, Chromium,
-> Linuxpaketering med distribuerad Chromium/native och pinned OMNeT++/INET;
-> native-matrisen verifierade 10/10 fall och 5/5 reparationer med replay.
-> Run-ID:n, artifact-hashar och säkerhetsgränser finns i
-> [docs/P1_INTEGRATED_ACCEPTANCE.md](docs/P1_INTEGRATED_ACCEPTANCE.md) och
-> [tests/G2_G3_SANITIZATION.md](tests/G2_G3_SANITIZATION.md). Den manuella
-> Extended A/B/D-run `49404771020` på samma SHA var ännu IN_PROGRESS vid senaste
-> dokumenterade kontroll; läsare ska kontrollera live-status före nytt arbete.
-> En efterföljande source-audit fann dock en intern v1/v2-dispatch i
-> `sim/model_binding.py`. Den är borttagen, och negativa resolver-regressioner
-> passerade lokalt tillsammans med 38 riktade tester. Run-ID:na ovan föregår
-> denna sista kodfix; endast aktuella exakta-head-checkar bevisar den.
-> Resolverfilens SHA-256 har även lagts till i den källprovenienslista som
-> sparas i native-manifest, med regression som kräver den hashen.
-> G2/G3-oraklen bevaras och IPv4-ruttidempotens är fortsatt PARTIAL eftersom
-> den korrigerade `libINET.so` inte ingår i produkten. P1 är IN_PROGRESS och §6.1
-> PARTIAL. För aktuell SHA, livebevis och öppna grindar: läs
-> [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera GitHub live.
-> Ingen ny PR, ingen merge och inget `main`-arbete.
-
-
-
+> **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
 **Version:** 1.10<br>
 **Datum:** 2026-12-14<br>
@@ -63,7 +37,7 @@
 
 ## OBLIGATORISK KÄLLTROGEN OCH BOUNDED V3-RENDERING
 
-- `webapp/v3.js` ska undvika onödig rekonstruktion av oförändrade källkort och SVG; omritningar ska grundas på hela dokumentets och layoutens verkliga aktuella värden, inte på osäkra antaganden om objektidentitet.
+- Det godkända YadiLab-gränssnittet (`webapp/legacy/`) ska undvika onödigt renderingsarbete; omritningar ska grundas på verkliga käll- och layoutvärden, inte på osäkra antaganden om objektidentitet. Det tidigare formulärgränssnittets renderingsimplementation är pensionerad.
 - Stora objektlistor får vara stegvis renderade men alla objekt måste förbli åtkomliga och de ursprungliga `NetworkDocument v3`-data får aldrig trunkeras för UI-prestanda.
 - Nya optimeringar måste verifieras i verklig browser-smoke med många källobjekt, bevarad DOM-identitet vid presentationsändringar, och samma servervalidering/körningsgrindar. Källdokumentet, länkar, interface, adresser och paket får inte ändras eller hittas på av ritmotorn.
 
