@@ -103,9 +103,17 @@ def _generic_value_matches_unit(kind: str, value: Any, declared_unit: Any) -> bo
         if number is None:
             return False
         if kind == "int":
-            converted = Fraction(number) * Fraction(actual[1]) / Fraction(declared[1])
-            return (converted.denominator == 1
-                    and -(1 << 63) <= converted.numerator < (1 << 63))
+            integer = Fraction(number)
+            factor = Fraction(actual[1]) / Fraction(declared[1])
+            # OMNeT++ cValue::intValueInUnit accepts only the same unit or
+            # an integer conversion factor greater than one. A mathematically
+            # integral result from a sub-unit factor (1000ms -> 1s) still
+            # throws in the pinned native engine.
+            if (integer.denominator != 1 or factor < 1
+                    or factor.denominator != 1):
+                return False
+            converted = integer * factor
+            return -(1 << 63) <= converted.numerator < (1 << 63)
         return kind == "double"
 
     # Unknown but explicitly version-pinned native units remain usable when

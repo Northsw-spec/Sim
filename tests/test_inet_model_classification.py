@@ -13,6 +13,7 @@ from sim.domain import DocumentError
 from sim.ned_source_classification import (
     CONTRACT_ID, classify_index, load_classification,
     validate_general_model_bindings, validate_generic_model_gate,
+    get_generic_model_contract, _validate_generic_parameters,
     _generic_value_matches_unit,
 )
 from sim.physical_bindings import validate_physical_execution
@@ -31,6 +32,19 @@ def opted_document() -> dict:
 
 
 class InetModelClassificationTests(unittest.TestCase):
+    def test_pinned_tcp_integer_seconds_match_omnet_conversion_rules(self):
+        # INET 4.7.0 Tcp.ned declares msl as int @unit(s). OMNeT++ 6.4.0
+        # cValue::intValueInUnit rejects ms -> s because the conversion factor
+        # is below one, even when 1000ms is mathematically one second.
+        tcp = get_generic_model_contract("inet.transportlayer.tcp.Tcp", INVENTORY)
+        self.assertEqual(tcp["effective"]["parameters"]["msl"]["type"], "int")
+        self.assertEqual(tcp["effective"]["parameters"]["msl"]["unit"], "s")
+        _validate_generic_parameters(
+            tcp, {"msl": {"type": "duration", "value": "1s"}})
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+            _validate_generic_parameters(
+                tcp, {"msl": {"type": "duration", "value": "1000ms"}})
+
     def test_generic_unit_check_accepts_same_unit_for_unreviewed_dimensions(self):
         self.assertTrue(_generic_value_matches_unit(
             "double", {"type": "quantity", "value": "1.5m"}, "m"))
@@ -42,6 +56,16 @@ class InetModelClassificationTests(unittest.TestCase):
             "int", {"type": "quantity", "value": "100B"}, "b"))
         self.assertFalse(_generic_value_matches_unit(
             "int", {"type": "quantity", "value": "100.1B"}, "b"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "8b"}, "B"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "0.5B"}, "b"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1s"}, "s"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1000ms"}, "s"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1s"}, "ms"))
         self.assertTrue(_generic_value_matches_unit(
             "int", {"type": "quantity", "value": "1KiB"}, "b"))
         self.assertTrue(_generic_value_matches_unit(
