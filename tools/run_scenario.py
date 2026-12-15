@@ -140,6 +140,7 @@ def main() -> int:
     parser.add_argument("--extensions", type=Path, help="Build manifest for product-owned NED/C++ extensions.")
     parser.add_argument("--output", type=Path, default=ROOT / "work")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--run-id", help="Owning product run ID; included in evidence for independent run-bound replay.")
     parser.add_argument("--record-eventlog", action="store_true",
                         help="Private explicit-probe recording, bounded kernel eventlog.")
     parser.add_argument("--record-pcap", action="store_true",
@@ -159,6 +160,8 @@ def main() -> int:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
     if not 1 <= args.timeout <= 86_400:
         parser.error("--timeout must be from 1 to 86400 seconds")
+    if args.run_id is not None and not re.fullmatch(r"[a-f0-9]{32}", args.run_id):
+        parser.error("--run-id must be a 32-character lowercase hexadecimal product run ID")
     if args.record_pcap and not args.record_eventlog:
         parser.error("--record-pcap requires explicit --record-eventlog")
     if bool(args.probe_source_document) != bool(args.probe_source_binding):
@@ -570,6 +573,7 @@ def main() -> int:
     manifest = {
         "schemaVersion": 2,
         "verifierVersion": VERIFIER_VERSION,
+        **({"runId": args.run_id} if args.run_id is not None else {}),
         "status": status,
         "runStatus": status,
         **({"liveControl": live_evidence, "liveControlError": live_error} if live_channel else {}),

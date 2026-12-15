@@ -31,6 +31,8 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     "<h3>Verklig OMNeT++/INET · v3</h3>",
     "<p>ENGINE_TESTED är konstruktion, inte verifierad leverans. Beteende kräver verifierad råevidens och assertioner.</p>",
     "<label><input id='native-run-interactive' type='checkbox'> Starta med native paus/steg/inspektion</label>",
+    "<label>Oberoende förväntningar · JSON schemaVersion 1 (valfritt)<textarea id='native-run-expectations' class='control' rows='4' spellcheck='false'></textarea></label>",
+    "<p>Lämna tomt för ENGINE_TESTED. Förväntningar härleds aldrig från resultat; en källändring rensar dem.</p>",
     "<button id='native-run-start' type='button'>Starta native-körning</button>",
     "<button id='native-run-cancel' type='button' disabled>Avbryt native-körning</button>",
     "<p id='native-run-status' role='status'></p>",
@@ -105,6 +107,10 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     $("native-run-detail").textContent=JSON.stringify({
       id:record.id,status:record.status,proofLevel:proof.level,
       proofExplanation:proof.text,verificationStatus:record.verificationStatus||null,
+      runId:record.manifest?.runId||null,
+      documentRevision:record.manifest?.documentRevision??null,
+      assertionCount:record.manifest?.assertionCount??null,
+      expectationsSha256:record.manifest?.expectationsSha256||null,
       error:record.error||null
     },null,2);
   }
@@ -140,11 +146,13 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
         $("native-run-cancel").disabled=true;
         $("native-run-observations").disabled=false;
         $("native-run-evidence").disabled=false;
+        $("native-run-expectations").disabled=false;
         $("native-run-start").disabled=false;
       }else timer=setTimeout(()=>{timer=null;void poll(token);},800);
     }catch(error){
       if(current(token)){$("native-run-status").textContent="Motorstatus inte verifierad: "+error.message;
-        token.running=false;$("native-run-start").disabled=false;}
+        token.running=false;$("native-run-expectations").disabled=false;
+        $("native-run-start").disabled=false;}
     }
   }
   async function liveCommand(token,command){
@@ -165,21 +173,55 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     submitting=true;$("native-run-start").disabled=true;
     const epoch=state.epoch,document=clone(state.document),fingerprint=JSON.stringify(document);
     const interactive=$("native-run-interactive").checked;
+    const expectationsText=$("native-run-expectations").value.trim();
+    let expectations=null;
     try{
-      const receipt=await api("/api/runs",{document,...(interactive?{interactive:true}:{})});
+      if(expectationsText){
+        expectations=JSON.parse(expectationsText);
+        if(!expectations||typeof expectations!=="object"||Array.isArray(expectations)||
+           expectations.schemaVersion!==1||!Array.isArray(expectations.assertions)||
+           (!expectations.assertions.length&&
+            !(Array.isArray(expectations.logContains)&&expectations.logContains.length)))
+          throw Error("Ange minst en explicit scalar- eller logassertion; lämna tomt för ENGINE_TESTED.");
+      }
+      $("native-run-expectations").disabled=true;
+      const request={document,...(interactive?{interactive:true}:{})};
+      if(expectations)request.expectations=expectations;
+      const receipt=await api("/api/runs",request);
       if(state.epoch!==epoch||JSON.stringify(state.document)!==fingerprint)return;
       if(!/^[a-f0-9]{32}$/.test(receipt.id||"")||receipt.status!=="QUEUED")
         throw Error("Ogiltigt kökvitto från native-motorn.");
-      active={id:receipt.id,epoch,fingerprint,running:true,
+      active={id:receipt.id,epoch,fingerprint,running:true,expectationsText,
         controlToken:receipt.controlToken||null,live:null};
-      $("native-run-status").textContent="Köad INET-körning; inget beteende ännu verifierat.";
+      $("native-run-status").textContent="Köad INET-körning; beteende inväntar verifierad råevidens.";
       $("native-run-cancel").disabled=false;
       $("native-run-observations").disabled=true;
       $("native-run-evidence").disabled=true;
       $("native-run-observed").textContent="";
       await poll(active);
-    }catch(error){if(state.epoch===epoch)$("native-run-status").textContent="Motorstart avvisad: "+error.message;}
-    finally{submitting=false;if(!active?.running)$("native-run-start").disabled=false;}
+    }catch(error){
+      $("native-run-expectations").disabled=false;
+      if(state.epoch===epoch)$("native-run-status").textContent="Motorstart avvisad: "+error.message;
+    }
+    finally{
+      submitting=false;
+      if(!active?.running){
+        $("native-run-expectations").disabled=false;
+        $("native-run-start").disabled=false;
+      }
+    }
+  });
+  $("native-run-expectations").addEventListener("input",()=>{
+    if(active&&!active.running&&active.expectationsText!==$("native-run-expectations").value.trim()){
+      active=null;
+      if(timer!==null)clearTimeout(timer);
+      timer=null;
+      $("native-run-observations").disabled=true;
+      $("native-run-evidence").disabled=true;
+      $("native-run-detail").textContent="";
+      $("native-run-observed").textContent="";
+      $("native-run-status").textContent="Verifieraren ändrades; tidigare evidens hör till föregående assertions.";
+    }
   });
   on("native-run-cancel",async()=>{
     const token=active;if(!token||!current(token)||!token.running)return;
@@ -215,6 +257,8 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     timer=null;active=null;submitting=false;
     $("native-run-start").disabled=false;
     $("native-run-cancel").disabled=true;
+    $("native-run-expectations").disabled=false;
+    $("native-run-expectations").value="";
     $("native-run-observations").disabled=true;
     $("native-run-evidence").disabled=true;
     $("native-run-detail").textContent="";

@@ -1001,6 +1001,9 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     if not page.locator("#native-run-panel").is_visible():
         page.locator("#native-run-open").click()
     expect(page.locator("#native-run-panel")).to_be_visible(timeout=12000)
+    expectations_input = page.locator("#native-run-expectations")
+    expect(expectations_input).to_be_visible(timeout=10000)
+    expectations_input.fill(json.dumps(oracle, sort_keys=True))
     with page.expect_response(
             lambda response: response.url.rstrip("/").endswith("/api/runs")
             and response.request.method == "POST", timeout=30000) as run_response:
@@ -1008,10 +1011,11 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     accepted = run_response.value.json()
     assert run_response.value.status == 202 and accepted["status"] == "QUEUED", accepted
     completed = await_product_run(
-        page, origin, access_key, accepted["id"], {"ENGINE_TESTED"}, timeout=180)
+        page, origin, access_key, accepted["id"],
+        {"CUSTOM_ASSERTIONS_PASSED"}, timeout=180)
     expect(page.locator("#native-run-observations")).to_be_enabled(timeout=20000)
     detail = json.loads(page.locator("#native-run-detail").inner_text())
-    assert detail["id"] == accepted["id"] and detail["status"] == "ENGINE_TESTED", detail
+    assert detail["id"] == accepted["id"] and detail["status"] == "CUSTOM_ASSERTIONS_PASSED", detail
     assert completed["status"] == detail["status"], (completed, detail)
     expect(page.locator("#native-run-evidence")).to_be_enabled()
     page.locator("#native-run-observations").click()
@@ -1038,9 +1042,17 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
         "projectId": project_id, "documentId": document["id"],
         "runId": accepted["id"], "manifestSha256": manifest_hash,
         "sourceFileSha256": hashes, "reopenedDocument": document,
-        "importReceipt": receipt, "reachable": reachable,
+        "importReceipt": receipt, "expectations": oracle,
+        "expectedAssertionCount": len(oracle["assertions"]),
+        "reachable": reachable,
         "nativePath": "YadiLab MappingView, Save/Open, native workbench UI",
     }, indent=2) + "\n", encoding="utf-8")
+    # A new document must clear the prior run's explicit behavior rubric.
+    expectations_input.fill(json.dumps(oracle, sort_keys=True))
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#new-project").click()
+    expect(expectations_input).to_have_value("", timeout=12000)
+    expect(page.locator("#count-nodes")).to_have_text("0", timeout=12000)
     return accepted["id"], manifest_hash
 
 
@@ -1158,6 +1170,8 @@ def reject_import_evidence_changes(manifest: Path, evidence: dict, verify, outpu
             "forged status": {**evidence, "status": "CUSTOM_ASSERTIONS_FAILED",
                               "runStatus": "CUSTOM_ASSERTIONS_FAILED"},
             "wrong expectations digest": {**evidence, "expectationsSha256": "0" * 64},
+            "wrong run ID": {**evidence, "runId": (
+                "0" * 32 if evidence.get("runId") != "0" * 32 else "1" * 32)},
         }.items():
             manifest.write_text(json.dumps(altered))
             result = verify()
@@ -1298,8 +1312,7 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         assert hashlib.sha256(manifest.read_bytes()).hexdigest() == manifest_hash
         evidence = json.loads(manifest.read_bytes())
         assert evidence["status"] == (
-            "ENGINE_TESTED" if reachable is None or mapping_view
-            else "CUSTOM_ASSERTIONS_PASSED"
+            "ENGINE_TESTED" if reachable is None else "CUSTOM_ASSERTIONS_PASSED"
         )
         assert evidence["provenanceMode"] == "VERIFIED_LINUX_BUNDLE"
         assert evidence["commitSha"] == commit
@@ -1307,6 +1320,7 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             sys.executable, str(distribution / "tools/verify_evidence.py"), str(manifest),
             "--inventory", str(distribution / "capabilities/inet-4.7.0.json"),
             "--engine-root", str(engine),
+            "--run-id", run_id,
         ]
 
         def verify():
@@ -1318,6 +1332,7 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         verified = json.loads(result.stdout)
         assert verified["verified"] is True and verified["commitSha"] == commit
         assert verified["manifestSha256"] == manifest_hash
+        assert evidence.get("runId") == run_id == verified.get("runId")
         (output / "browser-independent-replay.json").write_text(result.stdout)
         # Match the generated NED name for the authored source device.
         source = json.loads((manifest.parent / "source-document.json").read_bytes())
@@ -1329,10 +1344,17 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             assert source == receipt["reopenedDocument"]
             assert source["provenance"]["imports"] == [receipt["importReceipt"]]
             assert evidence["documentRevision"] == source["revision"]
-            assert verified["expectationCount"] == 0 and evidence["assertions"] == []
-            assert json.loads((output / "independent-raw-expectations.json").read_bytes()) == (
-                imported_icmp_expectations(reachable)
-            )
+            expectations = imported_icmp_expectations(reachable)
+            archived_expectations = json.loads(
+                (manifest.parent / "expectations.json").read_bytes())
+            assert archived_expectations == receipt["expectations"] == expectations
+            assert evidence["expectationsSha256"] == hashlib.sha256(
+                (manifest.parent / "expectations.json").read_bytes()).hexdigest()
+            assert verified["expectationCount"] == len(expectations["assertions"])
+            assert len(evidence["assertions"]) == len(expectations["assertions"])
+            assert all(item.get("passed") is True and item.get("matches") == 1
+                       for item in evidence["assertions"])
+            assert json.loads((output / "independent-raw-expectations.json").read_bytes()) == expectations
             for entry in receipt["importReceipt"]["sourceFiles"]:
                 name = entry["fileName"]
                 assert name in {"elements.csv", "relations.xlsx", "facts.ods"}

@@ -162,7 +162,8 @@ def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], 
         raise EvidenceVerificationError("engine identity fingerprint does not match the pinned binaries")
 
 
-def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path) -> dict[str, Any]:
+def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path,
+                    *, expected_run_id: str | None = None) -> dict[str, Any]:
     if manifest_path.is_symlink():
         raise EvidenceVerificationError("evidence manifest cannot be a symlink")
     manifest_path = manifest_path.resolve(strict=True)
@@ -184,6 +185,14 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-4":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
+    run_id = manifest.get("runId")
+    if run_id is not None and (not isinstance(run_id, str)
+                               or not re.fullmatch(r"[a-f0-9]{32}", run_id)):
+        raise EvidenceVerificationError("evidence run ID is malformed")
+    if expected_run_id is not None and (
+            not re.fullmatch(r"[a-f0-9]{32}", expected_run_id)
+            or run_id != expected_run_id):
+        raise EvidenceVerificationError("evidence run ID does not match the expected product run")
     status = manifest.get("status")
     if not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES or manifest.get("exitCode") != 0:
         raise EvidenceVerificationError("evidence is not an independently verifiable completed engine result")
@@ -470,6 +479,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         "assertionResultsSha256": canonical_json_sha256(recomputed),
         "verified": True,
         "status": manifest["status"],
+        "runId": manifest.get("runId"),
         "commitSha": manifest["commitSha"],
         "seed": manifest["seed"],
         "inetLibrarySha256": manifest["inetLibrarySha256"],
@@ -487,9 +497,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("manifest", type=Path, help="scenario run manifest.json")
     parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities" / "inet-4.7.0.json")
     parser.add_argument("--engine-root", type=Path, default=Path(os.environ["SIM_ENGINE_ROOT"]) if os.environ.get("SIM_ENGINE_ROOT") else Path("/workspace/Sim-engine"))
+    parser.add_argument("--run-id", help="Expected owning product run ID for run-bound replay.")
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(verify_evidence(args.manifest, args.inventory, args.engine_root), indent=2, ensure_ascii=False))
+        print(json.dumps(verify_evidence(
+            args.manifest, args.inventory, args.engine_root,
+            expected_run_id=args.run_id), indent=2, ensure_ascii=False))
     except (EvidenceVerificationError, OSError, KeyError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
         print(f"Evidence rejected: {error}", file=sys.stderr)
         return 1

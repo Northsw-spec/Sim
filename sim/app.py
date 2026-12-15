@@ -335,6 +335,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 "--engine-root", str(self.engine_root), "--inventory", str(INVENTORY_PATH),
                 "--output", str(run_root / "engine-evidence"),
                 "--timeout", str(self.LIVE_TIMEOUT_SECONDS if request.get("interactive") else 180),
+                "--run-id", run_id,
                 "--cancel-file", str(cancel_file),
                 "--process-pgid-file", str(run_root / "engine-process-group"),
             ]
@@ -434,6 +435,9 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                         elif manifest.get("runStatus") != claimed_status:
                             final_status = "NOT_OBSERVABLE"
                             final_error = "manifest status aliases disagree"
+                        elif manifest.get("runId") != run_id:
+                            final_status = "NOT_OBSERVABLE"
+                            final_error = "native evidence is bound to a different product run ID"
                         else:
                             source_hashes_match = (
                                 manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
@@ -453,7 +457,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                                     final_error = "runner reported success despite a failed process"
                                 else:
                                     try:
-                                        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root,
+                                                             expected_run_id=run_id)
                                     except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
                                         final_status = "NOT_OBSERVABLE"
                                         final_error = "independent raw-evidence verification failed: " + str(error)
@@ -466,7 +471,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                                         final_error = "assertion failure lacks a successful, complete engine run"
                                     else:
                                         try:
-                                            verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+                                            verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root,
+                                                             expected_run_id=run_id)
                                         except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
                                             final_status = "NOT_OBSERVABLE"
                                             final_error = "failed assertions could not be independently replayed: " + str(error)
@@ -481,7 +487,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                             else:
                                 final_status = "NOT_OBSERVABLE"
                                 final_error = "runner supplied an unknown terminal status"
-                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
+                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "runId", "documentRevision", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
                         summary["assertions"] = manifest.get("assertions", [])[:200]
                         summary["assertionCount"] = len(manifest.get("assertions", []))
                         summary["scalars"] = manifest.get("scalars", [])[:200]
