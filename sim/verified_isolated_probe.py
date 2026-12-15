@@ -120,7 +120,8 @@ def validate_probe_source_binding(
         receipt_fields = (
             "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
             "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
-            "probeDestinationIPv4", "claim",
+            "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+            "packetPathObservable", "claim",
         )
     else:
         if pcap_requested:
@@ -132,10 +133,22 @@ def validate_probe_source_binding(
         expected, receipt = prepare_link_fault_probe(request, inventory)
         receipt_fields = (
             "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
-            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim",
+            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+            "temporaryScenarioManagerAdded", "originalNetworkModified",
+            "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+            "claim",
         )
 
-    if any(binding.get(field) != receipt.get(field) for field in receipt_fields):
+    expected_binding_keys = set(receipt_fields) | {
+        "kind", "kernelEventlogRequested", "pcapCaptureRequested",
+    }
+    if set(binding) != expected_binding_keys:
+        raise ValueError("probe source transformation receipt has missing or unknown fields")
+    if any(
+        type(binding.get(field)) is not type(receipt.get(field))
+        or binding.get(field) != receipt.get(field)
+        for field in receipt_fields
+    ):
         raise ValueError("probe source transformation receipt differs from the original document")
     if (_normalize_probe_candidate(expected, kind)
             != _normalize_probe_candidate(candidate, kind)):

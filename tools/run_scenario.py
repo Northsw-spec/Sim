@@ -59,7 +59,7 @@ from sim.live_network import profile
 from sim.live_control import MAX_JOURNAL, SCHEDULER, parse_snapshot, verify_completed_journal
 
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
-VERIFIER_VERSION = "r0-3"
+VERIFIER_VERSION = "r0-4"
 MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
 MAX_ENGINE_FILE_BYTES = 256 * 1024 * 1024
 MAX_ENGINE_ADDRESS_SPACE_BYTES = 4 * 1024 * 1024 * 1024

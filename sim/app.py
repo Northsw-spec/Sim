@@ -547,7 +547,10 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         # legacy/Python transport emulator. An accepted run is not evidence.
         binding = {key: metadata[key] for key in (
             "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
-            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")}
+            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+            "temporaryScenarioManagerAdded", "originalNetworkModified",
+            "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+            "claim")}
         run = self.start_run({"document": candidate},
                              source_binding={"kind": "LINK_FAULT", **binding},
                              record_eventlog=True, probe_source_document=payload["document"])
@@ -559,7 +562,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         binding = {key: metadata[key] for key in (
             "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
             "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
-            "probeDestinationIPv4", "claim")}
+            "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+            "packetPathObservable", "claim")}
         run = self.start_run({"document": candidate},
                              source_binding={"kind": "ICMP", **binding},
                              record_eventlog=True,

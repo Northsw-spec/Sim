@@ -32,10 +32,20 @@ class LinkFaultProbeTests(unittest.TestCase):
             "kind": "LINK_FAULT",
             **{key: receipt[key] for key in (
                 "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
-                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")},
+                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+                "temporaryScenarioManagerAdded", "originalNetworkModified",
+                "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+                "claim")},
             "kernelEventlogRequested": True, "pcapCaptureRequested": False,
         }
         validate_probe_source_binding(original, candidate, INV, binding)
+        for field in (
+            "temporaryScenarioManagerAdded", "originalNetworkModified",
+            "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "receipt differs"):
+                validate_probe_source_binding(
+                    original, candidate, INV, {**binding, field: not binding[field]})
         tampered_binding = {**binding, "sourcePortId": "different-port"}
         with self.assertRaisesRegex(ValueError, "cannot be reproduced|differs from the original"):
             validate_probe_source_binding(original, candidate, INV, tampered_binding)
@@ -68,7 +78,10 @@ class LinkFaultProbeTests(unittest.TestCase):
             "kind": "LINK_FAULT",
             **{key: receipt[key] for key in (
                 "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
-                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt", "claim")},
+                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+                "temporaryScenarioManagerAdded", "originalNetworkModified",
+                "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+                "claim")},
             "kernelEventlogRequested": True, "pcapCaptureRequested": False,
         }
         validate_probe_source_binding(source, candidate, INV, binding)

@@ -24,7 +24,7 @@ from sim.icmp_probes import prepare_icmp_probe  # noqa: E402
 from sim.link_fault_probes import prepare_link_fault_probe  # noqa: E402
 from sim.verified_isolated_probe import validate_probe_source_binding  # noqa: E402
 from tools.typed_v3_fault_fixture import direct_link_document  # noqa: E402
-from tools.verify_evidence import verify_evidence  # noqa: E402
+from tools.verify_evidence import EvidenceVerificationError, verify_evidence  # noqa: E402
 
 INVENTORY_PATH = ROOT / "capabilities" / "inet-4.7.0.json"
 
@@ -41,16 +41,47 @@ def _binding(kind: str, receipt: dict[str, Any]) -> dict[str, Any]:
     fields = {
         "ICMP": common + (
             "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
-            "probeDestinationIPv4",
+            "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+            "packetPathObservable",
         ),
         "LINK_FAULT": common + (
             "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+            "temporaryScenarioManagerAdded", "originalNetworkModified",
+            "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
         ),
     }[kind]
     return {
         "kind": kind, **{key: receipt[key] for key in fields},
         "kernelEventlogRequested": True, "pcapCaptureRequested": False,
     }
+
+
+def _assert_manifest_receipt_mutation_rejected(
+        manifest_path: Path, field: str, inventory_path: Path,
+        engine_root: Path) -> None:
+    original_bytes = manifest_path.read_bytes()
+    manifest = json.loads(original_bytes)
+    binding = manifest.get("probeSourceBinding")
+    if not isinstance(binding, dict) or type(binding.get(field)) is not bool:
+        raise RuntimeError(f"probe manifest lacks boolean receipt field {field}")
+    mutated = dict(manifest)
+    mutated_binding = dict(binding)
+    mutated_binding[field] = not mutated_binding[field]
+    mutated["probeSourceBinding"] = mutated_binding
+    if mutated.get("rawFilesSha256") != manifest.get("rawFilesSha256"):
+        raise RuntimeError("manifest receipt mutation unexpectedly changed raw-file hashes")
+    _write_json(manifest_path, mutated)
+    try:
+        try:
+            verify_evidence(manifest_path, inventory_path, engine_root)
+        except EvidenceVerificationError as error:
+            if "probe source cannot reproduce the engine candidate" not in str(error):
+                raise RuntimeError(
+                    f"receipt tampering was rejected for an unexpected reason: {error}") from error
+        else:
+            raise RuntimeError(f"offline replay accepted mutated probe receipt field {field}")
+    finally:
+        manifest_path.write_bytes(original_bytes)
 
 
 def _run_case(kind: str, source: dict[str, Any], candidate: dict[str, Any],
@@ -103,8 +134,12 @@ def _run_case(kind: str, source: dict[str, Any], candidate: dict[str, Any],
             or manifest.get("probeSourceDocumentSha256") != archived_sha
             or raw_hash != archived_sha):
         raise RuntimeError(f"{kind} source receipt is not bound to raw engine evidence")
+    mutation_field = "ttlApplied" if kind == "ICMP" else "recoveryVerified"
+    _assert_manifest_receipt_mutation_rejected(
+        manifests[0], mutation_field, INVENTORY_PATH, engine_root)
     return {
         "kind": kind, "status": replay["status"],
+        "semanticReceiptTamperingRejected": mutation_field,
         "manifestSha256": replay["manifestSha256"],
         "sourceDocumentSha256": binding["sourceDocumentSha256"],
         "probeSourceArchiveSha256": archived_sha,

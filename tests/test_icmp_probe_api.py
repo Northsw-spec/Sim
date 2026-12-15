@@ -46,10 +46,28 @@ class IcmpProbeApiTests(unittest.TestCase):
             **{key: meta[key] for key in (
                 "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
                 "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
-                "probeDestinationIPv4", "claim")},
+                "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+                "packetPathObservable", "claim")},
             "kernelEventlogRequested": True, "pcapCaptureRequested": False,
         }
         validate_probe_source_binding(original, candidate, INV, binding)
+        for field, altered in (
+            ("excludedExistingTrafficFacts", meta["excludedExistingTrafficFacts"] + 1),
+            ("ttlApplied", not meta["ttlApplied"]),
+            ("packetPathObservable", not meta["packetPathObservable"]),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "receipt differs"):
+                validate_probe_source_binding(
+                    original, candidate, INV, {**binding, field: altered})
+        with self.assertRaisesRegex(ValueError, "receipt differs"):
+            validate_probe_source_binding(
+                original, candidate, INV, {**binding, "ttlApplied": int(meta["ttlApplied"])})
+        missing = {key: value for key, value in binding.items() if key != "ttlApplied"}
+        with self.assertRaisesRegex(ValueError, "missing or unknown fields"):
+            validate_probe_source_binding(original, candidate, INV, missing)
+        with self.assertRaisesRegex(ValueError, "missing or unknown fields"):
+            validate_probe_source_binding(
+                original, candidate, INV, {**binding, "recoveryVerified": True})
         self.assertEqual(match_probe_bindings(binding, binding), binding)
         with self.assertRaisesRegex(ValueError, "differs from independent evidence"):
             match_probe_bindings(binding, {**binding, "sourceDocumentSha256": "0" * 64})
