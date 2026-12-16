@@ -4,9 +4,9 @@
 
 These repository-wide instructions govern agent communication and engineering quality. They supplement, not replace or relax, the existing project requirements.
 
-- Read [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) first; verify the live PR, exact HEAD and applicable checks before editing.
+- Read [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) first; verify the live repository state, authorized PR and branch, exact HEAD and applicable checks before editing. The phase document on the default branch can lag behind active development: consult the live authorized PR and read its governing documents before deciding the active phase or scope. Do not treat historical status as current, start a competing workstream or infer authorization from a stale document.
 - Follow [MASTERPROMPT.md](MASTERPROMPT.md) and [STYRDOKUMENT.md](STYRDOKUMENT.md), including the latest explicit owner decisions, product scope, acceptance gates and evidence requirements.
-- Work only in the currently authorized pull request and branch. At the time of this addition, this is Draft PR #6, `feature/p1-integrated-acceptance`. Do not create a parallel PR, merge, mark ready, change main, relax gates or advance the phase without explicit authorization.
+- Work only in the currently authorized pull request and branch, or within a separately and explicitly authorized change. Resolve the active workstream from current governing documents, live GitHub state and owner authorization rather than hard-coded PR numbers or phase names. Do not create a parallel PR, merge, mark ready, change the default branch, relax gates or advance the phase without explicit owner authorization. Respect branch protection and required checks; never disable or bypass them.
 - If requirements conflict, identify and report the conflict; do not silently weaken a product, security or verification requirement.
 
 ## Communication and engineering quality
