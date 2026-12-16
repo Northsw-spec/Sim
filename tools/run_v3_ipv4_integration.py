@@ -246,6 +246,74 @@ def _case_documents() -> list[tuple[str, dict[str, Any], bool]]:
     ]
 
 
+def _model_only_route_dump_cases() -> tuple[dict, dict]:
+    """Authored, executable physical models without typed protocol facts."""
+    positive = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(
+        encoding="utf-8"))
+    positive["id"] = "ipv4-model-only-route-dump"
+    positive["facts"] = []
+    cfg = next(row for row in positive["elements"] if row["id"] == "configurator")
+    parameters = cfg["properties"]["binding"]["parameters"]
+    # This is a logging/observation proof, not authorization for the engine
+    # to assign IP addresses or synthesize static routes in the source.
+    parameters["assignAddresses"] = False
+    parameters["dumpAddresses"] = False
+    parameters["dumpLinks"] = False
+    parameters["dumpTopology"] = False
+    parameters["dumpRoutes"] = True
+    negative = copy.deepcopy(positive)
+    next(row for row in negative["elements"] if row["id"] == "configurator")[
+        "properties"]["binding"]["parameters"]["dumpRoutes"] = False
+    # Keep effective Cmdenv logging identical in the causal control without
+    # masking the positive model-only adapter's required projection.
+    negative["inetOverrides"]["settings"].append({
+        "scope": "global", "path": "cmdenv-express-mode", "value": False,
+    })
+    return positive, negative
+
+
+def _model_only_route_dump_proof(*, engine_root: Path, inventory_path: Path,
+                                 output_root: Path, timeout: int) -> list[dict]:
+    from sim.evidence_io import read_bounded_regular_bytes
+    from tools.run_v3_mixed_integration import _verified_case
+
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    results = []
+    output = output_root / "runs"
+    for requested, document in zip((True, False), _model_only_route_dump_cases()):
+        label = "model-only-dump-requested" if requested else "model-only-dump-disabled"
+        compiled = compile_document(document, inventory)
+        if compiled.ini_source.count("cmdenv-express-mode = false") != 1:
+            raise RuntimeError(label + ": effective Cmdenv logging differs")
+        if (".config = xml(" in compiled.ini_source
+                or ".assignAddresses = true" in compiled.ini_source):
+            raise RuntimeError(label + ": model-only activation created unauthored IPv4 settings")
+        report = _verified_case(
+            label, document, {"schemaVersion": 1, "assertions": []},
+            output=output, engine_root=engine_root, inventory_path=inventory_path,
+            timeout=timeout, expected_status="ENGINE_TESTED",
+        )
+        manifest_path, = (output / label).glob("scenario-*/manifest.json")
+        raw = read_bounded_regular_bytes(manifest_path.parent / "run.log", 16 * 1024 * 1024)
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != report["rawFilesSha256"].get("run.log"):
+            raise RuntimeError(label + ": log differs from independently replayed manifest")
+        log = raw.decode("utf-8", errors="strict")
+        markers = ("Printing routes of 2 nodes", "-- Routing table --")
+        if (markers[0] in log) != requested or (requested and markers[1] not in log):
+            raise RuntimeError(label + ": native configurator's actual route dump contradicted request")
+        if not report["workingTreeClean"]:
+            raise RuntimeError(label + ": source tree was modified during proof")
+        results.append({
+            **report, "requested": requested, "routeDumpObserved": markers[0] in log,
+            "runLogSha256": digest,
+            "evidenceDirectory": evidence_directory_relative_to_output(manifest_path, output_root),
+        })
+    if len({item["commitSha"] for item in results}) != 1:
+        raise RuntimeError("model-only route dump controls used different source SHAs")
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine-root", type=Path, required=True)
@@ -307,7 +375,12 @@ def main() -> int:
     )
     if causal_analysis["classification"] != "CONTROLLED_ASSOCIATION":
         raise RuntimeError("controlled intervention did not satisfy causal evidence guardrails")
+    model_only_route_dump = _model_only_route_dump_proof(
+        engine_root=engine_root, inventory_path=inventory_path,
+        output_root=output_root, timeout=args.timeout,
+    )
     report = {
+        "modelOnlyRouteDumpCaseIds": [item["id"] for item in model_only_route_dump],
         "causalAnalysis": causal_analysis,
         "schemaVersion": 1, "suite": "typed-v3-ipv4-static-routes",
         "commitSha": results[0]["commitSha"],
@@ -326,12 +399,12 @@ def main() -> int:
             "repairChange": "one explicit router-a route added; topology and typed addresses unchanged",
             "diagnosisProven": False,
         },
-        "sourceNegativeChecks": source_checks, "cases": results,
+        "sourceNegativeChecks": source_checks, "cases": results + model_only_route_dump,
     }
     report_path = output_root / "suite-report.json"
     _write_json(report_path, report)
     print(json.dumps({"status": report["status"], "commitSha": report["commitSha"],
-                      "cases": len(results), "report": str(report_path)}, sort_keys=True))
+                      "cases": len(report["cases"]), "report": str(report_path)}, sort_keys=True))
     return 0 if report["status"] == "PASS" else 1
 
 

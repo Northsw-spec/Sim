@@ -94,6 +94,7 @@ GRAPH_BINDINGS = (
                                   "ipv4.configurator.networkConfiguratorModule",
                                   "cmdenv-express-mode"}),
         setting_source_contract=source_ipv4_ini_contract,
+        activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
     ),
     GraphBindingContract(

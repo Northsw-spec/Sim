@@ -20,7 +20,7 @@ is an executable product feature.
 
 At this revision the signed-off acceptance contract contains
 **18 executable fact kinds**, **17 source-owned suites** and
-**99 mandatory native cases**. Each suite has named case identities,
+**101 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -54,6 +54,12 @@ A mandatory idle or construction-only case (even one also listed under
 `requiredCaseIds`) must **never** contribute to coverage of an executable
 protocol fact kind. Fact coverage requires positive asserted native behavior;
 negative and observation-only identities are excluded before fact collection.
+
+The IPv4 suite retains the nine asserted traffic cases and adds two mandatory
+model-only route-dump controls (requested and disabled, identical effective
+Cmdenv logging). They carry no scalar assertions and remain ENGINE_TESTED;
+both original raw manifests must be accounted for and independently replayed.
+They demonstrate native log observability, never extra positive fact coverage.
 
 ## Evidence integrity
 

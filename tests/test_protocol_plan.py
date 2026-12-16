@@ -525,6 +525,43 @@ class ProtocolPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
             plan_graph_bindings(doc)
 
+    def test_model_activation_does_not_satisfy_typed_fact_dependencies(self):
+        source = direct_link_document()
+        ipv4 = next(item for item in GRAPH_BINDINGS if "network.ipv4.address@1" in item.kinds)
+        source["facts"] = []
+        self.assertEqual([item.id for item in plan_graph_bindings(source)], [ipv4.id])
+        source["facts"] = [{"kind": "network.traffic.icmp", "kindVersion": 2}]
+        with self.assertRaisesRegex(DocumentError, "MISSING_BINDING"):
+            plan_graph_bindings(source)
+
+    def test_model_activation_conflict_is_rejected_even_when_dormant(self):
+        other = GraphBindingContract(
+            id="future-global-observer", inet_version="4.7.0",
+            kinds=frozenset({"future.global.observer@1"}),
+            renderer=lambda d, ir, inv: ir,
+            setting_claims=frozenset({"cmdenv-express-mode"}),
+            setting_source_contract=lambda d, ir, inv: (),
+            allowed_setting_scopes=frozenset({"global"}),
+            activation_node_types=frozenset({"lab.FutureObserver"}),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (other,))
+
+    def test_model_only_observation_cannot_skip_independent_source_effect(self):
+        source = direct_link_document()
+        source["facts"] = []
+        configurator = next(item for item in source["elements"]
+                            if item.get("properties", {}).get("binding", {}).get(
+                                "nedType", "").endswith("Ipv4NetworkConfigurator"))
+        configurator["properties"]["binding"]["parameters"]["dumpRoutes"] = True
+        bindings = tuple(
+            replace(item, renderer=lambda d, ir, inv: ir)
+            if "network.ipv4.address@1" in item.kinds else item
+            for item in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_SETTING_SEMANTICS"):
+            project_v3_network(source, EngineIR.from_graph(source), INV, bindings=bindings)
+
     def test_cycle_is_refused(self):
         document = {"facts": [{"kind": "lab.protocol.a", "kindVersion": 1},
                               {"kind": "lab.protocol.b", "kindVersion": 1}]}

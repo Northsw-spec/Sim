@@ -240,7 +240,21 @@ def apply_adapter_stage(
     # A registered adapter that simply returns the unchanged IR is NOT
     # an implemented protocol binding. Host-app omissions are checked
     # more precisely by the source-app inventory gate below.
-    if (not item.emits_host_apps
+    # Explicit model activation can legitimately require no additional
+    # settings (e.g. diagnostic disabled or already correctly configured).
+    # All source oracles have already been checked above. This exception is
+    # never available to an adapter with any authored fact of its own.
+    model_only_noop = (
+        bool(item.activation_node_types)
+        and item.setting_source_contract is not None
+        and not expected_ini_fields[item.id]
+        and any(node.ned_type in item.activation_node_types for node in before.nodes)
+        and not any(
+            fact["kind"] + "@" + str(fact["kindVersion"]) in item.kinds
+            for fact in document["facts"]
+        )
+    )
+    if (not item.emits_host_apps and not model_only_noop
             and _strict_ir_equal(before, next_plan)):
         raise DocumentError(
             "MISSING_BINDING_EFFECT",

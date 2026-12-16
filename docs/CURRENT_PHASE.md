@@ -4,7 +4,11 @@
 
 Enda aktiva spåret är Draft PR #6 på `feature/p1-integrated-acceptance` mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är `IN_PROGRESS`; §6.1 är `PARTIAL`. G5-SIM och G5-DOC förblir `PARTIAL`. Ingen merge, `main`-ändring eller fasövergång är godkänd.
 
-Vid starten av denna fortsättning var live PR-HEAD `8d5dd3650f17f98977db191185f313ec170b10c0`. Static CI [49668872755](https://github.com/Northsw-spec/Sim/actions/runs/49668872755), Linuxpaketering [49668872730](https://github.com/Northsw-spec/Sim/actions/runs/49668872730), pinned native [49668872725](https://github.com/Northsw-spec/Sim/actions/runs/49668872725) och Extended A/B/D [49668984322](https://github.com/Northsw-spec/Sim/actions/runs/49668984322) passerade på just den baslinjen. De resultaten gäller inte efterföljande commit-SHA:n. Aktuell head-SHA, checkresultat och artefakter efter varje push ska hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6) och dess checks; äldre rader nedan är historiska och får inte räknas om för en ny SHA.
+**Senaste verifierade startbaslinje 2026-12-16:** `95d022133fedf09e2584bdae13e49cfe14a82d54`. GitHub rapporterade [Static CI 49831203922](https://github.com/Northsw-spec/Sim/actions/runs/49831203922), [Linux 49831204164](https://github.com/Northsw-spec/Sim/actions/runs/49831204164) och [pinned native 49831203960](https://github.com/Northsw-spec/Sim/actions/runs/49831203960) som PASS på exakt denna SHA. Extended A/B/D på denna SHA: NOT_RUN. Aktuell head-SHA, checkresultat och artefakter efter varje push hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6/checks); baslinjer är inte bevis för en senare revision.
+
+**Aktuell riktning:** IPv4-route-dump ägs av versionsbunden adapter, INTE av generella INI-renderaren. Korrigeringen i denna fortsättning tillför explicit modellaktivering av adapterägda effekter, utan att uppfylla faktabaserade beroenden eller tillverka IPv4-fakta. Se [P1-rapporten](P1_INTEGRATED_ACCEPTANCE.md). Tidigare beslut A om rendererägarskap är historiskt och ersatt.
+
+**BLOCKERS / NEXT_ACTION:** verifiera nya regressioner och native modell-only dump, samtliga tillämpliga exact-HEAD-grindar, §6.1:s återstående bredd-/versions-/kompositionsbevis, G5-DOC/G5-SIM mot hela negativa acceptansmatrisen, Extended A/B/D, administrativt ruleset och legitim main-only attestering först vid godkänd merge. Ingen P2-start.
 
 Denna fasstatus ska bevaras även när historiska detaljrapporter kompletteras. Fullständiga P1-exitvillkor uppfylls inte genom att en enskild profil eller CI-körning passerar.
 

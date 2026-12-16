@@ -701,7 +701,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 99)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 101)
         self.assertEqual(len(MANIFEST["suites"]), 17)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

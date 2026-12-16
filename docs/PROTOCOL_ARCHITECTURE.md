@@ -56,6 +56,19 @@ avser hela definitioner enligt Python AST.
 ingen konkret `inet_*_binding.py`-modul och inga produktregistreringar.
 Kompilatorn ser enbart `EngineIR`, inte specifika protokollkontrakt.
 
+## Modellaktiverade settings (2026-12-16)
+
+En versionsbunden adapter kan deklarera `activation_node_types` för exakta
+explicit författade NED-typer när en motoreffekt även behövs utan typade
+protokollfakta. Fact-DAG:s beroenden kontrolleras innan sådan modellaktivering;
+en konfiguratormodul får aldrig ersätta ett saknat IPv4-faktaberoende. Samma
+isolerade adaptersteg, source-oracle och ägarskapskontroller tillämpas.
+En modell-only projektion får bli en verifierad no-op när source-oracle
+kräver noll settings och inga ägda fakta finns. Faktabaserad no-op avvisas
+fortsatt. Första konkreta fallet är explicit IPv4-route dump utan adressfakta.
+Den generella INI-renderaren förblir helt protokollneutral. En modelselector
+är inte bevis för stöd hos hela NED-typen eller ett protokoll.
+
 ## Produktens enda kompilationsflöde
 
 ```text

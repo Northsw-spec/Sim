@@ -38,12 +38,16 @@
       "id": "v3-engine-evidence",
       "report": "suite-report.json",
       "format": "matrix",
-      "expectedCases": 9,
+      "expectedCases": 11,
       "requiredCaseIds": [
         "two-router-positive",
         "missing-route-baseline",
         "missing-route-repaired",
         "native-v3-icmp-traffic"
+      ],
+      "observationOnlyIds": [
+        "model-only-dump-requested",
+        "model-only-dump-disabled"
       ],
       "allCaseIds": [
         "two-router-positive",
@@ -54,7 +58,9 @@
         "missing-route-repaired",
         "wrong-next-hop",
         "wrong-egress-interface",
-        "native-v3-icmp-traffic"
+        "native-v3-icmp-traffic",
+        "model-only-dump-requested",
+        "model-only-dump-disabled"
       ]
     },
     {

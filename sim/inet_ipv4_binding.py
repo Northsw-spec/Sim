@@ -84,15 +84,19 @@ def _route_dump_observation_setting(plan: "EngineIR") -> tuple["EngineSetting", 
     from .engine_ir import EngineSetting
 
     configurators = [node for node in plan.nodes if node.ned_type == CONFIGURATOR]
-    if len(configurators) != 1:
-        # Typed IPv4's source contract reports the more precise missing or
-        # duplicate configurator error before this adapter reaches emission.
-        return ()
-    configurator = configurators[0]
     explicit = [
         setting for setting in plan.settings
         if setting.path.casefold().split(".")[-1] == "dumproutes"
     ]
+    if len(configurators) != 1:
+        if explicit or any("dumpRoutes" in node.parameters
+                           for node in configurators):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "IPv4 route-dump observation requires one exact configurator",
+            )
+        return ()
+    configurator = configurators[0]
     if len(explicit) > 1:
         raise DocumentError(
             "DUPLICATE_SEMANTIC_AUTHORITY",
@@ -290,6 +294,78 @@ def _render_ipv4_settings(
     return emitted
 
 
+def _source_route_dump_settings(plan: "EngineIR") -> tuple["EngineSetting", ...]:
+    """Independent source oracle; no dependency on authored IPv4 facts."""
+    from .engine_ir import EngineSetting
+
+    configurators = [node for node in plan.nodes if node.ned_type == CONFIGURATOR]
+    dump_route_settings = [
+        setting for setting in plan.settings
+        if setting.path.casefold().split(".")[-1] == "dumproutes"
+    ]
+    if len(configurators) != 1:
+        if dump_route_settings or any("dumpRoutes" in node.parameters
+                                      for node in configurators):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "IPv4 route-dump observation requires one exact configurator",
+            )
+        return ()
+    configurator_node = configurators[0]
+    configurator_id = configurator_node.identity
+    if len(dump_route_settings) > 1:
+        raise DocumentError(
+            "DUPLICATE_SEMANTIC_AUTHORITY",
+            "IPv4 route-dump behavior has multiple INI overrides",
+        )
+    explicit_dump_routes = None
+    if dump_route_settings:
+        setting = dump_route_settings[0]
+        if (setting.scope != "module" or setting.module_id != configurator_id
+                or setting.path != "dumpRoutes" or type(setting.value) is not bool):
+            raise DocumentError(
+                "DUPLICATE_SEMANTIC_AUTHORITY",
+                "IPv4 route-dump override must target the exact configurator module",
+            )
+        explicit_dump_routes = setting.value
+    parameter_present = "dumpRoutes" in configurator_node.parameters
+    parameter_dump_routes = configurator_node.parameters.get("dumpRoutes", False)
+    if (type(parameter_dump_routes) is not bool
+            or (explicit_dump_routes is not None and parameter_present
+                and explicit_dump_routes is not parameter_dump_routes)):
+        raise DocumentError(
+            "DUPLICATE_SEMANTIC_AUTHORITY",
+            "IPv4 route-dump parameter and INI override disagree",
+        )
+    dump_routes_requested = (
+        explicit_dump_routes if explicit_dump_routes is not None
+        else parameter_dump_routes
+    )
+    settings: list[EngineSetting] = []
+    # This is an independently derived source expectation. Keep the
+    # protocol-specific Cmdenv requirement with the version-pinned IPv4
+    # adapter rather than teaching the general INI serializer about INET.
+    if dump_routes_requested:
+        express_mode = [
+            setting for setting in plan.settings
+            if setting.path == "cmdenv-express-mode"
+        ]
+        if express_mode and (
+            len(express_mode) != 1
+            or express_mode[0].scope != "global"
+            or type(express_mode[0].value) is not bool
+            or express_mode[0].value is not False
+        ):
+            raise DocumentError(
+                "ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING",
+                "Ipv4NetworkConfigurator.dumpRoutes requires global cmdenv-express-mode=false",
+                "$.inetOverrides.settings",
+            )
+        if not express_mode:
+            settings.append(EngineSetting("global", "cmdenv-express-mode", False))
+    return tuple(settings)
+
+
 def source_ipv4_ini_contract(
     document: Mapping[str, Any], plan: "EngineIR",
     inventory: Mapping[str, Any],
@@ -321,7 +397,7 @@ def source_ipv4_ini_contract(
         key=lambda item: item["id"],
     )
     if not addresses and not routes and not dynamic_facts:
-        return ()
+        return _source_route_dump_settings(plan)
     elements = {item["id"]: item for item in document["elements"]}
     devices = {
         item["id"]: {"id": item["id"], "binding": item["properties"]["binding"]}
@@ -335,39 +411,6 @@ def source_ipv4_ini_contract(
             "MISSING_BINDING", "manual IPv4 requires exactly one configurator",
         )
     configurator_id = configurators[0].identity
-    configurator_node = configurators[0]
-    dump_route_settings = [
-        setting for setting in plan.settings
-        if setting.path.casefold().split(".")[-1] == "dumproutes"
-    ]
-    if len(dump_route_settings) > 1:
-        raise DocumentError(
-            "DUPLICATE_SEMANTIC_AUTHORITY",
-            "IPv4 route-dump behavior has multiple INI overrides",
-        )
-    explicit_dump_routes = None
-    if dump_route_settings:
-        setting = dump_route_settings[0]
-        if (setting.scope != "module" or setting.module_id != configurator_id
-                or setting.path != "dumpRoutes" or type(setting.value) is not bool):
-            raise DocumentError(
-                "DUPLICATE_SEMANTIC_AUTHORITY",
-                "IPv4 route-dump override must target the exact configurator module",
-            )
-        explicit_dump_routes = setting.value
-    parameter_present = "dumpRoutes" in configurator_node.parameters
-    parameter_dump_routes = configurator_node.parameters.get("dumpRoutes", False)
-    if (type(parameter_dump_routes) is not bool
-            or (explicit_dump_routes is not None and parameter_present
-                and explicit_dump_routes is not parameter_dump_routes)):
-        raise DocumentError(
-            "DUPLICATE_SEMANTIC_AUTHORITY",
-            "IPv4 route-dump parameter and INI override disagree",
-        )
-    dump_routes_requested = (
-        explicit_dump_routes if explicit_dump_routes is not None
-        else parameter_dump_routes
-    )
     configurator_path = plan.resolved_ned_names()[2][configurator_id]
     affected_nodes = {
         elements[fact["ownerId"]]["parentId"] for fact in addresses
@@ -478,27 +521,7 @@ def source_ipv4_ini_contract(
             root, encoding="unicode", short_empty_elements=True)},
         module_id=configurator_id,
     ))
-    # This is an independently derived source expectation. Keep the
-    # protocol-specific Cmdenv requirement with the version-pinned IPv4
-    # adapter rather than teaching the general INI serializer about INET.
-    if dump_routes_requested:
-        express_mode = [
-            setting for setting in plan.settings
-            if setting.path == "cmdenv-express-mode"
-        ]
-        if express_mode and (
-            len(express_mode) != 1
-            or express_mode[0].scope != "global"
-            or type(express_mode[0].value) is not bool
-            or express_mode[0].value is not False
-        ):
-            raise DocumentError(
-                "ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING",
-                "Ipv4NetworkConfigurator.dumpRoutes requires global cmdenv-express-mode=false",
-                "$.inetOverrides.settings",
-            )
-        if not express_mode:
-            settings.append(EngineSetting("global", "cmdenv-express-mode", False))
+    settings.extend(_source_route_dump_settings(plan))
     return tuple(settings)
 
 
@@ -566,6 +589,9 @@ def project_v3_ipv4_to_ir(
     # emits a normalized IPv4 projection for the common, pinned INET writer.
     from dataclasses import replace
     from .engine_ir import EngineSetting
+
+    if not ipv4_addresses and not static_routes and not dynamic_ids:
+        return replace(plan, settings=plan.settings + _route_dump_observation_setting(plan))
 
     config_nodes = [node for node in plan.nodes if node.ned_type == CONFIGURATOR]
     # cModule::findModuleByPath treats unprefixed strings as absolute paths

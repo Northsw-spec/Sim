@@ -1,5 +1,46 @@
 # P1 – integrerad acceptans
 
+## 2026-12-16 — aktuellt adapterbeslut och falsifiering
+
+Startbaslinje `95d022133fedf09e2584bdae13e49cfe14a82d54`; samtliga tre obligatoriska PR-workflows rapporterade PASS enligt live GitHub: [Static](https://github.com/Northsw-spec/Sim/actions/runs/49831203922), [Linux](https://github.com/Northsw-spec/Sim/actions/runs/49831204164), [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/49831203960). Extended A/B/D var inte körd på denna SHA. De rapporterade fem MappingView-profilerna (separat CSV/XLSX/ODS och två blandade; Ethernet, Ethernet+PPP och PPP) och dokumentationsgrafens Apply/Cancel/Save/Open ligger till grund för avgränsade G5-resultat, inte för generell acceptans av hela §6:s negativa matris. Artefaktinnehållet för denna baslinje har inte hämtats och återspelats i denna fortsättning.
+
+**Reproducerat produktfel:** `compile_document()` accepterade den faktalösa direkta v3-fixturen med explicit Ipv4NetworkConfigurator.dumpRoutes=true utan cmdenv-express-mode=false, även med uttrycklig motstridig global express-mode=true. Rotorsak: endast faktabaserad schemaläggning, plus en oberoende källoracle som returnerade tomt resultat utan IPv4-fakta. Föregående beslut A:s riskhypotes var därmed verklig, men återinförande av specialfall i renderaren är inte nödvändigt.
+
+**Beslut OMFORMA (avgränsat):** `GraphBindingContract.activation_node_types` är en versionsbunden exakt modellselector, API-katalogen redovisar den och IPv4 projekterar endast källbelagd observation när inga egna fakta finns. Fact-DAG:s beroenden kontrolleras först och kan inte uppfyllas av modellpresence. En modellaktiverad no-op tillåts endast när oberoende INI-oracle är tom, ägda fakta saknas och exakt modell finns; vanliga faktabindningars no-op-förbud står kvar. Typed IPv4 fortsätter att kräva sina explicita adresser/routes. Generella renderaren förblir protokollneutral. Oberoende source oracle och emittering kontrollerar loggkonflikt separat. Dubbla globala anspråk från olika adaptrar avvisas redan i registryt, även dormant; delad sammanslagning ska införas först vid faktiskt belagt behov, med separat källa och konfliktprov.
+
+**Bevisplan:** nya källregressioner för modell-only true/false, explicit false/true, moduloverride, DAG-beroende, oberoende oracle som avvisar utebliven effekt och globalt ägarskapsöverlapp. IPv4-native-sviten kompletteras med två modell-only loggkontroller som avaktiverar adress-/routeautomatiken, håller effektiv loggning likadan och verifierar fysisk INET-route-dump i manifestbunden run.log. Dessa har inga paketassertioner och ska klassificeras ENGINE_TESTED. Tidigare nio IPv4-prov och oberoende replay bevaras. Lokala körningar och aktuella CI-resultat rapporteras på sina exakta SHA; ingen förtida PASS.
+
+**Status:** P1 IN_PROGRESS, §6.1 PARTIAL. G5-SIM och G5-DOC PARTIAL på hela kravmatrisen med rapporterade avgränsade PASS på baslinjen. Ingen ändring av main, ruleset, PR-tillstånd eller fas.
+
+### §6.1 — spårbar appomfattande gap-matris, första sammanställda genomgång
+
+Detta är en **begränsad käll- och beviskartläggning**, inte en ny native-PASS för hela arkitekturen. Utgångspunkt är den ovan förankrade GitHub-baslinjen, `capabilities/engine-proof-coverage-v1.json`, `docs/ENGINE_PROOF_COVERAGE.md` samt angivna produktgränser. Alla rader nedan är avgränsade; framtida förmåga är inte samma sak som installerat stöd.
+
+| Vision/förmåga | Arkitektur / existerande bevisväg | Status och nästa falsifierande prov |
+|---|---|---|
+| Kanonisk enhets-/modulmodell, identitet, hierarki | `semantic_v3.py`, `engine_ir.py`, `v3_topology.py`, `ned_renderer.py`; native compound/general/directed suites | PARTIALLY_VERIFIED — medel: bevara modellen; testa kompatibla och inkompatibla nya kapslade gateformer utan schemaförgrening. |
+| Fysisk/logisk media, interface/gates | `physical_bindings.py`, `interface_contracts.py`, `ir_connections.py`; Ethernet/PPP/compound/directed/hub och WLAN-prov | PARTIALLY_VERIFIED — hög: andra media och cross-group-kontrakt får inte gissas; testa explicita gate- och mediekonflikter, sedan faktisk motorbindning. |
+| §6 A — IPv4/static/ICMP | `inet_ipv4_binding.py`, `inet_icmp_traffic_binding.py`, `run_v3_ipv4_integration.py`; nio tidigare motorfall, inklusive saknad route, irrelevant ändring och reparation, två modell-only loggkontroller tillkommer | PARTIALLY_VERIFIED — hög: källfyndet rättat; kör hela elvafallssviten och oberoende raw replay på samma rena commit; ingen generell packet-path-claim från route dump. |
+| §6 B — L2/VLAN/RSTP | `inet_vlan_binding.py`, `inet_stp_binding.py`, `run_v3_mixed_integration.py`, `run_v3_stp_integration.py` | PARTIALLY_VERIFIED — hög: matchad isolering/slinga och verklig port-state; prova flera brygg-/VLAN-profiler utanför avgränsad matris. |
+| §6 C — dynamisk routing/tid/fel | `inet_ospfv2_binding.py`, `inet_link_failure_binding.py`, `tests/ospf_carrier_acceptance.py`, `run_v3_fault_integration.py` | PARTIALLY_VERIFIED — hög: tre-router recovery på baslinjen; verifiera nya kombinationer med flera samtidiga kontrollerade händelser och observerad neighbor/route/paket. |
+| §6 D — andra modellfamiljer | `inet_wlan_infrastructure_binding.py`, `inet_udp_echo_binding.py`, `inet_tcp_echo_binding.py`, `run_v3_multiapp_integration.py` | PARTIALLY_VERIFIED — hög: stationärt ad-hoc/open-BSS, TCP/UDP; mobilitet, WPA, andra applicerade modeller obestyrkta. Testa isolerade negativa modell-/app-kompositioner. |
+| DHCPv4 och komposition | `inet_dhcp_binding.py`, `host_app_composition.py`, `runtime_interactions.py`; DORA/T1/T2 och två klienter i native-sviten | PARTIALLY_VERIFIED — hög: inte komplett lease-livscykel; test av relay/multiserver först efter verifierad källbindning. |
+| Framtida IPv6/NDP, BGP, DNS/NAT/ACL och annan bredd | Gemensam versionsbunden fact-/model-DAG, `protocol_contracts.py`, `fact_schema.py` och kapabilitetsmatris | DESIGNED_UNPROVEN — hög: framtida funktioner ej verifierade; bevara unsupported-grind och kräv representativ adapterutbyggnad utan kärnombyggnad; P2 kräver ägarbeslut. Upstream-närvaro räcker inte. |
+| Adapterägarskap, globala och lokala motoreffekter | `adapter_stage.py`, `adapter_effects.py`, `test_protocol_plan.py` | PARTIALLY_VERIFIED — hög: fakta/model-aktivering separerad; överlapp globalt avvisas, sammanslagning ej implementerad. Testa två verkliga kompatibla krav om behov uppstår, inte hypotetisk implementation. |
+| Leverantörsprofiler och versionsbyte | `vendor_binding.py`, `ned_source_classification.py`, `inventory_context.py`, pinned manifest | PARTIALLY_VERIFIED — hög: ingen vendor-OS-emulering; verifiera fail-closed modell-/version mismatch, verklig nästa version och kompatibilitetsprov först vid uppgradering. |
+| UI, projekt, layout, Save/Open | `webapp/legacy`, `projects.py`, `ui_lifecycle.py`, `tests/packaged_browser_acceptance.py` | PARTIALLY_VERIFIED — hög: browserprov på baslinjen; kontrollera revisionstamper, layoutinvarians och verklig omstart/disconnect under fler samtidiga användaråtgärder. |
+| G5-DOC/G5-SIM | `import_v3.py`, `import_service.py`, `documented_graph_import_v3.py` och paketerad MappingView | PARTIALLY_VERIFIED — hög: avgränsade format-/topologiprofiler, skilda relationskategorier; kräv full §6-negativmatris (okända IP/VLAN/portar, fientliga arkiv, stale/layout-fel, godkännande, rollback, recovery). |
+| Körning, pause/step, probes, observation, diagnos | `live_control.py`, `live_network.py`, `run_lifecycle.py`, `observed_timeline.py`, `verified_icmp_reply.py`, `diagnostics.py` | PARTIALLY_VERIFIED — hög: rå observation är inte hel session eller unik rotorsak; verklig live/felåterhämtning under flera protokoll, avvisad stale run och rådata-tamper. |
+| Proveniens, replay, säkerhet och lagring | `run_evidence_store.py`, `scenario_provenance.py`, `tools/verify_evidence.py`, `storage_quota.py`, `tests/test_run_evidence.py` | PARTIALLY_VERIFIED — hög: käll-/hashgränser och negativa källtester; full avbrotts-/disk-/resurssvitsverifiering krävs. |
+| Skala, samtidighet och livslängd | `run_v3_scale_integration.py`, `tests/native_soak_acceptance.py`; elva tidigare skalfall, bounded soak | PARTIALLY_VERIFIED — medel: Extended A/B/D på ny HEAD och matchad cleanup behövs; ingen minnesläckagefrihetsgaranti från begränsad mätning. |
+| Linuxpaket, motor och gratis icke-kommersiell distribution | `tools/package_offline.py`, `third_party/sim_engine_linux_x86_64/restore_engine.py`, Linux/native workflows | PARTIALLY_VERIFIED — hög: exact-HEAD full/tunn paketgrind; main-only attestering efter ägarens godkännande. |
+| Administrativ mergegrind | Ruleset 29378914 (live read 2026-12-16) och `ci_require_engine.py` | BLOCKED — hög: endast två Static CI-kontexter, strict=false och inga obligatoriska approvals/CODEOWNERS. Administrativt skydda även native/Linux och gate-kod; inga bypassförsök. |
+
+**Riktning:** BEHÅLL den gemensamma v3/EngineIR/native-grunden för hittills
+verifierade profiler; OMFORMA den konkret falsifierade aktiveringsgränsen.
+Ingen evidens mot att hela grunden behöver ersättas har påvisats här; den
+ofullständiga matrisen ger samtidigt inte §6.1 PASS eller mandat för P2.
+
 ## Fortsättning i Draft PR #6 — baslinje och nya fynd
 
 PR #6 är öppen som Draft på `feature/p1-integrated-acceptance`, bas `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Vid fortsättningens live-kontroll var HEAD `8d5dd3650f17f98977db191185f313ec170b10c0`. På den SHA:n passerade Static CI [49668872755](https://github.com/Northsw-spec/Sim/actions/runs/49668872755), Linuxpaketering [49668872730](https://github.com/Northsw-spec/Sim/actions/runs/49668872730), pinned native [49668872725](https://github.com/Northsw-spec/Sim/actions/runs/49668872725) och Extended A/B/D [49668984322](https://github.com/Northsw-spec/Sim/actions/runs/49668984322). Detta är endast startbaslinjen; den verifierar inte senare ändringar. P1 `IN_PROGRESS`, §6.1 `PARTIAL`, G5-SIM/G5-DOC `PARTIAL`.
@@ -12,7 +53,7 @@ En reproduktion med en direktkonstruerad `EngineIR` visade att `render_ini()` ti
 
 Lokal verifiering på ändringsträdet baserat på `8d5dd36`: 117 kompilator-/adaptertester passerade och 78 import-, dokumentationsgraf- och project-service-tester passerade. Remote exact-HEAD-workflows ska läsas från live PR efter push. Dessa lokala tester är inte native- eller paketeringsbevis.
 
-### §6.1-granskning av `dumpRoutes`-regeln — beslut A: behåll i INI-renderaren
+### Historiskt §6.1-beslut A om INI-renderaren — ERSATT av adapterägarskap
 
 Den exakta lokala INET 4.7.0-källan visar att `Ipv4NetworkConfigurator::computeConfiguration()` kör `dumpRoutes()` endast när dess booleska NED-parameter är sann. `dumpRoutes()` går igenom noderna och anropar `IIpv4RoutingTable::printRoutingTable()` på varje faktisk routingtable-implementation. Detta är en snapshot av installerad route state vid konfigurationstid, inte bara den genererade XML-konfigurationen. `EV_INFO` kräver normalt loggläge: OMNeT++ 6.4 Cmdenv har `cmdenv-express-mode=true` som standard och kopplar loggning under initialization till expressläget.
 

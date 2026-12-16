@@ -202,6 +202,45 @@ class DomainAndCompilerTests(unittest.TestCase):
         compiled = compile_document(document, INVENTORY)
         self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
 
+    def test_explicit_configurator_without_protocol_facts_retains_native_dump(self):
+        document = load_fixture("direct-hosts.json")
+        document["facts"] = []
+        compiled = compile_document(document, INVENTORY)
+        self.assertIn("dumpRoutes = true", compiled.ned_source)
+        self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
+        # Model activation must not synthesize the typed IPv4 projection.
+        self.assertNotIn(".config = xml(", compiled.ini_source)
+        self.assertNotIn(".assignAddresses = true", compiled.ini_source)
+        self.assertNotIn(".addManualRoutes = true", compiled.ini_source)
+        self.assertNotIn("ipv4.configurator.networkConfiguratorModule", compiled.ini_source)
+
+        document["inetOverrides"]["settings"].append(
+            {"scope": "global", "path": "cmdenv-express-mode", "value": False}
+        )
+        self.assertEqual(compile_document(document, INVENTORY).ini_source.count(
+            "cmdenv-express-mode = false"), 1)
+        document["inetOverrides"]["settings"][-1]["value"] = True
+        with self.assertRaisesRegex(DocumentError, "ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING"):
+            compile_document(document, INVENTORY)
+
+    def test_model_only_dump_false_and_conflicting_override(self):
+        document = load_fixture("direct-hosts.json")
+        document["facts"] = []
+        parameters = next(
+            item["properties"]["binding"]["parameters"]
+            for item in document["elements"] if item["id"] == "configurator"
+        )
+        parameters["dumpRoutes"] = False
+        self.assertNotIn("cmdenv-express-mode", compile_document(document, INVENTORY).ini_source)
+        setting = {"scope": "module", "moduleId": "configurator",
+                   "path": "dumpRoutes", "value": True}
+        document["inetOverrides"]["settings"].append(setting)
+        with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
+            compile_document(document, INVENTORY)
+        del parameters["dumpRoutes"]
+        self.assertEqual(compile_document(document, INVENTORY).ini_source.count(
+            "cmdenv-express-mode = false"), 1)
+
     def test_native_route_dump_rejects_suppressed_or_ambiguous_logging(self):
         for setting in (
             {"scope": "global", "path": "cmdenv-express-mode", "value": True},

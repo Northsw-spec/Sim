@@ -12,7 +12,7 @@ from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_ipv4_fixture import (
     two_router_document, three_router_document, traffic_document, port_id,
 )
-from tools.run_v3_ipv4_integration import _case_documents, _source_negative_checks
+from tools.run_v3_ipv4_integration import _case_documents, _source_negative_checks, _model_only_route_dump_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -31,6 +31,21 @@ class DirectV3Ipv4IntegrationTests(unittest.TestCase):
                 self.assertNotIn("migrate_v1_to_v3", source)
                 self.assertNotIn("migrate_v2_to_v3", source)
                 self.assertNotIn("run_typed_v2_integration", source)
+
+    def test_model_only_diagnostic_controls_do_not_author_network_facts(self):
+        positive, negative = _model_only_route_dump_cases()
+        for source in (positive, negative):
+            self.assertEqual(source["facts"], [])
+            cfg = next(row for row in source["elements"] if row["id"] == "configurator")
+            params = cfg["properties"]["binding"]["parameters"]
+            self.assertIs(params["assignAddresses"], False)
+            self.assertIs(params["addStaticRoutes"], False)
+            compiled = compile_document(source, INVENTORY)
+            self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
+            self.assertNotIn(".config = xml(", compiled.ini_source)
+        self.assertEqual(positive["id"], negative["id"])
+        self.assertEqual(positive["simulation"], negative["simulation"])
+        self.assertEqual(positive["relations"], negative["relations"])
 
     def test_all_nine_source_documents_validate_and_compile_without_a_v2_bridge(self):
         cases = _case_documents()

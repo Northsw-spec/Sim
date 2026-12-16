@@ -64,6 +64,10 @@ class GraphBindingContract:
     # knowing concrete protocol or device families.
     source_node_types: frozenset[str] = frozenset()
     source_validator: Callable[[EngineIR], None] | None = None
+    # Some explicit source models require adapter-owned runtime settings even
+    # without any typed protocol facts. Exact authored NED types may activate
+    # such a projection; model presence is not proof of protocol enablement.
+    activation_node_types: frozenset[str] = frozenset()
 
 
 def _topological_order(
@@ -128,6 +132,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "setting_claims", "setting_prefixes", "node_parameter_claims",
         "allowed_setting_scopes", "allowed_setting_patterns",
         "allowed_setting_node_types", "product_types", "source_node_types",
+        "activation_node_types",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -158,6 +163,11 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " must pair source node selectors with one validator",
+            )
+        if item.activation_node_types and item.setting_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " model activation requires an independent INI source contract",
             )
         for name in callback_names:
             callback = getattr(item, name)
@@ -341,6 +351,25 @@ def plan_graph_bindings(
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "no verified INET adapter for " + ", ".join(sorted(unknown)))
     active = {owners[kind].id: owners[kind] for kind in facts}
+    # Preserve the existing fact-dependency contract: merely declaring a
+    # configurator cannot satisfy a traffic/routing adapter's typed dependency.
+    fact_order = _topological_order(
+        {identity: item.requires for identity, item in active.items()},
+        missing_code="MISSING_BINDING",
+    )
+    model_types = {
+        element.get("properties", {}).get("binding", {}).get("nedType")
+        for element in document.get("elements", ())
+        if element.get("kind") in {"network.device", "network.module"}
+    }
+    model_active = {
+        item.id: item for item in registrations
+        if model_types.intersection(item.activation_node_types)
+        and item.id not in active
+    }
+    if not model_active:
+        return tuple(active[identity] for identity in fact_order)
+    active.update(model_active)
     order = _topological_order(
         {identity: item.requires for identity, item in active.items()},
         missing_code="MISSING_BINDING",
@@ -406,6 +435,7 @@ def describe_protocol_capabilities(
                 "mayAddConnections": item.connection_source_contract is not None,
             },
             "sourceNodeTypes": sorted(item.source_node_types),
+            "activationNodeTypes": sorted(item.activation_node_types),
             "status": "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED",
         }
         for item in sorted(registrations, key=lambda binding: binding.id)
