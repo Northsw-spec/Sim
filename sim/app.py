@@ -111,6 +111,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         self._run_operation_locks: dict[str, dict[str, Any]] = {}
         self.extension_lock = threading.Lock()
         self._shutting_down = threading.Event()
+        self._recover_project_transactions()
         self._recover_runs()
 
     def engine_info(self) -> dict[str, Any]:

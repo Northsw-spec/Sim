@@ -120,6 +120,112 @@ class HttpDisconnectTests(unittest.TestCase):
 
         self.assertEqual(self.get_health()[0], 200)
 
+    def test_disconnect_after_real_documentation_preview_does_not_apply_or_persist(self):
+        from sim import app as app_module
+        from tools.documentation_source_fixture import workbook_bytes
+        import base64
+
+        empty = {
+            "schemaVersion": 3, "id": "disconnect-document-preview",
+            "revision": 0, "elements": [], "relations": [], "facts": [],
+            "simulation": {"seed": 1, "simTimeLimit": "10s"},
+            "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
+        }
+        saved = self.state.save_project({"document": empty})
+        raw = workbook_bytes(report_wrapper=False, portless_pair=True)
+        body = json.dumps({
+            "document": empty,
+            "mode": "source-documented-graph-v3",
+            "files": [{"fileName": "consultant-training.xlsx",
+                       "contentBase64": base64.b64encode(raw).decode("ascii")}],
+        }, separators=(",", ":")).encode("utf-8")
+        headers_sent = threading.Event()
+        peer_closed = threading.Event()
+        body_write_attempted = threading.Event()
+        dispatch_results = []
+        original_error = SimRequestHandler._error
+        original_json = SimRequestHandler._json
+        original_dispatch = app_module.dispatch_post
+        error_handler_called = threading.Event()
+
+        def real_dispatch(*args, **kwargs):
+            result = original_dispatch(*args, **kwargs)
+            if args[2] == "/api/import/apply":
+                dispatch_results.append(result)
+            return result
+
+        def disconnected_json(handler, status, data):
+            if handler.path != "/api/import/apply":
+                return original_json(handler, status, data)
+            raw_response = json.dumps(data, separators=(",", ":")).encode("utf-8")
+            handler.send_response(status)
+            handler.send_header("Content-Type", "application/json; charset=utf-8")
+            handler.send_header("Content-Length", str(len(raw_response)))
+            handler._headers()
+            handler.end_headers()
+            headers_sent.set()
+            if not peer_closed.wait(timeout=3):
+                raise AssertionError("documentation preview client did not disconnect")
+            body_write_attempted.set()
+            raise BrokenPipeError("test peer disconnected before preview body")
+
+        def observe_error(handler, status, code, message):
+            error_handler_called.set()
+            return original_error(handler, status, code, message)
+
+        request = (
+            f"POST /api/import/apply HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            f"Origin: {self.root}\r\n"
+            "Content-Type: application/json\r\n"
+            "X-Sim-Access-Key: test-key\r\n"
+            "X-Sim-CSRF: test-csrf\r\n"
+            f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+        ).encode("ascii") + body
+
+        with mock.patch.object(SimRequestHandler, "_json", disconnected_json), \
+                mock.patch.object(SimRequestHandler, "_error", observe_error), \
+                mock.patch.object(app_module, "dispatch_post", real_dispatch):
+            client = socket.create_connection(
+                ("127.0.0.1", self.server.server_port), timeout=2,
+            )
+            try:
+                client.sendall(request)
+                response_headers = bytearray()
+                while b"\r\n\r\n" not in response_headers:
+                    chunk = client.recv(4096)
+                    if not chunk:
+                        break
+                    response_headers.extend(chunk)
+                self.assertIn(b" 200 ", response_headers)
+                self.assertTrue(headers_sent.wait(timeout=2))
+                client.setsockopt(
+                    socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0),
+                )
+            finally:
+                client.close()
+                peer_closed.set()
+
+            self.assertTrue(body_write_attempted.wait(timeout=2))
+            self.assertEqual(len(dispatch_results), 1)
+            status, candidate = dispatch_results[0]
+            self.assertEqual(status, 200)
+            self.assertTrue(candidate["documentationOnly"])
+            self.assertFalse(candidate["engineCompilable"])
+            self.assertEqual(candidate["added"], {
+                "elements": 2, "relations": 1, "facts": 0,
+            })
+            self.assertFalse(error_handler_called.is_set())
+
+        # Preview is a pure candidate; disconnect never applies it to the
+        # active project, creates a project, or changes the run journal.
+        reopened = self.state.load_project(saved["id"])
+        self.assertEqual(reopened["document"], saved["document"])
+        self.assertEqual([item["id"] for item in self.state.list_projects()],
+                         [saved["id"]])
+        self.assertEqual(self.state.runs, {})
+        self.assertEqual(self.get_health()[0], 200)
+
     def test_disconnect_during_get_response_is_transport_only(self):
         headers_sent = threading.Event()
         peer_closed = threading.Event()

@@ -9,6 +9,7 @@ import multiprocessing
 import os
 import subprocess
 import sys
+import stat
 import tarfile
 import threading
 import tempfile
@@ -478,17 +479,26 @@ class AppServiceTests(unittest.TestCase):
             project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
             path = state.projects_root / f"{project['id']}.json"
             original_bytes = path.read_bytes()
-            real_fsync = os.fsync
-            fsync_calls = 0
+            real_fsync, real_replace = os.fsync, os.replace
+            published = False
+            fsync_failed = False
+
+            def track_replace(source, destination, *args, **kwargs):
+                nonlocal published
+                result = real_replace(source, destination, *args, **kwargs)
+                if source.endswith(".tmp") and destination == f"{project['id']}.json":
+                    published = True
+                return result
 
             def fail_after_replace(descriptor):
-                nonlocal fsync_calls
-                fsync_calls += 1
-                if fsync_calls == 4:
+                nonlocal fsync_failed
+                if published and not fsync_failed and stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                    fsync_failed = True
                     raise OSError("injected directory fsync failure")
                 return real_fsync(descriptor)
 
-            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace):
+            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace), \
+                    mock.patch("sim.projects.os.replace", side_effect=track_replace):
                 with self.assertRaisesRegex(OSError, "injected directory fsync failure"):
                     state.save_project({
                         "projectId": project["id"],

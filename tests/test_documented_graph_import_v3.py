@@ -100,6 +100,17 @@ class DocumentationTopologyTests(unittest.TestCase):
                     state.start_run({"document": reopened, "interactive": interactive})
                 self.assertEqual(rejected.exception.code, "NOT_SEMANTICALLY_BOUND")
             self.assertFalse(state.runs)
+            # A fresh application service instance is the Save/Open restart
+            # boundary; documentation relations must remain non-executable.
+            restarted = AppState(Path(root)/"engine", Path(root)/"data", "key-2", "csrf-2")
+            after_restart = restarted.load_project(saved["id"])["document"]
+            self.assertEqual(after_restart, reopened)
+            self.assertEqual(after_restart["relations"][0]["kind"],
+                             "documentation.connection")
+            self.assertFalse(after_restart["facts"])
+            with self.assertRaises(DocumentError) as restart_blocked:
+                restarted.start_run({"document": after_restart})
+            self.assertEqual(restart_blocked.exception.code, "NOT_SEMANTICALLY_BOUND")
 
     def test_promoting_portless_documentation_never_authorizes_motor_start(self):
         from tempfile import TemporaryDirectory
@@ -155,19 +166,33 @@ class DocumentationTopologyTests(unittest.TestCase):
             update = {"projectId": project_id, "baseRevision": previous["revision"],
                       "document": candidate["document"],
                       "viewLayout": {"positions": {"Router-A": {"x": 20, "y": 30}}}}
-            original_fsync = os.fsync
-            for fail_call in (1, 4):
-                calls = 0
+            original_fsync, original_replace = os.fsync, os.replace
+            for fail_point in ("staged-file", "published-directory"):
+                published = False
+                failed = False
+
+                def track_publish(source, destination, *args, **kwargs):
+                    nonlocal published
+                    result = original_replace(source, destination, *args, **kwargs)
+                    if source.endswith(".tmp") and destination == f"{project_id}.json":
+                        published = True
+                    return result
 
                 def fail_once(fd):
-                    nonlocal calls
-                    calls += 1
-                    if calls == fail_call:
-                        self.assertEqual(stat.S_ISDIR(os.fstat(fd).st_mode), fail_call == 4)
+                    nonlocal failed
+                    is_directory = stat.S_ISDIR(os.fstat(fd).st_mode)
+                    should_fail = (
+                        (fail_point == "staged-file" and not is_directory)
+                        or (fail_point == "published-directory" and published and is_directory)
+                    )
+                    if should_fail and not failed:
+                        failed = True
                         raise OSError(errno.ENOSPC, "injected persistence failure")
                     return original_fsync(fd)
 
-                with self.subTest(fsync=fail_call), patch("sim.projects.os.fsync", side_effect=fail_once):
+                with self.subTest(fsync=fail_point), \
+                        patch("sim.projects.os.fsync", side_effect=fail_once), \
+                        patch("sim.projects.os.replace", side_effect=track_publish):
                     with self.assertRaises(OSError):
                         state.save_project(update)
                 self.assertEqual(path.read_bytes(), old_raw)
@@ -200,6 +225,213 @@ class DocumentationTopologyTests(unittest.TestCase):
                     state.load_project(project_id)
             path.write_bytes(committed)
             self.assertEqual(state.load_project(project_id), reopened)
+
+    def test_failed_rollback_is_recovered_before_project_restart_open(self):
+        import errno
+        import os
+        import stat
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from sim.app import AppState
+
+        candidate = apply_import(
+            payload(workbook_bytes(report_wrapper=False, portless_pair=True)),
+            INVENTORY,
+        )["document"]
+        with TemporaryDirectory() as root:
+            data_root = Path(root) / "data"
+            state = AppState(Path(root) / "engine", data_root, "key", "csrf")
+            previous = state.save_project({"document": blank()})
+            update = {"projectId": previous["id"],
+                      "baseRevision": previous["revision"],
+                      "document": candidate}
+            original_fsync, original_replace = os.fsync, os.replace
+            published = False
+            fsync_failed = False
+
+            def fail_commit_sync(fd):
+                nonlocal fsync_failed
+                if published and not fsync_failed and stat.S_ISDIR(os.fstat(fd).st_mode):
+                    fsync_failed = True
+                    raise OSError(errno.ENOSPC, "injected published-directory fsync failure")
+                return original_fsync(fd)
+
+            def fail_rollback_replace(source, destination, *args, **kwargs):
+                nonlocal published
+                if source == f".{previous['id']}.bak" and destination == f"{previous['id']}.json":
+                    raise OSError(errno.EIO, "injected rollback replace failure")
+                result = original_replace(source, destination, *args, **kwargs)
+                if source.endswith(".tmp") and destination == f"{previous['id']}.json":
+                    published = True
+                return result
+
+            with patch("sim.projects.os.fsync", side_effect=fail_commit_sync), \
+                    patch("sim.projects.os.replace", side_effect=fail_rollback_replace):
+                with self.assertRaisesRegex(RuntimeError, "previous project could not be restored"):
+                    state.save_project(update)
+
+            project_path = state.projects_root / (previous["id"] + ".json")
+            self.assertTrue(json.loads(project_path.read_bytes())["document"]["elements"])
+            self.assertTrue(any(name.endswith(".bak")
+                                for name in os.listdir(state.projects_root)))
+
+            restarted = AppState(Path(root) / "engine", data_root, "key-2", "csrf-2")
+            reopened = restarted.load_project(previous["id"])
+            self.assertEqual(reopened["document"], previous["document"])
+            self.assertFalse(reopened["document"]["elements"])
+            self.assertFalse(any(name.endswith(".bak")
+                                 for name in os.listdir(state.projects_root)))
+
+    def test_process_crash_after_project_replace_rolls_back_documentation_import(self):
+        import os
+        import subprocess
+        import sys
+        import time
+        from tempfile import TemporaryDirectory
+        from sim.app import AppState
+
+        candidate = apply_import(
+            payload(workbook_bytes(report_wrapper=False, portless_pair=True)),
+            INVENTORY,
+        )["document"]
+        with TemporaryDirectory() as root:
+            data_root = Path(root) / "data"
+            state = AppState(Path(root) / "engine", data_root, "key", "csrf")
+            previous = state.save_project({"document": blank()})
+            request_path = Path(root) / "save-request.json"
+            request_path.write_text(json.dumps({
+                "projectId": previous["id"],
+                "baseRevision": previous["revision"],
+                "document": candidate,
+            }), encoding="utf-8")
+            marker = Path(root) / "published-before-fsync"
+            child = r'''
+import json, sys, time
+from pathlib import Path
+from sim.app import AppState
+import sim.projects as projects
+data_root, engine_root, request_path, marker, project_id = map(Path, sys.argv[1:])
+request = json.loads(request_path.read_text(encoding="utf-8"))
+original_replace = projects.os.replace
+def stop_after_publish(source, destination, *args, **kwargs):
+    result = original_replace(source, destination, *args, **kwargs)
+    if source.endswith(".tmp") and destination == project_id.name + ".json":
+        marker.write_text("published", encoding="ascii")
+        while True:
+            time.sleep(0.1)
+    return result
+projects.os.replace = stop_after_publish
+state = AppState(engine_root, data_root, "key", "csrf")
+state.save_project(request)
+'''
+            process = subprocess.Popen(
+                [sys.executable, "-c", child, str(data_root),
+                 str(Path(root) / "engine"), str(request_path),
+                 str(marker), previous["id"]],
+                cwd=ROOT, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            try:
+                deadline = time.monotonic() + 15
+                while not marker.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                if not marker.exists():
+                    _, stderr = process.communicate(timeout=2)
+                    self.fail("child did not reach the post-replace crash point: "
+                              + stderr.decode("utf-8", errors="replace"))
+                process.kill()
+                process.wait(timeout=5)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                if process.stderr:
+                    process.stderr.close()
+
+            # The normal project-list path runs recovery under the same
+            # interprocess lock before exposing a transaction interrupted
+            # after rename but before the directory fsync.
+            restarted = AppState(Path(root) / "engine", data_root, "key-2", "csrf-2")
+            listed = restarted.list_projects()
+            self.assertEqual([item["id"] for item in listed], [previous["id"]])
+            reopened = restarted.load_project(previous["id"])
+            self.assertEqual(reopened["document"], previous["document"])
+            self.assertFalse(reopened["document"]["elements"])
+            self.assertFalse(any(name.endswith((".bak", ".tmp"))
+                                 for name in os.listdir(state.projects_root)))
+
+    def test_process_crash_after_durable_commit_keeps_documentation_import(self):
+        import os
+        import subprocess
+        import sys
+        import time
+        from tempfile import TemporaryDirectory
+        from sim.app import AppState
+
+        candidate = apply_import(
+            payload(workbook_bytes(report_wrapper=False, portless_pair=True)),
+            INVENTORY,
+        )["document"]
+        with TemporaryDirectory() as root:
+            data_root = Path(root) / "data"
+            state = AppState(Path(root) / "engine", data_root, "key", "csrf")
+            previous = state.save_project({"document": blank()})
+            request_path = Path(root) / "save-request.json"
+            request_path.write_text(json.dumps({
+                "projectId": previous["id"],
+                "baseRevision": previous["revision"],
+                "document": candidate,
+            }), encoding="utf-8")
+            marker = Path(root) / "committed-before-journal-cleanup"
+            child = r'''
+import json, sys, time
+from pathlib import Path
+from sim.app import AppState
+import sim.projects as projects
+data_root, engine_root, request_path, marker, project_id = map(Path, sys.argv[1:])
+request = json.loads(request_path.read_text(encoding="utf-8"))
+original_unlink = projects.os.unlink
+def stop_before_journal_cleanup(path, *args, **kwargs):
+    if path == f".{project_id.name}.txn":
+        marker.write_text("committed", encoding="ascii")
+        while True:
+            time.sleep(0.1)
+    return original_unlink(path, *args, **kwargs)
+projects.os.unlink = stop_before_journal_cleanup
+state = AppState(engine_root, data_root, "key", "csrf")
+state.save_project(request)
+'''
+            process = subprocess.Popen(
+                [sys.executable, "-c", child, str(data_root),
+                 str(Path(root) / "engine"), str(request_path),
+                 str(marker), previous["id"]],
+                cwd=ROOT, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            try:
+                deadline = time.monotonic() + 15
+                while not marker.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                if not marker.exists():
+                    _, stderr = process.communicate(timeout=2)
+                    self.fail("child did not reach committed cleanup point: "
+                              + stderr.decode("utf-8", errors="replace"))
+                process.kill()
+                process.wait(timeout=5)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                if process.stderr:
+                    process.stderr.close()
+
+            restarted = AppState(Path(root) / "engine", data_root, "key-2", "csrf-2")
+            reopened = restarted.load_project(previous["id"])
+            self.assertEqual(reopened["document"]["elements"], candidate["elements"])
+            self.assertEqual(reopened["document"]["relations"], candidate["relations"])
+            self.assertFalse(reopened["document"]["facts"])
+            self.assertFalse(any(name.endswith((".bak", ".tmp", ".txn"))
+                                 for name in os.listdir(state.projects_root)))
 
     def test_22_sheet_report_and_47_node_source_are_non_executable(self):
         source=blank()
