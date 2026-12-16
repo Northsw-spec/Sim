@@ -253,8 +253,16 @@ Ingen ska lova allmän Packet Tracer-paritet efter G3. G3 bevisar ett urval av a
 4. En PR får inte kallas levererad förrän den är integrerad i skyddad `main` och den uppdaterade `main` har granskats. Skapad branch, öppnad PR och grön statisk CI är inte leverans.
 5. Merga inte med röd eller saknad required check. Ändra inte branch protection, forcera inte referenser och hoppa inte över granskning. Agenten får inte beskriva egen review som oberoende extern granskning.
 6. En PR som lämnas öppen måste innehålla exakt blockerare, nästa åtgärd, ägare/beslutsbehov och testad HEAD. Vid nästa uppdrag kontrolleras gamla PR:er före nya features. **Stäng inte automatiskt en PR på grund av ålder**, men lämna inte tysta backloggar; avveckla obsoleta spår individuellt med bevarad historik och motivering.
-7. Inga massraderingar, destruktiva ändringar, force-push, ändrade skyddsregler eller merges utan relevant mandat. Ett stängt utvecklingsspår är inte en raderad historik.
+7. Inga massraderingar eller destruktiva ändringar av repository, brancher/PR-historik, produktdata eller användardata, force-push, ändrade skyddsregler eller merges utan relevant mandat. Riktad rensning av Codex egna temporärfiler, cache och inaktiva reproducerbara byggartefakter är permanent uttryckligen tillåten enligt §8.1 och ska skydda ocommittat arbete, osäkrade råbevis och aktiva resurser. Ett stängt utvecklingsspår är inte en raderad historik.
 8. Ingen passiv väntan på Actions, täta poll-loopar, onödiga ombyggnader av OMNeT++/INET eller kostsam CI för rena textändringar. Saknas relevant testmiljö: rapportera `BLOCKED` och fortsätt endast med produktivt arbete som inte förfalskar verifieringen. **För GUI-E2E måste samtliga tillgängliga alternativ Chrome/Chromium/Firefox kontrolleras innan browsermiljön får kallas blockerad; avsaknad av Chrome ensam är inte ett stoppvillkor.**
+
+### 8.1 Permanent användarbeslut: säker rensning av Codex exekveringsmiljö
+
+Codex får utan ny fråga rensa sina egna temporärfiler, cachefiler, inaktiva reproducerbara byggartefakter och redundant nedladdade/extraherade CI-artefakter när nödvändig evidens har säkrats. Detta omfattar `/tmp`. Rensningen ska vara riktad och föregås av `df -h`, `df -i` och inventering av sökväg, storlek, ägare, ålder och aktiv användning.
+
+Skydda ocommittad källkod, ej pushade commits, unika råbevis som ännu inte säkrats, aktiva arbetskopior och byggen, processer/sockets/systemresurser och andras filer. Använd inte blind massradering. Vid utebliven utrymmesåtervinning ska borttagna men öppna filer kontrolleras med `lsof +L1`; döda inte processer för att frigöra utrymme. Om problemet kvarstår efter säker rensning, redovisa faktiska byte-/inodevärden och exakt teknisk orsak.
+
+Detta gäller Codex exekveringsmiljö. Det ändrar inte Sim-produktens retention, export- och raderingskrav för originalkörningar eller råbevis enligt `MASTERPROMPT.md` §4.8, och ger inget mandat att radera Git-historik, användarprojekt eller osäkrade bevis.
 
 ## 9. KODKVALITET, GRANSKNINGSREGLER OCH STOPPVILLKOR
 

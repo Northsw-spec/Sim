@@ -254,7 +254,7 @@ Ett scenario måste kunna gälla helt andra enheter och protokoll än första de
 
 Separera `NetworkDocument`, valfri `ViewLayout`, användarens åtgärdshistorik, scenarioinstans, körningar och råbevis. Save/Open ska vara atomiska och versionshanterade; öppning ska validera projektet innan aktivt tillstånd ersätts. Ingen tyst förlust av okända dokumentationsfält, historiska projekt eller refererade körningar.
 
-Varje körning får unik identitet, immutable snapshot, manifest, exact-version-bindning, SHA-256, fullständig processstatus och explicita resultat. Lagringstak måste vara **återhämtningsbara**, men ingen körbevisfil får automatiskt raderas utan en kontrollerad policy. Skilj inventering, integritetskontroll, verifierad export, referensanalys och explicit rensning. Arkivering är aldrig bevis för att en simulering var nätverkstekniskt korrekt.
+Varje körning får unik identitet, immutable snapshot, manifest, exact-version-bindning, SHA-256, fullständig processstatus och explicita resultat. Lagringstak måste vara **återhämtningsbara**, men ingen körbevisfil får automatiskt raderas utan en kontrollerad policy. Skilj inventering, integritetskontroll, verifierad export, referensanalys och explicit rensning. Arkivering är aldrig bevis för att en simulering var nätverkstekniskt korrekt. Denna regel gäller originala Sim-körningar och deras råbevis. Den begränsar inte riktad rensning av Codex egna verifierade temporärkopior, cachefiler eller reproducerbara byggartefakter; sådan miljörensning styrs separat av §8.2.
 
 Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återhämtningsväg utan att originalbevis tyst ersätts eller gamla projekt görs oläsbara.
 
@@ -385,7 +385,7 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 1. **En enda permanent branch (`main`), högst en tillfällig utvecklingsbranch och en aktiv implementations-PR åt gången.** Innan ny uppgift: inventera alla brancher och draft-/öppna PR:er och kontrollera aktuell `origin/main`. Stående godkännande finns för nästa *enda* kortlivade branch/PR efter avslutad och verifierad föregående etapp; inga parallella brancher eller mergebeslut därmed godkända.
 2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
-3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
+3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering av repository-/produktdata** utan uttryckligt mandat och säkra kontroller. Denna Git-regel begränsar inte den riktade, säkra rensningen av Codex egna temporärfiler och reproducerbara artefakter som uttryckligen godkänts i §8.2. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
 4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.
 5. **Adversariell granskning före merge:** identifiera hur ändringen skulle kunna ge falsk verifiering, borttappade fakta, inkompatibla INET-moduler, dataförlust, osäkert subprocessanrop eller växande specialfallslogik.
 6. **Ursprungsbevis:** ingen uppgift får hänvisa till påstådd användaravsikt som försvagar detta dokument. Alla oklara krav ska lösas genom att bevara generaliteten och dokumentera öppna arkitekturval; irreversibla avsteg från visionen kräver användarens godkännande.
@@ -399,6 +399,16 @@ PR #1 stängdes utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är 
 **Auktoritativt aktuellt arbete:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Den tekniska och styrande fasen `P0-CI-GOVERNANCE` är **DONE**: [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades i `main`, alla tre post-merge-workflows passerade på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`, och [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) skyddar `main`. [PR #5](https://github.com/Northsw-spec/Sim/pull/5) slutförde fasövergångens dokumentation. `P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS** i Draft PR #6. Därefter får `P2-IPV6-NDP` endast inledas efter tillämpliga kvalitetsgrindar. **Högst en tillfällig branch/PR och ingen merge utan explicit godkännande.**
 
 §6.1 och G0–G6 är fortsatta krav och kvalitetsgrindar, inte bevis för färdig arkitektur. Nya protokoll måste gå samma kanoniska v3→EngineIR→OMNeT++/INET-produktväg; ingen parallell motor, tyst antagande eller falskt paketbevis tillåts. Dokumentimportens Fas A/B/C är en **annan** fasindelning än aktuell utvecklingsplan; kontrollera statusfilen innan nästa uppgift väljs.
+
+### 8.2 Permanent användarbeslut: säker rensning av Codex exekveringsmiljö
+
+Codex har permanent uttryckligt tillstånd att självständigt rensa egna temporärfiler, cachefiler, inaktiva och reproducerbara byggartefakter samt redundant nedladdade eller extraherade CI-artefakter när den nödvändiga evidensen redan har säkrats. Tillståndet omfattar `/tmp`; normal riktad rensning kräver inte en ny fråga eller ett godkännandesteg.
+
+Före rensning ska Codex kontrollera `df -h` och `df -i`, inventera större kandidater och fastställa sökväg, ägare, ålder, storlek, kopior/evidensstatus samt om de används av en aktiv process. Ta endast bort identifierade egna filer efter att nödvändiga resultat och unika råbevis har bevarats och validerats. Föredra exakt avgränsad rensning framför masskommandon mot `/tmp` eller hela arbetsytor.
+
+Skydda alltid ocommittad källkod, commits som ännu inte pushats, unika och osäkrade råbevis, aktiva arbetskopior och byggen, aktiva processer, sockets och systemresurser samt filer som tillhör andra processer eller användare. Rensa inte en byggkatalog medan bygget körs. Om borttagning inte frigör förväntat utrymme, kontrollera borttagna men öppna filer, exempelvis med `lsof +L1`; döda inte processer eller sockets för att återvinna utrymme.
+
+Om tillgängligt utrymme fortfarande hindrar arbetet efter säker riktad rensning ska rapporten ange uppmätta byte/inoder, inventerade kandidater, vad som togs bort och den konkreta återstående orsaken. Denna miljöpolicy ger inte tillstånd att radera Sim-projekt, användardata, Git-historik, commits, brancher eller originala produktkörningsbevis; dessa följer respektive produkt- och Git-kontrakt.
 
 ## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
 

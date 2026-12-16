@@ -33,6 +33,14 @@ class EngineIRBoundaryTests(unittest.TestCase):
         generated = compile_document(original, INVENTORY)
         self.assertEqual(generated.network_type, "sim.generated.SimNetwork_" + expected)
 
+    def test_engine_setting_mapping_rejects_unknown_scope_values(self):
+        for scope in ("unknown", None, 1, [], {}):
+            with self.subTest(scope=scope):
+                with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_SCOPE"):
+                    EngineSetting.from_mapping({
+                        "scope": scope, "path": "cmdenv-express-mode", "value": False,
+                    })
+
     def test_final_engine_ir_rejects_source_reviewed_gate_forgery(self):
         # The final IR is checked after adapters. Neither user input nor an
         # adapter may treat a source-reviewed StandardHost input gate as an

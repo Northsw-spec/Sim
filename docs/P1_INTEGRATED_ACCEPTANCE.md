@@ -1,6 +1,29 @@
 # P1 – integrerad acceptans
 
-## Senast verifierade produktkod-commit — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (lokal verifiering, 2026-12-15)
+## Fortsättning i Draft PR #6 — baslinje och nya fynd
+
+PR #6 är öppen som Draft på `feature/p1-integrated-acceptance`, bas `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Vid fortsättningens live-kontroll var HEAD `8d5dd3650f17f98977db191185f313ec170b10c0`. På den SHA:n passerade Static CI [49668872755](https://github.com/Northsw-spec/Sim/actions/runs/49668872755), Linuxpaketering [49668872730](https://github.com/Northsw-spec/Sim/actions/runs/49668872730), pinned native [49668872725](https://github.com/Northsw-spec/Sim/actions/runs/49668872725) och Extended A/B/D [49668984322](https://github.com/Northsw-spec/Sim/actions/runs/49668984322). Detta är endast startbaslinjen; den verifierar inte senare ändringar. P1 `IN_PROGRESS`, §6.1 `PARTIAL`, G5-SIM/G5-DOC `PARTIAL`.
+
+### Verifierat fail-open i direkt INI-rendering
+
+En reproduktion med en direktkonstruerad `EngineIR` visade att `render_ini()` tidigare behandlade varje scope som varken `module` eller `pattern` som global och emitterade till exempel `cmdenv-express-mode = false` för `scope="bogus-scope"`. Den ordinarie compiler-kedjan fångade samma värde i IR-valideringen, men renderingsgränsen var själv fail-open för en skadad eller felaktigt anropad IR.
+
+`EngineSetting.from_mapping()` avvisar nu scope utanför exakt `global`, `module` och `pattern`; `render_ini()` hanterar global scope explicit och avvisar övriga värden som `UNSUPPORTED_SCOPE`. Nya negativa regressioner täcker både inläsning och direkt rendering. Detta ändrar inte giltiga INI-nycklar eller prioritering.
+
+Lokal verifiering på ändringsträdet baserat på `8d5dd36`: 117 kompilator-/adaptertester passerade och 78 import-, dokumentationsgraf- och project-service-tester passerade. Remote exact-HEAD-workflows ska läsas från live PR efter push. Dessa lokala tester är inte native- eller paketeringsbevis.
+
+### §6.1-granskning av `dumpRoutes`-regeln — beslut A: behåll i INI-renderaren
+
+Den exakta lokala INET 4.7.0-källan visar att `Ipv4NetworkConfigurator::computeConfiguration()` kör `dumpRoutes()` endast när dess booleska NED-parameter är sann. `dumpRoutes()` går igenom noderna och anropar `IIpv4RoutingTable::printRoutingTable()` på varje faktisk routingtable-implementation. Detta är en snapshot av installerad route state vid konfigurationstid, inte bara den genererade XML-konfigurationen. `EV_INFO` kräver normalt loggläge: OMNeT++ 6.4 Cmdenv har `cmdenv-express-mode=true` som standard och kopplar loggning under initialization till expressläget.
+
+Val **A** behålls: `ini_renderer` äger emissionen av den globala OMNeT++-inställningen och granskar endast en exakt, typad INET-nodparameter. Den skapar ingen route, tolkar inget paket och ändrar ingen IPv4-semantik. Att flytta inställningen till nuvarande IPv4-faktadapter skulle knyta ett globalt motor-/loggkrav till adapteraktivering via `network.ipv4.*`-fakta; den source contracten lämnar avsiktligt tomt resultat utan sådana fakta, medan en källbunden konfigurator fortfarande kan begära sin native dump. Ett nytt generellt metadata-/adapterlager enbart för denna motoreffekt saknar hittills ett demonstrerat behov. Kollisioner, fel scope, icke-boolska värden och `dumpRoutes=false` förblir fail-closed/oförändrade enligt befintliga tester.
+
+Auditerade INET-källhashar: `Ipv4NetworkConfigurator.cc` `1bf2a88043864ee0937c2cf1b0f2bf4d832d3b52ebe29b7232e44c1df12fffe0`; motsvarande NED `3c9d2ec38ad819cfb59c806a409d9ff9c477529e5ec3a5e378fc9d80c19ebb17`. OMNeT++ `cmdenv.cc` SHA-256 är `597f6ef0f7dc830c96a58b72a936c6793844aa6f1355f30dd05881b1f5c9d10d`. Källrevisionen `inet-4.7.0-dfe270b21f` och tidigare native-proveniens är dokumenterade; den nya loggregeln skapar inget IPv6/NDP-stöd. Denna smala placering är inte bevis för att hela §6.1 är verifierad; adapterkompositionens bredd återstår.
+
+Den nya permanenta miljörensningspolicyn finns i `MASTERPROMPT.md` §8.2 och `STYRDOKUMENT.md` §8.1. Den gäller Codex egna temporärartefakter och ändrar inte Sim-produktens retention för originala råbevis.
+
+
+## Historisk lokal produktkod-snapshot — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (2026-12-15; superseded by live PR baseline)
 
 PR #6 förblir Draft på `feature/p1-integrated-acceptance` mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Arbetsstartens live PR-HEAD var `772495a91b9e1733ca546af5aaeb1ea96109bef4`; `19c2f72` är lokal produktkod och saknar ännu egna GitHub Actions-resultat. Tidigare checks på `772495a9` räknas inte för denna kod. P1 `IN_PROGRESS`, §6.1 `PARTIAL`.
 

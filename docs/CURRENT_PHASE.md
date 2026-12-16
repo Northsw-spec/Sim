@@ -1,6 +1,15 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-## Senast verifierade produktkod-commit — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (2026-12-15, lokal verifiering)
+## Current fasstatus och live authority
+
+Enda aktiva spåret är Draft PR #6 på `feature/p1-integrated-acceptance` mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är `IN_PROGRESS`; §6.1 är `PARTIAL`. G5-SIM och G5-DOC förblir `PARTIAL`. Ingen merge, `main`-ändring eller fasövergång är godkänd.
+
+Vid starten av denna fortsättning var live PR-HEAD `8d5dd3650f17f98977db191185f313ec170b10c0`. Static CI [49668872755](https://github.com/Northsw-spec/Sim/actions/runs/49668872755), Linuxpaketering [49668872730](https://github.com/Northsw-spec/Sim/actions/runs/49668872730), pinned native [49668872725](https://github.com/Northsw-spec/Sim/actions/runs/49668872725) och Extended A/B/D [49668984322](https://github.com/Northsw-spec/Sim/actions/runs/49668984322) passerade på just den baslinjen. De resultaten gäller inte efterföljande commit-SHA:n. Aktuell head-SHA, checkresultat och artefakter efter varje push ska hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6) och dess checks; äldre rader nedan är historiska och får inte räknas om för en ny SHA.
+
+Denna fasstatus ska bevaras även när historiska detaljrapporter kompletteras. Fullständiga P1-exitvillkor uppfylls inte genom att en enskild profil eller CI-körning passerar.
+
+
+## Historisk lokal produktkod-snapshot — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (2026-12-15; superseded by live PR baseline)
 
 PR #6 är fortsatt Draft på `feature/p1-integrated-acceptance` mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Före det lokala arbetet verifierades GitHub-HEAD `772495a91b9e1733ca546af5aaeb1ea96109bef4`; koden i denna snapshot är lokalt verifierad men dess GitHub-workflows har ännu inte körts. Tidigare gröna workflows på `772495a9` är endast baslinje, inte bevis för `19c2f72`. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`.
 

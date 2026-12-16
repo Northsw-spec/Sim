@@ -59,9 +59,14 @@ def render_ini(
         elif setting.scope == "pattern":
             target = setting.pattern + "."
             precedence = 2 if setting.pattern == "**" else 1
-        else:
+        elif setting.scope == "global":
             target = ""
             precedence = 3
+        else:
+            raise DocumentError(
+                "UNSUPPORTED_SCOPE", "invalid INI setting scope",
+                f"$.settings[{index}].scope",
+            )
         emitted_path = target + setting.path
         if emitted_path in emitted_keys:
             raise DocumentError(

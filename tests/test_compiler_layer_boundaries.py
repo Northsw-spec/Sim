@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from sim.compiler import compile_document
+from sim.domain import DocumentError
+from sim.engine_ir import EngineIR, EngineSetting
 from sim.ini_renderer import render_ini
 from sim.ned_renderer import render_ned
 from sim.semantic_v3 import project_v3_for_engine
@@ -79,6 +81,17 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
             with self.assertRaises(DocumentError) as caught:
                 compile_document(document, INV)
             self.assertEqual(caught.exception.code, "AMBIGUOUS_PHYSICAL_BINDING")
+
+    def test_ini_renderer_rejects_unknown_scope_in_direct_engine_ir(self):
+        plan = EngineIR(
+            "direct-render-scope", 0, 1, "1s", (), (),
+            (EngineSetting("unknown", "cmdenv-express-mode", False),),
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_SCOPE"):
+            render_ini(
+                plan, "TestNetwork", {}, {}, {}, (), (),
+                record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+            )
 
     def test_scoped_compound_ini_matches_product_compiler(self):
         document = hierarchical_document()

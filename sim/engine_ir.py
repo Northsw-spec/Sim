@@ -132,6 +132,8 @@ class EngineSetting:
         if not {"scope", "path", "value"}.issubset(item):
             raise DocumentError("INVALID_OVERRIDE", "INI setting is missing mandatory fields")
         scope = item["scope"]
+        if type(scope) is not str or scope not in {"global", "module", "pattern"}:
+            raise DocumentError("UNSUPPORTED_SCOPE", "invalid INI setting scope")
         allowed = {"scope", "path", "value"}
         if scope == "module":
             allowed.add("moduleId")
