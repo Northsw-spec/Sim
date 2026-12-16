@@ -210,10 +210,15 @@ def _write_tabular_sources(
         source = ppp_direct_document()
         next(fact for fact in source["facts"] if fact["id"] == "test-ping")["id"] = "probe-1"
         if not reachable:
-            source["relations"] = [
-                relation for relation in source["relations"]
-                if relation["id"] != "ppp-cable"
-            ]
+            # Keep both PPP gates connected so INET can execute a real
+            # negative behavior case. Move the addressed destination to a
+            # separate /24 and update the explicit ICMP target to match it.
+            # No physical topology is invented or removed.
+            host_b_address = next(fact for fact in source["facts"]
+                                  if fact["id"] == "ip-host-b")
+            host_b_address["data"]["address"] = "10.77.3.2"
+            next(fact for fact in source["facts"] if fact["id"] == "probe-1")[
+                "data"]["destinationAddress"] = "10.77.3.2"
     else:
         raise ValueError("unsupported MappingView topology profile")
 
@@ -804,7 +809,7 @@ def imported_icmp_expectations(
              "scalar": "ping loss rate (%)", "operator": "=",
              "value": 0 if reachable else 100},
         ]
-        if topology == "ethernet-ppp" and not reachable:
+        if topology in {"ethernet-ppp", "ppp-direct"} and not reachable:
             rows.append({
                 "moduleId": "host-a", "moduleSuffix": "ipv4.ip",
                 "scalar": "packetDropNoRouteFound:count", "operator": ">",
@@ -1639,6 +1644,8 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
         "ethernet-ppp": "10.77.2.2",
         "ppp-direct": "10.77.2.2",
     }[topology]
+    if topology == "ppp-direct" and not reachable:
+        destination = "10.77.3.2"
     traffic = [item for item in source["facts"]
                if item.get("id") == "probe-1" and item.get("ownerId") == "host-a"]
     probe, = traffic
@@ -1675,9 +1682,15 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
             assert not matching, matching
     elif topology == "ppp-direct":
         assert not routes, routes
+        address, = [item for item in source["facts"]
+                    if item.get("id") == "ip-host-b"]
+        assert address["data"] == {
+            "address": "10.77.2.2" if reachable else "10.77.3.2",
+            "prefixLength": 24,
+        }
         physical = [item for item in source["relations"]
                     if item.get("id") == "ppp-cable"]
-        assert len(physical) == (1 if reachable else 0), physical
+        assert len(physical) == 1, physical
     else:
         raise AssertionError("unsupported imported native topology: " + topology)
 
@@ -1692,11 +1705,7 @@ def _assert_mapping_view_pair(positive_output: Path, negative_output: Path) -> N
     profile, topology = positive["formatProfile"], positive["topology"]
     positive_doc = positive["reopenedDocument"]
     negative_doc = negative["reopenedDocument"]
-    invariant_fields = ["elements", "simulation", "inetOverrides"]
-    if topology != "ppp-direct":
-        invariant_fields.append("relations")
-    else:
-        invariant_fields.append("facts")
+    invariant_fields = ["elements", "relations", "simulation", "inetOverrides"]
     for field in invariant_fields:
         assert positive_doc[field] == negative_doc[field], field
     if topology == "routed-ethernet":
@@ -1722,12 +1731,42 @@ def _assert_mapping_view_pair(positive_output: Path, negative_output: Path) -> N
                 if fact.get("id") != route_id] == negative_doc["facts"]
         changed_target = "facts"
     elif topology == "ppp-direct":
+        positive_address, = [item for item in positive_doc["facts"]
+                             if item.get("id") == "ip-host-b"]
+        negative_address, = [item for item in negative_doc["facts"]
+                             if item.get("id") == "ip-host-b"]
+        assert positive_address["data"] == {
+            "address": "10.77.2.2", "prefixLength": 24,
+        }
+        assert negative_address["data"] == {
+            "address": "10.77.3.2", "prefixLength": 24,
+        }
+        assert {k: v for k, v in positive_address.items() if k != "data"} == {
+            k: v for k, v in negative_address.items() if k != "data"
+        }
+        assert [item for item in positive_doc["facts"]
+                if item.get("id") not in {"ip-host-b", "probe-1"}] == [
+                    item for item in negative_doc["facts"]
+                    if item.get("id") not in {"ip-host-b", "probe-1"}
+                ]
+        positive_probe, = [item for item in positive_doc["facts"]
+                           if item.get("id") == "probe-1"]
+        negative_probe, = [item for item in negative_doc["facts"]
+                           if item.get("id") == "probe-1"]
+        assert positive_probe["data"]["destinationAddress"] == "10.77.2.2"
+        assert negative_probe["data"]["destinationAddress"] == "10.77.3.2"
+        assert {k: v for k, v in positive_probe["data"].items()
+                if k != "destinationAddress"} == {
+                    k: v for k, v in negative_probe["data"].items()
+                    if k != "destinationAddress"
+                }
+        assert {k: v for k, v in positive_probe.items() if k != "data"} == {
+            k: v for k, v in negative_probe.items() if k != "data"
+        }
         cable, = [item for item in positive_doc["relations"]
                   if item.get("id") == "ppp-cable"]
         assert cable["kind"] == "network.physical-link"
-        assert [item for item in positive_doc["relations"]
-                if item.get("id") != "ppp-cable"] == negative_doc["relations"]
-        changed_target = "relations"
+        changed_target = "facts"
     else:
         raise AssertionError("unsupported imported native topology: " + topology)
 
@@ -1874,6 +1913,19 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
         assert len(replies) == 1 and int(replies[0]["rawValue"]) > 0, replies
 
 
+def _preserve_failed_native_runs(data_root: Path, output: Path) -> None:
+    """Keep raw engine runs when the acceptance process exits on a failure."""
+    source = data_root / "runs"
+    if not source.is_dir():
+        return
+    destination = output / "native-runs-on-failure"
+    destination.mkdir(parents=True, exist_ok=True)
+    for run in sorted(source.iterdir(), key=lambda item: item.name):
+        if run.is_symlink() or not run.is_dir():
+            continue
+        shutil.copytree(run, destination / run.name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--distribution", required=True, type=Path)
@@ -1961,11 +2013,22 @@ def main() -> None:
                 replay(distribution, engine, negative_output, args.commit,
                        *negative_run, reachable=False, mapping_view=True)
                 _assert_mapping_view_pair(positive_output, negative_output)
+        except BaseException:
+            _preserve_failed_native_runs(scratch / "data", output)
+            raise
         finally:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=15)
-            (output / "launcher.log").write_bytes(log.read_bytes())
+            launcher_log = log.read_text(encoding="utf-8", errors="replace")
+            launcher_log = re.sub(
+                r"^Sim temporary access key: .*?$",
+                "Sim temporary access key: [redacted]",
+                launcher_log, flags=re.MULTILINE,
+            )
+            (output / "launcher.log").write_text(
+                launcher_log, encoding="utf-8",
+            )
 
 
 if __name__ == "__main__":
