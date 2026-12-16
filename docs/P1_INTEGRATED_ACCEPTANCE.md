@@ -12,6 +12,23 @@ Startbaslinje `95d022133fedf09e2584bdae13e49cfe14a82d54`; samtliga tre obligator
 
 **Status:** P1 IN_PROGRESS, §6.1 PARTIAL. G5-SIM och G5-DOC PARTIAL på hela kravmatrisen med rapporterade avgränsade PASS på baslinjen. Ingen ändring av main, ruleset, PR-tillstånd eller fas.
 
+### Integrerad Linuxgräns — relokerad motor på en vanlig absolut sökväg
+
+På publicerad `492ef3b659b062b7e13a20cbcfe2a4c390f2c44b` passerade hela
+IPv4-sviten elva native-fall och en separat råledger/replaykontroll. Lokalt
+paket verifierade 373 källhashar och sex chunkhashar, men launcher
+underkände återanvändning av en ny motor installerad via en absolut sökväg
+som innehöll `..`: `pyvenv.cfg` hade relokerats med den icke-kanoniska
+sökvägen medan browserharnessen öppnade den kanoniska.
+Restore hade tidigare rapporterat framgång. Detta är inte ett INET-protokollfel.
+`restore_engine.py` normaliserar nu först efter kontroll av den ursprungliga
+sökvägens symlänkar; restore, relocation och reuse delar en identitet.
+Efter runtime-provet verifieras slutligt relokerat träd innan RESTORE_VERIFIED,
+och negativ regression avvisar symlink följd av `..` utan att kringgå grinden.
+Full källsvit på `492ef3b` upptäckte även en andra hårdkodad gammal native-case-count;
+testkontraktet uppdateras exakt för två nya obligatoriska ENGINE_TESTED-fall
+(101 totalt; 9 observation-only). Inga äldre case har avlägsnats eller uppgraderats.
+
 ### §6.1 — spårbar appomfattande gap-matris, första sammanställda genomgång
 
 Detta är en **begränsad käll- och beviskartläggning**, inte en ny native-PASS för hela arkitekturen. Utgångspunkt är den ovan förankrade GitHub-baslinjen, `capabilities/engine-proof-coverage-v1.json`, `docs/ENGINE_PROOF_COVERAGE.md` samt angivna produktgränser. Alla rader nedan är avgränsade; framtida förmåga är inte samma sak som installerat stöd.

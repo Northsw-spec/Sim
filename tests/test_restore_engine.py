@@ -293,6 +293,40 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(restore_engine.RestoreError, "size differs"):
             restore_engine.verify_installed_engine(root, manifest)
 
+    def test_parent_segments_use_one_relocation_identity_and_keep_symlinks_forbidden(self):
+        spelled_parent = self.package / "intermediate"
+        spelled_parent.mkdir()
+        root = self.package / "restored-noncanonical"
+        root.mkdir()
+        alias = spelled_parent / ".." / root.name
+        original = b"home=@ENGINE_ROOT@/bin\n"
+        target = root / "python.cfg"
+        target.write_bytes(original)
+        target.chmod(0o644)
+        manifest = {"tree": {"entryCount": 1, "entries": [
+            {"path": "python.cfg", "type": "file", "mode": 0o644,
+             "sizeBytes": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+        ]}, "relocations": [
+            {"kind": "engine-root-token", "path": "python.cfg",
+             "token": "@ENGINE_ROOT@", "expectedOccurrences": 1},
+        ]}
+        restore_engine.apply_relocations(alias, manifest)
+        self.assertEqual(target.read_bytes(), original.replace(
+            b"@ENGINE_ROOT@", str(root).encode("utf-8")))
+        for spelling in (root, alias):
+            self.assertEqual(restore_engine.verify_installed_engine(
+                spelling, manifest)["relocationsVerified"], 1)
+
+        # The alias/.. spelling appears lexically harmless, but resolving
+        # first would cross a symlink. Neither restore nor reuse may do so.
+        linked = self.package / "linked"
+        linked.symlink_to(spelled_parent, target_is_directory=True)
+        invalid = linked / ".." / root.name
+        with self.assertRaisesRegex(restore_engine.RestoreError, "symlinks"):
+            restore_engine.verify_installed_engine(invalid, manifest)
+        with self.assertRaisesRegex(restore_engine.RestoreError, "symlinks"):
+            restore_engine.canonical_engine_path(linked / ".." / "new-engine")
+
     def test_generated_extension_manifest_must_match_pinned_template(self):
         root = self.package / "rendered"
         (root / "ext").mkdir(parents=True)

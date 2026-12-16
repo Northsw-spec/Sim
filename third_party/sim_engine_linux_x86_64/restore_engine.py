@@ -258,7 +258,24 @@ def extract_verified(archive_file, members: list[tarfile.TarInfo], destination: 
         raise
 
 
+def canonical_engine_path(path: Path) -> Path:
+    """Use one relocation identity without following caller-provided symlinks.
+
+    Path.absolute() preserves '..'. Check the original spelling (including
+    every ancestor before normalization) so a symlink followed by '..' cannot
+    disappear from the security check. An existing real parent is required.
+    """
+    if not path.is_absolute():
+        raise RestoreError("engine directory must be absolute")
+    if any(part.is_symlink() for part in (path, *path.parents)):
+        raise RestoreError("engine path must not traverse symlinks")
+    if not path.parent.is_dir():
+        raise RestoreError(f"engine parent directory does not exist: {path.parent}")
+    return path.resolve(strict=False)
+
+
 def apply_relocations(engine_root: Path, manifest: dict[str, Any]) -> list[str]:
+    engine_root = canonical_engine_path(engine_root)
     relocated: list[str] = []
     records = manifest.get("relocations", [])
     if not isinstance(records, list):
@@ -353,8 +370,7 @@ def verify_installed_engine(engine_root: Path, manifest: dict[str, Any]) -> dict
     """
     if not engine_root.is_absolute():
         raise RestoreError("installed engine directory must be absolute")
-    if any(part.is_symlink() for part in (engine_root, *engine_root.parents)):
-        raise RestoreError("installed engine path must not traverse symlinks")
+    engine_root = canonical_engine_path(engine_root)
     try:
         root_info = engine_root.lstat()
     except OSError as error:
@@ -617,15 +633,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.chunks_dir is not None:
             parser.error("--chunks-dir is only valid when restoring a new --destination")
         try:
-            engine = args.verify_existing.expanduser().absolute()
+            engine = canonical_engine_path(args.verify_existing.expanduser().absolute())
             verified = verify_installed_engine(engine, load_manifest())
             print(json.dumps({"status": "INSTALLED_ENGINE_VERIFIED",
                               "destination": str(engine), **verified}, sort_keys=True))
             return 0
-        except (RestoreError, OSError, ValueError, KeyError, TypeError) as error:
+        except (RestoreError, OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
             print(f"restore_engine.py: installed engine verification failed: {error}", file=sys.stderr)
             return 1
-    destination = args.destination.expanduser().absolute()
+    try:
+        destination = canonical_engine_path(args.destination.expanduser().absolute())
+    except (RestoreError, OSError, RuntimeError) as error:
+        print(f"restore_engine.py: {error}", file=sys.stderr)
+        return 1
     if destination.exists() or destination.is_symlink():
         parser.error(f"destination already exists; refusing to overwrite it: {destination}")
     if not destination.parent.is_dir():
@@ -646,6 +666,9 @@ def main(argv: list[str] | None = None) -> int:
         relocated_files = apply_relocations(destination, manifest)
         dependency_report = check_dependencies(destination)
         verify_runtime(destination)
+        # A first-install PASS must also be reusable by the package launcher;
+        # verify the final relocated tree, not just the pre-relocation archive.
+        verify_installed_engine(destination, manifest)
         print(json.dumps({
             "status": "RESTORE_VERIFIED",
             "destination": str(destination),
