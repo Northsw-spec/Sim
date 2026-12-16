@@ -2,15 +2,25 @@
 
 ## Current fasstatus och live authority
 
-Enda aktiva spåret är Draft PR #6 på `feature/p1-integrated-acceptance` mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 är `IN_PROGRESS`; §6.1 är `PARTIAL`. G5-SIM och G5-DOC förblir `PARTIAL`. Ingen merge, `main`-ändring eller fasövergång är godkänd.
+Enda aktiva spåret är Draft PR #6 på `feature/p1-integrated-acceptance` mot `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Live PR före fortsättningen: `32e814eec3e170061f585c3625b641147850596b`; nya produktcommitten är `0503af4f695d6199922bc52b5dc1edc45c79bb8e`. Denna statusuppdatering följer i samma PR; efter push ska aktuell exact HEAD och CI hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6/checks). Checks på `32e814e` gäller inte `0503af4` eller den efterföljande dokumentations-HEAD:n.
 
-**Senaste verifierade startbaslinje 2026-12-16:** `95d022133fedf09e2584bdae13e49cfe14a82d54`. GitHub rapporterade [Static CI 49831203922](https://github.com/Northsw-spec/Sim/actions/runs/49831203922), [Linux 49831204164](https://github.com/Northsw-spec/Sim/actions/runs/49831204164) och [pinned native 49831203960](https://github.com/Northsw-spec/Sim/actions/runs/49831203960) som PASS på exakt denna SHA. Extended A/B/D på denna SHA: NOT_RUN. Aktuell head-SHA, checkresultat och artefakter efter varje push hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6/checks); baslinjer är inte bevis för en senare revision.
+**Fas:** P1 `IN_PROGRESS`, §6.1 `PARTIAL`. G5-SIM/G5-DOC slutförs separat mot sina uttryckliga kravmatriser; bredare arkitektur- och kompatibilitetsgrindar kvarstår. Ingen merge, main-ändring, Ready-markering eller fasövergång.
 
-**Aktuell riktning:** IPv4-route-dump ägs av versionsbunden adapter, INTE av generella INI-renderaren. Korrigeringen i denna fortsättning tillför explicit modellaktivering av adapterägda effekter, utan att uppfylla faktabaserade beroenden eller tillverka IPv4-fakta. Se [P1-rapporten](P1_INTEGRATED_ACCEPTANCE.md). Tidigare beslut A om rendererägarskap är historiskt och ersatt.
+**Produktfel rättat:** projektlagrets misslyckade rollback kunde lämna en backup som aldrig återställdes vid processrestart. `projects.py` har nu låst journalåterhämtning med `prepared`/`committed` skiljelinje. Lokalt på ren produktkod `0503af4`: 1 192 Python-tester PASS; scope-audit PASS; statisk EngineIR-audit 18 fact kinds / 17 suites PASS; verklig OMNeT++ 6.4.0/INET 4.7.0 IPv4-svit 11 fall PASS och replay på samma SHA. Rapport och fullständiga råbevis: `/tmp/sim-integration-0503/ipv4/suite-report.json`.
 
-**BLOCKERS / NEXT_ACTION:** verifiera nya regressioner och native modell-only dump, samtliga tillämpliga exact-HEAD-grindar, §6.1:s återstående bredd-/versions-/kompositionsbevis, G5-DOC/G5-SIM mot hela negativa acceptansmatrisen, Extended A/B/D, administrativt ruleset och legitim main-only attestering först vid godkänd merge. Ingen P2-start.
+**Aktuell adaptergräns:** IPv4 route-dumpens logginställning ägs av versionsbundna `inet_ipv4_binding.py`; generiska `ini_renderer.py` förblir protokollneutral. Modellaktivering gäller exakt authored NED-typ och får inte uppfylla IPv4-faktaberoenden. Native-råloggen bevarar verifierad INET-route-observation; den klassas inte som paketvägsbevis. Se [aktuella §6.1- och G5-matriser](P1_INTEGRATED_ACCEPTANCE.md).
 
-Denna fasstatus ska bevaras även när historiska detaljrapporter kompletteras. Fullständiga P1-exitvillkor uppfylls inte genom att en enskild profil eller CI-körning passerar.
+| Slutkontroll | Status vid denna snapshot |
+|---|---|
+| Lokala källtester, audits och IPv4 native/replay på `0503af4` | **PASS** |
+| PR Static/Linux/native och paketerad G5-browser på slutlig dokumentations-HEAD | **NOT_RUN**; kör efter push och bind till exact SHA/run/job/attempt/event/artifacts. |
+| Extended A/B/D på slutlig dokumentations-HEAD | **NOT_RUN**; workflow_dispatch ska köras separat, om behörighet finns. |
+| Ruleset 29378914 | **PARTIAL**; live-regeln hade strict checks och Native/Linux-kontexter. Ingen oberoende reviewer/CODEOWNERS-ägare kunde verifieras. |
+| Main-only releaseattestering | **SKIPPED**; den körs endast via legitim main-build efter godkänd merge. |
+
+**NEXT_ACTION:** slutför dokumentationsmatrisen, verifiera diffen, pusha endast den befintliga PR-grenen, kör alla tre PR-workflows och separat Extended A/B/D på slutlig exact HEAD. Redovisa G5-SIM och G5-DOC var för sig. Håll §6.1 `PARTIAL` och P1 `IN_PROGRESS` tills verkliga exitvillkor och uttryckligt fasbeslut finns.
+
+Historiska snapshots nedan gäller enbart sina uttryckliga SHA:n; de är inte bevis för den nuvarande eller kommande PR-HEAD:n.
 
 
 ## Historisk lokal produktkod-snapshot — `19c2f72fbcbbcfab6a81c1fc654d7b2c4fb33a99` (2026-12-15; superseded by live PR baseline)

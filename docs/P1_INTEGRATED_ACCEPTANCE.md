@@ -1,6 +1,40 @@
 # P1 – integrerad acceptans
 
-## 2026-12-16 — aktuellt adapterbeslut och falsifiering
+## Aktuell återupptagen granskning — produktkod `0503af4f695d6199922bc52b5dc1edc45c79bb8e`
+
+Draft PR #6 förblir enda arbetsströmmen på `feature/p1-integrated-acceptance`, mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Start-HEAD var `32e814eec3e170061f585c3625b641147850596b`; dess gröna checks är enbart baslinje. Produktkoden nedan är commit `0503af4f695d6199922bc52b5dc1edc45c79bb8e`. Denna dokumentuppdatering och slutlig PR-HEAD får egna exakta CI-resultat efter push. P1 förblir `IN_PROGRESS`; §6.1 förblir `PARTIAL`.
+
+### Reproducerad produktrotorsak och korrigering
+
+Vid misslyckad projektpublicering kunde commit-directory `fsync` fallera och den efterföljande rollback-`os.replace` också fallera. Save rapporterade då fel och behöll en giltig `.bak`, men `AppState` återställde aldrig projekttransaktionen vid omstart. `load_project`/`list_projects` ignorerade backupen och exponerade den nya, ej committade revisionen. En verklig subprocess-krasch efter rename reproducerade samma återstartsgräns.
+
+`sim/projects.py` använder nu per-projektlås, stabil backup och en versionerad `prepared`/`committed` journal. `AppState` återställer ofärdiga transaktioner vid uppstart innan projekten exponeras; vanlig Load/List återställer också under samma lås. En förberedd transaktion återställer föregående bytes eller tar bort en ofärdig första Save. En committad transaktion behåller den nya projektfilen och slutför backupstädning. Gamla slumpmässiga backupnamn hanteras vid en engångsskanning. Tvetydiga eller ogiltiga journaler/backuper bevaras och gör recovery fail-closed. Directory-skanning görs en gång vid uppstart, inte för varje projektåtkomst.
+
+### Spårbar §6.1-matris — granskad mot kod, tester och native-resultat
+
+| §6.1-krav | Faktisk verifiering på produktkod `0503af4` | Status och kvarstående gräns |
+|---|---|---|
+| Protokollneutralitet och adapterägarskap | `sim/ini_renderer.py` serialiserar generiska `EngineIR`-settings. Den versionsbundna IPv4-adaptern äger källoracle och `cmdenv-express-mode=false` för den uttryckliga INET 4.7.0 `dumpRoutes=true`-observationen. | **PASS** för denna effekt; breda delade adaptereffekter saknar fortsatt generell kompositör. |
+| Modell-/faktaaktivering och beroende-DAG | `activation_node_types` väljer exakt authored NED-typ; faktaberoenden kontrolleras före modellaktivering. Källtester underkänner saknad beroendefakta och otillåten no-op. Native modell-only-fall bevarar route dump utan att skapa adresser, routes eller paketassertions. | **PASS** för verifierat IPv4-fall; inte bevis för andra modellfamiljer. |
+| Adapterisolering, konflikt och versionering | Registryt validerar även vilande ägarskapskonflikter; varje adapter får isolerad inventariekopia och källoracle; DAG-sortering är deterministisk. Statiska kontrakt: 18 fact kinds / 17 suites. | **PARTIAL**; breda nya adapter-/versionskombinationer saknar native-bevis. |
+| EngineIR, NED och INI | Typad IR, source-oracle och emitterade effekter jämförs separat; generiska renderers saknar IPv4-specialfall. Direkta felaktiga scope underkänns. | **PARTIAL** för fullbredds-/kompatibilitetsmatris. |
+| Import, provenance och native-observation | IPv4-sviten körde 11 OMNeT++ 6.4.0/INET 4.7.0-fall på ren `0503af4`: 9 positiva/negativa beteendefall med 27 oberoende assertions och replay; två modell-only observationsfall klassades `ENGINE_TESTED`, båda replayade. Den installerade route-tabellen i positivt fallet lästes ur hashbunden `run.log`. | **PASS** för den angivna IPv4-matrisen; ingen route dump likställs med paketvägsbevis. |
+| G5-SIM: format, MappingView, kausala kontroller, Save/Open, native, replay | Paketerad acceptans kodar fem MappingView-profiler: enbart CSV, enbart XLSX, enbart ODS, blandad CSV/XLSX/ODS och omvänd blandning; varje profil har positiv och kausalt negativ körning och varierad Ethernet, Ethernet+PPP eller PPP-topologi. | **NOT_RUN** på `0503af4`; slutlig Linux-workflow ska bekräfta de tio profilerna på exact PR-HEAD. |
+| G5-DOC: Preview/Cancel, approval/Apply, proveniens, DOCUMENTATION_ONLY, Save/Open och recovery | Browseracceptansen har verklig UI, källoracle och Save/Open. Nya produktregressioner täcker HTTP-disconnect, `fsync`, `os.replace`, samtidiga Save, rollback-fel, processkrasch före commit och processkrasch efter durable commit. | **PARTIAL** tills slutlig paketerad Linux/browser-workflow passerar på exact PR-HEAD. |
+| Skala, livslängd, resursmått och oberoende granskning | Extended A/B/D och slutlig PR-verifiering körs separat. Ruleset 29378914 hade vid live-kontroll strict status checks och separata Native/Linux-kontexter; ingen oberoende reviewer/CODEOWNERS-ägare kunde verifieras. | **NOT_RUN** för A/B/D på denna commit; administrativ review-ägare kvarstår som blockerare. |
+
+### Exact lokal verifiering på `0503af4`
+
+| Kontroll | Resultat | Evidens |
+|---|---|---|
+| Hela Python-sviten | **PASS** | 1 192 tester; `/tmp/sim-integration-final-code-unittest.log`. |
+| Scope- och adapterkontrakt | **PASS** | `audit_product_scope.py`; `audit_engine_coverage.py --mode static` → 18 fact kinds / 17 suites; adapter cost profile `mixed-3` och `scale-25` säkrade baseline-ekvivalens. |
+| Riktig OMNeT++/INET IPv4 | **PASS** | 11 fall, ren commit `0503af4`, lokalt hashverifierat engine-träd (35 438 poster / 32 324 filer), `libINET.so` SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`. Rapport: `/tmp/sim-integration-0503/ipv4/suite-report.json`; alla elva råmanifest replayades oberoende mot samma commit. |
+| PR Static/Linux/native, paketerad browser och Extended A/B/D | **NOT_RUN** på `0503af4` | Push sker först efter denna dokumentationsuppdatering; inga tidigare gröna runs räknas för senare SHA. |
+
+P1 är fortfarande **IN_PROGRESS**. §6.1 är **PARTIAL** eftersom bred adapter-/protokollkomposition, versionstöd, skala och oberoende review inte är helt verifierade. Inga IPv6/NDP-funktioner, fasbeslut, Ready-markeringar, merge eller main-ändringar.
+
+## Historisk snapshot — adapterbeslut och falsifiering före `0503af4`
 
 Startbaslinje `95d022133fedf09e2584bdae13e49cfe14a82d54`; samtliga tre obligatoriska PR-workflows rapporterade PASS enligt live GitHub: [Static](https://github.com/Northsw-spec/Sim/actions/runs/49831203922), [Linux](https://github.com/Northsw-spec/Sim/actions/runs/49831204164), [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/49831203960). Extended A/B/D var inte körd på denna SHA. De rapporterade fem MappingView-profilerna (separat CSV/XLSX/ODS och två blandade; Ethernet, Ethernet+PPP och PPP) och dokumentationsgrafens Apply/Cancel/Save/Open ligger till grund för avgränsade G5-resultat, inte för generell acceptans av hela §6:s negativa matris. Artefaktinnehållet för denna baslinje har inte hämtats och återspelats i denna fortsättning.
 
@@ -51,7 +85,7 @@ Detta är en **begränsad käll- och beviskartläggning**, inte en ny native-PAS
 | Proveniens, replay, säkerhet och lagring | `run_evidence_store.py`, `scenario_provenance.py`, `tools/verify_evidence.py`, `storage_quota.py`, `tests/test_run_evidence.py` | PARTIALLY_VERIFIED — hög: käll-/hashgränser och negativa källtester; full avbrotts-/disk-/resurssvitsverifiering krävs. |
 | Skala, samtidighet och livslängd | `run_v3_scale_integration.py`, `tests/native_soak_acceptance.py`; elva tidigare skalfall, bounded soak | PARTIALLY_VERIFIED — medel: Extended A/B/D på ny HEAD och matchad cleanup behövs; ingen minnesläckagefrihetsgaranti från begränsad mätning. |
 | Linuxpaket, motor och gratis icke-kommersiell distribution | `tools/package_offline.py`, `third_party/sim_engine_linux_x86_64/restore_engine.py`, Linux/native workflows | PARTIALLY_VERIFIED — hög: exact-HEAD full/tunn paketgrind; main-only attestering efter ägarens godkännande. |
-| Administrativ mergegrind | Ruleset 29378914 (live read 2026-12-16) och `ci_require_engine.py` | BLOCKED — hög: endast två Static CI-kontexter, strict=false och inga obligatoriska approvals/CODEOWNERS. Administrativt skydda även native/Linux och gate-kod; inga bypassförsök. |
+| Administrativ mergegrind | Ruleset 29378914 (live read 2026-12-16) och `ci_require_engine.py` | **PARTIAL** — live-regeln hade strict checks samt separata Native- och Linux-kontexter. Ingen oberoende reviewer/CODEOWNERS-ägare kunde verifieras, så reviewkrav ändrades inte. |
 
 **Riktning:** BEHÅLL den gemensamma v3/EngineIR/native-grunden för hittills
 verifierade profiler; OMFORMA den konkret falsifierade aktiveringsgränsen.
@@ -70,11 +104,11 @@ En reproduktion med en direktkonstruerad `EngineIR` visade att `render_ini()` ti
 
 Lokal verifiering på ändringsträdet baserat på `8d5dd36`: 117 kompilator-/adaptertester passerade och 78 import-, dokumentationsgraf- och project-service-tester passerade. Remote exact-HEAD-workflows ska läsas från live PR efter push. Dessa lokala tester är inte native- eller paketeringsbevis.
 
-### Historiskt §6.1-beslut A om INI-renderaren — ERSATT av adapterägarskap
+### Äldre beslut om INI-renderaren — ERSATT av versionsbundet adapterägarskap
 
 Den exakta lokala INET 4.7.0-källan visar att `Ipv4NetworkConfigurator::computeConfiguration()` kör `dumpRoutes()` endast när dess booleska NED-parameter är sann. `dumpRoutes()` går igenom noderna och anropar `IIpv4RoutingTable::printRoutingTable()` på varje faktisk routingtable-implementation. Detta är en snapshot av installerad route state vid konfigurationstid, inte bara den genererade XML-konfigurationen. `EV_INFO` kräver normalt loggläge: OMNeT++ 6.4 Cmdenv har `cmdenv-express-mode=true` som standard och kopplar loggning under initialization till expressläget.
 
-Val **A** behålls: `ini_renderer` äger emissionen av den globala OMNeT++-inställningen och granskar endast en exakt, typad INET-nodparameter. Den skapar ingen route, tolkar inget paket och ändrar ingen IPv4-semantik. Att flytta inställningen till nuvarande IPv4-faktadapter skulle knyta ett globalt motor-/loggkrav till adapteraktivering via `network.ipv4.*`-fakta; den source contracten lämnar avsiktligt tomt resultat utan sådana fakta, medan en källbunden konfigurator fortfarande kan begära sin native dump. Ett nytt generellt metadata-/adapterlager enbart för denna motoreffekt saknar hittills ett demonstrerat behov. Kollisioner, fel scope, icke-boolska värden och `dumpRoutes=false` förblir fail-closed/oförändrade enligt befintliga tester.
+Detta var ett tidigare placeringsbeslut och är **ersatt**. `ini_renderer` är den generella serialiseraren och får inte känna till INET:s IPv4-modultyp eller `dumpRoutes`. `sim/inet_ipv4_binding.py` äger nu både källkontrollen och den adapterbundna globala logginställningen; det gäller såväl oberoende source oracle som emission. Exakt authored `Ipv4NetworkConfigurator` kan aktivera denna observation utan IPv4-fakta, men modellpresence uppfyller aldrig faktabaserade IPv4-beroenden. Den faktiska route dumpen verifierades i den rena 11-fallssviten och route-loggens hash replayades; detta är en observation av installerad route state, inte paketvägsbevis.
 
 Auditerade INET-källhashar: `Ipv4NetworkConfigurator.cc` `1bf2a88043864ee0937c2cf1b0f2bf4d832d3b52ebe29b7232e44c1df12fffe0`; motsvarande NED `3c9d2ec38ad819cfb59c806a409d9ff9c477529e5ec3a5e378fc9d80c19ebb17`. OMNeT++ `cmdenv.cc` SHA-256 är `597f6ef0f7dc830c96a58b72a936c6793844aa6f1355f30dd05881b1f5c9d10d`. Källrevisionen `inet-4.7.0-dfe270b21f` och tidigare native-proveniens är dokumenterade; den nya loggregeln skapar inget IPv6/NDP-stöd. Denna smala placering är inte bevis för att hela §6.1 är verifierad; adapterkompositionens bredd återstår.
 

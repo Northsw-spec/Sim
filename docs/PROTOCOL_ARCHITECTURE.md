@@ -69,6 +69,10 @@ fortsatt. Första konkreta fallet är explicit IPv4-route dump utan adressfakta.
 Den generella INI-renderaren förblir helt protokollneutral. En modelselector
 är inte bevis för stöd hos hela NED-typen eller ett protokoll.
 
+## IPv4 route-dump: versionsbundet ägarskap
+
+`cmdenv-express-mode=false` för INET:s faktiska `Ipv4NetworkConfigurator.dumpRoutes()`-logg ägs av `sim/inet_ipv4_binding.py`, både i dess emitter och oberoende source oracle. `sim/ini_renderer.py` känner bara till generiska `EngineIR`-settings och innehåller ingen IPv4-modul-/parameterkontroll. Den exakta authored IPv4-konfiguratorn kan aktivera denna observation utan IPv4-fakta; fact-DAG, adress-/routekrav och typed adaptervalidering förblir oförändrade. Inga modell-only-fall räknas som faktabeteende. På `0503af4` verifierades nio beteendefall samt två `ENGINE_TESTED` observationer med verkliga OMNeT++ 6.4.0/INET 4.7.0 och oberoende replay. Route dumpen bevisar installerad route state vid konfigurationstid, inte paketväg eller fullständig session.
+
 ## Produktens enda kompilationsflöde
 
 ```text
