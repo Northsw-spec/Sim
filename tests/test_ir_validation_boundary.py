@@ -56,11 +56,13 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 "b81dbbf5a216a8d98f8fee2c578658249ae882a8dbe09e1e08ef40023ab27848",
             ),
             three_family_document: (
-                "b1a86ba03080fbe350b92f2ae30c40a1060789065aa5f511a9823ae8733cc20a",
-                "cf3435117a7f539c1894f5e15612225a27ce80f444fffc82ffc884680b344a3b",
-                # The explicit INET dumpRoutes request now preserves its native
-                # route snapshot in the runner log under Cmdenv.
-                "5f842ce854e54846111c6a06f4534ec39265406ff56b61eab79684261272122e",
+                # The pinned IPv4 adapter now owns the explicit global Cmdenv
+                # setting needed to retain INET's native route snapshot. Since
+                # the canonical NED name binds the full EngineIR fingerprint,
+                # the generated network identifier changes with that setting.
+                "e24c94fd3a3b64479d35fed1dcca9d5c4d54b9d046c7845b0f67137553b5b898",
+                "9b90c5885a2d5e03b4a1c6d64dbf9435fa4c6316b51373a576b63d4d9601cb93",
+                "92d66deed41b927012409e53704c52cf29fa21015b30c2ae383dfdbd4d9bf396",
             ),
             directed_packet_document: (
                 "dc0e6a58a41c32322315fdb022f663f7429e2aa0bb0954ca031de36f09fe12a1",

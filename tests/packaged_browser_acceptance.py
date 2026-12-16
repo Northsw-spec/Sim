@@ -78,7 +78,9 @@ def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
             f'<sheet name="{html.escape(name)}" sheetId="{index}" r:id="rId{index}"/>'
         )
         relationships.append(
-            f'<Relationship Id="rId{index}" Target="worksheets/sheet{index}.xml"/>'
+            '<Relationship '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Id="rId{index}" Target="worksheets/sheet{index}.xml"/>'
         )
         xml_rows = []
         for row_number, row in enumerate(rows, 1):
@@ -94,6 +96,27 @@ def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             f'<sheetData>{"".join(xml_rows)}</sheetData></worksheet>'
         ).encode()
+    files["[Content_Types].xml"] = (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" '
+        'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        + "".join(
+            f'<Override PartName="/xl/worksheets/sheet{index}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            for index in range(1, len(tables) + 1)
+        )
+        + '</Types>'
+    ).encode()
+    files["_rels/.rels"] = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    ).encode()
     files["xl/workbook.xml"] = (
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
@@ -111,45 +134,100 @@ def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
 
 
 def _ods(table_name: str, rows: list[list[str]]) -> bytes:
-    xml_rows = []
-    for row in rows:
-        cells = "".join(
-            '<table:table-cell office:value-type="string"><text:p>'
-            + escape(str(value)) + '</text:p></table:table-cell>' for value in row
+    return _ods_tables([(table_name, rows)])
+
+
+def _ods_tables(tables: list[tuple[str, list[list[str]]]]) -> bytes:
+    xml_tables = []
+    for table_name, rows in tables:
+        xml_rows = []
+        for row in rows:
+            cells = "".join(
+                '<table:table-cell office:value-type="string"><text:p>'
+                + escape(str(value)) + '</text:p></table:table-cell>' for value in row
+            )
+            xml_rows.append(f'<table:table-row>{cells}</table:table-row>')
+        xml_tables.append(
+            f'<table:table table:name="{escape(table_name)}">'
+            f'{"".join(xml_rows)}</table:table>'
         )
-        xml_rows.append(f'<table:table-row>{cells}</table:table-row>')
     content = (
         '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
         'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
-        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+        'office:version="1.3">'
         '<office:body><office:spreadsheet>'
-        f'<table:table table:name="{escape(table_name)}">{"".join(xml_rows)}</table:table>'
+        f'{"".join(xml_tables)}'
         '</office:spreadsheet></office:body></office:document-content>'
     )
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+        # ODF requires the media-type marker to be the first, uncompressed
+        # package member. Include a manifest so this is a real spreadsheet
+        # package, not merely a ZIP containing a parser-readable content.xml.
+        archive.writestr("mimetype", "application/vnd.oasis.opendocument.spreadsheet",
+                         compress_type=zipfile.ZIP_STORED)
+        archive.writestr(
+            "META-INF/manifest.xml",
+            '<manifest:manifest '
+            'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
+            'manifest:version="1.3">'
+            '<manifest:file-entry manifest:full-path="/" manifest:version="1.3" '
+            'manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>'
+            '<manifest:file-entry manifest:full-path="content.xml" '
+            'manifest:media-type="text/xml"/>'
+            '</manifest:manifest>',
+        )
         archive.writestr("content.xml", content)
     return output.getvalue()
 
 
-def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, dict]:
+def _write_tabular_sources(
+    directory: Path, *, reachable: bool, profile: str = "mixed",
+    topology: str = "routed-ethernet",
+) -> tuple[dict, dict]:
+    """Write authored v3 rows in one or more real supported table formats."""
     from tools.typed_v3_icmp_fixture import typed_traffic_document
 
     directory.mkdir(parents=True, exist_ok=True)
-    source = typed_traffic_document()
-    if not reachable:
-        source["facts"] = [fact for fact in source["facts"]
-                           if fact["id"] != "router-a-right-net"]
-    # Explicit native instrumentation in the reviewed source profile. It
-    # observes actual INET route changes; the importer does not synthesize it.
-    source["elements"].append({
-        "id": "routing-recorder", "kind": "network.module",
-        "properties": {"binding": {
-            "engine": "inet",
-            "nedType": "inet.networklayer.ipv4.RoutingTableRecorder",
-            "gateSizes": {}, "parameters": {},
-        }},
-    })
+    if topology == "routed-ethernet":
+        source = typed_traffic_document()
+        if not reachable:
+            source["facts"] = [fact for fact in source["facts"]
+                               if fact["id"] != "router-a-right-net"]
+    elif topology == "ethernet-ppp":
+        from tools.typed_v3_ppp_fixture import ethernet_ppp_document
+        source = ethernet_ppp_document(missing_route=not reachable)
+        next(fact for fact in source["facts"] if fact["id"] == "test-ping")["id"] = "probe-1"
+        configurator = next(
+            item for item in source["elements"]
+            if item.get("properties", {}).get("binding", {}).get("nedType", "")
+            .endswith("Ipv4NetworkConfigurator")
+        )
+        configurator["properties"]["binding"]["parameters"]["dumpRoutes"] = True
+    elif topology == "ppp-direct":
+        from tools.typed_v3_ppp_fixture import ppp_direct_document
+        source = ppp_direct_document()
+        next(fact for fact in source["facts"] if fact["id"] == "test-ping")["id"] = "probe-1"
+        if not reachable:
+            source["relations"] = [
+                relation for relation in source["relations"]
+                if relation["id"] != "ppp-cable"
+            ]
+    else:
+        raise ValueError("unsupported MappingView topology profile")
+
+    if topology in {"routed-ethernet", "ethernet-ppp"}:
+        # Explicit native instrumentation observes actual INET route changes;
+        # neither the importer nor the fixture infers or creates a cable.
+        source["elements"].append({
+            "id": "routing-recorder", "kind": "network.module",
+            "properties": {"binding": {
+                "engine": "inet",
+                "nedType": "inet.networklayer.ipv4.RoutingTableRecorder",
+                "gateSizes": {}, "parameters": {},
+            }},
+        })
     elements_headers = ["id", "kind", "properties", "parentId"]
     elements_rows = [[item.get(name, "") if name not in {"properties", "sourceIdentity"}
                       else json.dumps(item[name], ensure_ascii=False)
@@ -175,11 +253,55 @@ def _write_tabular_sources(directory: Path, *, reachable: bool) -> tuple[dict, d
         json.dumps(item[name], ensure_ascii=False) if name in {"data", "references"}
         else item.get(name, "") for name in fact_headers
     ] for item in source["facts"]]
-    files = {
-        "elements.csv": csv_buffer.getvalue().encode("utf-8"),
-        "relations.xlsx": workbook,
-        "facts.ods": _ods("Facts", [fact_headers, *fact_rows]),
+    tables = {
+        "elements": (elements_headers, elements_rows),
+        "relations": (relation_headers, relation_rows),
+        "facts": (fact_headers, fact_rows),
     }
+    notes = ("Notes", [["comment"], ["keep this in the original workbook"]])
+
+    def csv_bytes(headers: list[str], rows: list[list[str]]) -> bytes:
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerow(headers)
+        writer.writerows(rows)
+        return buffer.getvalue().encode("utf-8")
+
+    if profile == "mixed":
+        files = {
+            "elements.csv": csv_buffer.getvalue().encode("utf-8"),
+            "relations.xlsx": workbook,
+            "facts.ods": _ods("Facts", [fact_headers, *fact_rows]),
+        }
+    elif profile == "csv":
+        files = {
+            "elements.csv": csv_bytes(*tables["elements"]),
+            "relations.csv": csv_bytes(*tables["relations"]),
+            "facts.csv": csv_bytes(*tables["facts"]),
+            "Notes.csv": csv_bytes(["Notes"], [["keep this source note"]]),
+        }
+    elif profile == "xlsx":
+        files = {"network.xlsx": _xlsx([
+            ("Elements", [elements_headers, *elements_rows]),
+            ("Links", [relation_headers, *relation_rows]),
+            ("Facts", [fact_headers, *fact_rows]), notes,
+        ])}
+    elif profile == "ods":
+        files = {"network.ods": _ods_tables([
+            ("Elements", [elements_headers, *elements_rows]),
+            ("Links", [relation_headers, *relation_rows]),
+            ("Facts", [fact_headers, *fact_rows]), notes,
+        ])}
+    elif profile == "mixed-reversed":
+        files = {
+            "elements.xlsx": _xlsx([
+                ("Elements", [elements_headers, *elements_rows]), notes,
+            ]),
+            "relations.ods": _ods("Links", [relation_headers, *relation_rows]),
+            "facts.csv": csv_bytes(*tables["facts"]),
+        }
+    else:
+        raise ValueError("unsupported MappingView format profile")
     for name, raw in files.items():
         (directory / name).write_bytes(raw)
     return source, files
@@ -666,7 +788,31 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     return run_id, observed["manifestSha256"]
 
 
-def imported_icmp_expectations(reachable: bool) -> dict:
+def imported_icmp_expectations(
+    reachable: bool, topology: str = "routed-ethernet",
+) -> dict:
+    if topology in {"ethernet-ppp", "ppp-direct"}:
+        rows = [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "Pings sent", "operator": ">=", "value": 1},
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "pingTxSeq:count", "operator": ">=", "value": 1},
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "pingRxSeq:count", "operator": ">" if reachable else "=",
+             "value": 0},
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "ping loss rate (%)", "operator": "=",
+             "value": 0 if reachable else 100},
+        ]
+        if topology == "ethernet-ppp" and not reachable:
+            rows.append({
+                "moduleId": "host-a", "moduleSuffix": "ipv4.ip",
+                "scalar": "packetDropNoRouteFound:count", "operator": ">",
+                "value": 0,
+            })
+        return {"schemaVersion": 1, "assertions": rows}
+    if topology != "routed-ethernet":
+        raise ValueError("unsupported independent ICMP topology oracle")
     # Reviewed source profile: host-a sends at 1, 2, ..., 6 seconds.
     # Omitting router-a's only route to host-b prevents all six deliveries.
     rows = [
@@ -835,16 +981,63 @@ def tabular_import_flow(page, origin: str, access_key: str, output: Path,
 
 
 
+def _mapping_view_specs(profile: str) -> list[dict]:
+    fields = {
+        # Preserve interface ownership through an explicit MappingView. The
+        # importer treats parentId as optional, so rely on neither a default
+        # nor an incidental column auto-selection for executable topology.
+        "elements": ("id", "kind", "properties", "parentId"),
+        "relations": ("id", "kind", "sourceId", "targetId", "properties"),
+        "facts": ("id", "kind", "kindVersion", "ownerId", "data", "references"),
+    }
+    source = {
+        "mixed": (
+            ("elements", "elements.csv", "elements.csv", 0),
+            ("relations", "relations.xlsx", "Links", 0),
+            ("facts", "facts.ods", "Facts", 0),
+        ),
+        "csv": (
+            ("elements", "elements.csv", "elements.csv", 0),
+            ("relations", "relations.csv", "relations.csv", 0),
+            ("facts", "facts.csv", "facts.csv", 0),
+        ),
+        "xlsx": (
+            ("elements", "network.xlsx", "Elements", 0),
+            ("relations", "network.xlsx", "Links", 1),
+            ("facts", "network.xlsx", "Facts", 2),
+        ),
+        "ods": (
+            ("elements", "network.ods", "Elements", 0),
+            ("relations", "network.ods", "Links", 1),
+            ("facts", "network.ods", "Facts", 2),
+        ),
+        "mixed-reversed": (
+            ("elements", "elements.xlsx", "Elements", 0),
+            ("relations", "relations.ods", "Links", 0),
+            ("facts", "facts.csv", "facts.csv", 0),
+        ),
+    }
+    if profile not in source:
+        raise ValueError("unsupported MappingView format profile")
+    return [
+        {"target": target, "fileName": filename, "tableName": table_name,
+         "tableIndex": table_index, "fields": fields[target]}
+        for target, filename, table_name, table_index in source[profile]
+    ]
+
+
 def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
-                             *, reachable: bool) -> tuple[str, str]:
+                             *, reachable: bool, profile: str = "mixed",
+                             topology: str = "routed-ethernet") -> tuple[str, str]:
     """Full packaged YadiLab MappingView -> Save/Open -> native run -> raw export."""
     output.mkdir(parents=True, exist_ok=True)
     source, raw_files = _write_tabular_sources(output / "source-files",
-                                               reachable=reachable)
+                                               reachable=reachable, profile=profile,
+                                               topology=topology)
     paths = [output / "source-files" / name for name in raw_files]
     hashes = {name: hashlib.sha256(raw).hexdigest()
               for name, raw in raw_files.items()}
-    oracle = imported_icmp_expectations(reachable)
+    oracle = imported_icmp_expectations(reachable, topology)
     (output / "independent-raw-expectations.json").write_text(
         json.dumps(oracle, indent=2) + "\n", encoding="utf-8")
     (output / "source-sha256.json").write_text(
@@ -864,19 +1057,15 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
             "Notes", timeout=30000)
 
     def configure_views():
-        specs = [
-            ("elements", "elements.csv", "elements.csv"),
-            ("relations", "relations.xlsx", "Links"),
-            ("facts", "facts.ods", "Facts"),
-        ]
-        for target, filename, table_name in specs:
+        selections = []
+        for spec in _mapping_view_specs(profile):
             page.locator("#external-add-view").click()
             box = page.locator(".sim-mapping-view").last
             selects = box.locator("select")
             source_select = selects.nth(0)
             options = source_select.locator("option").all()
             selected_value = None
-            wanted = filename + " · " + table_name
+            wanted = spec["fileName"] + " · " + spec["tableName"]
             for option in options:
                 if option.inner_text().strip() == wanted:
                     selected_value = option.get_attribute("value")
@@ -884,45 +1073,62 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
             assert selected_value is not None, (wanted, [
                 option.inner_text().strip() for option in options])
             source_select.select_option(selected_value)
-            selects.nth(1).select_option(target)
-            required_fields = {
-                "elements": ("id", "kind", "properties"),
-                "relations": ("id", "kind", "sourceId", "targetId", "properties"),
-                "facts": ("id", "kind", "kindVersion", "data", "references"),
-            }[target]
-            for field in required_fields:
+            selects.nth(1).select_option(spec["target"])
+            for field in spec["fields"]:
                 expect(box.locator('select[data-map="' + field + '"]')).not_to_have_value(
                     "", timeout=10000)
+            mapped_columns = set()
+            for selector in box.locator("select[data-map]").all():
+                value = selector.input_value()
+                if value.isdigit():
+                    mapped_columns.add(int(value))
+            selections.append({
+                "target": spec["target"], "fileName": spec["fileName"],
+                "tableIndex": spec["tableIndex"],
+                "mappedColumns": mapped_columns,
+            })
+        return selections
 
-    def review_coverage_and_build():
+    def review_coverage_and_build(selections):
         plan_button = page.locator("#external-plan-button")
         expect(plan_button).to_be_disabled()
+        first = selections[0]
         mapped_table_exclusion = page.locator(
             '#external-coverage-list input[data-exclude-table]'
-            '[data-file-name="elements.csv"][data-table-index="0"]')
+            '[data-file-name="' + first["fileName"] + '"]'
+            '[data-table-index="' + str(first["tableIndex"]) + '"]')
         mapped_table_exclusion.check()
         expect(plan_button).to_be_disabled()
         mapped_table_exclusion.uncheck()
+        first_column = min(first["mappedColumns"])
         mapped_column_exclusion = page.locator(
             '#external-coverage-list input[data-exclude-column]'
-            '[data-file-name="relations.xlsx"][data-table-index="0"]'
-            '[data-column-index="0"]')
+            '[data-file-name="' + first["fileName"] + '"]'
+            '[data-table-index="' + str(first["tableIndex"]) + '"]'
+            '[data-column-index="' + str(first_column) + '"]')
         mapped_column_exclusion.check()
         expect(plan_button).to_be_disabled()
         mapped_column_exclusion.uncheck()
         expect(plan_button).to_be_disabled()
-        table_exclusion = page.locator(
-            '#external-coverage-list input[data-exclude-table]'
-            '[data-file-name="relations.xlsx"][data-table-index="1"]')
-        column_exclusion = page.locator(
-            '#external-coverage-list input[data-exclude-column]'
-            '[data-file-name="relations.xlsx"][data-table-index="0"]'
-            '[data-column-index="5"]')
-        expect(table_exclusion).to_have_count(1)
-        expect(column_exclusion).to_have_count(1)
-        table_exclusion.check()
-        expect(plan_button).to_be_disabled()
-        column_exclusion.check()
+
+        selected_tables = {
+            (item["fileName"], item["tableIndex"]): item
+            for item in selections
+        }
+        for checkbox in page.locator(
+                '#external-coverage-list input[data-exclude-table]').all():
+            key = (checkbox.get_attribute("data-file-name"),
+                   int(checkbox.get_attribute("data-table-index")))
+            if key not in selected_tables:
+                checkbox.check()
+        for checkbox in page.locator(
+                '#external-coverage-list input[data-exclude-column]').all():
+            key = (checkbox.get_attribute("data-file-name"),
+                   int(checkbox.get_attribute("data-table-index")))
+            column_index = int(checkbox.get_attribute("data-column-index"))
+            selected = selected_tables.get(key)
+            if selected and column_index not in selected["mappedColumns"]:
+                checkbox.check()
         expect(plan_button).to_be_enabled()
         with page.expect_response(
                 lambda response: response.url.endswith("/api/import/apply")
@@ -933,9 +1139,9 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
         candidate = result.json()
         receipt = candidate["receipt"]
         assert candidate["engineCompilable"] is True, candidate
-        assert len(receipt["sourceFiles"]) == 3, receipt
+        assert len(receipt["sourceFiles"]) == len(raw_files), receipt
         excluded_table, = receipt["excludedTables"]
-        assert excluded_table["table"] == "Notes"
+        assert excluded_table["table"].lower().startswith("notes")
         assert excluded_table["decision"] == "EXCLUDED_BY_USER"
         excluded_column, = receipt["excludedColumns"]
         assert excluded_column["header"] == "analystComment"
@@ -947,8 +1153,8 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
         return candidate
 
     inspect_sources()
-    configure_views()
-    first_candidate = review_coverage_and_build()
+    first_selections = configure_views()
+    first_candidate = review_coverage_and_build(first_selections)
     assert first_candidate["document"]["facts"]
     # A close/reopen boundary discards the candidate and every old table binding.
     page.locator("#external-close").click()
@@ -959,8 +1165,8 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     expect(page.locator("#external-coverage-list input")).to_have_count(0)
     expect(page.locator("#external-plan-button")).to_be_disabled()
     inspect_sources()
-    configure_views()
-    candidate = review_coverage_and_build()
+    selections = configure_views()
+    candidate = review_coverage_and_build(selections)
     receipt = candidate["receipt"]
 
     page.locator("#external-candidate-button").click()
@@ -1052,6 +1258,7 @@ def mapping_view_import_flow(page, origin: str, access_key: str, output: Path,
     (output / "acceptance-receipt.json").write_text(json.dumps({
         "projectId": project_id, "documentId": document["id"],
         "runId": accepted["id"], "manifestSha256": manifest_hash,
+        "formatProfile": profile, "topology": topology,
         "sourceFileSha256": hashes, "reopenedDocument": document,
         "importReceipt": receipt, "expectations": oracle,
         "expectedAssertionCount": len(oracle["assertions"]),
@@ -1227,18 +1434,38 @@ def _assert_mapping_view_ipv4_config(root: Path, evidence: dict,
 
 
 def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
-                                           source: dict, reachable: bool) -> dict:
+                                           source: dict, reachable: bool,
+                                           topology: str = "routed-ethernet") -> dict:
     """Verify actual INET route-table rows and preserve its change-event log."""
+    route_profiles = {
+        "routed-ethernet": {
+            "ownerId": "router-a", "configuratorId": "configurator",
+            "destination": "192.168.2.0", "prefix": "192.168.2.0/24",
+            "netmask": "255.255.255.0", "nextHop": "192.168.60.2",
+            "outgoingInterface": "eth1",
+        },
+        "ethernet-ppp": {
+            "ownerId": "host-a", "configuratorId": "ip-config",
+            "destination": "10.77.2.0", "prefix": "10.77.2.0/24",
+            "netmask": "255.255.255.0", "nextHop": "10.77.1.1",
+            "outgoingInterface": "eth0",
+        },
+    }
+    spec = route_profiles[topology]
     recorder, = [item for item in source["elements"]
                  if item.get("id") == "routing-recorder"]
     assert recorder["kind"] == "network.module"
     assert recorder["properties"]["binding"]["nedType"] == (
         "inet.networklayer.ipv4.RoutingTableRecorder")
-    router, = [item for item in source["elements"]
-               if item.get("id") == "router-a" and item.get("kind") == "network.device"]
-    owner_module = router["properties"]["binding"]["nedName"]
+    owner, = [item for item in source["elements"]
+              if item.get("id") == spec["ownerId"]
+              and item.get("kind") == "network.device"]
+    owner_binding = owner["properties"]["binding"]
+    owner_module = owner_binding.get("nedName") or (
+        "m_" + hashlib.sha256(spec["ownerId"].encode()).hexdigest()[:12]
+    )
     configurator, = [item for item in source["elements"]
-                     if item.get("id") == "configurator"]
+                     if item.get("id") == spec["configuratorId"]]
     assert configurator["properties"]["binding"]["parameters"]["dumpRoutes"] is True
     route_names = [name for name in evidence["rawFilesSha256"] if name.endswith(".rt")]
     assert len(route_names) == 1, route_names
@@ -1288,7 +1515,7 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
     for line_number, line in enumerate(owner_lines, 1):
         fields = line.split()
         for index, token in enumerate(fields):
-            if token != "192.168.2.0":
+            if token != spec["destination"]:
                 continue
             assert len(fields) >= index + 6, (line_number, line)
             netmask, next_hop, outgoing, interface_address, metric = fields[index + 1:index + 6]
@@ -1305,9 +1532,9 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
             })
 
     expected_route = {
-        "destination": "192.168.2.0", "netmask": "255.255.255.0",
-        "prefixLength": 24, "nextHop": "192.168.60.2",
-        "outgoingInterface": "eth1",
+        "destination": spec["destination"], "netmask": spec["netmask"],
+        "prefixLength": 24, "nextHop": spec["nextHop"],
+        "outgoingInterface": spec["outgoingInterface"],
     }
     if reachable:
         assert len(installed_routes) == 1, installed_routes
@@ -1325,7 +1552,8 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
         fields = line.split()
         if len(fields) < 8 or fields[0] not in {"+R", "-R", "*R"}:
             continue
-        if not fields[3].endswith("." + owner_module) or fields[5] != "192.168.2.0/24":
+        if (not fields[3].endswith("." + owner_module)
+                or fields[5] != spec["prefix"]):
             continue
         route_events.append({
             "timeSeconds": str(Decimal(fields[2].removesuffix("s"))),
@@ -1338,6 +1566,7 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
         "schemaVersion": 1, "runId": evidence["runId"],
         "commitSha": evidence["commitSha"],
         "documentRevision": evidence["documentRevision"],
+        "topology": topology,
         "snapshotSource": "INET Ipv4NetworkConfigurator.dumpRoutes / IIpv4RoutingTable.printRoutingTable",
         "snapshotStage": "post-configuration, pre-simulation event processing",
         "snapshotOwnerPath": owner_path, "runLogSha256": log_digest,
@@ -1352,7 +1581,8 @@ def _assert_imported_ipv4_route_snapshot(root: Path, evidence: dict,
 
 
 def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
-                                      reachable: bool) -> None:
+                                      reachable: bool,
+                                      topology: str = "routed-ethernet") -> None:
     """Check manifest-bound raw native scalars against the independent behavior oracle."""
     scalar_relatives = [name for name in evidence["rawFilesSha256"]
                         if name.endswith(".sca")]
@@ -1372,7 +1602,10 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
     for identity in ("host-a", "host-b"):
         element, = [item for item in source["elements"]
                     if item.get("id") == identity and item.get("kind") == "network.device"]
-        modules[identity] = element["properties"]["binding"]["nedName"]
+        binding = element["properties"]["binding"]
+        modules[identity] = binding.get("nedName") or (
+            "m_" + hashlib.sha256(identity.encode()).hexdigest()[:12]
+        )
     records = []
     for line_number, line in enumerate(
             scalar_raw.decode("utf-8", errors="strict").splitlines(), 1):
@@ -1381,8 +1614,7 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
             assert len(fields) == 4, (scalar_path, line_number, line)
             records.append({"module": fields[1], "name": fields[2],
                             "value": float(fields[3])})
-    for assertion in imported_icmp_expectations(reachable)["assertions"]:
-        assert assertion["operator"] == "="
+    for assertion in imported_icmp_expectations(reachable, topology)["assertions"]:
         module_id = assertion["moduleId"]
         expected_module = (network_name + "." + modules[module_id] + "." +
                            assertion["moduleSuffix"])
@@ -1390,49 +1622,128 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
                    if record["module"] == expected_module and
                    record["name"] == assertion["scalar"]]
         assert len(matches) == 1, (assertion, matches)
-        assert matches[0]["value"] == assertion["value"], (assertion, matches[0])
+        actual = matches[0]["value"]
+        operator = assertion["operator"]
+        if operator == "=":
+            passed = actual == assertion["value"]
+        elif operator == ">":
+            passed = actual > assertion["value"]
+        elif operator == ">=":
+            passed = actual >= assertion["value"]
+        else:
+            raise AssertionError("unsupported independent scalar operator: " + operator)
+        assert passed, (assertion, matches[0])
+
+    destination = {
+        "routed-ethernet": "192.168.2.2",
+        "ethernet-ppp": "10.77.2.2",
+        "ppp-direct": "10.77.2.2",
+    }[topology]
+    traffic = [item for item in source["facts"]
+               if item.get("id") == "probe-1" and item.get("ownerId") == "host-a"]
+    probe, = traffic
+    assert (probe["kind"], probe["data"].get("destinationAddress"),
+            probe["references"]) == (
+        "network.traffic.icmp", destination,
+        [{"role": "destination", "targetId": "host-b"}],
+    )
+
     routes = [item for item in source.get("facts", [])
-              if item.get("id") == "router-a-right-net"]
-    if reachable:
-        route, = routes
-        assert (route["kind"], route["ownerId"], route["data"], route["references"]) == (
-            "network.ipv4.static-route", "router-a",
+              if item["kind"] == "network.ipv4.static-route"]
+    route_profiles = {
+        "routed-ethernet": (
+            "router-a-right-net", "router-a",
             {"destination": "192.168.2.0/24", "nextHop": "192.168.60.2"},
             [{"role": "outgoing-interface", "targetId": "if-router-a-eth1"}],
-        )
-    else:
+        ),
+        "ethernet-ppp": (
+            "route-host-a", "host-a",
+            {"destination": "10.77.2.0/24", "nextHop": "10.77.1.1"},
+            [{"role": "outgoing-interface", "targetId": "host-a-eth"}],
+        ),
+    }
+    if topology in route_profiles:
+        route_id, owner, data, references = route_profiles[topology]
+        matching = [item for item in routes if item.get("id") == route_id]
+        if reachable:
+            route, = matching
+            assert (route["kind"], route["ownerId"], route["data"],
+                    route["references"]) == (
+                "network.ipv4.static-route", owner, data, references,
+            )
+        else:
+            assert not matching, matching
+    elif topology == "ppp-direct":
         assert not routes, routes
+        physical = [item for item in source["relations"]
+                    if item.get("id") == "ppp-cable"]
+        assert len(physical) == (1 if reachable else 0), physical
+    else:
+        raise AssertionError("unsupported imported native topology: " + topology)
 
 
 def _assert_mapping_view_pair(positive_output: Path, negative_output: Path) -> None:
-    """Require the negative import to differ by only its reviewed route fact."""
+    """Require each negative import to differ by its one authored control."""
     positive = json.loads((positive_output / "acceptance-receipt.json").read_bytes())
     negative = json.loads((negative_output / "acceptance-receipt.json").read_bytes())
     assert positive["reachable"] is True and negative["reachable"] is False
+    assert positive["formatProfile"] == negative["formatProfile"]
+    assert positive["topology"] == negative["topology"]
+    profile, topology = positive["formatProfile"], positive["topology"]
     positive_doc = positive["reopenedDocument"]
     negative_doc = negative["reopenedDocument"]
-    for field in ("elements", "relations", "simulation", "inetOverrides"):
+    invariant_fields = ["elements", "simulation", "inetOverrides"]
+    if topology != "ppp-direct":
+        invariant_fields.append("relations")
+    else:
+        invariant_fields.append("facts")
+    for field in invariant_fields:
         assert positive_doc[field] == negative_doc[field], field
-    positive_route, = [fact for fact in positive_doc["facts"]
-                       if fact.get("id") == "router-a-right-net"]
-    assert positive_route["data"] == {
-        "destination": "192.168.2.0/24", "nextHop": "192.168.60.2"
-    }
-    assert positive_route["references"] == [
-        {"role": "outgoing-interface", "targetId": "if-router-a-eth1"}
-    ]
-    assert [fact for fact in positive_doc["facts"]
-            if fact.get("id") != "router-a-right-net"] == negative_doc["facts"]
+    if topology == "routed-ethernet":
+        route_id = "router-a-right-net"
+        route, = [fact for fact in positive_doc["facts"] if fact.get("id") == route_id]
+        assert route["data"] == {
+            "destination": "192.168.2.0/24", "nextHop": "192.168.60.2"
+        }
+        assert route["references"] == [
+            {"role": "outgoing-interface", "targetId": "if-router-a-eth1"}
+        ]
+        assert [fact for fact in positive_doc["facts"]
+                if fact.get("id") != route_id] == negative_doc["facts"]
+        changed_target = "facts"
+    elif topology == "ethernet-ppp":
+        route_id = "route-host-a"
+        route, = [fact for fact in positive_doc["facts"] if fact.get("id") == route_id]
+        assert (route["data"], route["references"]) == (
+            {"destination": "10.77.2.0/24", "nextHop": "10.77.1.1"},
+            [{"role": "outgoing-interface", "targetId": "host-a-eth"}],
+        )
+        assert [fact for fact in positive_doc["facts"]
+                if fact.get("id") != route_id] == negative_doc["facts"]
+        changed_target = "facts"
+    elif topology == "ppp-direct":
+        cable, = [item for item in positive_doc["relations"]
+                  if item.get("id") == "ppp-cable"]
+        assert cable["kind"] == "network.physical-link"
+        assert [item for item in positive_doc["relations"]
+                if item.get("id") != "ppp-cable"] == negative_doc["relations"]
+        changed_target = "relations"
+    else:
+        raise AssertionError("unsupported imported native topology: " + topology)
+
     positive_files = positive["sourceFileSha256"]
     negative_files = negative["sourceFileSha256"]
     assert positive_files.keys() == negative_files.keys()
+    changed_files = [name for name in positive_files
+                     if positive_files[name] != negative_files[name]]
+    source_name = next(spec["fileName"] for spec in _mapping_view_specs(profile)
+                       if spec["target"] == changed_target)
+    assert changed_files == [source_name], changed_files
     for name in positive_files:
         positive_raw = (positive_output / "source-files" / name).read_bytes()
         negative_raw = (negative_output / "source-files" / name).read_bytes()
         assert hashlib.sha256(positive_raw).hexdigest() == positive_files[name]
         assert hashlib.sha256(negative_raw).hexdigest() == negative_files[name]
-    assert positive_files["elements.csv"] == negative_files["elements.csv"]
-    assert positive_files["facts.ods"] != negative_files["facts.ods"]
 
 
 def replay(distribution: Path, engine: Path, output: Path, commit: str,
@@ -1478,10 +1789,12 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             receipt = json.loads((output / "acceptance-receipt.json").read_bytes())
             assert reachable is not None and receipt["reachable"] is reachable
             assert receipt["runId"] == run_id and receipt["manifestSha256"] == manifest_hash
+            profile = receipt["formatProfile"]
+            topology = receipt["topology"]
             assert source == receipt["reopenedDocument"]
             assert source["provenance"]["imports"] == [receipt["importReceipt"]]
             assert evidence["documentRevision"] == source["revision"]
-            expectations = imported_icmp_expectations(reachable)
+            expectations = imported_icmp_expectations(reachable, topology)
             archived_expectations = json.loads(
                 (manifest.parent / "expectations.json").read_bytes())
             assert archived_expectations == receipt["expectations"] == expectations
@@ -1494,21 +1807,31 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
             assert json.loads((output / "independent-raw-expectations.json").read_bytes()) == expectations
             for entry in receipt["importReceipt"]["sourceFiles"]:
                 name = entry["fileName"]
-                assert name in {"elements.csv", "relations.xlsx", "facts.ods"}
+                assert name in receipt["sourceFileSha256"]
                 assert hashlib.sha256((output / "source-files" / name).read_bytes()).hexdigest() == (
                     receipt["sourceFileSha256"][name]
                 ) == entry["sha256"]
+            destination = {
+                "routed-ethernet": "192.168.2.2",
+                "ethernet-ppp": "10.77.2.2",
+                "ppp-direct": "10.77.2.2",
+            }[topology]
             traffic = [fact for fact in source["facts"]
                        if fact.get("id") == "probe-1"
                        and fact.get("ownerId") == "host-a"
-                       and fact.get("data", {}).get("destinationAddress") == "192.168.2.2"]
+                       and fact.get("data", {}).get("destinationAddress") == destination]
             assert len(traffic) == 1, traffic
-            _assert_mapping_view_ipv4_config(manifest.parent, evidence, reachable)
-            _assert_independent_imported_icmp(manifest.parent, evidence, source, reachable)
-            route_replay = _assert_imported_ipv4_route_snapshot(
-                manifest.parent, evidence, source, reachable)
-            (output / "native-route-table-replay.json").write_text(
-                json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
+            _assert_independent_imported_icmp(
+                manifest.parent, evidence, source, reachable, topology,
+            )
+            if topology == "routed-ethernet":
+                _assert_mapping_view_ipv4_config(manifest.parent, evidence, reachable)
+            if topology in {"routed-ethernet", "ethernet-ppp"}:
+                route_replay = _assert_imported_ipv4_route_snapshot(
+                    manifest.parent, evidence, source, reachable, topology,
+                )
+                (output / "native-route-table-replay.json").write_text(
+                    json.dumps(route_replay, indent=2) + "\n", encoding="utf-8")
             return
         if reachable is not None:
             route_replay = _assert_imported_ipv4_route_snapshot(
@@ -1590,12 +1913,39 @@ def main() -> None:
                     unreachable_output = output / "tabular-import-unreachable"
                     unreachable_output.mkdir()
                     unreachable = tabular_import_flow(page, origin, key, unreachable_output, reachable=False)
-                    mapping_output = output / "mapping-view-import"
-                    mapping = mapping_view_import_flow(
-                        page, origin, key, mapping_output, reachable=True)
-                    unreachable_mapping_output = output / "mapping-view-import-unreachable"
-                    unreachable_mapping = mapping_view_import_flow(
-                        page, origin, key, unreachable_mapping_output, reachable=False)
+                    mapping_profiles = {
+                        "mixed": ("mapping-view-import",
+                                  "mapping-view-import-unreachable",
+                                  "routed-ethernet"),
+                        "csv": ("mapping-view-csv",
+                                "mapping-view-csv-unreachable",
+                                "routed-ethernet"),
+                        "xlsx": ("mapping-view-xlsx",
+                                 "mapping-view-xlsx-unreachable",
+                                 "ethernet-ppp"),
+                        "ods": ("mapping-view-ods",
+                                "mapping-view-ods-unreachable",
+                                "ppp-direct"),
+                        "mixed-reversed": ("mapping-view-mixed-reversed",
+                                           "mapping-view-mixed-reversed-unreachable",
+                                           "routed-ethernet"),
+                    }
+                    mapping_runs = {}
+                    for profile, (positive_name, negative_name, topology) in mapping_profiles.items():
+                        positive_output = output / positive_name
+                        negative_output = output / negative_name
+                        positive_run = mapping_view_import_flow(
+                            page, origin, key, positive_output, reachable=True,
+                            profile=profile, topology=topology,
+                        )
+                        negative_run = mapping_view_import_flow(
+                            page, origin, key, negative_output, reachable=False,
+                            profile=profile, topology=topology,
+                        )
+                        mapping_runs[profile] = (
+                            positive_output, positive_run,
+                            negative_output, negative_run,
+                        )
                     assert not errors, errors
                     print(f"Chromium {browser.version} completed the canonical v3 package.")
                 finally:
@@ -1604,11 +1954,13 @@ def main() -> None:
             replay(distribution, engine, live_output, args.commit, live[0], live[1])
             replay(distribution, engine, tabular_output, args.commit, *tabular, reachable=True)
             replay(distribution, engine, unreachable_output, args.commit, *unreachable, reachable=False)
-            replay(distribution, engine, mapping_output, args.commit, *mapping,
-                   reachable=True, mapping_view=True)
-            replay(distribution, engine, unreachable_mapping_output, args.commit,
-                   *unreachable_mapping, reachable=False, mapping_view=True)
-            _assert_mapping_view_pair(mapping_output, unreachable_mapping_output)
+            for profile, (positive_output, positive_run,
+                          negative_output, negative_run) in mapping_runs.items():
+                replay(distribution, engine, positive_output, args.commit,
+                       *positive_run, reachable=True, mapping_view=True)
+                replay(distribution, engine, negative_output, args.commit,
+                       *negative_run, reachable=False, mapping_view=True)
+                _assert_mapping_view_pair(positive_output, negative_output)
         finally:
             if process.poll() is None:
                 process.terminate()

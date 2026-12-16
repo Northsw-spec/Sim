@@ -79,32 +79,6 @@ def render_ini(
         emitted_keys[emitted_path] = index
         settings.append((precedence, emitted_path,
                          _canonical_json(setting.value), setting.value))
-    route_dump_requested = any(
-        node.ned_type == "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
-        and node.parameters.get("dumpRoutes") is True
-        for node in plan.nodes
-    )
-    if route_dump_requested:
-        express_mode_settings = [
-            setting for setting in plan.settings
-            if setting.path == "cmdenv-express-mode"
-        ]
-        if express_mode_settings and (
-            len(express_mode_settings) != 1
-            or express_mode_settings[0].scope != "global"
-            or type(express_mode_settings[0].value) is not bool
-            or express_mode_settings[0].value is not False
-        ):
-            raise DocumentError(
-                "ROUTE_DUMP_REQUIRES_VERBOSE_LOGGING",
-                "Ipv4NetworkConfigurator.dumpRoutes requires global cmdenv-express-mode=false",
-                "$.inetOverrides.settings",
-            )
-        if not express_mode_settings:
-            # INET emits the real configured IIpv4RoutingTable through EV_INFO.
-            # Cmdenv express mode suppresses it, so an authored dumpRoutes=true
-            # must also preserve that diagnostic in the runner-owned run.log.
-            settings.append((3, "cmdenv-express-mode", "false", False))
     settings.sort(key=lambda item: (item[0], item[1], item[2]))
     # The pinned OMNeT++ 6.4.0 engine does NOT implement the 6.5
     # unused-entry-check / unused-entry-check-time options. Do not copy

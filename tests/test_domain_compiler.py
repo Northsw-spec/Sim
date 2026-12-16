@@ -215,6 +215,22 @@ class DomainAndCompilerTests(unittest.TestCase):
                 ):
                     compile_document(document, INVENTORY)
 
+    def test_native_route_dump_rejects_conflicting_module_and_pattern_overrides(self):
+        cases = (
+            {"scope": "module", "moduleId": "configurator",
+             "path": "dumpRoutes", "value": False},
+            {"scope": "pattern", "pattern": "**",
+             "path": "dumpRoutes", "value": True},
+        )
+        for setting in cases:
+            with self.subTest(setting=setting):
+                document = load_fixture("direct-hosts.json")
+                document["inetOverrides"]["settings"].append(setting)
+                with self.assertRaisesRegex(
+                    DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY",
+                ):
+                    compile_document(document, INVENTORY)
+
     def test_native_route_dump_does_not_change_runs_that_do_not_request_it(self):
         document = load_fixture("direct-hosts.json")
         configurator = next(

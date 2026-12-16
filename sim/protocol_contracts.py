@@ -149,7 +149,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     or any(type(value) is not str or not value for value in values)):
                 raise DocumentError("INVALID_BINDING_REGISTRY",
                                     item.id + " has an invalid ownership declaration: " + name)
-        if (item.allowed_setting_scopes - {"module", "pattern"}
+        if (item.allowed_setting_scopes - {"global", "module", "pattern"}
                 or type(item.emits_host_apps) is not bool
                 or type(item.module_targets_must_own_facts) is not bool):
             raise DocumentError("INVALID_BINDING_REGISTRY",

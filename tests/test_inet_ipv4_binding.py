@@ -7,7 +7,9 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
+from sim.engine_ir import EngineSetting
 from sim.inet_ipv4_binding import BINDING_ID
+from sim.semantic_v3 import project_v3_for_engine
 from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
 from tools.typed_v3_ipv4_fixture import two_router_document
 
@@ -47,6 +49,28 @@ class InetIpv4BindingTests(unittest.TestCase):
         self.assertIn('names=\\"eth1\\"', first.ini_source)
         self.assertIn("192.168.1.2", first.ini_source)
         self.assertIn("192.168.60.1", first.ini_source)
+
+    def test_requested_native_route_dump_is_projected_by_the_ipv4_adapter(self):
+        doc = router_document()
+        configurator = next(
+            item for item in doc["elements"]
+            if item["properties"].get("binding", {}).get("nedType", "").endswith(
+                "Ipv4NetworkConfigurator"
+            )
+        )
+        configurator["properties"]["binding"]["parameters"]["dumpRoutes"] = True
+
+        plan = project_v3_for_engine(doc, INV)
+        observed_settings = [
+            setting for setting in plan.settings
+            if setting.path == "cmdenv-express-mode"
+        ]
+        self.assertEqual(
+            observed_settings,
+            [EngineSetting("global", "cmdenv-express-mode", False)],
+        )
+        compiled = compile_document(doc, INV)
+        self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
 
     def test_static_route_uses_explicit_owner_output_interface_and_disables_autoroutes(self):
         doc = router_document()

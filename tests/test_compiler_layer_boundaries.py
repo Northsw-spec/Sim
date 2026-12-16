@@ -8,7 +8,7 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
-from sim.engine_ir import EngineIR, EngineSetting
+from sim.engine_ir import EngineIR, EngineNode, EngineSetting
 from sim.ini_renderer import render_ini
 from sim.ned_renderer import render_ned
 from sim.semantic_v3 import project_v3_for_engine
@@ -92,6 +92,34 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
                 plan, "TestNetwork", {}, {}, {}, (), (),
                 record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
             )
+
+    def test_ini_renderer_does_not_infer_ipv4_observability_from_module_parameters(self):
+        # Protocol-specific runtime choices belong to the versioned adapter.
+        # A renderer receiving an IR with the native NED parameter must only
+        # serialize explicit EngineSetting records.
+        plan = EngineIR(
+            "direct-render-ipv4", 0, 1, "1s",
+            (EngineNode(
+                "config", "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+                "config", {}, {"dumpRoutes": True}, parameters_present=True,
+            ),), (), (),
+        )
+        rendered = render_ini(
+            plan, "TestNetwork", {}, {}, {}, (), (),
+            record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+        )
+        self.assertNotIn("cmdenv-express-mode", rendered.ini_source)
+
+        # The generic layer still honors an explicitly adapter-owned option.
+        explicit = EngineIR(
+            "direct-render-explicit", 0, 1, "1s", (), (),
+            (EngineSetting("global", "cmdenv-express-mode", False),),
+        )
+        rendered_explicit = render_ini(
+            explicit, "TestNetwork", {}, {}, {}, (), (),
+            record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+        )
+        self.assertIn("cmdenv-express-mode = false", rendered_explicit.ini_source)
 
     def test_scoped_compound_ini_matches_product_compiler(self):
         document = hierarchical_document()

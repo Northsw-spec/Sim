@@ -91,8 +91,10 @@ GRAPH_BINDINGS = (
         renderer=project_v3_ipv4_to_ir,
         setting_claims=frozenset({"config", "addStaticRoutes", "assignAddresses",
                                   "addManualRoutes",
-                                  "ipv4.configurator.networkConfiguratorModule"}),
+                                  "ipv4.configurator.networkConfiguratorModule",
+                                  "cmdenv-express-mode"}),
         setting_source_contract=source_ipv4_ini_contract,
+        allowed_setting_scopes=frozenset({"module", "global"}),
     ),
     GraphBindingContract(
         id=DHCP_BINDING_ID, inet_version=INET_VERSION,
