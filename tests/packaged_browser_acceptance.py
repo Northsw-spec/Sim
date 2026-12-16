@@ -71,6 +71,15 @@ def _column_name(index: int) -> str:
     return result
 
 
+def _write_zip_member(archive: zipfile.ZipFile, name: str, data: bytes,
+                     compression: int) -> None:
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = compression
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, data)
+
+
 def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
     workbook_sheets, relationships, files = [], [], {}
     for index, (name, rows) in enumerate(tables, 1):
@@ -129,7 +138,7 @@ def _xlsx(tables: list[tuple[str, list[list[str]]]]) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, value in files.items():
-            archive.writestr(name, value)
+            _write_zip_member(archive, name, value, zipfile.ZIP_DEFLATED)
     return output.getvalue()
 
 
@@ -165,20 +174,25 @@ def _ods_tables(tables: list[tuple[str, list[list[str]]]]) -> bytes:
         # ODF requires the media-type marker to be the first, uncompressed
         # package member. Include a manifest so this is a real spreadsheet
         # package, not merely a ZIP containing a parser-readable content.xml.
-        archive.writestr("mimetype", "application/vnd.oasis.opendocument.spreadsheet",
-                         compress_type=zipfile.ZIP_STORED)
-        archive.writestr(
+        _write_zip_member(
+            archive, "mimetype",
+            b"application/vnd.oasis.opendocument.spreadsheet",
+            zipfile.ZIP_STORED,
+        )
+        _write_zip_member(
+            archive,
             "META-INF/manifest.xml",
-            '<manifest:manifest '
+            ('<manifest:manifest '
             'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
             'manifest:version="1.3">'
             '<manifest:file-entry manifest:full-path="/" manifest:version="1.3" '
             'manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>'
             '<manifest:file-entry manifest:full-path="content.xml" '
             'manifest:media-type="text/xml"/>'
-            '</manifest:manifest>',
+            '</manifest:manifest>').encode(),
+            zipfile.ZIP_STORED,
         )
-        archive.writestr("content.xml", content)
+        _write_zip_member(archive, "content.xml", content.encode(), zipfile.ZIP_STORED)
     return output.getvalue()
 
 
