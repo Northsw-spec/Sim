@@ -848,6 +848,15 @@ def imported_icmp_expectations(
     ]}
 
 
+def imported_icmp_destination(reachable: bool, topology: str) -> str:
+    if topology == "ppp-direct":
+        return "10.77.2.2" if reachable else "10.77.3.2"
+    return {
+        "routed-ethernet": "192.168.2.2",
+        "ethernet-ppp": "10.77.2.2",
+    }[topology]
+
+
 def tabular_import_flow(page, origin: str, access_key: str, output: Path,
                         *, reachable: bool) -> tuple[str, str]:
     """Backend API regression for reviewed v3 tabular source; UI parity is separate."""
@@ -1653,13 +1662,7 @@ def _assert_independent_imported_icmp(root: Path, evidence: dict, source: dict,
             raise AssertionError("unsupported independent scalar operator: " + operator)
         assert passed, (assertion, matches[0])
 
-    destination = {
-        "routed-ethernet": "192.168.2.2",
-        "ethernet-ppp": "10.77.2.2",
-        "ppp-direct": "10.77.2.2",
-    }[topology]
-    if topology == "ppp-direct" and not reachable:
-        destination = "10.77.3.2"
+    destination = imported_icmp_destination(reachable, topology)
     traffic = [item for item in source["facts"]
                if item.get("id") == "probe-1" and item.get("ownerId") == "host-a"]
     probe, = traffic
@@ -1864,11 +1867,7 @@ def replay(distribution: Path, engine: Path, output: Path, commit: str,
                 assert hashlib.sha256((output / "source-files" / name).read_bytes()).hexdigest() == (
                     receipt["sourceFileSha256"][name]
                 ) == entry["sha256"]
-            destination = {
-                "routed-ethernet": "192.168.2.2",
-                "ethernet-ppp": "10.77.2.2",
-                "ppp-direct": "10.77.2.2",
-            }[topology]
+            destination = imported_icmp_destination(reachable, topology)
             traffic = [fact for fact in source["facts"]
                        if fact.get("id") == "probe-1"
                        and fact.get("ownerId") == "host-a"
