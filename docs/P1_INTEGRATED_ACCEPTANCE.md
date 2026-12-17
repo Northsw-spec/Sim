@@ -1,6 +1,66 @@
 # P1 – integrerad acceptans
 
-## Aktuell återupptagen granskning — produktkod `52a81e1b5f584c6a3ea7cf4222b702d99bb19f18`
+## Aktuell adversariell arkitekturbedömning — verifierad baslinje 25499ac
+
+Draft PR #6 är öppen, Draft och omergead på feature/p1-integrated-acceptance mot oförändrad main@15f470e85670546fb59a8fb57d0e173a073410f1. Vid återupptagning var produkt- och evidensbaslinjen 25499ac565a123d93d36e8e52d3f2a0638c0bad4. Resultat nedan är SHA-bundna; [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) visar kontroller efter senare commits.
+
+### Produktrotfel som korrigerades
+
+- 0503af4: verkligt directory-fsync-fel följt av rollbackfel kunde efter restart exponera en ocommittad revision. sim/projects.py fick per-projektlås, versionerad prepared/committed-journal och fail-closed återhämtning före Load/List.
+- 3c02a96: den generella runtime-grinden kände till OSPF-typen, bibliotekshashen och ett protokollundantag. RuntimeCompositionGuard och den exakta återanslutningsprofilen flyttades till OSPF-adaptern; den gemensamma grinden utvärderar endast typade deklarationer.
+- 52a81e1: registryt saknade jämförelse mellan guard-version och ägande adapterversion. Nu avvisas glapp också för vilande deklarationer.
+- Adversariell återgranskning av sim/ini_renderer.py bekräftade inte den tidigare misstänkta IPv4-specialgrenen. Den generella renderaren skriver endast EngineIR-settings; cmdenv-express-mode=false och route-dumpens XML-källa ägs av versionsbundna sim/inet_ipv4_binding.py. Native route-dumpen bevisar installerad INET-route state, inte paketväg.
+- Ingen ytterligare produktbugg reproducerades i de granskade registry-, DAG-, adaptereffekt-, EngineIR-, renderings- och native-evidensgränserna. Ingen protokollfunktion lades till.
+
+### §6.1 vision → förmåga → arkitektur → bevis
+
+Status gäller namngivna kontrakt och körningar nedan. PARTIAL markerar saknad verifiering av bredd eller framtida kompatibilitet, inte ett påstående att namngivna körningar misslyckades.
+
+| Krav och källa | Produktägarskap / bevisväg | Verifiering på 25499ac | Status, återstående falsifiering och riktning |
+|---|---|---|---|
+| Enhets-/modulmodell, kapslade portar, media och topologi — MASTERPROMPT §6.1; G0–G3 | semantic_v3 → EngineIR → NED gate-/hierarkikontrakt; physical_bindings och versionerade port/channel-adaptrar | 101 obligatoriska native-fall omfattar Ethernet, PPP, EthernetHub, riktade gates, compound scopes och WLAN-profiler; 13 generella modellfall ingår | **PARTIAL**. Positivt inom katalogen; nya INET-modeller/gates/media kräver källgranskning och egen native-profil. Behåll neutral IR och utöka endast deklarativa adapters. |
+| §6 A — IPv4, statiska rutter och ICMP — MASTERPROMPT §6 | inet_ipv4_binding.py och ICMP-adapter; native scenario + rådatareplay | 11 IPv4-fall: 9 beteendeassertade och 2 route-dump-observationer klassade ENGINE_TESTED. Saknad route, irrelevant ändring, reparation och felaktig next-hop/egress prövades | **PASS för namngivna profiler; §6.1 PARTIAL** för bredare router-/kompositionsscope. Bevara ENGINE_TESTED för loggobservationerna. |
+| §6 B — switching, VLAN, RSTP/STP — MASTERPROMPT §6 | VLAN- och STP-adapters, source oracle och RSTP native suite | VLAN-tvåswitch-fall med felaktig tagg, ring som blockerar loop samt VLAN/RSTP/ICMP blandpositiv och negativ profil | **PASS för namngivna profiler; PARTIAL** för övrig switch-/bridge-fidelitet. Nya port-/VLAN-profiler behöver samtidiga native assertions. |
+| §6 C — dynamisk routing, tid och fel | OSPF-adapter äger XML och versionsbunden reconnect-guard; neutral runtime-interactions evaluator | Tre OSPF-fall inklusive nested routers och area-mismatch; mixed OSPF/ICMP positiva/negativa fall; carrier/link failure och recovery finns i obligatorisk matris. Replay är SHA-bunden | **PASS för namngivna profiler; PARTIAL** för broadcast/andra OSPF-profiler och allmän multi-area/vendor-fidelitet. Den smala point-to-point-profilen ger inget generellt återhämtningsanspråk. |
+| §6 D — annan modell-/applikationsfamilj | TCP/UDP, DHCP, WLAN och live bindings genom samma v3/EngineIR/INET-väg | Delad värd kör ICMP/TCP/UDP; OSPF+app och VLAN/RSTP+ICMP kombinationer; stationärt ad-hoc samt separat open infrastructure WLAN med negativ kanalprofil; DHCP T1/T2 | **PASS för namngivna profiler; PARTIAL** för mobilitet, WPA, roaming, relay och bredare modeller. Stöd för hela WLAN- eller DHCP-familjen görs inte anspråk på. |
+| Adapterägarskap, DAG, modell-/faktaaktivering och konflikter — MASTERPROMPT §6.1 | protocol_contracts, binding_registry, protocol_projection, adapter_stage, source_contracts, adapter_effects | Vilande registreringar valideras; dangling/cyklisk DAG, dubbel ägare, settingsöverlapp, fel guard-shape/version och otillåten no-op avvisas. Aktiv ordning och IR/NED/INI är ordningsoberoende. 250-nods test-DAG mäter planneringsarkitekturen, inte protokollstöd | **PARTIAL**. Starka generella kontrakt och representativ verklig komposition; framtida adapterkombinationer saknar egna native-profiler. Behåll modellen och kräv källa + beteendebevis per ny adapter. |
+| EngineIR, NED/INI, rendering och källfakta — MASTERPROMPT §§5–6 | neutral EngineIR/ir_validation, ned_renderer, ini_renderer; versionsbunden adapter-INI och NED source oracle | Renderer- och fingerprintregressioner, INET source checks och 101 fall. Kompilatorn har ingen IPv4-renderergrenkod; INI-kollisioner och felaktigt scope avvisas | **PARTIAL** för full bredd/versioner. Behåll gränsen; falsifiera ny emitterad effekt separat mot källoracle och verklig motor. |
+| Import och dokumentrevisioner — STYRDOKUMENT §6; G5-SIM | import_v3/import_service/MappingView → explicit fysisk v3 → compiler → native runner → independent replay | 6 profiler, 12 run-par, separat CSV, XLSX, ODS, blandade och omkastade format/ordningar; revision 1, matchande run-ID/manifest, 132 råfiler med hashmatch och positiv/negativ oberoende replay | **PASS för denna uttryckliga G5-SIM-matris**. Inget påstående om automatisk godtycklig mappning. |
+| Dokumentationsrelationer, Preview/Cancel/Apply, provenance, Save/Open, rollback/restart — G5-DOC | separat dokumentationsrelationstyp; projektjournal och atomisk Apply; paketerad Chromium | Preview/Cancel lämnade arbetsyta orörd; stale approval avvisades; Apply gav 47 element/46 relationer/0 fakta/15 zoner; relationerna var DOCUMENTATION_ONLY. Save/Open bevarade proveniens. Produktregressioner täcker disconnect, fsync, replace, samtidighet, rollback, crash och restart | **PASS för efterfrågad G5-DOC-matris**. Dokumentationsrelationer blir aldrig fysiska INET-länkar. |
+| Proveniens, motorevidens, skala och resurslivscykel — MASTERPROMPT §6.1; STYRDOKUMENT §6 | run manifests, source provenance, raw file hashes, verify_evidence.py, runner/process groups, run journal och evidence store | Native 101-fall, G5-körningar och Extended runs binds till commit, dokument/run-ID, OMNeT++ 6.4.0, INET 4.7.0 och bibliotekshash; råfiler omhashades/replayades. Extended körde 120 batch, 60 live, 30 grupper/60 native och 600 simulerade sekunder; cleanup B och restart D passerade | **PASS för arkiverade profilerna och bounded skalan; PARTIAL** för obestämd långtidsplatå/läckagestatus. Hashmatchning är inte extern signatur eller stödbevis för oprövade scenarier. |
+| Versioner, vendor-profiler och framtida protokoll — MASTERPROMPT §§6.1, 7 | exakt pin av INET 4.7.0 och bibliotekshash; unsupported gate; product-only adapter registry | Fel version och obunden deklaration avvisas. Ingen framtida INET-release eller IOS/FortiOS-emulering testas | **PARTIAL/BLOCKED utanför pinned scope**. Ingen Cisco-/vendor-fidelitet hävdas. IPv6/NDP är P2 och kräver ägarens fasbeslut; ingen implementering här. |
+
+**Riktning:** BEHÅLL den gemensamma v3/EngineIR/native-grunden. OMFORMA enbart adaptergräns eller kontrakt när reproducerbart motbevis visar ett konkret fel. Ingen evidens på denna revision motiverar att ersätta grunden eller lägga till en parallell motor.
+
+### Exact-head CI och motorevidens på 25499ac
+
+| Kontroll | Resultat, körning, jobb och artefakt |
+|---|---|
+| Static CI | **PASS**, run 49948492671, attempt 1, pull_request; Python job 153954139154 körde 1 193 tester och browser smoke job 153954138801 passerade. Artifact 17068068920, 420 518 byte, registrerad digest och lokalt SHA-256 88029ff9dc6c84f775300badf68b2c30d1c0a802139b4b16ea3a34609c088bb5. |
+| Linuxpaketering + Chromium + motor | **PASS**, run 49948492707, job 153954139525, attempt 1, pull_request. App artifact 17069270549, 241 585 174 byte, GitHub digest sha256:b93b3f562ff312b8fa7555ed8d0b02456a4927e3af6953dfe803c9e76d65f95d; arkivet laddades inte ned för lokal omhashning. Engine/browser proof artifact 17069865086, 3 070 603 byte, digest/local SHA-256 87f329d0b9b70dfc7863603693bdd6c442516fe05552fe2b69fd7fddaeb999b9. |
+| Pinned native | **PASS**, run 49948492745, job 153954139349, attempt 1, pull_request. Manifestet innehöll 101 obligatoriska fall, 18 faktatyper och 17 suites. Råartefakt 17068714668, 53 563 155 byte, digest/local SHA-256 210a3569cadc8d73c03f40a7c03a043b5950f4803d06542d543ac42219d28242. Två route-dumpkontroller förblir ENGINE_TESTED; inga packet assertions tilldelas dem. |
+| Extended A/B/D | **PASS**, run 49949089700, attempt 1, workflow_dispatch, exakt samma SHA. Native-jobb 153956142414; Extended-jobb 153956142809. Soak artifact 17070089701, 29 136 102 byte, digest/local SHA-256 b38da3bc0e3774b413e3a4663763b274bae39f23390e8e7e741d50c56b2501c6; råartefakt 17069871017, 53 582 039 byte, digest/local SHA-256 adb37404fa3d133401edd56a69e7e10a2eedf145d1559eb55764d20dc20d5bd4. ZIP CRC och manifestbundna råhashar passerade. |
+| Main-only releaseattestering | **NOT_RUN**; rätteligen inte körd från PR-event. |
+
+Motorn var OMNeT++ 6.4.0 / INET 4.7.0; laddad product libINET.so SHA-256 var 4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0. GitHubs registrerade digest och lokalt omhashad fil redovisas separat ovan.
+
+### Extended A/B/D resursresultat och begränsningar
+
+- A: 120 batch, 60 live, 30 grupper/60 native och 600 simulerade sekunder; 251 unika run-ID:n, 162 replay, 749 trafikassertioner (608 passing), 35 298 positiva paketsampel, 42 negativa/återhämtningsprov, 91 stabilitetskontroller. RSS start 39 071 744 B, sampelpeak 189 415 424 B, slut 180 932 608 B; slut-FD 4, workers/processgrupper 0. Avsiktligt behållen historik 2, evidens 616 497 B, soak-output 139 437 296 B. Idle 61,668 s; RSS lutning -2 961,8 B/min.
+- B: separat process raderade 30/30 körningar via produkt-API; historik/evidens/output 0. RSS start 38 404 096 B och slut 75 366 400 B; idle 60,163 s med positiv lutning 222 304,5 B/min.
+- D: färsk process återhämtade avbruten journal, reapade motorn och genomförde ny körning; 30 batch, 15 live, 10 grupper/20 native, 300 simulerade sekunder. RSS start 38 424 576 B, peak 108 613 632 B, slut 104 452 096 B; slut-FD 4, workers/processgrupper 0. Idle 60,644 s med lutning -2 948,5 B/min.
+
+Bounded mätningar visar observerad RSS-tillväxt och uttryckligen behållen historik/output i A, rensning i B och recovery i D. De bevisar varken minnesplatå eller frånvaro av läcka. Inga run-historik- eller råbevisfiler rensades i denna arbetsomgång.
+
+### P1-exitbedömning
+
+- **PASS på 25499ac:** Static, Linux/browser, native 101-fallsmatris, G5-SIM och G5-DOC inom dokumenterade profiler samt full Extended A/B/D.
+- **PARTIAL:** appomfattande §6.1-bredd och oberoende reviewer/CODEOWNERS-status. Alla framtida protokoll ska inte implementeras för P1; däremot får designad eller registrerad kapabilitet inte beskrivas som bevisat beteende.
+- **NOT_RUN:** main-only releaseattestering, som kräver legitim godkänd main-build efter merge.
+- Ruleset 29378914 är live verifierat active/strict, kräver fyra exakt namngivna Static/browser/native/Linux-kontexter och skyddar mot delete/non-fast-forward; det har noll required approving reviews och ingen verifierad CODEOWNERS-reviewer. Ingen regel ändrades utan uttrycklig auktorisation.
+- P1 förblir IN_PROGRESS och §6.1 PARTIAL. Ingen fasövergång, Ready-markering, merge eller main-ändring görs av denna granskning. Nästa fas kräver uttryckligt ägarbeslut när samtliga tillämpliga villkor bedömts.
+
+## Historisk granskning — produktkod 52a81e1 (ersatt av verifieringen på 25499ac)
 
 Draft PR #6 är enda arbetsströmmen på `feature/p1-integrated-acceptance`, mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Mellanliggande produktcommits är `0503af4` (projekttransaktionsåterhämtning), `3c02a96` (adapterägt runtime-kompositionskontrakt) och `52a81e1` (versionsmatchning mellan guard och ägande adapter). Denna dokumentationsrevision följer i samma PR; den ärver inte checks från produktkoden. Slutlig dokumentations-HEAD och alla dess run-/artifact-ID:n ska rapporteras i live PR-beskrivningen efter omverifiering. P1 förblir `IN_PROGRESS`; §6.1 förblir `PARTIAL`.
 

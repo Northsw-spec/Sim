@@ -90,6 +90,8 @@ Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna 
 
 ## Produktens enda kompilationsflöde
 
+Den återstående exact-HEAD-motorkontrollen för adapter- och runtime-ändringarna passerade på 25499ac565a123d93d36e8e52d3f2a0638c0bad4: pinned-native run 49948492745 och separat Extended A/B/D dispatch 49949089700 med OMNeT++ 6.4.0 / INET 4.7.0. Detta verifierar de registrerade profilerna på den SHA:n; det gör inte okända protokollkombinationer, vendor-profiler eller en annan INET-version till stödda. Resultat på senare revisioner hör till live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+
 ```text
 NetworkDocument v3
    |

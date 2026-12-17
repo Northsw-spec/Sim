@@ -1,6 +1,26 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-## Current fasstatus och live authority
+## Live status vid återupptagning
+
+Live verifiering 2026-12-17: Draft PR #6 är öppen, Draft och omergead på feature/p1-integrated-acceptance mot oförändrad main@15f470e85670546fb59a8fb57d0e173a073410f1. Vid återupptagning var PR-head 25499ac565a123d93d36e8e52d3f2a0638c0bad4 och lokal checkout ren men detached. Resultat nedan gäller enbart den SHA:n; [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) gäller alltid aktuell PR-head.
+
+P1 är IN_PROGRESS och §6.1 PARTIAL. Ingen merge, Ready-markering, main-ändring eller fasövergång. Aktuella produktfixar i befintliga commits: journalbaserad Save-recovery efter fsync/rollback/crash (0503af4), adapterägt OSPF runtime guard (3c02a96) och fail-closed kontroll av guard-/adapterversion (52a81e1). Granskningen fann inget nytt reproducerat produktfel. IPv4 route-dumpens INI-effekt ägs av inet_ipv4_binding.py; ini_renderer.py är protokollneutral och route-loggen bevisar installerad route state, inte paketväg.
+
+| Exakt verifiering på 25499ac | Resultat |
+|---|---|
+| Static CI, run 49948492671 / attempt 1 / pull_request | PASS; Python-jobb 153954139154 körde 1 193 tester, browser-jobb 153954138801 PASS. |
+| Linuxpaketering, run 49948492707 / attempt 1 / pull_request | PASS; jobb 153954139525 körde paketerad Linuxapp, browser, verklig motor och replay. |
+| Pinned native, run 49948492745 / attempt 1 / pull_request | PASS; jobb 153954139349 körde 101 obligatoriska fall, 18 faktatyper och 17 suites. |
+| Extended A/B/D, run 49949089700 / attempt 1 / workflow_dispatch | PASS; native-jobb 153956142414 och Extended-jobb 153956142809. |
+| G5-SIM / G5-DOC | PASS för uttryckligen provade profiler; G5-SIM 12 körningar i sex positiva/negativa par med raw replay; G5-DOC verklig paketerad Chromium och separata recoveryregressioner. |
+| Ruleset 29378914 | PARTIAL administrativ review; live active/strict, fyra obligatoriska Static/browser/native/Linux-kontexter, noll required reviews och ingen verifierad CODEOWNERS-granskare. Rulesetet lämnades orört. |
+| Main-only releaseattestering | NOT_RUN; kräver en legitim main-build efter godkänd merge. |
+
+Fasregistrets P1-exitvillkor är: alla tillämpliga jobb på exakt slutlig PR-head, råreplay av A–D och importkedjan, redovisade adapter/runtime-begränsningar och fastställd icke-kommersiell omfattning. De tekniska delarna passerade på 25499ac. §6.1 är ändå PARTIAL eftersom full visionbredd, framtida modell-/protokollkombinationer, vendor-fidelitet och en annan INET-version inte är native-verifierade; varje sådan kapabilitet behöver inte byggas i P1. Obevisade kombinationer förblir avvisade. Extended-mätningarna är bounded och motbevisar inte minnesläckor. P1 förblir IN_PROGRESS tills återstående delar bedömts och ägaren uttryckligen beslutar om nästa steg.
+
+Se [spårbar §6.1- och G5-matris](P1_INTEGRATED_ACCEPTANCE.md). Denna snapshot ändrar inte statusen för en senare SHA; efter varje push är live PR-checkarna auktoritativa.
+
+## Historisk statusbild före återupptagningen på 25499ac
 
 Live verifiering 2026-12-17: enda aktiva spåret är Draft PR #6 på `feature/p1-integrated-acceptance` mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Produktkällans HEAD är `52a81e1b5f584c6a3ea7cf4222b702d99bb19f18`; den ligger på befintlig PR-gren. Denna uppdatering innehåller endast status och kravspårning. Efter push ska exakt dokumentations-HEAD, checks och artifactresultat hämtas från [live PR #6](https://github.com/Northsw-spec/Sim/pull/6/checks) och stå i PR-beskrivningen; tidigare SHA-resultat får inte återanvändas som exakt-HEAD-resultat.
 
