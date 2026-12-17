@@ -195,6 +195,26 @@ def smaps_rollup(pid: int) -> dict[str, int]:
     return result
 
 
+def _python_gc_diagnostics() -> dict[str, Any]:
+    """Return GC counters without enumerating and retaining live objects.
+
+    ``gc.get_objects()`` temporarily increments the references of every
+    tracked object. The soak runs this sampler beside compiler and replay
+    threads; observing a tuple while CPython is still growing it from an
+    iterator can make ``_PyTuple_Resize`` reject the now-shared tuple. Keep
+    the non-invasive generation counters and mark object census fields
+    unavailable instead of perturbing the application under measurement.
+    """
+    return {
+        "pythonGcObjects": None,
+        "pythonGcDictObjects": None,
+        "pythonGcListObjects": None,
+        "pythonGcTupleObjects": None,
+        "pythonGcSetObjects": None,
+        "pythonGcCounts": list(gc.get_count()),
+    }
+
+
 def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
                      detailed: bool) -> dict:
     groups = process_groups(state)
@@ -248,16 +268,8 @@ def sample_processes(state: AppState, output_root: Path, *, measure_disk: bool,
         "cpuSystemSeconds": round(usage_self.ru_stime + usage_children.ru_stime, 6),
     }
     if detailed:
-        objects = gc.get_objects()
-        result.update({
-            "pythonGcObjects": len(objects),
-            "pythonGcDictObjects": sum(type(item) is dict for item in objects),
-            "pythonGcListObjects": sum(type(item) is list for item in objects),
-            "pythonGcTupleObjects": sum(type(item) is tuple for item in objects),
-            "pythonGcSetObjects": sum(type(item) in {set, frozenset} for item in objects),
-            "pythonGcCounts": list(gc.get_count()),
-            "processSmapsRollup": smaps_rollup(os.getpid()),
-        })
+        result.update(_python_gc_diagnostics())
+        result["processSmapsRollup"] = smaps_rollup(os.getpid())
         if tracemalloc.is_tracing():
             traced_current, traced_peak = tracemalloc.get_traced_memory()
             result["tracemallocCurrentBytes"] = traced_current

@@ -38,6 +38,19 @@ class FakeState:
 
 
 class RunStateSamplingTests(unittest.TestCase):
+    def test_detailed_gc_diagnostics_do_not_enumerate_live_objects(self):
+        with patch.object(
+            soak.gc, "get_objects",
+            side_effect=AssertionError("live GC census can perturb tuple construction"),
+        ):
+            sample = soak._python_gc_diagnostics()
+
+        self.assertEqual(len(sample["pythonGcCounts"]), 3)
+        self.assertTrue(all(type(value) is int for value in sample["pythonGcCounts"]))
+        for field in ("pythonGcObjects", "pythonGcDictObjects", "pythonGcListObjects",
+                      "pythonGcTupleObjects", "pythonGcSetObjects"):
+            self.assertIsNone(sample[field], field)
+
     def test_deep_size_runs_after_global_run_lock_is_released(self):
         state = FakeState()
         measure = soak.deep_container_size
