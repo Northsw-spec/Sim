@@ -90,7 +90,7 @@ Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna 
 
 ## Produktens enda kompilationsflöde
 
-Den återstående exact-HEAD-motorkontrollen för adapter- och runtime-ändringarna passerade på 25499ac565a123d93d36e8e52d3f2a0638c0bad4: pinned-native run 49948492745 och separat Extended A/B/D dispatch 49949089700 med OMNeT++ 6.4.0 / INET 4.7.0. Detta verifierar de registrerade profilerna på den SHA:n; det gör inte okända protokollkombinationer, vendor-profiler eller en annan INET-version till stödda. Resultat på senare revisioner hör till live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+Den senaste exakta integrerade produkt- och evidensbaslinjen är `4fa9a978cc2e4b008aa8086cbac5de8b3789dffb`: Static CI run 50005813423, Linux run 50005813362, pinned-native run 50005813477 och separat Extended A/B/D dispatch 50005881477, samtliga attempt 1 med OMNeT++ 6.4.0 / INET 4.7.0. Denna baslinje verifierar de registrerade profilerna, inte okända protokollkombinationer, vendor-profiler eller en annan INET-version. Slutbedömningen av §6.1 är **PARTIAL** av ett konkret aktuellt neutralitetsfel: native-root ICMP/PingApp-data och INI-emission ligger i `NativeRoot`/`EngineIR`/generell renderer i stället för en versionsbunden adapter. A–D och G5 passerade; nästa tekniska åtgärd är att flytta just denna native-root-appgräns till adapterägt source-oracle/effektflöde och bevara alla fyra verifierade root-PingApp-fall. P1 förblir `IN_PROGRESS`; fasövergång kräver ägarens uttryckliga godkännande efter ny exact-HEAD-verifiering. Exact-HEAD-kontroller för dokumentationsrevisioner finns i live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks) och PR-beskrivningen.
 
 ```text
 NetworkDocument v3

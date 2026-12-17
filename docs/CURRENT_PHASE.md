@@ -1,24 +1,24 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-## Live status vid återupptagning
+## Live status — slutlig §6.1-bedömning
 
-Live verifiering 2026-12-17: Draft PR #6 är öppen, Draft och omergead på feature/p1-integrated-acceptance mot oförändrad main@15f470e85670546fb59a8fb57d0e173a073410f1. Vid återupptagning var PR-head 25499ac565a123d93d36e8e52d3f2a0638c0bad4 och lokal checkout ren men detached. Resultat nedan gäller enbart den SHA:n; [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) gäller alltid aktuell PR-head.
+Live kontroll: Draft PR #6 är öppen, Draft och omergead på `feature/p1-integrated-acceptance`, mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Granskad produktkod och exakt tidigare verifierings-HEAD är `4fa9a978cc2e4b008aa8086cbac5de8b3789dffb`; den innehöll endast dokumentationsändringar efter produktkodbaslinjen `25499ac`. Denna nya bedömning ändrar inte produktkod. Efter publicering är live PR-checkarna och PR-beskrivningens exact-HEAD-tabell auktoritativa för dokumentationsrevisionen.
 
-P1 är IN_PROGRESS och §6.1 PARTIAL. Ingen merge, Ready-markering, main-ändring eller fasövergång. Aktuella produktfixar i befintliga commits: journalbaserad Save-recovery efter fsync/rollback/crash (0503af4), adapterägt OSPF runtime guard (3c02a96) och fail-closed kontroll av guard-/adapterversion (52a81e1). Granskningen fann inget nytt reproducerat produktfel. IPv4 route-dumpens INI-effekt ägs av inet_ipv4_binding.py; ini_renderer.py är protokollneutral och route-loggen bevisar installerad route state, inte paketväg.
+**§6.1 PARTIAL; P1 IN_PROGRESS.** Originalets sex punkter har nu bedömts var för sig i [spårbar §6.1- och G5-matris](P1_INTEGRATED_ACCEPTANCE.md). A–D, G5-SIM/G5-DOC, native replay och samtliga andra tillämpliga tekniska grindar passerade på verifierad kodbaslinje `4fa9a97`. En kvarstående, befintlig neutralitetsbrist finns i `simulation.nativeRoot.icmpProbe(s)`: ICMP- och PingApp-specifik data ligger direkt i `EngineIR`/generell INI-emission och går runt adapter-DAG/source-oracle. Detta är den enda identifierade bindande §6.1-blockeraren. Frånvaro av framtida protokoll, varje INET-modul, vendor-fidelitet eller full Packet Tracer-paritet är inte blockerare. IPv6/NDP ligger kvar i P2 enligt fasregistret.
 
-| Exakt verifiering på 25499ac | Resultat |
+| Kontroll på produktkod-/evidens-HEAD `4fa9a97` | Resultat |
 |---|---|
-| Static CI, run 49948492671 / attempt 1 / pull_request | PASS; Python-jobb 153954139154 körde 1 193 tester, browser-jobb 153954138801 PASS. |
-| Linuxpaketering, run 49948492707 / attempt 1 / pull_request | PASS; jobb 153954139525 körde paketerad Linuxapp, browser, verklig motor och replay. |
-| Pinned native, run 49948492745 / attempt 1 / pull_request | PASS; jobb 153954139349 körde 101 obligatoriska fall, 18 faktatyper och 17 suites. |
-| Extended A/B/D, run 49949089700 / attempt 1 / workflow_dispatch | PASS; native-jobb 153956142414 och Extended-jobb 153956142809. |
-| G5-SIM / G5-DOC | PASS för uttryckligen provade profiler; G5-SIM 12 körningar i sex positiva/negativa par med raw replay; G5-DOC verklig paketerad Chromium och separata recoveryregressioner. |
-| Ruleset 29378914 | PARTIAL administrativ review; live active/strict, fyra obligatoriska Static/browser/native/Linux-kontexter, noll required reviews och ingen verifierad CODEOWNERS-granskare. Rulesetet lämnades orört. |
-| Main-only releaseattestering | NOT_RUN; kräver en legitim main-build efter godkänd merge. |
+| Static CI, run 50005813423 / attempt 1 / pull_request | **PASS**; Python-jobb 154142920929 körde 1 193 tester, browser-jobb 154142920269 PASS. |
+| Linuxpaketering, run 50005813362 / attempt 1 / pull_request | **PASS**; jobb 154142920209, paketerad Linuxapp, Chromium, verklig motor och replay. |
+| Pinned native, run 50005813477 / attempt 1 / pull_request | **PASS**; jobb 154142920747, 101 fall, 17 sviter och 18 faktatyper. Två route-dumpfall förblir `ENGINE_TESTED`. |
+| Extended A/B/D, run 50005881477 / attempt 1 / workflow_dispatch | **PASS**; native-jobb 154143149244, Extended-jobb 154143149271. Profil- och resursresultat finns i PR-beskrivningen och matrisen. |
+| G5-SIM / G5-DOC | **PASS** inom den angivna matrisen; sex format-/ordningsprofiler, 12 kausala importpar med råreplay, samt paketerad Chromium för dokumenttransaktioner. |
+| Ruleset 29378914 | **PASS** för aktivt strict branchskydd och fyra obligatoriska checkkontexter. Live-regeln kräver noll reviews och ingen CODEOWNERS-review; den ändrades inte. |
+| Main-only releaseattestering | **NOT_RUN**, korrekt för PR-event; kräver legitim godkänd main-build och är inte ett P1-arkitekturblock. |
 
-Fasregistrets P1-exitvillkor är: alla tillämpliga jobb på exakt slutlig PR-head, råreplay av A–D och importkedjan, redovisade adapter/runtime-begränsningar och fastställd icke-kommersiell omfattning. De tekniska delarna passerade på 25499ac. §6.1 är ändå PARTIAL eftersom full visionbredd, framtida modell-/protokollkombinationer, vendor-fidelitet och en annan INET-version inte är native-verifierade; varje sådan kapabilitet behöver inte byggas i P1. Obevisade kombinationer förblir avvisade. Extended-mätningarna är bounded och motbevisar inte minnesläckor. P1 förblir IN_PROGRESS tills återstående delar bedömts och ägaren uttryckligen beslutar om nästa steg.
+Fasregistrets övriga tillämpliga tekniska P1-villkor är exakt-HEAD-jobb, replay av A–D och importkedjan, redovisade adapter-/runtime-begränsningar samt fastställd gratis icke-kommersiell omfattning. Dessa verifierades på `4fa9a97`; de nya dokumenten beskriver bedömningen och kommer att få egna exact-HEAD PR-kontroller innan publiceringen är färdig. Bounded A/B/D-mätningar redovisar RSS, cleanup och restart men bevisar inte långtidsplatå eller frånvaro av minnesläcka. Ingen nätverksbeteendebugg reproducerades; granskningen identifierade däremot den ovan beskrivna bindande arkitekturavvikelsen i native-root-ICMP-vägen.
 
-Se [spårbar §6.1- och G5-matris](P1_INTEGRATED_ACCEPTANCE.md). Denna snapshot ändrar inte statusen för en senare SHA; efter varje push är live PR-checkarna auktoritativa.
+Ruleset-reviewkravet och main-only-attesteringen hålls isär från §6.1: det första är oförändrat administrativt skydd med noll obligatoriska godkännanden; det andra kan endast köras i legitim main-kontext. **Nästa tekniska åtgärd:** flytta native-root appdeklaration och emission under versionsbundet adapter/source-oracle-kontrakt utan att tappa de fyra native-root-fallen eller deras assertions/replay. Därefter körs alla obligatoriska slutgrindar på ny HEAD. P1 förblir `IN_PROGRESS`; ägarens uttryckliga fasbeslut krävs efter godkända grindar. Ingen merge, Ready-markering, main-ändring eller automatisk fasövergång.
 
 ## Historisk statusbild före återupptagningen på 25499ac
 
