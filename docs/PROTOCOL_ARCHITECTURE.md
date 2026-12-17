@@ -80,6 +80,14 @@ Den generella INI-renderaren förblir helt protokollneutral. En modelselector
 
 `cmdenv-express-mode=false` för INET:s faktiska `Ipv4NetworkConfigurator.dumpRoutes()`-logg ägs av `sim/inet_ipv4_binding.py`, både i dess emitter och oberoende source oracle. `sim/ini_renderer.py` känner bara till generiska `EngineIR`-settings och innehåller ingen IPv4-modul-/parameterkontroll. Den exakta authored IPv4-konfiguratorn kan aktivera denna observation utan IPv4-fakta; fact-DAG, adress-/routekrav och typed adaptervalidering förblir oförändrade. Inga modell-only-fall räknas som faktabeteende. På `0503af4` verifierades nio beteendefall samt två `ENGINE_TESTED` observationer med verkliga OMNeT++ 6.4.0/INET 4.7.0 och oberoende replay. Route dumpen bevisar installerad route state vid konfigurationstid, inte paketväg eller fullständig session.
 
+## Runtime-kompositionsguards ägs av adapter (2026-12-17)
+
+En adversariell granskning fann att en OSPF-specifik återanslutningsregel tidigare låg i `sim/runtime_interactions.py`: den gemensamma grinden kände till OSPF NED-typen, en tillåten patched-library-hash och det konkreta OSPF-profilundantaget. Detta bröt adapterägarskap och skapade en central protokollspecialgren.
+
+I `3c02a96` flyttades den typade `RuntimeCompositionGuard`-deklarationen till `GraphBindingContract` i `sim/protocol_contracts.py`. OSPF-adaptern i `sim/inet_ospfv2_binding.py` äger sin versionsbundna profilpredicate, INET-version, endpoint-typ, event kind, förklaring och eventuella exakta bibliotekshash. `sim/runtime_interactions.py` är nu en neutral evaluator som inte känner till OSPF eller INET-typnamn. `52a81e1` lade till registryvalidering som kräver att varje guards INET-version matchar adaptern som deklarerar den; dormant registreringar valideras också. Hash/predicate måste deklareras tillsammans, guard-identiteter och scopes måste vara unika, och ett fel eller en icke-boolsk predicaterespons avvisas fail-closed. Källregressionen finns i `tests/test_protocol_architecture_layers.py`.
+
+Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna OSPF-återanslutningsprofilen kräver fortfarande exakt verifierad produktbibliotekshash samt explicit Ethernet och point-to-point area `0.0.0.0` interface-fakta vid båda ändarna. Stock INET-biblioteket och den testade broadcastprofilen blockeras. Det fullständiga native-beteendet måste verifieras igen med OMNeT++ 6.4.0 / INET 4.7.0 på aktuell integrations-HEAD; källtestet bevisar inte motoreffekt.
+
 ## Produktens enda kompilationsflöde
 
 ```text
