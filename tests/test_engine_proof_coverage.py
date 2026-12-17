@@ -162,6 +162,9 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
     def test_native_root_single_packet_control_is_paired_and_raw_asserted(self):
         from tools.audit_engine_coverage import _assert_native_root_causal_negative_case_contract
+        from tools.run_v3_general_model_integration import (
+            _native_root_single_packet_expectations,
+        )
         entry = next(s for s in MANIFEST["suites"]
                      if s["id"] == "v3-general-model-evidence")
         rule = entry["requiredNativeRootCausalNegativeByCase"][
@@ -184,14 +187,23 @@ class EngineProofCoverageContracts(unittest.TestCase):
         control["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
         case = {"documentId": rule["documentId"], "assertions": [
             {"moduleId": "client", "moduleSuffix": "app[0]",
-             "scalar": scalar, "operator": "==", "expected": 1,
+             "scalar": scalar, "operator": "=", "expected": 1,
              "matches": 1, "actual": "1", "passed": True}
             for scalar in ("pingTxSeq:count", "pingRxSeq:count")
         ]}
+        self.assertEqual(
+            _native_root_single_packet_expectations(),
+            {"schemaVersion": 1, "assertions": [
+                {"moduleId": "client", "moduleSuffix": "app[0]",
+                 "scalar": scalar, "operator": "=", "value": 1}
+                for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+            ]},
+        )
         _assert_native_root_causal_negative_case_contract(
             case, control, baseline, rule,
         )
-        for attack in ("changed_topology", "weaker_assertion", "wrong_count"):
+        for attack in ("changed_topology", "weaker_assertion", "wrong_count",
+                       "unsupported_operator"):
             wrong_doc = copy.deepcopy(control)
             wrong_case = copy.deepcopy(case)
             if attack == "changed_topology":
@@ -199,6 +211,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     "inet.networks.ppp.LinearNetwork")
             elif attack == "weaker_assertion":
                 wrong_case["assertions"][1]["expected"] = 0
+            elif attack == "unsupported_operator":
+                wrong_case["assertions"][0]["operator"] = "=="
             else:
                 wrong_doc["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 2
             with self.subTest(attack=attack), self.assertRaises(CoverageError):

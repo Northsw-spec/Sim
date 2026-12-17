@@ -12,6 +12,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from sim.assess import validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
 
 
@@ -22,6 +23,15 @@ def _native_icmp_application(identity: str, source: str, destination: str,
         "modulePath": source,
         "data": {"destinationModule": destination, "count": count},
     }
+
+
+def _native_root_single_packet_expectations() -> dict[str, Any]:
+    """Validate the exact causal PingApp rubric against the product evaluator."""
+    return validate_expectations({"schemaVersion": 1, "assertions": [
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": "=", "value": 1}
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]})
 from sim.ned_source_classification import CONTRACT_ID, load_classification  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_directed_fixture import (  # noqa: E402
@@ -296,11 +306,7 @@ def main() -> int:
     single_packet_root = copy.deepcopy(ping_root)
     single_packet_root["id"] = "general-linear-native-icmp-single-packet-control"
     single_packet_root["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
-    single_packet_expectations = {"schemaVersion": 1, "assertions": [
-        {"moduleId": "client", "moduleSuffix": "app[0]",
-         "scalar": scalar, "operator": "==", "value": 1}
-        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
-    ]}
+    single_packet_expectations = _native_root_single_packet_expectations()
     report = _verified_case(
         "general-linear-native-icmp-single-packet-control",
         single_packet_root, single_packet_expectations,

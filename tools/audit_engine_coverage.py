@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.runner_protocol import MAX_MANIFEST_BYTES  # noqa: E402
+from sim.assess import validate_expectations  # noqa: E402
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -504,9 +505,26 @@ def _assert_native_root_causal_negative_case_contract(
     if paired != document:
         _fail("native-root causal control changed more than PingApp count: " + identity)
     assertions = case.get("assertions")
+    if (not isinstance(assertions, list) or len(assertions) != 2
+            or any(not isinstance(item, dict) for item in assertions)):
+        _fail("native-root causal control needs exactly two raw counter assertions: " + identity)
+    try:
+        validate_expectations({
+            "schemaVersion": 1,
+            "assertions": [{
+                "moduleId": item.get("moduleId"),
+                **({"moduleSuffix": item["moduleSuffix"]}
+                   if "moduleSuffix" in item else {}),
+                "scalar": item.get("scalar"), "operator": item.get("operator"),
+                "value": item.get("expected"),
+            } for item in assertions],
+        })
+    except (TypeError, ValueError) as error:
+        _fail("native-root causal assertion violates the product scalar evaluator: "
+              + str(error))
     expected_scalars = [
         {"moduleId": "client", "moduleSuffix": "app[0]",
-         "scalar": scalar, "operator": "==", "expected": 1}
+         "scalar": scalar, "operator": "=", "expected": 1}
         for scalar in ("pingTxSeq:count", "pingRxSeq:count")
     ]
     actual = [
