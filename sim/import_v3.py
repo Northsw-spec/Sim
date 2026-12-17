@@ -13,8 +13,8 @@ from typing import Any
 from .domain import validate_document
 from .import_service import _mapped_value
 from .importers import (
-    ImportError as DocumentImportError, decode_upload, inspect_document,
-    review_import_coverage, validate_mapping_shapes,
+    ImportError as DocumentImportError, ImportExpansionBudget, decode_upload,
+    inspect_document, review_import_coverage, validate_mapping_shapes,
 )
 from .json_contract import loads_strict
 from .engine_readiness import engine_binding_readiness
@@ -82,6 +82,7 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         raise DocumentImportError("INVALID_IMPORT", "supply bounded files and explicit table mappings")
     inspected = {}
     size = 0
+    budget = ImportExpansionBudget()
     for incoming in files:
         name, raw = decode_upload(incoming)
         size += len(raw)
@@ -89,7 +90,7 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
             raise DocumentImportError("UPLOAD_SIZE_LIMIT", "combined source files exceed 16 MiB")
         if name in inspected:
             raise DocumentImportError("DUPLICATE_FILENAME", "source file is repeated")
-        inspected[name] = inspect_document(name, raw)
+        inspected[name] = inspect_document(name, raw, budget)
     validate_mapping_shapes(
         inspected, mappings, REQUIRED,
         {target: REQUIRED[target] | OPTIONAL[target] for target in REQUIRED},

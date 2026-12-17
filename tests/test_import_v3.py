@@ -8,11 +8,12 @@ import json
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 from xml.sax.saxutils import escape
 
 from sim.import_service import apply_import
 from sim.domain import DocumentError
-from sim.importers import ImportError as DocumentImportError
+from sim.importers import ImportError as DocumentImportError, ImportExpansionBudget
 
 ROOT=Path(__file__).resolve().parents[1]
 INV=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -64,6 +65,22 @@ def ods_upload(tables):
 
 
 class GraphImportTests(unittest.TestCase):
+    def test_apply_shares_expansion_budget_across_source_files(self):
+        columns = ["id", "kind", "properties"]
+        files = [csv_file(name, columns, []) for name in ("one.csv", "two.csv")]
+        payload = {
+            "document": graph(), "files": files,
+            "mappings": [mapping("one.csv", "elements", columns)],
+        }
+        budget = ImportExpansionBudget(max_rows=10, max_cells=8)
+        with mock.patch("sim.import_v3.ImportExpansionBudget",
+                        return_value=budget) as make_budget:
+            with self.assertRaises(DocumentImportError) as caught:
+                apply_import(payload, INV)
+        self.assertEqual(caught.exception.code, "IMPORT_CELL_LIMIT")
+        make_budget.assert_called_once_with()
+        self.assertGreater(budget.cells, 0)
+
     def test_retired_documentation_import_mode_is_rejected(self):
         with self.assertRaises(DocumentImportError):
             apply_import({

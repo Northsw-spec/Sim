@@ -19,7 +19,10 @@ from urllib.parse import parse_qs, urlsplit
 from .dhcp_capture_analysis import analyze_dhcp_pcap, decode_dhcp_pcap_upload
 from .domain import validate_document
 from .import_service import apply_import
-from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .importers import (
+    ImportError as DocumentImportError, ImportExpansionBudget, decode_upload,
+    inspect_document,
+)
 from .projects import _document_device_ids, _project_layout
 from .engine_readiness import engine_binding_readiness
 from .semantic_v3 import FACT_SCHEMAS_PATH
@@ -45,7 +48,11 @@ def dispatch_get(
 ) -> dict[str, Any]:
     """Return one JSON GET payload after transport-level authorization."""
     if path == "/api/health":
-        return {"status": "ready", "engine": state.engine_info(), "product": "Sim"}
+        # Liveness is cheap; checking the pinned engine hashes is an explicit,
+        # separate operation because it reads every native artifact.
+        return {"status": "ready", "product": "Sim"}
+    if path == "/api/engine/verification":
+        return state.engine_info()
     if path == "/api/fact-schema-v3":
         return json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
     if path == "/api/capabilities":
@@ -111,7 +118,7 @@ def dispatch_post(
 ) -> tuple[HTTPStatus, dict[str, Any]]:
     """Return (HTTP status, response) for one authorized JSON POST."""
     if path == "/api/auth/check":
-        return HTTPStatus.OK, {"authenticated": True, "engine": state.engine_info()}
+        return HTTPStatus.OK, {"authenticated": True}
     if path == "/api/ui/session":
         if set(payload) != {"action", "tabId"}:
             raise ValueError("browser lease accepts only action and tabId")
@@ -166,7 +173,6 @@ def dispatch_post(
             "excludesViewLayout": True,
         }
     if path == "/api/runs":
-        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_run(payload)
     if path == "/api/probes/icmp":
         _require_product_v3(payload.get("document"))
@@ -183,6 +189,7 @@ def dispatch_post(
         reports = []
         names: set[str] = set()
         total = 0
+        budget = ImportExpansionBudget()
         for item in files:
             name, raw = decode_upload(item)
             if name in names:
@@ -196,7 +203,7 @@ def dispatch_post(
                 raise DocumentImportError(
                     "UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB",
                 )
-            reports.append(inspect_document(name, raw))
+            reports.append(inspect_document(name, raw, budget))
         return HTTPStatus.OK, {"files": reports}
     if path == "/api/import/apply":
         return HTTPStatus.OK, apply_import(payload, state.inventory)

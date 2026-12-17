@@ -106,8 +106,12 @@ Varje dynamisk endpoint matchar en **hel URI-sökväg**; okända,
 delvis matchade eller extra nästlade rutter ger 404 i stället för att
 förväxlas med ett run-ID eller projekt-ID. JSON-valideringen är
 oförändrat strikt och enbart `/api/health` är avsiktligt publik
-i den lokala appen. `/api/runs/<id>/evidence` är fortfarande en
-separat streamingväg som inte gör om råbevis till JSON.
+i den lokala appen. Den hälsokontrollen rapporterar bara att API-processen
+svarar; `/api/engine/verification` gör den separata, dyrare hashkontrollen av
+de pinnade motorfilerna. `/api/auth/check` kontrollerar bara lokal åtkomst.
+`POST /api/runs` låter `AppState.start_run` äga samma v3-/referensvalidering
+för både HTTP och direkta produktanrop. `/api/runs/<id>/evidence` är fortfarande
+en separat streamingväg som inte gör om råbevis till JSON.
 
 Den kanoniska nätverksmotorn och evidensgrindarna ändras inte av
 HTTP-omstruktureringen. Produkt- och HTTP-regressioner verifierar

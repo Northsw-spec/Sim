@@ -617,7 +617,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         # direct AppState calls before v3 validation, compilation or run-storage
         # allocation. Catalogue references and repair candidates also use their
         # declared v3 sources and retain separate source/oracle provenance.
-        if has_document and not has_scenario:
+        if has_document:
             _require_product_v3(request["document"])
         # Reject malformed models and unbound versioned protocol facts BEFORE allocating
         # run storage, starting a worker, or launching an expensive external engine.

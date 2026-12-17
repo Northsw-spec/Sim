@@ -16,6 +16,7 @@ import re
 import zipfile
 from pathlib import PurePosixPath
 from typing import Any
+from xml.parsers import expat
 from xml.etree import ElementTree as ET
 
 
@@ -29,7 +30,8 @@ MAX_XLSX_WORKSHEETS = 32
 MAX_XML_BYTES = 24 * 1024 * 1024
 MAX_IMPORT_MAPPINGS = 50
 MAX_IMPORT_RECORDS = 50_000
-CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
+MAX_IMPORT_EXPANDED_CELLS = 250_000
+CELL_REF = re.compile(r"^([A-Z]+)([1-9][0-9]*)$")
 
 
 class ImportError(ValueError):
@@ -39,28 +41,93 @@ class ImportError(ValueError):
         self.message = message
 
 
+class ImportExpansionBudget:
+    """One bounded expansion budget shared across a complete import operation."""
+
+    def __init__(
+        self, *, max_rows: int = MAX_IMPORT_RECORDS,
+        max_cells: int = MAX_IMPORT_EXPANDED_CELLS,
+    ) -> None:
+        if (type(max_rows) is not int or max_rows < 1
+                or type(max_cells) is not int or max_cells < 1):
+            raise ValueError("import expansion limits must be positive integers")
+        self.max_rows = max_rows
+        self.max_cells = max_cells
+        self.rows = 0
+        self.cells = 0
+
+    def consume_rows(self, count: int, context: str) -> None:
+        if type(count) is not int or count < 0 or self.rows + count > self.max_rows:
+            raise ImportError(
+                "IMPORT_ROW_LIMIT",
+                f"{context} exceeds the combined {self.max_rows}-row import limit",
+            )
+        self.rows += count
+
+    def consume_cells(self, count: int, context: str) -> None:
+        if type(count) is not int or count < 0 or self.cells + count > self.max_cells:
+            raise ImportError(
+                "IMPORT_CELL_LIMIT",
+                f"{context} exceeds the combined {self.max_cells}-cell import limit",
+            )
+        self.cells += count
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def _column_index(reference: str) -> int:
-    match = CELL_REF.fullmatch(reference.upper())
+    match = CELL_REF.fullmatch(reference.upper()) if reference.isascii() else None
     if not match:
         raise ImportError("INVALID_CELL_REFERENCE", f"unsupported spreadsheet cell reference {reference!r}")
+    column, row = match.groups()
+    if len(column) > 3:
+        raise ImportError("TABLE_COLUMN_LIMIT", f"spreadsheet cell reference {reference!r} exceeds the column limit")
+    if len(row) > len(str(MAX_TABLE_ROWS)):
+        raise ImportError("TABLE_ROW_LIMIT", f"spreadsheet cell reference {reference!r} exceeds the row limit")
+    if int(row) > MAX_TABLE_ROWS:
+        raise ImportError("TABLE_ROW_LIMIT", f"spreadsheet cell reference {reference!r} exceeds the row limit")
     value = 0
-    for character in match.group(1):
+    for character in column:
         value = value * 26 + ord(character) - 64
+    if value > MAX_TABLE_COLUMNS:
+        raise ImportError("TABLE_COLUMN_LIMIT", f"spreadsheet cell reference {reference!r} exceeds the column limit")
     return value - 1
+
+
+def _bounded_repeat(raw: str, maximum: int, code: str, context: str) -> int:
+    """Parse an ODS repeat count without converting an unbounded digit string."""
+    if not raw or not raw.isascii() or not raw.isdigit():
+        raise ImportError("INVALID_REPEAT_COUNT", f"{context} has an invalid repeat count")
+    significant = raw.lstrip("0") or "0"
+    if len(significant) > len(str(maximum)):
+        raise ImportError(code, f"{context} exceeds its expansion limit")
+    value = int(significant)
+    if not 1 <= value <= maximum:
+        raise ImportError(code, f"{context} exceeds its expansion limit")
+    return value
 
 
 def _parse_xml(data: bytes, member: str) -> ET.Element:
     if len(data) > MAX_XML_BYTES:
         raise ImportError("XML_TOO_LARGE", f"{member} exceeds the XML size limit")
-    upper = data.upper()
-    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+    def reject_declaration(*_args: Any) -> None:
         raise ImportError("UNSAFE_XML", f"{member} contains a document type or entity declaration")
+
+    # Expat recognizes the XML encoding from its BOM/signature/declaration, so
+    # this rejects markup declarations in UTF-8, UTF-16 and UTF-32 alike.
+    declaration_guard = expat.ParserCreate()
+    declaration_guard.StartDoctypeDeclHandler = reject_declaration
+    declaration_guard.EntityDeclHandler = reject_declaration
+    declaration_guard.ExternalEntityRefHandler = reject_declaration
     try:
+        declaration_guard.Parse(data, True)
         return ET.fromstring(data)
+    except ImportError:
+        raise
+    except expat.ExpatError as error:
+        raise ImportError("INVALID_XML", f"{member}: {error}") from error
     except ET.ParseError as error:
         raise ImportError("INVALID_XML", f"{member}: {error}") from error
 
@@ -111,29 +178,42 @@ def _member(archive: zipfile.ZipFile, name: str) -> bytes:
 
 def _flatten_xlsx_cell(cell: ET.Element, shared: list[str], sheet_name: str, row_number: int) -> dict[str, Any]:
     reference = cell.attrib.get("r", "")
+    column_index = _column_index(reference)
+    reference_row = int(CELL_REF.fullmatch(reference.upper()).group(2))
+    if reference_row != row_number:
+        raise ImportError("INVALID_CELL_REFERENCE", f"cell {sheet_name}!{reference} does not match its row")
     formula_node = cell.find("{*}f")
     value_node = cell.find("{*}v")
     kind = cell.attrib.get("t", "n")
-    formula = formula_node.text if formula_node is not None else None
-    if formula is not None:
+    formula = (formula_node.text or "FORMULA_NOT_EXECUTED") if formula_node is not None else None
+    if formula_node is not None:
         value: str | None = None
     elif kind == "inlineStr":
         value = "".join(node.text or "" for node in cell.findall(".//{*}t"))
     elif value_node is None:
         value = None
     elif kind == "s":
+        raw_index = value_node.text or ""
         try:
-            value = shared[int(value_node.text or "")]
+            if not raw_index.isascii() or not raw_index.isdigit():
+                raise ValueError("shared string index is not a nonnegative integer")
+            string_index = int(raw_index)
+            if string_index >= len(shared):
+                raise IndexError("shared string index is outside the table")
+            value = shared[string_index]
         except (ValueError, IndexError) as error:
             raise ImportError("INVALID_SHARED_STRING", f"bad shared string index at {sheet_name}!{reference}") from error
     elif kind == "b":
         value = "TRUE" if value_node.text == "1" else "FALSE"
     else:
         value = value_node.text
-    return {"columnIndex": _column_index(reference), "value": value, "formula": formula, "location": f"{sheet_name}!{reference or f'row{row_number}'}"}
+    return {"columnIndex": column_index, "value": value, "formula": formula, "location": f"{sheet_name}!{reference}"}
 
 
-def _make_table(name: str, rows: list[list[dict[str, Any]]], source_sheet: str) -> dict[str, Any]:
+def _make_table(
+    name: str, rows: list[list[dict[str, Any]]], source_sheet: str,
+    budget: ImportExpansionBudget | None = None,
+) -> dict[str, Any]:
     nonempty = next((row for row in rows if any(cell.get("value") not in (None, "") or cell.get("formula") for cell in row)), [])
     if not nonempty:
         return {"name": name, "sheet": source_sheet, "headers": [], "rows": []}
@@ -144,11 +224,17 @@ def _make_table(name: str, rows: list[list[dict[str, Any]]], source_sheet: str) 
     for cell in nonempty:
         headers[cell["columnIndex"]] = cell.get("value") or ("FORMULA_NOT_EXECUTED" if cell.get("formula") else "")
     header_line = nonempty[0].get("rowNumber", 1)
-    data_rows = []
+    data_rows: list[tuple[int, list[dict[str, Any]]]] = []
     for row in rows:
         row_number = row[0].get("rowNumber", 0) if row else 0
-        if row_number <= header_line:
+        if (row_number <= header_line
+                or not any(cell.get("value") not in (None, "") or cell.get("formula") for cell in row)):
             continue
+        data_rows.append((row_number, row))
+    if budget is not None:
+        budget.consume_cells(width * (1 + 2 * len(data_rows)), f"{name} table materialization")
+    output_rows = []
+    for row_number, row in data_rows:
         values: list[str | None] = [None] * width
         cells = [None] * width
         formulas: dict[int, str] = {}
@@ -162,12 +248,11 @@ def _make_table(name: str, rows: list[list[dict[str, Any]]], source_sheet: str) 
             cells[index] = cell.get("location")
             if cell.get("formula") is not None:
                 formulas[index] = cell["formula"]
-        if any(value not in (None, "") for value in values) or formulas:
-            data_rows.append({"rowNumber": row_number, "values": values, "cells": cells, "formulas": formulas})
-    return {"name": name, "sheet": source_sheet, "headers": headers, "headerRow": header_line, "rows": data_rows}
+        output_rows.append({"rowNumber": row_number, "values": values, "cells": cells, "formulas": formulas})
+    return {"name": name, "sheet": source_sheet, "headers": headers, "headerRow": header_line, "rows": output_rows}
 
 
-def _inspect_xlsx(data: bytes) -> list[dict[str, Any]]:
+def _inspect_xlsx(data: bytes, budget: ImportExpansionBudget) -> list[dict[str, Any]]:
     archive = _archive(data)
     try:
         names = {item.filename for item in archive.infolist()}
@@ -190,18 +275,30 @@ def _inspect_xlsx(data: bytes) -> list[dict[str, Any]]:
             if member_name.startswith("../") or member_name not in names:
                 raise ImportError("INVALID_WORKSHEET_PATH", f"worksheet {title!r} has an unsafe or missing target")
             root = _parse_xml(_member(archive, member_name), member_name)
+            row_elements = root.findall(".//{*}sheetData/{*}row")
+            if len(row_elements) > MAX_TABLE_ROWS:
+                raise ImportError("TABLE_ROW_LIMIT", f"worksheet {title!r} contains more than {MAX_TABLE_ROWS} rows")
             rows = []
-            for row_element in root.findall(".//{*}sheetData/{*}row"):
-                row_number = int(row_element.attrib.get("r", len(rows) + 1))
-                if row_number > MAX_TABLE_ROWS:
-                    raise ImportError("TABLE_ROW_LIMIT", f"worksheet {title!r} exceeds {MAX_TABLE_ROWS} rows")
+            previous_row_number = 0
+            for row_element in row_elements:
+                row_number = _bounded_repeat(
+                    row_element.attrib.get("r", str(previous_row_number + 1)),
+                    MAX_TABLE_ROWS, "TABLE_ROW_LIMIT", f"worksheet {title!r}",
+                )
+                if row_number <= previous_row_number:
+                    raise ImportError("INVALID_ROW_REFERENCE", f"worksheet {title!r} row references are not strictly increasing")
+                previous_row_number = row_number
+                budget.consume_rows(1, f"worksheet {title!r}")
                 row = []
-                for cell in row_element.findall("{*}c"):
+                for cell in row_element:
+                    if cell.tag.rsplit("}", 1)[-1] != "c":
+                        continue
+                    budget.consume_cells(1, f"worksheet {title!r}")
                     item = _flatten_xlsx_cell(cell, shared, title, row_number)
                     item["rowNumber"] = row_number
                     row.append(item)
                 rows.append(row)
-            tables.append(_make_table(f"{title}", rows, title))
+            tables.append(_make_table(f"{title}", rows, title, budget))
         if not tables:
             raise ImportError("NO_WORKSHEETS", "XLSX workbook contains no readable worksheets")
         return tables
@@ -229,7 +326,7 @@ def _ods_value(cell: ET.Element) -> tuple[str | None, str | None]:
     return ("\n".join(paragraphs) if paragraphs else None), None
 
 
-def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
+def _inspect_ods(data: bytes, budget: ImportExpansionBudget) -> list[dict[str, Any]]:
     archive = _archive(data)
     try:
         content = _parse_xml(_member(archive, "content.xml"), "content.xml")
@@ -242,17 +339,25 @@ def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
             rows: list[list[dict[str, Any]]] = []
             row_number = 0
             for row_element in table.findall("table:table-row", NS):
-                repeat_rows = int(row_element.attrib.get(f"{{{NS['table']}}}number-rows-repeated", "1"))
-                if repeat_rows < 1 or row_number + repeat_rows > MAX_TABLE_ROWS:
+                repeat_rows = _bounded_repeat(
+                    row_element.attrib.get(f"{{{NS['table']}}}number-rows-repeated", "1"),
+                    MAX_TABLE_ROWS, "TABLE_ROW_LIMIT", f"worksheet {sheet_name!r}",
+                )
+                if row_number + repeat_rows > MAX_TABLE_ROWS:
                     raise ImportError("TABLE_ROW_LIMIT", f"worksheet {sheet_name!r} exceeds {MAX_TABLE_ROWS} rows")
+                budget.consume_rows(repeat_rows, f"worksheet {sheet_name!r}")
                 cells = []
                 column_number = 0
-                for cell in list(row_element):
+                for cell in row_element:
                     if cell.tag not in {f"{{{NS['table']}}}table-cell", f"{{{NS['table']}}}covered-table-cell"}:
                         continue
-                    repeat_columns = int(cell.attrib.get(f"{{{NS['table']}}}number-columns-repeated", "1"))
-                    if repeat_columns < 1 or column_number + repeat_columns > MAX_TABLE_COLUMNS:
+                    repeat_columns = _bounded_repeat(
+                        cell.attrib.get(f"{{{NS['table']}}}number-columns-repeated", "1"),
+                        MAX_TABLE_COLUMNS, "TABLE_COLUMN_LIMIT", f"worksheet {sheet_name!r}",
+                    )
+                    if column_number + repeat_columns > MAX_TABLE_COLUMNS:
                         raise ImportError("TABLE_COLUMN_LIMIT", f"worksheet {sheet_name!r} exceeds {MAX_TABLE_COLUMNS} columns")
+                    budget.consume_cells(repeat_rows * repeat_columns, f"worksheet {sheet_name!r}")
                     value, formula = _ods_value(cell)
                     for _ in range(repeat_columns):
                         cells.append({
@@ -267,7 +372,7 @@ def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
                     current_row = row_number + repeated + 1
                     rows.append([{**cell, "rowNumber": current_row, "location": f"{sheet_name}!R{current_row}C{cell['columnIndex'] + 1}"} for cell in cells])
                 row_number += repeat_rows
-            tables.append(_make_table(sheet_name, rows, sheet_name))
+            tables.append(_make_table(sheet_name, rows, sheet_name, budget))
         if not tables:
             raise ImportError("NO_WORKSHEETS", "ODS workbook contains no readable worksheets")
         return tables
@@ -275,7 +380,7 @@ def _inspect_ods(data: bytes) -> list[dict[str, Any]]:
         archive.close()
 
 
-def _inspect_csv(data: bytes, file_name: str) -> list[dict[str, Any]]:
+def _inspect_csv(data: bytes, file_name: str, budget: ImportExpansionBudget) -> list[dict[str, Any]]:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
@@ -293,6 +398,8 @@ def _inspect_csv(data: bytes, file_name: str) -> list[dict[str, Any]]:
                 raise ImportError("TABLE_ROW_LIMIT", f"CSV exceeds {MAX_TABLE_ROWS} rows")
             if len(raw) > MAX_TABLE_COLUMNS:
                 raise ImportError("TABLE_COLUMN_LIMIT", f"CSV exceeds {MAX_TABLE_COLUMNS} columns")
+            budget.consume_rows(1, file_name)
+            budget.consume_cells(len(raw), file_name)
             cells = []
             for column_index, value in enumerate(raw):
                 formula = value if value.startswith("=") else None
@@ -300,23 +407,30 @@ def _inspect_csv(data: bytes, file_name: str) -> list[dict[str, Any]]:
             rows.append(cells)
     except csv.Error as error:
         raise ImportError("INVALID_CSV", f"invalid CSV record: {error}") from error
-    table = _make_table(file_name, rows, file_name)
+    table = _make_table(file_name, rows, file_name, budget)
     table["delimiter"] = delimiter
     return [table]
 
 
-def inspect_document(file_name: str, data: bytes) -> dict[str, Any]:
+def inspect_document(
+    file_name: str, data: bytes,
+    budget: ImportExpansionBudget | None = None,
+) -> dict[str, Any]:
     if not isinstance(file_name, str) or not file_name or len(file_name) > 255 or any(char in file_name for char in ("/", "\\", "\x00")):
         raise ImportError("INVALID_FILENAME", "provide a plain file name without path components")
     if not data or len(data) > MAX_UPLOAD_BYTES:
         raise ImportError("UPLOAD_SIZE_LIMIT", f"file must be between 1 byte and {MAX_UPLOAD_BYTES} bytes")
+    if budget is None:
+        budget = ImportExpansionBudget()
+    if not isinstance(budget, ImportExpansionBudget):
+        raise TypeError("budget must be an ImportExpansionBudget")
     suffix = file_name.lower().rsplit(".", 1)[-1] if "." in file_name else ""
     if suffix == "csv":
-        tables = _inspect_csv(data, file_name)
+        tables = _inspect_csv(data, file_name, budget)
     elif suffix == "xlsx":
-        tables = _inspect_xlsx(data)
+        tables = _inspect_xlsx(data, budget)
     elif suffix == "ods":
-        tables = _inspect_ods(data)
+        tables = _inspect_ods(data, budget)
     else:
         raise ImportError("UNSUPPORTED_FILE_TYPE", "supported import formats are CSV, XLSX, and ODS")
     return {"fileName": file_name, "sha256": sha256(data), "sizeBytes": len(data), "tables": tables}

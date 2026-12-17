@@ -133,6 +133,73 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/projects/migrate",
                     {"document": {"schemaVersion": 1}})[0], 404)
 
+    def test_reference_scenario_run_without_document_is_accepted_over_http(self):
+        def finish_without_native_run(run_id, _request, _run_root, **_kwargs):
+            self.state.runs[run_id]["status"] = "ENGINE_ERROR"
+            self.state._persist_run(self.state.runs[run_id])
+
+        with mock.patch.object(self.state, "_run_worker",
+                               side_effect=finish_without_native_run):
+            status, response = self.call("POST", "/api/runs",
+                                         {"scenarioId": "direct-hosts"})
+        self.assertEqual(status, 202, response)
+        self.assertEqual(response["scenarioId"], "direct-hosts")
+        self.assertEqual(response["evaluationMode"], "REFERENCE")
+        self.assertRegex(response["id"], r"^[a-f0-9]{32}$")
+        self.state.workers[response["id"]].join(timeout=3)
+        self.assertEqual(self.state.get_run(response["id"])["status"], "ENGINE_ERROR")
+
+    def test_health_is_cheap_and_engine_verification_is_explicit(self):
+        with mock.patch.object(self.state, "engine_info",
+                               side_effect=AssertionError("health hashed engine files")) as verify:
+            status, health = self.call("GET", "/api/health", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(health, {"status": "ready", "product": "Sim"})
+        verify.assert_not_called()
+
+        expected = {"available": False, "engineArtifactsMatchInventory": False}
+        with mock.patch.object(self.state, "engine_info", return_value=expected) as verify:
+            status, engine = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertEqual(engine, expected)
+        verify.assert_called_once_with()
+
+    def test_engine_verification_http_status_changes_when_a_pinned_file_changes(self):
+        root = self.state.engine_root
+        files = {
+            "library": root / "inet-4.7.0/src/libINET.so",
+            "opp_run": root / "omnetpp-6.4.0/bin/opp_run",
+            "opp_env": root / "opp-env-venv/bin/opp_env",
+            "activate": root / "activate.sh",
+        }
+        for path in files.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(path.name.encode("utf-8"))
+        files["opp_run"].chmod(0o700)
+        hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest()
+                  for name, path in files.items()}
+        self.state.inventory["inet"]["sharedLibrary"].update(
+            {"path": "src/libINET.so", "sha256": hashes["library"]})
+        self.state.inventory["engineArtifacts"] = {
+            "inetLibrarySha256": hashes["library"],
+            "oppRunPath": "omnetpp-6.4.0/bin/opp_run",
+            "oppRunSha256": hashes["opp_run"],
+            "oppEnvPath": "opp-env-venv/bin/opp_env",
+            "oppEnvSha256": hashes["opp_env"],
+            "activateScriptSha256": hashes["activate"],
+        }
+        status, verified = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertTrue(verified["available"])
+        self.assertTrue(verified["engineArtifactsMatchInventory"])
+
+        files["opp_env"].write_bytes(b"changed pinned opp_env")
+        status, changed = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertTrue(changed["available"])
+        self.assertFalse(changed["engineArtifactsMatchInventory"])
+        self.assertNotEqual(changed["engineArtifactHashes"]["opp_env"], hashes["opp_env"])
+
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
         self.assertEqual(self.call("POST", "/api/auth/check", {})[0], 200)
@@ -277,6 +344,24 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("Load rejection", response["error"]["message"])
         self.assertEqual(self.call("GET", "/api/projects")[1]["items"], [])
+
+    def test_import_preview_shares_expansion_budget_across_files(self):
+        from sim.importers import ImportExpansionBudget
+
+        files = [
+            {"fileName": name, "contentBase64": base64.b64encode(
+                b"id,name\nnode-a,Alpha\n").decode("ascii")}
+            for name in ("one.csv", "two.csv")
+        ]
+        budget = ImportExpansionBudget(max_rows=20, max_cells=15)
+        with mock.patch("sim.app_routes.ImportExpansionBudget",
+                        return_value=budget) as make_budget:
+            status, response = self.call("POST", "/api/import/inspect",
+                                         {"files": files})
+        self.assertEqual(status, 422, response)
+        self.assertEqual(response["error"]["code"], "IMPORT_CELL_LIMIT")
+        make_budget.assert_called_once_with()
+        self.assertGreater(budget.cells, 0)
 
     def test_duplicate_import_names_are_rejected(self):
         contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
