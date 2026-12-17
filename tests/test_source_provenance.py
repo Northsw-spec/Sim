@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import json
+import py_compile
+import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -112,6 +116,8 @@ class SourceProvenanceTests(unittest.TestCase):
                     return SHA + "\n"
                 if "--show-current" in command:
                     return "feature/protocol-neutral-domain-v3\n"
+                if "ls-files" in command:
+                    return b""
                 return " M sim/app.py\n"
             with mock.patch("sim.source_provenance.subprocess.check_output",
                             side_effect=dirty_git):
@@ -130,6 +136,8 @@ class SourceProvenanceTests(unittest.TestCase):
                     return SHA + "\n"
                 if "--show-current" in command:
                     return "feature/protocol-neutral-domain-v3\n"
+                if "ls-files" in command:
+                    return b""
                 return ""
             with mock.patch("sim.source_provenance.subprocess.check_output",
                             side_effect=clean_git):
@@ -139,6 +147,81 @@ class SourceProvenanceTests(unittest.TestCase):
             self.assertTrue(found["sourceStateVerified"])
             self.assertTrue(found["workingTreeClean"])
             self.assertIsNone(found["sourceManifestSha256"])
+
+    def test_clean_git_status_with_ignored_bytecode_is_not_verified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "sim").mkdir()
+            (root / ".gitignore").write_text("__pycache__/\n*.pyc\n", encoding="utf-8")
+            (root / "sim/__init__.py").write_text("", encoding="utf-8")
+            (root / "sim/worker.py").write_text("VALUE = 'source'\n", encoding="utf-8")
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", "-C", str(root), *args], check=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True,
+                ).stdout
+
+            git("init", "-q")
+            git("config", "user.name", "provenance test")
+            git("config", "user.email", "provenance@example.invalid")
+            git("add", ".gitignore", "sim")
+            git("commit", "-qm", "tracked source")
+            cache = root / "sim/__pycache__"
+            cache.mkdir()
+            (cache / "worker.cpython-313.pyc").write_bytes(b"replacement bytecode")
+
+            self.assertEqual(git("status", "--porcelain"), "")
+            found = source_provenance(root)
+            self.assertEqual(found["provenanceMode"], "GIT_CHECKOUT")
+            self.assertTrue(found["gitWorkingTreeClean"])
+            self.assertFalse(found["workingTreeClean"])
+            self.assertEqual(found["ignoredBytecodeCount"], 1)
+            self.assertFalse(found["sourceStateVerified"])
+
+    def test_source_launch_mode_cannot_load_ignored_pyc_shadow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            module = root / "shadow.py"
+            module.write_text("VALUE = 'other'\n", encoding="utf-8")
+            cache = root / "__pycache__" / f"shadow.{sys.implementation.cache_tag}.pyc"
+            py_compile.compile(str(module), cfile=str(cache), doraise=True)
+            timestamp, size = struct.unpack("<II", cache.read_bytes()[8:16])
+            module.write_text("VALUE = 'clean'\n", encoding="utf-8")
+            os.utime(module, (timestamp, timestamp))
+            self.assertEqual(len("VALUE = 'other'\n"), len("VALUE = 'clean'\n"))
+            self.assertEqual(size, module.stat().st_size)
+
+            script = (
+                "import os,sys; sys.path.insert(0,sys.argv[1]); "
+                "sys.dont_write_bytecode=True; sys.pycache_prefix=os.devnull; "
+                "import shadow; print(shadow.VALUE)"
+            )
+            test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+            test_env.pop("PYTHONPYCACHEPREFIX", None)
+            result = subprocess.run(
+                [sys.executable, "-c", script, str(root)], check=True,
+                capture_output=True, text=True,
+                env=test_env,
+            )
+            self.assertEqual(result.stdout.strip(), "clean")
+
+            # The cache is a real timestamp-valid shadow, so ordinary imports
+            # execute it even though a later Git status can be clean.
+            ordinary = subprocess.run(
+                [sys.executable, "-c",
+                 "import sys; sys.path.insert(0,sys.argv[1]); import shadow; print(shadow.VALUE)",
+                 str(root)], check=True, capture_output=True, text=True,
+                env=test_env,
+            )
+            self.assertEqual(ordinary.stdout.strip(), "other")
+
+    def test_supported_entrypoints_disable_local_bytecode_reads(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("tools/run_local.py", "tools/run_scenario.py", "tools/verify_evidence.py"):
+            with self.subTest(name=name):
+                self.assertIn("sys.pycache_prefix = os.devnull", (root / name).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

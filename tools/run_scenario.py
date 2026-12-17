@@ -24,6 +24,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+# Read product modules from source, never workspace bytecode; otherwise a
+# Git-ignored .pyc could replace a clean module before provenance is evaluated.
+# Also avoid creating new ignored caches.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+sys.dont_write_bytecode = True
+sys.pycache_prefix = os.devnull
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))

@@ -30,6 +30,8 @@ jobs:
   linux-archive:
     name: Linux x86_64 app + pinned compiled INET (Debian 13)
     runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     container:
       image: debian:trixie
     timeout-minutes: 18

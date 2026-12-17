@@ -86,3 +86,23 @@ intentionally runs Python without the launcher and generates bytecode
 under the installation must remove that cache and reverify the source
 before it can again claim `VERIFIED_LINUX_BUNDLE`. No signed supply-chain
 attestation is implied.
+
+## Git checkout execution
+
+`git status --porcelain` does not report ignored bytecode. Checkout
+provenance therefore also inventories tracked and ignored `__pycache__`,
+`.pyc`, and `.pyo` paths. If any are present, `workingTreeClean` and
+`sourceStateVerified` are false even when Git reports an otherwise clean
+worktree. The supported local launcher, scenario runner and evidence verifier
+set `sys.pycache_prefix` to `/dev/null` before importing product modules, so
+Python reads those modules from source instead of consulting workspace
+`__pycache__` files. They also set `PYTHONDONTWRITEBYTECODE=1` to avoid new
+caches; CI Python jobs set the same no-write option.
+
+This verifies the checked-out files and the absence of Git-hidden Python
+bytecode at the time of the check. It does not authenticate the Python
+interpreter, operating system, host, installed dependencies, native loader,
+or code that ran before the verifier was imported; a local actor able to
+change the process or files after the check is also outside this guarantee.
+Release authenticity still requires a separately trusted external
+attestation.

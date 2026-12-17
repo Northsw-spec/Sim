@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 180
     env:
       EXPECTED_HEAD_SHA: ${{ github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Install pinned-runtime Linux dependencies
         env:

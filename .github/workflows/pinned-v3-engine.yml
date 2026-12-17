@@ -26,6 +26,7 @@ jobs:
     name: Real OMNeT++/INET v3 integration (not an emulator)
     env:
       VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
