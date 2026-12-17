@@ -17,14 +17,118 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.11
-**Datum:** 2026-12-14
+**Version:** 1.12
+**Datum:** 2026-12-17
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
 **Bindande omfattningsbeslut 2026-12-13:** Sim är en **gratis, icke-kommersiell** produkt. Arbeten om kommersiell licensiering, kommersiell distribution och yrkesmässig användning ingår inte i produktplanen och får inte läggas tillbaka som P1-blockerare utan nytt uttryckligt användarbeslut. Befintliga licensnotiser, motsvarande källkod och komponentvillkor ska fortsatt respekteras vid eventuell spridning; omfattningsbeslutet är inte en befrielse från tillämpliga villkor.
 
 **Aktuell statusreferens:** `P0-CI-GOVERNANCE` är **DONE** efter att [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades och Static CI, Linux-bygge samt riktig pinned OMNeT++/INET-matris passerade på exakt `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. Branchskyddet är aktivt via [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914). Produktfasen `P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS** i [Draft PR #6](https://github.com/Northsw-spec/Sim/pull/6). [PR #5](https://github.com/Northsw-spec/Sim/pull/5) är mergad och övergångsbranchen är borttagen. Merge och fasavslut kräver ägarens uttryckliga godkännande. Slutliga SHA-/CI-/regeldetaljer finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
+
+## Aktiv renoveringsplan – produktarkitektur och kodkvalitet
+
+**Ägarens prioritering 2026-12-17.** Renovera produktkoden före fortsatt utbyggnad och längre stabilitetsprov. Arbeta i befintliga Draft PR #6 på `feature/p1-integrated-acceptance`. P1 förblir pågående. Planen ger ingen automatisk rätt att mergea, ändra main, skapa en ny PR eller försvaga obligatoriska grindar. Läs även MASTERPROMPT.md och docs/CURRENT_PHASE.md.
+
+### Mål och utgångsläge
+
+Målet är en enklare, korrekt och underhållbar produkt med tydligt ägarskap, verkliga funktioner och spårbara bevis. Färre rader är ett möjligt resultat. Radantal är inget acceptanskriterium.
+
+Vid källträdet `aca4d0c` räknades 22 970 rader i sim/, 8 219 i webapp/, 12 276 i tools/ och 32 370 i tests/. Mätningen omfattade spårade filer med ändelserna py, js, ts, css, html, cc, cpp, h och hpp. Den inkluderar tomrader, kommentarer, HTML och eventuell tredjepartskod i dessa kataloger. Dokumentation, binärer och övriga kataloger ingår inte. Cirka 43 500 rader avser här sim/, webapp/ och tools/ tillsammans. Verktyg ska särredovisas från levererad produktkod. Upprepa mätningen på aktuell HEAD och skilj egen kod från levererad tredjepart innan förändringar bedöms.
+
+Utgångspunkten är riktad renovering. V3, EngineIR och den enda OMNeT++/INET-motorn behålls så länge en genomgång av verkliga fel inte visar att en större förändring behövs. Native-root-ägarskap och compile-manifest har redan rapporterats korrigerade. Verifiera dem på aktuell kod innan de ändras. Den rapporterade statusen är en ledtråd som måste kontrolleras.
+
+### Konkreta granskningspunkter
+
+Följande är kontrollpunkter från den tidigare granskningen. Flera har enligt senare kodändringar redan fått korrigeringar. Verifiera dem på aktuell HEAD och registrera utfallet innan ytterligare ändringar görs.
+
+| Område | Kontroll och acceptans |
+|---|---|
+| Scenarier och reparation | Reproducera det tidigare API-svaret 400 och kontrollera att samtliga fem berörda v3-reparationspolicyer kan väljas och behandlas genom rätt UI/API-kontrakt. Kontrollera även avslag för fel policy och oförändrad källdokumentation. |
+| ODS och XLSX | Prova stora upprepningar och sammanlagd expansionsbudget i ODS. Prova XLSX-formler med saknat eller tomt cachevärde. Verifiera att formeln identifieras och aldrig exekveras eller tyst behandlas som en vanlig cell. |
+| XML | Prova DTD och entiteter i både UTF-8 och UTF-16. Kontrollera att parsern stoppar dem innan expansion och att vanliga dokument fortsatt fungerar. |
+| Källproveniens | Prova ignorerad eller manipulerad bytekod, ändrade källor och felaktig paketidentitet. Verifiera att körning och replay inte godkänner obunden kod. |
+| Health | Mät upprepade health-anrop med kall och varm cache. Undersök vilka stora motorfiler som hashas och när. Bevara integritetskontroller vid exekvering när onödigt arbete tas bort. |
+| Ansvar och storlek | Vid mätbaslinjen omfattade sim/app.py cirka 1 200 rader och webapp/legacy/sim-import.js cirka 1 180. Följ deras faktiska anrop och skilj ansvar som ändras av olika skäl. Filstorlek ensam visar inget fel. |
+
+### Arbetsregler
+
+- Börja med produktens verkliga körvägar. Följ källa, validering, adapter, kompilering, körning, observation, replay och UI. För varje fel anges fil och symbol, reproduktion, konsekvens, rotorsak och regressionstest.
+- Klassificera fynd som bekräftat, motbevisat, redan åtgärdat eller ännu oklart. Ange allvar och berörda beroenden. Prioritera dataförlust, säkerhetsbrister och falska beteendebevis före struktur och läsbarhet.
+- Bevara beslutad funktionalitet, versionsbundna kontrakt, användardata och det enda publika v3-gränssnittet. Ändra gränser stegvis med tester. Undvik parallella produktvägar och tillfälliga adaptrar som blir permanenta.
+- Lägg ansvar där det hör hemma. Inför ingen ny klass, tjänst eller modul utan ett konkret ansvar. Flytta inte komplexitet till ett nytt stort hjälplager. Ta bort oanvänd kod först när anrop, paketering och kompatibilitet kontrollerats.
+- Hitta aldrig på kablar, portar, adresser, routes eller andra nätverksfakta. Visa saknad eller motstridig källa och blockera berörd exekvering. Layout ändrar bara presentation.
+- Förändra inte testernas förväntningar för att dölja produktfel. Skilj produktfel, testfel och miljöfel genom reproduktion. Ingen påhittad native-evidens.
+
+### Steg 1 – Inventera och fastställ prioritering
+
+1. Kontrollera PR, branch, exakt SHA och ren arbetskopia. Identifiera nya commits sedan mätbaslinjen. Samordna med pågående arbete så att inga ändringar skrivs över.
+2. Kartlägg beroenden och anrop mellan domän, import, UI, adapter, runner, lagring och verifiering. Lista stora filer och funktioner, duplicerade regler, importcykler och oanvända vägar. Särredovisa testkod, verktyg och tredjepart.
+3. Granska tidigare rapporterade problem på nytt. Kontrollera scenarioreparation och UI/API-policyer, ODS-expansion och XLSX-formler, XML med UTF-16 och DTD, bytekod och källproveniens samt kostnaden för health-kontroller. Kör riktade reproduktioner där de är relevanta. Skriv inte upp historiska fel som öppna utan ny kontroll.
+4. Redovisa varje fynd med prioritet och åtgärdsordning. Knyt det till en verklig användarväg och ett test. Sätt ett mätbart utgångsläge för kodstorlek, testtid, beroenden och observerade resursproblem där mätning är möjlig.
+
+Godkänt när varje prioriterat fynd har belägg eller uttrycklig osäkerhet och arbetet kan genomföras i avgränsade ändringar.
+
+### Steg 2 – Täta säkerhets- och datagränser
+
+1. Granska sim/importers.py, import_v3.py och import_service.py samt UI:s importväg. Kontrollera gemensamma budgetar för arkiv, XML, rader, celler och upprepningar innan expansion. Testa UTF-8/UTF-16, DTD/entity-deklarationer, externa referenser, formler och tvetydiga kolumner. Avvisa eller redovisa enligt kontraktet, utan tyst dataförlust.
+2. Kontrollera sim/projects.py och körlivscykeln för atomisk Save/Open, samtidighet, avbruten skrivning, fsync/replace, rollback och omstart. Bevara föregående giltiga revision när en transaktion misslyckas.
+3. Granska HTTP-gränsen i sim/app.py och sim/app_routes.py. Behåll Host-, Origin-, access key- och CSRF-kontroller, fullständig routematchning och säkra filvägar. Prova sökvägstraversering, symlänkar, frånkopplade klienter och felaktiga begäranden.
+4. Kontrollera att scenarioreparation använder samma giltiga policyer i UI, API och produktkontrakt. Testa giltiga och ogiltiga värden samt oförändrad arbetsyta vid avslag.
+
+Godkänt när varje bekräftat fel har ett reproducerbart regressionstest och relevanta negativa fall visar att data och behörighetsgränser bevaras.
+
+### Steg 3 – Förenkla domän och kompilator
+
+1. Följ NetworkDocument v3 genom sim/semantic_v3.py, EngineIR, sim/compiler.py och sim/ini_renderer.py. Markera var varje faktum valideras och vem som får ändra det.
+2. Kontrollera sim/protocol_contracts.py, protocol_projection.py och binding_registry.py. Protokollspecifik semantik ska ägas av versionsbundna adaptrar. Kontrollera även inaktiva registerposter, cykler, dubbla ägare, versionsglapp och strikt typjämförelse.
+3. Kontrollera native-root via samma ägda kontrakt som övriga funktioner. Generella renderare ska endast serialisera validerade inställningar. Bevara stödda ingressformat med entydig normalisering.
+4. Kontrollera sim/compile_manifest.py och run-manifestets bindning. Källrevision, motoridentitet, ägare, beroenden, gate/interface och genererade filer ska bindas deterministiskt. Oberoende replay ska bygga om och jämföra. Kompilerad konfiguration innebär inget observerat beteende.
+5. Ta bort verifierad duplicering och specialfall först efter att positiva och negativa kontraktstester finns. Bevara den enda verkliga exekveringsvägen.
+
+Godkänt när representativa topologier fungerar genom samma väg, okända kombinationer avvisas tydligt och byte av en relevant källfakta ändrar rätt resultat. En ny adapter ska kunna införas utan protokollgrenar i kärnan.
+
+### Steg 4 – Renodla körning, observation och proveniens
+
+1. Följ appens anrop till sim/run_lifecycle.py, run_evidence_store.py, run_observations.py och runnern. Håll processägarskap, lagring och observation åtskilda. Granska låsning, avbrott, timeout, kvoter och städning.
+2. Kontrollera sim/source_provenance.py, scenario_provenance.py och verifieraren. Hasha rätt källor och exekveringsartefakter, även när ignorerade bytekodsfiler eller förändrad miljö förekommer. Fastställ uttryckligen vilka filer som ingår och testa manipulation.
+3. Skilj konfiguration, råa paket-/routingobservationer, assertioner och oberoende replay. Kontrollera sim/pcap.py och relaterade läsare mot verkliga råfiler. En route-dump styrker installerad route, inte paketväg.
+4. Håll health-kontroller billiga och förutsägbara. Undersök onödiga upprepade fullhashningar och diskåtkomst. Cache får endast införas med korrekt invalidation och får inte ersätta integritetskontroll vid användning.
+5. Testa manipulerade, saknade, trunkerade och felbundna bevis samt felaktiga motorversioner. Ett påstående om PASS kräver rätt rådata för samma körning och revision.
+
+Godkänt när felaktiga bevis avvisas och korrekt körning kan återspelas oberoende. Mät kostnaden för health och resursstädning före och efter ändring.
+
+### Steg 5 – Förenkla UI och importens tillstånd
+
+1. Kartlägg webapp/legacy/ med fokus på sim-import.js, sim-ui.js, canvas.js, sim-projects.js och kör-/evidensreglering. Behåll det beslutade publika UI:t på /. Filnamnet legacy betyder inte att gränssnittet får tas bort.
+2. Gör ägarskapet för dokumentrevision, förhandsvisning, layout, Apply, Save/Open och pågående asynkrona svar entydigt. Kontrollera startup/import, föråldrade svar, samtidiga ändringar och avbrutna operationer.
+3. Säkerställ att dokumentationsrelationer kan sparas utan att bli fysiska länkar. UI får inte skapa saknade nätverksfakta. Semantiska data ska överleva layout och round-trip.
+4. Dela endast upp stora moduler där tydliga ansvarsgränser och verkliga anrop motiverar det. Återanvänd befintliga funktioner och undvik dubblerad validering.
+5. Verifiera i en tillgänglig riktig webbläsare med importer, stora grafer, Save/Open, felvägar och körning. Redovisa webbläsare och exakt täckning.
+
+Godkänt när användarens senaste giltiga handling inte kan skrivas över av gamla svar och källor, layout samt revisioner förblir korrekta.
+
+### Steg 6 – Rensa tester och arbetsflöden
+
+1. Skilj produktkod från testharnesk, verktyg och levererade beroenden. Identifiera överlappande tester, långa fixtures och duplicerad orkestrering. Bevara unika felvägar och oberoende verifiering.
+2. Kör riktade tester vid varje ändring. Behåll korta verkliga native- och browserprov för de berörda vägarna. Använd positiva, negativa och kausala kontroller där det behövs.
+3. Starta inga nya manuella Extended Soak-körningar under renoveringen. Befintliga obligatoriska PR-kontroller fortsätter enligt gällande regler. Dela vid behov upp snabb integration och lång stabilitet först efter att beroenden och obligatoriska krav kartlagts. Ändra inga skyddsregler eller obligatoriska grindar utan ägarbeslut.
+4. Behåll soak-källkod och profiler tills en granskning visar att en del saknar produktvärde. Redovisa uppskjutna prov som NOT_RUN. Tidigare soak kan hitta verkliga fel, även i testinstrumentering.
+5. När produktarkitekturen är stabil, kör full obligatorisk verifiering på slutlig exakt SHA. Om kod ändras därefter ska berörda resultat tas om. Extended och övriga fasvillkor ska uppfyllas före fasavslut enligt gällande krav.
+
+Godkänt när snabb och lång verifiering har tydligt skilda syften, inga obligatoriska kontroller har kringgåtts och kvarvarande prov är synliga.
+
+### Steg 7 – Slutgranskning och beslut
+
+- Gör en ny adversariell genomgång av ändrade och angränsande produktvägar. Försök falsifiera ägarskap, databevarande, säkerhet och evidens. Åtgärda bekräftade fel med regressioner.
+- Kör statisk CI, paketerad Linux/browser, verklig pinnad OMNeT++/INET, oberoende replay samt övriga bindande fasgrindar. G5-DOC och G5-SIM redovisas separat. Redovisa även SKIPPED, PARTIAL och NOT_RUN korrekt.
+- Bind resultat till exakt commit, motorversion och råbevis. En äldre grön körning är historik. Dokumentera run-/job-/artifact-ID och verifierade hashvärden när sådana finns.
+- Jämför före/efter för ansvar, beroenden, duplicering, fel, kodrader och uppmätt körtid. Förklara ökningar och kvarvarande risker. Redovisa kod som faktiskt tagits bort och funktion som bevarats.
+- Uppdatera aktuell fasstatus och PR-beskrivning med verkliga resultat. Ge ett motiverat beslut FORTSÄTT, OMFORMA eller ERSÄTT GRUNDEN. P1 förblir IN_PROGRESS tills ägaren uttryckligen godkänner fasavslut. Ingen merge eller ny PR.
+
+### När arbetet ska stoppas eller omprövas
+
+Stoppa berörd förändring vid risk för dataförlust, säkerhetsregression, fabricerade nätverksfakta, felbunden evidens eller behov av en parallell motor. Reproducera problemet och jämför en lokal korrigering med riktad ombyggnad. Om grundbyte övervägs ska ägaren få belägg, konsekvenser och migreringsrisk innan det genomförs. Miljöproblem redovisas med provade alternativ och kvarvarande arbete.
 
 ## Evidensdisciplin och autonom produktivitet
 
