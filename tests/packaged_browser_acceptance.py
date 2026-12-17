@@ -622,8 +622,12 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
                     and not document.get("elements")
                     and not document.get("relations")
                     and not document.get("facts")):
-                startup_validation_routes.append(route)
-                return
+                # This is a one-shot race injection. Leave later empty
+                # workspace validations (for example after page.reload())
+                # alone so they can populate the saved-project list.
+                if not startup_validation_routes:
+                    startup_validation_routes.append(route)
+                    return
         route.continue_()
 
     def is_startup_empty_validation(request) -> bool:
@@ -740,6 +744,8 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator(
         f"#saved-projects option[value='{sentinel['id']}']"
     )).to_have_count(1, timeout=12000)
+    assert len(startup_validation_routes) == 1, \
+        "only the startup request selected for race injection may be held"
     page.locator(".left-panel details").nth(1).locator("summary").click()
     expect(page.locator("#saved-projects")).to_be_visible(timeout=12000)
     page.locator("#saved-projects").select_option(sentinel["id"])
