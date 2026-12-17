@@ -3,6 +3,7 @@
 ## Live status — P1-arkitektur och exakt-HEAD-grindar
 
 **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**
+**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**
 
 PR #6 är öppen som Draft på `feature/p1-integrated-acceptance` mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 förblir `IN_PROGRESS`. Denna fil beskriver den bindande granskningsmatrisen och produktgränserna; aktuellt commit-SHA, §6.1-beslut, PR-workflows, run-/job-/attempt-/artifact-ID:n och arkivdigest redovisas i live PR-beskrivningen och [PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks). Ett resultat från en annan SHA får inte överföras.
 
