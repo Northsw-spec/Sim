@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PYTHONDONTWRITEBYTECODE: "1"
+      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     container:
       image: debian:trixie
     timeout-minutes: 18
@@ -41,8 +42,6 @@ jobs:
     # pull_request GITHUB_SHA is a synthetic merge commit, not the source
     # actually exercised by the pinned v3 engine proof. Use the same exact
     # head SHA on both push and PR, including package identity and artifact.
-    env:
-      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Install pinned Debian 13 native runtime and basic build tools
         env:

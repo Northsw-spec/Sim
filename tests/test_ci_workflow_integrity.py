@@ -39,6 +39,13 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertIn('receipt["reopenedDocument"]["schemaVersion"] == 3', source)
         self.assertIn('len(receipt["importReceipts"]) == 3', source)
 
+    def test_linux_job_has_one_environment_mapping(self):
+        source = (WORKFLOWS / "build-linux-app.yml").read_text(encoding="utf-8")
+        job = source.split("  linux-archive:", 1)[1].split("\n  attest-release:", 1)[0]
+        self.assertEqual(re.findall(r"^    env:", job, re.MULTILINE), ["    env:"])
+        self.assertIn('      PYTHONDONTWRITEBYTECODE: "1"', job)
+        self.assertIn("      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}", job)
+
     def test_evidence_artifacts_have_review_window(self):
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
             source = workflow.read_text(encoding="utf-8")
