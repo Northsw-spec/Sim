@@ -110,6 +110,14 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "INVALID_COMPOSITION_REGISTRY"):
             plan_core({"facts": []}, GRAPH_BINDINGS + (malformed,))
 
+        mismatched_guard = replace(guard, inet_version="4.8.0")
+        mismatched_adapter = replace(ospf, composition_guards=(mismatched_guard,))
+        mismatched_registry = tuple(
+            mismatched_adapter if item is ospf else item for item in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            plan_core({"facts": []}, mismatched_registry)
+
     def test_catalogue_is_reproducible_machine_readable_source_metadata(self):
         forward = describe_graph_capabilities()
         reversed_declaration = describe_protocol_capabilities(

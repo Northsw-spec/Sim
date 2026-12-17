@@ -266,6 +266,13 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
     validate_runtime_composition_guards(tuple(
         guard for item in registrations for guard in item.composition_guards
     ))
+    for item in registrations:
+        if any(guard.inet_version != item.inet_version
+               for guard in item.composition_guards):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " runtime composition guards must use the owning adapter's INET version",
+            )
 
 
 def plan_graph_bindings(
