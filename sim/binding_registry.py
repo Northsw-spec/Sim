@@ -26,7 +26,9 @@ from .inet_ipv4_binding import (
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
-                                      project_v3_icmp_to_ir, source_icmp_app_contract)
+                                      KIND as ICMP_KIND, VERSION as ICMP_VERSION,
+                                      project_v3_icmp_to_ir, source_icmp_app_contract,
+                                      source_icmp_native_root_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS,
                                 COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
@@ -116,12 +118,14 @@ GRAPH_BINDINGS = (
         id=ICMP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.traffic.icmp@2"}),
         renderer=project_v3_icmp_to_ir,
+        native_root_app_kinds=frozenset({ICMP_KIND + "@" + str(ICMP_VERSION)}),
+        native_root_app_source_contract=source_icmp_native_root_app_contract,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
         app_source_contract=source_icmp_app_contract,
-        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_scopes=frozenset({"module", "native-root-module"}),
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(

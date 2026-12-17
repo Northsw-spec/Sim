@@ -17,6 +17,11 @@ INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-icmp-ping-app-v2"
 KIND = "network.traffic.icmp"
 VERSION = 2
+ROOT_KIND = KIND + "@" + str(VERSION)
+ROOT_NETWORK = "inet.networks.ethernet.LinearNetwork"
+ROOT_HOST = "inet.node.inet.StandardHost"
+PING_APP = "inet.applications.pingapp.PingApp"
+APPLICATION_LAYER = "inet.node.base.ApplicationLayerNodeBase"
 NODE_TYPES = frozenset({"inet.node.inet.StandardHost", "inet.node.inet.AdhocHost"})
 _UNITS = {"ns": Decimal("0.000000001"), "us": Decimal("0.000001"),
           "ms": Decimal("0.001"), "s": Decimal(1), "min": Decimal(60), "h": Decimal(3600)}
@@ -54,6 +59,113 @@ def source_icmp_app_contract(
     return apps
 
 
+def source_icmp_native_root_app_contract(
+    document: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> tuple[EngineSetting, ...]:
+    """Independently verify and project explicitly typed native-root ICMP apps."""
+    root = document.get("simulation", {}).get("nativeRoot")
+    if not isinstance(root, Mapping):
+        return ()
+    applications = [item for item in root.get("applications", ())
+                    if item.get("kind") == KIND and item.get("kindVersion") == VERSION]
+    if not applications:
+        return ()
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", BINDING_ID + " requires pinned INET 4.7.0")
+    if root.get("nedType") != ROOT_NETWORK:
+        raise DocumentError("UNSUPPORTED_ROOT_APPLICATION",
+                            "native-root ICMP @2 requires the pinned Ethernet LinearNetwork profile")
+    from .native_root_contract import resolve_native_module_path
+    children = root.get("moduleParameters", {})
+    root_parameters = root.get("parameters", {})
+    seen_sources: set[str] = set()
+    if not 1 <= len(applications) <= 2:
+        raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                            "native-root ICMP @2 supports one or two source applications")
+
+    ping = _validate_pingapp_source(inventory)
+    result: list[EngineSetting] = []
+    for application in sorted(applications, key=lambda item: item["id"]):
+        if set(application) != {"id", "kind", "kindVersion", "modulePath", "data"}:
+            raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                                "native-root ICMP application has unknown fields")
+        data = application["data"]
+        if not isinstance(data, Mapping) or set(data) != {"destinationModule", "count"}:
+            raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                                "native-root ICMP parameters must be destinationModule and count")
+        source = application["modulePath"]
+        destination = data["destinationModule"]
+        count = data["count"]
+        if (type(source) is not str or type(destination) is not str
+                or source == destination or type(count) is not int or not 1 <= count <= 16):
+            raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                                "native-root ICMP endpoints must differ and count must be 1-16")
+        if source in seen_sources:
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                "native-root ICMP allows one PingApp owner per module path")
+        seen_sources.add(source)
+        source_types = resolve_native_module_path(
+            ROOT_NETWORK, source, root_parameters=root_parameters,
+            module_parameters=children,
+        )
+        destination_types = resolve_native_module_path(
+            ROOT_NETWORK, destination, root_parameters=root_parameters,
+            module_parameters=children,
+        )
+        if source_types[-1] != ROOT_HOST or destination_types[-1] != ROOT_HOST:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                "native-root ICMP endpoints must resolve to StandardHost")
+        for module_path in (source,):
+            authored = children.get(module_path, {})
+            if "numApps" in authored or any(
+                    name == "app" or name.startswith("app[") for name in authored):
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "native-root PingApp conflicts with authored app vector parameters")
+        for setting in result:
+            if setting.module_id == source and (
+                    setting.path == "numApps" or setting.path.startswith("app[")):
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "native-root application setting has a second owner")
+        result.extend((
+            EngineSetting("native-root-module", "numApps", 1, module_id=source),
+            EngineSetting("native-root-module", "app[0].typename", "PingApp", module_id=source),
+            EngineSetting("native-root-module", "app[0].destAddr", destination, module_id=source),
+            EngineSetting("native-root-module", "app[0].count", count, module_id=source),
+            EngineSetting("native-root-module", "app[0].startTime",
+                          {"type": "duration", "value": "1s"}, module_id=source),
+            EngineSetting("native-root-module", "app[0].sendInterval",
+                          {"type": "duration", "value": "0.25s"}, module_id=source),
+        ))
+    # Keep a reference to the independently checked source contract above;
+    # every emitted parameter is also checked against its exact NED type.
+    if ping["effective"]["parameters"].get("count", {}).get("type") != "int":
+        raise DocumentError("MODEL_SOURCE_DRIFT", "PingApp count parameter changed")
+    return tuple(result)
+
+
+def _validate_pingapp_source(inventory: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Source oracle for the selected INET host/app inheritance contract."""
+    from .ned_source_classification import get_generic_model_contract
+    host = get_generic_model_contract(ROOT_HOST, inventory)
+    app_layer = get_generic_model_contract(APPLICATION_LAYER, inventory)
+    ping = get_generic_model_contract(PING_APP, inventory)
+    if not any(row["type"] == APPLICATION_LAYER for row in host["sourceLineage"]):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "StandardHost no longer inherits the app layer")
+    app_slots = [row for row in app_layer["direct"]["submodules"] if row["name"] == "app"]
+    if (len(app_slots) != 1 or app_slots[0]["vectorSizeExpression"] != "numApps"
+            or app_slots[0]["likeType"] != "IApp" or app_slots[0]["type"] is not None
+            or "IApp" not in ping["direct"]["implements"]):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "PingApp source no longer satisfies IApp vector contract")
+    for name, kind, unit in (("destAddr", "string", None),
+                             ("count", "int", None),
+                             ("startTime", "double", "s"),
+                             ("sendInterval", "double", "s")):
+        parameter = ping["effective"]["parameters"].get(name)
+        if parameter is None or parameter["type"] != kind or parameter["unit"] != unit:
+            raise DocumentError("MODEL_SOURCE_DRIFT", "PingApp parameter schema changed")
+    return ping
+
+
 def project_v3_icmp_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:
@@ -64,6 +176,63 @@ def project_v3_icmp_to_ir(
     which can be composed with other trusted traffic adapters at the v3/IR
     boundary. Older @1 traffic remains intentionally document-only.
     """
+    root = document.get("simulation", {}).get("nativeRoot")
+    root_apps = ([] if not isinstance(root, Mapping) else [
+        item for item in root.get("applications", ())
+        if item.get("kind") == KIND and item.get("kindVersion") == VERSION
+    ])
+    if root_apps:
+        if inventory.get("inet", {}).get("version") != INET_VERSION:
+            raise DocumentError("UNSUPPORTED_BINDING", BINDING_ID + " requires pinned INET 4.7.0")
+        if root.get("nedType") != ROOT_NETWORK:
+            raise DocumentError("UNSUPPORTED_ROOT_APPLICATION",
+                                "native-root ICMP @2 requires Ethernet LinearNetwork")
+        from .native_root_contract import resolve_native_module_path
+        children = root.get("moduleParameters", {})
+        emitted: list[EngineSetting] = []
+        sources: set[str] = set()
+        for app in sorted(root_apps, key=lambda item: item["id"]):
+            data = app.get("data")
+            if (set(app) != {"id", "kind", "kindVersion", "modulePath", "data"}
+                    or not isinstance(data, Mapping)
+                    or set(data) != {"destinationModule", "count"}):
+                raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                                    "unsupported native-root ICMP application parameters")
+            source, destination, count = (
+                app["modulePath"], data["destinationModule"], data["count"])
+            if (type(source) is not str or type(destination) is not str
+                    or source == destination or type(count) is not int
+                    or not 1 <= count <= 16 or source in sources):
+                raise DocumentError("INVALID_NATIVE_ROOT_APPLICATION",
+                                    "invalid native-root ICMP endpoints, count or duplicate source")
+            sources.add(source)
+            if (resolve_native_module_path(
+                    root["nedType"], source,
+                    root_parameters=root.get("parameters", {}), module_parameters=children,
+                )[-1] != ROOT_HOST
+                    or resolve_native_module_path(
+                        root["nedType"], destination,
+                        root_parameters=root.get("parameters", {}), module_parameters=children,
+                    )[-1] != ROOT_HOST):
+                raise DocumentError("NOT_SEMANTICALLY_BOUND",
+                                    "native-root ICMP endpoint must be StandardHost")
+            if "numApps" in children.get(source, {}) or any(
+                    name == "app" or name.startswith("app[")
+                    for name in children.get(source, {})):
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "native-root PingApp conflicts with authored app vector parameters")
+            emitted.extend((
+                EngineSetting("native-root-module", "numApps", 1, module_id=source),
+                EngineSetting("native-root-module", "app[0].typename", "PingApp", module_id=source),
+                EngineSetting("native-root-module", "app[0].destAddr", destination, module_id=source),
+                EngineSetting("native-root-module", "app[0].count", count, module_id=source),
+                EngineSetting("native-root-module", "app[0].startTime",
+                              {"type": "duration", "value": "1s"}, module_id=source),
+                EngineSetting("native-root-module", "app[0].sendInterval",
+                              {"type": "duration", "value": "0.25s"}, module_id=source),
+            ))
+        return replace(plan, settings=plan.settings + tuple(emitted))
+
     probes = sorted(
         (fact for fact in document["facts"]
          if fact["kind"] == KIND and fact["kindVersion"] == VERSION),

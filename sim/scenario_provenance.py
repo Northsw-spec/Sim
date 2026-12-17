@@ -14,6 +14,7 @@ EVIDENCE_SOURCE_FILES = (
     "capabilities/scenarios.json",
     "sim/assess.py",
     "sim/compiler.py",
+    "sim/compile_manifest.py",
     "sim/model_binding.py",
     "sim/render_literals.py",
     "sim/ned_renderer.py",

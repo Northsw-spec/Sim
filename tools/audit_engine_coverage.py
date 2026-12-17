@@ -10,6 +10,7 @@ This is evidence coverage, not Cisco or complete Packet Tracer fidelity.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -296,6 +297,42 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                 _fail("native dual-source behavior case has a malformed source contract")
         elif multi is not None:
             _fail("native dual-source contract must belong to general INET suite")
+        root_controls = entry.get("requiredNativeRootCausalNegativeByCase")
+        if name == "v3-general-model-evidence":
+            identity = "general-linear-native-icmp-single-packet-control"
+            if (not isinstance(root_controls, dict)
+                    or set(root_controls) != {identity}
+                    or identity not in positive or identity not in all_ids
+                    or identity in negative | observation):
+                _fail("native-root causal negative control is missing or contradictory")
+            rule = root_controls[identity]
+            if (not isinstance(rule, dict) or set(rule) != {
+                    "baselineCaseId", "baselineCount", "count", "destination",
+                    "documentId", "moduleParameters", "nedType", "seed",
+                    "simTimeLimit", "source"}
+                    or rule["documentId"] != identity
+                    or rule["baselineCaseId"] != "general-linear-native-icmp-positive"
+                    or type(rule["baselineCount"]) is not int or rule["baselineCount"] != 3
+                    or type(rule["count"]) is not int or rule["count"] != 1
+                    or rule["nedType"] != "inet.networks.ethernet.LinearNetwork"
+                    or type(rule["seed"]) is not int or rule["seed"] != 17
+                    or rule["simTimeLimit"] != "4s"
+                    or rule["source"] != "client"
+                    or rule["destination"] != "server"
+                    or rule["moduleParameters"] != {}):
+                _fail("native-root causal control has an invalid paired source contract")
+            baseline = native_cases.get(rule["baselineCaseId"])
+            if (not isinstance(baseline, dict)
+                    or baseline.get("count") != rule["baselineCount"]
+                    or baseline.get("source") != rule["source"]
+                    or baseline.get("destination") != rule["destination"]
+                    or baseline.get("moduleParameters") != rule["moduleParameters"]
+                    or baseline.get("nedType") != rule["nedType"]
+                    or baseline.get("seed") != rule["seed"]
+                    or baseline.get("simTimeLimit") != rule["simTimeLimit"]):
+                _fail("native-root causal control baseline does not match the paired source")
+        elif root_controls is not None:
+            _fail("native-root causal control must belong to general INET suite")
         indexed[name] = entry
     sources = manifest.get("proofSourceSuiteIds")
     if (not isinstance(sources, list) or not sources
@@ -360,8 +397,13 @@ def _assert_native_root_source_case_contract(
         "nedType": rule["nedType"],
         "modelContract": "inet-ast-4.7.0",
         "parameters": {},
-        "icmpProbe": {"source": rule["source"],
-                      "destination": rule["destination"], "count": rule["count"]},
+        "applications": [{
+            "id": "native-icmp-" + rule["source"],
+            "kind": "network.traffic.icmp", "kindVersion": 2,
+            "modulePath": rule["source"],
+            "data": {"destinationModule": rule["destination"],
+                     "count": rule["count"]},
+        }],
     }
     if rule["moduleParameters"]:
         root["moduleParameters"] = rule["moduleParameters"]
@@ -405,7 +447,13 @@ def _assert_native_dual_source_case_contract(
                            "nedType": rule["nedType"],
                            "modelContract": "inet-ast-4.7.0",
                            "parameters": {},
-                           "icmpProbes": rule["probes"],
+                           "applications": [{
+                               "id": "native-icmp-" + probe["source"],
+                               "kind": "network.traffic.icmp", "kindVersion": 2,
+                               "modulePath": probe["source"],
+                               "data": {"destinationModule": probe["destination"],
+                                        "count": probe["count"]},
+                           } for probe in rule["probes"]],
                        }},
         "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
     }
@@ -426,6 +474,47 @@ def _assert_native_dual_source_case_contract(
     ]
     if actual != expected_scalars:
         _fail("native dual-source PingApp scalar proof source/threshold drift: " + identity)
+
+
+def _assert_native_root_causal_negative_case_contract(
+    case: Mapping[str, Any], document: Mapping[str, Any],
+    baseline_document: Mapping[str, Any], rule: Mapping[str, Any],
+) -> None:
+    """Prove one adapter-owned count change yields exactly one real packet."""
+    identity = rule["documentId"]
+    expected = {
+        "schemaVersion": 3, "id": identity, "revision": 0,
+        "elements": [], "relations": [], "facts": [],
+        "simulation": {"seed": 17, "simTimeLimit": "4s", "nativeRoot": {
+            "nedType": "inet.networks.ethernet.LinearNetwork",
+            "modelContract": "inet-ast-4.7.0", "parameters": {},
+            "applications": [{
+                "id": "native-icmp-client", "kind": "network.traffic.icmp",
+                "kindVersion": 2, "modulePath": "client",
+                "data": {"destinationModule": "server", "count": 1},
+            }],
+        }},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    if document != expected or case.get("documentId") != identity:
+        _fail("native-root causal negative source document changed: " + identity)
+    paired = copy.deepcopy(baseline_document)
+    paired["id"] = identity
+    paired["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
+    if paired != document:
+        _fail("native-root causal control changed more than PingApp count: " + identity)
+    assertions = case.get("assertions")
+    expected_scalars = [
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": "==", "expected": 1}
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]
+    actual = [
+        {key: item.get(key) for key in expected_scalars[0]}
+        for item in assertions if isinstance(item, dict)
+    ] if isinstance(assertions, list) else []
+    if actual != expected_scalars:
+        _fail("native-root causal control lacks exact one-packet raw assertions: " + identity)
 
 
 def _can_prove_fact_kind(
@@ -639,7 +728,10 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
             native_rule = entry.get("requiredNativeRootByCase", {}).get(identity)
             dual_rule = entry.get("requiredNativeMultiProbeByCase", {}).get(identity)
+            causal_negative_rule = entry.get(
+                "requiredNativeRootCausalNegativeByCase", {}).get(identity)
             if (source_rule is not None or native_rule is not None or dual_rule is not None
+                    or causal_negative_rule is not None
                     or (name in proof_source_suites and identity not in negative)):
                 # A verified assertion is not enough to prove a *fact kind*:
                 # tie it to the exact source document whose SHA was preserved.
@@ -661,6 +753,13 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     _assert_native_root_source_case_contract(case, doc, native_rule)
                 if dual_rule is not None:
                     _assert_native_dual_source_case_contract(case, doc, dual_rule)
+                if causal_negative_rule is not None:
+                    baseline_path = (folder / causal_negative_rule["baselineCaseId"]
+                                     / "document.json").resolve(strict=True)
+                    baseline_doc = _json(baseline_path)
+                    _assert_native_root_causal_negative_case_contract(
+                        case, doc, baseline_doc, causal_negative_rule,
+                    )
                 if not _can_prove_fact_kind(identity, negative, observation_only):
                     # Neither negative controls nor construction-only/idle
                     # engine runs can prove executable protocol semantics,

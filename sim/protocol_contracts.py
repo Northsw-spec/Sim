@@ -47,6 +47,10 @@ class GraphBindingContract:
     inet_version: str
     kinds: frozenset[str]
     renderer: Callable[[dict[str, Any], EngineIR, Mapping[str, Any]], EngineIR]
+    # Native-root application kinds are explicitly separate from fact kinds:
+    # support on a graph host does not imply support on an opaque NED root.
+    native_root_app_kinds: frozenset[str] = frozenset()
+    native_root_requires: frozenset[str] = frozenset()
     requires: frozenset[str] = frozenset()
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
@@ -72,6 +76,9 @@ class GraphBindingContract:
     emits_host_apps: bool = False
     app_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
+    ] | None = None
+    native_root_app_source_contract: Callable[
+        [Mapping[str, Any], Mapping[str, Any]], Sequence[EngineSetting],
     ] | None = None
     allowed_setting_scopes: frozenset[str] = frozenset()
     allowed_setting_patterns: frozenset[str] = frozenset()
@@ -198,13 +205,15 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
     callback_names = (
         "renderer", "setting_source_contract", "node_source_contract",
         "module_source_contract", "connection_source_contract",
-        "app_source_contract", "source_validator",
+        "app_source_contract", "native_root_app_source_contract",
+        "source_validator",
     )
     field_names = (
         "setting_claims", "setting_prefixes", "node_parameter_claims",
         "allowed_setting_scopes", "allowed_setting_patterns",
         "allowed_setting_node_types", "product_types", "source_node_types",
-        "activation_node_types",
+        "activation_node_types", "native_root_app_kinds",
+        "native_root_requires",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -217,7 +226,9 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     r"[a-z][a-z0-9_.-]*@[1-9][0-9]*", kind,
                 ) is None for kind in item.kinds)
                 or type(item.requires) is not frozenset
-                or any(type(dep) is not str or not dep for dep in item.requires)):
+                or any(type(dep) is not str or not dep for dep in item.requires)
+                or type(item.native_root_app_kinds) is not frozenset
+                or not item.native_root_app_kinds.issubset(item.kinds)):
             raise DocumentError("INVALID_BINDING_REGISTRY",
                                 "invalid protocol identity, version, fact kinds or dependencies")
         for name in field_names:
@@ -226,7 +237,8 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     or any(type(value) is not str or not value for value in values)):
                 raise DocumentError("INVALID_BINDING_REGISTRY",
                                     item.id + " has an invalid ownership declaration: " + name)
-        if (item.allowed_setting_scopes - {"global", "module", "pattern"}
+        if (item.allowed_setting_scopes - {
+                "global", "module", "pattern", "native-root-module"}
                 or type(item.emits_host_apps) is not bool
                 or type(item.module_targets_must_own_facts) is not bool):
             raise DocumentError("INVALID_BINDING_REGISTRY",
@@ -252,7 +264,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     or callback is not None and not callable(callback)):
                 raise DocumentError("INVALID_BINDING_REGISTRY",
                                     item.id + " has a non-callable adapter contract: " + name)
-        unknown = item.requires - ids
+        unknown = (item.requires | item.native_root_requires) - ids
         if unknown:
             raise DocumentError("INVALID_BINDING_REGISTRY",
                                 item.id + " depends on unregistered adapters: "
@@ -260,7 +272,8 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
     # Validate dormant as well as active registrations. Never wait for a
     # particular document before discovering a registered dependency cycle.
     _topological_order(
-        {item.id: item.requires for item in registrations},
+        {item.id: item.requires | item.native_root_requires
+         for item in registrations},
         missing_code="INVALID_BINDING_REGISTRY",
     )
     validate_runtime_composition_guards(tuple(
@@ -288,7 +301,10 @@ def plan_graph_bindings(
     _validate_registry_structure(registrations)
     ids = [item.id for item in registrations]
     kinds = [kind for item in registrations for kind in item.kinds]
+    root_kinds = [kind for item in registrations
+                  for kind in item.native_root_app_kinds]
     if (len(ids) != len(set(ids)) or len(kinds) != len(set(kinds))
+            or len(root_kinds) != len(set(root_kinds))
             or any(not item.id or not item.kinds for item in registrations)):
         raise DocumentError("INVALID_BINDING_REGISTRY",
                             "duplicate adapter ID, fact ownership or empty adapter")
@@ -302,6 +318,11 @@ def plan_graph_bindings(
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " emits host apps without a source app contract",
+            )
+        if item.native_root_app_kinds and item.native_root_app_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " owns native-root applications without an independent settings oracle",
             )
         if (owned_ini and not item.emits_host_apps
                 and item.setting_source_contract is None):
@@ -338,7 +359,9 @@ def plan_graph_bindings(
                 or item.node_source_contract is not None
                 and not item.node_parameter_claims
                 or item.app_source_contract is not None
-                and not item.emits_host_apps):
+                and not item.emits_host_apps
+                or item.native_root_app_source_contract is not None
+                and not item.native_root_app_kinds):
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " registered an unowned or inactive source contract",
@@ -438,12 +461,40 @@ def plan_graph_bindings(
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "no verified INET adapter for " + ", ".join(sorted(unknown)))
     active = {owners[kind].id: owners[kind] for kind in facts}
-    # Preserve the existing fact-dependency contract: merely declaring a
-    # configurator cannot satisfy a traffic/routing adapter's typed dependency.
-    fact_order = _topological_order(
-        {identity: item.requires for identity, item in active.items()},
-        missing_code="MISSING_BINDING",
+    fact_dependencies_missing = sorted({
+        dependency
+        for item in active.values()
+        for dependency in item.requires
+        if dependency not in active
+    })
+    if fact_dependencies_missing:
+        raise DocumentError(
+            "MISSING_BINDING",
+            "typed fact adapter dependencies are not satisfied: "
+            + ", ".join(fact_dependencies_missing),
+        )
+    active_sources: dict[str, set[str]] = {
+        identity: {"fact"} for identity in active
+    }
+    root_owners = {
+        kind: item for item in registrations for kind in item.native_root_app_kinds
+    }
+    root_apps = document.get("simulation", {}).get("nativeRoot", {}).get(
+        "applications", (),
     )
+    root_claims = {
+        app["kind"] + "@" + str(app["kindVersion"]) for app in root_apps
+    }
+    unknown_root = root_claims - root_owners.keys()
+    if unknown_root:
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "no versioned native-root adapter owns " + ", ".join(sorted(unknown_root)),
+        )
+    for kind in root_claims:
+        item = root_owners[kind]
+        active[item.id] = item
+        active_sources.setdefault(item.id, set()).add("native-root")
     model_types = {
         element.get("properties", {}).get("binding", {}).get("nedType")
         for element in document.get("elements", ())
@@ -454,13 +505,19 @@ def plan_graph_bindings(
         if model_types.intersection(item.activation_node_types)
         and item.id not in active
     }
-    if not model_active:
-        return tuple(active[identity] for identity in fact_order)
     active.update(model_active)
-    order = _topological_order(
-        {identity: item.requires for identity, item in active.items()},
-        missing_code="MISSING_BINDING",
-    )
+    for identity in model_active:
+        active_sources.setdefault(identity, set()).add("model")
+    dependencies: dict[str, frozenset[str]] = {}
+    for identity, item in active.items():
+        required: set[str] = set()
+        sources = active_sources.get(identity, set())
+        if "fact" in sources or "model" in sources:
+            required.update(item.requires)
+        if "native-root" in sources:
+            required.update(item.native_root_requires)
+        dependencies[identity] = frozenset(required)
+    order = _topological_order(dependencies, missing_code="MISSING_BINDING")
     return tuple(active[identity] for identity in order)
 
 
@@ -512,6 +569,8 @@ def describe_protocol_capabilities(
             "inetVersion": item.inet_version,
             "factKinds": sorted(item.kinds),
             "requires": sorted(item.requires),
+            "nativeRootApplicationKinds": sorted(item.native_root_app_kinds),
+            "nativeRootRequires": sorted(item.native_root_requires),
             "hostApps": item.emits_host_apps,
             "productNedTypes": sorted(item.product_types),
             "effectOwnership": {

@@ -104,6 +104,33 @@ def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
             raise EvidenceVerificationError(f"raw-file hash mismatch: {relative}")
 
 
+def verify_compile_manifest(
+    path: Path, expected_sha256: str, raw_hashes: dict[str, Any],
+    expected_replay_bytes: bytes,
+) -> dict[str, Any]:
+    """Bind the archived compile plan to both the run hashes and fresh replay."""
+    if (not isinstance(expected_sha256, str)
+            or raw_hashes.get("compile-manifest.json") != expected_sha256):
+        raise EvidenceVerificationError(
+            "compile manifest is not bound to raw-file and run provenance",
+        )
+    try:
+        raw = read_bounded_regular_bytes(path, 32 * 1024 * 1024)
+    except (OSError, ValueError) as error:
+        raise EvidenceVerificationError("compile manifest is missing, unsafe or oversized") from error
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise EvidenceVerificationError("compile manifest hash disagrees with run provenance")
+    try:
+        parsed = loads_strict(raw)
+    except ValueError as error:
+        raise EvidenceVerificationError("compile manifest has invalid or ambiguous JSON") from error
+    if raw != expected_replay_bytes:
+        raise EvidenceVerificationError(
+            "compile manifest differs from independent source, adapter and EngineIR replay",
+        )
+    return parsed
+
+
 def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], engine_root: Path) -> None:
     pin = inventory.get("engineArtifacts")
     if not isinstance(pin, dict):
@@ -183,7 +210,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("evidence manifest must be a JSON object")
     manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-4":
+    if manifest.get("schemaVersion") != 3 or manifest.get("verifierVersion") != "r0-5":
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
     run_id = manifest.get("runId")
     if run_id is not None and (not isinstance(run_id, str)
@@ -240,6 +267,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     source_document_path = checked_file("source-document.json", manifest.get("sourceDocumentSha256"))
     source_expectations_path = checked_file("source-expectations.json", manifest.get("sourceExpectationsSha256"))
     ini_path = checked_file("omnetpp.ini", manifest.get("iniSha256"))
+    compile_manifest_sha = manifest.get("compileManifestSha256")
+    if not isinstance(compile_manifest_sha, str):
+        raise EvidenceVerificationError("compile manifest hash is missing from run provenance")
+    compile_manifest_path = checked_file("compile-manifest.json", compile_manifest_sha)
     ned_paths = [path for path in run_root.rglob("*.ned") if not path.is_symlink() and sha256(path) == manifest.get("nedSha256")]
     if len(ned_paths) != 1:
         raise EvidenceVerificationError("generated NED file is missing, duplicated, or changed")
@@ -368,6 +399,12 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     generated = compile_document(
         document, inventory, record_eventlog=eventlog_flag,
         record_pcap=pcap_requested, record_wifi_pcap=wifi_requested)
+    archived_compile_manifest = verify_compile_manifest(
+        compile_manifest_path, compile_manifest_sha,
+        manifest["rawFilesSha256"], generated.compile_manifest_bytes,
+    )
+    if generated.compile_manifest != archived_compile_manifest:
+        raise EvidenceVerificationError("compile manifest parsed object differs from independent replay")
     if manifest.get("wifiPcapCaptures", []) != list(generated.wifi_pcap_captures):
         raise EvidenceVerificationError("Wi-Fi PCAP capture sources differ from the compiled network")
     if manifest.get("wifiPcapError") is not None:

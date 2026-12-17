@@ -20,7 +20,7 @@ is an executable product feature.
 
 At this revision the signed-off acceptance contract contains
 **18 executable fact kinds**, **17 source-owned suites** and
-**101 mandatory native cases**. Each suite has named case identities,
+**102 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -97,7 +97,7 @@ retained; non-product paths cannot be treated as coverage.
 
 ## General INET / native-root release coverage
 
-The pinned general-model native workflow now creates `v3-general-model-evidence/suite-report.json` and is a required input to the same-commit release auditor. The thirteen exact source-owned case identities include three directed/channel cases and four native LinearNetwork PingApp cases (forward, reverse, nested-conditional) with independently replayed traffic scalar assertions, plus six *observation-only* NED construction cases (`ENGINE_TESTED`) with deliberately empty behavior rubrics. All thirteen original raw engine manifests must be present, uniquely accounted for, and traceable to the same engine build and source commit. A missing, extra, renamed, incorrectly promoted or un-replayed native-root case blocks release. This is **not** a claim of packet delivery by the six native root/compound construction cases. The remaining native-root and standalone compound construction cases require separate source-bound traffic generation and assertions; the native PingApp cases cover only the selected source-bound hosts and one nested-conditional configuration.
+The pinned general-model native workflow now creates `v3-general-model-evidence/suite-report.json` and is a required input to the same-commit release auditor. The fourteen exact source-owned case identities include three directed/channel cases, four native LinearNetwork PingApp cases (forward, reverse, nested-conditional, and dual-source) with independently replayed traffic scalar assertions, one causal one-packet control, and six *observation-only* NED construction cases (`ENGINE_TESTED`) with deliberately empty behavior rubrics. The control keeps source, destination, topology, run window, engine and seed fixed against the forward case and changes only the adapter-owned PingApp `count` from three to one; replay requires exactly one transmitted and received packet. All fourteen original raw engine manifests must be present, uniquely accounted for, and traceable to the same engine build and source commit. A missing, extra, renamed, incorrectly promoted or un-replayed native-root case blocks release. This is **not** a claim of packet delivery by the six native root/compound construction cases. The remaining native-root and standalone compound construction cases require separate source-bound traffic generation and assertions; the native PingApp cases cover only the selected source-bound hosts and one nested-conditional configuration.
 
 The three single-source native PingApp positive cases must also match immutable per-case source and scalar assertion contracts (`requiredNativeRootByCase`): endpoint direction, INET root type, simulation length, seed, packet count, and exact nested NED child parameters. A different passing model or scalar rubric is not interchangeable evidence.
 

@@ -119,10 +119,17 @@ def _assert_adapter_effects(
                 and setting.pattern not in binding.allowed_setting_patterns):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " used an unregistered INI wildcard")
-        if (document is not None and binding.module_targets_must_own_facts
-                and (setting.scope != "module" or setting.module_id not in owned_ids)):
-            raise DocumentError("UNSAFE_BINDING_EFFECT",
-                                binding.id + " changed a module with no matching owned fact")
+        if document is not None and binding.module_targets_must_own_facts:
+            if (setting.scope == "module" and setting.module_id not in owned_ids
+                    or setting.scope not in {"module", "native-root-module"}):
+                raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                    binding.id + " changed a module with no matching owned fact or root application")
+        if (setting.scope == "native-root-module"
+                and not binding.native_root_app_kinds):
+            raise DocumentError(
+                "UNSAFE_BINDING_EFFECT",
+                binding.id + " emitted native-root settings without owning native-root application kinds",
+            )
         if binding.allowed_setting_node_types and (
             setting.scope != "module"
             or node_types.get(setting.module_id) not in binding.allowed_setting_node_types

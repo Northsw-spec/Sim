@@ -143,12 +143,14 @@ class RunEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "manifest.json"
             cases = (
-                ({"schemaVersion": 2, "verifierVersion": "r0-4"},
+                ({"schemaVersion": 3, "verifierVersion": "r0-5"},
                  "expected product run"),
-                ({"schemaVersion": 2, "verifierVersion": "r0-4",
+                ({"schemaVersion": 3, "verifierVersion": "r0-5",
                   "runId": "a" * 32}, "expected product run"),
-                ({"schemaVersion": 2, "verifierVersion": "r0-4",
+                ({"schemaVersion": 3, "verifierVersion": "r0-5",
                   "runId": "not-a-run"}, "malformed"),
+                ({"schemaVersion": 2, "verifierVersion": "r0-4"},
+                 "unsupported evidence manifest"),
             )
             for manifest, message in cases:
                 with self.subTest(run_id=manifest.get("runId")):

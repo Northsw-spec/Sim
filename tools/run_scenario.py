@@ -59,7 +59,7 @@ from sim.live_network import profile
 from sim.live_control import MAX_JOURNAL, SCHEDULER, parse_snapshot, verify_completed_journal
 
 LIBRARY_INIT_LINE = re.compile(r"calling init: ([^\n]+)")
-VERIFIER_VERSION = "r0-4"
+VERIFIER_VERSION = "r0-5"
 MAX_ENGINE_LOG_BYTES = 16 * 1024 * 1024
 MAX_ENGINE_FILE_BYTES = 256 * 1024 * 1024
 MAX_ENGINE_ADDRESS_SPACE_BYTES = 4 * 1024 * 1024 * 1024
@@ -337,6 +337,9 @@ def main() -> int:
     ned_file.write_text(generated.ned_source, encoding="utf-8")
     ini_file = run_root / "omnetpp.ini"
     ini_file.write_text(generated.ini_source, encoding="utf-8")
+    compile_manifest_file = run_root / "compile-manifest.json"
+    compile_manifest_file.write_bytes(generated.compile_manifest_bytes)
+    compile_manifest_sha = sha256(compile_manifest_file)
     (run_root / "document.json").write_text(json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     (run_root / "expectations.json").write_text(json.dumps(expectations, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     result_dir = run_root / "results"
@@ -571,7 +574,7 @@ def main() -> int:
     engine_identity_sha = hashlib.sha256(json.dumps(engine_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     timestamp_utc = datetime.now(timezone.utc).isoformat()
     manifest = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "verifierVersion": VERIFIER_VERSION,
         **({"runId": args.run_id} if args.run_id is not None else {}),
         "status": status,
@@ -658,6 +661,7 @@ def main() -> int:
         "networkNedSha256": sha256(ned_file),
         "iniSha256": sha256(ini_file),
         "configIniSha256": sha256(ini_file),
+        "compileManifestSha256": compile_manifest_sha,
         "assertions": assertions,
         "assertionResults": assertions,
         "logAssertions": log_assertions,

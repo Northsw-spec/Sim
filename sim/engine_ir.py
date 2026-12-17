@@ -132,10 +132,11 @@ class EngineSetting:
         if not {"scope", "path", "value"}.issubset(item):
             raise DocumentError("INVALID_OVERRIDE", "INI setting is missing mandatory fields")
         scope = item["scope"]
-        if type(scope) is not str or scope not in {"global", "module", "pattern"}:
+        if type(scope) is not str or scope not in {
+                "global", "module", "pattern", "native-root-module"}:
             raise DocumentError("UNSUPPORTED_SCOPE", "invalid INI setting scope")
         allowed = {"scope", "path", "value"}
-        if scope == "module":
+        if scope in {"module", "native-root-module"}:
             allowed.add("moduleId")
             if "moduleId" not in item:
                 raise DocumentError("INVALID_OVERRIDE", "module INI setting requires moduleId")
@@ -150,7 +151,7 @@ class EngineSetting:
 
     def stable_fingerprint(self) -> dict[str, Any]:
         item: dict[str, Any] = {"scope": self.scope, "path": self.path, "value": copy.deepcopy(self.value)}
-        if self.scope == "module":
+        if self.scope in {"module", "native-root-module"}:
             item["moduleId"] = self.module_id
         elif self.scope == "pattern":
             item["pattern"] = self.pattern

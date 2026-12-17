@@ -41,6 +41,8 @@ class GeneratedModel:
     ned_source: str
     ini_source: str
     module_names: Mapping[str, str]
+    compile_manifest: Mapping[str, Any]
+    compile_manifest_bytes: bytes
     status: str = "GENERATED_NOT_RUN"
     pcap_captures: tuple[dict[str, Any], ...] = ()
     wifi_pcap_captures: tuple[dict[str, Any], ...] = ()
@@ -124,8 +126,10 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
             "the product compiler accepts canonical NetworkDocument schemaVersion 3 only",
             "$.schemaVersion",
         )
+    from .binding_registry import GRAPH_BINDINGS
+    registrations = GRAPH_BINDINGS if bindings is None else tuple(bindings)
     from .semantic_v3 import project_v3_for_engine
-    plan = project_v3_for_engine(document, inventory, bindings=bindings)
+    plan = project_v3_for_engine(document, inventory, bindings=registrations)
     # Concrete source constraints are owned by versioned adapter contracts;
     # the compiler only dispatches the product registry.
     from .binding_registry import validate_source_contracts
@@ -170,12 +174,13 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         topology.network_name, topology.ned_source, topology.module_names
     )
     if plan.native_root is not None:
-        # Bind each authored native host to its exact .sca observation path.
-        probes = ((plan.native_root.icmp_probe,)
-                  if plan.native_root.icmp_probe is not None
-                  else plan.native_root.icmp_probes)
-        module_names = {**module_names,
-                        **{probe.source: probe.source for probe in probes}}
+        # Native-root module targets are already source-validated EngineIR
+        # settings. The compiler only exposes their stable observation names.
+        root_targets = {
+            setting.module_id for setting in plan.settings
+            if setting.scope == "native-root-module"
+        }
+        module_names = {**module_names, **{target: target for target in root_targets}}
 
     settings_render = render_ini(
         plan, network_name, module_names, document, inventory, modules, links,
@@ -194,13 +199,26 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         if channel and type_kinds.get(channel) != "channel":
             raise DocumentError("INVALID_CHANNEL_TYPE", f"{channel!r} is not a NED channel")
 
+    from .compile_manifest import build_compile_manifest, canonical_json_bytes
+    compiled_network_type = (
+        plan.native_root.ned_type if plan.native_root is not None
+        else f"sim.generated.{network_name}"
+    )
+    compile_manifest = build_compile_manifest(
+        document, plan, inventory,
+        network_type=compiled_network_type, ned_path=f"sim/generated/{network_name}.ned",
+        ned_source=ned_source, ini_source=ini_source, module_names=module_names,
+        bindings=registrations,
+    )
+
     return GeneratedModel(
-        network_type=(plan.native_root.ned_type if plan.native_root is not None
-                      else f"sim.generated.{network_name}"),
+        network_type=compiled_network_type,
         ned_path=f"sim/generated/{network_name}.ned",
         ned_source=ned_source,
         ini_source=ini_source,
         module_names=module_names,
+        compile_manifest=compile_manifest,
+        compile_manifest_bytes=canonical_json_bytes(compile_manifest),
         pcap_captures=settings_render.pcap_captures,
         wifi_pcap_captures=settings_render.wifi_pcap_captures,
     )

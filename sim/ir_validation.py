@@ -57,9 +57,11 @@ def _index_inventory(inventory: _Inventory | None) -> tuple[dict[str, str], _Mod
 
 def _validate_root(plan: EngineIR, inventory: _Inventory | None) -> None:
     if plan.native_root is not None:
-        if plan.nodes or plan.groups or plan.connections or plan.settings:
+        if (plan.nodes or plan.groups or plan.connections
+                or any(setting.scope != "native-root-module"
+                       for setting in plan.settings)):
             raise DocumentError("ROOT_GRAPH_CONFLICT",
-                                "native network root cannot own generated graph or INI overrides")
+                                "native network root cannot own generated graph or free INI overrides")
         from .native_root_contract import validate_native_root_ir
         validate_native_root_ir(plan.native_root, inventory)
 
@@ -305,6 +307,51 @@ def _check_fixed_ned_override(setting: Any, nodes: Mapping[str, EngineNode],
             )
 
 
+def _validate_native_root_setting(setting: Any, plan: EngineIR, path: str) -> str:
+    if plan.native_root is None or not isinstance(setting.module_id, str):
+        raise DocumentError(
+            "MISSING_REFERENCE",
+            "native-root INI setting requires an explicit native root module path",
+            path,
+        )
+    from .native_root_contract import resolve_native_module_path
+    authored_bindings = {
+        binding.slot: binding.parameters
+        for binding in plan.native_root.module_bindings
+    }
+    resolve_native_module_path(
+        plan.native_root.ned_type, setting.module_id,
+        root_parameters=plan.native_root.parameters,
+        module_parameters=authored_bindings,
+    )
+    return setting.module_id
+
+
+def _validate_pattern_authority(
+    setting: Any, index: int, direct_bindings: set[tuple[str | None, str]],
+    qualified_paths: Mapping[str, str],
+    pattern_bindings: dict[tuple[str, str], tuple[tuple[type, str], int]],
+    path: str,
+) -> None:
+    if setting.scope != "pattern" or setting.pattern == "**":
+        return
+    signature = type(setting.value), _canonical_json(setting.value)
+    for node_id, qualified in qualified_paths.items():
+        binding = node_id, setting.path
+        if (binding in direct_bindings
+                or not _matches_ini_module_pattern(setting.pattern, qualified)):
+            continue
+        earlier = pattern_bindings.get(binding)
+        if earlier is not None and earlier[0] != signature:
+            raise DocumentError(
+                "AMBIGUOUS_INI_AUTHORITY",
+                "overlapping INI patterns assign different values "
+                + "to the same source node/parameter (earlier at "
+                + f"$.settings[{earlier[1]}])", path,
+            )
+        pattern_bindings[binding] = signature, index
+
+
 def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
     seen_settings: set[tuple[str, str, str]] = set()
     # Restrict overlap claims to actual source-declared node module paths.
@@ -340,6 +387,8 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
             if not isinstance(setting.module_id, str) or setting.module_id not in nodes:
                 raise DocumentError("MISSING_REFERENCE", "INI module target is missing", path)
             target = setting.module_id
+        elif setting.scope == "native-root-module":
+            target = _validate_native_root_setting(setting, plan, path)
         elif setting.scope == "pattern":
             target = setting.pattern
             if not isinstance(target, str) or not PATTERN_RE.fullmatch(target):
@@ -358,28 +407,10 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
             raise DocumentError("DUPLICATE_SETTING", "INI setting is defined more than once", path)
         seen_settings.add(key)
         validate_ini_value(setting.value, path + ".value")
-        # OMNeT++ 6.4 uses first-match wildcard precedence. The renderer
-        # sorts same-class patterns canonically, not in user-entered order.
-        # Conflicting *narrow* patterns matching one known source node and
-        # the same literal parameter path are therefore ambiguous authority.
-        # A universal ** is a deliberately last-priority fallback; direct
-        # module settings take precedence and are not compared here.
-        if setting.scope == "pattern" and setting.pattern != "**":
-            signature = (type(setting.value), _canonical_json(setting.value))
-            for node_id, qualified in qualified_paths.items():
-                binding = (node_id, setting.path)
-                if (binding in direct_bindings or
-                        not _matches_ini_module_pattern(setting.pattern, qualified)):
-                    continue
-                earlier = pattern_bindings.get(binding)
-                if earlier is not None and earlier[0] != signature:
-                    raise DocumentError(
-                        "AMBIGUOUS_INI_AUTHORITY",
-                        "overlapping INI patterns assign different values "
-                        + "to the same source node/parameter (earlier at "
-                        + f"$.settings[{earlier[1]}])", path,
-                    )
-                pattern_bindings[binding] = (signature, index)
+        _validate_pattern_authority(
+            setting, index, direct_bindings, qualified_paths,
+            pattern_bindings, path,
+        )
         _check_fixed_ned_override(setting, nodes, qualified_paths, path)
         if isinstance(setting.value, Mapping) and setting.value.get("type") == "xml":
             for ref in MODULE_REF_RE.findall(setting.value["value"]):

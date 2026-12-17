@@ -571,7 +571,7 @@
       "id": "v3-general-model-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 13,
+      "expectedCases": 14,
       "requiredCaseIds": [
         "general-source-sink-positive",
         "general-source-sink-slow-control",
@@ -579,7 +579,8 @@
         "general-linear-native-icmp-positive",
         "general-linear-native-icmp-reverse-positive",
         "general-linear-native-conditional-icmp-positive",
-        "general-dual-native-icmp-positive"
+        "general-dual-native-icmp-positive",
+        "general-linear-native-icmp-single-packet-control"
       ],
       "observationOnlyIds": [
         "general-inet-linear-network-module-engine-tested",
@@ -602,7 +603,8 @@
         "general-linear-native-icmp-positive",
         "general-linear-native-icmp-reverse-positive",
         "general-linear-native-conditional-icmp-positive",
-        "general-dual-native-icmp-positive"
+        "general-dual-native-icmp-positive",
+        "general-linear-native-icmp-single-packet-control"
       ],
       "requiredNativeRootByCase": {
         "general-linear-native-icmp-positive": {
@@ -668,6 +670,20 @@
               "count": 3
             }
           ]
+        }
+      },
+      "requiredNativeRootCausalNegativeByCase": {
+        "general-linear-native-icmp-single-packet-control": {
+          "baselineCaseId": "general-linear-native-icmp-positive",
+          "baselineCount": 3,
+          "count": 1,
+          "destination": "server",
+          "documentId": "general-linear-native-icmp-single-packet-control",
+          "moduleParameters": {},
+          "nedType": "inet.networks.ethernet.LinearNetwork",
+          "seed": 17,
+          "simTimeLimit": "4s",
+          "source": "client"
         }
       }
     }

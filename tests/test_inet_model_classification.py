@@ -425,8 +425,11 @@ class InetModelClassificationTests(unittest.TestCase):
                                "nedType": "inet.networks.ethernet.LinearNetwork",
                                "modelContract": CONTRACT_ID,
                                "parameters": {},
-                               "icmpProbe": {"source": "client", "destination": "server",
-                                             "count": 3}}},
+                               "applications": [{
+                                   "id": "probe-client", "kind": "network.traffic.icmp",
+                                   "kindVersion": 2, "modulePath": "client",
+                                   "data": {"destinationModule": "server", "count": 3},
+                               }]}},
             "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
         }
         model = compile_document(source, INVENTORY)
@@ -444,9 +447,11 @@ class InetModelClassificationTests(unittest.TestCase):
         # Reverse source/destination must bind distinct native scalar paths;
         # this is a compiler contract, not a claim of native reply proof.
         inverse = copy.deepcopy(source)
-        inverse["simulation"]["nativeRoot"]["icmpProbe"] = {
-            "source": "server", "destination": "client", "count": 2,
-        }
+        inverse["simulation"]["nativeRoot"]["applications"] = [{
+            "id": "probe-server", "kind": "network.traffic.icmp",
+            "kindVersion": 2, "modulePath": "server",
+            "data": {"destinationModule": "client", "count": 2},
+        }]
         reverse = compile_document(inverse, INVENTORY)
         self.assertEqual(reverse.module_names, {"server": "server"})
         self.assertIn('*.server.app[0].typename = "PingApp"', reverse.ini_source)
@@ -472,27 +477,22 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(rejected, INVENTORY)
         plan = EngineIR.from_graph(source)
-        self.assertEqual(plan.native_root.icmp_probe.count, 3)
-        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["icmpProbe"]["count"], 3)
-        forged = replace(plan.native_root.icmp_probe,
-                         source_hashes=("0" * 64,) + plan.native_root.icmp_probe.source_hashes[1:])
-        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
-            validate_engine_ir(replace(plan, native_root=replace(
-                plan.native_root, icmp_probe=forged)), INVENTORY)
+        self.assertEqual(plan.native_root.applications[0].data["count"], 3)
+        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["applications"][0]["data"]["count"], 3)
         for edit, code in (
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": True}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": 17}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"destination": "client"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"source": "switch"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"ini": "arbitrary"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"count": True}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"count": 17}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"destinationModule": "client"}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0].update({"modulePath": "switch"}),
+             "NOT_SEMANTICALLY_BOUND"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"ini": "arbitrary"}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
             (lambda doc: doc["simulation"]["nativeRoot"].update({
                 "nedType": "inet.networks.ppp.LinearNetwork"}),
-             "UNSUPPORTED_NATIVE_ICMP_PROBE"),
+             "UNSUPPORTED_ROOT_APPLICATION"),
             (lambda doc: doc["simulation"]["nativeRoot"].update({
                 "moduleParameters": {"client": {"numApps": 1}}}),
              "DUPLICATE_SEMANTIC_AUTHORITY"),
@@ -502,6 +502,29 @@ class InetModelClassificationTests(unittest.TestCase):
                 edit(invalid)
                 with self.assertRaisesRegex(DocumentError, code):
                     compile_document(invalid, INVENTORY)
+        from sim.binding_registry import GRAPH_BINDINGS
+        from sim.inet_icmp_traffic_binding import BINDING_ID
+        adapterless = tuple(item for item in GRAPH_BINDINGS if item.id != BINDING_ID)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(source, INVENTORY, bindings=adapterless)
+        wrong_kind_version = copy.deepcopy(source)
+        wrong_kind_version["simulation"]["nativeRoot"]["applications"][0]["kindVersion"] = 1
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(wrong_kind_version, INVENTORY)
+        unknown_app = copy.deepcopy(source)
+        unknown_app["simulation"]["nativeRoot"]["applications"][0]["kind"] = "network.traffic.unknown"
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(unknown_app, INVENTORY)
+        wrong_engine = copy.deepcopy(INVENTORY)
+        wrong_engine["inet"]["version"] = "4.8.0"
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            compile_document(source, wrong_engine)
+        from dataclasses import replace as dataclass_replace
+        icmp = next(item for item in GRAPH_BINDINGS if item.id == BINDING_ID)
+        duplicate_owner = dataclass_replace(icmp, id="duplicate-icmp-owner")
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            compile_document(source, INVENTORY, bindings=(*GRAPH_BINDINGS, duplicate_owner))
+        self.assertNotIn("PingApp", __import__("pathlib").Path("sim/ini_renderer.py").read_text())
 
     def test_native_linear_root_two_concurrent_ping_apps_are_source_bound(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
@@ -513,9 +536,13 @@ class InetModelClassificationTests(unittest.TestCase):
                                "nedType": "inet.networks.ethernet.LinearNetwork",
                                "modelContract": CONTRACT_ID,
                                "parameters": {},
-                               "icmpProbes": [
-                                   {"source": "client", "destination": "server", "count": 3},
-                                   {"source": "server", "destination": "client", "count": 3},
+                               "applications": [
+                                   {"id": "probe-client", "kind": "network.traffic.icmp",
+                                    "kindVersion": 2, "modulePath": "client",
+                                    "data": {"destinationModule": "server", "count": 3}},
+                                   {"id": "probe-server", "kind": "network.traffic.icmp",
+                                    "kindVersion": 2, "modulePath": "server",
+                                    "data": {"destinationModule": "client", "count": 3}},
                                ]}},
             "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
         }
@@ -532,40 +559,40 @@ class InetModelClassificationTests(unittest.TestCase):
             ):
                 self.assertIn(expected, model.ini_source)
         backward = copy.deepcopy(doc)
-        backward["simulation"]["nativeRoot"]["icmpProbes"].reverse()
+        backward["simulation"]["nativeRoot"]["applications"].reverse()
         self.assertEqual(compile_document(backward, INVENTORY).ini_source, model.ini_source)
         self.assertEqual(EngineIR.from_graph(backward).stable_fingerprint(),
                          EngineIR.from_graph(doc).stable_fingerprint())
         plan = EngineIR.from_graph(doc)
-        self.assertEqual(len(plan.native_root.icmp_probes), 2)
-        forged = replace(plan.native_root.icmp_probes[1], source_hashes=(
-            "0" * 64,) + plan.native_root.icmp_probes[1].source_hashes[1:])
-        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
-            validate_engine_ir(replace(plan, native_root=replace(
-                plan.native_root,
-                icmp_probes=(plan.native_root.icmp_probes[0], forged))), INVENTORY)
-        for kind in ("empty", "three", "duplicate_source", "legacy_conflict",
+        self.assertEqual(len(plan.native_root.applications), 2)
+        empty = copy.deepcopy(doc)
+        empty["simulation"]["nativeRoot"]["applications"] = []
+        self.assertEqual(compile_document(empty, INVENTORY).compile_manifest["support"]
+                         ["configuredNativeRootApplications"], [])
+        for kind in ("three", "duplicate_source", "legacy_conflict",
                      "wrong_count", "bad_source", "authored_numapps", "wrong_type"):
             changed = copy.deepcopy(doc)
             root = changed["simulation"]["nativeRoot"]
             if kind == "empty":
-                root["icmpProbes"] = []
+                root["applications"] = []
             elif kind == "three":
-                root["icmpProbes"].append(
-                    {"source": "client", "destination": "server", "count": 3})
+                extra = copy.deepcopy(root["applications"][0])
+                extra["id"] = "probe-third"
+                extra["modulePath"] = "client"
+                root["applications"].append(extra)
             elif kind == "duplicate_source":
-                root["icmpProbes"][1]["source"] = "client"
-                root["icmpProbes"][1]["destination"] = "server"
+                root["applications"][1]["modulePath"] = "client"
+                root["applications"][1]["data"]["destinationModule"] = "server"
             elif kind == "legacy_conflict":
-                root["icmpProbe"] = root["icmpProbes"][0]
+                root["applications"][1]["id"] = root["applications"][0]["id"]
             elif kind == "wrong_count":
-                root["icmpProbes"][1]["count"] = True
+                root["applications"][1]["data"]["count"] = True
             elif kind == "bad_source":
-                root["icmpProbes"][1]["source"] = "switch"
+                root["applications"][1]["modulePath"] = "switch"
             elif kind == "authored_numapps":
                 root["moduleParameters"] = {"server": {"numApps": 1}}
             else:
-                root["icmpProbes"] = {"source": "client"}
+                root["applications"] = {"source": "client"}
             with self.subTest(kind=kind):
                 with self.assertRaises(DocumentError):
                     compile_document(changed, INVENTORY)

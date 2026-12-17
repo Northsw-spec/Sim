@@ -59,6 +59,29 @@ def freeze_adapter_source_fields(
     return expected_node_fields, expected_app_fields
 
 
+def freeze_native_root_app_source_fields(
+    document: dict[str, Any], inventory: Mapping[str, Any],
+    schedule: Sequence[GraphBindingContract],
+) -> dict[str, tuple[EngineSetting, ...]]:
+    """Freeze native-root application settings before any adapter runs."""
+    expected: dict[str, tuple[EngineSetting, ...]] = {}
+    for item in schedule:
+        if not item.native_root_app_kinds:
+            continue
+        if item.native_root_app_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has no independent native-root application source contract",
+            )
+        expected[item.id] = _freeze_source_expectation(
+            item, "settings",
+            lambda: item.native_root_app_source_contract(
+                deepcopy(document), deepcopy(inventory),
+            ),
+        )
+    return expected
+
+
 @dataclass(frozen=True)
 class AdapterCompilationContext:
     """Source-fact ownership and NED snapshot shared by an entire adapter DAG.
@@ -69,6 +92,7 @@ class AdapterCompilationContext:
     inventory: PinnedInventoryContext | None
     node_fields: Mapping[str, Any]
     app_fields: Mapping[str, Any]
+    native_root_app_fields: Mapping[str, tuple[EngineSetting, ...]]
     app_counts: Mapping[str, Mapping[str, int]]
     app_hosts: frozenset[str]
     multi_app_hosts: frozenset[str]
@@ -83,6 +107,9 @@ class AdapterCompilationContext:
         node_fields, app_fields = freeze_adapter_source_fields(
             document, schedule,
         )
+        native_root_app_fields = freeze_native_root_app_source_fields(
+            document, inventory, schedule,
+        )
         multi_counts = {
             host: owners for host, owners in app_counts.items()
             if sum(owners.values()) > 1
@@ -92,6 +119,7 @@ class AdapterCompilationContext:
                        if schedule else None),
             node_fields=node_fields,
             app_fields=app_fields,
+            native_root_app_fields=native_root_app_fields,
             app_counts=app_counts,
             app_hosts=frozenset(app_counts),
             multi_app_hosts=frozenset(multi_counts),
@@ -231,6 +259,17 @@ def apply_adapter_stage(
             raise DocumentError(
                 "INVALID_SETTING_SEMANTICS",
                 item.id + " generated mismatched source-authored INI settings",
+            )
+    if item.native_root_app_kinds:
+        root_settings = tuple(
+            setting for setting in next_plan.settings[len(before.settings):]
+            if setting.scope == "native-root-module"
+        )
+        if not _strict_ir_equal(
+                root_settings, context.native_root_app_fields[item.id]):
+            raise DocumentError(
+                "INVALID_NATIVE_ROOT_APPLICATION_SEMANTICS",
+                item.id + " generated native-root application settings that differ from its source oracle",
             )
     if item.node_parameter_claims:
         _verify_node_source_effects(

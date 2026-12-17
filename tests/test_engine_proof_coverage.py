@@ -114,8 +114,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         general = next(s for s in MANIFEST["suites"]
                        if s["id"] == "v3-general-model-evidence")
         self.assertEqual(general["format"], "results")
-        self.assertEqual(general["expectedCases"], 13)
-        self.assertEqual(len(general["requiredCaseIds"]), 7)
+        self.assertEqual(general["expectedCases"], 14)
+        self.assertEqual(len(general["requiredCaseIds"]), 8)
         self.assertEqual(len(general["observationOnlyIds"]), 6)
         self.assertEqual(
             set(general["requiredCaseIds"] + general["observationOnlyIds"]),
@@ -127,8 +127,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
         self.assertIn("general-linear-native-icmp-reverse-positive", general["requiredCaseIds"])
         self.assertIn("general-linear-native-conditional-icmp-positive", general["requiredCaseIds"])
         self.assertIn("general-dual-native-icmp-positive", general["requiredCaseIds"])
+        self.assertIn("general-linear-native-icmp-single-packet-control",
+                      general["requiredCaseIds"])
         self.assertEqual(len(general["requiredNativeMultiProbeByCase"]), 1)
         self.assertEqual(len(general["requiredNativeRootByCase"]), 3)
+        self.assertEqual(len(general["requiredNativeRootCausalNegativeByCase"]), 1)
         self.assertEqual(
             {rule["source"] for rule in general["requiredNativeRootByCase"].values()},
             {"client", "server"},
@@ -157,6 +160,51 @@ class EngineProofCoverageContracts(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, "roles"):
             validate_contract(altered)
 
+    def test_native_root_single_packet_control_is_paired_and_raw_asserted(self):
+        from tools.audit_engine_coverage import _assert_native_root_causal_negative_case_contract
+        entry = next(s for s in MANIFEST["suites"]
+                     if s["id"] == "v3-general-model-evidence")
+        rule = entry["requiredNativeRootCausalNegativeByCase"][
+            "general-linear-native-icmp-single-packet-control"]
+        baseline = {"schemaVersion": 3, "id": rule["baselineCaseId"], "revision": 0,
+                    "elements": [], "relations": [], "facts": [],
+                    "simulation": {"seed": 17, "simTimeLimit": "4s",
+                                   "nativeRoot": {
+                                       "nedType": "inet.networks.ethernet.LinearNetwork",
+                                       "modelContract": "inet-ast-4.7.0", "parameters": {},
+                                       "applications": [{
+                                           "id": "native-icmp-client",
+                                           "kind": "network.traffic.icmp", "kindVersion": 2,
+                                           "modulePath": "client",
+                                           "data": {"destinationModule": "server", "count": 3},
+                                       }]}},
+                    "inetOverrides": {"status": "NO_OVERRIDES", "settings": []}}
+        control = copy.deepcopy(baseline)
+        control["id"] = rule["documentId"]
+        control["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
+        case = {"documentId": rule["documentId"], "assertions": [
+            {"moduleId": "client", "moduleSuffix": "app[0]",
+             "scalar": scalar, "operator": "==", "expected": 1,
+             "matches": 1, "actual": "1", "passed": True}
+            for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+        ]}
+        _assert_native_root_causal_negative_case_contract(
+            case, control, baseline, rule,
+        )
+        for attack in ("changed_topology", "weaker_assertion", "wrong_count"):
+            wrong_doc = copy.deepcopy(control)
+            wrong_case = copy.deepcopy(case)
+            if attack == "changed_topology":
+                wrong_doc["simulation"]["nativeRoot"]["nedType"] = (
+                    "inet.networks.ppp.LinearNetwork")
+            elif attack == "weaker_assertion":
+                wrong_case["assertions"][1]["expected"] = 0
+            else:
+                wrong_doc["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 2
+            with self.subTest(attack=attack), self.assertRaises(CoverageError):
+                _assert_native_root_causal_negative_case_contract(
+                    wrong_case, wrong_doc, baseline, rule,
+                )
     def test_native_root_source_contract_cannot_swap_models_hosts_or_ping_rubric(self):
         from tools.audit_engine_coverage import _assert_native_root_source_case_contract
         entry = next(s for s in MANIFEST["suites"]
@@ -169,8 +217,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
                     "nedType": rule["nedType"],
                     "modelContract": "inet-ast-4.7.0",
                     "parameters": {},
-                    "icmpProbe": {"source": rule["source"],
-                                  "destination": rule["destination"], "count": rule["count"]},
+                    "applications": [{
+                        "id": "native-icmp-" + rule["source"],
+                        "kind": "network.traffic.icmp", "kindVersion": 2,
+                        "modulePath": rule["source"],
+                        "data": {"destinationModule": rule["destination"],
+                                 "count": rule["count"]},
+                    }],
                 }
                 if rule["moduleParameters"]:
                     native_root["moduleParameters"] = copy.deepcopy(rule["moduleParameters"])
@@ -197,11 +250,11 @@ class EngineProofCoverageContracts(unittest.TestCase):
                         wrong_doc["simulation"]["nativeRoot"]["nedType"] = (
                             "inet.networks.ppp.LinearNetwork")
                     elif attack == "wrong_source":
-                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["source"] = "switch"
+                        wrong_doc["simulation"]["nativeRoot"]["applications"][0]["modulePath"] = "switch"
                     elif attack == "wrong_destination":
-                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["destination"] = "switch"
+                        wrong_doc["simulation"]["nativeRoot"]["applications"][0]["data"]["destinationModule"] = "switch"
                     elif attack == "fewer_packets":
-                        wrong_doc["simulation"]["nativeRoot"]["icmpProbe"]["count"] = 1
+                        wrong_doc["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
                     elif attack == "wrong_seed":
                         wrong_doc["simulation"]["seed"] = 18
                     elif attack == "missing_children":
@@ -250,7 +303,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
                                   "nedType": rule["nedType"],
                                   "modelContract": "inet-ast-4.7.0",
                                   "parameters": {},
-                                  "icmpProbes": copy.deepcopy(rule["probes"]),
+                                  "applications": [{
+                                      "id": "native-icmp-" + probe["source"],
+                                      "kind": "network.traffic.icmp", "kindVersion": 2,
+                                      "modulePath": probe["source"],
+                                      "data": {"destinationModule": probe["destination"],
+                                               "count": probe["count"]},
+                                  } for probe in rule["probes"]],
                               }},
                "inetOverrides": {"status": "NO_OVERRIDES", "settings": []}}
         case = {"documentId": rule["documentId"], "assertions": [
@@ -268,13 +327,13 @@ class EngineProofCoverageContracts(unittest.TestCase):
             result = copy.deepcopy(case)
             root = source["simulation"]["nativeRoot"]
             if attack == "switch_endpoint":
-                root["icmpProbes"][1]["destination"] = "server"
+                root["applications"][1]["data"]["destinationModule"] = "server"
             elif attack == "single_probe":
-                root["icmpProbes"].pop()
+                root["applications"].pop()
             elif attack == "inject_legacy":
-                root["icmpProbe"] = root["icmpProbes"][0]
+                root["applications"][1]["id"] = root["applications"][0]["id"]
             elif attack == "wrong_count":
-                root["icmpProbes"][0]["count"] = 1
+                root["applications"][0]["data"]["count"] = 1
             elif attack == "wrong_seed":
                 source["simulation"]["seed"] = 18
             elif attack == "wrong_model":
@@ -701,7 +760,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 101)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 102)
         self.assertEqual(len(MANIFEST["suites"]), 17)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):

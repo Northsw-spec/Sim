@@ -18,8 +18,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     "<label>INET-nätverkstyp<select id='native-root-type' class='control'></select></label>",
     "<label>Rotparametrar (JSON-objekt)<textarea id='native-root-parameters' class='control' rows='3'></textarea></label>",
     "<label>Modulparametrar (JSON-objekt)<textarea id='native-root-modules' class='control' rows='3'></textarea></label>",
-    "<label>ICMP-prob (JSON-objekt)<textarea id='native-root-icmp' class='control' rows='2'></textarea></label>",
-    "<label>Flera ICMP-prober (JSON-lista)<textarea id='native-root-icmps' class='control' rows='2'></textarea></label>",
+    "<label>Versionsbundna root-applikationer (JSON-lista)<textarea id='native-root-applications' class='control' rows='3'></textarea></label>",
     "<button id='native-root-save' type='button'>Validera och spara i v3</button>",
     "<button id='native-root-close' type='button'>Stäng</button>",
     "<p id='native-root-status' role='status'></p>"
@@ -63,10 +62,19 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
       select.append(new Option(entry.type,entry.type));
     const value=state.document.simulation.nativeRoot||{};
     select.value=value.nedType||"";
+    const hasSingleLegacy=Object.hasOwn(value,"icmpProbe");
+    const hasMultiLegacy=Object.hasOwn(value,"icmpProbes");
+    const hasLegacy=hasSingleLegacy||hasMultiLegacy;
+    if((hasSingleLegacy&&hasMultiLegacy)||hasLegacy&&Object.hasOwn(value,"applications"))
+      throw Error("Äldre och versionsbundna root-appar kan inte blandas.");
+    const legacy=hasSingleLegacy?[value.icmpProbe]:(value.icmpProbes||[]);
+    if(!Array.isArray(legacy))throw Error("Äldre ICMP-prober måste vara en lista.");
+    const applications=value.applications||legacy.map((probe,index)=>({
+      id:`native-icmp-${probe.source||index}`,kind:"network.traffic.icmp",kindVersion:2,
+      modulePath:probe.source,data:{destinationModule:probe.destination,count:probe.count}}));
     for(const [id,body] of [["native-root-parameters",value.parameters||{}],
       ["native-root-modules",value.moduleParameters||{}],
-      ["native-root-icmp",value.icmpProbe||{}],
-      ["native-root-icmps",value.icmpProbes||[]]])
+      ["native-root-applications",applications]])
       $(id).value=JSON.stringify(body,null,2);
     $("native-root-status").textContent="";root.showModal();
   }
@@ -82,9 +90,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     try{
       const nedType=$("native-root-type").value;
       const parameters=parse("native-root-parameters"),moduleParameters=parse("native-root-modules"),
-        icmpProbe=parse("native-root-icmp"),icmpProbes=parse("native-root-icmps",true);
-      if(Object.keys(icmpProbe).length&&icmpProbes.length)
-        throw Error("Välj en enkel ICMP-prob eller flera, inte båda.");
+        applications=parse("native-root-applications",true);
       await changeSource(document=>{
         if(!nedType){delete document.simulation.nativeRoot;return;}
         if(document.elements.length||document.relations.length||document.facts.length)
@@ -92,9 +98,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
         if(document.inetOverrides.settings.length)
           throw Error("Native rot kan inte kombineras med fria INI-expertinställningar.");
         document.simulation.nativeRoot={nedType,modelContract:"inet-ast-4.7.0",
-          parameters,moduleParameters};
-        if(Object.keys(icmpProbe).length)document.simulation.nativeRoot.icmpProbe=icmpProbe;
-        if(icmpProbes.length)document.simulation.nativeRoot.icmpProbes=icmpProbes;
+          parameters,moduleParameters,applications};
       });
       root.close();
     }catch(error){$("native-root-status").textContent=error.message;}
