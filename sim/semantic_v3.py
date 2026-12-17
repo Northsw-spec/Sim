@@ -244,7 +244,10 @@ def project_v3_for_engine(
     document: Any, inventory: Mapping[str, Any],
     *, bindings: "Sequence[GraphBindingContract] | None" = None,
 ) -> "EngineIR":
-    doc = validate_v3(document, inventory)
+    # Keep direct compiler clients on the same adapter-owned historical-source
+    # normalization and strict canonical validation path as the application.
+    from .domain import validate_document
+    doc = validate_document(document, inventory, bindings=bindings)
     from .binding_registry import project_v3_network
     from .engine_ir import EngineIR
     return project_v3_network(doc, EngineIR.from_graph(doc), inventory,

@@ -117,17 +117,16 @@ def compile_document(document: Any, inventory: Mapping[str, Any],
         raise ValueError("Ethernet PCAP recording must be an explicit bool")
     if type(record_wifi_pcap) is not bool:
         raise ValueError("Wi-Fi PCAP recording must be an explicit bool")
-    if not isinstance(document, Mapping):
-        from .domain import validate_document
-        validate_document(document, inventory)
+    from .binding_registry import GRAPH_BINDINGS
+    registrations = GRAPH_BINDINGS if bindings is None else tuple(bindings)
+    from .domain import validate_document
+    document = validate_document(document, inventory, bindings=registrations)
     if document.get("schemaVersion") != 3:
         raise DocumentError(
             "UNSUPPORTED_SCHEMA",
             "the product compiler accepts canonical NetworkDocument schemaVersion 3 only",
             "$.schemaVersion",
         )
-    from .binding_registry import GRAPH_BINDINGS
-    registrations = GRAPH_BINDINGS if bindings is None else tuple(bindings)
     from .semantic_v3 import project_v3_for_engine
     plan = project_v3_for_engine(document, inventory, bindings=registrations)
     # Concrete source constraints are owned by versioned adapter contracts;

@@ -612,6 +612,43 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#topology")).to_be_visible(timeout=12000)
     assert page.locator("#graph").count() == 0, "retired second editor remains"
 
+    # A formerly accepted v3 root document used an unversioned ICMP field.
+    # Import converts it to the typed adapter-owned shape before server
+    # validation; the original file stays intact and is not saved in place.
+    legacy_root_document = {
+        "schemaVersion": 3, "id": "legacy-native-root-v3", "revision": 4,
+        "elements": [], "relations": [], "facts": [],
+        "simulation": {"simTimeLimit": "4s", "seed": 17, "nativeRoot": {
+            "nedType": "inet.networks.ethernet.LinearNetwork",
+            "modelContract": "inet-ast-4.7.0", "parameters": {},
+            "icmpProbe": {"source": "client", "destination": "server", "count": 3},
+        }},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    legacy_root_path = output / "legacy-native-root-v3.sim"
+    legacy_root_bytes = json.dumps(
+        {"document": legacy_root_document, "viewLayout": {"positions": {}, "zoom": 1}},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")
+    legacy_root_path.write_bytes(legacy_root_bytes)
+    (output / "legacy-native-root-v3-source-sha256.txt").write_text(
+        hashlib.sha256(legacy_root_bytes).hexdigest() + "\n", encoding="ascii")
+    with page.expect_response("**/api/projects/validate", timeout=30000) as legacy_validation:
+        page.locator("#import-file").set_input_files(str(legacy_root_path))
+    converted_root = legacy_validation.value.json()["document"]["simulation"]["nativeRoot"]
+    assert converted_root["applications"] == [{
+        "id": "legacy-native-icmp-1", "kind": "network.traffic.icmp",
+        "kindVersion": 2, "modulePath": "client",
+        "data": {"destinationModule": "server", "count": 3},
+    }]
+    assert "icmpProbe" not in converted_root and "icmpProbes" not in converted_root
+    page.locator("#native-root-open").click()
+    expect(page.locator("#native-root-dialog")).to_be_visible(timeout=12000)
+    assert json.loads(page.locator("#native-root-applications").input_value()) == \
+        converted_root["applications"]
+    page.locator("#native-root-close").click()
+    expect(page.locator("#native-root-dialog")).to_be_hidden(timeout=12000)
+
     # Seed and open an existing executable project so cancelling the
     # documentation preview must preserve both the current canvas and bytes.
     existing = typed_traffic_document()

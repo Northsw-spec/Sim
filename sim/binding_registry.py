@@ -27,6 +27,7 @@ from .inet_ipv4_binding import (
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       KIND as ICMP_KIND, VERSION as ICMP_VERSION,
+                                      normalize_legacy_native_root_icmp,
                                       project_v3_icmp_to_ir, source_icmp_app_contract,
                                       source_icmp_native_root_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
@@ -120,6 +121,8 @@ GRAPH_BINDINGS = (
         renderer=project_v3_icmp_to_ir,
         native_root_app_kinds=frozenset({ICMP_KIND + "@" + str(ICMP_VERSION)}),
         native_root_app_source_contract=source_icmp_native_root_app_contract,
+        native_root_legacy_fields=frozenset({"icmpProbe", "icmpProbes"}),
+        native_root_legacy_normalizer=normalize_legacy_native_root_icmp,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
@@ -198,6 +201,134 @@ def plan_graph_bindings(
 ) -> tuple[GraphBindingContract, ...]:
     """Plan versioned protocol dependencies, validating all registered effects."""
     return _plan_graph_bindings(document, bindings)
+
+
+def normalize_legacy_v3_source(
+    document: Any,
+    inventory: Mapping[str, Any] | None,
+    *,
+    bindings: Sequence[GraphBindingContract] | None = None,
+) -> Any:
+    """Normalize adapter-owned historical v3 fields before strict validation.
+
+    The registry chooses one versioned owner from declared aliases. The
+    adapter performs the semantic conversion and its source oracle validates
+    the resulting typed claim. This dispatcher permits changes only inside
+    nativeRoot's owned aliases and newly produced applications field.
+    """
+    if not isinstance(document, Mapping):
+        return document
+    simulation = document.get("simulation")
+    root = simulation.get("nativeRoot") if isinstance(simulation, Mapping) else None
+    if not isinstance(root, Mapping):
+        return document
+
+    registrations = tuple(GRAPH_BINDINGS if bindings is None else bindings)
+    for item in registrations:
+        if (type(item) is not GraphBindingContract
+                or type(item.native_root_legacy_fields) is not frozenset
+                or any(type(field) is not str or not field
+                       for field in item.native_root_legacy_fields)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                "native-root compatibility aliases require a valid frozen adapter declaration",
+            )
+    present_aliases = {
+        field for item in registrations
+        for field in item.native_root_legacy_fields
+        if field in root
+    }
+    if not present_aliases:
+        return document
+
+    # Validate the complete adapter registry, including dormant compatibility
+    # declarations, before allowing any source transformation.
+    _plan_graph_bindings({"facts": []}, registrations)
+    owners = [item for item in registrations
+              if present_aliases.issubset(item.native_root_legacy_fields)]
+    if len(owners) != 1:
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "legacy native-root application fields require one versioned adapter owner",
+        )
+    owner = owners[0]
+    if (not isinstance(inventory, Mapping)
+            or not isinstance(inventory.get("inet"), Mapping)
+            or inventory["inet"].get("version") != owner.inet_version):
+        raise DocumentError(
+            "UNSUPPORTED_BINDING",
+            owner.id + " legacy native-root compatibility requires INET " + owner.inet_version,
+        )
+    if (owner.native_root_legacy_normalizer is None
+            or owner.native_root_app_source_contract is None):
+        raise DocumentError(
+            "INVALID_BINDING_REGISTRY",
+            owner.id + " has no complete versioned native-root compatibility contract",
+        )
+    from .json_contract import check_json_complexity
+    try:
+        check_json_complexity(document)
+    except ValueError as error:
+        raise DocumentError("RESOURCE_LIMIT", str(error)) from error
+    try:
+        normalized = owner.native_root_legacy_normalizer(
+            deepcopy(dict(document)), inventory,
+        )
+    except DocumentError:
+        raise
+    except Exception as error:
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " legacy source normalizer failed: " + type(error).__name__,
+        ) from error
+
+    if not isinstance(normalized, Mapping):
+        raise DocumentError("INVALID_BINDING_EXECUTION",
+                            owner.id + " legacy source normalizer did not return a document")
+    migrated_simulation = normalized.get("simulation")
+    migrated_root = (migrated_simulation.get("nativeRoot")
+                     if isinstance(migrated_simulation, Mapping) else None)
+    expected_root_keys = (set(root) - present_aliases) | {"applications"}
+    if (not isinstance(migrated_root, Mapping)
+            or set(normalized) != set(document)
+            or not isinstance(migrated_simulation, Mapping)
+            or set(migrated_simulation) != set(simulation)
+            or set(migrated_root) != expected_root_keys
+            or any(document[key] != normalized[key]
+                   for key in document if key != "simulation")
+            or any(simulation[key] != migrated_simulation[key]
+                   for key in simulation if key != "nativeRoot")
+            or any(root[key] != migrated_root[key]
+                   for key in root if key not in present_aliases)
+            or not isinstance(migrated_root.get("applications"), list)
+            or not migrated_root["applications"]):
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " legacy source normalizer changed unowned document content",
+        )
+
+    owned_kinds = owner.native_root_app_kinds
+    for application in migrated_root["applications"]:
+        kind = application.get("kind") if isinstance(application, Mapping) else None
+        version = application.get("kindVersion") if isinstance(application, Mapping) else None
+        if (not isinstance(kind, str)
+                or kind + "@" + str(version) not in owned_kinds):
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                owner.id + " normalizer emitted an unowned native-root application",
+            )
+    # Re-run the independent source oracle after generic mutation checks. The
+    # normalizer cannot grant itself executable authority by returning claims.
+    try:
+        owner.native_root_app_source_contract(normalized, inventory)
+    except DocumentError:
+        raise
+    except Exception as error:
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " native-root source oracle failed: " + type(error).__name__,
+        ) from error
+    return deepcopy(dict(normalized))
 
 
 def describe_graph_capabilities(

@@ -9,7 +9,10 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any, Sequence
+
+if TYPE_CHECKING:
+    from .protocol_contracts import GraphBindingContract
 
 from .json_contract import check_json_complexity
 
@@ -134,7 +137,12 @@ def validate_ini_value(value: Any, path: str) -> None:
         raise DocumentError("UNSUPPORTED_VALUE_TYPE", "only scalar, duration, quantity, XML, map, and list literals are supported", f"{path}.type")
 
 
-def validate_document(document: Any, inventory: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def validate_document(
+    document: Any,
+    inventory: Mapping[str, Any] | None = None,
+    *,
+    bindings: "Sequence[GraphBindingContract] | None" = None,
+) -> dict[str, Any]:
     """Validate the single supported NetworkDocument format: canonical v3."""
     doc = _object(document, "$")
     if doc.get("schemaVersion") != SCHEMA_VERSION:
@@ -147,5 +155,7 @@ def validate_document(document: Any, inventory: Mapping[str, Any] | None = None)
             "expected canonical NetworkDocument schemaVersion 3",
             "$.schemaVersion",
         )
+    from .binding_registry import normalize_legacy_v3_source
+    doc = normalize_legacy_v3_source(doc, inventory, bindings=bindings)
     from .semantic_v3 import validate_v3
     return validate_v3(doc, inventory)

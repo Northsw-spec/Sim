@@ -62,16 +62,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
       select.append(new Option(entry.type,entry.type));
     const value=state.document.simulation.nativeRoot||{};
     select.value=value.nedType||"";
-    const hasSingleLegacy=Object.hasOwn(value,"icmpProbe");
-    const hasMultiLegacy=Object.hasOwn(value,"icmpProbes");
-    const hasLegacy=hasSingleLegacy||hasMultiLegacy;
-    if((hasSingleLegacy&&hasMultiLegacy)||hasLegacy&&Object.hasOwn(value,"applications"))
-      throw Error("Äldre och versionsbundna root-appar kan inte blandas.");
-    const legacy=hasSingleLegacy?[value.icmpProbe]:(value.icmpProbes||[]);
-    if(!Array.isArray(legacy))throw Error("Äldre ICMP-prober måste vara en lista.");
-    const applications=value.applications||legacy.map((probe,index)=>({
-      id:`native-icmp-${probe.source||index}`,kind:"network.traffic.icmp",kindVersion:2,
-      modulePath:probe.source,data:{destinationModule:probe.destination,count:probe.count}}));
+    const applications=value.applications||[];
     for(const [id,body] of [["native-root-parameters",value.parameters||{}],
       ["native-root-modules",value.moduleParameters||{}],
       ["native-root-applications",applications]])

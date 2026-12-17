@@ -51,6 +51,13 @@ class GraphBindingContract:
     # support on a graph host does not imply support on an opaque NED root.
     native_root_app_kinds: frozenset[str] = frozenset()
     native_root_requires: frozenset[str] = frozenset()
+    # A versioned adapter may translate a previously accepted source shape
+    # into canonical typed native-root application claims. Generic validation
+    # never interprets those adapter-owned source aliases.
+    native_root_legacy_fields: frozenset[str] = frozenset()
+    native_root_legacy_normalizer: Callable[
+        [Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any],
+    ] | None = None
     requires: frozenset[str] = frozenset()
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
@@ -206,6 +213,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "renderer", "setting_source_contract", "node_source_contract",
         "module_source_contract", "connection_source_contract",
         "app_source_contract", "native_root_app_source_contract",
+        "native_root_legacy_normalizer",
         "source_validator",
     )
     field_names = (
@@ -213,7 +221,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "allowed_setting_scopes", "allowed_setting_patterns",
         "allowed_setting_node_types", "product_types", "source_node_types",
         "activation_node_types", "native_root_app_kinds",
-        "native_root_requires",
+        "native_root_requires", "native_root_legacy_fields",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -303,17 +311,34 @@ def plan_graph_bindings(
     kinds = [kind for item in registrations for kind in item.kinds]
     root_kinds = [kind for item in registrations
                   for kind in item.native_root_app_kinds]
+    legacy_root_fields = [field for item in registrations
+                          for field in item.native_root_legacy_fields]
     if (len(ids) != len(set(ids)) or len(kinds) != len(set(kinds))
             or len(root_kinds) != len(set(root_kinds))
+            or len(legacy_root_fields) != len(set(legacy_root_fields))
             or any(not item.id or not item.kinds for item in registrations)):
         raise DocumentError("INVALID_BINDING_REGISTRY",
-                            "duplicate adapter ID, fact ownership or empty adapter")
+                            "duplicate adapter ID, fact/root ownership or empty adapter")
     # A registered effect is not a trusted implementation merely because
     # its INI paths or node parameter names are whitelisted. Require the
     # independent, source-authored oracle at the registration boundary,
     # including for adapters that are not active in this particular document.
     for item in registrations:
         owned_ini = bool(item.setting_claims or item.setting_prefixes)
+        if (type(item.native_root_legacy_fields) is not frozenset
+                or any(not isinstance(field, str) or not field
+                       or field in {"nedType", "modelContract", "parameters",
+                                    "moduleParameters", "applications"}
+                       for field in item.native_root_legacy_fields)
+                or bool(item.native_root_legacy_fields)
+                != (item.native_root_legacy_normalizer is not None)
+                or (item.native_root_legacy_normalizer is not None
+                    and (not callable(item.native_root_legacy_normalizer)
+                         or not item.native_root_app_kinds))):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has an invalid native-root compatibility contract",
+            )
         if item.emits_host_apps and item.app_source_contract is None:
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
@@ -571,6 +596,7 @@ def describe_protocol_capabilities(
             "requires": sorted(item.requires),
             "nativeRootApplicationKinds": sorted(item.native_root_app_kinds),
             "nativeRootRequires": sorted(item.native_root_requires),
+            "nativeRootLegacyFields": sorted(item.native_root_legacy_fields),
             "hostApps": item.emits_host_apps,
             "productNedTypes": sorted(item.product_types),
             "effectOwnership": {

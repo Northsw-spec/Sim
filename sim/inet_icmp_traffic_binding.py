@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any, Mapping
@@ -141,6 +142,80 @@ def source_icmp_native_root_app_contract(
     if ping["effective"]["parameters"].get("count", {}).get("type") != "int":
         raise DocumentError("MODEL_SOURCE_DRIFT", "PingApp count parameter changed")
     return tuple(result)
+
+
+def normalize_legacy_native_root_icmp(
+    document: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Translate the former unversioned root-probe fields to canonical ICMP@2.
+
+    This compatibility path is owned by the exact INET ICMP adapter. It
+    preserves supplied values and creates only typed claims; the registry
+    independently validates the claims through the ordinary source oracle.
+    """
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError(
+            "UNSUPPORTED_BINDING",
+            "legacy native-root ICMP migration requires INET " + INET_VERSION,
+        )
+    simulation = document.get("simulation")
+    root = simulation.get("nativeRoot") if isinstance(simulation, Mapping) else None
+    if not isinstance(root, Mapping):
+        raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "legacy root probe has no native root")
+    has_single = "icmpProbe" in root
+    has_multiple = "icmpProbes" in root
+    if has_single and has_multiple or "applications" in root:
+        raise DocumentError(
+            "DUPLICATE_SEMANTIC_AUTHORITY",
+            "legacy and versioned native-root applications cannot be mixed",
+        )
+    if has_single:
+        probes = [root["icmpProbe"]]
+    else:
+        probes = root["icmpProbes"]
+        if not isinstance(probes, list):
+            raise DocumentError(
+                "INVALID_NATIVE_ICMP_PROBE", "legacy ICMP probes must be a list",
+            )
+    if not 1 <= len(probes) <= 2:
+        raise DocumentError(
+            "INVALID_NATIVE_ICMP_PROBE", "legacy ICMP probes require one or two sources",
+        )
+    normalized = []
+    for probe in probes:
+        if not isinstance(probe, Mapping) or set(probe) != {"source", "destination", "count"}:
+            raise DocumentError(
+                "INVALID_NATIVE_ICMP_PROBE", "legacy ICMP probe has unknown or missing fields",
+            )
+        if not isinstance(probe["source"], str):
+            raise DocumentError(
+                "INVALID_NATIVE_ICMP_PROBE", "legacy ICMP source must be a module path",
+            )
+        normalized.append({
+            "source": probe["source"], "destination": probe["destination"],
+            "count": probe["count"],
+        })
+    normalized.sort(key=lambda probe: (
+        probe["source"], str(probe["destination"]), str(probe["count"]),
+    ))
+    migrated = deepcopy(document)
+    migrated_root = migrated["simulation"]["nativeRoot"]
+    migrated_root.pop("icmpProbe", None)
+    migrated_root.pop("icmpProbes", None)
+    migrated_root["applications"] = [
+        {
+            "id": f"legacy-native-icmp-{index + 1}",
+            "kind": KIND,
+            "kindVersion": VERSION,
+            "modulePath": probe["source"],
+            "data": {
+                "destinationModule": probe["destination"],
+                "count": probe["count"],
+            },
+        }
+        for index, probe in enumerate(normalized)
+    ]
+    return migrated
 
 
 def _validate_pingapp_source(inventory: Mapping[str, Any]) -> Mapping[str, Any]:
