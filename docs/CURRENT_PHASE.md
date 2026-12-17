@@ -2,6 +2,8 @@
 
 ## Live status — P1-arkitektur och exakt-HEAD-grindar
 
+**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**
+
 PR #6 är öppen som Draft på `feature/p1-integrated-acceptance` mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. P1 förblir `IN_PROGRESS`. Denna fil beskriver den bindande granskningsmatrisen och produktgränserna; aktuellt commit-SHA, §6.1-beslut, PR-workflows, run-/job-/attempt-/artifact-ID:n och arkivdigest redovisas i live PR-beskrivningen och [PR-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks). Ett resultat från en annan SHA får inte överföras.
 
 **De två identifierade arkitekturgapen är korrigerade i den aktiva produktkedjan.** Native-root-appar representeras som generiska typade claims; ICMP/PingApp-semantiken och dess INET-version, beroenden, tillåtna parametrar och oberoende källoracle ägs av ICMP-adaptern. Tidigare accepterade v3-fälten `icmpProbe`/`icmpProbes` normaliseras endast av det deklarerade, versionsbundna adapterkontraktet och avvisas vid saknad/dubbel ägare, versionsglapp, blandning med typade claims eller felaktiga värden. Den generella INI-renderaren ser bara typade validerade inställningar och har ingen PingApp-specialgren.
