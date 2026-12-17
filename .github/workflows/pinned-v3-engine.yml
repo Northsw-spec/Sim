@@ -307,6 +307,7 @@ jobs:
     name: Extended pinned OMNeT++/INET soak and replay
     env:
       EXPECTED_HEAD_SHA: ${{ github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
