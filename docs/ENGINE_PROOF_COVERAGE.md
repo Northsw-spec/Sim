@@ -16,6 +16,25 @@ No separate packet engine, hidden feature mode, unregistered
 adapters, alternate NED/INI runner, or isolated demonstration
 is an executable product feature.
 
+## Compile manifest and native-root application ownership
+
+Each validated compile now emits a deterministic schemaVersion 1 compile
+manifest using canonicalization sim-json-v1. It records source identity,
+revision and hash; target engine/inventory; generated NED/INI hashes;
+versioned adapter owners and module bindings; explicit supported and closed
+unsupported sets; gate/interface mapping; and source-derived NED and adapter
+dependencies. The manifest is archived and hash-bound by the run manifest,
+then reconstructed from the source plan during independent replay. It states
+that native behavior is not asserted by the compile manifest.
+
+Native-root application claims use the same versioned GraphBindingContract
+and independent source-oracle lifecycle as graph facts. The generic renderer
+serializes typed native-root-module settings without PingApp semantics. The
+native release contract contains four source-bound root PingApp behavior
+cases and one causal single-packet control; the six construction-only cases
+remain ENGINE_TESTED. These claims require exact-HEAD native raw evidence and
+independent replay before status is upgraded.
+
 ## Required CI acceptance
 
 At this revision the signed-off acceptance contract contains

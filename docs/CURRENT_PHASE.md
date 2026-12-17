@@ -1,6 +1,18 @@
 # Sim – CURRENT PHASE / auktoritativt arbetsläge
 
-## Live status — slutlig §6.1-bedömning
+## Live status — återupptaget P1-arbete efter arkitekturkorrektion
+
+PR #6 är öppen som Draft på feature/p1-integrated-acceptance mot oförändrad main@15f470e85670546fb59a8fb57d0e173a073410f1. Produktkorrigeringen är lokalt committad som b339cb1be4fb2580459f2728b3e7fec80a4342c6; den fullständiga Python-sviten passerade lokalt med 1 199 tester på den kodrevisionen. Dokumentationsuppdateringen här beskriver den verifieringssituationen före push och GitHub Actions på slutlig dokumentations-HEAD. Aktuella exakta run-, job-, attempt-, artifact- och hashresultat ska hållas i live PR-beskrivningen och gäller endast den SHA som där anges.
+
+**Fas:** P1 **IN_PROGRESS**. **§6.1: PARTIAL tills exact-HEAD native-, Linux/G5- och övriga obligatoriska acceptanskörningar är avslutade.** Två strukturella gap är korrigerade i b339cb1: native-root-appar är nu generiska typade claims med versionsbunden adapter- och källoracle-ägare; kompileringen returnerar ett deterministiskt compile-manifest v1 som knyts till evidensens run-manifest och oberoende replay. Static tester bevisar dessa kontrakt, inte faktisk PingApp-trafik. Det nya native-kontraktet kräver 102 fall; den tidigare 101-fallsmatrisen på andra SHA är historisk evidens och överförs inte.
+
+Den generella INI-renderaren serialiserar nu endast typade validerade inställningar och känner inte till PingApp/ICMP. Kompilationsmanifestet använder kanonisering sim-json-v1 och redovisar källhash, modulbindningar och versionsägare, stödda och stängda unsupported-mängder, gate/interface-karta samt NED-/adapterberoenden. Compile-manifestet säger uttryckligen inte att konfigurerade bindningar har observerat native beteende.
+
+Lokal native-körning på b339cb1 nådde inte motorn: installerad libINET.so hade SHA-256 89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096, i stället för pinnad SHA-256 4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0. Därför är den körningen NOT_RUN före simulering; den styrker inte native-beteende. Kör pinnad native via befintligt GitHub-workflow och bind resultatet till slutlig SHA. Denna miljöstatus ersätter inte eller sänker den native-grinden.
+
+IPv6/NDP ligger kvar i P2. BGP, DNS, NAT/ACL, QoS, framtida INET-versioner, full vendor-fidelitet och Packet Tracer-paritet är inte P1-blockerare; unsupported kombinationer ska fortsatt fail-closed. Ingen reglering, main-ändring, merge, Ready-markering eller fasövergång görs. Slutligt §6.1-beslut och exakta workflowresultat publiceras i live PR-status efter att de obligatoriska körningarna har avslutats.
+
+## Historical status snapshot — before native-root and manifest correction
 
 Live kontroll: Draft PR #6 är öppen, Draft och omergead på `feature/p1-integrated-acceptance`, mot oförändrad `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Den tidigare fullständiga exact-HEAD-evidensbaslinjen är `a40facdfd35ec0c9886b20835ccd9d92b1f7441b`; den källkod som granskades är oförändrad från produktkodbaslinjen `25499ac`, och senare commits i den här bedömningen är dokumentationsändringar. Denna bedömning ändrar inte produktkod. Senare revisions exakta status finns i live PR-checkarna och PR-beskrivningens exact-HEAD-tabell; historiska PASS överförs inte till en ny SHA.
 

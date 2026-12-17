@@ -88,7 +88,25 @@ I `3c02a96` flyttades den typade `RuntimeCompositionGuard`-deklarationen till `G
 
 Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna OSPF-återanslutningsprofilen kräver fortfarande exakt verifierad produktbibliotekshash samt explicit Ethernet och point-to-point area `0.0.0.0` interface-fakta vid båda ändarna. Stock INET-biblioteket och den testade broadcastprofilen blockeras. Det fullständiga native-beteendet måste verifieras igen med OMNeT++ 6.4.0 / INET 4.7.0 på aktuell integrations-HEAD; källtestet bevisar inte motoreffekt.
 
-## Produktens enda kompilationsflöde
+## Aktuella arkitekturkorrektioner — native-root applications och compile-manifest
+
+Den här sektionen beskriver produktkällan efter commit b339cb1be4fb2580459f2728b3e7fec80a4342c6. Exact-HEAD native-, Linux/G5-, Static- och Extended-körningar är bindande före PASS; lokala tester eller tidigare SHA visar inte den nya nativebeteendegränsen.
+
+### Versionsbundet native-root-ägarskap
+
+NativeRoot/EngineIR bär nu generiska NativeRootApplication-påståenden: identitet, application kind och schema-version, exakt source-bound modulväg samt typad data. V3- och IR-gränserna validerar den generiska formen och NED-vägen utan PingApp-semantik. GraphBindingContract äger applikationskind/version, källoracle, adapterversion, beroenden och tillåtna settings. ICMP-adaptern äger kind ICMP@2 för exakt INET 4.7.0; dess source oracle granskar StandardHost/IApp/PingApp inheritance, vektorslotten, parametrarnas typer/enheter och native-root-profilen.
+
+Adapter-stage fryser den oberoende källförväntningen innan projektion och kräver exakt equality mellan oracle och adaptereffekter. Registry kontrollerar okända kind, saknad eller dubbel ägare, versionsglapp, felaktig DAG och konflikt. Runner-ägda settings kan inte emitteras av applikationsadaptern. Kvarvarande settings går till EngineIR som native-root-module scope; ini_renderer serialiserar generiska typade värden och innehåller inte PingApp-/ICMP-fall.
+
+### Compile-manifest v1 och run-evidens
+
+compile_document returnerar GeneratedModel med maskinläsbart manifest samt exakt kanoniska bytes. SchemaVersion 1 använder sim-json-v1 (UTF-8, lexikografiskt sorterade object keys, compact JSON, allow_nan=false och en trailing LF). Innehållet binds till NetworkDocument-identitet/revision/canonical hash, motormål och inventoryhash, genererade NED/INI SHA-256, adapter-/faktabindningar och versionerade ägare, konfigurerade root applications, explicit stöd och en sluten unsupportedregel, gate/interface-karta samt källhärledda NED-lineage, submodule- och adapterberoenden.
+
+Manifestet rapporterar konfigurationen som kompilerad och nativebeteende som EJ ASSERTED BY COMPILE-MANIFEST. tools/run_scenario.py sparar compile-manifest.json som hashbunden råfil och binder dess SHA-256 i run-manifest v3/r0-5; inga run-ID:n ingår i compile-manifestet. tools/verify_evidence.py räknar om compile-manifest från samma källa och verifierad adapterplan, jämför exakt kanoniska bytes och kontrollerar den hashbundna råfilen under oberoende replay. Tampering, rebinding, fel source revision eller compile plan drift avvisas.
+
+Denna status är strukturell dokumentation av källrevisionen, inte native PASS. Den uppdaterade obligatoriska matrisen är 102 fall / 17 sviter; ett extra kausalt native-root-PingApp case har samma källa, destination, topologi, seed och simtid som positiva count=3-fallet och ändrar endast adapterägda count till 1. Oberoende replay måste finna exakt en Tx och en Rx. Sex model-construction fall förblir ENGINE_TESTED utan beteendepåståenden. Exact-HEAD råartefakter och workflowreferenser finns i live PR #6.
+
+## Historisk kompilationsstatus före native-root och compile-manifest-korrigering
 
 Dokumenterad fullständig revisions-HEAD för produkt- och dokumentationsevidens är `a40facdfd35ec0c9886b20835ccd9d92b1f7441b`; produktkällan är oförändrad från `25499ac`. Static CI run 50019136738, Linux run 50019136825, pinned-native run 50019136773 och separat Extended A/B/D dispatch 50019160728 passerade attempt 1 med OMNeT++ 6.4.0 / INET 4.7.0. Extended omfattade 120 batch, 60 live, 30 samtidiga gruppprofiler med 60 native-körningar och 600 simulerade sekunder; cleanup och färsk-processkontroll kördes separat. Detta verifierar de registrerade profilerna, inte okända protokollkombinationer, vendor-profiler eller en annan INET-version. Slutbedömningen av §6.1 är **PARTIAL** av native-root ICMP/PingApp-data som ligger i `NativeRoot`/`EngineIR`/generell renderer i stället för en versionsbunden adapter. Dessutom saknas §4.4:s separata compile-manifest med gate/interface-karta och beroenden; befintliga run-manifest och kapabilitetskatalog täcker delar av proveniensen men uppfyller inte hela utdataformen. P1-fasregistret listar inte manifestet som eget exitvillkor, men det är öppet inför full arkitektur-PASS. Nästa tekniska steg är native-root-apprefaktor och per-kompileringsmanifest från validerad IR/adapterplan; bevara de fyra verifierade root-PingApp-fallen. P1 förblir `IN_PROGRESS`; fasövergång kräver ägarens uttryckliga godkännande efter ny exact-HEAD-verifiering. Senare SHA-resultat får endast återges från live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks) och PR-beskrivningens exact-HEAD-status.
 
