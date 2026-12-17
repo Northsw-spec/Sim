@@ -40,6 +40,7 @@ let faultLab;
 let kernelReplay;
 let trainingLab;
 let nativeWorkbench;
+let initializationPromise=null;
 function notice(message){
   const node=$("save-indicator");
   if(node){node.textContent=String(message);node.title=String(message);}
@@ -636,7 +637,10 @@ function bind(){
   projects=attachSimProjects({$,state,api,validateSource,setSource,
     capturePresentation,notice,details,importer,getCanvas:()=>canvas});
   $("import-file").addEventListener("change",async e=>{
-    try{await projects.importProject(e.target.files);}
+    try{
+      if(initializationPromise)await initializationPromise;
+      await projects.importProject(e.target.files);
+    }
     catch(ex){details("Import avvisad: "+ex.message);}
     finally{e.target.value="";}
   });
@@ -670,7 +674,9 @@ function bind(){
     sessionStorage.setItem(KEY,key);
     try{await api("/api/auth/check",{});$("local-api-auth-dialog").close();
       window.dispatchEvent(new Event("sim-authenticated"));
-      $("local-api-access-key").value="";await initialize();}
+      $("local-api-access-key").value="";
+      initializationPromise=initialize();
+      await initializationPromise;}
     catch(error){$("local-api-auth-feedback").textContent=error.message;
       sessionStorage.removeItem(KEY);}
   });
@@ -692,11 +698,16 @@ function bind(){
   });
 }
 async function initialize(){
+  const startingEpoch=state.epoch;
   try{
     await api("/api/auth/check",{});
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
-    setSource(verified,"Nytt Sim-nätverk",{saved:false});
+    // Import/Open can finish while the empty workspace validation is still
+    // in flight. A late startup reply must not replace the user's newer source.
+    if(state.epoch===startingEpoch)
+      setSource(verified,"Nytt Sim-nätverk",{saved:false});
     await projects.refreshProjectList();
+    if(state.epoch!==startingEpoch)return;
     details("Sim v3 + verklig OMNeT++/INET · YadiLab legacy-arbetsyta. "
       +"UI är delvis inkopplat; saknade motorbindningar markeras uttryckligen.");
   }catch(e){details(e.message);if(!sessionStorage.getItem(KEY))
@@ -730,7 +741,7 @@ function boot(){
   status.setAttribute("aria-live","polite");status.className="save-state";
   $("breadcrumb")?.parentElement?.append(status);
   bind();
-  if(sessionStorage.getItem(KEY))initialize();
+  if(sessionStorage.getItem(KEY))initializationPromise=initialize();
   else $("local-api-auth-dialog").showModal();
 }
 boot();

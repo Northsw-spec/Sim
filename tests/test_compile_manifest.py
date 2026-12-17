@@ -111,6 +111,14 @@ class CompileManifestTests(unittest.TestCase):
         self.assertIn("inet-4.7.0-icmp-ping-app-v2",
                       {row["adapterId"] for row in
                        manifest["support"]["activeVersionedAdapters"]})
+        configurator = next(
+            row for row in manifest["support"]["activeVersionedAdapters"]
+            if row["adapterId"] == "inet-4.7.0-ipv4-network-configurator-v1"
+        )
+        self.assertEqual(
+            configurator["activatedByModelTypes"],
+            ["inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"],
+        )
         self.assertIn(
             {"from": "inet-4.7.0-icmp-ping-app-v2",
              "to": "inet-4.7.0-ipv4-network-configurator-v1"},

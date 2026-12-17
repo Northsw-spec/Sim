@@ -91,7 +91,7 @@ def build_compile_manifest(
     model_types_used = {
         element.get("properties", {}).get("binding", {}).get("nedType")
         for element in document.get("elements", ())
-        if element.get("kind") == "network.module"
+        if element.get("kind") in {"network.device", "network.module"}
     }
     fact_owner = {
         kind: item for item in bindings for kind in item.kinds

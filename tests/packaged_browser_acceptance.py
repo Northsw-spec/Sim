@@ -603,11 +603,57 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     response = page.goto(origin + "/", wait_until="domcontentloaded")
     assert response.status == 200
     expect(page.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
+    startup_validation_routes = []
+
+    def hold_startup_empty_validation(route) -> None:
+        request = route.request
+        if (request.url.rstrip("/").endswith("/api/projects/validate")
+                and request.method == "POST"):
+            try:
+                payload = request.post_data_json
+            except (TypeError, ValueError):
+                payload = None
+            project = payload.get("project") if isinstance(payload, dict) else None
+            document = project.get("document") if isinstance(project, dict) else None
+            if (isinstance(document, dict)
+                    and isinstance(document.get("id"), str)
+                    and document["id"].startswith("sim-")
+                    and document.get("revision") == 0
+                    and not document.get("elements")
+                    and not document.get("relations")
+                    and not document.get("facts")):
+                startup_validation_routes.append(route)
+                return
+        route.continue_()
+
+    def is_startup_empty_validation(request) -> bool:
+        if (request.url.rstrip("/").endswith("/api/projects/validate")
+                and request.method == "POST"):
+            try:
+                payload = request.post_data_json
+            except (TypeError, ValueError):
+                return False
+            project = payload.get("project") if isinstance(payload, dict) else None
+            document = project.get("document") if isinstance(project, dict) else None
+            return (isinstance(document, dict)
+                    and isinstance(document.get("id"), str)
+                    and document["id"].startswith("sim-")
+                    and document.get("revision") == 0
+                    and not document.get("elements")
+                    and not document.get("relations")
+                    and not document.get("facts"))
+        return False
+
+    # Hold the default workspace's empty validation while the user selects an
+    # import. The UI must serialize that replacement behind initialization,
+    # then show the imported document once startup completes.
+    page.route("**/api/projects/validate", hold_startup_empty_validation)
     page.locator("#local-api-access-key").fill("wrong-key")
     page.locator("#local-api-auth-submit").click()
     expect(page.locator("#local-api-auth-dialog")).to_be_visible(timeout=12000)
     page.locator("#local-api-access-key").fill(access_key)
-    page.locator("#local-api-auth-submit").click()
+    with page.expect_request(is_startup_empty_validation, timeout=30000):
+        page.locator("#local-api-auth-submit").click()
     expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
     expect(page.locator("#topology")).to_be_visible(timeout=12000)
     assert page.locator("#graph").count() == 0, "retired second editor remains"
@@ -650,9 +696,11 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     # Startup can still have an unrelated validation request in flight after
     # the canvas is visible. Correlate on the exact imported source identity;
     # the first endpoint response is not evidence that this import completed.
+    page.locator("#import-file").set_input_files(str(legacy_root_path))
+    assert len(startup_validation_routes) == 1
     with page.expect_response(is_legacy_validation_response,
                               timeout=30000) as legacy_validation:
-        page.locator("#import-file").set_input_files(str(legacy_root_path))
+        startup_validation_routes[0].continue_()
     assert legacy_validation.value.status == 200
     validated_import = legacy_validation.value.json()
     assert validated_import["document"]["id"] == legacy_root_document["id"]
