@@ -633,15 +633,44 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     legacy_root_path.write_bytes(legacy_root_bytes)
     (output / "legacy-native-root-v3-source-sha256.txt").write_text(
         hashlib.sha256(legacy_root_bytes).hexdigest() + "\n", encoding="ascii")
-    with page.expect_response("**/api/projects/validate", timeout=30000) as legacy_validation:
+    def is_legacy_validation_response(response) -> bool:
+        if (response.url.rstrip("/").endswith("/api/projects/validate")
+                and response.request.method == "POST"):
+            try:
+                body = response.request.post_data_json
+            except (TypeError, ValueError):
+                return False
+            return (isinstance(body, dict)
+                    and isinstance(body.get("project"), dict)
+                    and isinstance(body["project"].get("document"), dict)
+                    and body["project"]["document"].get("id") ==
+                    "legacy-native-root-v3")
+        return False
+
+    # Startup can still have an unrelated validation request in flight after
+    # the canvas is visible. Correlate on the exact imported source identity;
+    # the first endpoint response is not evidence that this import completed.
+    with page.expect_response(is_legacy_validation_response,
+                              timeout=30000) as legacy_validation:
         page.locator("#import-file").set_input_files(str(legacy_root_path))
-    converted_root = legacy_validation.value.json()["document"]["simulation"]["nativeRoot"]
+    assert legacy_validation.value.status == 200
+    validated_import = legacy_validation.value.json()
+    assert validated_import["document"]["id"] == legacy_root_document["id"]
+    assert validated_import["document"]["revision"] == legacy_root_document["revision"]
+    expected_validated_hash = hashlib.sha256(json.dumps(
+        validated_import["document"], sort_keys=True, ensure_ascii=False,
+        separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    assert validated_import["sourceDocumentSha256"] == expected_validated_hash
+    assert legacy_root_path.read_bytes() == legacy_root_bytes
+    converted_root = validated_import["document"]["simulation"]["nativeRoot"]
     assert converted_root["applications"] == [{
         "id": "legacy-native-icmp-1", "kind": "network.traffic.icmp",
         "kindVersion": 2, "modulePath": "client",
         "data": {"destinationModule": "server", "count": 3},
     }]
     assert "icmpProbe" not in converted_root and "icmpProbes" not in converted_root
+    expect(page.locator("#breadcrumb")).to_have_text("legacy-native-root-v3", timeout=12000)
     page.locator("#native-root-open").click()
     expect(page.locator("#native-root-dialog")).to_be_visible(timeout=12000)
     assert json.loads(page.locator("#native-root-applications").input_value()) == \

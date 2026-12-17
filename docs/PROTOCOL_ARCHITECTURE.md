@@ -90,13 +90,15 @@ Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna 
 
 ## Aktuella arkitekturkorrektioner — native-root applications och compile-manifest
 
-Den här sektionen beskriver produktkällan efter commit b339cb1be4fb2580459f2728b3e7fec80a4342c6. Exact-HEAD native-, Linux/G5-, Static- och Extended-körningar är bindande före PASS; lokala tester eller tidigare SHA visar inte den nya nativebeteendegränsen.
+Den här sektionen beskriver den aktiva produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. Nuvarande SHA och exact-HEAD native-, Linux/G5-, Static- och Extended-status finns i live PR #6; lokala tester eller tidigare SHA bevisar inte beteende på den aktuella revisionen.
 
 ### Versionsbundet native-root-ägarskap
 
 NativeRoot/EngineIR bär nu generiska NativeRootApplication-påståenden: identitet, application kind och schema-version, exakt source-bound modulväg samt typad data. V3- och IR-gränserna validerar den generiska formen och NED-vägen utan PingApp-semantik. GraphBindingContract äger applikationskind/version, källoracle, adapterversion, beroenden och tillåtna settings. ICMP-adaptern äger kind ICMP@2 för exakt INET 4.7.0; dess source oracle granskar StandardHost/IApp/PingApp inheritance, vektorslotten, parametrarnas typer/enheter och native-root-profilen.
 
 Adapter-stage fryser den oberoende källförväntningen innan projektion och kräver exakt equality mellan oracle och adaptereffekter. Registry kontrollerar okända kind, saknad eller dubbel ägare, versionsglapp, felaktig DAG och konflikt. Runner-ägda settings kan inte emitteras av applikationsadaptern. Kvarvarande settings går till EngineIR som native-root-module scope; ini_renderer serialiserar generiska typade värden och innehåller inte PingApp-/ICMP-fall.
+
+För bevarad källkompatibilitet äger samma deklarerade ICMP-adapter de historiska schema-v3-aliasen `icmpProbe` och `icmpProbes`. `binding_registry` väljer entydig ägare och kräver exakt adapterversion; adaptern kan endast normalisera sina egna fält till kanoniska ICMP@2 claims, varefter det oberoende root-app source oraclet körs igen. Mix med typed applications, fel version, saknad/dubbel adapter och felaktig/runnerägd parameter avvisas innan kompilering. Normaliseringen kopierar källan och påverkar inte generell INI-rendering, EngineIR-semantik eller UI.
 
 ### Compile-manifest v1 och run-evidens
 

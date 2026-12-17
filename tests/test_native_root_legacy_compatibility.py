@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from sim.binding_registry import GRAPH_BINDINGS
 from sim.binding_registry import describe_graph_capabilities
@@ -102,6 +103,13 @@ class NativeRootLegacyCompatibilityTests(unittest.TestCase):
                     path, digest, {path.name: digest},
                     compile_document(altered, INVENTORY).compile_manifest_bytes,
                 )
+
+    def test_compiler_does_not_repeat_full_v3_validation(self):
+        from sim import semantic_v3
+        original = semantic_v3.validate_v3
+        with patch.object(semantic_v3, "validate_v3", wraps=original) as validated:
+            compile_document(legacy_native_root_document(), INVENTORY)
+        validated.assert_called_once()
 
     def test_legacy_probe_order_is_semantically_irrelevant(self):
         source = legacy_native_root_document()
