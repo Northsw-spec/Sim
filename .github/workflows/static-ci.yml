@@ -16,6 +16,8 @@ jobs:
     name: Python contracts and static checks (no engine claimed)
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -66,6 +68,8 @@ jobs:
           set -Eeuo pipefail
           find webapp -type f -name '*.js' -print0 \
             | sort -z | xargs -0 -r -n 1 node --check
+      - name: Check the catalogue v3 repair UI gates
+        run: node tests/sim_training_test.mjs
 
       # This job name is already REQUIRED by main's active branch ruleset.
       # Do not signal PASS until both independent native and packaged Linux
@@ -82,6 +86,8 @@ jobs:
     name: Real supported browser UI smoke (engine unavailable on purpose)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

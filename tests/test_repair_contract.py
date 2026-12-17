@@ -39,6 +39,14 @@ class RepairConstraintsTests(unittest.TestCase):
                 self.assertEqual(report["policy"], "V3_STRUCTURAL_CONSTRAINTS_CHECKED")
                 self.assertTrue(report["constraintsChecked"])
                 self.assertTrue(report["changed"])
+                with self.assertRaises(DocumentError) as no_op:
+                    check(case["id"], baseline(case["id"]))
+                self.assertIn(no_op.exception.code,
+                              {"REPAIR_NOT_APPLIED", "REPAIR_STRUCTURE_CHANGED"})
+                unauthorized = copy.deepcopy(candidate)
+                unauthorized["revision"] += 1
+                with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+                    check(case["id"], unauthorized)
 
     def test_missing_route_repair_adds_explicit_forward_and_return_host_routes(self):
         candidate = repaired("missing-route")

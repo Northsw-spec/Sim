@@ -12,6 +12,14 @@ function graphFingerprint(doc){
   return doc?.schemaVersion===3?JSON.stringify([doc.elements,doc.relations,
     doc.facts,doc.simulation,doc.inetOverrides]):null;
 }
+export function hasV3RepairPolicy(item){
+  return item?.repairPolicy?.schemaVersion===2&&
+    typeof item.repairExpectations==="string"&&item.repairExpectations.length>0;
+}
+export function canAssessRepair(item,active,isEdited,busy){
+  return !busy&&!!item&&!!active&&active.id===item.id&&isEdited&&
+    hasV3RepairPolicy(item);
+}
 export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmReplace,downloadEvidence}){
   let items=[],active=null,baseline=null,sequence=0,loadingScenarioId=null,busy=false;
   const section=make("section",undefined,"panel-section");
@@ -42,26 +50,31 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
   section.append(title,help,refresh,label,info,actions,status,evidence);
   document.getElementById("probe-panel").append(section);
   const chosen=()=>items.find(s=>s.id===select.value)||null;
-  const edited=()=>!!active&&getDocument()?.id===active.sourceId&&
-    graphFingerprint(getDocument())!==null&&
-    graphFingerprint(getDocument())!==baseline;
+  const edited=()=>{
+    if(!active)return false;
+    const doc=getDocument(),fingerprint=graphFingerprint(doc);
+    return doc?.id===active.sourceId&&fingerprint!==null&&fingerprint!==baseline;
+  };
   function show(){
     const item=chosen();load.disabled=!item||busy;reference.disabled=!item||busy;
-    assess.disabled=busy||!(item&&active&&active.id===item.id&&!item.repairPolicy&&
-      !!item.repairExpectations&&edited());
+    const changed=edited();
+    assess.disabled=!canAssessRepair(item,active,changed,busy);
     info.replaceChildren();
     if(!item){info.textContent="Välj ett katalogscenario.";return;}
     info.append(make("p",item.title+" · "+item.category+" · nivå "+
       item.difficulty+" · "+item.status),
       make("p","Incident: "+item.incident),
       make("p","Uppdrag: "+item.task));
-    if(item.repairPolicy)info.append(make("p",
-      "Legacy XML-reparationspolicy är inte v3-bunden. "+
-      "Kan öppnas och referensköras, men inte certifieras som v3-reparation.",
+    if(item.repairPolicy&&!hasV3RepairPolicy(item))info.append(make("p",
+      "Reparationspolicyn saknar en stödd versionsbunden v3-struktur. "+
+      "Scenariot kan öppnas och referensköras, men inte repareras i UI:t.",
       "muted tiny"));
-    else if(active?.id===item.id)info.append(make("p",edited()?
-      "Endast utfallskontroll: INET-assertions kan prövas, "+
-      "men ingen kausal diagnos är verifierad.":
+    else if(hasV3RepairPolicy(item))info.append(make("p",
+      "Katalogbunden v3-reparation: ändringarna kontrolleras mot policyns "+
+      "uttryckliga struktur och separat mot INET-assertionerna.","muted tiny"));
+    if(active?.id===item.id)info.append(make("p",changed?
+      "Ett innehållsligt v3-dokument är ändrat och kan prövas mot katalogens "+
+      "strukturella reparationspolicy.":
       "Ingen innehållslig källändring: enbart zoom/revision/layout "+
       "räknas inte som reparation.","muted tiny"));
   }
@@ -141,10 +154,9 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     if(busy)return;
     const item=chosen(),doc=getDocument();
     if(!item)return;
-    if(mode==="REPAIR"&&(!active||active.id!==item.id||!edited()||
-         !doc||item.repairPolicy||!item.repairExpectations)){
-      status.textContent="Avvisad: ett ändrat v3-källdokument utan legacy "+
-        "XML-policy krävs för utfallskontroll.";return;
+    if(mode==="REPAIR"&&(!doc||!canAssessRepair(item,active,edited(),busy))){
+      status.textContent="Avvisad: ett ändrat v3-källdokument med stödd "+
+        "katalogpolicy krävs för reparationskontroll.";return;
     }
     const epoch=getEpoch(),token=++sequence;
     busy=true;show();

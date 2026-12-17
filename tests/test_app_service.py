@@ -1261,6 +1261,31 @@ class AppServiceTests(unittest.TestCase):
                 finally:
                     release.set()
 
+    def test_all_five_v3_repair_cases_pass_app_preflight(self):
+        catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
+        repairable = [item for item in catalogue if item.get("repairPolicy")]
+        self.assertEqual(len(repairable), 5)
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/missing-engine"), Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            accepted = []
+            def finish_without_native_run(run_id, _request, _run_root, **_kwargs):
+                state.runs[run_id]["status"] = "ENGINE_ERROR"
+                state._persist_run(state.runs[run_id])
+
+            with mock.patch.object(state, "_run_worker",
+                                   side_effect=finish_without_native_run):
+                for scenario in repairable:
+                    candidate = json.loads((ROOT / scenario["repairDocument"]).read_text(encoding="utf-8"))
+                    run = state.start_run({"scenarioId": scenario["id"], "document": candidate})
+                    self.assertEqual(run["evaluationMode"], "REPAIR", scenario["id"])
+                    accepted.append(run["id"])
+                    state.workers[run["id"]].join(timeout=3)
+            for worker in state.workers.values():
+                worker.join(timeout=3)
+            self.assertEqual(len(set(accepted)), 5)
+            self.assertTrue(set(accepted).issubset(state.runs))
+
     def test_client_cannot_replace_trusted_catalogue_assertions(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
