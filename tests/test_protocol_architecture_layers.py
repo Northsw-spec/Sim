@@ -15,6 +15,7 @@ from sim.domain import DocumentError
 from sim.engine_ir import EngineIR, EngineNode
 from sim.protocol_contracts import (
     GraphBindingContract as CanonicalContract,
+    RuntimeCompositionGuard,
     describe_protocol_capabilities, plan_graph_bindings as plan_core,
     validate_registered_source_contracts,
 )
@@ -79,6 +80,35 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
         malformed = replace(first, source_validator=None)
         with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
             validate_registered_source_contracts(plan, INV, (malformed,))
+
+    def test_runtime_composition_policy_is_owned_by_the_concrete_adapter(self):
+        ospf = next(item for item in GRAPH_BINDINGS
+                    if item.id == "inet-4.7.0-ospfv2-typed-config-v1")
+        self.assertEqual(len(ospf.composition_guards), 1)
+        guard = ospf.composition_guards[0]
+        self.assertEqual(guard.event_kind, "network.fault.link-up@1")
+        self.assertEqual(guard.endpoint_ned_types,
+                         frozenset({"inet.node.ospfv2.OspfRouter"}))
+        self.assertEqual(len(guard.permitted_library_sha256), 64)
+        self.assertTrue(callable(guard.permitted_profile))
+
+        generic_gate = (ROOT / "sim/runtime_interactions.py").read_text(encoding="utf-8")
+        self.assertNotRegex(generic_gate.lower(), r"ospf|inet\.node|product_inet")
+        self.assertIn("rule.permitted_profile", generic_gate)
+
+        # Dormant registrations cannot inject malformed runtime policies.
+        malformed = replace(
+            foreign(identity="future-malformed-composition"),
+            composition_guards=(RuntimeCompositionGuard(
+                identity="future-guard", inet_version="4.7.0",
+                event_kind="network.fault.link-up@1",
+                endpoint_ned_types=frozenset({"lab.Router"}), reason="blocked",
+                permitted_library_sha256="not-a-sha256",
+                permitted_profile=lambda document, link, nodes, elements: True,
+            ),),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_COMPOSITION_REGISTRY"):
+            plan_core({"facts": []}, GRAPH_BINDINGS + (malformed,))
 
     def test_catalogue_is_reproducible_machine_readable_source_metadata(self):
         forward = describe_graph_capabilities()

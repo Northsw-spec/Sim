@@ -28,7 +28,9 @@ from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       project_v3_icmp_to_ir, source_icmp_app_contract)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
-                                KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir,
+                                KINDS as OSPF_KINDS,
+                                COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
+                                project_v3_ospfv2_to_ir,
                                 source_ospfv2_ini_contract)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
@@ -130,6 +132,7 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ospfv2_ini_contract,
         allowed_setting_scopes=frozenset({"pattern"}),
         allowed_setting_patterns=frozenset({"**"}),
+        composition_guards=OSPF_COMPOSITION_GUARDS,
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,

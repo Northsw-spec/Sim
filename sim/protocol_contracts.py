@@ -17,6 +17,26 @@ from .engine_ir import EngineIR, EngineNode, EngineConnection, EngineSetting
 
 
 @dataclass(frozen=True)
+class RuntimeCompositionGuard:
+    """Adapter-owned restriction on a versioned cross-family interaction.
+
+    The shared runtime gate evaluates these declarations but contains no
+    protocol-specific behavior or exception branches. A narrowly supported
+    exception must be tied to an exact engine library and a source-profile
+    predicate owned by the adapter that understands that profile.
+    """
+    identity: str
+    inet_version: str
+    event_kind: str
+    endpoint_ned_types: frozenset[str]
+    reason: str
+    permitted_library_sha256: str | None = None
+    permitted_profile: Callable[
+        [Mapping[str, Any], Mapping[str, Any], Mapping[str, str], Mapping[str, Any]], bool,
+    ] | None = None
+
+
+@dataclass(frozen=True)
 class GraphBindingContract:
     """Versioned, owned effects of one trusted, source-controlled adapter.
 
@@ -68,6 +88,58 @@ class GraphBindingContract:
     # without any typed protocol facts. Exact authored NED types may activate
     # such a projection; model presence is not proof of protocol enablement.
     activation_node_types: frozenset[str] = frozenset()
+    # Cross-adapter runtime restrictions are declared by the adapter that
+    # understands their source profile and evaluated by a neutral gate.
+    composition_guards: tuple[RuntimeCompositionGuard, ...] = ()
+
+
+def validate_runtime_composition_guards(
+    guards: Sequence[RuntimeCompositionGuard],
+) -> None:
+    """Validate dormant and active adapter-owned composition declarations."""
+    if type(guards) not in (tuple, list) or any(
+            type(rule) is not RuntimeCompositionGuard for rule in guards):
+        raise DocumentError(
+            "INVALID_COMPOSITION_REGISTRY",
+            "runtime composition rules must be typed adapter contracts",
+        )
+    identities: list[str] = []
+    keys: list[tuple[str, str, str]] = []
+    for rule in guards:
+        if (type(rule.identity) is not str
+                or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", rule.identity) is None
+                or type(rule.inet_version) is not str
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", rule.inet_version) is None
+                or type(rule.event_kind) is not str
+                or re.fullmatch(r"[a-z][a-z0-9_.-]*@[1-9][0-9]*", rule.event_kind) is None
+                or type(rule.endpoint_ned_types) is not frozenset
+                or not rule.endpoint_ned_types
+                or any(type(name) is not str or not name for name in rule.endpoint_ned_types)
+                or type(rule.reason) is not str or not rule.reason):
+            raise DocumentError(
+                "INVALID_COMPOSITION_REGISTRY",
+                "runtime composition rule has an invalid identity, scope or explanation",
+            )
+        has_library = rule.permitted_library_sha256 is not None
+        has_profile = rule.permitted_profile is not None
+        if (has_library != has_profile
+                or (has_library and (
+                    type(rule.permitted_library_sha256) is not str
+                    or re.fullmatch(r"[0-9a-f]{64}", rule.permitted_library_sha256) is None
+                ))
+                or (has_profile and not callable(rule.permitted_profile))):
+            raise DocumentError(
+                "INVALID_COMPOSITION_REGISTRY",
+                rule.identity + " must pair an exact library hash with a profile validator",
+            )
+        identities.append(rule.identity)
+        keys.extend((rule.inet_version, rule.event_kind, ned_type)
+                    for ned_type in rule.endpoint_ned_types)
+    if len(identities) != len(set(identities)) or len(keys) != len(set(keys)):
+        raise DocumentError(
+            "INVALID_COMPOSITION_REGISTRY",
+            "runtime composition rules contain duplicate identities or scopes",
+        )
 
 
 def _topological_order(
@@ -169,6 +241,11 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                 "INVALID_BINDING_REGISTRY",
                 item.id + " model activation requires an independent INI source contract",
             )
+        if type(item.composition_guards) is not tuple:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " runtime composition guards must be a tuple",
+            )
         for name in callback_names:
             callback = getattr(item, name)
             if (callback is None and name == "renderer"
@@ -186,6 +263,9 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         {item.id: item.requires for item in registrations},
         missing_code="INVALID_BINDING_REGISTRY",
     )
+    validate_runtime_composition_guards(tuple(
+        guard for item in registrations for guard in item.composition_guards
+    ))
 
 
 def plan_graph_bindings(
@@ -436,6 +516,17 @@ def describe_protocol_capabilities(
             },
             "sourceNodeTypes": sorted(item.source_node_types),
             "activationNodeTypes": sorted(item.activation_node_types),
+            "runtimeCompositionGuards": [
+                {
+                    "identity": guard.identity,
+                    "inetVersion": guard.inet_version,
+                    "eventKind": guard.event_kind,
+                    "endpointNedTypes": sorted(guard.endpoint_ned_types),
+                    "reason": guard.reason,
+                    "permittedLibrarySha256": guard.permitted_library_sha256,
+                }
+                for guard in item.composition_guards
+            ],
             "status": "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED",
         }
         for item in sorted(registrations, key=lambda binding: binding.id)

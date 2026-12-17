@@ -12,6 +12,7 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
+from .protocol_contracts import RuntimeCompositionGuard
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-ospfv2-typed-config-v1"
@@ -21,6 +22,48 @@ ROUTER = "network.routing.ospfv2.instance@1"
 ROUTER_MULTI_AREA = "network.routing.ospfv2.instance@2"
 PORT = "network.routing.ospfv2.interface@1"
 KINDS = frozenset({AREA, ROUTER, ROUTER_MULTI_AREA, PORT})
+
+# This digest identifies the product-patched INET library on which the exact
+# tested OSPF reconnect profile is accepted. Stock INET 4.7.0 remains blocked.
+PRODUCT_INET_LIBRARY_SHA256 = "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0"
+
+
+def _verified_reconnect_profile(
+    document: Mapping[str, Any], link: Mapping[str, Any],
+    node_types: Mapping[str, str], elements: Mapping[str, Any],
+) -> bool:
+    """Match the only OSPF reconnect topology independently tested natively."""
+    ports = (link["sourceId"], link["targetId"])
+    if any(node_types.get(elements[port].get("parentId")) != ROUTER_TYPE
+           or elements[port]["properties"].get("mediaKind") != "network.ethernet"
+           for port in ports):
+        return False
+    interfaces = [fact for fact in document["facts"]
+                  if fact["kind"] == "network.routing.ospfv2.interface"
+                  and fact.get("ownerId") in ports]
+    return (len(interfaces) == len(ports)
+            and {interface["ownerId"] for interface in interfaces} == set(ports)
+            and all(interface["kindVersion"] == 1
+                    and interface["data"].get("networkType") == "point-to-point"
+                    and interface["data"].get("areaId") == "0.0.0.0"
+                    for interface in interfaces))
+
+
+COMPOSITION_GUARDS = (
+    RuntimeCompositionGuard(
+        identity="inet-4.7.0-ospfv2-physical-reconnect-v1",
+        inet_version=INET_VERSION,
+        event_kind="network.fault.link-up@1",
+        endpoint_ned_types=frozenset({ROUTER_TYPE}),
+        reason=(
+            "INET 4.7.0 Ospfv2::receiveSignal does not restart an "
+            "INTERFACE_DOWN interface when F_CARRIER returns; real "
+            "39s/41s product acceptance runs observed persistent missing routes"
+        ),
+        permitted_library_sha256=PRODUCT_INET_LIBRARY_SHA256,
+        permitted_profile=_verified_reconnect_profile,
+    ),
+)
 
 
 def _key(fact: dict[str, Any]) -> str:

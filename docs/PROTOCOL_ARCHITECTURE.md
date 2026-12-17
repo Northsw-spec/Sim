@@ -42,6 +42,7 @@ avser hela definitioner enligt Python AST.
 | Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
 | Kompileringskontext | `sim/inventory_context.py` | En baslinje per fullständig adaptorschema-körning; separata INET-inventariekopior per adapter | Omdefiniera en adapters motorversion eller utfall |
 | Adapterlivscykel | `sim/adapter_stage.py` | Frys och verifiera en adapters källeffekter, NED/INI och host-app-emission som en typad övergång | Schemalägga beroenden eller skapa simulerade paket |
+| Runtime-komposition | `sim/protocol_contracts.py`, `sim/runtime_interactions.py` | Adapterägda versionsbundna guard-kontrakt; den neutrala grinden utvärderar bara händelse, endpoint-typ, verifierad motorhash och adapterägd profilpredikat | Hårdkoda en protokollidentitet eller undantagsprofil i den gemensamma grinden |
 | Exekveringsgräns | `sim/execution_gate.py` | Kräv explicita exekverbara grupper, portar och motorbindningar | Uppfinna kabel- eller paketbeteende |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
@@ -55,6 +56,12 @@ avser hela definitioner enligt Python AST.
 `sim/protocol_contracts.py` och `sim/protocol_projection.py` importerar
 ingen konkret `inet_*_binding.py`-modul och inga produktregistreringar.
 Kompilatorn ser enbart `EngineIR`, inte specifika protokollkontrakt.
+
+Runtime-kompositionsbegränsningar deklareras på den versionsbundna adapter
+som äger den berörda modellen. Den generella grinden får inte testa adapter-ID
+eller protokollnamn. Ett uttryckligt undantag kräver både exakt verifierad
+motorbibliotekshash och adapterägd källprofilvalidator; okänd eller
+oförenlig kombination avvisas fortfarande före generering.
 
 ## Modellaktiverade settings (2026-12-16)
 
