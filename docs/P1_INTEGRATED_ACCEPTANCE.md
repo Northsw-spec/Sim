@@ -4,7 +4,7 @@
 
 ### Status och evidensregel
 
-P1 förblir `IN_PROGRESS`. §6.1-beslutet, aktuellt exact-HEAD SHA, Static/Linux/native/Extended-resultat, G5-status och verifierade run-/job-/attempt-/artifact-ID:n redovisas i live [PR #6-beskrivningen och checkarna](https://github.com/Northsw-spec/Sim/pull/6). Äldre PASS flyttas inte till en ny revision. Det tidigare felet i en-paketassertionens operator korrigerades och det nya a3c3164-browserfelet spårades till ett osamordnat svar på initieringens tomma projektvalidering; Chromium-testet matchar nu det importerade dokument-ID:t innan det bedömer svaret. Endast exact-HEAD-körningarna avgör om ändringen passerar.
+P1 förblir `IN_PROGRESS`. §6.1-beslutet, aktuellt exact-HEAD SHA, Static/Linux/native/Extended-resultat, G5-status och verifierade run-/job-/attempt-/artifact-ID:n redovisas i live [PR #6-beskrivningen och checkarna](https://github.com/Northsw-spec/Sim/pull/6). Äldre PASS flyttas inte till en ny revision. Det tidigare felet i en-paketassertionens operator korrigerades och a3c3164-browserfelet spårades till ett osamordnat svar på initieringens tomma projektvalidering; Chromium-testet matchar nu det importerade dokument-ID:t innan det bedömer svaret. En ytterligare adversariell callback-regression fångade `1 == True` i den opägda-fältkontrollen; registryt jämför nu JSON-värdetyper strikt innan accepterad adaptertransformation. Endast exact-HEAD-körningarna avgör om ändringarna passerar.
 
 De två tidigare identifierade strukturella bristerna är implementerade i produktkoden:
 

@@ -294,11 +294,11 @@ def normalize_legacy_v3_source(
             or not isinstance(migrated_simulation, Mapping)
             or set(migrated_simulation) != set(simulation)
             or set(migrated_root) != expected_root_keys
-            or any(document[key] != normalized[key]
+            or any(not _strict_ir_equal(document[key], normalized[key])
                    for key in document if key != "simulation")
-            or any(simulation[key] != migrated_simulation[key]
+            or any(not _strict_ir_equal(simulation[key], migrated_simulation[key])
                    for key in simulation if key != "nativeRoot")
-            or any(root[key] != migrated_root[key]
+            or any(not _strict_ir_equal(root[key], migrated_root[key])
                    for key in root if key not in present_aliases)
             or not isinstance(migrated_root.get("applications"), list)
             or not migrated_root["applications"]):

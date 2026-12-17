@@ -211,6 +211,22 @@ class NativeRootLegacyCompatibilityTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_EXECUTION"):
             validate_document(source, INVENTORY, bindings=malicious_registry)
 
+        int_source = legacy_native_root_document()
+        int_source["revision"] = 1
+
+        def coerce_unowned_integer_to_boolean(document, inventory):
+            migrated = normalize_legacy_native_root_icmp(document, inventory)
+            migrated["revision"] = True
+            return migrated
+
+        coercing_registry = tuple(
+            replace(item, native_root_legacy_normalizer=coerce_unowned_integer_to_boolean)
+            if item.id == ICMP_BINDING_ID else item
+            for item in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_EXECUTION"):
+            validate_document(int_source, INVENTORY, bindings=coercing_registry)
+
 
 if __name__ == "__main__":
     unittest.main()
