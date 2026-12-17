@@ -70,6 +70,8 @@ jobs:
             | sort -z | xargs -0 -r -n 1 node --check
       - name: Check the catalogue v3 repair UI gates
         run: node tests/sim_training_test.mjs
+      - name: Check saved-project waits for imported auto-layout
+        run: node tests/sim_projects_test.mjs
 
       # This job name is already REQUIRED by main's active branch ruleset.
       # Do not signal PASS until both independent native and packaged Linux

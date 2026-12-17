@@ -46,6 +46,10 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertIn('      PYTHONDONTWRITEBYTECODE: "1"', job)
         self.assertIn("      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}", job)
 
+    def test_static_ci_runs_saved_project_autolayout_race_regression(self):
+        source = (WORKFLOWS / "static-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("node tests/sim_projects_test.mjs", source)
+
     def test_evidence_artifacts_have_review_window(self):
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
             source = workflow.read_text(encoding="utf-8")

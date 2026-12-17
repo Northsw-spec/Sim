@@ -41,6 +41,7 @@ let kernelReplay;
 let trainingLab;
 let nativeWorkbench;
 let initializationPromise=null;
+let pendingAutoLayout=null;
 function notice(message){
   const node=$("save-indicator");
   if(node){node.textContent=String(message);node.title=String(message);}
@@ -162,7 +163,10 @@ function setSource(verified,name,info={},autoLayout=false){
   importer?.refreshHistory();
   restorePresentation();
   if(autoLayout && state.view.nodes.length){
-    proposeELK({automatic:true}).catch(e=>details(e.message));
+    const pending=Promise.resolve(proposeELK({automatic:true}));
+    pendingAutoLayout=pending;
+    const clear=()=>{if(pendingAutoLayout===pending)pendingAutoLayout=null;};
+    pending.then(clear,clear);
   }
 }
 async function validateSource(document,layout=state.layout){
@@ -635,7 +639,8 @@ function bind(){
     }
   });
   projects=attachSimProjects({$,state,api,validateSource,setSource,
-    capturePresentation,notice,details,importer,getCanvas:()=>canvas});
+    capturePresentation,notice,details,importer,getCanvas:()=>canvas,
+    waitForAutoLayout:()=>pendingAutoLayout});
   $("import-file").addEventListener("change",async e=>{
     try{
       if(initializationPromise)await initializationPromise;

@@ -3,7 +3,8 @@ import {exportedProject} from "./sim-adapter.js";
 /* Own legacy project and file lifecycles. Workspace mutations still go through
    the shell's validated setSource boundary. */
 export function attachSimProjects({$,state,api,validateSource,setSource,
-  capturePresentation,notice,details,importer,getCanvas}){
+  capturePresentation,notice,details,importer,getCanvas,
+  waitForAutoLayout=async()=>{}}){
   const clone=v=>structuredClone(v);
   let replacementGeneration=0;
   let listGeneration=0;
@@ -13,11 +14,12 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     return {epoch:state.epoch,documentId:state.document?.id||null,
       revision:state.document?.revision??null};
   }
-  function ensureCurrent(token,generation){
+  function ensureCurrent(token,generation,
+    message="Arbetsytan ändrades medan projektet lästes in."){
     if(generation!==replacementGeneration||token.epoch!==state.epoch||
        token.documentId!==(state.document?.id||null)||
        token.revision!==(state.document?.revision??null))
-      throw Error("Arbetsytan ändrades medan projektet lästes in.");
+      throw Error(message);
   }
 
   async function doImport(files){
@@ -53,7 +55,13 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
   }
   function doSave(){
     if(savePromise)return savePromise;
-    const pending=performSave();
+    const token=workspaceToken(),generation=replacementGeneration;
+    const pending=(async()=>{
+      await waitForAutoLayout();
+      ensureCurrent(token,generation,
+        "Arbetsytan ändrades innan sparningen hann börja.");
+      return performSave();
+    })();
     let wrapped;
     wrapped=pending.finally(()=>{if(savePromise===wrapped)savePromise=null;});
     savePromise=wrapped;
