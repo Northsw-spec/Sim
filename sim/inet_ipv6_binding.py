@@ -1,0 +1,149 @@
+"""Pinned INET IPv6 configuration and on-link Neighbor Discovery profile.
+
+The native IPv6 stack performs ND. This adapter emits configuration only.
+The initial profile supports directly connected Ethernet StandardHosts with
+explicit /64 addresses. It never synthesizes remote routes or SLAAC policy.
+"""
+from __future__ import annotations
+
+import ipaddress
+import xml.etree.ElementTree as ET
+from dataclasses import replace
+from typing import Any, Mapping
+
+from .domain import DocumentError
+from .engine_ir import EngineIR, EngineSetting
+from .physical_bindings import resolve_port
+
+BINDING_ID = "inet-4.7.0-ipv6-onlink-v1"
+CONFIGURATOR = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
+HOST = "inet.node.inet.StandardHost"
+KIND = "network.ipv6.address"
+POLICY = {
+    "assignAddresses": True, "assignAddressesToHosts": True,
+    "addStaticRoutes": True, "addDirectRoutes": True,
+    "addDefaultRoutes": False, "addRemoteRoutes": False, "addManualRoutes": False,
+}
+
+
+def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str, Any]):
+    if inventory.get("inet", {}).get("version") != "4.7.0":
+        raise DocumentError("UNSUPPORTED_BINDING", "IPv6 requires INET 4.7.0")
+    configs = [node for node in plan.nodes if node.ned_type == CONFIGURATOR]
+    facts = sorted((f for f in document["facts"] if f["kind"] == KIND
+                    and f["kindVersion"] == 1), key=lambda f: f["id"])
+    if len(configs) != 1 or not facts:
+        raise DocumentError("MISSING_BINDING", "IPv6 requires one configurator and explicit addresses")
+    config = configs[0]
+    nodes = {n.identity: n for n in plan.nodes}
+    elements = {e["id"]: e for e in document["elements"]}
+    ports = {e["id"]: e for e in document["elements"] if e["kind"] == "network.interface"}
+    if any(n.ned_type not in {HOST, CONFIGURATOR,
+            "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"} for n in plan.nodes):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile supports direct host links only")
+    addresses = {}
+    used = set()
+    for fact in facts:
+        port = ports.get(fact["ownerId"])
+        if port is None or port["properties"]["adminState"] != "up":
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 needs an enabled interface")
+        host = nodes.get(port["parentId"])
+        props = port["properties"]
+        if host is None or host.ned_type != HOST or props["mediaKind"] != "network.ethernet":
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile requires Ethernet StandardHost")
+        binding = props["binding"]
+        contract = resolve_port(host.ned_type, binding.get("gate"), "network.ethernet", inventory)
+        index = binding.get("index")
+        if type(index) is not int or index < 0:
+            raise DocumentError("INVALID_INTERFACE", "invalid Ethernet index")
+        address = ipaddress.IPv6Address(fact["data"]["address"])
+        if (fact["data"]["prefixLength"] != 64 or address.is_link_local
+                or address.is_multicast or address.is_unspecified or address.is_loopback
+                or address.ipv4_mapped is not None or address in used or port["id"] in addresses):
+            raise DocumentError("INVALID_IPV6_PROFILE", "unique unicast /64 addresses are required")
+        used.add(address)
+        addresses[port["id"]] = (host.identity, contract.inet_interface_prefix + str(index), address)
+    active = {p["id"] for p in ports.values() if p["properties"]["adminState"] == "up"}
+    if len(active) != len(ports) or active != set(addresses):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "every active interface must have one IPv6 address")
+    links = [r for r in document["relations"] if r["kind"] == "network.physical-link"]
+    endpoints = set()
+    prefixes = set()
+    for link in links:
+        a, b = link["sourceId"], link["targetId"]
+        if a not in addresses or b not in addresses or a in endpoints or b in endpoints:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile requires direct Ethernet links")
+        left, right = addresses[a][2], addresses[b][2]
+        prefix = ipaddress.IPv6Network((left, 64), strict=False)
+        if right not in prefix or prefix in prefixes:
+            raise DocumentError("INVALID_IPV6_PROFILE", "each direct link requires its own shared /64")
+        prefixes.add(prefix)
+        endpoints.update((a, b))
+    if endpoints != set(addresses):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "every IPv6 interface must be directly connected")
+    fields = set(POLICY) | {"config"}
+    if fields.intersection(config.parameters):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 configurator is owned by typed facts")
+    hosts = {value[0] for value in addresses.values()}
+    for host in hosts:
+        params = nodes[host].parameters
+        if ("hasIpv6" in params or any(
+                key.startswith("ipv6.") for key in params)):
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 host configuration is owned by typed facts")
+    for setting in plan.settings:
+        tail = setting.path.split(".")[-1]
+        if (setting.scope != "module" and tail in fields
+                or setting.scope == "module" and setting.module_id == config.identity and tail in fields
+                or tail == "networkConfiguratorModule" and (setting.scope != "module"
+                    or setting.module_id in hosts and "ipv4." not in setting.path.casefold())
+                or tail == "hasIpv6" and (setting.scope != "module"
+                    or setting.module_id in hosts)):
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 settings conflict with typed facts")
+    return config.identity, plan.resolved_ned_names()[2][config.identity], addresses
+
+
+def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
+                             inventory: Mapping[str, Any]):
+    config_id, path, addresses = _profile(document, plan, inventory)
+    root = ET.Element("config")
+    for port in sorted(addresses):
+        host, name, address = addresses[port]
+        ET.SubElement(root, "interface", {
+            "hosts": "{{module:" + host + "}}", "names": name,
+            "prefix": str(ipaddress.IPv6Network((address, 64), strict=False)),
+            "address": str(address),
+        })
+    settings = [EngineSetting("module", key, value, module_id=config_id)
+                for key, value in POLICY.items()]
+    settings.append(EngineSetting("module", "config", {
+        "type": "xml", "value": ET.tostring(root, encoding="unicode", short_empty_elements=True),
+    }, module_id=config_id))
+    settings.extend(EngineSetting("module", "hasIpv6", True, module_id=host)
+                    for host in sorted({v[0] for v in addresses.values()}))
+    settings.extend(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
+                                  path, module_id=host)
+                    for host in sorted({v[0] for v in addresses.values()}))
+    return tuple(settings)
+
+
+def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
+                          inventory: Mapping[str, Any]) -> EngineIR:
+    config_id, path, addresses = _profile(document, plan, inventory)
+    xml = ET.Element("config")
+    for port_id in sorted(addresses):
+        host, interface, address = addresses[port_id]
+        attrs = {"hosts": "{{module:" + host + "}}", "names": interface,
+                 "prefix": str(ipaddress.IPv6Network((address, 64), strict=False)),
+                 "address": str(address)}
+        ET.SubElement(xml, "interface", attrs)
+    additions = [EngineSetting("module", name, POLICY[name], module_id=config_id)
+                 for name in POLICY]
+    additions.append(EngineSetting("module", "config", {
+        "type": "xml", "value": ET.tostring(xml, encoding="unicode", short_empty_elements=True),
+    }, module_id=config_id))
+    for host in sorted(set(row[0] for row in addresses.values())):
+        additions.append(EngineSetting("module", "hasIpv6", True, module_id=host))
+    for host in sorted(set(row[0] for row in addresses.values())):
+        additions.append(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
+                                       path, module_id=host))
+    return replace(plan, settings=plan.settings + tuple(additions))

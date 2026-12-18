@@ -25,6 +25,11 @@ from .inet_ipv4_binding import (
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
+from .inet_ipv6_binding import (BINDING_ID as IPV6_BINDING_ID, CONFIGURATOR as IPV6_CONFIG,
+                                POLICY as IPV6_POLICY, project_v3_ipv6_to_ir,
+                                source_ipv6_ini_contract)
+from .inet_icmpv6_binding import (BINDING_ID as ICMPV6_BINDING_ID,
+                                  project_v3_icmpv6_to_ir, source_icmpv6_app_contract)
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       KIND as ICMP_KIND, VERSION as ICMP_VERSION,
                                       normalize_legacy_native_root_icmp,
@@ -99,9 +104,31 @@ GRAPH_BINDINGS = (
                                   "addManualRoutes",
                                   "ipv4.configurator.networkConfiguratorModule",
                                   "cmdenv-express-mode"}),
+        scoped_setting_types=tuple((key, CONFIGURATOR) for key in
+                                   ("config", "addStaticRoutes", "assignAddresses", "addManualRoutes")),
         setting_source_contract=source_ipv4_ini_contract,
         activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=IPV6_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({"network.ipv6.address@1"}), renderer=project_v3_ipv6_to_ir,
+        setting_claims=frozenset(IPV6_POLICY) | frozenset({
+            "config", "hasIpv6", "ipv6.configurator.networkConfiguratorModule"}),
+        scoped_setting_types=(tuple((key, IPV6_CONFIG) for key in
+                                    (*IPV6_POLICY, "config"))
+                              + (("hasIpv6", "inet.node.inet.StandardHost"),)),
+        setting_source_contract=source_ipv6_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        activation_node_types=frozenset({IPV6_CONFIG}),
+    ),
+    GraphBindingContract(
+        id=ICMPV6_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({"network.traffic.icmpv6@1"}), renderer=project_v3_icmpv6_to_ir,
+        requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_icmpv6_app_contract,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=DHCP_BINDING_ID, inet_version=INET_VERSION,

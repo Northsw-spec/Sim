@@ -1,5 +1,11 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
+> **Ägarbeslut 2026-12-18**
+> Påbörja IPv6/NDP i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
+> Den första körbara profilen gäller direkta Ethernet-länkar mellan StandardHost med explicita /64-adresser, ICMPv6 Echo och INET:s NDP. Router, RA/SLAAC, DHCPv6 och IPv6-routning ingår ännu inte.
+> Konfiguration är inget paketbevis. Godkänn profilen först efter riktad native-körning och oberoende återspelning av NS/NA och Echo med negativ kontroll på samma SHA.
+>
+
 > **Verifieringspolicy 2026-12-18**
 > Långvariga Soak-profiler, upprepningsserier och viloprov har avvecklats.
 > Kör korta, riktade regressioner och relevanta verkliga motor-/UI-prov.
@@ -22,7 +28,7 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.12<br>
+**Version:** 1.13<br>
 **Datum:** 2026-12-18<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
@@ -66,7 +72,7 @@
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som IPv6/NDP, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 

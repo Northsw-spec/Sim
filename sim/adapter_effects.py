@@ -112,6 +112,9 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an unowned INI parameter: " + setting.path)
+        target_type = dict(binding.scoped_setting_types).get(setting.path)
+        if target_type and (setting.scope != "module" or node_types.get(setting.module_id) != target_type):
+            raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " targeted an unowned NED type")
         if binding.allowed_setting_scopes and setting.scope not in binding.allowed_setting_scopes:
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " wrote INI setting in an unowned scope")

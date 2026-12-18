@@ -61,6 +61,8 @@ class GraphBindingContract:
     requires: frozenset[str] = frozenset()
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
+    # Exact INI fields may be shared only across disjoint, enforced NED types.
+    scoped_setting_types: tuple[tuple[str, str], ...] = ()
     node_parameter_claims: frozenset[str] = frozenset()
     setting_source_contract: Callable[
         [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineSetting],
@@ -251,6 +253,12 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     or any(type(value) is not str or not value for value in values)):
                 raise DocumentError("INVALID_BINDING_REGISTRY",
                                     item.id + " has an invalid ownership declaration: " + name)
+        scopes = item.scoped_setting_types
+        if (type(scopes) is not tuple or any(type(pair) is not tuple or len(pair) != 2
+                or any(type(v) is not str or not v for v in pair)
+                or pair[0] not in item.setting_claims for pair in scopes)
+                or len(dict(scopes)) != len(scopes)):
+            raise DocumentError("INVALID_BINDING_REGISTRY", item.id + " has invalid scoped settings")
         if (item.allowed_setting_scopes - {
                 "global", "module", "pattern", "native-root-module"}
                 or type(item.emits_host_apps) is not bool
@@ -421,7 +429,10 @@ def plan_graph_bindings(
         for name in a.setting_claims:
             if (name in b.setting_claims
                     and not (shared_app_claim(a, name)
-                             and shared_app_claim(b, name))):
+                             and shared_app_claim(b, name))
+                    and not (dict(a.scoped_setting_types).get(name)
+                             and dict(b.scoped_setting_types).get(name)
+                             and dict(a.scoped_setting_types)[name] != dict(b.scoped_setting_types)[name])):
                 return True
             if any(name.startswith(prefix) for prefix in b.setting_prefixes):
                 return True

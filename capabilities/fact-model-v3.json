@@ -2,6 +2,27 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.ipv6.address@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["address", "prefixLength"],
+      "fields": {
+        "address": {"type": "ipv6"},
+        "prefixLength": {"type": "integer", "minimum": 0, "maximum": 128}
+      },
+      "roles": {}
+    },
+    "network.traffic.icmpv6@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "startTime", "stopTime"],
+      "fields": {
+        "destinationAddress": {"type": "ipv6"},
+        "startTime": {"type": "duration"},
+        "stopTime": {"type": "duration"}
+      },
+      "roles": {
+        "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}
+      }
+    },
     "network.ipv4.address@1": {
       "ownerKinds": [
         "network.interface"

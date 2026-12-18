@@ -7,6 +7,7 @@
     "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
+    "network.ipv6.address@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.routing.ospfv2.area@1",
@@ -18,6 +19,7 @@
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
+    "network.traffic.icmpv6@1",
     "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1",
     "network.wlan.infrastructure@1"
@@ -31,7 +33,8 @@
     "v3-ppp-evidence",
     "v3-compound-evidence",
     "v3-dhcp-product-evidence",
-    "v3-wlan-infrastructure-evidence"
+    "v3-wlan-infrastructure-evidence",
+    "v3-ipv6-evidence"
   ],
   "suites": [
     {
@@ -531,6 +534,15 @@
         "wireless-typed-icmp-near-positive",
         "wireless-typed-icmp-far-negative"
       ]
+    },
+    {
+      "id": "v3-ipv6-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["ipv6-nd-onlink"],
+      "requiredNegativeIds": ["ipv6-isolated-prefix"],
+      "allCaseIds": ["ipv6-nd-onlink", "ipv6-isolated-prefix"]
     },
     {
       "id": "v3-wlan-infrastructure-evidence",

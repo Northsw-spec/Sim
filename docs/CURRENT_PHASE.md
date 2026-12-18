@@ -9,19 +9,22 @@ Basen är `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Skyddet dokumenteras 
 
 Status är IN_PROGRESS. Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` är enda aktiva utvecklingsspåret. Ingen merge utan ägarens uttryckliga godkännande. Läs MASTERPROMPT.md och STYRDOKUMENT.md samt kontrollera aktuella brancher, öppna PR:er, skyddsregler och [checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) innan nytt arbete.
 
+## P2 – avgränsat ägarbeslut 2026-12-18
+
+Arbeta vidare i PR #6 med IPv6/NDP. Den första profilen omfattar StandardHost på direkta Ethernet-länkar, explicita unika /64-prefix per länk och ICMPv6 Echo. NDP utförs av INET. Native-grinden kräver källbundna NS/NA och matchande ekopaket samt ett isolerat negativt kontrollfall. Router, RA/SLAAC, DHCPv6 och IPv6-routning saknar stöd i denna profil. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
+
 ## Arkitektur och verifiering
 
 NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsbundna adaptrar äger protokollsemantik och native-root-applikationernas källkopplingar. Compile-manifestet ska identifiera varje faktiskt konfigurerad applikationsplats och avvisa saknade eller dubbla ägare. OMNeT++/INET är enda simuleringsmotorn. Kompilerad konfiguration är inget bevis för observerat paketbeteende.
 
 På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. §6.1 är PARTIAL tills relevanta grindar verifierats. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
 
-Nästa åtgärd är att verifiera aktuellt PR-head i Static, Linux och pinned native. Om någon kontroll faller ska rotorsaken åtgärdas på samma branch. Tidigare gröna körningar bevisar inte den nya revisionen. Ingen ny protokollfamilj innan P1:s arkitekturgrind godkänts.
+Nästa åtgärd är att verifiera aktuellt PR-head i Static, Linux och pinned native. Om någon kontroll faller ska rotorsaken åtgärdas på samma branch. Tidigare gröna körningar bevisar inte den nya revisionen. Ägaren har godkänt att påbörja IPv6/NDP i samma PR medan P1:s grindar fortsatt verifieras. Inga ytterligare familjer är godkända genom detta beslut.
 
 Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
 `tests/test_semantic_layer_architecture.py`. Provet omfattar
 källvalidering, oberoende effektkontroll och avvisning av saknat schema
-eller adapter. Det bevisar inte IPv6/NDP eller annan ny protokollfamilj
-i INET. Införandekontraktet finns i MASTERPROMPT.md §4.3.
+eller adapter. Det syntetiska provet bevisar inte IPv6/NDP. IPv6:s avgränsade direkta Ethernet-/64-profil har en separat native-grind i PR #6. Nya resultat gäller endast den SHA som faktiskt testats. Införandekontraktet finns i MASTERPROMPT.md §4.3.
 
 ## Fasordning
 
@@ -29,7 +32,7 @@ i INET. Införandekontraktet finns i MASTERPROMPT.md §4.3.
 |---|---|---|
 | `P0-CI-GOVERNANCE` | **DONE** | Historiskt verifierad CI och main-skydd |
 | `P1-INTEGRATED-ACCEPTANCE` | **IN_PROGRESS** | Integrerad v3-produkt, arkitektur och verifiering |
-| P2-IPV6-NDP | NOT_STARTED | IPv6, ICMPv6 och NDP genom samma produktväg |
+| P2-IPV6-NDP | IN_PROGRESS | Direkta Ethernet-länkar med explicita /64-adresser, ICMPv6 Echo och observerad NDP |
 | P3-PROTOCOL-BREADTH | NOT_STARTED | Prioriterade ytterligare protokoll |
 | P4-SCALE-RELEASE | NOT_STARTED | Avgränsade skalnings-, säkerhets- och leveransprov |
 

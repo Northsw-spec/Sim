@@ -1,0 +1,142 @@
+"""Decode bounded native Ethernet IPv6/ICMPv6 captures for on-link ND evidence.
+
+Only unfragmented IPv6 with ICMPv6 as the immediate next header is covered.
+No traffic is generated or inferred from configuration.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import struct
+from pathlib import Path
+from typing import Any, Mapping
+
+from .pcap import _MAGIC, MAX_CAPTURE_BYTES, MAX_CAPTURE_PACKETS, inspect_ethernet_pcap
+from .evidence_io import read_bounded_regular_bytes
+
+
+def _checksum(data: bytes) -> bool:
+    data += b"\0" if len(data) % 2 else b""
+    total = sum(struct.unpack("!" + "H" * (len(data) // 2), data))
+    while total >> 16:
+        total = (total & 65535) + (total >> 16)
+    return total == 65535
+
+
+def _frame(frame: bytes) -> dict[str, Any] | None:
+    if len(frame) < 14:
+        raise ValueError("truncated Ethernet frame")
+    if frame[12:14] != b"\x86\xdd":
+        return None
+    if len(frame) < 54 or frame[14] >> 4 != 6:
+        raise ValueError("invalid IPv6 header")
+    size = int.from_bytes(frame[18:20], "big")
+    if len(frame) < 54 + size:
+        raise ValueError("truncated IPv6 payload")
+    if frame[20] != 58:
+        return None
+    payload = frame[54:54 + size]
+    if len(payload) < 8:
+        raise ValueError("truncated ICMPv6 header")
+    typ, code = payload[:2]
+    if typ not in (128, 129, 135, 136):
+        return None
+    source, destination = frame[22:38], frame[38:54]
+    pseudo = source + destination + struct.pack("!I3xB", size, 58)
+    if code != 0 or not _checksum(pseudo + payload):
+        raise ValueError("invalid ICMPv6 code or checksum")
+    result = {"type": typ, "source": str(ipaddress.IPv6Address(source)),
+              "destination": str(ipaddress.IPv6Address(destination)), "hopLimit": frame[21],
+              "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":")}
+    if typ in (135, 136):
+        if len(payload) < 24 or frame[21] != 255:
+            raise ValueError("invalid Neighbor Discovery header or hop limit")
+        result["target"] = str(ipaddress.IPv6Address(payload[8:24]))
+        result["solicited"] = bool(payload[4] & 0x40) if typ == 136 else False
+        # Reject malformed ND options, including zero-length loops.
+        cursor = 24
+        while cursor < len(payload):
+            if cursor + 2 > len(payload) or not payload[cursor + 1]:
+                raise ValueError("invalid Neighbor Discovery option")
+            cursor += 8 * payload[cursor + 1]
+            if cursor > len(payload):
+                raise ValueError("truncated Neighbor Discovery option")
+    else:
+        result.update(identifier=int.from_bytes(payload[4:6], "big"),
+                      sequence=int.from_bytes(payload[6:8], "big"),
+                      payloadSha256=hashlib.sha256(payload[8:]).hexdigest())
+    return result
+
+
+def inspect_ndp_capture(raw: bytes) -> list[dict[str, Any]]:
+    # Validate the original pinned recorder's FCS and monotonically ordered
+    # timestamps before interpreting any payload. DAD is not address resolution.
+    inspect_ethernet_pcap(raw, require_pinned_inet47_original_fcs=True)
+    endian, _, _ = _MAGIC[raw[:4]]
+    cursor, index = 24, 0
+    events = []
+    while cursor < len(raw):
+        sec, fraction, size, original = struct.unpack_from(endian + "IIII", raw, cursor)
+        cursor += 16
+        index += 1
+        if index > MAX_CAPTURE_PACKETS or size != original:
+            raise ValueError("truncated or excessive native capture")
+        frame = raw[cursor:cursor + size]
+        cursor += size
+        event = _frame(frame[:-4])
+        if event is not None:
+            events.append({"index": index, "seconds": sec, "fraction": fraction, **event})
+    return events
+
+
+def verify_ipv6_observations(run_root: Path, manifest: Mapping[str, Any],
+                             document: Mapping[str, Any], reachable: bool) -> dict[str, Any]:
+    facts = document["facts"]
+    probe, = (f for f in facts if f["kind"] == "network.traffic.icmpv6")
+    elements = {e["id"]: e for e in document["elements"]}
+    source_host = probe["ownerId"]
+    source_fact, = (f for f in facts if f["kind"] == "network.ipv6.address"
+                    and elements[f["ownerId"]]["parentId"] == source_host)
+    source = str(ipaddress.IPv6Address(source_fact["data"]["address"]))
+    target = str(ipaddress.IPv6Address(probe["data"]["destinationAddress"]))
+    captures = [c for c in manifest["pcapCaptures"] if c["sourcePortId"] == source_fact["ownerId"]]
+    if len(captures) != 1 or manifest.get("pcapCaptureRequested") is not True:
+        raise ValueError("missing exact source-interface capture")
+    name = captures[0]["relativePath"]
+    raw = read_bounded_regular_bytes(run_root / name, MAX_CAPTURE_BYTES)
+    if hashlib.sha256(raw).hexdigest() != manifest["rawFilesSha256"].get(name):
+        raise ValueError("native capture hash mismatch")
+    events = inspect_ndp_capture(raw)
+    requests = [e for e in events if e["type"] == 128 and e["source"] == source
+                and e["destination"] == target]
+    replies = [e for e in events if e["type"] == 129 and e["source"] == target
+               and e["destination"] == source]
+    if not reachable:
+        if requests or replies:
+            raise ValueError("isolated destination unexpectedly exchanged IPv6 echo")
+        return {"source": source, "target": target, "isolatedEchoAbsent": True,
+                "captureSha256": hashlib.sha256(raw).hexdigest()}
+    multicast = ipaddress.IPv6Address(int(ipaddress.IPv6Address("ff02::1:ff00:0")) |
+                                     (int(ipaddress.IPv6Address(target)) & 0xffffff))
+    for req in requests:
+        for rep in replies:
+            if (rep["index"] <= req["index"] or any(rep[k] != req[k] for k in
+                    ("identifier", "sequence", "payloadSha256"))
+                    or rep["sourceMac"] != req["destinationMac"]
+                    or rep["destinationMac"] != req["sourceMac"]):
+                continue
+            for ns in events:
+                if not (ns["type"] == 135 and (ns["source"] == source or ipaddress.IPv6Address(ns["source"]).is_link_local) and ns["target"] == target
+                        and ns["destination"] == str(multicast) and ns["sourceMac"] == req["sourceMac"]):
+                    continue
+                for na in events:
+                    if (na["type"] == 136 and na["solicited"]
+                            and (na["source"] == target or ipaddress.IPv6Address(na["source"]).is_link_local)
+                            and na["destination"] == ns["source"] and na["target"] == target
+                            and na["sourceMac"] == req["destinationMac"]
+                            and na["destinationMac"] == req["sourceMac"]
+                            and ns["index"] < na["index"] < req["index"]):
+                        return {"source": source, "target": target, "neighborSolicitation": ns,
+                                "neighborAdvertisement": na, "echoRequest": req, "echoReply": rep,
+                                "captureSha256": hashlib.sha256(raw).hexdigest()}
+    raise ValueError("no ordered, matching NS/NA and ICMPv6 echo exchange on source interface")

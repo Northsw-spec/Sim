@@ -123,6 +123,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-multiapp-evidence" \
             --timeout 55
+      - name: Verify native IPv6 Neighbor Discovery and echo with isolated control
+        run: |
+          python3 tools/run_v3_ipv6_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ipv6-evidence" \
+            --timeout 45
       - name: Run typed v3 IPv4, static-route and ICMP traffic matrix with evidence replay
         run: |
           python3 tools/run_v3_ipv4_integration.py \
