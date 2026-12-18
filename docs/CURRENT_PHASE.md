@@ -17,6 +17,12 @@ På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna frå
 
 Nästa åtgärd är att verifiera aktuellt PR-head i Static, Linux och pinned native. Om någon kontroll faller ska rotorsaken åtgärdas på samma branch. Tidigare gröna körningar bevisar inte den nya revisionen. Ingen ny protokollfamilj innan P1:s arkitekturgrind godkänts.
 
+Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
+`tests/test_semantic_layer_architecture.py`. Provet omfattar
+källvalidering, oberoende effektkontroll och avvisning av saknat schema
+eller adapter. Det bevisar inte IPv6/NDP eller annan ny protokollfamilj
+i INET. Införandekontraktet finns i MASTERPROMPT.md §4.3.
+
 ## Fasordning
 
 | Fas | Status | Omfattning |

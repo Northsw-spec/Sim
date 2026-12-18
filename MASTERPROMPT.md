@@ -22,8 +22,8 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.11<br>
-**Datum:** 2026-12-14<br>
+**Version:** 1.12<br>
+**Datum:** 2026-12-18<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
@@ -216,6 +216,16 @@ Placering, zoom, grupper, etikettposition, valda paneler och visuell organiserin
 Upptäck verkliga upstream-moduler, deras NED-typ, gränssnitt, parametrar, submodulrelationer, nödvändiga beroenden och eventuell modellspecifik konfiguration. Registrera **typade bindningsbeskrivningar** som kopplar neutral avsikt till verklig INET-konfiguration. En modellprofil får inte vara ett hårdkodat ”host/router/switch”-tak. Profiler är bara testade kompositioner ur en större katalog.
 
 Varje bindning ska ange: versionskrav, källreferens, tillämpliga enhets-/interface-/protokolltyper, obligatoriska beroenden, parameter-/configschema, inkompatibla kombinationer, NED/INI-artefakter, observerbara signaler, begränsningar och verifierade fall. Detta betyder inte att ett allmänt JSON-schema automatiskt förstår NED-modulens semantik; semantiska validerare och verkliga integrationsprov krävs fortfarande.
+
+**Införande av en protokollfamilj:** registrera dess versionerade källschema i
+`capabilities/fact-model-v3.json`, eventuella källsemantiska regler och en
+versionsbunden adapter med oberoende källoracle för varje effekt. Deklarera
+beroenden, ägda NED/INI-fält, eventuella produktmoduler och kända
+kombinationsbegränsningar. Källschemat ska finnas före exekvering.
+Verifiera positiva, negativa och kausala fall i den riktiga motorn och bind
+råbevis och replay till samma revision. En syntetisk adapter prövar kärnans
+utbyggnadsgräns och styrker inget nätverksbeteende. Lägg inte till
+protokollgrenar i den gemensamma kompilatorn.
 
 **Fail closed:** en begärd exekverbar egenskap utan bindning eller ofullständig mapping får `UNSUPPORTED`/`BLOCKED`, inte en tyst avskalad simulering. En valfri dokumentationsuppgift får lagras utan att exekveras, men detta måste synas i UI, kompilatorrapport och körmanifest.
 

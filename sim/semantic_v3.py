@@ -9,8 +9,6 @@ compiled. No Python network simulation takes place here.
 from __future__ import annotations
 
 import copy
-import json
-import re
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
@@ -28,17 +26,16 @@ from .json_contract import check_json_complexity
 from .v3_structure import Records, _error, _id, _kind, _mapping, _reference_id, _shape, _unique
 from .v3_topology import validate_topology
 from .fact_schema import (
-    KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
-    _check_field_schema, _field, load_fact_catalogue,
+    KIND_RE, ROLE_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
+    _check_field_schema, _field, field_identity, load_fact_catalogue,
 )
 ROOT = Path(__file__).resolve().parents[1]
 FACT_SCHEMAS_PATH = ROOT / "capabilities" / "fact-model-v3.json"
-ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
 MAX_GRAPH_FACTS = 50_000
 MAX_GRAPH_REFS = 100_000
 
 
-def _schema_catalogue() -> dict[str, Any]:
+def load_current_fact_catalogue() -> dict[str, Any]:
     """Resolve the current schema path on every call (also for test fixtures)."""
     return load_fact_catalogue(FACT_SCHEMAS_PATH)
 
@@ -81,8 +78,7 @@ def _validate_fact(
             value_key = (schema_key, ",".join(group))
             # Canonical, JSON-safe uniqueness works for both scalar and
             # structured schema fields; dict/list values must not crash the API.
-            signature = tuple(json.dumps(data.get(key), sort_keys=True,
-                                         ensure_ascii=False, separators=(",", ":"))
+            signature = tuple(field_identity(data.get(key), fields.get(key))
                               for key in group)
             if signature in unique_values[value_key]:
                 _error("DUPLICATE_FACT", "fact uniqueness constraint violated", path)
@@ -193,7 +189,7 @@ def _validate_ownership(parents: dict[str, str], elements: Records, facts: Recor
 def _validate_facts(
     elements: Records, relations: Records, facts: Records, parents: dict[str, str],
 ) -> None:
-    catalogue = _schema_catalogue()
+    catalogue = load_current_fact_catalogue()
     unique_values: dict[tuple[str, str], set[tuple[Any, ...]]] = defaultdict(set)
     role_targets: dict[tuple[str, str], list[str]] = defaultdict(list)
     ref_count = sum(len(f["references"]) for f in facts.values() if isinstance(f.get("references"), list))
@@ -248,7 +244,24 @@ def project_v3_for_engine(
     # normalization and strict canonical validation path as the application.
     from .domain import validate_document
     doc = validate_document(document, inventory, bindings=bindings)
-    from .binding_registry import project_v3_network
+    # Unknown source kinds can be preserved as documentation. Execution
+    # requires a registered source schema even when an adapter is supplied.
+    claimed = {fact["kind"] + "@" + str(fact["kindVersion"])
+               for fact in doc["facts"]}
+    root = doc.get("simulation", {}).get("nativeRoot") or {}
+    claimed.update(app["kind"] + "@" + str(app["kindVersion"])
+                   for app in root.get("applications", ()))
+    from .binding_registry import GRAPH_BINDINGS, GraphBindingContract, project_v3_network
+    registrations = GRAPH_BINDINGS if bindings is None else bindings
+    registered = {kind for item in registrations
+                  if type(item) is GraphBindingContract
+                  and type(item.kinds) is frozenset
+                  and type(item.native_root_app_kinds) is frozenset
+                  for kind in item.kinds | item.native_root_app_kinds}
+    missing = (claimed & registered) - load_current_fact_catalogue().keys()
+    if missing:
+        _error("INVALID_BINDING_REGISTRY",
+               "executable claims lack source schemas: " + ", ".join(sorted(missing)))
     from .engine_ir import EngineIR
     return project_v3_network(doc, EngineIR.from_graph(doc), inventory,
                               bindings=bindings)

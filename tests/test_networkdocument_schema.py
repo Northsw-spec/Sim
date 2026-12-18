@@ -17,6 +17,23 @@ DIRECT_V3 = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json
 
 
 class CanonicalNetworkDocumentTests(unittest.TestCase):
+    def test_native_root_channels_and_application_extensions_are_resolved(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from sim.binding_registry import GRAPH_BINDINGS
+        from sim.inet_icmp_traffic_binding import BINDING_ID
+        from tests.test_native_root_legacy_compatibility import typed_native_root_document
+
+        root = typed_native_root_document()
+        self.assertIn("inet.networks.ethernet.LinearNetwork", model_types_for_document(root))
+        bindings = tuple(
+            replace(item, product_types=frozenset({"sim.test.NativeApp"}))
+            if item.id == BINDING_ID else item for item in GRAPH_BINDINGS
+        )
+        with patch("sim.binding_registry.GRAPH_BINDINGS", bindings):
+            self.assertIn("sim.test.NativeApp", executable_ned_types_for_document(root))
+        self.assertIn("inet.node.ethernet.Eth100M", model_types_for_document(DIRECT_V3))
+
     def test_domain_and_compiler_reject_v1_and_v2_deterministically(self):
         for version in (1, 2):
             source = {"schemaVersion": version}

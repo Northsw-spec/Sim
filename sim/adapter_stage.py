@@ -8,7 +8,7 @@ host application bundles. It emits only EngineIR; no simulated packets.
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
@@ -186,12 +186,10 @@ def apply_adapter_stage(
     source_context = before
     if (item.module_source_contract is not None
             or item.connection_source_contract is not None):
-        source_context = EngineIR(
-            before.identity, before.revision, before.seed, before.time_limit,
-            before.nodes + expected_module_fields.get(item.id, ()),
-            before.connections + expected_connection_fields.get(item.id, ()),
-            before.settings, before.provenance,
-            before.naming_policy, before.groups,
+        source_context = replace(
+            before,
+            nodes=before.nodes + expected_module_fields.get(item.id, ()),
+            connections=before.connections + expected_connection_fields.get(item.id, ()),
         )
         # Syntax/types and NED module existence are checked before
         # reviewing the narrower version-pinned gate signatures, so

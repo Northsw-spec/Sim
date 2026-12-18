@@ -18,11 +18,20 @@ def model_types_for_document(document: Mapping[str, Any]) -> set[str]:
             "NED model resolution accepts NetworkDocument schemaVersion 3 only",
             "$.schemaVersion",
         )
-    return {
+    types = {
         entity["properties"]["binding"]["nedType"]
         for entity in document["elements"]
         if entity["kind"] in {"network.device", "network.module"} and "binding" in entity["properties"]
     }
+    types.update(
+        relation["properties"]["channelType"]
+        for relation in document.get("relations", ())
+        if relation.get("properties", {}).get("channelType")
+    )
+    root = document.get("simulation", {}).get("nativeRoot")
+    if isinstance(root, Mapping) and root.get("nedType"):
+        types.add(root["nedType"])
+    return types
 
 
 def executable_ned_types_for_document(document: Mapping[str, Any]) -> set[str]:
@@ -39,7 +48,18 @@ def executable_ned_types_for_document(document: Mapping[str, Any]) -> set[str]:
             fact["kind"] + "@" + str(fact["kindVersion"])
             for fact in document["facts"]
         }
+        root = document.get("simulation", {}).get("nativeRoot") or {}
+        root_claims = {
+            app["kind"] + "@" + str(app["kindVersion"])
+            for app in root.get("applications", ())
+        }
+        graph_types = {
+            entity.get("properties", {}).get("binding", {}).get("nedType")
+            for entity in document.get("elements", ())
+            if entity["kind"] in {"network.device", "network.module"}
+        }
         for binding in GRAPH_BINDINGS:
-            if binding.kinds & authored:
+            if (binding.kinds & authored or binding.native_root_app_kinds & root_claims
+                    or binding.activation_node_types & graph_types):
                 required.update(binding.product_types)
     return required

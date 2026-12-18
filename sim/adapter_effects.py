@@ -86,7 +86,7 @@ def _assert_adapter_effects(
     if binding.module_source_contract is not None:
         owned_ids.update(node.identity for node in after.nodes[len(before.nodes):])
     stable_fields = ("identity", "revision", "seed", "time_limit",
-                     "provenance", "naming_policy")
+                     "provenance", "naming_policy", "native_root")
     if any(not _strict_ir_equal(getattr(before, field), getattr(after, field))
            for field in stable_fields):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " altered network identity or topology")
@@ -154,6 +154,8 @@ def _assert_adapter_effects(
             or not _strict_ir_equal(original.scalar_gates, updated.scalar_gates)
             or original.parent_group != updated.parent_group
             or not _strict_ir_equal(original.ned_position, updated.ned_position)
+            or original.model_contract != updated.model_contract
+            or original.model_source_contract_sha256 != updated.model_source_contract_sha256
             or original.gate_sizes_present != updated.gate_sizes_present
             or original.parameters_present != updated.parameters_present
             or any(name not in updated.parameters

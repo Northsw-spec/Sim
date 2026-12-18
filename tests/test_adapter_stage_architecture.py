@@ -23,6 +23,27 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(
 
 
 class AdapterStageArchitectureTests(unittest.TestCase):
+    def test_adapter_cannot_rewrite_native_root_or_model_provenance(self):
+        from dataclasses import replace
+        from sim.adapter_effects import _assert_adapter_effects
+        from tests.test_native_root_legacy_compatibility import typed_native_root_document
+
+        document = validate_document(typed_native_root_document(), INV)
+        plan = EngineIR.from_graph(document)
+        owner = plan_graph_bindings(document, GRAPH_BINDINGS)[0]
+        self.assertIsNotNone(plan.native_root)
+        for root in (None, replace(plan.native_root, parameters={"changed": True}),
+                     replace(plan.native_root, applications=())):
+            with self.subTest(root=root), self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                _assert_adapter_effects(owner, plan, replace(plan, native_root=root), document)
+
+        document = validate_document(ospf_icmp_document(), INV)
+        plan = EngineIR.from_graph(document)
+        for field in ("model_contract", "model_source_contract_sha256"):
+            altered = replace(plan.nodes[0], **{field: "forged"})
+            with self.subTest(field=field), self.assertRaisesRegex(DocumentError, "UNSAFE_BINDING_EFFECT"):
+                _assert_adapter_effects(owner, plan, replace(plan, nodes=(altered,) + plan.nodes[1:]), document)
+
     def test_document_contracts_frozen_before_individual_adapter_transitions(self):
         document = validate_document(three_family_document(), INV)
         schedule = plan_graph_bindings(document, GRAPH_BINDINGS)

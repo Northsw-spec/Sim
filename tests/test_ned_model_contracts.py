@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from contextlib import contextmanager
 import copy
 import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from sim.binding_registry import GRAPH_BINDINGS, GraphBindingContract, project_v3_network
 from sim.domain import DocumentError, validate_document
@@ -19,6 +22,20 @@ from tools.typed_v3_ospf_fixture import typed_ospf_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
+
+
+@contextmanager
+def temporary_source_schema(kind, fields):
+    from sim import semantic_v3
+    catalogue = json.loads(semantic_v3.FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
+    catalogue["kinds"][kind] = {
+        "ownerKinds": [], "fields": fields, "required": list(fields), "roles": {},
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "fact-model.json"
+        path.write_text(json.dumps(catalogue), encoding="utf-8")
+        with patch.object(semantic_v3, "FACT_SCHEMAS_PATH", path):
+            yield
 
 
 class EffectiveNedContractTests(unittest.TestCase):
@@ -369,9 +386,10 @@ class EffectiveNedContractTests(unittest.TestCase):
             allowed_setting_node_types=frozenset({kind}),
             module_targets_must_own_facts=True,
         )
-        model = compile_document(
-            document, INVENTORY, bindings=GRAPH_BINDINGS + (adapter,),
-        )
+        with temporary_source_schema("network.future.ipapp@1", {"protocol": {"type": "string"}}):
+            model = compile_document(
+                document, INVENTORY, bindings=GRAPH_BINDINGS + (adapter,),
+            )
         self.assertIn("inet.applications.ipapp.IpApp", model.ned_source)
         self.assertIn("customIpApp", model.ned_source)
         self.assertIn("customIpApp.io.protocol = ", model.ini_source)
@@ -484,9 +502,10 @@ class EffectiveNedContractTests(unittest.TestCase):
             allowed_setting_node_types=frozenset({node.ned_type}),
             module_targets_must_own_facts=True,
         )
-        model = compile_document(
-            document, INVENTORY, bindings=GRAPH_BINDINGS + (binding,),
-        )
+        with temporary_source_schema("network.future.omitted-flow@1", {}):
+            model = compile_document(
+                document, INVENTORY, bindings=GRAPH_BINDINGS + (binding,),
+            )
         self.assertIn("optionalFlowApp.tagger.typename", model.ini_source)
         self.assertIn('= ""', model.ini_source)
 

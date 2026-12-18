@@ -22,7 +22,7 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.13
+**Version:** 1.14
 **Datum:** 2026-12-18
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
@@ -84,6 +84,12 @@ Godkänt när varje prioriterat fynd har belägg eller uttrycklig osäkerhet och
 Godkänt när varje bekräftat fel har ett reproducerbart regressionstest och relevanta negativa fall visar att data och behörighetsgränser bevaras.
 
 ### Steg 3 – Förenkla domän och kompilator
+
+Vid nästa protokoll används införandekontraktet i MASTERPROMPT.md §4.3.
+Kör den syntetiska utbyggnadsregressionen och berörda produktprov.
+Verifiera källschema, oberoende effekter, beroenden, paketval och
+kombinationer innan native-stöd rapporteras. P1 förblir pågående tills
+dess exitvillkor har verifierats och ägaren fattat fasbeslut.
 
 1. Följ NetworkDocument v3 genom sim/semantic_v3.py, EngineIR, sim/compiler.py och sim/ini_renderer.py. Markera var varje faktum valideras och vem som får ändra det.
 2. Kontrollera sim/protocol_contracts.py, protocol_projection.py och binding_registry.py. Protokollspecifik semantik ska ägas av versionsbundna adaptrar. Kontrollera även inaktiva registerposter, cykler, dubbla ägare, versionsglapp och strikt typjämförelse.

@@ -13,9 +13,8 @@ from typing import Any, Mapping, Sequence
 from .engine_ir import EngineIR, EngineSetting
 from .domain import DocumentError
 from .protocol_contracts import GraphBindingContract, plan_graph_bindings
-from .semantic_v3 import FACT_SCHEMAS_PATH
+from .semantic_v3 import load_current_fact_catalogue
 from .ned_source_classification import load_classification
-from .fact_schema import load_fact_catalogue
 
 
 CANONICALIZATION = "sim-json-v1"
@@ -421,7 +420,7 @@ def build_compile_manifest(
         for group in sorted(plan.groups, key=lambda item: item.identity)
     ]
 
-    catalogue = load_fact_catalogue(FACT_SCHEMAS_PATH)
+    catalogue = load_current_fact_catalogue()
     registered_fact_kinds = {kind for item in bindings for kind in item.kinds}
     registered_root_kinds = {
         kind for item in bindings for kind in item.native_root_app_kinds
