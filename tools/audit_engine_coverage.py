@@ -761,6 +761,8 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify(original.parent, _json(original), document, not isolated)
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
+            replay = case["independentReplay"]
+            engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
             native_rule = entry.get("requiredNativeRootByCase", {}).get(identity)
             dual_rule = entry.get("requiredNativeMultiProbeByCase", {}).get(identity)
