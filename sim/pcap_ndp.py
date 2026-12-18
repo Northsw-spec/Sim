@@ -23,6 +23,10 @@ def _checksum(data: bytes) -> bool:
     return total == 65535
 
 
+def frame_mac(raw: bytes) -> str:
+    return raw.hex(":")
+
+
 def _frame(frame: bytes) -> dict[str, Any] | None:
     if len(frame) < 14:
         raise ValueError("truncated Ethernet frame")
@@ -64,12 +68,20 @@ def _frame(frame: bytes) -> dict[str, Any] | None:
         result["solicited"] = bool(payload[4] & 0x40) if typ == 136 else False
         # Reject malformed ND options, including zero-length loops.
         cursor = 24
+        link_options = {}
         while cursor < len(payload):
             if cursor + 2 > len(payload) or not payload[cursor + 1]:
                 raise ValueError("invalid Neighbor Discovery option")
-            cursor += 8 * payload[cursor + 1]
+            option_type, units = payload[cursor], payload[cursor + 1]
+            if option_type in (1, 2):
+                if units != 1 or option_type in link_options:
+                    raise ValueError("invalid or duplicate ND link-layer option")
+                link_options[option_type] = frame_mac(payload[cursor + 2:cursor + 8])
+            cursor += 8 * units
             if cursor > len(payload):
                 raise ValueError("truncated Neighbor Discovery option")
+        result["sourceLinkLayerOption"] = link_options.get(1)
+        result["targetLinkLayerOption"] = link_options.get(2)
     else:
         result.update(identifier=int.from_bytes(payload[4:6], "big"),
                       sequence=int.from_bytes(payload[6:8], "big"),
@@ -143,7 +155,11 @@ def verify_ipv6_observations(run_root: Path, manifest: Mapping[str, Any],
                             and (na["source"] == target or ipaddress.IPv6Address(na["source"]).is_link_local)
                             and na["destination"] == ns["source"] and na["target"] == target
                             and na["sourceMac"] == req["destinationMac"]
-                            and na["destinationMac"] == req["sourceMac"]
+                            and na["targetLinkLayerOption"] == req["destinationMac"]
+                            # INET 4.7 may emit the solicited NA to Ethernet
+                            # broadcast. Require its advertised target MAC and
+                            # the actual echo next-hop MAC to agree.
+                            and na["destinationMac"] in {req["sourceMac"], "ff:ff:ff:ff:ff:ff"}
                             and ns["index"] < na["index"] < req["index"]):
                         return {"source": source, "target": target, "neighborSolicitation": ns,
                                 "neighborAdvertisement": na, "echoRequest": req, "echoReply": rep,

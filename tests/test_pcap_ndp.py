@@ -42,8 +42,8 @@ class NdpCaptureTests(unittest.TestCase):
         ma, mb = "020000000001", "020000000002"
         target = ipaddress.IPv6Address(b).packed
         return [
-            frame(135, a, "ff02::1:ff00:2", ma, "3333ff000002", b"\0" * 4 + target, 255),
-            frame(136, b, a, mb, ma, b"\x60\0\0\0" + target, 255),
+            frame(135, a, "ff02::1:ff00:2", ma, "3333ff000002", b"\0" * 4 + target + b"\x01\x01" + bytes.fromhex(ma), 255),
+            frame(136, b, a, mb, "ffffffffffff", b"\x60\0\0\0" + target + b"\x02\x01" + bytes.fromhex(mb), 255),
             frame(128, a, b, ma, mb, b"\0\1\0\2payload", 64),
             frame(129, b, a, mb, ma, b"\0\1\0\2payload", 64),
         ]
