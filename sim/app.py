@@ -46,7 +46,7 @@ from .dhcp_capture_analysis import decode_dhcp_pcap_upload, analyze_dhcp_pcap
 from .link_fault_probes import prepare_link_fault_probe
 from .verified_isolated_probe import MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding
 from .engine_readiness import engine_binding_readiness
-from .model_binding import executable_ned_types_for_document
+from .model_binding import PRODUCT_EXTENSION_SOURCES, executable_ned_types_for_document
 from .domain import DocumentError, validate_document
 from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
 from .assess import validate_expectations
@@ -162,12 +162,14 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         }
 
     def _ensure_extension(self, extension_name: str, run_id: str, cancel_file: Path) -> Path:
+        if type(extension_name) is not str or extension_name not in PRODUCT_EXTENSION_SOURCES:
+            raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
+        if cancel_file.exists() or self._shutting_down.is_set():
+            raise InterruptedError("run cancelled before preparing the product extension")
         with self.lock:
             existing = self.extensions.get(extension_name)
         if existing and existing.is_file():
             return existing
-        if extension_name not in {"SimStpObserver", "SimCheckedDhcp", "SimDhcpv6", SCHEDULER}:
-            raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
         while not self.extension_lock.acquire(timeout=0.1):
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while waiting to prepare the product extension")
@@ -176,6 +178,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 existing = self.extensions.get(extension_name)
             if existing and existing.is_file():
                 return existing
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled before building the product extension")
             command = [sys.executable, str(ROOT / "tools" / "build_product_extension.py"),
                        "--extension", extension_name,
                        "--engine-root", str(self.engine_root),

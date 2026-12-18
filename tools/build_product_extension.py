@@ -22,22 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sim.model_binding import EXTRA_NEDS, PRODUCT_EXTENSION_SOURCES
 from sim.processes import locked_opp_env_launch  # noqa: E402
 
 HEADER = ROOT / "sim/observers/cpp/ForwardingGraph.h"
-# Explicit source code sets. No user-defined build files or paths.
-PRODUCT_EXTENSION_SOURCES = {
-    "SimLiveScheduler": ("SimLiveScheduler",),
-    "SimStpObserver": ("StpResultRecorder",),
-    "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
-    "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
-    "SimDns": ("SimDns",),
-}
-
-# Compound and inherited ND NED declarations share the IA_NA native source.
-EXTRA_NEDS = {"SimDhcpv6": ("SimIpv6NetworkLayer", "SimIpv6NeighbourDiscovery")}
-
-
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -73,8 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("required existing engine or product files are missing")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    suffix = {"SimStpObserver": "stp", "SimCheckedDhcp": "checked-dhcp",
-              "SimLiveScheduler": "live", "SimDhcpv6": "dhcpv6", "SimDns": "dns"}[args.extension]
+    suffix = args.extension
     build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}"
     index = 0
     while build_root.exists():

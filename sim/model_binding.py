@@ -11,6 +11,19 @@ from typing import Any
 from .domain import DocumentError
 
 
+# Explicit source code sets. No user-defined build files or paths.
+PRODUCT_EXTENSION_SOURCES = {
+    "SimLiveScheduler": ("SimLiveScheduler",),
+    "SimStpObserver": ("StpResultRecorder",),
+    "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
+    "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
+    "SimDns": ("SimDns",),
+}
+
+# Compound and inherited ND NED declarations share the IA_NA native source.
+EXTRA_NEDS = {"SimDhcpv6": ("SimIpv6NetworkLayer", "SimIpv6NeighbourDiscovery")}
+
+
 def model_types_for_document(document: Mapping[str, Any]) -> set[str]:
     if type(document.get("schemaVersion")) is not int or document["schemaVersion"] != 3:
         raise DocumentError(

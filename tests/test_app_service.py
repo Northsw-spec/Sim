@@ -847,6 +847,37 @@ class AppServiceTests(unittest.TestCase):
             self.assertIn("runner output limit exceeded", result["error"])
             self.assertEqual(result["exitCode"], 0)
 
+    def test_dns_document_dispatches_one_native_build_and_respects_cancellation(self):
+        from tools.typed_v3_dns_fixture import dns_document
+
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "8" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "PREPARING",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            cancel = folder / "cancel.request"
+            manifest = state.extensions_root / "build" / "extensions.json"
+
+            def build(command, *, stdout, **kwargs):
+                self.assertEqual(command[command.index("--extension") + 1], "SimDns")
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text("{}")
+                stdout.write(json.dumps({"manifest": str(manifest)}).encode())
+                stdout.flush()
+                return mock.Mock(pid=800002, returncode=0, **{"poll.return_value": 0})
+
+            with mock.patch("sim.app.subprocess.Popen", side_effect=build) as launch:
+                for positive in (True, False):
+                    self.assertEqual(state._extension_manifest_for(
+                        dns_document(positive=positive), run_id, cancel), manifest)
+                cancel.touch()
+                with self.assertRaises(InterruptedError):
+                    state._extension_manifest_for(dns_document(), run_id, cancel)
+                launch.assert_called_once()
+
     def test_fast_exit_extension_builder_rejects_malformed_and_oversized_stdout(self):
         """Builder output failures are execution faults, not invalid source."""
         with tempfile.TemporaryDirectory() as temporary:
