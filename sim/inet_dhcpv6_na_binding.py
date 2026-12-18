@@ -4,8 +4,8 @@ import ipaddress
 
 from .domain import DocumentError
 from .engine_ir import EngineSetting
-from .inet_dhcpv6_binding import _direct_profile
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
+from .dhcpv6_topology import direct_dhcpv6_profile
 
 BINDING_ID = "inet-4.7.0-dhcpv6-ia-na-v1"
 SERVER = "network.service.dhcpv6-na-server"
@@ -20,11 +20,11 @@ PRODUCT_TYPES = frozenset({APP, LAYER, ND})
 def _profile(document, plan, inventory):
     version = 2 if any(f["kind"] in {SERVER, CLIENT} and f["kindVersion"] == 2
                        for f in document["facts"]) else 1
-    server, client = _direct_profile(document, plan, inventory, SERVER, CLIENT, version)
+    server, client = direct_dhcpv6_profile(document, plan, inventory, SERVER, CLIENT, version)
     data = server["data"]
     address = ipaddress.IPv6Address(data["address"])
-    horizon = _seconds(document["simulation"]["simTimeLimit"])
-    start = _seconds(client["data"]["startTime"])
+    horizon = duration_seconds(document["simulation"]["simTimeLimit"])
+    start = duration_seconds(client["data"]["startTime"])
     if (address.is_unspecified or address.is_loopback or address.is_link_local
             or address.is_multicast or address.ipv4_mapped is not None
             or address.scope_id is not None or not 3 <= start < horizon - 4

@@ -5,6 +5,8 @@
 > Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA med DAD, T1-förnyelse, T2-rebind och adressutgång i en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
+> **Fortsättningsbeslut 2026-12-18:** Efter arkitekturgranskningen fortsätter arbetet i samma PR med en versionsbunden DNS-adapter, strikt begränsad till A-frågor över UDP/IPv4, ett direkt Ethernet-/24 och positiva A- respektive NXDOMAIN-svar. Källkod finns i aktiv PR; inget körbart DNS-stöd påstås förrän pinned-engine-körning och oberoende PCAP-replay passerat på exakt PR-head. Detta ändrar inte fasstatus, mergevillkor eller produktens generella protokollbegränsningar.
+>
 
 > **Verifieringspolicy 2026-12-18**
 > Långvariga Soak-profiler, upprepningsserier och viloprov har avvecklats.
@@ -72,7 +74,7 @@
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS har ett avgränsat källkontrakt i den aktiva PR:n, men det blir inte verifierat förrän exact-HEAD native-körning och replay passerat. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 

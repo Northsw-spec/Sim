@@ -20,8 +20,10 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
-# Canonical scale sources are directly authored v3 graph data. The separate
-# historical v1 scale harness is not part of this source or its native oracle.
+
+
+# This is the single native scale harness. Sources are directly authored v3
+# graph data, and every native case is independently replayed.
 def scale_host_address(index: int) -> str:
     """Bounded, unique usable IPv4 addresses across /24-size boundaries."""
     if type(index) is not int or index < 0 or index >= 1000:

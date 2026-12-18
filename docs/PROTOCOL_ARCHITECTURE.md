@@ -106,7 +106,7 @@ compile_document returnerar GeneratedModel med maskinläsbart manifest samt exak
 
 Manifestet rapporterar konfigurationen som kompilerad och nativebeteende som EJ ASSERTED BY COMPILE-MANIFEST. tools/run_scenario.py sparar compile-manifest.json som hashbunden råfil och binder dess SHA-256 i run-manifest v3/r0-5; inga run-ID:n ingår i compile-manifestet. tools/verify_evidence.py räknar om compile-manifest från samma källa och verifierad adapterplan, jämför exakt kanoniska bytes och kontrollerar den hashbundna råfilen under oberoende replay. Tampering, rebinding, fel source revision eller compile plan drift avvisas.
 
-Denna status är strukturell dokumentation av källrevisionen, inte native PASS. Den uppdaterade obligatoriska matrisen är 102 fall / 17 sviter; ett extra kausalt native-root-PingApp case har samma källa, destination, topologi, seed och simtid som positiva count=3-fallet och ändrar endast adapterägda count till 1. Oberoende replay måste finna exakt en Tx och en Rx. Sex model-construction fall förblir ENGINE_TESTED utan beteendepåståenden. Exact-HEAD råartefakter och workflowreferenser finns i live PR #6.
+Denna status är strukturell dokumentation, inte ett native-resultat för en ny revision. Det aktuella källkontraktet kräver 117 fall i 20 sviter för 32 versionerade faktatyper. De två nya DNS-fallen omfattar ett A-svar och en NXDOMAIN-kontroll. De måste byggas och verifieras på exakt samma rena HEAD som oberoende replay. Sex model-construction fall förblir `ENGINE_TESTED` utan beteendepåståenden. Live PR #6 är statuskälla för faktiskt genomförda checkar.
 
 ## Historisk kompilationsstatus före native-root och compile-manifest-korrigering
 
@@ -344,13 +344,15 @@ påstående att alla kombinationer fungerar.
 
 ## Utbyggbarhet för vanliga nätverksfunktioner
 
-Nedan är **framtida produktområden**, inte påstått implementerat stöd.
+Nedan finns områden med begränsat eller framtida stöd. Registrerad källkod
+eller ett NED-namn är inte ett påstående om native verifiering. DNS-adaptern
+i PR #6 är avsedd för endast den explicit avgränsade A/UDP-profilen.
 
 | Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
 |---|---|---|
 | DHCPv4 utökat | T2, livstid/utgång, återanvändning, relay, flera servrar | Nätverksorsakad ombindning och oberoende IP-tabelltillstånd |
 | IPv6, SLAAC och DHCPv6 | Gränssnitt, prefix, NDP, routerannonsering, versionerade IPv6-fakta | Faktiskt tilldelade IPv6-adresser och NDP-paket |
-| DNS | Versionsbundna server- och klientfakta, namn/record-kontrakt | Verkliga native DNS-förfrågningar och svar |
+| DNS | `dns-server@2` och `dns-query@1`, A-post med positivt svar eller NXDOMAIN på en direkt Ethernet-/IPv4-länk | Exact-HEAD native A- och NXDOMAIN-fall med kontrollerad råpaketreplay; recursion, cache, andra posttyper och TCP fallback ingår inte |
 | ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
 | OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
 | BGP | ASN, peers, policies, RIB/FIB och timers | Native session, route advertisement/withdrawal, failover |

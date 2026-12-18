@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.service.dns-server@2": {
+      "ownerKinds": ["network.device"],
+      "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],
+      "fields": {"listenPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+                 "recordName": {"type": "string"},
+                 "recordAddress": {"type": "ipv4"},
+                 "recordTtl": {"type": "integer", "minimum": 1, "maximum": 2147483647}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.dns-query@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "destinationPort", "queryName", "startTime"],
+      "fields": {"destinationAddress": {"type": "ipv4"},
+                 "destinationPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+                 "queryName": {"type": "string"},
+                 "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.dhcpv6-na-server@2": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["address", "respond", "t1", "t2", "preferredLifetime", "validLifetime", "answerRenew", "answerRebind"], "fields": {"address": {"type": "ipv6"}, "respond": {"type": "boolean"}, "t1": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "t2": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "preferredLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "answerRenew": {"type": "boolean"}, "answerRebind": {"type": "boolean"}}},
     "network.service.dhcpv6-na-client@2": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["iaid", "startTime"], "fields": {"iaid": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "startTime": {"type": "duration"}}},
     "network.service.dhcpv6-na-server@1": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["address", "respond", "t1", "t2", "preferredLifetime", "validLifetime"], "fields": {"address": {"type": "ipv6"}, "respond": {"type": "boolean"}, "t1": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "t2": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "preferredLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}}},

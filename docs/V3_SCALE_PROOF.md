@@ -12,17 +12,13 @@ Konstruktionen varken importerar en v1-fixtur eller kör
 tas in som källbeteende. Alla verkliga paketresultat och provstatus
 kräver fortfarande den pinnade OMNeT++/INET-motorn.
 
-Den **separata historiska elvafallsmatrisen**
-`tools/run_engine_scale_matrix.py` har nu också ersatt sin gamla
-`schemaVersion: 1`-byggare med samma direkta v3-graph-builder.
-Fallen 10, 25, 50, 75, 100, 150 och 200 värdar samt 100-upprepning,
-100-idle-kontroll, tvåswitchars 100 och 200 värdar behålls.
-Vart och ett behåller sin simulerings-seed, ursprungliga tre PingApp-
-skalärassertioner (eller idle-kontroll), vektorindex-/minnesdiagnostik,
-manifestintegritet och oberoende `verify_evidence.py`-replay.
-De elva fallen är nu ett separat obligatoriskt steg i
-`.github/workflows/pinned-v3-engine.yml`. **Ny exakt-HEAD-verifikation
-måste kontrolleras; äldre gröna byggningar bevisar inte dessa ändringar.**
+Den tidigare, separata elvafallsmatrisen duplicerade storleks- och
+trafikkontrollerna från den kanoniska v3-skalkörningen. Den gamla
+`tools/run_engine_scale_matrix.py`-körvägen, dess separata testsvit och
+dess CI-steg är borttagna. Behålls görs endast de historiska
+resultatdokumenten som daterad evidens; de är inte aktiva grindar.
+`tools/run_v3_scale_integration.py` är nu den enda skalkörvägen och
+fortsätter att kräva riktig INET-körning och oberoende replay.
 
 ## Begränsad, reproducerbar matris
 
@@ -86,8 +82,9 @@ av sammansatta host-appar bara läser hela INI-listan en gång.
 Testerna mäter **källalgoritmens beteende**, inte native-simulering
 för 1 500 aktiva hosts och inte slutanvändargränssnittets prestanda.
 En sådan produktkapacitet kräver separat verifierade INET-körningar
-och råbevis på exakt aktuell HEAD. Befintliga 100-värdars- och
-flerprotokollkörningar ska fortsätta vara obligatoriska.
+och råbevis på exakt aktuell HEAD. CI kör den kanoniska v3-skalkörningen
+med verklig motor och replay. Den avvecklade elvafallsmatrisen är inte en
+ytterligare grind.
 
 Den nya 50-hosts-kombinationen är en **falsifierbar native acceptansgrind**,
 inte godkänd funktion förrän den genomförts på exakt commit-SHA,

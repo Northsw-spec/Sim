@@ -99,7 +99,7 @@ python3 tools/run_engine_matrix.py \
 
 `--allow-extension-build` rebuilds the Sim-owned RSTP observer from the
 checked-out source against this restored engine. The engine itself is not
-rebuilt. The restored `sim-extension/manifest.json` can be passed to `tools/run_scenario.py --extensions` to use the bundled current observer directly. The same root can also be passed to `tools/run_typed_v2_integration.py` and `tools/run_engine_scale_matrix.py`.
+rebuilt. The restored `sim-extension/manifest.json` can be passed to `tools/run_scenario.py --extensions` to use the bundled observer directly. For bounded v3 scale verification, run `tools/run_v3_scale_integration.py` from a matching Sim source checkout. The retired v1/v2 and duplicate historical scale runners are not part of the current product workflow.
 
 ## Scope and platform
 

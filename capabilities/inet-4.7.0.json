@@ -11604,6 +11604,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimIpv6NeighbourDiscovery",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDns.cc",
+      "cppSourceSha256": "a6a09d4eca2e29a522725fa2e6a4f6a87e3d46249b581fa03885f60c0eeb456d",
+      "extension": "SimDns",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDns.ned",
+      "nedSourceSha256": "d4f06a5003958b75bdb745f888f621e92c2f7725d943e7c05b84dbe712e07af0",
+      "scope": "Bounded DNS A query and authoritative UDP/IPv4 server over one direct Ethernet link; positive A answer and NXDOMAIN only. No recursion, cache, zone transfer, TCP fallback, or other resource-record types.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDns",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,

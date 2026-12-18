@@ -45,6 +45,32 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             self.assertNotIn("GRAPH_BINDINGS", code, path)
         self.assertIs(GraphBindingContract, CanonicalContract)
 
+    def test_shared_adapter_utilities_do_not_depend_on_concrete_protocol_adapters(self):
+        for path in (
+            "sim/duration_values.py", "sim/host_app_contracts.py",
+            "sim/dhcpv6_topology.py",
+        ):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text(encoding="utf-8")
+                self.assertNotIn("from .inet_", source)
+        for path in (
+            "sim/inet_icmp_traffic_binding.py", "sim/inet_icmpv6_binding.py",
+            "sim/inet_udp_echo_binding.py", "sim/inet_tcp_echo_binding.py",
+            "sim/inet_dhcp_binding.py", "sim/inet_dhcpv6_binding.py",
+            "sim/inet_dhcpv6_na_binding.py", "sim/inet_link_failure_binding.py",
+        ):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text(encoding="utf-8")
+                self.assertNotIn("from .inet_icmp_traffic_binding import _seconds", source)
+        self.assertNotIn(
+            "from .inet_udp_echo_binding import _assert_app_ownership",
+            (ROOT / "sim/inet_tcp_echo_binding.py").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "from .inet_dhcpv6_binding import _direct_profile",
+            (ROOT / "sim/inet_dhcpv6_na_binding.py").read_text(encoding="utf-8"),
+        )
+
     def test_compiler_dispatches_source_constraints_from_adapter_registry(self):
         compiler_source = (ROOT / "sim/compiler.py").read_text(encoding="utf-8")
         self.assertNotIn("inet_wireless_boundary", compiler_source)
@@ -129,7 +155,7 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             kind for item in forward for kind in item["factKinds"]
         }
         self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
-        self.assertEqual(len(owned), 30)
+        self.assertEqual(len(owned), 32)
         self.assertTrue(all(
             row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
             for row in forward

@@ -161,7 +161,7 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     or len(ids) != len(set(ids))):
                 _fail("invalid suite case ID contract: " + name)
         # A count and a subset of named controls are not sufficient. Every
-        # real native native case across all 17 suites needs a pinned label.
+        # real native case needs a pinned label.
         all_ids = entry.get("allCaseIds")
         if (not isinstance(all_ids, list) or len(all_ids) != cases
                 or any(not isinstance(item, str) or not NAME.fullmatch(item)
@@ -795,6 +795,23 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 original = original_manifests[case["manifestSha256"]]
                 if case.get("dhcpv6Observations") != verify(original.parent, _json(original), document):
                     _fail("DHCPv6 report differs from independently replayed packets")
+            if name == "v3-dns-evidence":
+                from sim.pcap_dns import verify_dns_capture
+                from tools.typed_v3_dns_fixture import dns_document
+                from tools.run_v3_dns_integration import expectations
+                positive = identity == "dns-a-positive"
+                if identity not in {"dns-a-positive", "dns-a-nxdomain"}:
+                    _fail("unknown DNS evidence case")
+                expected_doc = dns_document(positive=positive)
+                expected_assertions = expectations(positive)
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("DNS source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_dns_capture(original.parent, _json(original), document)
+                if case.get("dnsObservations") != observations:
+                    _fail("DNS report differs from independently replayed native packets")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)

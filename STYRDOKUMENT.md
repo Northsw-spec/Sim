@@ -5,6 +5,8 @@
 > Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA med DAD, T1-förnyelse, T2-rebind och adressutgång i en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
+> **Fortsättningsbeslut 2026-12-18:** Efter den fullständiga granskningen ska en versionsbunden DNS-adapter byggas i befintliga PR #6. Den nuvarande källprofilen är begränsad till DNS A över UDP/IPv4 på en direkt Ethernet-/24-länk, med ett positivt svar och ett NXDOMAIN-fall. Ingen generell DNS- eller RFC-konformitet påstås. Native-bevis gäller först efter verklig pinned-engine-körning och oberoende replay på exakt PR-head.
+> Detta beslut ändrar inte P1/P2-fasstatus, branchskydd eller mergevillkor.
 
 > **Verifieringspolicy 2026-12-18**
 > Långvariga Soak-profiler och deras CI-grindar är avvecklade.
@@ -40,6 +42,8 @@
 ## Aktiv renoveringsplan – produktarkitektur och kodkvalitet
 
 **Ägarens prioritering 2026-12-17.** Renovera produktkoden före fortsatt utbyggnad och längre stabilitetsprov. Arbeta i befintliga Draft PR #6 på `feature/p1-integrated-acceptance`. P1 förblir pågående. Planen ger ingen automatisk rätt att mergea, ändra main, skapa en ny PR eller försvaga obligatoriska grindar. Läs även MASTERPROMPT.md och docs/CURRENT_PHASE.md.
+
+**Ägarens fortsättningsbeslut 2026-12-18.** Den rekommenderade nästa adaptern, en avgränsad DNS A/UDP-profil, har implementerats på källkontraktsnivå i samma PR. Den är inte native-verifierad förrän pinned-engine-körning och oberoende PCAP-replay passerat på exakt PR-head. Detta utökar inte fasstatusen automatiskt, lämnar P1 IN_PROGRESS och godkänner inte merge eller skyddsändring.
 
 ### Mål och utgångsläge
 
@@ -192,7 +196,7 @@ Stoppa berörd förändring vid risk för dataförlust, säkerhetsregression, fa
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS har ett avgränsat källkontrakt i den aktiva PR:n, men räknas inte som verifierat stöd förrän exakt-head native-körning och replay har passerat. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 
@@ -422,7 +426,7 @@ Detta gäller Codex exekveringsmiljö. Det ändrar inte Sim-produktens retention
 
 **P2 (PÅGÅR, avgränsade IPv6/NDP-, RA/SLAAC- och DHCPv6-profiler):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
-**P3 och P4 (VÄNTAR):** stegvis DNS, NAT/PAT, ACL, DHCP, BGP m.fl. följt av skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad. Omprioritering kräver uttryckligt användarbeslut och uppdaterad statusfil.
+**P3 (DNS, avgränsat fortsättningsbeslut 2026-12-18):** DNS A/UDP-källadaptern och två riktade source-fixtures finns i samma PR #6. Den exakta PR-headen måste fortfarande bygga mot pinned INET, köra positivt A-svar och NXDOMAIN, och klara raw-PCAP-replay innan stödet kan kallas verifierat. Recursion, caching, zone transfer, andra record-typer och TCP fallback ingår inte. Detta är varken generell DNS-konformitet eller automatisk fasövergång. Efter profilen inväntas separat prioritering för fortsatt protokollbredd. **P4 (VÄNTAR):** skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad.
 
 **Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
 

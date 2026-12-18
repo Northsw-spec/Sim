@@ -48,7 +48,19 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 19)
+        self.assertEqual(len(suites), 20)
+        dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
+        self.assertEqual(dns["expectedCases"], 2)
+        self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
+        self.assertEqual(dns["requiredNegativeIds"], ["dns-a-nxdomain"])
+        self.assertEqual(dns["allCaseIds"], ["dns-a-positive", "dns-a-nxdomain"])
+        self.assertIn("v3-dns-evidence", MANIFEST["proofSourceSuiteIds"])
+        self.assertEqual(
+            ["network.service.dns-server@2", "network.traffic.dns-query@1"],
+            sorted(kind for kind in MANIFEST["requiredBoundFactKinds"]
+                   if kind.startswith("network.service.dns-server@")
+                   or kind.startswith("network.traffic.dns-query@")),
+        )
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 7)
@@ -774,8 +786,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 115)
-        self.assertEqual(len(MANIFEST["suites"]), 19)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 117)
+        self.assertEqual(len(MANIFEST["suites"]), 20)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1014,6 +1026,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
         from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
         from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
+        from tools.typed_v3_dns_fixture import dns_document
 
         documents = (
             ospf_icmp_document(area_mismatch=False),
@@ -1031,6 +1044,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             dhcpv6_document(),
             dhcpv6_na_document(),
             dhcpv6_lease_document(),
+            dns_document(),
         )
         observed = set()
         for doc in documents:

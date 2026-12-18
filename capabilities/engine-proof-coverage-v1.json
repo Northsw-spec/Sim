@@ -19,15 +19,17 @@
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
     "network.service.dhcp-client@3",
-    "network.service.dhcpv6-na-client@1",
-    "network.service.dhcpv6-na-client@2",
-    "network.service.dhcpv6-na-server@2",
-    "network.service.dhcpv6-na-server@1",
+    "network.service.dhcp-server@3",
     "network.service.dhcpv6-information-client@1",
     "network.service.dhcpv6-information-server@1",
-    "network.service.dhcp-server@3",
+    "network.service.dhcpv6-na-client@1",
+    "network.service.dhcpv6-na-client@2",
+    "network.service.dhcpv6-na-server@1",
+    "network.service.dhcpv6-na-server@2",
+    "network.service.dns-server@2",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
+    "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
     "network.traffic.tcp-session@1",
@@ -35,17 +37,18 @@
     "network.wlan.infrastructure@1"
   ],
   "proofSourceSuiteIds": [
-    "v3-mixed-evidence",
-    "v3-multiapp-evidence",
-    "v3-udp-evidence",
-    "v3-tcp-evidence",
-    "v3-fault-evidence",
-    "v3-ppp-evidence",
     "v3-compound-evidence",
     "v3-dhcp-product-evidence",
-    "v3-wlan-infrastructure-evidence",
+    "v3-dhcpv6-evidence",
+    "v3-dns-evidence",
+    "v3-fault-evidence",
     "v3-ipv6-evidence",
-    "v3-dhcpv6-evidence"
+    "v3-mixed-evidence",
+    "v3-multiapp-evidence",
+    "v3-ppp-evidence",
+    "v3-tcp-evidence",
+    "v3-udp-evidence",
+    "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
     {
@@ -551,28 +554,66 @@
       "report": "suite-report.json",
       "format": "results",
       "expectedCases": 7,
-      "requiredCaseIds": ["dhcpv6-information-dns", "dhcpv6-ia-na-bound", "dhcpv6-lease-renew", "dhcpv6-lease-rebind"],
-      "requiredNegativeIds": ["dhcpv6-information-no-dns", "dhcpv6-ia-na-no-offer", "dhcpv6-lease-expire"],
-      "allCaseIds": ["dhcpv6-information-dns", "dhcpv6-information-no-dns", "dhcpv6-ia-na-bound", "dhcpv6-ia-na-no-offer",
-                     "dhcpv6-lease-renew", "dhcpv6-lease-rebind", "dhcpv6-lease-expire"]
+      "requiredCaseIds": [
+        "dhcpv6-information-dns",
+        "dhcpv6-ia-na-bound",
+        "dhcpv6-lease-renew",
+        "dhcpv6-lease-rebind"
+      ],
+      "requiredNegativeIds": [
+        "dhcpv6-information-no-dns",
+        "dhcpv6-ia-na-no-offer",
+        "dhcpv6-lease-expire"
+      ],
+      "allCaseIds": [
+        "dhcpv6-information-dns",
+        "dhcpv6-information-no-dns",
+        "dhcpv6-ia-na-bound",
+        "dhcpv6-ia-na-no-offer",
+        "dhcpv6-lease-renew",
+        "dhcpv6-lease-rebind",
+        "dhcpv6-lease-expire"
+      ]
     },
     {
       "id": "v3-ipv6-evidence",
       "report": "suite-report.json",
       "format": "results",
       "expectedCases": 6,
-      "requiredCaseIds": ["ipv6-nd-onlink", "ipv6-routed-positive", "ipv6-slaac-positive"],
-      "requiredNegativeIds": ["ipv6-isolated-prefix", "ipv6-routed-no-return", "ipv6-slaac-no-autonomous"],
-      "allCaseIds": ["ipv6-nd-onlink", "ipv6-isolated-prefix", "ipv6-routed-positive", "ipv6-routed-no-return", "ipv6-slaac-positive", "ipv6-slaac-no-autonomous"]
+      "requiredCaseIds": [
+        "ipv6-nd-onlink",
+        "ipv6-routed-positive",
+        "ipv6-slaac-positive"
+      ],
+      "requiredNegativeIds": [
+        "ipv6-isolated-prefix",
+        "ipv6-routed-no-return",
+        "ipv6-slaac-no-autonomous"
+      ],
+      "allCaseIds": [
+        "ipv6-nd-onlink",
+        "ipv6-isolated-prefix",
+        "ipv6-routed-positive",
+        "ipv6-routed-no-return",
+        "ipv6-slaac-positive",
+        "ipv6-slaac-no-autonomous"
+      ]
     },
     {
       "id": "v3-wlan-infrastructure-evidence",
       "report": "suite-report.json",
       "format": "results",
       "expectedCases": 2,
-      "requiredCaseIds": ["infrastructure-wlan-associated"],
-      "requiredNegativeIds": ["infrastructure-wlan-off-channel"],
-      "allCaseIds": ["infrastructure-wlan-associated", "infrastructure-wlan-off-channel"]
+      "requiredCaseIds": [
+        "infrastructure-wlan-associated"
+      ],
+      "requiredNegativeIds": [
+        "infrastructure-wlan-off-channel"
+      ],
+      "allCaseIds": [
+        "infrastructure-wlan-associated",
+        "infrastructure-wlan-off-channel"
+      ]
     },
     {
       "id": "v3-dhcp-product-evidence",
@@ -719,6 +760,22 @@
           "source": "client"
         }
       }
+    },
+    {
+      "id": "v3-dns-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "dns-a-positive"
+      ],
+      "requiredNegativeIds": [
+        "dns-a-nxdomain"
+      ],
+      "allCaseIds": [
+        "dns-a-positive",
+        "dns-a-nxdomain"
+      ]
     }
   ]
 }

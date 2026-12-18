@@ -29,7 +29,7 @@ class V3NativeScaleTests(unittest.TestCase):
         )
         for forbidden in (
             "migrate_v1_to_v3", "migrate_v2_to_v3",
-            "run_engine_scale_matrix", "build_topology(",
+            "build_topology(",
         ):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, source)

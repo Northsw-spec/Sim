@@ -5,13 +5,13 @@ No ICMP protocol is simulated here. A compiled PingApp is not engine evidence.
 from __future__ import annotations
 
 import ipaddress
-import re
 from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any, Mapping
 
 from .domain import DocumentError
+from .duration_values import duration_seconds
 from .engine_ir import EngineIR, EngineSetting
 
 INET_VERSION = "4.7.0"
@@ -24,17 +24,6 @@ ROOT_HOST = "inet.node.inet.StandardHost"
 PING_APP = "inet.applications.pingapp.PingApp"
 APPLICATION_LAYER = "inet.node.base.ApplicationLayerNodeBase"
 NODE_TYPES = frozenset({"inet.node.inet.StandardHost", "inet.node.inet.AdhocHost"})
-_UNITS = {"ns": Decimal("0.000000001"), "us": Decimal("0.000001"),
-          "ms": Decimal("0.001"), "s": Decimal(1), "min": Decimal(60), "h": Decimal(3600)}
-
-
-def _seconds(value: str) -> Decimal:
-    match = re.fullmatch(r"(\d+(?:\.\d+)?)(ns|us|ms|s|min|h)", value)
-    if not match:
-        raise DocumentError("INVALID_DURATION", "invalid typed ICMP duration")
-    return Decimal(match.group(1)) * _UNITS[match.group(2)]
-
-
 def source_icmp_app_contract(
     document: Mapping[str, Any],
 ) -> dict[str, list[dict[str, Any]]]:
@@ -377,7 +366,7 @@ def project_v3_icmp_to_ir(
                                 "ICMP destination must have this explicit typed IPv4 address")
         start = probe["data"]["startTime"]
         stop = probe["data"]["stopTime"]
-        if not (Decimal(0) <= _seconds(start) < _seconds(stop) <= _seconds(plan.time_limit)):
+        if not (Decimal(0) <= duration_seconds(start) < duration_seconds(stop) <= duration_seconds(plan.time_limit)):
             raise DocumentError("INVALID_DURATION",
                                 "probe must start before stop and finish within simTimeLimit")
         for setting in plan.settings:

@@ -37,9 +37,10 @@ independent replay before status is upgraded.
 
 ## Required CI acceptance
 
-At this revision the signed-off acceptance contract contains
-**30 executable fact kinds**, **19 source-owned suites** and
-**115 mandatory native cases**. Each suite has named case identities,
+The current source contract registers
+**32 executable fact kinds**, **20 source-owned suites** and
+**117 mandatory native cases**. These numbers define required evidence and
+do not certify an unverified revision. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -63,6 +64,10 @@ test-file names.
 - Seven mandatory product DHCPv4 @3 cases: DORA and timing/negative
   controls, final usable /24 address, T1 renewal, bounded T2 rebinding
   after a server-link outage, and independent two-client T1 renewal.
+- Two bounded DNS A/UDP cases: an explicit positive A answer and an
+  NXDOMAIN negative control. The profile uses one configured server and one
+  client on a directly linked /24. Recursion, caching, zone transfer,
+  non-A record types and TCP fallback remain outside its contract.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native

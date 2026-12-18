@@ -7,7 +7,7 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
 from .inet_ipv6_binding import HOST
 
 BINDING_ID = "inet-4.7.0-icmpv6-echo-v1"
@@ -38,7 +38,7 @@ def _probes(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str,
                 or len(target) != 1 or target[0] == host
                 or address not in addresses.get(target[0], set())):
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "ICMPv6 endpoints need explicit IPv6 addresses")
-        if not (0 <= _seconds(data["startTime"]) < _seconds(data["stopTime"]) <= _seconds(plan.time_limit)):
+        if not (0 <= duration_seconds(data["startTime"]) < duration_seconds(data["stopTime"]) <= duration_seconds(plan.time_limit)):
             raise DocumentError("INVALID_DURATION", "ICMPv6 interval must fit the simulation")
         if ("numApps" in nodes[host].parameters
                 or any(k.startswith("app[") for k in nodes[host].parameters)

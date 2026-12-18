@@ -12,7 +12,8 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
+from .host_app_contracts import assert_no_raw_application_ownership
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-udp-echo-apps-v1"
@@ -24,22 +25,6 @@ HOST_NED_TYPE = "inet.node.inet.StandardHost"
 
 def _kind(fact: Mapping[str, Any]) -> str:
     return fact["kind"] + "@" + str(fact["kindVersion"])
-
-
-def _assert_app_ownership(owner: str, plan: EngineIR) -> None:
-    node = next((node for node in plan.nodes if node.identity == owner), None)
-    if node is None or node.ned_type != HOST_NED_TYPE:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "UDP echo @1 requires explicit INET StandardHost endpoints")
-    if "numApps" in node.parameters or any(key.startswith("app[") for key in node.parameters):
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                            "UDP typed app cannot override raw NED application parameters")
-    for setting in plan.settings:
-        name = setting.path.casefold()
-        is_app = name == "numapps" or name.startswith("app[")
-        if is_app and (setting.scope != "module" or setting.module_id == owner):
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "UDP echo typed application conflicts with raw/typed INI app ownership")
 
 
 def source_udp_app_contract(
@@ -95,7 +80,9 @@ def project_v3_udp_echo_to_ir(
     sources: dict[str, dict[str, Any]] = {}
     for fact in relevant:
         owner = fact.get("ownerId")
-        _assert_app_ownership(owner, plan)
+        assert_no_raw_application_ownership(
+            owner, plan, required_ned_type=HOST_NED_TYPE, binding_label="UDP echo @1",
+        )
         if _kind(fact) == KIND_SERVICE:
             if owner in services:
                 raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
@@ -144,12 +131,12 @@ def project_v3_udp_echo_to_ir(
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "UDP source port target must match explicit echo listener port")
         start, stop, interval = (
-            _seconds(data["startTime"]),
-            _seconds(data["stopTime"]),
-            _seconds(data["sendInterval"]),
+            duration_seconds(data["startTime"]),
+            duration_seconds(data["stopTime"]),
+            duration_seconds(data["sendInterval"]),
         )
         if not (Decimal(0) < interval and
-                Decimal(0) <= start < stop <= _seconds(plan.time_limit)):
+                Decimal(0) <= start < stop <= duration_seconds(plan.time_limit)):
             raise DocumentError("INVALID_DURATION",
                                 "UDP echo interval and bounded send window must be explicit")
         add(host, "numApps", 1)

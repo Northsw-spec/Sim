@@ -40,10 +40,10 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 19)
+        self.assertEqual(len(required["suites"]), 20)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 113)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 115)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
@@ -57,6 +57,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
     def test_native_extensions_are_only_registered_product_extensions(self):
         allowed = {
             "SimDhcpv6Information.ned", "SimDhcpv6Information.cc",
+            "SimDns.ned", "SimDns.cc",
             "SimDhcpv6IaNa.ned", "SimDhcpv6IaNa.cc", "SimIpv6NetworkLayer.ned",
             "SimIpv6NeighbourDiscovery.ned",
             "CheckedDhcpServer.ned", "Rfc2131DhcpClient.ned",

@@ -31,6 +31,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimStpObserver": ("StpResultRecorder",),
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
     "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
+    "SimDns": ("SimDns",),
 }
 
 # Compound and inherited ND NED declarations share the IA_NA native source.
@@ -73,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     suffix = {"SimStpObserver": "stp", "SimCheckedDhcp": "checked-dhcp",
-              "SimLiveScheduler": "live", "SimDhcpv6": "dhcpv6"}[args.extension]
+              "SimLiveScheduler": "live", "SimDhcpv6": "dhcpv6", "SimDns": "dns"}[args.extension]
     build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}"
     index = 0
     while build_root.exists():

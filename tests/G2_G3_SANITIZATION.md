@@ -1,5 +1,10 @@
 # G2/G3 direct-v3 scenario inventory
 
+> Historical evidence only. These workflow runs and soak results do not define
+> active tests or CI gates. Soak acceptance files and jobs have been removed.
+> Current status and exact-HEAD requirements are maintained in
+> `docs/CURRENT_PHASE.md` and the live PR checks.
+
 ## Scope and evidence boundary
 
 The ten reference scenarios now point directly at `NetworkDocument v3` in
