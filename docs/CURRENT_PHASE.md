@@ -11,7 +11,7 @@ Status är IN_PROGRESS. Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6
 
 ## P2 – avgränsat ägarbeslut 2026-12-18
 
-Arbeta vidare i PR #6 med IPv6/NDP. Den första profilen omfattar StandardHost på direkta Ethernet-länkar, explicita unika /64-prefix per länk och ICMPv6 Echo. NDP utförs av INET. Native-grinden kräver källbundna NS/NA och matchande ekopaket samt ett isolerat negativt kontrollfall. Router, RA/SLAAC, DHCPv6 och IPv6-routning saknar stöd i denna profil. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
+Arbeta vidare i PR #6 med IPv6/NDP. Den första profilen omfattar StandardHost på direkta Ethernet-länkar, explicita unika /64-prefix per länk och ICMPv6 Echo. NDP utförs av INET. Native-grinden kräver källbundna NS/NA och matchande ekopaket samt ett isolerat negativt kontrollfall. Paketgranskningen redovisar om kontrollsumman följer IPv6-pseudoheadern eller INET 4.7.0:s beräkning över ICMP-bytes. Router, RA/SLAAC, DHCPv6 och IPv6-routning saknar stöd i denna profil. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
 
 ## Arkitektur och verifiering
 

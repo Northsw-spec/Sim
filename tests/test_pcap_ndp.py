@@ -64,6 +64,17 @@ class NdpCaptureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_ipv6_observations(root, manifest, ipv6_document(), True)
 
+    def test_inet_chunk_checksum_is_distinguished_from_pseudoheader(self):
+        packet = self.packets()[0]
+        raw = bytearray(packet[:-4])
+        payload = bytearray(raw[54:])
+        payload[2:4] = b"\0\0"
+        payload[2:4] = struct.pack("!H", checksum(bytes(payload)))
+        raw[54:] = payload
+        packet = bytes(raw) + struct.pack("<I", zlib.crc32(raw) & 0xffffffff)
+        events = inspect_ndp_capture(capture([packet]))
+        self.assertEqual(events[0]["checksumBasis"], "INET_4_7_ICMP_BYTES_ONLY")
+
     def test_invalid_fcs_is_rejected(self):
         raw = bytearray(capture(self.packets()))
         raw[-1] ^= 1

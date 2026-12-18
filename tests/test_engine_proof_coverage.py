@@ -48,7 +48,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring a named PPP engine-proof suite is a stronger invariant
         # than freezing the overall count at ten when capabilities expand.
-        self.assertEqual(len(suites), 17)
+        self.assertEqual(len(suites), 18)
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 7)
@@ -774,8 +774,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 102)
-        self.assertEqual(len(MANIFEST["suites"]), 17)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 104)
+        self.assertEqual(len(MANIFEST["suites"]), 18)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1012,6 +1012,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
     def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
         from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
+        from tools.typed_v3_ipv6_fixture import ipv6_document
 
         documents = (
             ospf_icmp_document(area_mismatch=False),
@@ -1023,6 +1024,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             direct_link_document(recovered=True),
             typed_v3_dhcp_document(),
             infrastructure_wlan_document(),
+            ipv6_document(),
         )
         observed = set()
         for doc in documents:

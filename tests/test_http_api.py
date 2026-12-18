@@ -458,9 +458,9 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["discoveredDeclarationCount"], 1274)
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
-        self.assertEqual(len(declared), 10)
+        self.assertEqual(len(declared), 12)
         self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 18
+            len({kind for contract in declared for kind in contract["factKinds"]}), 20
         )
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])

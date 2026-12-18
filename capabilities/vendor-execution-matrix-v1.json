@@ -104,6 +104,7 @@
     "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
+    "network.ipv6.address@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.routing.ospfv2.area@1",
@@ -115,13 +116,14 @@
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.icmp@2",
+    "network.traffic.icmpv6@1",
     "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1",
     "network.wlan.infrastructure@1"
   ],
   "familiesRequiringFutureAdapters": [
     "General Wi-Fi beyond the stationary AdhocHost profile; AP association, WPA, multi-radio operation and dynamic mobility",
-    "IPv6 and ICMPv6",
+    "IPv6 routing, RA/SLAAC and DHCPv6 beyond the direct Ethernet /64 profile",
     "DHCPv4 behavior beyond bounded accepted DORA/T1/T2 cases, including general RFC 2131 lease expiry, relay, multi-server operation and DHCPv6",
     "DNS",
     "NTP",

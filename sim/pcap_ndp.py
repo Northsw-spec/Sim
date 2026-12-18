@@ -43,11 +43,20 @@ def _frame(frame: bytes) -> dict[str, Any] | None:
         return None
     source, destination = frame[22:38], frame[38:54]
     pseudo = source + destination + struct.pack("!I3xB", size, 58)
-    if code != 0 or not _checksum(pseudo + payload):
-        raise ValueError("invalid ICMPv6 code or checksum")
+    if code != 0:
+        raise ValueError("invalid ICMPv6 code")
+    # INET 4.7.0 Icmpv6::insertChecksum serializes the ICMP chunk alone.
+    # Preserve the distinction from RFC 4443 pseudoheader validation.
+    if _checksum(pseudo + payload):
+        checksum_basis = "IPV6_PSEUDOHEADER"
+    elif _checksum(payload):
+        checksum_basis = "INET_4_7_ICMP_BYTES_ONLY"
+    else:
+        raise ValueError("invalid native ICMPv6 checksum")
     result = {"type": typ, "source": str(ipaddress.IPv6Address(source)),
               "destination": str(ipaddress.IPv6Address(destination)), "hopLimit": frame[21],
-              "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":")}
+              "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":"),
+              "checksumBasis": checksum_basis}
     if typ in (135, 136):
         if len(payload) < 24 or frame[21] != 255:
             raise ValueError("invalid Neighbor Discovery header or hop limit")
@@ -139,4 +148,7 @@ def verify_ipv6_observations(run_root: Path, manifest: Mapping[str, Any],
                         return {"source": source, "target": target, "neighborSolicitation": ns,
                                 "neighborAdvertisement": na, "echoRequest": req, "echoReply": rep,
                                 "captureSha256": hashlib.sha256(raw).hexdigest()}
-    raise ValueError("no ordered, matching NS/NA and ICMPv6 echo exchange on source interface")
+    summary = [{k: e[k] for k in ("index", "type", "source", "destination", "target") if k in e}
+               for e in events[:24]]
+    raise ValueError("no ordered, matching NS/NA and ICMPv6 echo exchange on source interface: "
+                     + repr(summary))
