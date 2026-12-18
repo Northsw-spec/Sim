@@ -285,26 +285,52 @@ def build_compile_manifest(
             native_root_binding["sourceDeclaredConnections"] = root_model.get(
                 "direct", {}).get("connections", {})
 
+    root_type_settings: dict[str, EngineSetting] = {}
+    for owner in active:
+        owned = {app["id"]: app for app in root_apps
+                 if root_owner[app["kind"] + "@" + str(app["kindVersion"])].id == owner.id}
+        if not owned:
+            continue
+        try:
+            projected = owner.native_root_app_manifest_contract(document, inventory)
+        except DocumentError:
+            raise
+        except Exception as error:
+            raise DocumentError("INVALID_COMPILE_MANIFEST",
+                                owner.id + " failed to project native application slots") from error
+        if not isinstance(projected, Mapping) or set(projected) != set(owned):
+            raise DocumentError("INVALID_COMPILE_MANIFEST",
+                                owner.id + " did not identify every owned native application")
+        for app_id, setting in projected.items():
+            if (not isinstance(setting, EngineSetting)
+                    or setting.scope != "native-root-module"
+                    or setting.module_id != owned[app_id]["modulePath"]
+                    or not isinstance(setting.path, str)
+                    or not setting.path.endswith(".typename")
+                    or not isinstance(setting.value, str)
+                    or sum(candidate == setting for candidate in plan.settings) != 1
+                    or any(previous.module_id == setting.module_id
+                           and previous.path == setting.path
+                           for previous in root_type_settings.values())):
+                raise DocumentError("INVALID_COMPILE_MANIFEST",
+                                    owner.id + " identified an invalid native application slot")
+            root_type_settings[app_id] = setting
+
     application_bindings = []
     for app in root_apps:
         owner = root_owner[app["kind"] + "@" + str(app["kindVersion"])]
-        source_settings = [setting for setting in plan.settings
-                           if setting.scope == "native-root-module"
-                           and setting.module_id == app["modulePath"]]
-        app_type = next((setting.value for setting in source_settings
-                         if setting.path == "app[0].typename"), None)
-        if isinstance(app_type, str):
-            resolved_type = _resolve_declared_module_type(app_type, inventory)
-            application_bindings.append({
-                "applicationId": app["id"],
-                "modulePath": app["modulePath"] + ".app[0]",
-                "nedType": resolved_type,
-                "sourceKind": app["kind"] + "@" + str(app["kindVersion"]),
-                "sourceData": app["data"],
-                "owner": _adapter_owner(owner),
-                "modelSource": _model_source(resolved_type, inventory, classification),
-            })
-            bound_types.add(resolved_type)
+        setting = root_type_settings[app["id"]]
+        resolved_type = _resolve_declared_module_type(setting.value, inventory)
+        application_bindings.append({
+            "applicationId": app["id"],
+            "modulePath": app["modulePath"] + "." + setting.path.removesuffix(".typename"),
+            "nedType": resolved_type,
+            "sourceKind": app["kind"] + "@" + str(app["kindVersion"]),
+            "sourceData": app["data"],
+            "owner": _adapter_owner(owner),
+            "modelSource": _model_source(resolved_type, inventory, classification),
+        })
+        bound_types.add(resolved_type)
 
     from .host_app_composition import host_app_expectations
     app_expectations = host_app_expectations(document, active)
@@ -323,7 +349,8 @@ def build_compile_manifest(
                 index = offset + local_index
                 app_type = app_fields.get("typename")
                 if not isinstance(app_type, str):
-                    continue
+                    raise DocumentError("INVALID_COMPILE_MANIFEST",
+                                        binding.id + " did not identify a host application type")
                 resolved_type = _resolve_declared_module_type(app_type, inventory)
                 application_bindings.append({
                     "modulePath": host + f".app[{index}]",

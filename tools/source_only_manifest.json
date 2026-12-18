@@ -182,7 +182,6 @@
     "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json",
     "tests/fixtures/v3/scenarios/g3/vlan-two-switch.json",
     "tests/live_engine_acceptance.py",
-    "tests/native_soak_acceptance.py",
     "tests/ospf_carrier_acceptance.py",
     "tests/packaged_browser_acceptance.py",
     "tests/test_adapter_stage_architecture.py",

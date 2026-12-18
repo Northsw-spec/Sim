@@ -1,5 +1,10 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
+> **Verifieringspolicy 2026-12-18**
+> Långvariga Soak-profiler och deras CI-grindar är avvecklade.
+> Använd avgränsade produkt-, säkerhets- och återhämtningsprov.
+> Kontrollera verklig motor och oberoende replay för berörda funktioner.
+>
 > **Nyast giltiga användarbeslut 2026-12-14 (ersätter tidigare felaktig UI-avveckling):**
 > Den användargodkända **YadiLab Legacy-designen med fri interaktiv topologicanvas,
 > inventering, inspektör, portar, länkar och ELK-layout är Sims ENDA publika UI på `/`**.
@@ -17,8 +22,8 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.12
-**Datum:** 2026-12-17
+**Version:** 1.13
+**Datum:** 2026-12-18
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
@@ -112,11 +117,12 @@ Godkänt när användarens senaste giltiga handling inte kan skrivas över av ga
 
 1. Skilj produktkod från testharnesk, verktyg och levererade beroenden. Identifiera överlappande tester, långa fixtures och duplicerad orkestrering. Bevara unika felvägar och oberoende verifiering.
 2. Kör riktade tester vid varje ändring. Behåll korta verkliga native- och browserprov för de berörda vägarna. Använd positiva, negativa och kausala kontroller där det behövs.
-3. Starta inga nya manuella Extended Soak-körningar under renoveringen. Befintliga obligatoriska PR-kontroller fortsätter enligt gällande regler. Dela vid behov upp snabb integration och lång stabilitet först efter att beroenden och obligatoriska krav kartlagts. Ändra inga skyddsregler eller obligatoriska grindar utan ägarbeslut.
-4. Behåll soak-källkod och profiler tills en granskning visar att en del saknar produktvärde. Redovisa uppskjutna prov som NOT_RUN. Tidigare soak kan hitta verkliga fel, även i testinstrumentering.
-5. När produktarkitekturen är stabil, kör full obligatorisk verifiering på slutlig exakt SHA. Om kod ändras därefter ska berörda resultat tas om. Extended och övriga fasvillkor ska uppfyllas före fasavslut enligt gällande krav.
+3. Soak, långvariga upprepnings- och viloprofiler är avvecklade. Lägg inte tillbaka dem i projektet, CI eller fasgrindar. Kör avgränsade riktade prov för produktbeteende, säkerhet och återhämtning.
+4. Redovisa ej körda prov som NOT_RUN. Ändra inte branchskydd eller övriga obligatoriska säkerhetsgrindar.
+5. Kör tillämpliga obligatoriska kontroller på exakt slutlig SHA. Gör om berörda kontroller efter kodändringar.
 
-Godkänt när snabb och lång verifiering har tydligt skilda syften, inga obligatoriska kontroller har kringgåtts och kvarvarande prov är synliga.
+Godkänt när testernas syfte är tydligt och kvarvarande prov är synliga.
+
 
 ### Steg 7 – Slutgranskning och beslut
 

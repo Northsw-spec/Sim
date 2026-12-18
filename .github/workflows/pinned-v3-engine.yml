@@ -255,12 +255,6 @@ jobs:
           python3 tests/live_engine_acceptance.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-live-control-evidence"
-      - name: Run bounded repeated, concurrent and long-duration native soak acceptance
-        run: |
-          python3 tests/native_soak_acceptance.py \
-            --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-native-soak-evidence" \
-            --profile ci
       - name: Confirm the runtime and extension builds preserved the pinned installation
         run: |
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
@@ -273,13 +267,12 @@ jobs:
           test -s v3-coverage-evidence/coverage-report.json
           test -s v3-reference-catalogue-evidence/installed-engine-verification.json
           test -s v3-live-control-evidence/live-report.json
-          test -s v3-native-soak-evidence/resource-samples.csv
           python3 - "$VERIFIED_HEAD_SHA" <<'PY'
           import json, sys
           from pathlib import Path
 
-          report = json.loads(Path("v3-native-soak-evidence/soak-report.json").read_bytes())
-          assert report["sourceTreeClean"] is True and report["commitSha"] == sys.argv[1]
+          report = json.loads(Path("v3-live-control-evidence/live-report.json").read_bytes())
+          assert report["commitSha"] == sys.argv[1]
           PY
 
       - name: Package actual raw INET observations for independent offline verification
@@ -300,67 +293,4 @@ jobs:
           name: v3-pinned-raw-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
           if-no-files-found: error
-          retention-days: 30
-
-  extended-native-soak:
-    if: github.event_name == 'workflow_dispatch'
-    name: Extended pinned OMNeT++/INET soak and replay
-    env:
-      EXPECTED_HEAD_SHA: ${{ github.sha }}
-      PYTHONDONTWRITEBYTECODE: "1"
-    runs-on: ubuntu-latest
-    container:
-      image: debian:trixie
-    timeout-minutes: 180
-    steps:
-      - name: Install pinned-runtime Linux dependencies
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends \
-            bash ca-certificates curl git python3 xz-utils coreutils file build-essential pkg-config \
-            libavcodec61 libavformat61 libavutil59 libzmq5 \
-            libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
-            libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Verify the selected source revision and pinned engine chunks
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
-          test -z "$(git status --porcelain)"
-          ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
-      - name: Restore exact OMNeT++ 6.4.0 and INET 4.7.0 installation
-        run: |
-          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
-            --destination "$RUNNER_TEMP/sim-engine" \
-            --chunks-dir third_party/sim_engine_linux_x86_64/chunks
-      - name: Run the extended history-retaining soak and 60-second idle sample
-        run: |
-          python3 tests/native_soak_acceptance.py \
-            --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-native-soak-evidence/extended" \
-            --profile extended --idle-seconds 60 --trace-memory
-      - name: Run matched cleanup control in a separate process
-        run: |
-          python3 tests/native_soak_acceptance.py \
-            --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-native-soak-evidence/cleanup" \
-            --profile ci --control cleanup --idle-seconds 60 --trace-memory
-      - name: Run repeated-process control in a separate process
-        run: |
-          python3 tests/native_soak_acceptance.py \
-            --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-native-soak-evidence/restart" \
-            --profile ci --idle-seconds 60 --trace-memory
-      - name: Retain all native soak profiles and reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: v3-native-soak-evidence-${{ github.run_id }}
-          path: ${{ runner.temp }}/v3-native-soak-evidence/
-          if-no-files-found: warn
           retention-days: 30

@@ -163,8 +163,48 @@ class CompileManifestTests(unittest.TestCase):
             compile_document(document, INVENTORY, bindings=without_owner)
 
         from dataclasses import replace
+        from sim.engine_ir import EngineSetting
+        owner = next(item for item in GRAPH_BINDINGS if item.id == BINDING_ID)
+        for projection in (
+            lambda _document, _inventory: {},
+            lambda _document, _inventory: {"probe": EngineSetting(
+                "native-root-module", "app[7].typename", "PingApp", module_id="client",
+            )},
+        ):
+            altered = replace(owner, native_root_app_manifest_contract=projection)
+            bindings = tuple(altered if item.id == BINDING_ID else item for item in GRAPH_BINDINGS)
+            with self.assertRaisesRegex(DocumentError, "INVALID_COMPILE_MANIFEST"):
+                compile_document(document, INVENTORY, bindings=bindings)
+        missing_projection = replace(owner, native_root_app_manifest_contract=None)
+        bindings = tuple(missing_projection if item.id == BINDING_ID else item for item in GRAPH_BINDINGS)
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            compile_document(document, INVENTORY, bindings=bindings)
+
+        # A different adapter slot must be reported from its declaration,
+        # without assuming the first application in the native host.
+        from sim.compile_manifest import build_compile_manifest
+        from sim.semantic_v3 import project_v3_for_engine
+        plan = project_v3_for_engine(document, INVENTORY, bindings=GRAPH_BINDINGS)
+        settings = tuple(
+            replace(setting, path=setting.path.replace("app[0].", "app[7].", 1))
+            if setting.scope == "native-root-module" and setting.path.startswith("app[0].")
+            else setting for setting in plan.settings
+        )
+        slot = next(setting for setting in settings if setting.path == "app[7].typename")
+        altered = replace(owner, native_root_app_manifest_contract=lambda *_: {"probe": slot})
+        bindings = tuple(altered if item.id == BINDING_ID else item for item in GRAPH_BINDINGS)
+        rebound = build_compile_manifest(
+            document, replace(plan, settings=settings), INVENTORY,
+            network_type=generated.network_type, ned_path=generated.ned_path,
+            ned_source=generated.ned_source, ini_source=generated.ini_source,
+            module_names=generated.module_names, bindings=bindings,
+        )
+        self.assertIn("client.app[7]", {
+            entry["modulePath"] for entry in rebound["applicationBindings"]
+        })
+
         from sim.compiler import _validate_runner_owned_result_options
-        from sim.engine_ir import EngineIR, EngineSetting
+        from sim.engine_ir import EngineIR
         forged_plan = EngineIR.from_graph(document)
         forged_plan = replace(forged_plan, settings=(EngineSetting(
             "native-root-module", "output-vectors-memory-limit", "128MiB",

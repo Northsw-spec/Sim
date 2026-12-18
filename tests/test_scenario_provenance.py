@@ -47,7 +47,6 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "tools/typed_v3_ppp_fixture.py",
             "tools/run_v3_wireless_integration.py",
             "tools/typed_v3_wireless_fixture.py",
-            "tests/native_soak_acceptance.py",
             "tests/ospf_carrier_acceptance.py",
             "tests/packaged_browser_acceptance.py",
             "tests/three_router_ospf_acceptance.py",

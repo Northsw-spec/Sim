@@ -87,6 +87,11 @@ class GraphBindingContract:
     native_root_app_source_contract: Callable[
         [Mapping[str, Any], Mapping[str, Any]], Sequence[EngineSetting],
     ] | None = None
+    # Map each source application ID to its configured typename setting.
+    # The manifest must not infer application slots from protocol conventions.
+    native_root_app_manifest_contract: Callable[
+        [Mapping[str, Any], Mapping[str, Any]], Mapping[str, EngineSetting],
+    ] | None = None
     allowed_setting_scopes: frozenset[str] = frozenset()
     allowed_setting_patterns: frozenset[str] = frozenset()
     module_targets_must_own_facts: bool = False
@@ -213,6 +218,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "renderer", "setting_source_contract", "node_source_contract",
         "module_source_contract", "connection_source_contract",
         "app_source_contract", "native_root_app_source_contract",
+        "native_root_app_manifest_contract",
         "native_root_legacy_normalizer",
         "source_validator",
     )
@@ -349,6 +355,11 @@ def plan_graph_bindings(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " owns native-root applications without an independent settings oracle",
             )
+        if bool(item.native_root_app_kinds) != (item.native_root_app_manifest_contract is not None):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " must pair native-root applications with a manifest contract",
+            )
         if (owned_ini and not item.emits_host_apps
                 and item.setting_source_contract is None):
             raise DocumentError(
@@ -386,6 +397,8 @@ def plan_graph_bindings(
                 or item.app_source_contract is not None
                 and not item.emits_host_apps
                 or item.native_root_app_source_contract is not None
+                and not item.native_root_app_kinds
+                or item.native_root_app_manifest_contract is not None
                 and not item.native_root_app_kinds):
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",

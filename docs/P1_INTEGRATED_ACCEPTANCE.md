@@ -1,3 +1,5 @@
+> Historisk evidens per angiven revision. Äldre Soak-resultat och grindar gäller inte aktuell styrning. Se CURRENT_PHASE.md för nuvarande status.
+
 # P1 – integrerad acceptans
 
 ## Aktiv bedömning efter native-root- och compile-manifest-korrigering

@@ -136,7 +136,6 @@ EVIDENCE_SOURCE_FILES = (
     "tools/build_product_extension.py",
     "tests/live_engine_acceptance.py",
     # These acceptance harnesses define expected behavior and resource evidence.
-    "tests/native_soak_acceptance.py",
     "tests/ospf_carrier_acceptance.py",
     "tests/packaged_browser_acceptance.py",
     "tests/three_router_ospf_acceptance.py",

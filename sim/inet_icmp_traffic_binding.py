@@ -144,6 +144,21 @@ def source_icmp_native_root_app_contract(
     return tuple(result)
 
 
+def source_icmp_native_root_manifest(
+    document: Mapping[str, Any], inventory: Mapping[str, Any],
+) -> Mapping[str, EngineSetting]:
+    """Identify the exact configured app slot for each validated ICMP claim."""
+    settings = source_icmp_native_root_app_contract(document, inventory)
+    types = {setting.module_id: setting for setting in settings
+             if setting.path == "app[0].typename"}
+    root = document.get("simulation", {}).get("nativeRoot") or {}
+    return {
+        app["id"]: types[app["modulePath"]]
+        for app in root.get("applications", ())
+        if app.get("kind") == KIND and app.get("kindVersion") == VERSION
+    }
+
+
 def normalize_legacy_native_root_icmp(
     document: Mapping[str, Any], inventory: Mapping[str, Any],
 ) -> Mapping[str, Any]:

@@ -29,7 +29,8 @@ from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
                                       KIND as ICMP_KIND, VERSION as ICMP_VERSION,
                                       normalize_legacy_native_root_icmp,
                                       project_v3_icmp_to_ir, source_icmp_app_contract,
-                                      source_icmp_native_root_app_contract)
+                                      source_icmp_native_root_app_contract,
+                                      source_icmp_native_root_manifest)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 KINDS as OSPF_KINDS,
                                 COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
@@ -121,6 +122,7 @@ GRAPH_BINDINGS = (
         renderer=project_v3_icmp_to_ir,
         native_root_app_kinds=frozenset({ICMP_KIND + "@" + str(ICMP_VERSION)}),
         native_root_app_source_contract=source_icmp_native_root_app_contract,
+        native_root_app_manifest_contract=source_icmp_native_root_manifest,
         native_root_legacy_fields=frozenset({"icmpProbe", "icmpProbes"}),
         native_root_legacy_normalizer=normalize_legacy_native_root_icmp,
         requires=frozenset({IPV4_BINDING_ID}),

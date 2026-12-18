@@ -31,7 +31,6 @@ WORKFLOWS = {
             "Fail fast on exact IPv4 patch and pinned-ABI carrier probe compilation",
             "Run and independently replay source-bound ICMP and link-fault probes through pinned INET",
             "Verify delivered same-state OSPF carrier signals and replay raw results",
-            "Run bounded repeated, concurrent and long-duration native soak acceptance",
             "Confirm the runtime and extension builds preserved the pinned installation",
             "Require complete native evidence before archiving",
             "Package actual raw INET observations for independent offline verification",

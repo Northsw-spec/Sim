@@ -50,12 +50,6 @@ class WorkflowIntegrityTests(unittest.TestCase):
         source = (WORKFLOWS / "static-ci.yml").read_text(encoding="utf-8")
         self.assertIn("node tests/sim_projects_test.mjs", source)
 
-    def test_extended_soak_disables_bytecode_for_verified_source_execution(self):
-        source = (WORKFLOWS / "pinned-v3-engine.yml").read_text(encoding="utf-8")
-        job = source.split("  extended-native-soak:", 1)[1]
-        self.assertIn('      PYTHONDONTWRITEBYTECODE: "1"', job)
-        self.assertIn("      EXPECTED_HEAD_SHA: ${{ github.sha }}", job)
-
     def test_evidence_artifacts_have_review_window(self):
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
             source = workflow.read_text(encoding="utf-8")

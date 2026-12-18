@@ -1,5 +1,10 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
+> **Verifieringspolicy 2026-12-18**
+> Långvariga Soak-profiler, upprepningsserier och viloprov har avvecklats.
+> Kör korta, riktade regressioner och relevanta verkliga motor-/UI-prov.
+> Redovisa faktisk täckning och exakt SHA. Ingen ändring av branchskydd.
+>
 > **Nyast giltiga användarbeslut 2026-12-14 (ersätter tidigare felaktig UI-avveckling):**
 > Den användargodkända **YadiLab Legacy-designen med fri interaktiv topologicanvas,
 > inventering, inspektör, portar, länkar och ELK-layout är Sims ENDA publika UI på `/`**.
@@ -17,7 +22,7 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.10<br>
+**Version:** 1.11<br>
 **Datum:** 2026-12-14<br>
 **Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
@@ -374,7 +379,7 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 3. **Riktig engine integration:** starta verklig OMNeT++/INET, jämför genererad konfiguration med faktisk modultopologi och inspektera rådata från positiva/negativa prov. Spara exakt SHA, seed, konfiguration, versionsinfo och exitkod.
 4. **Metamorfiska/kausala tester:** ändra en avsedd sak åt gången. En irrelevant ändring får inte reparera ett routingfel; en felaktig gateway får inte godkännas för att ping av någon annan orsak fungerar.
 5. **Verklig browser-E2E på Linux:** använd den lokala applikationen i en faktiskt tillgänglig **Chrome, Chromium eller Firefox** för att bygga topologi eller importera dokument, konfigurera, starta, observera, diagnostisera, spara, öppna och återköra. Ett godkänt test i **en** av dessa uppfyller den gemensamma lokala E2E-grinden enligt §1.1; saknad Chrome kräver fallback till Chromium/Firefox och får inte blockera provet. Rapportera exakt testad webbläsare och avgränsa kompatibilitetsanspråk. En DOM-unit-test är inte ett fungerande produktflöde.
-6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, långvariga körningar, avbrott, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
+6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, korta avbrotts- och återhämtningsprov, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
 7. **Säkerhetsgranskning:** hotmodell för fientliga importfiler och projekt, NED/INI-injektion, fil-/ZIP-/XML-sårbarheter, API-åtkomst, symlänkar, processkontroll, rollback och diskfyllnad.
 
 Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten dokumentändring. Ha snabba obligatoriska PR-kontroller och en uttryckligt finansierad/verifierad motorgrind när ändring påverkar motor, bindning eller observationsorakel. Återanvänd kompatibla byggartefakter efter identitetskontroll; kör inte gammal artefakt som om den byggts från ny HEAD.
@@ -450,7 +455,7 @@ Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med ko
 
 ### G6 — Bredd, skalning och avancerad runtime
 
-Utöka kapabilitetskatalog och INET-bindningar med väl testade protokollfamiljer; utveckla eventuell C++-runtime bridge för riktig pause/step/inspect. Inför stresstester, bättre protokollinspektörer, säker körbevislivscykel, tillförlitlig paketering och versionsmigrering. Långsiktig Packet Tracer-jämförelse blir en verifierad feature-för-feature-matris, inte en marknadsföringsfras.
+Utöka kapabilitetskatalog och INET-bindningar med väl testade protokollfamiljer; utveckla eventuell C++-runtime bridge för riktig pause/step/inspect. Inför avgränsade skalningsprov vid behov, bättre protokollinspektörer, säker körbevislivscykel, tillförlitlig paketering och versionsmigrering. Långsiktig Packet Tracer-jämförelse blir en verifierad feature-för-feature-matris, inte en marknadsföringsfras.
 
 **Gate:** Varje ny kategori har versionsbunden faktaverifiering, minst ett negativt prov och användbar träningsnytta.
 
