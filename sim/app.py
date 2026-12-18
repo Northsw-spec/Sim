@@ -200,15 +200,13 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                     with self.lock:
                         self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
                         self._persist_run(self.runs[run_id])
-                    while process.poll() is None:
+                    while True:
+                        finished = process.poll() is not None
                         if cancel_file.exists() or self._shutting_down.is_set():
-                            self._terminate_process_group(process, grace=1.0)
                             raise InterruptedError("run cancelled while preparing the product extension")
                         if time.monotonic() - started > 180:
-                            self._terminate_process_group(process, grace=1.0)
                             raise RuntimeError("product extension build timed out")
                         if stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
-                            self._terminate_process_group(process, grace=1.0)
                             raise RuntimeError("product extension builder output exceeded its limit")
                         run_bytes = self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES)
                         if (run_bytes > self.MAX_RUN_BYTES
@@ -216,8 +214,9 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                                     self.extensions_root,
                                     limit=max(0, self.MAX_RUN_BYTES - run_bytes),
                                 ) > self.MAX_RUN_BYTES):
-                            self._terminate_process_group(process, grace=1.0)
                             raise RuntimeError("run storage quota exceeded during extension preparation")
+                        if finished:
+                            break
                         time.sleep(0.1)
                     with self.lock:
                         self.runs[run_id].update({"process": None, "processKind": None, "processGroupId": None})
@@ -239,9 +238,6 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             if process.returncode != 0:
                 error = self._tail_text(stderr_path, 3000)
                 raise RuntimeError("product extension build failed: " + error)
-            if (stdout_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES
-                    or stderr_path.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES):
-                raise RuntimeError("product extension builder output exceeded its limit")
             try:
                 data = json.loads(read_bounded_regular_bytes(
                     stdout_path, self.MAX_RUNNER_OUTPUT_BYTES).decode("utf-8"))
@@ -359,6 +355,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 run_args.append("--record-eventlog")
             if record_pcap:
                 run_args.append("--record-pcap")
+            if cancel_file.exists() or self._shutting_down.is_set():
+                raise InterruptedError("run cancelled before launching the runner")
             runner_output.parent.mkdir(parents=True, exist_ok=True)
             reason: str | None = None
             started = time.monotonic()
@@ -370,7 +368,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 )
                 self._update_run(run_id, status="RUNNING", updatedAt=now_utc(), process=process, processKind="runner", processGroupId=process.pid, extensionManifest=str(extension_manifest) if extension_manifest else None)
                 cancel_started: float | None = None
-                while process.poll() is None:
+                while True:
+                    finished = process.poll() is not None
                     # The marker is also written when supervision stops a run.
                     # Its presence on the next poll must not replace the first cause.
                     if reason is None:
@@ -382,9 +381,11 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                             reason = "runner output limit exceeded"
                         elif time.monotonic() - started > 210:
                             reason = "run exceeded its total time limit"
-                        if reason is not None:
+                        if reason is not None and not finished:
                             cancel_file.touch(exist_ok=True)
                             cancel_started = time.monotonic()
+                    if finished:
+                        break
                     if cancel_started is not None and time.monotonic() - cancel_started > 3:
                         self._terminate_recorded_engine_group(run_root, grace=0.5)
                         self._terminate_process_group(process, grace=0.5)
@@ -405,14 +406,6 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             elif reason:
                 final_status = "TIMEOUT"
                 final_error = reason
-            elif runner_output.stat().st_size > self.MAX_RUNNER_OUTPUT_BYTES:
-                # The runner might already have exited before the first
-                # supervision poll; do not treat oversized stdout as JSON.
-                final_status = "RESOURCE_LIMIT"
-                final_error = "runner output limit exceeded"
-            elif self._run_storage_bytes(run_root, limit=self.MAX_RUN_BYTES) > self.MAX_RUN_BYTES:
-                final_status = "RESOURCE_LIMIT"
-                final_error = "storage quota exceeded"
             else:
                 try:
                     control = read_runner_control_file(runner_output)

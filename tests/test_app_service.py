@@ -772,6 +772,8 @@ class AppServiceTests(unittest.TestCase):
             ("stdout", "RESOURCE_LIMIT", "runner output limit exceeded"),
             ("deadline", "TIMEOUT", "run exceeded its total time limit"),
             ("user", "CANCELLED", None),
+            ("fast_user", "CANCELLED", None),
+            ("fast_deadline", "TIMEOUT", "run exceeded its total time limit"),
         ):
             with self.subTest(cause=cause), tempfile.TemporaryDirectory() as temporary:
                 state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
@@ -782,14 +784,14 @@ class AppServiceTests(unittest.TestCase):
                 state.runs[run_id] = {"id": run_id, "status": "QUEUED",
                                       "runDirectory": str(root), "createdAt": "test"}
                 runner = mock.Mock(pid=800001, returncode=1)
-                runner.poll.side_effect = [None, None, 1, 1, 1]
+                runner.poll.side_effect = ([1] * 5 if cause.startswith("fast_") else [None, None, 1, 1, 1])
                 runner.wait.return_value = 1
 
                 def launch(*args, stdout, **kwargs):
                     if cause == "stdout":
                         stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
                         stdout.flush()
-                    if cause == "user":
+                    if cause in {"user", "fast_user"}:
                         (root / "cancel.request").touch()
                     return runner
 
@@ -910,6 +912,14 @@ class AppServiceTests(unittest.TestCase):
                             )
                     self.assertIsNone(state.runs[run_id]["process"])
                     self.assertNotIn("SimStpObserver", state.extensions)
+
+            with (
+                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_run_storage_bytes", side_effect=[1, state.MAX_RUN_BYTES]),
+                self.assertRaisesRegex(RuntimeError, "storage quota exceeded"),
+            ):
+                state._ensure_extension("SimStpObserver", run_id, folder / "cancel.request")
+            self.assertNotIn("SimStpObserver", state.extensions)
 
     def test_extension_builder_is_reaped_on_failed_initial_journal(self):
         with tempfile.TemporaryDirectory() as temporary:
