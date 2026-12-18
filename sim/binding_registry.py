@@ -112,7 +112,9 @@ GRAPH_BINDINGS = (
     ),
     GraphBindingContract(
         id=IPV6_BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1"}), renderer=project_v3_ipv6_to_ir,
+        kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1",
+                         "network.ipv6.router-advertisement@1", "network.ipv6.slaac-client@1"}),
+        renderer=project_v3_ipv6_to_ir,
         setting_claims=frozenset(IPV6_POLICY) | frozenset({
             "config", "hasIpv6", "ipv6.configurator.networkConfiguratorModule"}),
         scoped_setting_types=(tuple((key, IPV6_CONFIG) for key in

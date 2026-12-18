@@ -774,7 +774,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 106)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 108)
         self.assertEqual(len(MANIFEST["suites"]), 18)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
@@ -1012,7 +1012,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
 
     def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
         from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
-        from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
+        from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
 
         documents = (
             ospf_icmp_document(area_mismatch=False),
@@ -1026,6 +1026,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             infrastructure_wlan_document(),
             ipv6_document(),
             ipv6_routed_document(),
+            ipv6_slaac_document(),
         )
         observed = set()
         for doc in documents:

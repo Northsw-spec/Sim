@@ -11,7 +11,7 @@ Status är IN_PROGRESS. Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6
 
 ## P2 – avgränsat ägarbeslut 2026-12-18
 
-Arbeta vidare i PR #6 med IPv6/NDP. Profilen omfattar direkta Ethernet-/64-länkar mellan StandardHost och Router, explicita statiska unicast-rutter och ICMPv6 Echo. NDP utförs av INET. Native-grinden kräver källbundna NS/NA, ekopaket, vidarebefordran med minskad hop limit och negativa kontroller. Paketgranskningen redovisar kontrollsummans beräkningsgrund och kontrollerar annonserad MAC mot ekotrafikens nästa hopp. INET kan sända NA som Ethernet-broadcast; det redovisas i råobservationen. RA/SLAAC, DHCPv6 och dynamisk IPv6-routning saknar stöd i denna profil. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
+Arbeta vidare i PR #6 med IPv6/NDP och RA/SLAAC. Den statiska profilen omfattar direkta Ethernet-/64-länkar, explicita statiska unicast-rutter och ICMPv6 Echo. RA/SLAAC-profilen omfattar en direkt Ethernet-länk mellan Router och StandardHost med ett annonserat /64-prefix. Värden får sin globala adress via INET. Native-grinden kräver observerad RA, global DAD och matchande ekotrafik samt ett negativt prov med avstängd autonom flagga. DHCPv6 och dynamisk IPv6-routning ingår inte. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
 
 ## Arkitektur och verifiering
 
@@ -19,7 +19,7 @@ NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsb
 
 På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. §6.1 är PARTIAL tills relevanta grindar verifierats. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
 
-Nästa åtgärd är att verifiera aktuellt PR-head i Static, Linux och pinned native. Om någon kontroll faller ska rotorsaken åtgärdas på samma branch. Tidigare gröna körningar bevisar inte den nya revisionen. Ägaren har godkänt fortsatt avgränsat IPv6/NDP-arbete i samma PR medan P1:s grindar fortsatt verifieras.
+Nästa åtgärd är att verifiera aktuellt PR-head i Static, Linux och pinned native. Om någon kontroll faller ska rotorsaken åtgärdas på samma branch. Tidigare gröna körningar bevisar inte den nya revisionen. Ägaren har godkänt fortsatt avgränsat IPv6/NDP- och RA/SLAAC-arbete i samma PR medan P1:s grindar fortsatt verifieras.
 
 Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
 `tests/test_semantic_layer_architecture.py`. Provet omfattar
@@ -32,7 +32,7 @@ eller adapter. Det syntetiska provet bevisar inte IPv6/NDP. IPv6:s avgränsade d
 |---|---|---|
 | `P0-CI-GOVERNANCE` | **DONE** | Historiskt verifierad CI och main-skydd |
 | `P1-INTEGRATED-ACCEPTANCE` | **IN_PROGRESS** | Integrerad v3-produkt, arkitektur och verifiering |
-| P2-IPV6-NDP | IN_PROGRESS | Ethernet-/64, statiska IPv6-rutter, ICMPv6 Echo och observerad NDP |
+| P2-IPV6-NDP | IN_PROGRESS | Ethernet-/64, statiska IPv6-rutter, ICMPv6 Echo, NDP och avgränsad RA/SLAAC |
 | P3-PROTOCOL-BREADTH | NOT_STARTED | Prioriterade ytterligare protokoll |
 | P4-SCALE-RELEASE | NOT_STARTED | Avgränsade skalnings-, säkerhets- och leveransprov |
 

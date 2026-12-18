@@ -43,7 +43,7 @@ def _frame(frame: bytes) -> dict[str, Any] | None:
     if len(payload) < 8:
         raise ValueError("truncated ICMPv6 header")
     typ, code = payload[:2]
-    if typ not in (128, 129, 135, 136):
+    if typ not in (128, 129, 134, 135, 136):
         return None
     source, destination = frame[22:38], frame[38:54]
     pseudo = source + destination + struct.pack("!I3xB", size, 58)
@@ -61,7 +61,32 @@ def _frame(frame: bytes) -> dict[str, Any] | None:
               "destination": str(ipaddress.IPv6Address(destination)), "hopLimit": frame[21],
               "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":"),
               "checksumBasis": checksum_basis}
-    if typ in (135, 136):
+    if typ == 134:
+        if len(payload) < 16 or frame[21] != 255 or not ipaddress.IPv6Address(source).is_link_local:
+            raise ValueError("invalid Router Advertisement header")
+        result["routerLifetime"] = int.from_bytes(payload[6:8], "big")
+        prefixes = []
+        cursor = 16
+        while cursor < len(payload):
+            if cursor + 2 > len(payload) or not payload[cursor + 1]:
+                raise ValueError("invalid Router Advertisement option")
+            option_type, units = payload[cursor], payload[cursor + 1]
+            end = cursor + units * 8
+            if end > len(payload):
+                raise ValueError("truncated Router Advertisement option")
+            if option_type == 3:
+                if units != 4 or payload[cursor + 2] > 128:
+                    raise ValueError("invalid advertised prefix")
+                length, flags = payload[cursor + 2:cursor + 4]
+                address = ipaddress.IPv6Address(payload[cursor + 16:end])
+                prefix = str(ipaddress.IPv6Network((address, length), strict=False))
+                prefixes.append({"prefix": prefix, "onLink": bool(flags & 0x80),
+                                 "autonomous": bool(flags & 0x40),
+                                 "validLifetime": int.from_bytes(payload[cursor + 4:cursor + 8], "big"),
+                                 "preferredLifetime": int.from_bytes(payload[cursor + 8:cursor + 12], "big")})
+            cursor = end
+        result["prefixes"] = prefixes
+    elif typ in (135, 136):
         if len(payload) < 24 or frame[21] != 255:
             raise ValueError("invalid Neighbor Discovery header or hop limit")
         result["target"] = str(ipaddress.IPv6Address(payload[8:24]))
@@ -233,3 +258,64 @@ def verify_ipv6_routing(run_root: Path, manifest: Mapping[str, Any],
                     "sourceCaptureSha256": first_hash, "routerCaptureSha256": second_hash,
                     "returnEchoAbsent": not replies}
     raise ValueError("no matching native routed IPv6 request and expected return behavior")
+
+
+def verify_ipv6_slaac(run_root: Path, manifest: Mapping[str, Any],
+                      document: Mapping[str, Any], autonomous: bool) -> dict[str, Any]:
+    """Replay the advertisement and the address actually used by the client."""
+    facts = document["facts"]
+    client, = (f for f in facts if f["kind"] == "network.ipv6.slaac-client")
+    ad, = (f for f in facts if f["kind"] == "network.ipv6.router-advertisement")
+    address, = (f for f in facts if f["kind"] == "network.ipv6.address")
+    probe, = (f for f in facts if f["kind"] == "network.traffic.icmpv6")
+    elements = {e["id"]: e for e in document["elements"]}
+    if (client["references"] != [{"role": "advertising-interface", "targetId": ad["ownerId"]}]
+            or address["ownerId"] != ad["ownerId"]
+            or probe["ownerId"] != elements[client["ownerId"]]["parentId"]
+            or ad["data"]["autonomous"] is not autonomous):
+        raise ValueError("SLAAC proof does not match the authored link")
+    item, = (c for c in manifest["pcapCaptures"] if c["sourcePortId"] == client["ownerId"])
+    name = item["relativePath"]
+    raw = read_bounded_regular_bytes(run_root / name, MAX_CAPTURE_BYTES)
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != manifest["rawFilesSha256"].get(name):
+        raise ValueError("native SLAAC capture hash mismatch")
+    events = inspect_ndp_capture(raw)
+    policy = ad["data"]
+    prefix = ipaddress.IPv6Network(policy["prefix"])
+    target = str(ipaddress.IPv6Address(address["data"]["address"]))
+    if probe["data"]["destinationAddress"] != target:
+        raise ValueError("SLAAC probe must target the advertising router")
+    advertisements = [e for e in events if e["type"] == 134
+                      and e["routerLifetime"] == policy["routerLifetime"]
+                      and any(all(p[k] == policy[k] for k in
+                                  ("prefix", "onLink", "autonomous", "validLifetime", "preferredLifetime"))
+                              for p in e["prefixes"])]
+    if not advertisements:
+        raise ValueError("no matching native Router Advertisement")
+    dad = [e for e in events if e["type"] == 135 and e["source"] == "::"
+           and ipaddress.IPv6Address(e["target"]) in prefix]
+    requests = [e for e in events if e["type"] == 128
+                and ipaddress.IPv6Address(e["source"]) in prefix and e["destination"] == target]
+    if not autonomous:
+        if dad or requests:
+            raise ValueError("non-autonomous prefix unexpectedly produced a global address")
+        return {"advertisement": advertisements[0], "globalDadAbsent": True,
+                "globalEchoAbsent": True, "captureSha256": digest}
+    for ra in advertisements:
+        for ns in dad:
+            if ns["index"] <= ra["index"]:
+                continue
+            for req in requests:
+                if (req["index"] <= ns["index"] or req["source"] != ns["target"]
+                        or req["sourceMac"] != ns["sourceMac"] or req["destinationMac"] != ra["sourceMac"]):
+                    continue
+                for rep in events:
+                    if (rep["type"] == 129 and rep["index"] > req["index"]
+                            and rep["source"] == target and rep["destination"] == req["source"]
+                            and rep["sourceMac"] == req["destinationMac"]
+                            and rep["destinationMac"] == req["sourceMac"]
+                            and all(rep[k] == req[k] for k in ("identifier", "sequence", "payloadSha256"))):
+                        return {"advertisement": ra, "globalDad": ns, "echoRequest": req,
+                                "echoReply": rep, "captureSha256": digest}
+    raise ValueError("no ordered native RA, global DAD and SLAAC-sourced echo exchange: " + repr(events[:12]))

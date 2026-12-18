@@ -2,7 +2,8 @@
 
 The native IPv6 stack performs ND. This adapter emits configuration only.
 The profile supports Ethernet StandardHosts and Routers with explicit /64
-addresses and authored unicast static routes. It never synthesizes remote routes or SLAAC policy.
+addresses and authored unicast static routes, or a bounded router-advertised
+SLAAC link. It never synthesizes remote routes.
 """
 from __future__ import annotations
 
@@ -105,10 +106,17 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
                                 "route needs a unique unicast prefix and its directly connected router as next hop")
         destinations.add((owner, destination))
         routes.append((owner, addresses[port][1], destination, gateway, fact["data"].get("metric")))
+    _guard(plan, config, {value[0] for value in addresses.values()})
+    routers = {n.identity for n in plan.nodes if n.ned_type == ROUTER}
+    return config.identity, plan.resolved_ned_names()[2][config.identity], addresses, routes, routers
+
+
+
+def _guard(plan, config, hosts):
+    nodes = {n.identity: n for n in plan.nodes}
     fields = set(POLICY) | {"config"}
     if fields.intersection(config.parameters):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 configurator is owned by typed facts")
-    hosts = {value[0] for value in addresses.values()}
     for host in hosts:
         params = nodes[host].parameters
         if ("hasIpv6" in params or "forwarding" in params or any(
@@ -127,12 +135,11 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
                 or tail in {"hasIpv6", "forwarding"} and (setting.scope != "module"
                     or setting.module_id in hosts)):
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 settings conflict with typed facts")
-    routers = {n.identity for n in plan.nodes if n.ned_type == ROUTER}
-    return config.identity, plan.resolved_ned_names()[2][config.identity], addresses, routes, routers
-
 
 def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
                              inventory: Mapping[str, Any]):
+    if any(f["kind"] in SLAAC_KINDS for f in document["facts"]):
+        return _source_slaac_contract(document, plan, inventory)
     config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
     root = ET.Element("config")
     for port in sorted(addresses):
@@ -168,6 +175,8 @@ def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
 
 def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
                           inventory: Mapping[str, Any]) -> EngineIR:
+    if any(f["kind"] in SLAAC_KINDS for f in document["facts"]):
+        return replace(plan, settings=plan.settings + _render_slaac(document, plan, inventory))
     config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
     xml = ET.Element("config")
     for port_id in sorted(addresses):
@@ -196,3 +205,113 @@ def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
         additions.append(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
                                        path, module_id=host))
     return replace(plan, settings=plan.settings + tuple(additions))
+
+
+SLAAC_KINDS = frozenset({"network.ipv6.router-advertisement", "network.ipv6.slaac-client"})
+SLAAC_POLICY = {**POLICY, "assignAddressesToHosts": False, "addStaticRoutes": False,
+                "addDirectRoutes": False}
+
+
+def _slaac_profile(document, plan, inventory):
+    """One Ethernet link, one advertising router, one dynamically addressed host."""
+    if inventory.get("inet", {}).get("version") != "4.7.0":
+        raise DocumentError("UNSUPPORTED_BINDING", "SLAAC requires INET 4.7.0")
+    configs = [n for n in plan.nodes if n.ned_type == CONFIGURATOR]
+    nodes = {n.identity: n for n in plan.nodes}
+    ports = {e["id"]: e for e in document["elements"] if e["kind"] == "network.interface"}
+    facts = document["facts"]
+    ads = [f for f in facts if f["kind"] == "network.ipv6.router-advertisement"]
+    clients = [f for f in facts if f["kind"] == "network.ipv6.slaac-client"]
+    addresses = [f for f in facts if f["kind"] == KIND]
+    routes = [f for f in facts if f["kind"] == "network.ipv6.static-route"]
+    links = [r for r in document["relations"] if r["kind"] == "network.physical-link"]
+    if (len(configs) != 1 or len(ports) != 2 or len(ads) != 1 or len(clients) != 1
+            or len(addresses) != 1 or routes or len(links) != 1
+            or any(n.ned_type not in {HOST, ROUTER, CONFIGURATOR,
+                "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"} for n in plan.nodes)
+            or len([n for n in plan.nodes if n.ned_type in {HOST, ROUTER}]) != 2):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "SLAAC requires one router, one host and one direct link")
+    ad, client, address = ads[0], clients[0], addresses[0]
+    router_port, host_port = ad["ownerId"], client["ownerId"]
+    refs = [r["targetId"] for r in client["references"] if r["role"] == "advertising-interface"]
+    if (router_port not in ports or host_port not in ports or router_port == host_port
+            or refs != [router_port] or address["ownerId"] != router_port
+            or {links[0]["sourceId"], links[0]["targetId"]} != {router_port, host_port}):
+        raise DocumentError("INVALID_FACT_REFERENCE", "SLAAC client must reference its directly connected advertiser")
+    interfaces = {}
+    for port_id, expected in ((router_port, ROUTER), (host_port, HOST)):
+        port = ports[port_id]
+        props = port["properties"]
+        host = nodes.get(port["parentId"])
+        if (host is None or host.ned_type != expected or props["adminState"] != "up"
+                or props["mediaKind"] != "network.ethernet"):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "SLAAC requires enabled Ethernet router and host")
+        binding = props["binding"]
+        contract = resolve_port(host.ned_type, binding.get("gate"), "network.ethernet", inventory)
+        index = binding.get("index")
+        if type(index) is not int or index < 0:
+            raise DocumentError("INVALID_INTERFACE", "invalid Ethernet index")
+        interfaces[port_id] = (host.identity, contract.inet_interface_prefix + str(index))
+    data = ad["data"]
+    prefix = ipaddress.IPv6Network(data["prefix"], strict=True)
+    addr = ipaddress.IPv6Address(address["data"]["address"])
+    if (prefix.prefixlen != 64 or prefix.network_address.is_link_local
+            or prefix.network_address.is_multicast or prefix.network_address.is_unspecified
+            or addr not in prefix or addr == prefix.network_address
+            or address["data"]["prefixLength"] != 64 or data["onLink"] is not True
+            or not 0 <= data["preferredLifetime"] <= data["validLifetime"]
+            or data["validLifetime"] == 0):
+        raise DocumentError("INVALID_IPV6_PROFILE", "SLAAC requires an on-link unicast /64 and valid lifetimes")
+    _guard(plan, configs[0], {v[0] for v in interfaces.values()})
+    return (configs[0].identity, plan.resolved_ned_names()[2][configs[0].identity],
+            interfaces[router_port], interfaces[host_port], prefix, addr, data)
+
+
+def _source_slaac_contract(document, plan, inventory):
+    config, path, router, host, prefix, address, data = _slaac_profile(document, plan, inventory)
+    root = ET.Element("config")
+    ET.SubElement(root, "interface", {
+        "hosts": "{{module:" + router[0] + "}}", "names": router[1],
+        "prefix": str(prefix), "address": str(address),
+        "advOnLinkFlag": "true", "advAutonomousFlag": str(data["autonomous"]).lower(),
+        "advValidLifetime": str(data["validLifetime"]),
+        "advPreferredLifetime": str(data["preferredLifetime"]),
+        "advDefaultLifetime": str(data["routerLifetime"]),
+    })
+    # The router has a connected route. The host learns its own prefix from RA.
+    ET.SubElement(root, "route", {"hosts": "{{module:" + router[0] + "}}",
+                                 "destination": str(prefix), "interface": router[1]})
+    settings = [EngineSetting("module", key, value, module_id=config)
+                for key, value in SLAAC_POLICY.items()]
+    settings.append(EngineSetting("module", "config", {
+        "type": "xml", "value": ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    }, module_id=config))
+    for module in sorted((router[0], host[0])):
+        settings.append(EngineSetting("module", "hasIpv6", True, module_id=module))
+        settings.append(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
+                                      path, module_id=module))
+    return tuple(settings)
+
+
+def _render_slaac(document, plan, inventory):
+    config, path, router, host, prefix, address, policy = _slaac_profile(document, plan, inventory)
+    root = ET.Element("config")
+    attrs = {"hosts": "{{module:" + router[0] + "}}", "names": router[1],
+             "prefix": str(prefix), "address": str(address), "advOnLinkFlag": "true",
+             "advAutonomousFlag": str(policy["autonomous"]).lower(),
+             "advValidLifetime": str(policy["validLifetime"]),
+             "advPreferredLifetime": str(policy["preferredLifetime"]),
+             "advDefaultLifetime": str(policy["routerLifetime"])}
+    ET.SubElement(root, "interface", attrs)
+    ET.SubElement(root, "route", {"hosts": "{{module:" + router[0] + "}}",
+                                  "destination": str(prefix), "interface": router[1]})
+    settings = [EngineSetting("module", key, SLAAC_POLICY[key], module_id=config)
+                for key in SLAAC_POLICY]
+    settings.append(EngineSetting("module", "config", {
+        "type": "xml", "value": ET.tostring(root, encoding="unicode", short_empty_elements=True)
+    }, module_id=config))
+    for module in sorted((router[0], host[0])):
+        settings.extend((EngineSetting("module", "hasIpv6", True, module_id=module),
+                         EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
+                                       path, module_id=module)))
+    return tuple(settings)

@@ -24,6 +24,8 @@ def _probes(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str,
         if fact["kind"] == "network.ipv6.address" and fact["kindVersion"] == 1:
             host = elements[fact["ownerId"]]["parentId"]
             addresses.setdefault(host, set()).add(ipaddress.IPv6Address(fact["data"]["address"]))
+    dynamic_hosts = {elements[f["ownerId"]]["parentId"] for f in document["facts"]
+                     if f["kind"] == "network.ipv6.slaac-client" and f["kindVersion"] == 1}
     probes = sorted((f for f in document["facts"] if f["kind"] == KIND
                      and f["kindVersion"] == 1), key=lambda f: f["id"])
     groups = {}
@@ -32,7 +34,7 @@ def _probes(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str,
         target = [r["targetId"] for r in fact["references"] if r["role"] == "destination"]
         data = fact["data"]
         address = ipaddress.IPv6Address(data["destinationAddress"])
-        if (host not in nodes or nodes[host].ned_type != HOST or not addresses.get(host)
+        if (host not in nodes or nodes[host].ned_type != HOST or not (addresses.get(host) or host in dynamic_hosts)
                 or len(target) != 1 or target[0] == host
                 or address not in addresses.get(target[0], set())):
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "ICMPv6 endpoints need explicit IPv6 addresses")

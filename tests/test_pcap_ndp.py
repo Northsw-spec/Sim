@@ -103,3 +103,40 @@ class NdpCaptureTests(unittest.TestCase):
         raw[-1] ^= 1
         with self.assertRaises(ValueError):
             inspect_ndp_capture(bytes(raw))
+
+    def test_slaac_requires_advertisement_dad_and_matching_echo(self):
+        from sim.pcap_ndp import verify_ipv6_slaac
+        from tools.typed_v3_ipv6_fixture import ipv6_slaac_document
+        router_mac, host_mac = "020000000001", "020000000002"
+        prefix = ipaddress.IPv6Address("2001:db8:42::").packed
+        address = "2001:db8:42::1234"
+        router = "2001:db8:42::1"
+        for autonomous in (True, False):
+            with self.subTest(autonomous=autonomous), tempfile.TemporaryDirectory() as folder:
+                option = bytes([3, 4, 64, 0xc0 if autonomous else 0x80])
+                option += struct.pack("!III", 3600, 1800, 0) + prefix
+                packets = [frame(134, "fe80::1", "ff02::1", router_mac, "333300000001",
+                                 b"\x40\0" + struct.pack("!HII", 1800, 0, 0) + option, 255)]
+                if autonomous:
+                    packets.extend([
+                        frame(135, "::", "ff02::1:ff00:1234", host_mac, "3333ff001234",
+                              b"\0" * 4 + ipaddress.IPv6Address(address).packed, 255),
+                        frame(128, address, router, host_mac, router_mac, b"\0\1\0\2payload", 64),
+                        frame(129, router, address, router_mac, host_mac, b"\0\1\0\2payload", 64),
+                    ])
+                root = Path(folder)
+                raw = capture(packets)
+                (root / "test.pcap").write_bytes(raw)
+                manifest = {"pcapCaptures": [{"sourcePortId": "if-host-a-eth0", "relativePath": "test.pcap"}],
+                            "rawFilesSha256": {"test.pcap": hashlib.sha256(raw).hexdigest()}}
+                doc = ipv6_slaac_document(autonomous=autonomous)
+                result = verify_ipv6_slaac(root, manifest, doc, autonomous)
+                self.assertEqual(result["advertisement"]["prefixes"][0]["autonomous"], autonomous)
+                with self.assertRaises(ValueError):
+                    verify_ipv6_slaac(root, manifest, doc, not autonomous)
+                if autonomous:
+                    raw = capture([packets[0], *packets[2:]])
+                    (root / "test.pcap").write_bytes(raw)
+                    manifest["rawFilesSha256"]["test.pcap"] = hashlib.sha256(raw).hexdigest()
+                    with self.assertRaises(ValueError):
+                        verify_ipv6_slaac(root, manifest, doc, True)

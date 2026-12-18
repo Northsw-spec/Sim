@@ -100,3 +100,41 @@ class Ipv6BindingTests(unittest.TestCase):
         result = compile_document(ipv6_document(isolated=True), INV)
         self.assertIn('destAddr = "2001:db8:2::2"', result.ini_source)
         self.assertEqual(result.status, "GENERATED_NOT_RUN")
+
+    def test_slaac_uses_router_advertisements_without_static_host_address(self):
+        from tools.typed_v3_ipv6_fixture import ipv6_slaac_document
+        for autonomous in (True, False):
+            with self.subTest(autonomous=autonomous):
+                doc = ipv6_slaac_document(autonomous=autonomous)
+                result = compile_document(doc, INV).ini_source.replace(chr(92), "")
+                self.assertIn("assignAddressesToHosts = false", result)
+                self.assertIn("addStaticRoutes = false", result)
+                self.assertIn('advAutonomousFlag="' + str(autonomous).lower() + '"', result)
+                self.assertIn('advValidLifetime="3600"', result)
+                self.assertIn('destAddr = "2001:db8:42::1"', result)
+                self.assertNotIn('names="eth0" prefix="2001:db8:42::/64" address="2001:db8:42::2"', result)
+
+    def test_slaac_rejects_competing_or_invalid_configuration(self):
+        from tools.typed_v3_ipv6_fixture import ipv6_slaac_document
+        for mutation in ("reference", "lifetime", "prefix", "onlink", "host-address", "override"):
+            with self.subTest(mutation=mutation):
+                doc = ipv6_slaac_document()
+                ad = next(f for f in doc["facts"] if f["kind"] == "network.ipv6.router-advertisement")
+                if mutation == "reference":
+                    next(f for f in doc["facts"] if f["kind"] == "network.ipv6.slaac-client")["references"][0]["targetId"] = "if-host-a-eth0"
+                elif mutation == "lifetime":
+                    ad["data"]["preferredLifetime"] = 4000
+                elif mutation == "prefix":
+                    ad["data"]["prefix"] = "2001:db8:43::/64"
+                elif mutation == "onlink":
+                    ad["data"]["onLink"] = False
+                elif mutation == "host-address":
+                    other = copy.deepcopy(next(f for f in doc["facts"] if f["kind"] == "network.ipv6.address"))
+                    other.update(id="host-static", ownerId="if-host-a-eth0")
+                    other["data"]["address"] = "2001:db8:42::2"
+                    doc["facts"].append(other)
+                else:
+                    doc["inetOverrides"]["settings"].append(
+                        {"scope": "module", "moduleId": "ipv6-config", "path": "assignAddressesToHosts", "value": True})
+                with self.assertRaises(DocumentError):
+                    compile_document(doc, INV)

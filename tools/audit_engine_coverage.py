@@ -744,21 +744,28 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             # Replay the native IPv6 packet proof from the original, SHA-checked
             # capture rather than trusting a summary written by the suite.
             if name == "v3-ipv6-evidence":
-                from sim.pcap_ndp import verify_ipv6_observations, verify_ipv6_routing
-                from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
+                from sim.pcap_ndp import verify_ipv6_observations, verify_ipv6_routing, verify_ipv6_slaac
+                from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
                 cases6 = {"ipv6-nd-onlink": (False, False), "ipv6-isolated-prefix": (False, True),
                           "ipv6-routed-positive": (True, False), "ipv6-routed-no-return": (True, True)}
-                if identity not in cases6:
-                    _fail("unknown IPv6 evidence case")
-                routed, isolated = cases6[identity]
+                slaac = {"ipv6-slaac-positive": True, "ipv6-slaac-no-autonomous": False}
                 document = _json(folder / identity / "document.json")
-                expected_doc = (ipv6_routed_document(missing_return=isolated) if routed
-                                else ipv6_document(isolated=isolated))
-                if document != expected_doc:
-                    _fail("IPv6 evidence source differs from the reviewed fixture")
                 original = original_manifests[case["manifestSha256"]]
-                verify = verify_ipv6_routing if routed else verify_ipv6_observations
-                observations = verify(original.parent, _json(original), document, not isolated)
+                if identity in slaac:
+                    expected_doc = ipv6_slaac_document(autonomous=slaac[identity])
+                    if document != expected_doc:
+                        _fail("SLAAC evidence source differs from the reviewed fixture")
+                    observations = verify_ipv6_slaac(original.parent, _json(original), document, slaac[identity])
+                else:
+                    if identity not in cases6:
+                        _fail("unknown IPv6 evidence case")
+                    routed, isolated = cases6[identity]
+                    expected_doc = (ipv6_routed_document(missing_return=isolated) if routed
+                                    else ipv6_document(isolated=isolated))
+                    if document != expected_doc:
+                        _fail("IPv6 evidence source differs from the reviewed fixture")
+                    verify = verify_ipv6_routing if routed else verify_ipv6_observations
+                    observations = verify(original.parent, _json(original), document, not isolated)
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
             replay = case["independentReplay"]

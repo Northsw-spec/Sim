@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 At this revision the signed-off acceptance contract contains
-**21 executable fact kinds**, **18 source-owned suites** and
-**106 mandatory native cases**. Each suite has named case identities,
+**23 executable fact kinds**, **18 source-owned suites** and
+**108 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from

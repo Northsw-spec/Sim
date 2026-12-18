@@ -2,6 +2,27 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.ipv6.router-advertisement@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["prefix", "onLink", "autonomous", "validLifetime", "preferredLifetime", "routerLifetime"],
+      "fields": {
+        "prefix": {"type": "cidr6"},
+        "onLink": {"type": "boolean"},
+        "autonomous": {"type": "boolean"},
+        "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "preferredLifetime": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "routerLifetime": {"type": "integer", "minimum": 0, "maximum": 65535}
+      },
+      "roles": {}
+    },
+    "network.ipv6.slaac-client@1": {
+      "ownerKinds": ["network.interface"],
+      "required": [],
+      "fields": {},
+      "roles": {
+        "advertising-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
+      }
+    },
     "network.ipv6.static-route@1": {
       "ownerKinds": ["network.device"],
       "required": ["destination", "nextHop"],

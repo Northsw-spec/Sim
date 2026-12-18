@@ -69,3 +69,34 @@ def ipv6_routed_document(*, missing_return=False):
                          "ownerId": "host-a", "references": [{"role": "destination", "targetId": "host-b"}],
                          "data": {"destinationAddress": "2001:db8:2::1", "startTime": "3s", "stopTime": "7s"}})
     return doc
+
+
+def ipv6_slaac_document(*, autonomous=True):
+    devices = [_device("host-a", "host", 1), _device("router-r", "router", 1),
+               {"id": "ipv6-config", "kind": "network.device", "properties": {
+                   "binding": {"engine": "inet", "nedType": CONFIGURATOR, "nedName": "cfg6",
+                               "gateSizes": {}, "parameters": {}}}}]
+    doc = _new_document("ipv6-slaac" if autonomous else "ipv6-no-autonomous", devices, 1701)
+    doc["simulation"]["simTimeLimit"] = "18s"
+    doc["inetOverrides"]["settings"].append(
+        {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"})
+    host, router = port_id("host-a", 0), port_id("router-r", 0)
+    for port, parent in ((host, "host-a"), (router, "router-r")):
+        doc["elements"].append({"id": port, "kind": "network.interface", "parentId": parent,
+                                "properties": {"mediaKind": "network.ethernet", "adminState": "up",
+                                               "binding": {"gate": "ethg", "index": 0}}})
+    _add_link(doc, "link-slaac", host, router)
+    doc["facts"].extend([
+        {"id": "router-ip6", "kind": "network.ipv6.address", "kindVersion": 1,
+         "ownerId": router, "references": [], "data": {"address": "2001:db8:42::1", "prefixLength": 64}},
+        {"id": "ra", "kind": "network.ipv6.router-advertisement", "kindVersion": 1,
+         "ownerId": router, "references": [], "data": {"prefix": "2001:db8:42::/64",
+          "onLink": True, "autonomous": autonomous, "validLifetime": 3600,
+          "preferredLifetime": 1800, "routerLifetime": 1800}},
+        {"id": "client", "kind": "network.ipv6.slaac-client", "kindVersion": 1,
+         "ownerId": host, "references": [{"role": "advertising-interface", "targetId": router}], "data": {}},
+        {"id": "echo6", "kind": "network.traffic.icmpv6", "kindVersion": 1,
+         "ownerId": "host-a", "references": [{"role": "destination", "targetId": "router-r"}],
+         "data": {"destinationAddress": "2001:db8:42::1", "startTime": "7s", "stopTime": "13s"}},
+    ])
+    return doc
