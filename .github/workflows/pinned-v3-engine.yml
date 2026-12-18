@@ -78,6 +78,12 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Verify native IPv6 Neighbor Discovery and echo with isolated control
+        run: |
+          python3 tools/run_v3_ipv6_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ipv6-evidence" \
+            --timeout 45
       - name: Fail fast on exact IPv4 patch and pinned-ABI carrier probe compilation
         run: |
           python3 tests/ospf_carrier_acceptance.py \
@@ -117,12 +123,6 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-fault-evidence" \
             --timeout 55
-      - name: Verify native IPv6 Neighbor Discovery and echo with isolated control
-        run: |
-          python3 tools/run_v3_ipv6_integration.py \
-            --engine-root "$RUNNER_TEMP/sim-engine" \
-            --output "$RUNNER_TEMP/v3-ipv6-evidence" \
-            --timeout 45
       - name: Run real multi-application ICMP and UDP on one host with negative control
         run: |
           python3 tools/run_v3_multiapp_integration.py \

@@ -148,7 +148,6 @@ def verify_ipv6_observations(run_root: Path, manifest: Mapping[str, Any],
                         return {"source": source, "target": target, "neighborSolicitation": ns,
                                 "neighborAdvertisement": na, "echoRequest": req, "echoReply": rep,
                                 "captureSha256": hashlib.sha256(raw).hexdigest()}
-    summary = [{k: e[k] for k in ("index", "type", "source", "destination", "target") if k in e}
-               for e in events[:24]]
+    summary = events[:10]
     raise ValueError("no ordered, matching NS/NA and ICMPv6 echo exchange on source interface: "
                      + repr(summary))
