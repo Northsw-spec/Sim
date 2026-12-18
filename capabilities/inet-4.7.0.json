@@ -11571,19 +11571,19 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "fd83797e987d3fdb3eb6d1906cefbacdfed31286b8604d592c3b3b41ddabf662",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
       "extension": "SimDhcpv6",
       "kind": "simple",
       "nedSource": "sim/observers/SimDhcpv6IaNa.ned",
       "nedSourceSha256": "abf1ccaac77a3ab26159315ffec446f44d5ff0f154dd0a137832a28a62cd59b5",
-      "scope": "Bounded direct DHCPv6 IA_NA SARR before T1 with native DAD.",
+      "scope": "Bounded direct DHCPv6 IA_NA SARR with native DAD and optional single T1/T2 renewal or expiry cycle.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimDhcpv6IaNa",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "fd83797e987d3fdb3eb6d1906cefbacdfed31286b8604d592c3b3b41ddabf662",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
       "extension": "SimDhcpv6",
       "kind": "module",
       "nedSource": "sim/observers/SimIpv6NetworkLayer.ned",
@@ -11595,7 +11595,7 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "fd83797e987d3fdb3eb6d1906cefbacdfed31286b8604d592c3b3b41ddabf662",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
       "extension": "SimDhcpv6",
       "kind": "simple",
       "nedSource": "sim/observers/SimIpv6NeighbourDiscovery.ned",

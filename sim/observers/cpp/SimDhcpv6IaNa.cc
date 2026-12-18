@@ -117,6 +117,12 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
     void sendBytes(const Bytes& bytes, const L3Address& dest, int port) {
         auto packet = new Packet("DHCPv6-IA_NA");
         packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        // Keep the DHCPv6 exchange on the link-local address after IA_NA is assigned.
+        // INET otherwise selects the newly assigned global address for multicast.
+        if (!par("server").boolValue()) {
+            const auto *ipv6 = ie->getProtocolData<Ipv6InterfaceData>();
+            packet->addTag<L3AddressReq>()->setSrcAddress(L3Address(ipv6->getLinkLocalAddress()));
+        }
         socket.sendTo(packet, dest, port);
     }
     void sendClient(bool request) {
