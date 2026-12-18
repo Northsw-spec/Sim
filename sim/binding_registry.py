@@ -51,6 +51,10 @@ from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
+from .inet_dhcpv6_binding import (
+    BINDING_ID as DHCPV6_ID, KINDS as DHCPV6_KINDS, PRODUCT_TYPES as DHCPV6_TYPES,
+    project_v3_dhcpv6, source_dhcpv6_apps,
+)
 from .inet_dhcp_binding import (
     BINDING_ID as DHCP_BINDING_ID, KINDS as DHCP_KINDS,
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
@@ -113,7 +117,8 @@ GRAPH_BINDINGS = (
     GraphBindingContract(
         id=IPV6_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1",
-                         "network.ipv6.router-advertisement@1", "network.ipv6.slaac-client@1"}),
+                         "network.ipv6.router-advertisement@1", "network.ipv6.slaac-client@1",
+                         "network.ipv6.link-local@1"}),
         renderer=project_v3_ipv6_to_ir,
         setting_claims=frozenset(IPV6_POLICY) | frozenset({
             "config", "hasIpv6", "ipv6.configurator.networkConfiguratorModule"}),
@@ -131,6 +136,15 @@ GRAPH_BINDINGS = (
         setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
         emits_host_apps=True, app_source_contract=source_icmpv6_app_contract,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=DHCPV6_ID, inet_version=INET_VERSION, kinds=DHCPV6_KINDS,
+        renderer=project_v3_dhcpv6, requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}), emits_host_apps=True,
+        app_source_contract=source_dhcpv6_apps,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=DHCPV6_TYPES,
     ),
     GraphBindingContract(
         id=DHCP_BINDING_ID, inet_version=INET_VERSION,

@@ -317,6 +317,12 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 # NED/CPP hashes by the product loader and the native runtime replay.
 PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
+        "sim.observers.SimDhcpv6Information",
+        "8efa93d97f7d966948b909be3bdf5b19e4e0775672602044b2902dc6a72eb923",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "sim.observers.CheckedDhcpServer",
         "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
         implements=frozenset({"inet.applications.contract.IApp"}),

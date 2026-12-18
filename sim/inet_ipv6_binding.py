@@ -138,6 +138,9 @@ def _guard(plan, config, hosts):
 
 def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
                              inventory: Mapping[str, Any]):
+    if any(f["kind"] == LINK_LOCAL for f in document["facts"]):
+        return tuple(EngineSetting("module", "hasIpv6", True, module_id=h)
+                     for h in _link_local_hosts(document, plan, inventory))
     if any(f["kind"] in SLAAC_KINDS for f in document["facts"]):
         return _source_slaac_contract(document, plan, inventory)
     config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
@@ -175,6 +178,10 @@ def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
 
 def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
                           inventory: Mapping[str, Any]) -> EngineIR:
+    if any(f["kind"] == LINK_LOCAL for f in document["facts"]):
+        hosts = _link_local_hosts(document, plan, inventory)
+        return replace(plan, settings=plan.settings + tuple(
+            EngineSetting("module", "hasIpv6", True, module_id=h) for h in hosts))
     if any(f["kind"] in SLAAC_KINDS for f in document["facts"]):
         return replace(plan, settings=plan.settings + _render_slaac(document, plan, inventory))
     config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
@@ -315,3 +322,30 @@ def _render_slaac(document, plan, inventory):
                          EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
                                        path, module_id=module)))
     return tuple(settings)
+
+LINK_LOCAL = "network.ipv6.link-local"
+
+
+def _link_local_hosts(document, plan, inventory):
+    if inventory.get("inet", {}).get("version") != "4.7.0":
+        raise DocumentError("UNSUPPORTED_BINDING", "IPv6 requires INET 4.7.0")
+    facts = [f for f in document["facts"] if f["kind"] == LINK_LOCAL]
+    if any(f["kind"].startswith("network.ipv6.") and f["kind"] != LINK_LOCAL
+           for f in document["facts"]):
+        raise DocumentError("CONFLICTING_ADDRESS_AUTHORITY", "link-local profile cannot mix with other IPv6 profiles")
+    ports = {e["id"]: e for e in document["elements"] if e["kind"] == "network.interface"}
+    nodes = {n.identity: n for n in plan.nodes}
+    if not facts or len(facts) != len(ports) or {f["ownerId"] for f in facts} != set(ports):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "link-local requires one fact per interface")
+    hosts = set()
+    for port in ports.values():
+        host = nodes.get(port["parentId"])
+        props = port["properties"]
+        if (host is None or host.ned_type != HOST or props["adminState"] != "up"
+                or props["mediaKind"] != "network.ethernet" or host.parameters
+                or props["binding"] != {"gate": "ethg", "index": 0} or host.gate_sizes != {"ethg": 1}):
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "link-local requires plain Ethernet StandardHost eth0")
+        hosts.add(host.identity)
+    if any(s.scope != "module" or s.module_id in hosts for s in plan.settings):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "link-local requires source-owned host settings")
+    return sorted(hosts)

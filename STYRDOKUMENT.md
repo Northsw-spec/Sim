@@ -1,8 +1,8 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
 > **Ägarbeslut 2026-12-18**
-> Fortsätt IPv6/NDP och avgränsad RA/SLAAC i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
-> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
+> Fortsätt IPv6/NDP, RA/SLAAC och avgränsad DHCPv6 i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
+> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar en separat link-local Information-request/Reply-profil för DNS. Stateful adresstilldelning, relä och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
 
@@ -420,7 +420,7 @@ Detta gäller Codex exekveringsmiljö. Det ändrar inte Sim-produktens retention
 
 **P1 (PÅGÅR i Draft PR #6):** integrerad produktacceptans av v3-UI, faktisk OMNeT++/INET, evidens/observationer, referenskatalog, Linux-start/paketering, negativa och representativa skalfall. Markera exakt vilka egenskaper som är verifierade, partiella eller blockerade. Bedöm §6.1:s appomfattande arkitekturgrind; om röd måste rotorsaker åtgärdas innan ny protokollbredd.
 
-**P2 (PÅGÅR, avgränsade IPv6/NDP- och RA/SLAAC-profiler):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
+**P2 (PÅGÅR, avgränsade IPv6/NDP-, RA/SLAAC- och DHCPv6-profiler):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
 **P3 och P4 (VÄNTAR):** stegvis DNS, NAT/PAT, ACL, DHCP, BGP m.fl. följt av skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad. Omprioritering kräver uttryckligt användarbeslut och uppdaterad statusfil.
 

@@ -8,6 +8,7 @@
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
+    "network.ipv6.link-local@1",
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
@@ -18,6 +19,8 @@
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
     "network.service.dhcp-client@3",
+    "network.service.dhcpv6-information-client@1",
+    "network.service.dhcpv6-information-server@1",
     "network.service.dhcp-server@3",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
@@ -37,7 +40,8 @@
     "v3-compound-evidence",
     "v3-dhcp-product-evidence",
     "v3-wlan-infrastructure-evidence",
-    "v3-ipv6-evidence"
+    "v3-ipv6-evidence",
+    "v3-dhcpv6-evidence"
   ],
   "suites": [
     {
@@ -537,6 +541,15 @@
         "wireless-typed-icmp-near-positive",
         "wireless-typed-icmp-far-negative"
       ]
+    },
+    {
+      "id": "v3-dhcpv6-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["dhcpv6-information-dns"],
+      "requiredNegativeIds": ["dhcpv6-information-no-dns"],
+      "allCaseIds": ["dhcpv6-information-dns", "dhcpv6-information-no-dns"]
     },
     {
       "id": "v3-ipv6-evidence",

@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
+      "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDhcpv6Information.ned",
+      "nedSourceSha256": "8efa93d97f7d966948b909be3bdf5b19e4e0775672602044b2902dc6a72eb923",
+      "scope": "Bounded native DHCPv6 Information-request/Reply DNS option; no address leases or relay.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDhcpv6Information",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/StpResultRecorder.cc",
       "cppSourceSha256": "ff1105e5cd6274797e54d1a364f9495e6e2b24d5def59b3900355583ac97d1cd",
       "extension": "SimStpObserver",

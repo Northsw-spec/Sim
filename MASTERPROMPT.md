@@ -1,8 +1,8 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
 > **Ägarbeslut 2026-12-18**
-> Fortsätt IPv6/NDP och avgränsad RA/SLAAC i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
-> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
+> Fortsätt IPv6/NDP, RA/SLAAC och avgränsad DHCPv6 i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
+> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar en separat link-local Information-request/Reply-profil för DNS. Stateful adresstilldelning, relä och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
 

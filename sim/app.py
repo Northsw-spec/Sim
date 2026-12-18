@@ -166,7 +166,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             existing = self.extensions.get(extension_name)
         if existing and existing.is_file():
             return existing
-        if extension_name not in {"SimStpObserver", "SimCheckedDhcp", SCHEDULER}:
+        if extension_name not in {"SimStpObserver", "SimCheckedDhcp", "SimDhcpv6", SCHEDULER}:
             raise RuntimeError(f"no builder is registered for product extension {extension_name!r}")
         while not self.extension_lock.acquire(timeout=0.1):
             if cancel_file.exists() or self._shutting_down.is_set():

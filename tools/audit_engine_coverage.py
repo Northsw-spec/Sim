@@ -768,6 +768,22 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     observations = verify(original.parent, _json(original), document, not isolated)
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
+            if name == "v3-dhcpv6-evidence":
+                from sim.pcap_dhcpv6 import verify_dhcpv6_information
+                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document
+                from tools.run_v3_dhcpv6_integration import expectations
+                cases = {"dhcpv6-information-dns": True, "dhcpv6-information-no-dns": False}
+                if identity not in cases:
+                    _fail("unknown DHCPv6 evidence case")
+                document = _json(folder / identity / "document.json")
+                if document != dhcpv6_document(request_dns=cases[identity]):
+                    _fail("DHCPv6 evidence source differs from the reviewed fixture")
+                if _json(folder / identity / "expectations.json") != expectations(cases[identity]):
+                    _fail("DHCPv6 native assertions differ from the reviewed contract")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("dhcpv6Observations") != verify_dhcpv6_information(
+                        original.parent, _json(original), document):
+                    _fail("DHCPv6 report differs from independently replayed packets")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)

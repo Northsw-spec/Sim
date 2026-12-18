@@ -30,6 +30,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimLiveScheduler": ("SimLiveScheduler",),
     "SimStpObserver": ("StpResultRecorder",),
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
+    "SimDhcpv6": ("SimDhcpv6Information",),
 }
 
 
@@ -69,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     suffix = {"SimStpObserver": "stp", "SimCheckedDhcp": "checked-dhcp",
-              "SimLiveScheduler": "live"}[args.extension]
+              "SimLiveScheduler": "live", "SimDhcpv6": "dhcpv6"}[args.extension]
     build_root = args.output.resolve() / f"product-extension-{suffix}-{stamp}"
     index = 0
     while build_root.exists():

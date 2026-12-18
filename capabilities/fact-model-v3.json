@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.service.dhcpv6-information-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["dnsAddress"],
+      "fields": {"dnsAddress": {"type": "ipv6"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.dhcpv6-information-client@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["requestDns", "startTime"],
+      "fields": {"requestDns": {"type": "boolean"}, "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}
+    },
+    "network.ipv6.link-local@1": {
+      "ownerKinds": ["network.interface"], "required": [], "fields": {}, "roles": {}
+    },
     "network.ipv6.router-advertisement@1": {
       "ownerKinds": ["network.interface"],
       "required": ["prefix", "onLink", "autonomous", "validLifetime", "preferredLifetime", "routerLifetime"],

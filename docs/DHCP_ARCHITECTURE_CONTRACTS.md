@@ -100,3 +100,18 @@ change to be implemented through the single canonical v3
 product flow. GitHub Actions enforce the repository-wide product
 scope audit. Previously separate suites are not executable features
 and must not return under another name.
+
+## DHCPv6 information profile
+
+The pinned INET DHCP client/server implement DHCPv4. Sim's separate
+`SimDhcpv6Information` native application implements a bounded direct-Ethernet
+IPv6 link-local Information-request/Reply exchange with the DNS server option.
+The v3 adapter owns the server DNS address, client request policy and start time.
+The IPv6 adapter owns link-local enablement. The client records the received
+DNS bytes as native scalars. No operating-system resolver is modeled.
+
+The source-owned native module uses INET UDP and IPv6 transport. Acceptance
+requires the matching on-wire transaction, client/server identifiers, DNS
+option and native client observations, with a no-DNS-request control. The
+profile excludes stateful IA_NA/IA_PD allocation, relay, retries, renewal,
+rebind and DHCPv6 authentication. Broader RFC conformance remains unverified.

@@ -117,6 +117,11 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dhcp-product-evidence" \
             --timeout 55
+      - name: Verify native DHCPv6 information exchange and DNS option control
+        run: |
+          python3 tools/run_v3_dhcpv6_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcpv6-evidence"
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
