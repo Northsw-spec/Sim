@@ -2,6 +2,28 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.routing.bgpv4.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": [
+        "asNumber", "routerId", "advertisedNetwork", "connectRetryTime",
+        "holdTime", "keepAliveTime", "startDelay", "externalPeerStartDelayOffset"
+      ],
+      "fields": {
+        "asNumber": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "routerId": {"type": "ipv4"},
+        "advertisedNetwork": {"type": "cidr4"},
+        "connectRetryTime": {"type": "duration"},
+        "holdTime": {"type": "duration"},
+        "keepAliveTime": {"type": "duration"},
+        "startDelay": {"type": "duration"},
+        "externalPeerStartDelayOffset": {"type": "duration"}
+      },
+      "roles": {
+        "peering-interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+        "peer-router": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1},
+        "peer-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
+      }
+    },
     "network.service.dns-server@2": {
       "ownerKinds": ["network.device"],
       "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],

@@ -812,6 +812,24 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-bgp-evidence":
+                from sim.verified_bgp_routes import verify_bgp_route_transitions
+                from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
+                from tools.run_v3_bgp_integration import native_expectations
+                if identity != "typed-v3-bgpv4-direct-ebgp-route-cycle":
+                    _fail("unknown BGP evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = bgp_direct_pair_document()
+                expected_assertions = native_expectations()
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("BGP source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_bgp_route_transitions(
+                    original.parent, _json(original), document,
+                )
+                if case.get("bgpObservations") != observations:
+                    _fail("BGP report differs from independently replayed INET route changes")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)

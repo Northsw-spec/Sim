@@ -127,6 +127,12 @@ jobs:
           python3 tools/run_v3_dns_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dns-evidence"
+      - name: Verify native eBGPv4 route advertisement, withdrawal and restoration
+        run: |
+          python3 tools/run_v3_bgp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-bgp-evidence" \
+            --timeout 80
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

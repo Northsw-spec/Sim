@@ -58,6 +58,7 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             "sim/inet_udp_echo_binding.py", "sim/inet_tcp_echo_binding.py",
             "sim/inet_dhcp_binding.py", "sim/inet_dhcpv6_binding.py",
             "sim/inet_dhcpv6_na_binding.py", "sim/inet_link_failure_binding.py",
+            "sim/inet_bgpv4_binding.py",
         ):
             with self.subTest(path=path):
                 source = (ROOT / path).read_text(encoding="utf-8")
@@ -155,7 +156,7 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             kind for item in forward for kind in item["factKinds"]
         }
         self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
-        self.assertEqual(len(owned), 32)
+        self.assertEqual(len(owned), 33)
         self.assertTrue(all(
             row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
             for row in forward

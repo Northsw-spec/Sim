@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**32 executable fact kinds**, **20 source-owned suites** and
-**117 mandatory native cases**. These numbers define required evidence and
+**33 executable fact kinds**, **21 source-owned suites** and
+**118 mandatory native cases**. These numbers define required evidence and
 do not certify an unverified revision. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
@@ -68,6 +68,14 @@ test-file names.
   NXDOMAIN negative control. The profile uses one configured server and one
   client on a directly linked /24. Recursion, caching, zone transfer,
   non-A record types and TCP fallback remain outside its contract.
+- One bounded eBGPv4 route-cycle case is required in PR #6: two directly
+  connected routers on Ethernet-/30, one connected advertised IPv4 prefix per
+  router, native OPEN/UPDATE scalars and traffic probes before, during and
+  after a source-authored peer-link outage. Independent replay checks the
+  hash-bound INET routing-table log for route install, withdrawal and
+  reinstallation. This case is not supported or verified until the exact-head
+  native workflow and replay pass. iBGP, policy filters, multipath,
+  redistribution, alternate-path failover and IPv6/MP-BGP are out of scope.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
@@ -105,10 +113,10 @@ single-BSS infrastructure WLAN profiles are not a comprehensive Wi-Fi implementa
 automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
 cases do not imply a complete lease lifecycle. Relay, multi-server,
 general lease expiry remains outside the accepted DHCPv4 scope. Separate DHCPv6 information, pre-T1 IA_NA and bounded renewal/rebind/expiry profiles have their own native evidence cases.
-Cisco IOS, FortiOS,
-BGP, MPLS and other unregistered product functions remain
-unsupported unless separately implemented and accepted in the
-canonical product flow.
+Cisco IOS, FortiOS, MPLS and other unregistered product functions remain
+unsupported unless separately implemented and accepted in the canonical
+product flow. The in-progress eBGPv4 case above does not imply general BGP
+support.
 
 ## Permanent architectural policy
 

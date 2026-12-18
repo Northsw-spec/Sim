@@ -14,6 +14,7 @@
     "network.ipv6.static-route@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
+    "network.routing.bgpv4.instance@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
@@ -37,6 +38,7 @@
     "network.wlan.infrastructure@1"
   ],
   "proofSourceSuiteIds": [
+    "v3-bgp-evidence",
     "v3-compound-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
@@ -776,6 +778,51 @@
         "dns-a-positive",
         "dns-a-nxdomain"
       ]
+    },
+    {
+      "id": "v3-bgp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 1,
+      "requiredCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
+      "allCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
+      "requiredSourceByCase": {
+        "typed-v3-bgpv4-direct-ebgp-route-cycle": {
+          "documentId": "typed-v3-bgpv4-direct-ebgp-route-cycle",
+          "seed": 17,
+          "simTimeLimit": "45s",
+          "events": [
+            {
+              "id": "bgp-break-peer-link",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "router-core",
+              "at": "15s"
+            },
+            {
+              "id": "bgp-restore-peer-link",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "router-core",
+              "at": "30s"
+            }
+          ],
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.bgpv4.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.bgpv4.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            }
+          ]
+        }
+      }
     }
   ]
 }

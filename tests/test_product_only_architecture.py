@@ -26,6 +26,11 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("sim/protocol_contracts.py", manifest["files"])
         self.assertIn("sim/protocol_projection.py", manifest["files"])
         self.assertIn("tests/test_protocol_architecture_layers.py", manifest["files"])
+        self.assertIn("sim/inet_bgpv4_binding.py", manifest["files"])
+        self.assertIn("sim/verified_bgp_routes.py", manifest["files"])
+        self.assertIn("tests/test_inet_bgpv4_binding.py", manifest["files"])
+        self.assertIn("tools/run_v3_bgp_integration.py", manifest["files"])
+        self.assertIn("tools/typed_v3_bgp_fixture.py", manifest["files"])
         self.assertIn("sim/run_lifecycle.py", manifest["files"])
         self.assertIn("sim/run_evidence_store.py", manifest["files"])
         self.assertIn("sim/run_observations.py", manifest["files"])
@@ -40,15 +45,16 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 20)
+        self.assertEqual(len(required["suites"]), 21)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 115)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 116)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)
+        self.assertIn("run_v3_bgp_integration.py", workflow)
         static = (ROOT / ".github/workflows/static-ci.yml").read_text(
             encoding="utf-8"
         )

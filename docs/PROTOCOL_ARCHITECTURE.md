@@ -345,17 +345,18 @@ påstående att alla kombinationer fungerar.
 ## Utbyggbarhet för vanliga nätverksfunktioner
 
 Nedan finns områden med begränsat eller framtida stöd. Registrerad källkod
-eller ett NED-namn är inte ett påstående om native verifiering. DNS-adaptern
-i PR #6 är avsedd för endast den explicit avgränsade A/UDP-profilen.
+eller ett NED-namn är inte ett påstående om native verifiering. DNS A/UDP
+har en separat native-verifierad revision. eBGPv4-källadaptern och dess
+proof-harness finns i PR #6 och inväntar exact-head native-bevis.
 
 | Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
 |---|---|---|
-| DHCPv4 utökat | T2, livstid/utgång, återanvändning, relay, flera servrar | Nätverksorsakad ombindning och oberoende IP-tabelltillstånd |
+| Återstående DHCPv4-bredd | Lease-livstid/utgång, relay, flera servrar och flerklientbeteenden utöver de testade DORA-, T1-, T2- och dual-T1-fallen | Native lease-livscykel med oberoende tilldelnings-/routningstillstånd, inklusive de utökade profilerna |
 | IPv6, SLAAC och DHCPv6 | Gränssnitt, prefix, NDP, routerannonsering, versionerade IPv6-fakta | Faktiskt tilldelade IPv6-adresser och NDP-paket |
 | DNS | `dns-server@2` och `dns-query@1`, A-post med positivt svar eller NXDOMAIN på en direkt Ethernet-/IPv4-länk | Exact-HEAD native A- och NXDOMAIN-fall med kontrollerad råpaketreplay; recursion, cache, andra posttyper och TCP fallback ingår inte |
 | ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
 | OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
-| BGP | ASN, peers, policies, RIB/FIB och timers | Native session, route advertisement/withdrawal, failover |
+| BGPv4 @1, proof pending i PR #6 | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router, unika router-ID:n samt typade AS-nummer och timers | Exact-head native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg och IPv6/MP-BGP ingår inte |
 | L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
 | NAT/PAT och ACL | Typed match/order/actions, protokollriktning och state | Paket före/efter översättning, blockerade flöden |
 | QoS och köer | Klassificering, scheduler, shaping, ködimensioner | Observerad fördröjning, drop och fairness |

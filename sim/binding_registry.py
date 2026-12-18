@@ -68,6 +68,10 @@ from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
     project_v3_dns_to_ir, source_dns_apps, source_dns_settings,
 )
+from .inet_bgpv4_binding import (
+    BINDING_ID as BGPV4_BINDING_ID, KINDS as BGPV4_KINDS,
+    project_v3_bgpv4_to_ir, source_bgp_ini_contract, source_bgp_node_contract,
+)
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
     FACT_KIND as LINK_FAILURE_KIND,
@@ -184,6 +188,19 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_dns_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=DNS_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=BGPV4_BINDING_ID, inet_version=INET_VERSION, kinds=BGPV4_KINDS,
+        renderer=project_v3_bgpv4_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({
+            "bgp.bgpConfig", "bgp.routerId", "bgp.connectRetryTime", "bgp.holdTime",
+            "bgp.keepAliveTime", "bgp.startDelay", "bgp.ExternalPeerStartDelayOffset",
+        }),
+        node_parameter_claims=frozenset({"hasBgp"}),
+        node_source_contract=source_bgp_node_contract,
+        setting_source_contract=source_bgp_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=ICMP_BINDING_ID, inet_version=INET_VERSION,

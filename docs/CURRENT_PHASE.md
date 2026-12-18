@@ -27,7 +27,13 @@ Den fulla kodgranskningen fann att en äldre elvafallsmatris dubblade den nuvara
 
 Ägaren godkände DNS som nästa versionsbundna adapter i samma PR. Produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` byggdes mot pinned INET och passerade positivt A-svar, NXDOMAIN samt oberoende PCAP-replay i [pinned native-körningen](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Samma SHA passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093) och [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970). Profilens gränser och frånvaro av generell DNS-konformitet står kvar. Detta ändrar inte automatiskt P1/P2-status eller godkänner merge.
 
-Det aktiva källkontraktet kräver 32 faktatyper, 20 native-sviter och 117 namngivna nativefall. På produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` passerade hela native-grinden, inklusive den enda 10-fallsmatrisen. Den redundanta äldre 11-fallsmatrisen togs bort. Inga Soak-profiler eller Soak-grindar är aktiva.
+## Nästa adapter i samma PR — eBGPv4, valt 2026-12-19
+
+PR #6-head `e8752407aa2cc2269eb326ee215d54502cf2698c` är baslinjen för arbetet. Dess Static CI, Linuxpaketering och pinned OMNeT++/INET-workflows avslutades med `success` innan BGP-ändringarna började. Den avgränsade profilen är två direktanslutna eBGPv4-routrar på Ethernet-/30, ett uttryckligen anslutet prefix per router samt typade AS-nummer, router-ID:n och timers. Planerat beteendebevis omfattar native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route-installation/withdrawal/återinlärning och oberoende replay av den hashbundna INET-routingtabellen. Den nya revisionen har ännu inte körts i native-grinden. Ingen BGP-funktion är verifierad förrän dess exakta PR-head passerar alla relevanta workflows och replay.
+
+Omfattningen omfattar inte iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP eller generell BGP/RFC-konformitet. P1 förblir aktiv. P3 markeras inte som formellt startad eller avslutad av detta steg, och PR:n förblir Draft utan mergegodkännande.
+
+På produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` krävde källkontraktet 32 faktatyper, 20 native-sviter och 117 namngivna nativefall. Dessa tal avser den verifierade DNS-revisionen, inte den kommande BGP-revisionen. Den redundanta äldre 11-fallsmatrisen togs bort. Inga Soak-profiler eller Soak-grindar är aktiva.
 
 Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
 `tests/test_semantic_layer_architecture.py`. Provet omfattar

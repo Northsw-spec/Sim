@@ -7,6 +7,8 @@
 >
 > **Fortsättningsbeslut 2026-12-18:** Den versionsbundna DNS-adaptern i samma PR stöder endast A-frågor över UDP/IPv4 på en direkt Ethernet-/24-länk med positivt A-svar och NXDOMAIN. Produktkodens exact-head `173399b5f8180d6ea9fbd9334d3d119021bca356` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Generell DNS-konformitet, recursion, cache, zone transfer, andra posttyper och TCP fallback påstås inte. Detta ändrar inte fasstatus, mergevillkor eller produktens övriga protokollbegränsningar.
 >
+> **Fortsättningsbeslut 2026-12-19:** Nästa versionsbundna adapter i samma PR #6 är avgränsad till två direktanslutna eBGPv4-routrar på Ethernet-/30, ett explicit anslutet IPv4-prefix per router och uttryckliga AS-, router-ID- och timerfakta. Källadapter, test och bevisgrind är implementerade. Den native-grind som ännu ska passera kräver BGP OPEN/UPDATE, route-inlärning, routeborttagning vid peer-länkavbrott och återinlärning efter återställning, med paketprober före, under och efter avbrottet samt oberoende replay av INET:s routingtabell. Inget BGP-beteende är verifierat förrän grinden passerat på exakt PR-head. Detta omfattar inte iBGP, policyfilter, multipath, redistribution, alternativ failoverväg eller IPv6/MP-BGP och är inget påstående om generell BGP/RFC-konformitet. P1 förblir pågående; inget merge- eller fasbeslut följer automatiskt.
+>
 
 > **Verifieringspolicy 2026-12-18**
 > Långvariga Soak-profiler, upprepningsserier och viloprov har avvecklats.
@@ -74,7 +76,7 @@
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som ytterligare IPv6-funktioner, BGP, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS har ett avgränsat källkontrakt i den aktiva PR:n, men det blir inte verifierat förrän exact-HEAD native-körning och replay passerat. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS har en avgränsad A/UDP-profil med native-evidens på den dokumenterade revisionen. Den valda BGP-adaptern är under implementering och saknar ännu exact-HEAD native-bevis. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 
