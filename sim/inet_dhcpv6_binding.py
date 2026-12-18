@@ -15,12 +15,12 @@ PRODUCT_TYPES = frozenset({APP})
 HOST = "inet.node.inet.StandardHost"
 
 
-def _profile(document, plan, inventory):
+def _direct_profile(document, plan, inventory, server_kind, client_kind):
     if inventory.get("inet", {}).get("version") != "4.7.0":
         raise DocumentError("UNSUPPORTED_BINDING", "DHCPv6 requires INET 4.7.0")
     facts = document["facts"]
-    servers = [f for f in facts if f["kind"] == SERVER and f["kindVersion"] == 1]
-    clients = [f for f in facts if f["kind"] == CLIENT and f["kindVersion"] == 1]
+    servers = [f for f in facts if f["kind"] == server_kind and f["kindVersion"] == 1]
+    clients = [f for f in facts if f["kind"] == client_kind and f["kindVersion"] == 1]
     if len(servers) != 1 or len(clients) != 1 or len(facts) != 4:
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "DHCPv6 information requires one server and one client")
     server, client = servers[0], clients[0]
@@ -48,6 +48,11 @@ def _profile(document, plan, inventory):
             or {links[0]["sourceId"], links[0]["targetId"]} != set(ports)
             or len([e for e in elements.values() if e["kind"] == "network.interface"]) != 2):
         raise DocumentError("INVALID_DHCPV6_TOPOLOGY", "requires one direct Ethernet link")
+    return server, client
+
+
+def _profile(document, plan, inventory):
+    server, client = _direct_profile(document, plan, inventory, SERVER, CLIENT)
     dns = ipaddress.IPv6Address(server["data"]["dnsAddress"])
     start = _seconds(client["data"]["startTime"])
     if (dns.is_unspecified or dns.is_multicast or dns.is_link_local

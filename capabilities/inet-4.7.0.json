@@ -11568,6 +11568,42 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.Rfc2131DhcpClient",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "552bd3da695b6716e198424c4db794f8703e936eea284dcc7382c6adbc22dc28",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDhcpv6IaNa.ned",
+      "nedSourceSha256": "c929ea2f318a32a9d7d61688803afb413ae89c439a9c83bad4d48567de0fd50f",
+      "scope": "Bounded direct DHCPv6 IA_NA SARR before T1 with native DAD.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDhcpv6IaNa",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "552bd3da695b6716e198424c4db794f8703e936eea284dcc7382c6adbc22dc28",
+      "extension": "SimDhcpv6",
+      "kind": "module",
+      "nedSource": "sim/observers/SimIpv6NetworkLayer.ned",
+      "nedSourceSha256": "ef748c4172f6a7a3fd428982126798436a1063b44146eccf16337eeebf955ab9",
+      "scope": "Host IPv6 stack with source-owned native DAD entry.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpv6NetworkLayer",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "552bd3da695b6716e198424c4db794f8703e936eea284dcc7382c6adbc22dc28",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimIpv6NeighbourDiscovery.ned",
+      "nedSourceSha256": "88812a0160685727f5fbe15a3c8c5c9dd221f0e1de2465d85fb0612e466708cb",
+      "scope": "INET neighbour discovery with a public DHCPv6 DAD entry.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpv6NeighbourDiscovery",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,

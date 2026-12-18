@@ -22,3 +22,15 @@ def dhcpv6_document(*, request_dns=True):
          "data": {"requestDns": request_dns, "startTime": "4s"}},
     ])
     return doc
+
+
+def dhcpv6_na_document(*, respond=True):
+    doc = dhcpv6_document()
+    doc["id"] = "dhcpv6-ia-na" if respond else "dhcpv6-ia-na-no-offer"
+    server, client = doc["facts"][-2:]
+    server.update(id="server-na", kind="network.service.dhcpv6-na-server",
+                  data={"address": "2001:db8::100", "respond": respond, "t1": 30, "t2": 45,
+                        "preferredLifetime": 60, "validLifetime": 90})
+    client.update(id="client-na", kind="network.service.dhcpv6-na-client",
+                  data={"iaid": 7, "startTime": "4s"})
+    return doc

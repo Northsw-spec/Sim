@@ -769,20 +769,26 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
             if name == "v3-dhcpv6-evidence":
-                from sim.pcap_dhcpv6 import verify_dhcpv6_information
-                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document
-                from tools.run_v3_dhcpv6_integration import expectations
-                dhcpv6_cases = {"dhcpv6-information-dns": True, "dhcpv6-information-no-dns": False}
-                if identity not in dhcpv6_cases:
+                from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na
+                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document
+                from tools.run_v3_dhcpv6_integration import expectations, na_expectations
+                info_cases = {"dhcpv6-information-dns": True, "dhcpv6-information-no-dns": False}
+                na_cases = {"dhcpv6-ia-na-bound": True, "dhcpv6-ia-na-no-offer": False}
+                if identity in info_cases:
+                    value = info_cases[identity]
+                    expected_doc, expected_assertions = dhcpv6_document(request_dns=value), expectations(value)
+                    verify = verify_dhcpv6_information
+                elif identity in na_cases:
+                    value = na_cases[identity]
+                    expected_doc, expected_assertions = dhcpv6_na_document(respond=value), na_expectations(value)
+                    verify = verify_dhcpv6_na
+                else:
                     _fail("unknown DHCPv6 evidence case")
                 document = _json(folder / identity / "document.json")
-                if document != dhcpv6_document(request_dns=dhcpv6_cases[identity]):
-                    _fail("DHCPv6 evidence source differs from the reviewed fixture")
-                if _json(folder / identity / "expectations.json") != expectations(dhcpv6_cases[identity]):
-                    _fail("DHCPv6 native assertions differ from the reviewed contract")
+                if document != expected_doc or _json(folder / identity / "expectations.json") != expected_assertions:
+                    _fail("DHCPv6 source or assertions differ from the reviewed fixture")
                 original = original_manifests[case["manifestSha256"]]
-                if case.get("dhcpv6Observations") != verify_dhcpv6_information(
-                        original.parent, _json(original), document):
+                if case.get("dhcpv6Observations") != verify(original.parent, _json(original), document):
                     _fail("DHCPv6 report differs from independently replayed packets")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))

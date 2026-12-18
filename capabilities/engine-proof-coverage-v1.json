@@ -19,6 +19,8 @@
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
     "network.service.dhcp-client@3",
+    "network.service.dhcpv6-na-client@1",
+    "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-information-client@1",
     "network.service.dhcpv6-information-server@1",
     "network.service.dhcp-server@3",
@@ -546,10 +548,10 @@
       "id": "v3-dhcpv6-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": ["dhcpv6-information-dns"],
-      "requiredNegativeIds": ["dhcpv6-information-no-dns"],
-      "allCaseIds": ["dhcpv6-information-dns", "dhcpv6-information-no-dns"]
+      "expectedCases": 4,
+      "requiredCaseIds": ["dhcpv6-information-dns", "dhcpv6-ia-na-bound"],
+      "requiredNegativeIds": ["dhcpv6-information-no-dns", "dhcpv6-ia-na-no-offer"],
+      "allCaseIds": ["dhcpv6-information-dns", "dhcpv6-information-no-dns", "dhcpv6-ia-na-bound", "dhcpv6-ia-na-no-offer"]
     },
     {
       "id": "v3-ipv6-evidence",

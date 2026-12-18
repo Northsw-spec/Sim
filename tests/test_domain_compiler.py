@@ -41,7 +41,9 @@ class DomainAndCompilerTests(unittest.TestCase):
                          ["sim.observers.SimDhcpv6Information",
                           "sim.observers.StpResultRecorder",
                           "sim.observers.CheckedDhcpServer",
-                          "sim.observers.Rfc2131DhcpClient"])
+                          "sim.observers.Rfc2131DhcpClient",
+                          "sim.observers.SimDhcpv6IaNa", "sim.observers.SimIpv6NetworkLayer",
+                          "sim.observers.SimIpv6NeighbourDiscovery"])
 
     def test_module_and_pattern_cannot_emit_the_same_ini_key(self):
         source = generic_ini_fixture()

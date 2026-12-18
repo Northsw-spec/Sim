@@ -115,3 +115,21 @@ requires the matching on-wire transaction, client/server identifiers, DNS
 option and native client observations, with a no-DNS-request control. The
 profile excludes stateful IA_NA/IA_PD allocation, relay, retries, renewal,
 rebind and DHCPv6 authentication. Broader RFC conformance remains unverified.
+
+
+## DHCPv6 IA_NA profile
+
+A separate versioned adapter owns one direct Ethernet server and one client.
+It models one IA_NA address, DUID-LL, IAID, Solicit/Advertise/Request/Reply,
+and the advertised T1/T2 and address lifetimes. The run must end before T1.
+The client adds the address as tentative and invokes INET neighbour discovery
+for DAD. A bound result requires the actual interface address to be permanent.
+The source-owned IPv6 host layer exposes the native DAD entry through a small
+neighbour-discovery subclass. The layer omits mobile IPv6, IPsec and MLD.
+
+The native positive case requires ordered wire messages, matching identifiers,
+lifetimes, DAD and the interface address. The negative control suppresses the
+server offer and requires no bound address. No relay, retransmission, renewal,
+rebinding, release, decline, prefix delegation or multiple-client pool is modeled.
+These profiles do not establish full RFC 9915 conformance. Native evidence is
+valid only for the exact revision and engine in the recorded run.

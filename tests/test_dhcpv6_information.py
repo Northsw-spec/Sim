@@ -76,7 +76,7 @@ class Dhcpv6InformationTests(unittest.TestCase):
                 raw = capture(packets)
                 root = Path(folder)
                 (root / "capture.pcap").write_bytes(raw)
-                manifest = {"pcapCaptures": [{"sourcePortId": "if-client-eth0", "relativePath": "capture.pcap"}],
+                manifest = {"pcapCaptureRequested": True, "pcapCaptures": [{"sourcePortId": "if-client-eth0", "relativePath": "capture.pcap"}],
                             "rawFilesSha256": {"capture.pcap": hashlib.sha256(raw).hexdigest()}}
                 doc = dhcpv6_document(request_dns=request_dns)
                 self.assertEqual(verify_dhcpv6_information(root, manifest, doc)["dnsAddress"],

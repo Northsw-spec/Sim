@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sim.pcap_dhcpv6 import verify_dhcpv6_information
+from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na
 from tools.run_v3_mixed_integration import _verified_case
-from tools.typed_v3_dhcpv6_fixture import dhcpv6_document
+from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document
 
 
 def expectations(request_dns):
@@ -24,6 +24,17 @@ def expectations(request_dns):
               ("client", "dhcpv6InformationAccepted", 1),
               ("server", "dhcpv6InformationReplies", 1)]
     values.extend(("client", "dhcpv6DnsWord" + str(i), word) for i, word in enumerate(words))
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": host, "moduleSuffix": "app[0]", "scalar": scalar, "operator": "=", "value": value}
+        for host, scalar, value in values]}
+
+
+def na_expectations(respond):
+    values = [("client", "iaNaSolicits", 1), ("server", "iaNaSolicits", 1),
+              ("client", "iaNaBound", int(respond)), ("server", "iaNaAdverts", int(respond)),
+              ("client", "iaNaRequests", int(respond)), ("server", "iaNaReplies", int(respond))]
+    words = struct.unpack("!IIII", ipaddress.IPv6Address("2001:db8::100").packed) if respond else (0, 0, 0, 0)
+    values.extend(("client", "iaNaAddressWord" + str(i), word) for i, word in enumerate(words))
     return {"schemaVersion": 1, "assertions": [
         {"moduleId": host, "moduleSuffix": "app[0]", "scalar": scalar, "operator": "=", "value": value}
         for host, scalar, value in values]}
@@ -53,6 +64,16 @@ def main():
                                 timeout=args.timeout, record_eventlog=True, record_pcap=True, extension_manifest=extension)
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         result["dhcpv6Observations"] = verify_dhcpv6_information(
+            manifest_path.parent, json.loads(manifest_path.read_text()), doc)
+        results.append(result)
+    for label, respond in (("dhcpv6-ia-na-bound", True), ("dhcpv6-ia-na-no-offer", False)):
+        doc = dhcpv6_na_document(respond=respond)
+        result = _verified_case(label, doc, na_expectations(respond), output=output,
+                                engine_root=args.engine_root.resolve(),
+                                inventory_path=ROOT / "capabilities/inet-4.7.0.json",
+                                timeout=args.timeout, record_eventlog=True, record_pcap=True, extension_manifest=extension)
+        manifest_path, = (output / label).glob("scenario-*/manifest.json")
+        result["dhcpv6Observations"] = verify_dhcpv6_na(
             manifest_path.parent, json.loads(manifest_path.read_text()), doc)
         results.append(result)
     if len({r["commitSha"] for r in results}) != 1 or not all(r["workingTreeClean"] for r in results):

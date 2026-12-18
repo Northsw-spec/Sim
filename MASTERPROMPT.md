@@ -2,7 +2,7 @@
 
 > **Ägarbeslut 2026-12-18**
 > Fortsätt IPv6/NDP, RA/SLAAC och avgränsad DHCPv6 i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
-> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar en separat link-local Information-request/Reply-profil för DNS. Stateful adresstilldelning, relä och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
+> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA-adresstilldelning med DAD före T1. Förnyelse, rebind, relä, prefixdelegering och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
 

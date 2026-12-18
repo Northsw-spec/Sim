@@ -55,6 +55,10 @@ from .inet_dhcpv6_binding import (
     BINDING_ID as DHCPV6_ID, KINDS as DHCPV6_KINDS, PRODUCT_TYPES as DHCPV6_TYPES,
     project_v3_dhcpv6, source_dhcpv6_apps,
 )
+from .inet_dhcpv6_na_binding import (
+    BINDING_ID as DHCPV6_NA_ID, KINDS as DHCPV6_NA_KINDS, PRODUCT_TYPES as DHCPV6_NA_TYPES,
+    project_v3_dhcpv6_na, source_na_apps, source_na_settings,
+)
 from .inet_dhcp_binding import (
     BINDING_ID as DHCP_BINDING_ID, KINDS as DHCP_KINDS,
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
@@ -145,6 +149,15 @@ GRAPH_BINDINGS = (
         app_source_contract=source_dhcpv6_apps,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=DHCPV6_TYPES,
+    ),
+    GraphBindingContract(
+        id=DHCPV6_NA_ID, inet_version=INET_VERSION, kinds=DHCPV6_NA_KINDS,
+        renderer=project_v3_dhcpv6_na, requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps", "ipv6.typename"}),
+        setting_prefixes=frozenset({"app["}), emits_host_apps=True,
+        app_source_contract=source_na_apps, setting_source_contract=source_na_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=DHCPV6_NA_TYPES,
     ),
     GraphBindingContract(
         id=DHCP_BINDING_ID, inet_version=INET_VERSION,

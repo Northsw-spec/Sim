@@ -30,8 +30,11 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimLiveScheduler": ("SimLiveScheduler",),
     "SimStpObserver": ("StpResultRecorder",),
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
-    "SimDhcpv6": ("SimDhcpv6Information",),
+    "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
 }
+
+# Compound and inherited ND NED declarations share the IA_NA native source.
+EXTRA_NEDS = {"SimDhcpv6": ("SimIpv6NetworkLayer", "SimIpv6NeighbourDiscovery")}
 
 
 def sha256(path: Path) -> str:
@@ -62,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     source_directory = ROOT / ("sim/native" if live else "sim/observers/cpp")
     sources = tuple(source_directory / (name + ".cc")
                     for name in PRODUCT_EXTENSION_SOURCES[args.extension])
-    neds = () if live else tuple(ROOT / "sim/observers" / (name + ".ned")
-                 for name in PRODUCT_EXTENSION_SOURCES[args.extension])
+    ned_names = (*PRODUCT_EXTENSION_SOURCES[args.extension], *EXTRA_NEDS.get(args.extension, ()))
+    neds = () if live else tuple(ROOT / "sim/observers" / (name + ".ned") for name in ned_names)
     required = (opp_env, activate_script, library, HEADER, *sources, *neds)
     if not all(path.is_file() and not path.is_symlink() for path in required):
         parser.error("required existing engine or product files are missing")
@@ -122,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             "name": args.extension,
             "nedTypes": [
                 "sim.observers." + name
-                for name in PRODUCT_EXTENSION_SOURCES[args.extension] if not live
+                for name in (*PRODUCT_EXTENSION_SOURCES[args.extension], *EXTRA_NEDS.get(args.extension, ())) if not live
             ],
             "nedRoot": str(ned_root.resolve()),
             "library": str(binary.resolve()),

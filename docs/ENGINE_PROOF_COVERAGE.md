@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 At this revision the signed-off acceptance contract contains
-**26 executable fact kinds**, **19 source-owned suites** and
-**110 mandatory native cases**. Each suite has named case identities,
+**28 executable fact kinds**, **19 source-owned suites** and
+**112 mandatory native cases**. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -99,7 +99,7 @@ production fidelity. In particular, the tested stationary ad-hoc and open
 single-BSS infrastructure WLAN profiles are not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
 automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
 cases do not imply a complete lease lifecycle. Relay, multi-server,
-general lease expiry and DHCPv6 remain outside the accepted DHCP scope.
+general lease expiry remains outside the accepted DHCPv4 scope. Separate DHCPv6 information and pre-T1 IA_NA profiles have their own native evidence cases.
 Cisco IOS, FortiOS,
 BGP, MPLS and other unregistered product functions remain
 unsupported unless separately implemented and accepted in the
