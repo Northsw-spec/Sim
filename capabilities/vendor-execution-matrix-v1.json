@@ -117,6 +117,8 @@
     "network.routing.ospfv2.interface@1",
     "network.service.dhcp-client@3",
     "network.service.dhcpv6-na-client@1",
+    "network.service.dhcpv6-na-client@2",
+    "network.service.dhcpv6-na-server@2",
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-information-client@1",
     "network.service.dhcpv6-information-server@1",

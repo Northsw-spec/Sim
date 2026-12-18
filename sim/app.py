@@ -763,6 +763,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
 
 class SimRequestHandler(BaseHTTPRequestHandler):
     server_version = "SimLocal/0.1"
+    timeout = 15
     sys_version = ""
 
     def handle_one_request(self) -> None:
@@ -776,7 +777,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         """
         try:
             super().handle_one_request()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
             self.close_connection = True
 
     @property
@@ -801,28 +802,42 @@ class SimRequestHandler(BaseHTTPRequestHandler):
     def _error(self, status: int, code: str, message: str) -> None:
         self._json(status, {"error": {"code": code, "message": message}})
 
+    def _single_header(self, name: str) -> str | None:
+        values = self.headers.get_all(name, [])
+        return values[0] if len(values) == 1 else None
+
     def _host_allowed(self) -> bool:
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        return self._single_header("Host") == f"127.0.0.1:{self.server.server_port}"
 
     def _origin_allowed(self) -> bool:
-        return self.headers.get("Origin") == f"http://127.0.0.1:{self.server.server_port}"
+        return self._single_header("Origin") == f"http://127.0.0.1:{self.server.server_port}"
+
+    def _secret_header_matches(self, name: str, expected: str) -> bool:
+        value = self._single_header(name)
+        return value is not None and secrets.compare_digest(
+            value.encode("utf-8"), expected.encode("utf-8")
+        )
 
     def _authorized(self) -> bool:
-        return secrets.compare_digest(self.headers.get("X-Sim-Access-Key", ""), self.state.access_key)
+        return self._secret_header_matches("X-Sim-Access-Key", self.state.access_key)
 
     def _csrf_valid(self) -> bool:
-        return secrets.compare_digest(self.headers.get("X-Sim-CSRF", ""), self.state.csrf_token)
+        return self._secret_header_matches("X-Sim-CSRF", self.state.csrf_token)
 
     def _body(self) -> dict[str, Any]:
-        if self.headers.get_content_type() != "application/json":
+        if (self._single_header("Content-Type") is None
+                or self.headers.get_content_type() != "application/json"):
             raise ValueError("Content-Type must be application/json")
-        try:
-            size = int(self.headers.get("Content-Length", "0"))
-        except ValueError as error:
-            raise ValueError("invalid Content-Length") from error
+        length = self._single_header("Content-Length")
+        if (self.headers.get_all("Transfer-Encoding") is not None or length is None
+                or not length.isascii() or not length.isdecimal() or len(length) > 10):
+            raise ValueError("one decimal Content-Length and no Transfer-Encoding required")
+        size = int(length)
         if size < 1 or size > MAX_JSON_BYTES:
             raise ValueError(f"request body must be from 1 byte to {MAX_JSON_BYTES} bytes")
         raw = self.rfile.read(size)
+        if len(raw) != size:
+            raise ValueError("incomplete request body")
         result = loads_strict(raw)
         if not isinstance(result, dict):
             raise ValueError("request JSON must be an object")
@@ -1053,7 +1068,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.BAD_REQUEST, "INVALID_REQUEST", str(error))
         except subprocess.TimeoutExpired as error:
             self._error(HTTPStatus.GATEWAY_TIMEOUT, "EXTENSION_BUILD_TIMEOUT", str(error))
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
             # A response cannot be delivered after the peer closes. In
             # particular, do not convert BrokenPipeError (an OSError) into
             # a second response attempt from the broad local-I/O handler.

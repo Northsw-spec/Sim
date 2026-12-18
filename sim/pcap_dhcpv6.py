@@ -23,7 +23,7 @@ def _options(data):
     return options
 
 
-def _messages(root, manifest, port):
+def _messages(root, manifest, port, *, timed=False):
     if manifest.get("pcapCaptureRequested") is not True:
         raise ValueError("DHCPv6 capture was not requested")
     item, = (c for c in manifest["pcapCaptures"] if c["sourcePortId"] == port)
@@ -33,11 +33,11 @@ def _messages(root, manifest, port):
     if digest != manifest["rawFilesSha256"].get(name):
         raise ValueError("DHCPv6 capture hash mismatch")
     inspect_ethernet_pcap(raw, require_pinned_inet47_original_fcs=True)
-    endian, _, _ = _MAGIC[raw[:4]]
+    endian, precision, _ = _MAGIC[raw[:4]]
     pos, index = 24, 0
     messages = []
     while pos < len(raw):
-        _, _, size, original = struct.unpack_from(endian + "IIII", raw, pos)
+        seconds, fraction, size, original = struct.unpack_from(endian + "IIII", raw, pos)
         pos += 16
         frame = raw[pos:pos + size - 4]
         pos += size
@@ -60,6 +60,8 @@ def _messages(root, manifest, port):
         row = {"index": index, "source": str(source), "destination": str(dest),
                "transaction": body[1:4].hex(), "type": body[0],
                "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":")}
+        if timed:
+            row["timeSeconds"] = seconds + fraction / precision
         opts = _options(body)
         messages.append((row, opts, src, dst))
     return digest, messages, raw
@@ -169,3 +171,60 @@ def verify_dhcpv6_na(root: Path, manifest, document):
                             return {"solicit": sol, "advertise": adv, "request": req, "reply": rep,
                                     "dad": dad, "address": address, "captureSha256": digest}
     raise ValueError("no ordered, matching native IA_NA SARR and DAD")
+
+
+def verify_dhcpv6_lease(root: Path, manifest, document):
+    """Replay the single bounded renewal cycle, including silence at T1/T2."""
+    initial = verify_dhcpv6_na(root, manifest, document)
+    server, = (f for f in document["facts"] if f["kind"] == "network.service.dhcpv6-na-server")
+    client, = (f for f in document["facts"] if f["kind"] == "network.service.dhcpv6-na-client")
+    if server["kindVersion"] != 2 or client["kindVersion"] != 2:
+        raise ValueError("lease replay requires version 2 facts")
+    port, = (r["targetId"] for r in client["references"] if r["role"] == "interface")
+    digest, messages, _ = _messages(root, manifest, port, timed=True)
+    by_index = {row["index"]: (row, opts) for row, opts, _, _ in messages}
+    reply, options = by_index[initial["reply"]["index"]]
+    data, iaid = server["data"], client["data"]["iaid"]
+    address = str(ipaddress.IPv6Address(data["address"]))
+    client_id, server_id = options[1], options[2]
+    expected_lease = (iaid, data["t1"], data["t2"], address,
+                      data["preferredLifetime"], data["validLifetime"])
+    renews = [(r, o) for r, o, src, dst in messages if r["type"] == 5 and (src, dst) == (546, 547)]
+    rebinds = [(r, o) for r, o, src, dst in messages if r["type"] == 6 and (src, dst) == (546, 547)]
+    if len(renews) != 1 or len(rebinds) != int(not data["answerRenew"]):
+        raise ValueError("unexpected DHCPv6 renewal/rebind count")
+    def check_request(row, opts, when, rebind):
+        if (row["index"] <= reply["index"] or row["destination"] != "ff02::1:2"
+                or row["source"] != initial["solicit"]["source"]
+                or row["sourceMac"] != initial["solicit"]["sourceMac"]
+                or abs(row["timeSeconds"] - reply["timeSeconds"] - when) > 0.05
+                or opts.get(1) != client_id or (2 in opts if rebind else opts.get(2) != server_id)
+                or _ia_na(opts.get(3, b"")) != (iaid, 0, 0, address, 0, 0)):
+            raise ValueError("invalid timed DHCPv6 lease request")
+    renew, ro = renews[0]
+    check_request(renew, ro, data["t1"], False)
+    rebind = None
+    if rebinds:
+        rebind, bo = rebinds[0]
+        check_request(rebind, bo, data["t2"], True)
+        if rebind["index"] <= renew["index"]:
+            raise ValueError("rebind preceded renew")
+    expected_response = data["answerRenew"] or data["answerRebind"]
+    extra = [(r, o) for r, o, src, dst in messages if r["type"] == 7
+             and (src, dst) == (547, 546) and r["index"] > reply["index"]]
+    if len(extra) != int(expected_response):
+        raise ValueError("unexpected DHCPv6 lease reply count")
+    response = None
+    if extra:
+        response, po = extra[0]
+        request = renew if data["answerRenew"] else rebind
+        if (request is None or response["index"] <= request["index"]
+                or response["transaction"] != request["transaction"]
+                or response["source"] != reply["source"] or response["sourceMac"] != reply["sourceMac"]
+                or response["destination"] != reply["destination"]
+                or response["destinationMac"] != reply["destinationMac"]
+                or po.get(1) != client_id or po.get(2) != server_id
+                or _ia_na(po.get(3, b"")) != expected_lease):
+            raise ValueError("invalid DHCPv6 lease reply")
+    return {"initial": initial, "renew": renew, "rebind": rebind, "reply": response,
+            "expired": not expected_response, "captureSha256": digest}

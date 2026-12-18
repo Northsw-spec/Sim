@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import re
+import tempfile
 import time
 from decimal import Decimal
 from pathlib import Path
@@ -161,9 +162,9 @@ class LiveControlMixin:
                 or not isinstance(payload["controlToken"], str)):
             raise ValueError("expected command, observation sequence and run control token")
         with self.lock:
-            snapshot = self.live_snapshot(run_id)
-            if not hmac.compare_digest(self._live_token(run_id), payload["controlToken"]):
+            if not hmac.compare_digest(self._live_token(run_id).encode(), payload["controlToken"].encode()):
                 raise KeyError("interactive run was not found")
+            snapshot = self.live_snapshot(run_id)
             run = self.runs[run_id]
             observation = snapshot["observation"]
             if (observation is None or observation["sequence"] != payload["sequence"]
@@ -171,9 +172,13 @@ class LiveControlMixin:
                 raise RuntimeError("live command is stale, pending or invalid in this state")
             sequence = payload["sequence"] + 1
             channel = Path(run["runDirectory"]) / "live"
-            path = channel / "command.tmp"
-            path.write_text(f"{sequence} {payload['command']}\n", encoding="ascii")
-            os.replace(path, channel / "command")
+            fd, name = tempfile.mkstemp(prefix="command-", dir=channel)
+            try:
+                with os.fdopen(fd, "w", encoding="ascii") as stream:
+                    stream.write(f"{sequence} {payload['command']}\n")
+                os.replace(name, channel / "command")
+            finally:
+                Path(name).unlink(missing_ok=True)
             run["liveSequence"] = sequence
             run["liveVerb"] = payload["command"]
             return {"runId": run_id, "acceptedSequence": sequence}

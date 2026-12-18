@@ -769,9 +769,9 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
             if name == "v3-dhcpv6-evidence":
-                from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na
-                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document
-                from tools.run_v3_dhcpv6_integration import expectations, na_expectations
+                from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na, verify_dhcpv6_lease
+                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
+                from tools.run_v3_dhcpv6_integration import expectations, na_expectations, lease_expectations
                 info_cases = {"dhcpv6-information-dns": True, "dhcpv6-information-no-dns": False}
                 na_cases = {"dhcpv6-ia-na-bound": True, "dhcpv6-ia-na-no-offer": False}
                 if identity in info_cases:
@@ -782,6 +782,11 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     value = na_cases[identity]
                     expected_doc, expected_assertions = dhcpv6_na_document(respond=value), na_expectations(value)
                     verify = verify_dhcpv6_na
+                elif identity in {"dhcpv6-lease-renew", "dhcpv6-lease-rebind", "dhcpv6-lease-expire"}:
+                    renew = identity == "dhcpv6-lease-renew"
+                    rebind = identity != "dhcpv6-lease-expire"
+                    expected_doc = dhcpv6_lease_document(answer_renew=renew, answer_rebind=rebind)
+                    expected_assertions, verify = lease_expectations(renew, rebind), verify_dhcpv6_lease
                 else:
                     _fail("unknown DHCPv6 evidence case")
                 document = _json(folder / identity / "document.json")

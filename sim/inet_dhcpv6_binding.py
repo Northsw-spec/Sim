@@ -15,14 +15,14 @@ PRODUCT_TYPES = frozenset({APP})
 HOST = "inet.node.inet.StandardHost"
 
 
-def _direct_profile(document, plan, inventory, server_kind, client_kind):
+def _direct_profile(document, plan, inventory, server_kind, client_kind, version=1):
     if inventory.get("inet", {}).get("version") != "4.7.0":
         raise DocumentError("UNSUPPORTED_BINDING", "DHCPv6 requires INET 4.7.0")
     facts = document["facts"]
-    servers = [f for f in facts if f["kind"] == server_kind and f["kindVersion"] == 1]
-    clients = [f for f in facts if f["kind"] == client_kind and f["kindVersion"] == 1]
+    servers = [f for f in facts if f["kind"] == server_kind and f["kindVersion"] == version]
+    clients = [f for f in facts if f["kind"] == client_kind and f["kindVersion"] == version]
     if len(servers) != 1 or len(clients) != 1 or len(facts) != 4:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "DHCPv6 information requires one server and one client")
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "DHCPv6 requires one server and one client of the same version")
     server, client = servers[0], clients[0]
     nodes = {n.identity: n for n in plan.nodes}
     elements = {e["id"]: e for e in document["elements"]}
@@ -55,8 +55,9 @@ def _profile(document, plan, inventory):
     server, client = _direct_profile(document, plan, inventory, SERVER, CLIENT)
     dns = ipaddress.IPv6Address(server["data"]["dnsAddress"])
     start = _seconds(client["data"]["startTime"])
-    if (dns.is_unspecified or dns.is_multicast or dns.is_link_local
-            or not 0 <= start < _seconds(document["simulation"]["simTimeLimit"])):
+    if (dns.is_unspecified or dns.is_multicast or dns.is_link_local or dns.is_loopback
+            or dns.ipv4_mapped is not None
+            or not 3 <= start < _seconds(document["simulation"]["simTimeLimit"])):
         raise DocumentError("INVALID_DHCPV6_PROFILE", "requires global DNS and a start within the run")
     return server, client
 

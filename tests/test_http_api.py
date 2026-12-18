@@ -460,7 +460,7 @@ class HttpApiTests(unittest.TestCase):
         declared = response["graphBindingContracts"]
         self.assertEqual(len(declared), 14)
         self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 28
+            len({kind for contract in declared for kind in contract["factKinds"]}), 30
         )
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])
@@ -1049,6 +1049,68 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn("symlink", error["error"]["message"])
         self.assertEqual(external.read_text(encoding="utf-8"), "private")
+
+
+class HttpHeaderContractTests(unittest.TestCase):
+    def handler(self, headers, body=b""):
+        from email.message import Message
+        from sim.app import SimRequestHandler
+        handler = object.__new__(SimRequestHandler)
+        handler.headers = Message()
+        for key, value in headers:
+            handler.headers[key] = value
+        handler.rfile = io.BytesIO(body)
+        handler.server = type("Server", (), {"server_port": 8765})()
+        handler.server.app_state = type("State", (), {"access_key": "test-key", "csrf_token": "test-csrf"})()
+        return handler
+
+    def test_non_ascii_and_duplicate_credentials_fail_closed(self):
+        for headers in ([("X-Sim-Access-Key", "å")],
+                        [("X-Sim-Access-Key", "test-key"), ("X-Sim-Access-Key", "other")]):
+            self.assertFalse(self.handler(headers)._authorized())
+        self.assertFalse(self.handler([("X-Sim-CSRF", "å")])._csrf_valid())
+        self.assertTrue(self.handler([("X-Sim-Access-Key", "test-key")])._authorized())
+        self.assertFalse(self.handler([("Host", "127.0.0.1:8765"), ("Host", "other")])._host_allowed())
+
+    def test_body_requires_one_length_and_exact_bytes(self):
+        base = [("Content-Type", "application/json")]
+        self.assertEqual(self.handler(base + [("Content-Length", "2")], b"{}")._body(), {})
+        for headers in ([("Content-Length", "3")],
+                        [("Content-Length", "2"), ("Content-Length", "2")],
+                        [("Content-Length", "2"), ("Transfer-Encoding", "chunked")],
+                        [("Content-Length", "2"), ("Content-Type", "text/plain")],
+                        [("Content-Length", "+2")]):
+            with self.subTest(headers=headers), self.assertRaises(ValueError):
+                self.handler(base + headers, b"{}")._body()
+
+
+class LiveCommandContractTests(unittest.TestCase):
+    def test_invalid_token_is_rejected_before_snapshot(self):
+        from sim.live_control import LiveControlMixin
+        state = LiveControlMixin()
+        state.lock = threading.RLock()
+        state._live_control_key = b"test-key"
+        state.live_snapshot = mock.Mock()
+        with self.assertRaises(KeyError):
+            state.live_command("run", {"command": "step", "sequence": 0, "controlToken": "å"})
+        state.live_snapshot.assert_not_called()
+
+    def test_command_does_not_follow_predictable_temporary_symlink(self):
+        from sim.live_control import LiveControlMixin
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "live").mkdir()
+            target = root / "private"
+            target.write_text("unchanged", encoding="ascii")
+            (root / "live" / "command.tmp").symlink_to(target)
+            state = LiveControlMixin()
+            state.lock = threading.RLock()
+            state._live_control_key = b"test-key"
+            state.runs = {"run": {"runDirectory": directory}}
+            state.live_snapshot = mock.Mock(return_value={"observation": {"sequence": 0}, "commands": ["step"]})
+            state.live_command("run", {"command": "step", "sequence": 0, "controlToken": state._live_token("run")})
+            self.assertEqual(target.read_text(encoding="ascii"), "unchanged")
+            self.assertEqual((root / "live" / "command").read_text(encoding="ascii"), "1 step\n")
 
 
 if __name__ == "__main__":

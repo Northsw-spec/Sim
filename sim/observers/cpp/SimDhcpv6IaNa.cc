@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// One directly connected DHCPv6 IA_NA server/client, before T1.
+// One directly connected DHCPv6 IA_NA server/client. Lease management is opt-in.
 // INET performs IPv6 forwarding, UDP, neighbour discovery and DAD.
 #include <arpa/inet.h>
 #include <algorithm>
@@ -34,7 +34,7 @@ Define_Module(SimIpv6NeighbourDiscovery);
 class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback {
     using Bytes = std::vector<uint8_t>;
     using Options = std::map<unsigned, Bytes>;
-    enum class State { Idle, Soliciting, Requesting, Dad, Bound, Failed };
+    enum class State { Idle, Soliciting, Requesting, Dad, Bound, Renewing, Rebinding, Expired, Failed };
     UdpSocket socket;
     cMessage *timer = nullptr;
     NetworkInterface *ie = nullptr;
@@ -43,6 +43,9 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
     State state = State::Idle;
     uint32_t xid = 0, clientIaid = 0;
     int solicits = 0, adverts = 0, requests = 0, replies = 0, bound = 0;
+    int renews = 0, rebinds = 0, renewReceived = 0, rebindReceived = 0, updates = 0, expired = 0;
+    simtime_t renewAt, rebindAt, expireAt, serverValidUntil;
+    bool leaseCommitted = false;
 
     static unsigned word(const Bytes& b, size_t p) {
         return (unsigned(b.at(p)) << 8) | b.at(p + 1);
@@ -136,6 +139,23 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
         if (request) { ++requests; state = State::Requesting; }
         else { ++solicits; state = State::Soliciting; }
     }
+    void setLeaseTimers(uint32_t t1, uint32_t t2, uint32_t valid) {
+        renewAt = simTime() + t1;
+        rebindAt = simTime() + t2;
+        expireAt = simTime() + valid;
+    }
+    void sendLeaseMessage(bool rebind) {
+        xid = (xid + 1) & 0xffffff;
+        Bytes msg = header(rebind ? 6 : 5, xid);
+        option(msg, 1, duid);
+        if (!rebind) option(msg, 2, serverDuid);
+        auto address = addressBytes(lease.str().c_str());
+        option(msg, 3, ia(par("iaid").intValue(), address, false));
+        state = rebind ? State::Rebinding : State::Renewing;
+        if (rebind) ++rebinds; else ++renews;
+        sendBytes(msg, L3Address(Ipv6Address("ff02::1:2")), 547);
+        scheduleAt(rebind ? expireAt : rebindAt, timer);
+    }
   protected:
     int numInitStages() const override { return NUM_INIT_STAGES; }
     void initialize(int stage) override {
@@ -166,8 +186,18 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
         if (state == State::Dad) {
             const auto *data = ie->getProtocolData<Ipv6InterfaceData>();
             if (!data->hasAddress(lease)) state = State::Failed;
-            else if (!data->isTentativeAddress(lease)) { state = State::Bound; ++bound; }
+            else if (!data->isTentativeAddress(lease)) {
+                state = State::Bound; ++bound;
+                if (par("manageLease").boolValue()) scheduleAt(renewAt, timer);
+            }
             else scheduleAt(simTime() + 1, timer);
+        }
+        else if (state == State::Bound) sendLeaseMessage(false);
+        else if (state == State::Renewing) sendLeaseMessage(true);
+        else if (state == State::Rebinding) {
+            auto data = ie->getProtocolDataForUpdate<Ipv6InterfaceData>();
+            if (data->hasAddress(lease)) data->removeAddress(lease);
+            state = State::Expired; ++expired;
         }
     }
     void socketDataArrived(UdpSocket *, Packet *packet) override {
@@ -185,11 +215,20 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
         if (!parseIa(opts[3], id, t1, t2, address, preferred, valid)) return;
         uint32_t transaction = (uint32_t(b[1]) << 16) | (uint32_t(b[2]) << 8) | b[3];
         if (par("server").boolValue()) {
-            if (port != 546 || (b[0] != 1 && b[0] != 3)) return;
+            if (port != 546 || (b[0] != 1 && b[0] != 3 && b[0] != 5 && b[0] != 6)) return;
             Bytes configured = addressBytes(par("address").stringValue());
-            if (b[0] == 1) {
+            if (b[0] == 5 || b[0] == 6) {
+                bool rebind = b[0] == 6;
+                if (!leaseCommitted || simTime() >= serverValidUntil ||
+                    clientDuid != opts[1] || id != clientIaid || address != configured ||
+                    (rebind ? opts.count(2) != 0 : (!opts.count(2) || opts[2] != duid))) return;
+                if (rebind) ++rebindReceived; else ++renewReceived;
+                if (!par("respond").boolValue() ||
+                    !par(rebind ? "answerRebind" : "answerRenew").boolValue()) return;
+            }
+            else if (b[0] == 1) {
                 if (opts.count(2) || !address.empty() ||
-                    (!clientDuid.empty() && clientDuid != opts[1])) return;
+                    (!clientDuid.empty() && (clientDuid != opts[1] || clientIaid != id))) return;
                 ++solicits;
                 clientDuid = opts[1]; clientIaid = id;
                 if (!par("respond").boolValue()) return;
@@ -203,11 +242,17 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
             option(response, 1, opts[1]); option(response, 2, duid);
             option(response, 3, ia(id, configured, true));
             sendBytes(response, src, 546);
-            if (b[0] == 1) ++adverts; else ++replies;
+            if (b[0] == 1) ++adverts;
+            else {
+                leaseCommitted = true;
+                serverValidUntil = simTime() + par("validLifetime").intValue();
+                ++replies;
+            }
             return;
         }
         if (port != 547 || transaction != xid || opts[1] != duid || !opts.count(2) ||
-            opts[2].size() != 10 || id != uint32_t(par("iaid").intValue()) ||
+            opts[2].size() != 10 || opts[2][0] != 0 || opts[2][1] != 3 ||
+            opts[2][2] != 0 || opts[2][3] != 1 || id != uint32_t(par("iaid").intValue()) ||
             !t1 || t1 >= t2 || t2 >= preferred || preferred > valid || address.size() != 16) return;
         if (state == State::Soliciting && b[0] == 2) {
             serverDuid = opts[2]; offered = opts[3]; ++adverts;
@@ -222,7 +267,21 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
             auto nd = check_and_cast<SimIpv6NeighbourDiscovery *>(getModuleByPath("^.ipv6.neighbourDiscovery"));
             nd->startLeaseDad(lease, ie);
             ++replies; state = State::Dad;
+            setLeaseTimers(t1, t2, valid);
             scheduleAt(simTime() + 1, timer);
+        }
+        else if (par("manageLease").boolValue() && b[0] == 7 &&
+                 (state == State::Renewing || state == State::Rebinding) &&
+                 (state == State::Rebinding || opts[2] == serverDuid) &&
+                 address == addressBytes(lease.str().c_str())) {
+            auto data = ie->getProtocolDataForUpdate<Ipv6InterfaceData>();
+            if (!data->hasAddress(lease) || data->isTentativeAddress(lease)) return;
+            cancelEvent(timer);
+            serverDuid = opts[2];
+            data->updateMatchingAddressExpiryTimes(lease, 128, simTime() + valid, simTime() + preferred);
+            setLeaseTimers(t1, t2, valid);
+            ++replies; ++updates; state = State::Bound;
+            scheduleAt(renewAt, timer);
         }
     }
     void socketErrorArrived(UdpSocket *, Indication *indication) override { delete indication; }
@@ -238,7 +297,11 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
     void finish() override {
         recordScalar("iaNaSolicits", solicits); recordScalar("iaNaAdverts", adverts);
         recordScalar("iaNaRequests", requests); recordScalar("iaNaReplies", replies);
-        bool assigned = state == State::Bound && ie->getProtocolData<Ipv6InterfaceData>()->hasAddress(lease)
+        recordScalar("iaNaRenewSent", renews); recordScalar("iaNaRebindSent", rebinds);
+        recordScalar("iaNaRenewReceived", renewReceived); recordScalar("iaNaRebindReceived", rebindReceived);
+        recordScalar("iaNaLeaseUpdates", updates); recordScalar("iaNaExpired", expired);
+        bool assigned = (state == State::Bound || state == State::Renewing || state == State::Rebinding)
+                        && ie->getProtocolData<Ipv6InterfaceData>()->hasAddress(lease)
                         && !ie->getProtocolData<Ipv6InterfaceData>()->isTentativeAddress(lease);
         recordScalar("iaNaBound", assigned ? 1 : 0);
         for (int i = 0; i < 4; ++i) {

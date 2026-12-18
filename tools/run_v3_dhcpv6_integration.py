@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na
+from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na, verify_dhcpv6_lease
 from tools.run_v3_mixed_integration import _verified_case
-from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document
+from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
 
 
 def expectations(request_dns):
@@ -38,6 +38,27 @@ def na_expectations(respond):
     return {"schemaVersion": 1, "assertions": [
         {"moduleId": host, "moduleSuffix": "app[0]", "scalar": scalar, "operator": "=", "value": value}
         for host, scalar, value in values]}
+
+
+def lease_expectations(answer_renew, answer_rebind):
+    rebound = not answer_renew
+    updated = answer_renew or answer_rebind
+    base = na_expectations(True)
+    values = {(a["moduleId"], a["scalar"]): a["value"] for a in base["assertions"]}
+    values[("server", "iaNaReplies")] = 1 + int(updated)
+    values[("client", "iaNaBound")] = int(updated)
+    if not updated:
+        for i in range(4):
+            values[("client", "iaNaAddressWord" + str(i))] = 0
+    values.update({("client", "iaNaReplies"): 1 + int(updated),
+                   ("client", "iaNaRenewSent"): 1, ("server", "iaNaRenewReceived"): 1,
+                   ("client", "iaNaRebindSent"): int(rebound),
+                   ("server", "iaNaRebindReceived"): int(rebound),
+                   ("client", "iaNaLeaseUpdates"): int(updated),
+                   ("client", "iaNaExpired"): int(not updated)})
+    return {"schemaVersion": 1, "assertions": [
+        {"moduleId": host, "moduleSuffix": "app[0]", "scalar": scalar, "operator": "=", "value": value}
+        for (host, scalar), value in values.items()]}
 
 
 def main():
@@ -74,6 +95,18 @@ def main():
                                 timeout=args.timeout, record_eventlog=True, record_pcap=True, extension_manifest=extension)
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         result["dhcpv6Observations"] = verify_dhcpv6_na(
+            manifest_path.parent, json.loads(manifest_path.read_text()), doc)
+        results.append(result)
+    for label, renew, rebind in (("dhcpv6-lease-renew", True, True),
+                                 ("dhcpv6-lease-rebind", False, True),
+                                 ("dhcpv6-lease-expire", False, False)):
+        doc = dhcpv6_lease_document(answer_renew=renew, answer_rebind=rebind)
+        result = _verified_case(label, doc, lease_expectations(renew, rebind), output=output,
+                                engine_root=args.engine_root.resolve(),
+                                inventory_path=ROOT / "capabilities/inet-4.7.0.json",
+                                timeout=args.timeout, record_eventlog=True, record_pcap=True, extension_manifest=extension)
+        manifest_path, = (output / label).glob("scenario-*/manifest.json")
+        result["dhcpv6Observations"] = verify_dhcpv6_lease(
             manifest_path.parent, json.loads(manifest_path.read_text()), doc)
         results.append(result)
     if len({r["commitSha"] for r in results}) != 1 or not all(r["workingTreeClean"] for r in results):

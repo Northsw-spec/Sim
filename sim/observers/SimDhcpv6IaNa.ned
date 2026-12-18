@@ -10,6 +10,9 @@ simple SimDhcpv6IaNa extends SimpleModule like IApp
         string interfaceTableModule = default("^.interfaceTable");
         bool server = default(false);
         bool respond = default(true);
+        bool manageLease = default(false);
+        bool answerRenew = default(true);
+        bool answerRebind = default(true);
         string address = default("");
         int iaid = default(1);
         int t1 = default(30);

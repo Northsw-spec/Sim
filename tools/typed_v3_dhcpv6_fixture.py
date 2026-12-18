@@ -34,3 +34,14 @@ def dhcpv6_na_document(*, respond=True):
     client.update(id="client-na", kind="network.service.dhcpv6-na-client",
                   data={"iaid": 7, "startTime": "4s"})
     return doc
+
+
+def dhcpv6_lease_document(*, answer_renew=True, answer_rebind=True):
+    doc = dhcpv6_na_document()
+    doc["id"] = "dhcpv6-lease-" + ("renew" if answer_renew else "rebind" if answer_rebind else "expire")
+    doc["simulation"]["simTimeLimit"] = "18.5s"
+    server, client = doc["facts"][-2:]
+    server["kindVersion"] = client["kindVersion"] = 2
+    server["data"].update(t1=8, t2=11, preferredLifetime=13, validLifetime=14,
+                          answerRenew=answer_renew, answerRebind=answer_rebind)
+    return doc
