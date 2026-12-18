@@ -50,7 +50,7 @@ def main():
         result = _verified_case(label, doc, expectations(request_dns), output=output,
                                 engine_root=args.engine_root.resolve(),
                                 inventory_path=ROOT / "capabilities/inet-4.7.0.json",
-                                timeout=args.timeout, record_pcap=True, extension_manifest=extension)
+                                timeout=args.timeout, record_eventlog=True, record_pcap=True, extension_manifest=extension)
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         result["dhcpv6Observations"] = verify_dhcpv6_information(
             manifest_path.parent, json.loads(manifest_path.read_text()), doc)

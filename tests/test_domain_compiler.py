@@ -38,7 +38,8 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertTrue(all(entry["status"] == "DISCOVERED_UPSTREAM" for entry in INVENTORY["declarations"]))
         self.assertTrue(all(entry["productBinding"] is None for entry in INVENTORY["declarations"]))
         self.assertEqual([entry["type"] for entry in INVENTORY["productModules"]],
-                         ["sim.observers.StpResultRecorder",
+                         ["sim.observers.SimDhcpv6Information",
+                          "sim.observers.StpResultRecorder",
                           "sim.observers.CheckedDhcpServer",
                           "sim.observers.Rfc2131DhcpClient"])
 
