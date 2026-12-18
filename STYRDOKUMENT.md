@@ -5,7 +5,7 @@
 > Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA med DAD, T1-förnyelse, T2-rebind och adressutgång i en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
 > Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
-> **Fortsättningsbeslut 2026-12-18:** Efter den fullständiga granskningen ska en versionsbunden DNS-adapter byggas i befintliga PR #6. Den nuvarande källprofilen är begränsad till DNS A över UDP/IPv4 på en direkt Ethernet-/24-länk, med ett positivt svar och ett NXDOMAIN-fall. Ingen generell DNS- eller RFC-konformitet påstås. Native-bevis gäller först efter verklig pinned-engine-körning och oberoende replay på exakt PR-head.
+> **Fortsättningsbeslut 2026-12-18:** Den avgränsade DNS A/UDP-adaptern är implementerad i befintliga PR #6 och positivt A-svar samt NXDOMAIN har passerat native-körning och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Kontrollerna finns i [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Profilen avser en direkt Ethernet-/24-länk. Ingen generell DNS- eller RFC-konformitet påstås.
 > Detta beslut ändrar inte P1/P2-fasstatus, branchskydd eller mergevillkor.
 
 > **Verifieringspolicy 2026-12-18**
@@ -43,7 +43,7 @@
 
 **Ägarens prioritering 2026-12-17.** Renovera produktkoden före fortsatt utbyggnad och längre stabilitetsprov. Arbeta i befintliga Draft PR #6 på `feature/p1-integrated-acceptance`. P1 förblir pågående. Planen ger ingen automatisk rätt att mergea, ändra main, skapa en ny PR eller försvaga obligatoriska grindar. Läs även MASTERPROMPT.md och docs/CURRENT_PHASE.md.
 
-**Ägarens fortsättningsbeslut 2026-12-18.** Den rekommenderade nästa adaptern, en avgränsad DNS A/UDP-profil, har implementerats på källkontraktsnivå i samma PR. Den är inte native-verifierad förrän pinned-engine-körning och oberoende PCAP-replay passerat på exakt PR-head. Detta utökar inte fasstatusen automatiskt, lämnar P1 IN_PROGRESS och godkänner inte merge eller skyddsändring.
+**Ägarens fortsättningsbeslut 2026-12-18.** Den rekommenderade DNS A/UDP-adaptern är native-verifierad med positivt A-svar, NXDOMAIN och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. P1 förblir IN_PROGRESS; detta godkänner inte merge eller fasövergång. Arkitekturens adapterväg är redo för ytterligare protokoll efter separat prioritering.
 
 ### Mål och utgångsläge
 
@@ -426,7 +426,7 @@ Detta gäller Codex exekveringsmiljö. Det ändrar inte Sim-produktens retention
 
 **P2 (PÅGÅR, avgränsade IPv6/NDP-, RA/SLAAC- och DHCPv6-profiler):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
-**P3 (DNS, avgränsat fortsättningsbeslut 2026-12-18):** DNS A/UDP-källadaptern och två riktade source-fixtures finns i samma PR #6. Den exakta PR-headen måste fortfarande bygga mot pinned INET, köra positivt A-svar och NXDOMAIN, och klara raw-PCAP-replay innan stödet kan kallas verifierat. Recursion, caching, zone transfer, andra record-typer och TCP fallback ingår inte. Detta är varken generell DNS-konformitet eller automatisk fasövergång. Efter profilen inväntas separat prioritering för fortsatt protokollbredd. **P4 (VÄNTAR):** skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad.
+**P3 (DNS, avgränsat fortsättningsbeslut 2026-12-18):** DNS A/UDP-källadapterns positiva A- och NXDOMAIN-fall passerade pinned INET och oberoende raw-PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Recursion, cache, zone transfer, andra posttyper och TCP fallback ingår inte. Detta är varken generell DNS-konformitet eller automatisk fasövergång. Arkitekturen är redo för nästa versionsbundna protokolladapter efter separat prioritering. **P4 (VÄNTAR):** skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad.
 
 **Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
 

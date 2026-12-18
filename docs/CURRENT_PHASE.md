@@ -19,15 +19,15 @@ NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsb
 
 På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. §6.1 är PARTIAL tills relevanta grindar verifierats. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
 
-## Aktuell omverifierad utgångspunkt 2026-12-18
+## Baslinje vid granskningens start 2026-12-18
 
 Vid granskningens start var PR #6-head `3fc70b37f96d945a5e18447259b468bfe2c9ac97`. På exakt den SHA passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50392983271), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50392983060) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50392983081). Native-jobbet inkluderade DHCPv6-positive/negative IA_NA-prover, T1, T2 och utgång. P1 förblir IN_PROGRESS och P2-profilerna verifieras bara inom sina uttryckliga gränser.
 
-Den fulla kodgranskningen fann att en äldre elvafallsmatris dubblade den nuvarande v3-skalkörningen. Den separata körfilen, dess isolerade tester och CI-steget tas bort. Den befintliga `run_v3_scale_integration.py`-matrisen och dess native-evidens/replay behålls. Soak-acceptansfilerna är redan borttagna ur aktiv kod och CI; gamla mätresultat i daterad historik är inte aktiva tester.
+Den fulla kodgranskningen fann att en äldre elvafallsmatris dubblade den nuvarande v3-skalkörningen. Den separata körfilen, dess isolerade tester och CI-steget har tagits bort. Den befintliga `run_v3_scale_integration.py`-matrisen och dess native-evidens/replay behålls. Soak-acceptansfilerna och grindarna är borttagna ur aktiv kod och CI; gamla mätresultat i daterad historik är inte aktiva tester.
 
-Ägaren har efter källgranskningen godkänt att fortsätta enligt rekommendationen med en versionsbunden DNS-adapter i samma PR. Den avgränsade källprofilen är nu implementerad för A/UDP med ett positivt svar och ett NXDOMAIN-fall. Den använder v3-fakta, IPv4-adaptern, en source-bound SimDns-app och oberoende PCAP-replay. Native build och replay på aktuell revision är ännu inte verifierade. Inget DNS-stöd får beskrivas som körbart förrän pinned-engine-körningen passerar på exakt PR-head. Detta ändrar inte automatiskt P1/P2-status eller godkänner merge.
+Ägaren godkände DNS som nästa versionsbundna adapter i samma PR. Produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` byggdes mot pinned INET och passerade positivt A-svar, NXDOMAIN samt oberoende PCAP-replay i [pinned native-körningen](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Samma SHA passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093) och [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970). Profilens gränser och frånvaro av generell DNS-konformitet står kvar. Detta ändrar inte automatiskt P1/P2-status eller godkänner merge.
 
-Det aktiva källkontraktet kräver nu 32 faktatyper, 20 native-sviter och 117 namngivna nativefall. Den redundant äldre 11-fallsmatrisen och dess extra CI-körning har tagits bort. Den aktuella 10-fallsmatrisen behålls som enda native-skalkörning. Långvariga Soak-profiler är inte aktiva tester eller grindar.
+Det aktiva källkontraktet kräver 32 faktatyper, 20 native-sviter och 117 namngivna nativefall. På produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` passerade hela native-grinden, inklusive den enda 10-fallsmatrisen. Den redundanta äldre 11-fallsmatrisen togs bort. Inga Soak-profiler eller Soak-grindar är aktiva.
 
 Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
 `tests/test_semantic_layer_architecture.py`. Provet omfattar
