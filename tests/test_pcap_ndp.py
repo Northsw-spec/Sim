@@ -7,8 +7,8 @@ import unittest
 import zlib
 from pathlib import Path
 
-from sim.pcap_ndp import inspect_ndp_capture, verify_ipv6_observations
-from tools.typed_v3_ipv6_fixture import ipv6_document
+from sim.pcap_ndp import inspect_ndp_capture, verify_ipv6_observations, verify_ipv6_routing
+from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
 
 
 def checksum(data):
@@ -74,6 +74,29 @@ class NdpCaptureTests(unittest.TestCase):
         packet = bytes(raw) + struct.pack("<I", zlib.crc32(raw) & 0xffffffff)
         events = inspect_ndp_capture(capture([packet]))
         self.assertEqual(events[0]["checksumBasis"], "INET_4_7_ICMP_BYTES_ONLY")
+
+    def test_routing_requires_the_same_packet_with_decremented_hop_limit(self):
+        a, b = "2001:db8:1::1", "2001:db8:2::1"
+        body = b"\0\1\0\2payload"
+        first = capture([frame(128, a, b, "020000000001", "020000000002", body, 30),
+                         frame(129, b, a, "020000000002", "020000000001", body, 29)])
+        forwarded = capture([frame(128, a, b, "020000000003", "020000000004", body, 29)])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "results").mkdir()
+            hashes = {}
+            for name, raw in (("source", first), ("router", forwarded)):
+                path = "results/" + name + ".pcap"
+                (root / path).write_bytes(raw)
+                hashes[path] = hashlib.sha256(raw).hexdigest()
+            manifest = {"pcapCaptures": [
+                {"sourcePortId": "if-host-a-eth0", "relativePath": "results/source.pcap"},
+                {"sourcePortId": "if-router-r-eth1", "relativePath": "results/router.pcap"}],
+                "rawFilesSha256": hashes}
+            observed = verify_ipv6_routing(root, manifest, ipv6_routed_document(), True)
+            self.assertEqual(observed["routerForwardedRequest"]["hopLimit"], 29)
+            with self.assertRaises(ValueError):
+                verify_ipv6_routing(root, manifest, ipv6_routed_document(), False)
 
     def test_invalid_fcs_is_rejected(self):
         raw = bytearray(capture(self.packets()))

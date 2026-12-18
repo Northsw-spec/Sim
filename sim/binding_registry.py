@@ -112,12 +112,12 @@ GRAPH_BINDINGS = (
     ),
     GraphBindingContract(
         id=IPV6_BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({"network.ipv6.address@1"}), renderer=project_v3_ipv6_to_ir,
+        kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1"}), renderer=project_v3_ipv6_to_ir,
         setting_claims=frozenset(IPV6_POLICY) | frozenset({
             "config", "hasIpv6", "ipv6.configurator.networkConfiguratorModule"}),
         scoped_setting_types=(tuple((key, IPV6_CONFIG) for key in
                                     (*IPV6_POLICY, "config"))
-                              + (("hasIpv6", "inet.node.inet.StandardHost"),)),
+                              + (("hasIpv6", frozenset({"inet.node.inet.StandardHost", "inet.node.inet.Router"})),)),
         setting_source_contract=source_ipv6_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         activation_node_types=frozenset({IPV6_CONFIG}),

@@ -16,6 +16,13 @@ from .domain import DocumentError
 from .engine_ir import EngineIR, EngineNode, EngineConnection, EngineSetting
 
 
+def setting_target_types(value: str | frozenset[str] | None) -> frozenset[str]:
+    """Normalize an exact NED type or an explicitly enumerated type set."""
+    if value is None:
+        return frozenset()
+    return frozenset({value}) if isinstance(value, str) else value
+
+
 @dataclass(frozen=True)
 class RuntimeCompositionGuard:
     """Adapter-owned restriction on a versioned cross-family interaction.
@@ -62,7 +69,7 @@ class GraphBindingContract:
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
     # Exact INI fields may be shared only across disjoint, enforced NED types.
-    scoped_setting_types: tuple[tuple[str, str], ...] = ()
+    scoped_setting_types: tuple[tuple[str, str | frozenset[str]], ...] = ()
     node_parameter_claims: frozenset[str] = frozenset()
     setting_source_contract: Callable[
         [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineSetting],
@@ -255,7 +262,10 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                                     item.id + " has an invalid ownership declaration: " + name)
         scopes = item.scoped_setting_types
         if (type(scopes) is not tuple or any(type(pair) is not tuple or len(pair) != 2
-                or any(type(v) is not str or not v for v in pair)
+                or type(pair[0]) is not str or not pair[0]
+                or not (type(pair[1]) is str and pair[1] or
+                        type(pair[1]) is frozenset and pair[1]
+                        and all(type(v) is str and v for v in pair[1]))
                 or pair[0] not in item.setting_claims for pair in scopes)
                 or len(dict(scopes)) != len(scopes)):
             raise DocumentError("INVALID_BINDING_REGISTRY", item.id + " has invalid scoped settings")
@@ -432,7 +442,8 @@ def plan_graph_bindings(
                              and shared_app_claim(b, name))
                     and not (dict(a.scoped_setting_types).get(name)
                              and dict(b.scoped_setting_types).get(name)
-                             and dict(a.scoped_setting_types)[name] != dict(b.scoped_setting_types)[name])):
+                             and setting_target_types(dict(a.scoped_setting_types)[name]).isdisjoint(
+                                 setting_target_types(dict(b.scoped_setting_types)[name])))):
                 return True
             if any(name.startswith(prefix) for prefix in b.setting_prefixes):
                 return True

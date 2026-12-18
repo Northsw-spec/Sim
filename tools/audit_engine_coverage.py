@@ -744,20 +744,23 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             # Replay the native IPv6 packet proof from the original, SHA-checked
             # capture rather than trusting a summary written by the suite.
             if name == "v3-ipv6-evidence":
-                from sim.pcap_ndp import verify_ipv6_observations
-                from tools.typed_v3_ipv6_fixture import ipv6_document
-                isolated = identity == "ipv6-isolated-prefix"
-                if identity not in {"ipv6-nd-onlink", "ipv6-isolated-prefix"}:
+                from sim.pcap_ndp import verify_ipv6_observations, verify_ipv6_routing
+                from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
+                cases6 = {"ipv6-nd-onlink": (False, False), "ipv6-isolated-prefix": (False, True),
+                          "ipv6-routed-positive": (True, False), "ipv6-routed-no-return": (True, True)}
+                if identity not in cases6:
                     _fail("unknown IPv6 evidence case")
+                routed, isolated = cases6[identity]
                 document = _json(folder / identity / "document.json")
-                if document != ipv6_document(isolated=isolated):
+                expected_doc = (ipv6_routed_document(missing_return=isolated) if routed
+                                else ipv6_document(isolated=isolated))
+                if document != expected_doc:
                     _fail("IPv6 evidence source differs from the reviewed fixture")
                 original = original_manifests[case["manifestSha256"]]
-                observations = verify_ipv6_observations(original.parent, _json(original), document, not isolated)
+                verify = verify_ipv6_routing if routed else verify_ipv6_observations
+                observations = verify(original.parent, _json(original), document, not isolated)
                 if case.get("ipv6Observations") != observations:
                     _fail("IPv6 report differs from independently replayed native packets")
-            replay = case["independentReplay"]
-            engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
             native_rule = entry.get("requiredNativeRootByCase", {}).get(identity)
             dual_rule = entry.get("requiredNativeMultiProbeByCase", {}).get(identity)

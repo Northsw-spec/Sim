@@ -8,6 +8,7 @@
     "network.ipv4.address@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
+    "network.ipv6.static-route@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.routing.ospfv2.area@1",
@@ -539,10 +540,10 @@
       "id": "v3-ipv6-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": ["ipv6-nd-onlink"],
-      "requiredNegativeIds": ["ipv6-isolated-prefix"],
-      "allCaseIds": ["ipv6-nd-onlink", "ipv6-isolated-prefix"]
+      "expectedCases": 4,
+      "requiredCaseIds": ["ipv6-nd-onlink", "ipv6-routed-positive"],
+      "requiredNegativeIds": ["ipv6-isolated-prefix", "ipv6-routed-no-return"],
+      "allCaseIds": ["ipv6-nd-onlink", "ipv6-isolated-prefix", "ipv6-routed-positive", "ipv6-routed-no-return"]
     },
     {
       "id": "v3-wlan-infrastructure-evidence",

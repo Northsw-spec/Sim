@@ -43,7 +43,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertEqual(len(required["suites"]), 18)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 102)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 104)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:

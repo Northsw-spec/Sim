@@ -1,9 +1,9 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
 > **Ägarbeslut 2026-12-18**
-> Påbörja IPv6/NDP i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
-> Den första körbara profilen gäller direkta Ethernet-länkar mellan StandardHost med explicita /64-adresser, ICMPv6 Echo och INET:s NDP. Router, RA/SLAAC, DHCPv6 och IPv6-routning ingår ännu inte.
-> Konfiguration är inget paketbevis. Godkänn profilen först efter riktad native-körning och oberoende återspelning av NS/NA och Echo med negativ kontroll på samma SHA.
+> Fortsätt IPv6/NDP i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
+> Den avgränsade profilen omfattar Ethernet-StandardHost och Router med explicita /64-adresser, ICMPv6 Echo, NDP och källangivna statiska unicast-rutter. RA/SLAAC, DHCPv6 och dynamisk IPv6-routning ingår ännu inte.
+> Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
 >
 
 > **Verifieringspolicy 2026-12-18**

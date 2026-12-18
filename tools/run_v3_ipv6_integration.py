@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sim.pcap_ndp import verify_ipv6_observations
+from sim.pcap_ndp import verify_ipv6_observations, verify_ipv6_routing
 from tools.run_v3_mixed_integration import _verified_case
 from tools.run_v3_ipv4_integration import _expectations
-from tools.typed_v3_ipv6_fixture import ipv6_document
+from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
 
 
 def main():
@@ -24,8 +24,11 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     reports = []
-    for label, isolated in (("ipv6-nd-onlink", False), ("ipv6-isolated-prefix", True)):
-        doc = ipv6_document(isolated=isolated)
+    for label, routed, isolated in (("ipv6-nd-onlink", False, False),
+                                    ("ipv6-isolated-prefix", False, True),
+                                    ("ipv6-routed-positive", True, False),
+                                    ("ipv6-routed-no-return", True, True)):
+        doc = ipv6_routed_document(missing_return=isolated) if routed else ipv6_document(isolated=isolated)
         result = _verified_case(
             label, doc, _expectations("host-a", not isolated), output=output,
             engine_root=args.engine_root.resolve(), inventory_path=ROOT / "capabilities/inet-4.7.0.json",
@@ -33,7 +36,8 @@ def main():
         )
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        result["ipv6Observations"] = verify_ipv6_observations(manifest_path.parent, manifest, doc, not isolated)
+        verify = verify_ipv6_routing if routed else verify_ipv6_observations
+        result["ipv6Observations"] = verify(manifest_path.parent, manifest, doc, not isolated)
         reports.append(result)
     if (len({r["commitSha"] for r in reports}) != 1 or len({r["seed"] for r in reports}) != 1
             or not all(r["workingTreeClean"] for r in reports)):

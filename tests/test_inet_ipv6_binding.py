@@ -5,7 +5,7 @@ import unittest
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
-from tools.typed_v3_ipv6_fixture import ipv6_document
+from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
@@ -68,6 +68,30 @@ class Ipv6BindingTests(unittest.TestCase):
         self.assertIn("*.cfg6.config = xml(", result.ini_source)
         self.assertIn("ipv4.configurator.networkConfiguratorModule", result.ini_source)
         self.assertIn("ipv6.configurator.networkConfiguratorModule", result.ini_source)
+
+    def test_explicit_static_routes_are_bound_to_the_owner_and_next_hop(self):
+        doc = ipv6_routed_document()
+        result = compile_document(doc, INV)
+        for text in ('addManualRoutes = true', 'addRemoteRoutes = false',
+                     'destination=\"2001:db8:2::/64\"', 'gateway=\"2001:db8:1::fe\"'):
+            self.assertIn(text, result.ini_source.replace(chr(92), ""))
+        for mutation in ("gateway", "egress", "duplicate", "forwarding"):
+            with self.subTest(mutation=mutation):
+                doc = ipv6_routed_document()
+                route = next(f for f in doc["facts"] if f["id"] == "route-out")
+                if mutation == "gateway":
+                    route["data"]["nextHop"] = "2001:db8:1::99"
+                elif mutation == "egress":
+                    route["references"][0]["targetId"] = "if-router-r-eth0"
+                elif mutation == "duplicate":
+                    other = copy.deepcopy(route)
+                    other["id"] = "duplicate-route"
+                    doc["facts"].append(other)
+                else:
+                    doc["inetOverrides"]["settings"].append(
+                        {"scope": "module", "moduleId": "router-r", "path": "forwarding", "value": False})
+                with self.assertRaises(DocumentError):
+                    compile_document(doc, INV)
 
     def test_isolated_target_is_valid_source_not_a_claim_of_delivery(self):
         result = compile_document(ipv6_document(isolated=True), INV)

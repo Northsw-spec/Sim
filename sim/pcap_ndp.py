@@ -167,3 +167,69 @@ def verify_ipv6_observations(run_root: Path, manifest: Mapping[str, Any],
     summary = events[:10]
     raise ValueError("no ordered, matching NS/NA and ICMPv6 echo exchange on source interface: "
                      + repr(summary))
+
+
+def verify_ipv6_routing(run_root: Path, manifest: Mapping[str, Any],
+                        document: Mapping[str, Any], reachable: bool) -> dict[str, Any]:
+    """Prove a source-bound IPv6 request crossed the declared router interface."""
+    facts = document["facts"]
+    probe, = (f for f in facts if f["kind"] == "network.traffic.icmpv6")
+    elements = {e["id"]: e for e in document["elements"]}
+    source_host = probe["ownerId"]
+    source_route, = (f for f in facts if f["kind"] == "network.ipv6.static-route"
+                     and f["ownerId"] == source_host)
+    source_port, = (r["targetId"] for r in source_route["references"]
+                    if r["role"] == "outgoing-interface")
+    gateway = ipaddress.IPv6Address(source_route["data"]["nextHop"])
+    gateway_fact, = (f for f in facts if f["kind"] == "network.ipv6.address"
+                     and ipaddress.IPv6Address(f["data"]["address"]) == gateway)
+    router = elements[gateway_fact["ownerId"]]["parentId"]
+    target_host, = (r["targetId"] for r in probe["references"] if r["role"] == "destination")
+    target_fact, = (f for f in facts if f["kind"] == "network.ipv6.address"
+                    and elements[f["ownerId"]]["parentId"] == target_host)
+    target_port = target_fact["ownerId"]
+    link, = (r for r in document["relations"] if r["kind"] == "network.physical-link"
+             and target_port in (r["sourceId"], r["targetId"]))
+    router_port = link["targetId"] if link["sourceId"] == target_port else link["sourceId"]
+    if elements[router_port]["parentId"] != router:
+        raise ValueError("destination is not connected to the declared next-hop router")
+    source_fact, = (f for f in facts if f["kind"] == "network.ipv6.address"
+                    and f["ownerId"] == source_port)
+    source = str(ipaddress.IPv6Address(source_fact["data"]["address"]))
+    target = str(ipaddress.IPv6Address(probe["data"]["destinationAddress"]))
+
+    def capture(port):
+        item, = (c for c in manifest["pcapCaptures"] if c["sourcePortId"] == port)
+        name = item["relativePath"]
+        raw = read_bounded_regular_bytes(run_root / name, MAX_CAPTURE_BYTES)
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != manifest["rawFilesSha256"].get(name):
+            raise ValueError("native routing capture hash mismatch")
+        return inspect_ndp_capture(raw), digest
+
+    first, first_hash = capture(source_port)
+    second, second_hash = capture(router_port)
+    requests = [e for e in first if e["type"] == 128 and e["source"] == source
+                and e["destination"] == target]
+    replies = [e for e in first if e["type"] == 129 and e["source"] == target
+               and e["destination"] == source]
+    keys = ("identifier", "sequence", "payloadSha256")
+    for req in requests:
+        for forwarded in second:
+            if (forwarded["type"] != 128 or forwarded["source"] != source
+                    or forwarded["destination"] != target
+                    or any(forwarded[k] != req[k] for k in keys)
+                    or forwarded["hopLimit"] != req["hopLimit"] - 1
+                    or forwarded["sourceMac"] == req["sourceMac"]
+                    or (forwarded["seconds"], forwarded["fraction"]) < (req["seconds"], req["fraction"])):
+                continue
+            matching = [rep for rep in replies if rep["index"] > req["index"]
+                        and all(rep[k] == req[k] for k in keys)]
+            if reachable and not matching or not reachable and replies:
+                continue
+            return {"source": source, "target": target, "nextHop": str(gateway),
+                    "sourceRequest": req, "routerForwardedRequest": forwarded,
+                    "sourceReply": matching[0] if reachable else None,
+                    "sourceCaptureSha256": first_hash, "routerCaptureSha256": second_hash,
+                    "returnEchoAbsent": not replies}
+    raise ValueError("no matching native routed IPv6 request and expected return behavior")
