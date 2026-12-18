@@ -75,6 +75,9 @@ class Ipv6BindingTests(unittest.TestCase):
         for text in ('addManualRoutes = true', 'addRemoteRoutes = false',
                      'destination=\"2001:db8:2::/64\"', 'gateway=\"2001:db8:1::fe\"'):
             self.assertIn(text, result.ini_source.replace(chr(92), ""))
+        for attr in ('advOnLinkFlag="false"', 'advAutonomousFlag="false"',
+                     'advDefaultLifetime="0"'):
+            self.assertIn(attr, result.ini_source.replace(chr(92), ""))
         for mutation in ("gateway", "egress", "duplicate", "forwarding"):
             with self.subTest(mutation=mutation):
                 doc = ipv6_routed_document()

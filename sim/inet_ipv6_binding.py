@@ -127,20 +127,26 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
                 or tail in {"hasIpv6", "forwarding"} and (setting.scope != "module"
                     or setting.module_id in hosts)):
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "IPv6 settings conflict with typed facts")
-    return config.identity, plan.resolved_ned_names()[2][config.identity], addresses, routes
+    routers = {n.identity for n in plan.nodes if n.ned_type == ROUTER}
+    return config.identity, plan.resolved_ned_names()[2][config.identity], addresses, routes, routers
 
 
 def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
                              inventory: Mapping[str, Any]):
-    config_id, path, addresses, routes = _profile(document, plan, inventory)
+    config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
     root = ET.Element("config")
     for port in sorted(addresses):
         host, name, address = addresses[port]
-        ET.SubElement(root, "interface", {
+        attributes = {
             "hosts": "{{module:" + host + "}}", "names": name,
             "prefix": str(ipaddress.IPv6Network((address, 64), strict=False)),
             "address": str(address),
-        })
+        }
+        if host in routers:
+            # INET otherwise advertises default routes and autonomous prefixes
+            # even when automatic static remote routes are disabled.
+            attributes.update(advOnLinkFlag="false", advAutonomousFlag="false", advDefaultLifetime="0")
+        ET.SubElement(root, "interface", attributes)
     for owner, interface, destination, gateway, metric in routes:
         attrs = {"hosts": "{{module:" + owner + "}}", "destination": str(destination),
                  "gateway": str(gateway), "interface": interface}
@@ -162,13 +168,16 @@ def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
 
 def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
                           inventory: Mapping[str, Any]) -> EngineIR:
-    config_id, path, addresses, routes = _profile(document, plan, inventory)
+    config_id, path, addresses, routes, routers = _profile(document, plan, inventory)
     xml = ET.Element("config")
     for port_id in sorted(addresses):
         host, interface, address = addresses[port_id]
         attrs = {"hosts": "{{module:" + host + "}}", "names": interface,
                  "prefix": str(ipaddress.IPv6Network((address, 64), strict=False)),
                  "address": str(address)}
+        if host in routers:
+            attrs.update({"advOnLinkFlag": "false", "advAutonomousFlag": "false",
+                          "advDefaultLifetime": "0"})
         ET.SubElement(xml, "interface", attrs)
     for owner, interface, destination, gateway, metric in routes:
         attributes = {"hosts": "{{module:" + owner + "}}", "destination": str(destination),
