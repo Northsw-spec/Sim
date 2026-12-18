@@ -44,14 +44,15 @@ def _dns_message(*, response: bool, positive: bool, name: str) -> bytes:
     return message
 
 
-def _frame(*, response: bool, dns: bytes, bad_udp_checksum: bool = False) -> bytes:
+def _frame(*, response: bool, dns: bytes, bad_udp_checksum: bool = False,
+           client_port: int = 49152) -> bytes:
     client_mac = bytes.fromhex("020000000002")
     server_mac = bytes.fromhex("020000000053")
     source_mac, destination_mac = ((server_mac, client_mac) if response
                                    else (client_mac, server_mac))
     source_ip = ipaddress.IPv4Address("192.0.2.53" if response else "192.0.2.10").packed
     destination_ip = ipaddress.IPv4Address("192.0.2.10" if response else "192.0.2.53").packed
-    source_port, destination_port = ((53, 49152) if response else (49152, 53))
+    source_port, destination_port = ((53, client_port) if response else (client_port, 53))
     udp_length = 8 + len(dns)
     udp_checksum = 1 if bad_udp_checksum else 0
     udp = struct.pack("!HHHH", source_port, destination_port, udp_length, udp_checksum) + dns
@@ -64,12 +65,13 @@ def _frame(*, response: bool, dns: bytes, bad_udp_checksum: bool = False) -> byt
 
 
 def _pcap(*, positive: bool, name: str = RECORD_NAME,
-          bad_udp_checksum: bool = False) -> bytes:
+          bad_udp_checksum: bool = False, client_port: int = 49152) -> bytes:
     header = b"\xd4\xc3\xb2\xa1" + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1)
     messages = (
-        (0, _frame(response=False, dns=_dns_message(response=False, positive=positive, name=name))),
+        (0, _frame(response=False, dns=_dns_message(response=False, positive=positive, name=name),
+                   client_port=client_port)),
         (1, _frame(response=True, dns=_dns_message(response=True, positive=positive, name=name),
-                    bad_udp_checksum=bad_udp_checksum)),
+                    bad_udp_checksum=bad_udp_checksum, client_port=client_port)),
     )
     result = bytearray(header)
     for seconds, frame in messages:
@@ -80,11 +82,12 @@ def _pcap(*, positive: bool, name: str = RECORD_NAME,
 
 class PcapDnsTests(unittest.TestCase):
     def _verify(self, *, positive: bool, name: str = RECORD_NAME,
-                bad_udp_checksum: bool = False) -> dict:
+                bad_udp_checksum: bool = False, client_port: int = 49152) -> dict:
         document = dns_document(positive=positive)
         if not positive:
             document["facts"][-1]["data"]["queryName"] = name
-        raw = _pcap(positive=positive, name=name, bad_udp_checksum=bad_udp_checksum)
+        raw = _pcap(positive=positive, name=name, bad_udp_checksum=bad_udp_checksum,
+                    client_port=client_port)
         relative = "results/sim-ethernet-0123456789abcdef0123.pcap"
         interface, = (ref["targetId"] for ref in document["facts"][-1]["references"]
                       if ref["role"] == "interface")
@@ -118,6 +121,11 @@ class PcapDnsTests(unittest.TestCase):
     def test_nonzero_invalid_udp_checksum_fails_capture_replay(self):
         with self.assertRaisesRegex(ValueError, "UDP checksum"):
             self._verify(positive=True, bad_udp_checksum=True)
+
+    def test_client_and_server_may_use_same_port_on_different_hosts(self):
+        result = self._verify(positive=True, client_port=53)
+        self.assertEqual(result["request"]["sourcePort"], 53)
+        self.assertEqual(result["response"]["destinationPort"], 53)
 
 
 if __name__ == "__main__":

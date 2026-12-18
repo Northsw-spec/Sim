@@ -176,12 +176,13 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
         raise ValueError("DNS capture bytes differ from their archived source hash")
     inspect_ethernet_pcap(raw, require_pinned_inet47_original_fcs=True)
     packets = _ipv4_udp_packets(raw, server["data"]["listenPort"])
+    server_ip = str(ipaddress.IPv4Address(client["data"]["destinationAddress"]))
     requests = [packet for packet in packets
-                if packet["sourcePort"] != server["data"]["listenPort"]
+                if packet["destinationIPv4"] == server_ip
                 and packet["destinationPort"] == server["data"]["listenPort"]]
     replies = [packet for packet in packets
-               if packet["sourcePort"] == server["data"]["listenPort"]
-               and packet["destinationPort"] != server["data"]["listenPort"]]
+               if packet["sourceIPv4"] == server_ip
+               and packet["sourcePort"] == server["data"]["listenPort"]]
     if len(requests) != 1 or len(replies) != 1:
         raise ValueError("DNS proof requires exactly one captured query and response")
     request, response = requests[0], replies[0]
@@ -195,7 +196,6 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
             parent = elements[fact["ownerId"]].get("parentId")
             client_ip_by_owner[parent] = str(ipaddress.IPv4Address(fact["data"]["address"]))
     client_ip = client_ip_by_owner[client["ownerId"]]
-    server_ip = str(ipaddress.IPv4Address(client["data"]["destinationAddress"]))
     if (query["qname"] != expected_name or query["qtype"] != 1 or query["qclass"] != 1
             or request["sourceIPv4"] != client_ip or request["destinationIPv4"] != server_ip
             or response["sourceIPv4"] != server_ip or response["destinationIPv4"] != client_ip
