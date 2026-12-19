@@ -34,7 +34,7 @@ from sim.verified_isolated_probe import (  # noqa: E402
     MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding,
 )
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
-from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
+from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_archived_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
@@ -376,8 +376,11 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("vector activity replay differs from the evidence manifest")
     if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
         raise EvidenceVerificationError("scenario rubric requires traffic but vector output has no packet activity")
-    sca_paths = result_paths[".sca"]
-    scalars = parse_scalars(sca_paths[0])
+    scalar_name = scalar_path.relative_to(run_root).as_posix()
+    try:
+        scalars = parse_archived_scalars(scalar_path, manifest["rawFilesSha256"].get(scalar_name, ""))
+    except (OSError, ValueError) as error:
+        raise EvidenceVerificationError("invalid archived scalar data: " + str(error)) from error
     verify_scalar_manifest(scalars, manifest)
     if manifest.get("networkNedSha256") != manifest.get("nedSha256") or manifest.get("configIniSha256") != manifest.get("iniSha256"):
         raise EvidenceVerificationError("generated configuration hashes disagree")
@@ -443,7 +446,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             or snapshot("omnetpp.ini", manifest.get("iniSha256")) != generated.ini_source.encode("utf-8")):
         raise EvidenceVerificationError("generated model is not reproducible from archived document")
     recomputed = evaluate_assertions(expectations, generated.module_names, scalars)
-    if recomputed != manifest.get("assertions") or recomputed != manifest.get("assertionResults"):
+    assertion_digest = canonical_json_sha256(recomputed)
+    if any(canonical_json_sha256(manifest.get(key)) != assertion_digest
+           for key in ("assertions", "assertionResults")):
         raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log = snapshot("run.log", manifest["rawFilesSha256"].get("run.log")).decode("utf-8", errors="replace")
     live = manifest.get("liveControl")
@@ -467,7 +472,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
 
     recomputed_log = evaluate_log_assertions(expectations, log)
     expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)
-    if recomputed_log != manifest.get("logAssertions") or expected_status != manifest["status"]:
+    if (canonical_json_sha256(recomputed_log) != canonical_json_sha256(manifest.get("logAssertions"))
+            or expected_status != manifest["status"]):
         raise EvidenceVerificationError("engine assertions or observed status do not match independent replay")
     if manifest.get("omnetppVersion") not in log or manifest.get("loadedInetLibrary") not in log:
         raise EvidenceVerificationError("engine log does not identify the pinned runtime and loaded INET library")
@@ -523,7 +529,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     return {
         "manifestSha256": manifest_sha256,
         "sourceDocumentContentSha256": canonical_json_sha256(source_document),
-        "assertionResultsSha256": canonical_json_sha256(recomputed),
+        "assertionResultsSha256": assertion_digest,
         "verified": True,
         "status": manifest["status"],
         "runId": manifest.get("runId"),
