@@ -11,6 +11,7 @@ simple SimRtp extends SimpleModule like IApp
         string receiverAddress = default("");
         string localAddress;
         int localPort;
+        int observationDomain = default(0);
         int controlPort = default(0);
         int peerControlPort = default(0);
         int mediaPeerPort = default(0);

@@ -12,7 +12,8 @@ BINDING_ID = "inet-4.7.0-rtp-pcmu-v1"
 RECEIVER = "network.service.rtp-receiver@1"
 SENDER = "network.traffic.rtp-pcmu@1"
 RTCP = "network.traffic.rtp-rtcp-pcmu@1"
-KINDS = frozenset({RECEIVER, SENDER, RTCP})
+IPFIX = "network.traffic.rtp-ipfix-pcmu@1"
+KINDS = frozenset({RECEIVER, SENDER, RTCP, IPFIX})
 APP = "sim.observers.SimRtp"
 
 
@@ -25,22 +26,26 @@ def source_apps(document):
         data = fact["data"]
         app = {"typename": APP, "receiver": kind == RECEIVER, "localAddress": addresses[owner],
                "localPort": data["localPort"]}
-        if kind in (SENDER, RTCP):
+        if kind in (SENDER, RTCP, IPFIX):
             target = next((r["targetId"] for r in fact["references"] if r["role"] == "destination"), None)
             if target not in endpoints or endpoints[target][0] != RECEIVER or addresses[target] == addresses[owner]:
                 raise DocumentError("INVALID_FACT_REFERENCE", "Select an RTP receiver with a distinct IPv4 address")
             if target in assigned:
                 raise DocumentError("INVALID_RTP_PROFILE", "Use a separate RTP receiver for each stream")
             assigned.add(target)
-            if kind == RTCP:
+            if kind in (RTCP, IPFIX):
                 src, dst = data["senderControlPort"], data["receiverControlPort"]
                 media_port = endpoints[target][1]["data"]["localPort"]
                 if src == data["localPort"] or dst == media_port:
-                    raise DocumentError("INVALID_RTCP_PROFILE", "Use distinct RTP and RTCP ports on each host")
+                    raise DocumentError("INVALID_IPFIX_PROFILE" if kind == IPFIX else "INVALID_RTCP_PROFILE",
+                                        "Use different media and reporting ports on each host")
                 controls[owner] = dict(controlPort=src, peerControlPort=dst, controlPeer=addresses[target],
                                        mediaPeerPort=media_port, reportSeconds=data["reportSeconds"])
                 controls[target] = dict(controlPort=dst, peerControlPort=src, controlPeer=addresses[owner],
                                         mediaPeerPort=data["localPort"], reportSeconds=data["reportSeconds"])
+                if kind == IPFIX:
+                    for host in (owner, target):
+                        controls[host]["observationDomain"] = data["observationDomain"]
             app["packetCount"] = data["packetCount"]
             start = duration_seconds(data["startTime"])
             last = start + Decimal("0.020") * (data["packetCount"] - 1)

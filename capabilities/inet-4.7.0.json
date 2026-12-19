@@ -11775,12 +11775,12 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimRtp.cc",
-      "cppSourceSha256": "71352da0a5ecd8c0f45532777ebac6fecdc30781ec1cea422eb34d157f5c1efd",
+      "cppSourceSha256": "db3cbbc7ef92b0a737e6f4183a273d2e3213604eeb8bb1b3c69c235065a9c13a",
       "extension": "SimRtp",
       "kind": "simple",
       "nedSource": "sim/observers/SimRtp.ned",
-      "nedSourceSha256": "968ba5cbba26f425344a068fbd268f3db76520069a576adfdda8e4dc20186ad0",
-      "scope": "RTP PCMU over UDP/IPv4, one stream. Optional fixed-interval compound RTCP SR/RR with SDES CNAME, loss, jitter and RTT. No BYE or adaptive scheduling.",
+      "nedSourceSha256": "70e499099191f351fc15b61971f7462a66dcb0ad64b9367b827dc78513c36d67",
+      "scope": "RTP PCMU over UDP/IPv4, one stream. Optional fixed-interval compound RTCP SR/RR with SDES CNAME, loss, jitter and RTT. No BYE or adaptive scheduling. Alternative IPFIX v10 UDP export of received RTP flow packet deltas to the sender, one fixed template per message.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimRtp",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"

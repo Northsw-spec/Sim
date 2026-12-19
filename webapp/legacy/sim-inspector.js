@@ -851,9 +851,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
 
   function rtpEditor(box,host){
     const server="network.service.rtp-receiver",client="network.traffic.rtp-pcmu";
+    const ipfix="network.traffic.rtp-ipfix-pcmu";
     const feedback="network.traffic.rtp-rtcp-pcmu";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
-      ([client,feedback].includes(f.kind)&&f.kindVersion===1));
+      ([client,feedback,ipfix].includes(f.kind)&&f.kindVersion===1));
     const current=facts.find(f=>f.ownerId===host.id);
     const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
       !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
@@ -899,31 +900,44 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     start.value=current?.data.startTime??"1s";
     const count=port("Antal paket (50 per sekund)",current?.data.packetCount??250);
     count.max=30000;
-    const enabled=field("Aktivera RTCP-rapporter",document.createElement("input"));
-    enabled.type="checkbox";
-    enabled.checked=current?.kind===feedback;
-    const src=port("RTCP-port på sändaren",current?.data.senderControlPort??5007);
-    const dst=port("RTCP-port på mottagaren",current?.data.receiverControlPort??5005);
+    const mode=field("Rapportering",document.createElement("select"));
+    mode.add(new Option("Ingen",client));
+    mode.add(new Option("RTCP",feedback));
+    mode.add(new Option("IPFIX · mottagaren exporterar till sändaren",ipfix));
+    mode.value=current?.kind??client;
+    const src=port("Rapportport på sändaren",current?.data.senderControlPort??5007);
+    const dst=port("Rapportport på mottagaren",current?.data.receiverControlPort??5005);
     const interval=port("Rapportintervall i sekunder",current?.data.reportSeconds??5);
     interval.max=60;
+    const domain=port("IPFIX Observation Domain ID",current?.data.observationDomain??1);
+    domain.max=2147483647;
     function toggleReports(){
-      for(const control of [src,dst,interval])control.disabled=!enabled.checked;
+      for(const control of [src,dst,interval])control.disabled=mode.value===client;
+      domain.parentElement.hidden=mode.value!==ipfix;
     }
-    enabled.addEventListener("change",toggleReports);
+    mode.addEventListener("change",()=>{
+      src.value=mode.value===ipfix?4739:5007;
+      dst.value=mode.value===ipfix?51000:5005;
+      toggleReports();
+    });
     toggleReports();
     paragraph(panel,"G.711 μ-law, 8 kHz. Mottagaren mäter jitter och luckor i sekvensen.");
     action(panel,current?"Uppdatera RTP-sändare":"Skapa RTP-sändare",()=>{
       if(!local.reportValidity()||!count.reportValidity())return;
       if(!peer.value||!start.value.trim())throw Error("Välj mottagare och ange starttid.");
       const data={localPort:local.valueAsNumber,packetCount:count.valueAsNumber,startTime:start.value.trim()};
-      if(enabled.checked){
+      if(mode.value!==client){
         if(![src,dst,interval].every(el=>el.reportValidity()))return;
         if(src.valueAsNumber===data.localPort||dst.valueAsNumber===servers.find(f=>f.ownerId===peer.value).data.localPort)
-          throw Error("RTP och RTCP behöver olika portar på samma värd.");
+          throw Error("RTP och rapportering behöver olika portar på samma värd.");
         Object.assign(data,{senderControlPort:src.valueAsNumber,receiverControlPort:dst.valueAsNumber,
           reportSeconds:interval.valueAsNumber});
       }
-      return save(enabled.checked?feedback:client,data,
+      if(mode.value===ipfix){
+        if(!domain.reportValidity())return;
+        data.observationDomain=domain.valueAsNumber;
+      }
+      return save(mode.value,data,
         [{role:"destination",targetId:peer.value}]);
     });
   }
