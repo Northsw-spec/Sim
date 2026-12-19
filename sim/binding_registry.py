@@ -96,6 +96,7 @@ from . import inet_ntp_binding as ntp
 from . import inet_snmp_binding as snmp
 from . import inet_syslog_binding as syslog
 from . import inet_tftp_binding as tftp
+from . import inet_mdns_binding as mdns
 from . import inet_bfd_binding as bfd
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
@@ -310,6 +311,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=tftp.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({tftp.APP}),
+    ),
+    GraphBindingContract(
+        id=mdns.BINDING_ID, inet_version=INET_VERSION, kinds=mdns.KINDS,
+        renderer=mdns.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=mdns.source_apps,
+        setting_source_contract=mdns.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({mdns.APP}),
     ),
     GraphBindingContract(
         id=bfd.BINDING_ID, inet_version=INET_VERSION, kinds=bfd.KINDS,

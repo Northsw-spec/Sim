@@ -11666,6 +11666,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimMdns.cc",
+      "cppSourceSha256": "d445e54e169e0b42496a545bc5f350220ab175280b7c51bcecc9582a4375bb19",
+      "extension": "SimMdns",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimMdns.ned",
+      "nedSourceSha256": "6dc7b7354a2d8fce26481d4c29eda6fe9444767b438d75ab5f966516dcd29712",
+      "scope": "IPv4 multicast DNS at 224.0.0.251:5353. Single uncompressed host.local A lookup and unique host response. No probing, DNS-SD or cache.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimMdns",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimBfd.cc",
       "cppSourceSha256": "e582a5a597869e0a96001c8776f2b79481abc7c613f4b595af96c3d8f9445a45",
       "extension": "SimBfd",
