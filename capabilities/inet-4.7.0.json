@@ -11628,6 +11628,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimNtp",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimSyslog.cc",
+      "cppSourceSha256": "7804c195b0e88dfd368083ee0ce289b34752abb00b6a8b84f9c3976ff80ebfb4",
+      "extension": "SimSyslog",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSyslog.ned",
+      "nedSourceSha256": "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459",
+      "scope": "Syslog over UDP/IPv4 port 514. RFC 5424 version 1 with NILVALUE time and structured data, printable ASCII messages and severity filtering.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSyslog",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,

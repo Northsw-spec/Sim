@@ -480,6 +480,24 @@
       "arbitraryData": true,
       "roles": {}
     },
+    "network.service.syslog-collector@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["maxSeverity"],
+      "fields": {"maxSeverity": {"type": "integer", "minimum": 0, "maximum": 7}},
+      "roles": {}
+    },
+    "network.traffic.syslog-send@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["facility", "severity", "messageText", "messageCount", "startTime"],
+      "fields": {
+        "facility": {"type": "integer", "minimum": 0, "maximum": 23},
+        "severity": {"type": "integer", "minimum": 0, "maximum": 7},
+        "messageText": {"type": "string"},
+        "messageCount": {"type": "integer", "minimum": 1, "maximum": 100},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {"destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.ntp-server@2": {
       "ownerKinds": ["network.device"],
       "required": ["offsetMs"],

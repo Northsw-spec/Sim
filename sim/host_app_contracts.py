@@ -31,3 +31,24 @@ def assert_no_raw_application_ownership(
                 "DUPLICATE_SEMANTIC_AUTHORITY",
                 binding_label + " conflicts with raw/typed INI app ownership",
             )
+
+
+def ipv4_endpoints(document, kinds, label):
+    ports = {e["id"]: e["parentId"] for e in document["elements"]
+             if e["kind"] == "network.interface" and e["properties"].get("adminState") == "up"}
+    addresses = {}
+    endpoints = {}
+    for fact in document["facts"]:
+        owner = fact["ownerId"]
+        kind = f'{fact["kind"]}@{fact["kindVersion"]}'
+        if kind == "network.ipv4.address@1" and owner in ports:
+            addresses.setdefault(ports[owner], []).append(fact["data"]["address"])
+        if kind in kinds:
+            if owner in endpoints:
+                raise DocumentError("INVALID_" + label + "_PROFILE", f"Only one {label} role per host is supported")
+            endpoints[owner] = (kind, fact)
+
+    for owner in endpoints:
+        if len(addresses.get(owner, [])) != 1:
+            raise DocumentError("INVALID_" + label + "_PROFILE", f"Each {label} endpoint needs one active IPv4 address")
+    return endpoints, {host: addresses[host][0] for host in endpoints}

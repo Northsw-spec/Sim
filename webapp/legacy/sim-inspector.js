@@ -622,6 +622,74 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }));
   }
 
+  function syslogEditor(box,host){
+    const server="network.service.syslog-collector",client="network.traffic.syslog-send";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="Syslog · UDP 514";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+      return input;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"syslog-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna sändare innan du tar bort samlaren.");
+      else action(panel,"Ta bort Syslog",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function level(label,value){
+      const select=field(label,document.createElement("select"));
+      ["Emergency","Alert","Critical","Error","Warning","Notice","Info","Debug"]
+        .forEach((name,i)=>select.add(new Option(i+" · "+name,i)));
+      select.value=value;
+      return select;
+    }
+    if(current?.kind!==client){
+      const threshold=level("Ta emot nivå 0 till och med",current?.data.maxSeverity??7);
+      action(panel,current?"Uppdatera samlare":"Skapa loggsamlare",()=>
+        save(server,{maxSeverity:Number(threshold.value)},[]));
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en loggsamlare på en annan värd för att skicka loggar.");return;}
+    const peer=field("Loggsamlare",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
+    if(current)peer.value=target(current);
+    const data=current?.data??{};
+    const facility=number("Facility (16–23 är local0–local7)",0,23,data.facility??16);
+    const severity=level("Allvarlighetsgrad",data.severity??5);
+    const message=field("Meddelande (ASCII)",document.createElement("input"));
+    message.maxLength=320;message.value=data.messageText??"System ready";
+    const count=number("Antal meddelanden, ett per sekund",1,100,data.messageCount??1);
+    const start=field("Första sändning",document.createElement("input"));
+    start.value=data.startTime??"1s";
+    action(panel,current?"Uppdatera sändare":"Skapa Syslog-sändare",()=>{
+      if(!facility.reportValidity()||!count.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj samlare och ange starttid.");
+      if(!message.value.trim()||!/^[ -~]{1,320}$/.test(message.value))
+        throw Error("Ange 1–320 skrivbara ASCII-tecken.");
+      return save(client,{facility:facility.valueAsNumber,severity:Number(severity.value),
+        messageText:message.value,messageCount:count.valueAsNumber,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function ntpEditor(box,host){
     const server="network.service.ntp-server",client="network.traffic.ntp-query";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===2)||
@@ -949,7 +1017,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);syslogEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
