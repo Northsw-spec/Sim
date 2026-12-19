@@ -39,7 +39,7 @@ class RunObservationsMixin:
     """Fail closed on unverified, incomplete, unbound or altered run evidence."""
 
     def _verified_manifest_snapshot(
-        self, manifest_path: Path, expected_status: str,
+        self, manifest_path: Path, expected_status: str, run_id: str, record: dict[str, Any],
     ) -> tuple[dict[str, Any], bytes, dict[str, Any]]:
         """One protocol-neutral verified read gate for every observation API.
 
@@ -47,15 +47,24 @@ class RunObservationsMixin:
         recorded digest. Callers still separately bind their run identity,
         document, and chosen raw scalar/vector/kernel evidence.
         """
-        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root)
+        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root,
+                                   expected_run_id=run_id)
+        if verified.get("runId") != run_id or record.get("id") != run_id:
+            raise ValueError("observation evidence belongs to a different run")
+        # Older journals lack the control digest. They still require the
+        # exact run ID, independent replay and a stable manifest snapshot.
+        summary = record.get("manifest", {})
+        if not isinstance(summary, dict) or (
+                "manifestSha256" in summary and summary["manifestSha256"] != verified.get("manifestSha256")):
+            raise ValueError("observation manifest differs from the completed run")
         if not verified.get("verified") or verified.get("status") != expected_status:
             raise ValueError("the independent verifier rejected this engine run")
         raw = read_bounded_regular_bytes(manifest_path, 32 * 1024 * 1024)
         if hashlib.sha256(raw).hexdigest() != verified.get("manifestSha256"):
             raise ValueError("evidence manifest changed after independent verification")
         manifest = loads_strict(raw, validate_complexity=False)
-        if not isinstance(manifest, dict):
-            raise ValueError("verified evidence manifest is not a JSON object")
+        if not isinstance(manifest, dict) or manifest.get("runId") != run_id:
+            raise ValueError("verified evidence manifest has no matching run identity")
         return verified, raw, manifest
 
     def observed_run_cable_hops(self, run_id: str) -> dict[str, Any]:
@@ -90,7 +99,7 @@ class RunObservationsMixin:
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("kernel evidence manifest is outside the protected run")
             try:
-                verified, raw, meta = self._verified_manifest_snapshot(manifest_path, status)
+                verified, raw, meta = self._verified_manifest_snapshot(manifest_path, status, run_id, record)
                 if meta.get("kernelEventlogRequested") is not True:
                     raise ValueError("archived INET kernel eventlog was not requested")
                 binding = match_probe_bindings(meta.get("probeSourceBinding"), binding)
@@ -167,7 +176,7 @@ class RunObservationsMixin:
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("ICMP evidence manifest is outside the protected run")
             try:
-                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, status)
+                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, status, run_id, record)
                 binding = match_probe_bindings(evidence.get("probeSourceBinding"), binding)
                 hashes = evidence.get("rawFilesSha256", {})
                 source_path = manifest_path.parent / "document.json"
@@ -247,7 +256,7 @@ class RunObservationsMixin:
                 raise RuntimeError("PCAP evidence manifest is outside the protected run")
             try:
                 verified,raw,manifest=self._verified_manifest_snapshot(
-                    manifest_path,status)
+                    manifest_path, status, run_id, record)
                 if manifest.get("pcapCaptureRequested") is not True:
                     raise ValueError("the independently verified run never requested PCAP")
                 binding = match_probe_bindings(manifest.get("probeSourceBinding"), binding)
@@ -329,7 +338,7 @@ class RunObservationsMixin:
                     or not manifest_path.resolve().is_relative_to(evidence_root.resolve())):
                 raise RuntimeError("manifest is outside the protected run evidence")
             try:
-                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, record["status"])
+                verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, record["status"], run_id, record)
                 results = manifest_path.parent / "results"
                 if results.is_symlink() or not results.is_dir():
                     raise ValueError("verified results directory is unavailable")
