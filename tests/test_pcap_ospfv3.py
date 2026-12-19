@@ -21,7 +21,7 @@ def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1
     pseudo = source + destination + struct.pack("!I3xB", len(ospf), 89)
     checksum_data = pseudo + ospf
     if len(checksum_data) % 2:
-        checksum_data += b"\\0"
+        checksum_data += b"\0"
     total = sum(value[0] for value in struct.iter_unpack("!H", checksum_data))
     while total >> 16:
         total = (total & 0xFFFF) + (total >> 16)

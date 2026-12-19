@@ -14,7 +14,7 @@ from .pcap_ndp import inspect_ndp_capture
 
 def _checksum_valid(data: bytes) -> bool:
     if len(data) % 2:
-        data += b"\\0"
+        data += b"\0"
     total = sum(value[0] for value in struct.iter_unpack("!H", data))
     while total >> 16:
         total = (total & 0xFFFF) + (total >> 16)
