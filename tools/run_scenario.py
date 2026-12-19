@@ -184,16 +184,22 @@ def main() -> int:
     expectations_path = args.expectations.resolve()
     inventory_path = args.inventory.resolve()
     engine_root = args.engine_root.resolve()
-    source_document_bytes = document_path.read_bytes()
-    source_expectations_bytes = expectations_path.read_bytes()
-    document = json.loads(source_document_bytes.decode("utf-8"))
-    expectations = json.loads(source_expectations_bytes.decode("utf-8"))
+    try:
+        source_document_bytes = read_bounded_regular_bytes(document_path, MAX_ENGINE_FILE_BYTES)
+        source_expectations_bytes = read_bounded_regular_bytes(expectations_path, MAX_ENGINE_FILE_BYTES)
+        document = loads_strict(source_document_bytes.decode("utf-8"))
+        expectations = loads_strict(source_expectations_bytes.decode("utf-8"))
+        if not isinstance(document, dict) or not isinstance(expectations, dict):
+            raise ValueError("scenario inputs must be JSON objects")
+    except (OSError, ValueError) as error:
+        parser.error(f"invalid scenario inputs: {error}")
     source_document_sha = hashlib.sha256(source_document_bytes).hexdigest()
     source_expectations_sha = hashlib.sha256(source_expectations_bytes).hexdigest()
     scenario_binding = bind_scenario_sources(
         document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
     )
-    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    inventory = loads_strict(inventory_path.read_text(encoding="utf-8"), validate_complexity=False)
+    initial_sources = {name: sha256(ROOT / name) for name in EVIDENCE_SOURCE_FILES}
     probe_source_binding = None
     probe_source_bytes = None
     if args.probe_source_document:
@@ -248,8 +254,10 @@ def main() -> int:
     extension_data: dict[str, Any] | None = None
     if args.extensions:
         extension_path = args.extensions.resolve()
-        extension_data = json.loads(extension_path.read_text(encoding="utf-8"))
-        if extension_data.get("schemaVersion") != 1 or not isinstance(extension_data.get("extensions"), list):
+        extension_bytes = read_bounded_regular_bytes(extension_path, MAX_ENGINE_FILE_BYTES)
+        extension_data = loads_strict(extension_bytes.decode("utf-8"))
+        if (not isinstance(extension_data, dict) or type(extension_data.get("schemaVersion")) is not int
+                or extension_data["schemaVersion"] != 1 or not isinstance(extension_data.get("extensions"), list)):
             parser.error("extension manifest must use schemaVersion 1 and contain an extensions array")
         build_engine = extension_data.get("engine", {})
         if (
@@ -321,7 +329,7 @@ def main() -> int:
     archived_extension_manifest = None
     if args.extensions:
         archived_extension_manifest = run_root / "extension-manifest.json"
-        shutil.copyfile(args.extensions.resolve(), archived_extension_manifest)
+        archived_extension_manifest.write_bytes(extension_bytes)
     for extension_index, item in enumerate(selected_extensions):
         archive_root = run_root / "extensions" / f"{extension_index}-{item['name']}"
         archive_root.mkdir(parents=True, exist_ok=True)
@@ -346,9 +354,26 @@ def main() -> int:
     ini_file.write_text(generated.ini_source, encoding="utf-8")
     compile_manifest_file = run_root / "compile-manifest.json"
     compile_manifest_file.write_bytes(generated.compile_manifest_bytes)
-    compile_manifest_sha = sha256(compile_manifest_file)
-    (run_root / "document.json").write_text(json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-    (run_root / "expectations.json").write_text(json.dumps(expectations, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    # Pin the exact compiler inputs and outputs before launching the engine.
+    def input_digest(data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+
+    compile_manifest_sha = input_digest(generated.compile_manifest_bytes)
+    input_hashes = {
+        "source-document.json": source_document_sha,
+        "source-expectations.json": source_expectations_sha,
+        "compile-manifest.json": compile_manifest_sha,
+        generated.ned_path: input_digest(generated.ned_source.encode("utf-8")),
+        "omnetpp.ini": input_digest(generated.ini_source.encode("utf-8")),
+    }
+    for name, value in (("document.json", document), ("expectations.json", expectations)):
+        encoded = (json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+        (run_root / name).write_bytes(encoded)
+        input_hashes[name] = input_digest(encoded)
+    if probe_source_archive is not None:
+        input_hashes["probe-source-document.json"] = input_digest(probe_source_bytes)
+    if archived_extension_manifest is not None:
+        input_hashes["extension-manifest.json"] = input_digest(extension_bytes)
     result_dir = run_root / "results"
     result_dir.mkdir()
 
@@ -486,6 +511,11 @@ def main() -> int:
     raw_artifact_error = None
     try:
         raw_hashes = hash_regular_run_files(run_root)
+        for name, expected in input_hashes.items():
+            if raw_hashes.get(name) != expected:
+                raise ValueError("engine input missing or changed during execution: " + name)
+        if any(sha256(ROOT / name) != expected for name, expected in initial_sources.items()):
+            raise ValueError("evidence source changed during execution")
     except (OSError, ValueError, RuntimeError) as error:
         raw_hashes = {}
         raw_artifact_error = str(error)
@@ -567,8 +597,8 @@ def main() -> int:
         )
     archived_document_path = run_root / "document.json"
     archived_expectations_path = run_root / "expectations.json"
-    document_sha = sha256(archived_document_path)
-    expectations_sha = sha256(archived_expectations_path)
+    document_sha = input_hashes[archived_document_path.name]
+    expectations_sha = input_hashes[archived_expectations_path.name]
     scenario_definition_sha = hashlib.sha256(f"{document_sha}:{expectations_sha}".encode("ascii")).hexdigest()
     engine_identity = {
         "inetLibrarySha256": sha256(library),
@@ -601,10 +631,7 @@ def main() -> int:
         **provenance,
         "simCommit": provenance["commitSha"],
         "timestampUtc": timestamp_utc,
-        "sourceSha256": {
-            str(path.relative_to(ROOT)): sha256(path)
-            for path in (ROOT / relative for relative in EVIDENCE_SOURCE_FILES)
-        },
+        "sourceSha256": initial_sources,
         "seed": document_seed(document),
         "scenarioId": document.get("id"),
         "scenarioBinding": scenario_binding,
@@ -642,7 +669,7 @@ def main() -> int:
             }
             for item in selected_extensions
         ],
-        "extensionManifestSha256": sha256(archived_extension_manifest) if archived_extension_manifest else None,
+        "extensionManifestSha256": input_hashes.get("extension-manifest.json"),
         "timedOut": timed_out,
         "cancelled": cancelled,
         "resourceLimited": resource_limited,
@@ -662,12 +689,12 @@ def main() -> int:
         "exitCode": exit_code,
         "documentSha256": document_sha,
         "expectationsSha256": expectations_sha,
-        "sourceDocumentSha256": sha256(source_document_archive),
-        "sourceExpectationsSha256": sha256(source_expectations_archive),
-        "nedSha256": sha256(ned_file),
-        "networkNedSha256": sha256(ned_file),
-        "iniSha256": sha256(ini_file),
-        "configIniSha256": sha256(ini_file),
+        "sourceDocumentSha256": source_document_sha,
+        "sourceExpectationsSha256": source_expectations_sha,
+        "nedSha256": input_hashes[generated.ned_path],
+        "networkNedSha256": input_hashes[generated.ned_path],
+        "iniSha256": input_hashes["omnetpp.ini"],
+        "configIniSha256": input_hashes["omnetpp.ini"],
         "compileManifestSha256": compile_manifest_sha,
         "assertions": assertions,
         "assertionResults": assertions,
@@ -681,7 +708,7 @@ def main() -> int:
         "rawFilesSha256": raw_hashes,
         **({
             "probeSourceBinding": probe_source_binding,
-            "probeSourceDocumentSha256": sha256(probe_source_archive),
+            "probeSourceDocumentSha256": input_hashes["probe-source-document.json"],
         } if probe_source_archive is not None else {}),
     }
     manifest_sha256 = publish_manifest(run_root, manifest)
