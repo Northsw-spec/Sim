@@ -438,6 +438,17 @@ def main() -> int:
         reports.append(report)
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+    # Only gPTP generates traffic in this tree. Require actual cable reception
+    # and inspect native counters without inferring clock accuracy from them.
+    timing = json.loads((ROOT / "examples/gptp-chain.json").read_text(encoding="utf-8"))
+    reports.append(_verified_case(
+        "gptp-chain", timing, {"schemaVersion": 1, "assertions": [
+            {"moduleId": node, "moduleSuffix": "gptp",
+             "scalar": "packetDropNotAddressedToUs:count", "operator": "=", "value": 0}
+            for node in ("bridge-a", "bridge-b", "bridge-c")
+        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
+        timeout=args.timeout, record_eventlog=True,
+    ))
     if len({item["commitSha"] for item in reports}) != 1:
         raise RuntimeError("mixed protocol source commit differs across cases")
     if (reports[0]["seed"] != reports[1]["seed"]
@@ -448,7 +459,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), and VLAN+RSTP+IPv4+ICMP, with negative controls",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, and gPTP cable reception",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

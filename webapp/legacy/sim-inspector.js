@@ -210,6 +210,54 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function timingTreeEditor(box,source){
+    const kind="network.layer2.gptp";
+    const member=f=>f.kind===kind&&f.kindVersion===1;
+    const doc=state.document;
+    const switches=doc.elements.filter(e=>e.kind==="network.device"&&
+      e.properties.binding?.nedType==="inet.node.ethernet.EthernetSwitch");
+    const selected=new Set(doc.facts.filter(member).map(f=>f.ownerId));
+    const clock=doc.facts.find(f=>member(f)&&f.data.grandmaster);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="gPTP · IEEE 802.1AS";
+    panel.append(title);
+    box.append(panel);
+    const info=document.createElement("p");
+    info.textContent=(clock?"Huvudklocka nu är "+clock.ownerId+". ":"")+
+      "Välj minst två switchar i ett sammanhängande träd utan slingor. "+
+      "Den markerade switchen blir huvudklocka när du sparar. Maximal simuleringstid är 9 200 s.";
+    panel.append(info);
+    const choices=[];
+    for(const node of switches){
+      const label=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="checkbox";
+      input.checked=node.id===source.id||!selected.size||selected.has(node.id);
+      input.disabled=node.id===source.id;
+      label.append(input," "+(node.properties.label||node.id)+(input.disabled?" (huvudklocka)":""));
+      panel.append(label,document.createElement("br"));
+      choices.push([node.id,input]);
+    }
+    action(panel,"Spara gPTP-träd",()=>{
+      const ids=choices.filter(([,input])=>input.checked).map(([id])=>id);
+      if(ids.length<2)throw Error("Välj minst två switchar.");
+      return changeSource(d=>{
+        const prior=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
+        d.facts=d.facts.filter(f=>!member(f));
+        for(const ownerId of ids){
+          const fact=prior.get(ownerId)??{id:"gptp-"+crypto.randomUUID().replaceAll("-",""),
+            kind,kindVersion:1,ownerId,references:[]};
+          fact.data={grandmaster:ownerId===source.id};
+          d.facts.push(fact);
+        }
+      });
+    });
+    if(selected.size)action(panel,"Ta bort hela gPTP-trädet",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!member(f));
+    }));
+  }
+
   function spanningTreeEditor(box,source){
     const kind="network.layer2.stp.instance";
     const isInstance=f=>f.kind===kind&&f.kindVersion===1;
@@ -370,8 +418,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
-    if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch")
+    if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
       spanningTreeEditor(box,source);
+      timingTreeEditor(box,source);
+    }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
       sctpEditor(box,source);
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]

@@ -13,6 +13,7 @@
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
+    "network.layer2.gptp@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
@@ -676,16 +677,18 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 6,
+      "expectedCases": 7,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
       ],
       "requiredCaseIds": [
+        "gptp-chain",
         "ospf-instance-v2-icmp-positive",
         "ospf-multiarea-abr-icmp-positive"
       ],
       "allCaseIds": [
+        "gptp-chain",
         "ospf-icmp-positive",
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-positive",
