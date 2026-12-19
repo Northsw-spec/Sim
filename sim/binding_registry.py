@@ -415,7 +415,7 @@ GRAPH_BINDINGS = (
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
     ),
     GraphBindingContract(
-        id=gpsr.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({gpsr.KIND + "@1"}),
+        id=gpsr.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({gpsr.KIND + "@1", gpsr.DSDV + "@1"}),
         renderer=gpsr.project, requires=frozenset({IPV4_BINDING_ID}),
         setting_prefixes=frozenset({"routing."}),
         setting_source_contract=gpsr.source_settings,

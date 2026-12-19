@@ -719,6 +719,67 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function setManetProtocol(d,source,kind,data){
+    const shared=["network.routing.gpsr","network.routing.dsdv"];
+    const targets=new Set([source.id]);
+    for(const fact of d.facts){
+      if(fact.kindVersion===1&&shared.includes(fact.kind)&&fact.kind!==kind)
+        targets.add(fact.ownerId);
+    }
+    for(const node of d.elements){
+      if(targets.has(node.id))node.properties.binding.nedType="inet.node.inet.ManetRouter";
+    }
+    for(const fact of d.facts){
+      if(!targets.has(fact.ownerId)||fact.kindVersion!==1||
+         !(shared.includes(fact.kind)||fact.kind==="network.routing.aodv"))continue;
+      fact.kind=kind;fact.data={...data};
+      targets.delete(fact.ownerId);
+    }
+    for(const ownerId of targets)d.facts.push({
+      id:"manet-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,ownerId,
+      data:{...data},references:[]
+    });
+  }
+
+  function dsdvEditor(box,source){
+    const kind="network.routing.dsdv";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===source.id;
+    const facts=state.document.facts;
+    const current=facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="DSDV · proaktiv routing";
+    panel.append(title);box.append(panel);
+    paragraph(panel,"Noden lär sig vägar via återkommande HELLO-meddelanden. INET stöder inte fullständiga tabelluppdateringar.");
+    const seconds=(text,value,min,max)=>{
+      const row=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="number";input.required=true;input.className="control";
+      input.min=String(min);input.max=String(max);input.value=String(value);
+      row.append(text,input);panel.append(row);
+      return input;
+    };
+    const hello=seconds("HELLO-intervall (s)",current?.data.helloSeconds??2,1,60);
+    const lifetime=seconds("Ruttens livslängd (s)",current?.data.lifetimeSeconds??8,2,600);
+    const gpsr=facts.filter(f=>f.kind==="network.routing.gpsr");
+    const aodv=facts.some(f=>f.ownerId===source.id&&f.kind==="network.routing.aodv");
+    if(gpsr.length)paragraph(panel,"Bytet gäller vald nod och alla GPSR-noder. De får samma tidsinställningar.");
+    const save=gpsr.length?"Byt alla GPSR-noder och vald nod till DSDV":
+      current?"Uppdatera DSDV":aodv?"Ersätt AODV med DSDV på noden":"Aktivera DSDV";
+    action(panel,save,()=>{
+      if(!hello.reportValidity()||!lifetime.reportValidity())return;
+      if(lifetime.valueAsNumber<=hello.valueAsNumber)
+        throw Error("Ruttens livslängd måste överstiga HELLO-intervallet.");
+      return changeSource(d=>setManetProtocol(d,source,kind,{
+        helloSeconds:hello.valueAsNumber,lifetimeSeconds:lifetime.valueAsNumber
+      }));
+    });
+    if(current)action(panel,"Stäng av DSDV och återgå till AdhocHost",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+      d.elements.find(e=>e.id===source.id).properties.binding.nedType="inet.node.inet.AdhocHost";
+    }));
+  }
+
   function gpsrEditor(box,source){
     const kind="network.routing.gpsr";
     const owned=f=>f.ownerId===source.id&&f.kindVersion===1;
@@ -747,21 +808,16 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     const beacon=seconds("Intervall för positionsmeddelanden (s)",current?.data.beaconSeconds??1,1,60);
     const validity=seconds("Grannpostens giltighetstid (s)",current?.data.validitySeconds??5,2,600);
     const replacing=state.document.facts.some(aodv);
-    action(panel,current?"Uppdatera GPSR":replacing?"Ersätt AODV med GPSR på noden":"Aktivera GPSR",()=>{
+    const dsdv=state.document.facts.some(f=>f.kind==="network.routing.dsdv");
+    const save=dsdv?"Byt alla DSDV-noder och vald nod till GPSR":
+      current?"Uppdatera GPSR":replacing?"Ersätt AODV med GPSR på noden":"Aktivera GPSR";
+    action(panel,save,()=>{
       if(!beacon.reportValidity()||!validity.reportValidity())return;
       if(validity.valueAsNumber<2*beacon.valueAsNumber)
         throw Error("Giltighetstiden måste täcka minst två intervall.");
-      return changeSource(d=>{
-        const node=d.elements.find(e=>e.id===source.id);
-        node.properties.binding.nedType="inet.node.inet.ManetRouter";
-        d.facts=d.facts.filter(f=>!aodv(f));
-        const data={planarization:graph.value,beaconSeconds:beacon.valueAsNumber,
-          validitySeconds:validity.valueAsNumber};
-        const fact=d.facts.find(matches);
-        if(fact)fact.data=data;
-        else d.facts.push({id:"gpsr-"+crypto.randomUUID().replaceAll("-",""),
-          kind,kindVersion:1,ownerId:source.id,data,references:[]});
-      });
+      return changeSource(d=>setManetProtocol(d,source,kind,{
+        planarization:graph.value,beaconSeconds:beacon.valueAsNumber,validitySeconds:validity.valueAsNumber
+      }));
     });
     if(current)action(panel,"Stäng av GPSR och återgå till AdhocHost",()=>changeSource(d=>{
       d.facts=d.facts.filter(f=>!matches(f));
@@ -829,8 +885,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       });
     });
     if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")aodvEditor(box,source);
-    if(["inet.node.inet.AdhocHost","inet.node.inet.ManetRouter"].includes(source.properties?.binding?.nedType))
+    if(["inet.node.inet.AdhocHost","inet.node.inet.ManetRouter"].includes(source.properties?.binding?.nedType)){
       gpsrEditor(box,source);
+      dsdvEditor(box,source);
+    }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
       spanningTreeEditor(box,source);
       mrpEditor(box,source);

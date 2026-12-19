@@ -29,14 +29,25 @@ class Shape:
 GATE = Shape((("gate", str), ("index", int)), ("gate", "index"), True, True)
 
 
+def _valid_owner_requirement(value):
+    if value is None:
+        return True
+    options = value if type(value) is frozenset else (value,)
+    return bool(options) and all(
+        type(item) is tuple and len(item) == 2 and isinstance(item[0], str)
+        and item[0].strip() and type(item[1]) is int and item[1] >= 1
+        for item in options
+    )
+
+
 @dataclass(frozen=True)
 class LogicalContract:
     id: str
     inet_version: str
     media_kind: str
     shape: Shape
-    # Each model has its own optional required (fact kind, version).
-    owners: tuple[tuple[str, tuple[str, int] | None], ...]
+    # A model may require one fact, or exactly one of several alternatives.
+    owners: tuple[tuple[str, tuple[str, int] | frozenset[tuple[str, int]] | None], ...]
     resolver: Callable[[str, Mapping, Mapping, Mapping], str]
 
     def resolve(self, owner, node, binding, facts, inventory):
@@ -47,7 +58,10 @@ class LogicalContract:
         if model not in requirements:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "unsupported interface owner")
         required = requirements[model]
-        if required and (owner, *required) not in facts:
+        if isinstance(required, frozenset):
+            if sum((owner, *option) in facts for option in required) != 1:
+                raise DocumentError("NOT_SEMANTICALLY_BOUND", "select exactly one interface owner protocol")
+        elif required and (owner, *required) not in facts:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "missing interface owner fact")
         try:
             name = self.resolver(model, binding, node, inventory)
@@ -161,10 +175,7 @@ def registry(physical, logical, version):
                 or len(set(shape.identity)) != len(shape.identity)
                 or not set(shape.identity) <= fields.keys()
                 or any(not isinstance(model, str) or not model.strip()
-                       or (fact is not None and
-                           (type(fact) is not tuple or len(fact) != 2
-                            or not isinstance(fact[0], str) or not fact[0].strip()
-                            or type(fact[1]) is not int or fact[1] < 1))
+                       or not _valid_owner_requirement(fact)
                        for model, fact in entry.owners)
                 or len({model for model, _fact in entry.owners}) != len(entry.owners)
                 or not callable(entry.resolver)):

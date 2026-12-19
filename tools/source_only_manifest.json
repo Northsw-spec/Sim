@@ -50,6 +50,7 @@
     "docs/verification.md",
     "examples/aodv-wlan.json",
     "examples/cfm-continuity.json",
+    "examples/dsdv-wlan.json",
     "examples/eigrp-transit.json",
     "examples/gpsr-wlan.json",
     "examples/gptp-chain.json",

@@ -54,7 +54,8 @@ def resolve_wlan_interface(
 INFRASTRUCTURE_KIND = "network.wlan.infrastructure"
 WLAN_CONTRACT = LogicalContract(
     BINDING_ID, INET_VERSION, WLAN_MEDIA, Shape((("wlanIndex", int),), ("wlanIndex",)),
-    ((MANET_ROUTER, ("network.routing.gpsr", 1)), (ADHOC_HOST, None), (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
+    ((MANET_ROUTER, frozenset({("network.routing.gpsr", 1), ("network.routing.dsdv", 1)})),
+     (ADHOC_HOST, None), (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
      (ACCESS_POINT, (INFRASTRUCTURE_KIND, 1))), resolve_wlan_interface,
 )
 WLAN_NODE_TYPES = frozenset(dict(WLAN_CONTRACT.owners))

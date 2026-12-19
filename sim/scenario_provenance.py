@@ -119,6 +119,7 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_sctp_binding.py",
     "examples/aodv-wlan.json",
     "examples/cfm-continuity.json",
+    "examples/dsdv-wlan.json",
     "examples/eigrp-transit.json",
     "examples/gpsr-wlan.json",
     "examples/gptp-chain.json",

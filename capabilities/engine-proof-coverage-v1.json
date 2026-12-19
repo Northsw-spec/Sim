@@ -23,6 +23,7 @@
     "network.nat.ipv4.static-map@1",
     "network.routing.aodv@1",
     "network.routing.bgpv4.instance@1",
+    "network.routing.dsdv@1",
     "network.routing.eigrp@1",
     "network.routing.gpsr@1",
     "network.routing.ospfv2.area@1",
@@ -687,7 +688,7 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 16,
+      "expectedCases": 17,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
@@ -701,6 +702,7 @@
         "cfm-continuity",
         "aodv-wlan",
         "gpsr-wlan",
+        "dsdv-wlan",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
@@ -715,6 +717,7 @@
         "cfm-continuity",
         "aodv-wlan",
         "gpsr-wlan",
+        "dsdv-wlan",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",
