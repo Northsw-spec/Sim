@@ -97,6 +97,7 @@ from . import inet_snmp_binding as snmp
 from . import inet_syslog_binding as syslog
 from . import inet_tftp_binding as tftp
 from . import inet_stun_binding as stun
+from . import inet_sip_binding as sip
 from . import inet_rtp_binding as rtp
 from . import inet_mdns_binding as mdns
 from . import inet_bfd_binding as bfd
@@ -322,6 +323,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=stun.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({stun.APP}),
+    ),
+    GraphBindingContract(
+        id=sip.BINDING_ID, inet_version=INET_VERSION, kinds=sip.KINDS,
+        renderer=sip.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=sip.source_apps,
+        setting_source_contract=sip.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({sip.APP}),
     ),
     GraphBindingContract(
         id=rtp.BINDING_ID, inet_version=INET_VERSION, kinds=rtp.KINDS,

@@ -11678,6 +11678,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimSip.cc",
+      "cppSourceSha256": "438c0d07351624f0ffeeadf8ab7425b2b3e95b584edc6018ea1cbde7b4146e89",
+      "extension": "SimSip",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSip.ned",
+      "nedSourceSha256": "b2a5bdefeb9d8e162641d44d3b3d7dcc286f2d8b520078cd4a47af65bed1d053",
+      "scope": "Direct SIP OPTIONS over IPv4 UDP, 200 or 503, silent endpoint, request retransmissions and timeout. No registration, proxy, authentication or call setup.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSip",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimRtp.cc",
       "cppSourceSha256": "497d0ab48e09e2449189007ffd10ba06b3caa43e384095897260f07ae838fb56",
       "extension": "SimRtp",
