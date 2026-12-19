@@ -837,6 +837,29 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("bgpOpenIdentifierObservations") != open_identifiers:
                     _fail("BGP OPEN identifier report differs from hash-bound INET logs")
+            if name == "v3-ripv2-evidence":
+                from sim.verified_ripv2_routes import verify_ripv2_route_state
+                from tools.typed_v3_ripv2_fixture import ripv2_direct_pair_document
+                from tools.typed_v3_ripv2_fixture import ripv2_expectations
+                positive = identity == "typed-v3-ripv2-direct-pair-positive"
+                if identity not in {
+                        "typed-v3-ripv2-direct-pair-positive",
+                        "typed-v3-ripv2-peer-interface-disabled"}:
+                    _fail("unknown RIPv2 evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ripv2_direct_pair_document(
+                    disable_router_a_peer=not positive,
+                )
+                expected_assertions = ripv2_expectations(expect_delivery=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("RIPv2 source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ripv2_route_state(
+                    original.parent, _json(original), document,
+                )
+                if case.get("ripv2RouteObservations") != observations:
+                    _fail("RIPv2 report differs from independently replayed INET route state")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)

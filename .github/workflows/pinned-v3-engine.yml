@@ -133,6 +133,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-bgp-evidence" \
             --timeout 80
+      - name: Verify bounded native RIPv2 route learning with causal NoRIP control
+        run: |
+          python3 tools/run_v3_ripv2_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ripv2-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \

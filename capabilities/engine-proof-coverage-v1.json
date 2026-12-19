@@ -15,6 +15,8 @@
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.routing.bgpv4.instance@1",
+    "network.routing.ripv2.instance@1",
+    "network.routing.ripv2.interface@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
@@ -40,6 +42,7 @@
   "proofSourceSuiteIds": [
     "v3-bgp-evidence",
     "v3-compound-evidence",
+    "v3-ripv2-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
@@ -821,6 +824,112 @@
               "count": 1
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "v3-ripv2-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-ripv2-direct-pair-positive"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ripv2-peer-interface-disabled"
+      ],
+      "allCaseIds": [
+        "typed-v3-ripv2-direct-pair-positive",
+        "typed-v3-ripv2-peer-interface-disabled"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-ripv2-direct-pair-positive": {
+          "documentId": "typed-v3-ripv2-direct-pair-positive",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ripv2.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-ethg-0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-ethg-1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-ethg-0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-ethg-1",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-ripv2-peer-interface-disabled": {
+          "documentId": "typed-v3-ripv2-peer-interface-disabled",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ripv2.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-ethg-0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-ethg-1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-ethg-0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripv2.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-ethg-1",
+              "count": 1
+            }
+          ],
+          "events": []
         }
       }
     }

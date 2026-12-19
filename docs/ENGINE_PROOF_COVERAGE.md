@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**33 executable fact kinds**, **21 source-owned suites** and
-**118 mandatory native cases**. These numbers define required evidence and
+**35 executable fact kinds**, **22 source-owned suites** and
+**120 mandatory native cases**. These numbers define required evidence and
 do not certify an unverified revision. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
@@ -79,6 +79,14 @@ test-file names.
   peer `connectRetryTime` values to avoid simultaneous active-open collisions.
   iBGP, policy filters, multipath, redistribution, alternate-path failover,
   IPv6/MP-BGP and general BGP/RFC conformance are out of scope.
+- A bounded RIPv2 @1 adapter registers separate router-timer and interface
+  policy facts. Its required positive case checks learned-route state and ICMP
+  delivery. A causal negative case disables RIP on one explicitly typed peer
+  interface while preserving the source topology and traffic. Independent
+  replay checks the original hash-bound INET `.rt` file. Until the mandatory
+  exact-HEAD pinned run passes, registration and source tests do not count as
+  verified RIPv2 behavior. RIPng, broader topologies, route expiry and general
+  RFC 2453 conformance remain out of scope.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native

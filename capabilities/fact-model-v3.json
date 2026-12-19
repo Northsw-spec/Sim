@@ -24,6 +24,34 @@
         "peer-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
       }
     },
+    "network.routing.ripv2.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": [
+        "startupTime", "updateInterval", "routeExpiryTime", "routePurgeTime",
+        "holdDownTime", "triggeredUpdate", "triggeredUpdateDelay"
+      ],
+      "fields": {
+        "startupTime": {"type": "duration"},
+        "updateInterval": {"type": "duration"},
+        "routeExpiryTime": {"type": "duration"},
+        "routePurgeTime": {"type": "duration"},
+        "holdDownTime": {"type": "duration"},
+        "triggeredUpdate": {"type": "boolean"},
+        "triggeredUpdateDelay": {"type": "duration"}
+      },
+      "roles": {}
+    },
+    "network.routing.ripv2.interface@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["metric", "mode"],
+      "fields": {
+        "metric": {"type": "integer", "minimum": 1, "maximum": 15},
+        "mode": {"type": "string", "enum": [
+          "NoRIP", "NoSplitHorizon", "SplitHorizon", "SplitHorizonPoisonedReverse"
+        ]}
+      },
+      "roles": {}
+    },
     "network.service.dns-server@2": {
       "ownerKinds": ["network.device"],
       "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],
