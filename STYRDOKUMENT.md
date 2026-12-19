@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-> **Aktuell statusuppdatering 2026-12-19:** PR #6 squash-mergades till `main@ba3560b40fe81958831dad29b1c3b9c134641ba5` efter ägarens villkorade mergebeslut och godkända exact-head-kontroller. P1 är fortsatt IN_PROGRESS och P3 NOT_STARTED. Den tillfälliga grenen har tagits bort. Post-merge-bygget och native-provet passerade, men main-only-attesteringen misslyckades på grund av felaktig artefaktkatalog i verifieringssteget. Rotorsak och en avgränsad uppföljningsfix finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Fortsätt enligt en-branch-policyn. Detta är inte ett godkännande att mergea uppföljningen eller ändra fas/skydd. Varje merge kräver nytt uttryckligt ägarbeslut.
+> **Aktuell statusuppdatering den 2026-12-19.** PR #6 squash-mergades till `main@ba3560b40fe81958831dad29b1c3b9c134641ba5` efter ägarens villkorade mergebeslut och godkända exact-head-kontroller. P1 är fortsatt IN_PROGRESS och P3 NOT_STARTED. Den tillfälliga grenen har tagits bort. Post-merge-bygget och native-provet passerade, men main-only-attesteringen misslyckades på grund av felaktig artefaktkatalog i verifieringssteget. Rotorsak och en avgränsad uppföljningsfix finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Fortsätt enligt en-branch-policyn. Detta är inte ett godkännande att mergea uppföljningen eller ändra fas/skydd. Varje merge kräver nytt uttryckligt ägarbeslut.
 >
 
 

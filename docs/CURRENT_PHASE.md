@@ -9,7 +9,7 @@
 
 Basen är `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`. PR #6 squash-mergades till `main` med denna SHA efter godkända exact-head-kontroller. Funktionsgrenen raderades. Vid live-kontrollen efter raderingen, före uppföljningen, fanns endast den skyddade `main`-branchen och inga öppna PR:er. P1 är fortfarande `IN_PROGRESS`, P3 är `NOT_STARTED`, och ruleset 29378914 är oförändrat.
 
-Post-merge-kontroller på exakt `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`:
+Post-merge-kontroller genomfördes på exakt `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`.
 
 - [Static CI 50487470858](https://github.com/Northsw-spec/Sim/actions/runs/50487470858) — **PASS**.
 - [Pinned OMNeT++/INET 50487470813](https://github.com/Northsw-spec/Sim/actions/runs/50487470813) — **PASS**.
