@@ -89,14 +89,14 @@ def source_settings(document, plan, inventory):
 
 def project(document, plan, inventory):
     routers = _routers(document)
-    dense = pim.policies(document)
-    if not routers and not dense:
+    pim_routers = pim.policies(document)
+    if not routers and not pim_routers:
         return plan
     ports = _ports(document, inventory)
     addressed = {port["parentId"] for port in ports.values()}
     nodes = {n.identity: n for n in plan.nodes}
     settings = list(plan.settings)
-    for owner in sorted(routers.keys() | dense.keys()):
+    for owner in sorted(routers.keys() | pim_routers.keys()):
         node = nodes.get(owner)
         if node is None or node.ned_type != ROUTER or owner not in addressed:
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "IGMP and PIM require an addressed Ethernet router")
@@ -106,7 +106,7 @@ def project(document, plan, inventory):
         ):
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "conflicting raw multicast configuration")
         parameters = {**node.parameters, "multicastForwarding": True}
-        if owner in dense:
+        if owner in pim_routers:
             parameters["hasPim"] = True
         nodes[owner] = replace(node, parameters=parameters)
         if owner not in routers:

@@ -461,15 +461,16 @@ def main() -> int:
     ))
     # Observe the control topology only. Cable activity is not a claim of
     # multicast payload delivery or successful pruning.
-    transit = json.loads((ROOT / "examples/pim-dm-transit.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "pim-dm-transit", transit, {"schemaVersion": 1, "assertions": [
-            {"moduleId": node, "moduleSuffix": "ipv4.ip",
-             "scalar": "packetDropForwardingDisabled:count", "operator": "=", "value": 0}
-            for node in ("router", "routerb")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout, record_eventlog=True,
-    ))
+    for topology in ("pim-dm-transit", "pim-sm-transit"):
+        transit = json.loads((ROOT / "examples" / (topology + ".json")).read_text(encoding="utf-8"))
+        reports.append(_verified_case(
+            topology, transit, {"schemaVersion": 1, "assertions": [
+                {"moduleId": node, "moduleSuffix": "ipv4.ip",
+                 "scalar": "packetDropForwardingDisabled:count", "operator": "=", "value": 0}
+                for node in ("router", "routerb")
+            ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
+            timeout=args.timeout, record_eventlog=True,
+        ))
     if len({item["commitSha"] for item in reports}) != 1:
         raise RuntimeError("mixed protocol source commit differs across cases")
     if (reports[0]["seed"] != reports[1]["seed"]
@@ -480,7 +481,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 and PIM-DM cable reception",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 and PIM-DM/SM cable reception",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

@@ -161,26 +161,64 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
   }
   function pimPort(section,port,active){
-    const kind="network.routing.pim-dm";
-    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.parentId&&
-      f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
-    const current=state.document.facts.find(matches);
-    if(current)action(section,"Stäng av PIM-DM på porten",()=>changeSource(d=>{
+    const dense="network.routing.pim-dm", sparse="network.routing.pim-sm";
+    const isSparse=f=>f.kind===sparse&&f.kindVersion===1;
+    const matches=f=>(isSparse(f)||(f.kind===dense&&f.kindVersion===1))&&
+      f.ownerId===port.parentId&&f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
+    const facts=state.document.facts;
+    const current=facts.find(matches);
+    const rp=facts.find(isSparse)?.data.rpAddress;
+    const candidates=new Set([port.id]);
+    for(const f of facts.filter(isSparse)){
+      for(const ref of f.references)if(ref.role==="interface")candidates.add(ref.targetId);
+    }
+    const addresses=facts.filter(f=>f.kind==="network.ipv4.address"&&candidates.has(f.ownerId));
+    function protectRp(d){
+      if(d.facts.some(f=>f.kind==="network.ipv4.address"&&f.ownerId===port.id&&
+        f.data.address===rp)&&d.facts.some(f=>isSparse(f)&&!matches(f)))
+        throw Error("Välj först en annan mötespunkt på en kvarvarande PIM-SM-port.");
+    }
+    if(current)action(section,"Stäng av PIM på porten",()=>changeSource(d=>{
+      protectRp(d);
       d.facts=d.facts.filter(f=>!matches(f));
     }));
     if(!active)return;
-    const label=document.createElement("label");
+    const mode=document.createElement("select");
+    mode.setAttribute("aria-label","PIM-läge");
+    mode.add(new Option("PIM-DM",dense));
+    mode.add(new Option("PIM-SM",sparse));
+    mode.value=current?.kind??dense;
+    const refreshLabel=document.createElement("label");
     const refresh=document.createElement("input");
     refresh.type="checkbox";
     refresh.checked=current?.data.stateRefresh??false;
-    label.append(refresh," PIM-DM State Refresh");
-    section.append(label);
-    action(section,current?"Uppdatera PIM-DM":"Aktivera PIM-DM på porten",()=>changeSource(d=>{
-      const existing=d.facts.find(matches);
-      if(existing)existing.data.stateRefresh=refresh.checked;
-      else d.facts.push({id:"pim-"+crypto.randomUUID().replaceAll("-",""),
-        kind,kindVersion:1,ownerId:port.parentId,data:{stateRefresh:refresh.checked},
-        references:[{role:"interface",targetId:port.id}]});
+    refreshLabel.append(refresh," State Refresh");
+    const rpLabel=document.createElement("label");
+    const select=document.createElement("select");
+    for(const f of addresses)
+      select.add(new Option(f.data.address+" · "+f.ownerId,f.data.address));
+    if(rp&&addresses.some(f=>f.data.address===rp))select.value=rp;
+    rpLabel.append("Gemensam mötespunkt (RP) för alla PIM-SM-portar",select);
+    function showMode(){
+      refreshLabel.hidden=mode.value!==dense;
+      rpLabel.hidden=mode.value!==sparse;
+    }
+    mode.addEventListener("change",showMode);
+    showMode();
+    section.append(mode,refreshLabel,rpLabel);
+    action(section,"Spara PIM på porten",()=>changeSource(d=>{
+      if(mode.value===dense)protectRp(d);
+      let fact=d.facts.find(matches);
+      if(!fact){
+        fact={id:"pim-"+crypto.randomUUID().replaceAll("-",""),kindVersion:1,
+          ownerId:port.parentId,references:[{role:"interface",targetId:port.id}]};
+        d.facts.push(fact);
+      }
+      fact.kind=mode.value;
+      if(mode.value===sparse){
+        if(!select.value)throw Error("Välj en IPv4-adress för mötespunkten.");
+        for(const member of d.facts.filter(isSparse))member.data={rpAddress:select.value};
+      }else fact.data={stateRefresh:refresh.checked};
     }));
   }
 
@@ -541,10 +579,17 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
           if(!parts)throw Error("IPv4/CIDR krävs, t.ex. 10.77.0.1/24.");
           return changeSource(d=>{
             const f=d.facts.find(x=>x.id===fact.id);
+            for(const member of d.facts){
+              if(member.kind==="network.routing.pim-sm"&&member.kindVersion===1&&
+                 member.data.rpAddress===f.data.address)member.data.rpAddress=parts[1];
+            }
             f.data={address:parts[1],prefixLength:Number(parts[2])};
           });
         });
         action(section,"Ta bort IPv4 "+fact.data.address,()=>changeSource(d=>{
+          if(d.facts.some(member=>member.kind==="network.routing.pim-sm"&&
+            member.data.rpAddress===fact.data.address))
+            throw Error("Byt mötespunkt eller stäng av PIM-SM innan adressen tas bort.");
           d.facts=d.facts.filter(f=>f.id!==fact.id);
         }));
       }

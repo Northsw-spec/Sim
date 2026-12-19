@@ -114,6 +114,7 @@ EVIDENCE_SOURCE_FILES = (
     "examples/gptp-chain.json",
     "examples/igmpv2-membership.json",
     "examples/pim-dm-transit.json",
+    "examples/pim-sm-transit.json",
     "examples/proxy-arp.json",
     "examples/sctp-echo.json",
     "sim/inet_tcp_echo_binding.py",

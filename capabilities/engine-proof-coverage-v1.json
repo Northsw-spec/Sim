@@ -27,6 +27,7 @@
     "network.routing.ospfv3.instance@1",
     "network.routing.ospfv3.interface@1",
     "network.routing.pim-dm@1",
+    "network.routing.pim-sm@1",
     "network.routing.ripv2.instance@1",
     "network.routing.ripv2.interface@1",
     "network.security.ipv4.egress-acl@1",
@@ -680,13 +681,14 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 9,
+      "expectedCases": 10,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
       ],
       "requiredCaseIds": [
         "pim-dm-transit",
+        "pim-sm-transit",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
@@ -694,6 +696,7 @@
       ],
       "allCaseIds": [
         "pim-dm-transit",
+        "pim-sm-transit",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",

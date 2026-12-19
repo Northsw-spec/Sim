@@ -51,6 +51,7 @@
     "examples/gptp-chain.json",
     "examples/igmpv2-membership.json",
     "examples/pim-dm-transit.json",
+    "examples/pim-sm-transit.json",
     "examples/proxy-arp.json",
     "examples/sctp-echo.json",
     "examples/stp-ring.json",
