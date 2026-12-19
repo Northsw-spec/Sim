@@ -8,7 +8,7 @@ host application bundles. It emits only EngineIR; no simulated packets.
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
@@ -59,6 +59,29 @@ def freeze_adapter_source_fields(
     return expected_node_fields, expected_app_fields
 
 
+def freeze_native_root_app_source_fields(
+    document: dict[str, Any], inventory: Mapping[str, Any],
+    schedule: Sequence[GraphBindingContract],
+) -> dict[str, tuple[EngineSetting, ...]]:
+    """Freeze native-root application settings before any adapter runs."""
+    expected: dict[str, tuple[EngineSetting, ...]] = {}
+    for item in schedule:
+        if not item.native_root_app_kinds:
+            continue
+        if item.native_root_app_source_contract is None:
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                item.id + " has no independent native-root application source contract",
+            )
+        expected[item.id] = _freeze_source_expectation(
+            item, "settings",
+            lambda: item.native_root_app_source_contract(
+                deepcopy(document), deepcopy(inventory),
+            ),
+        )
+    return expected
+
+
 @dataclass(frozen=True)
 class AdapterCompilationContext:
     """Source-fact ownership and NED snapshot shared by an entire adapter DAG.
@@ -69,6 +92,7 @@ class AdapterCompilationContext:
     inventory: PinnedInventoryContext | None
     node_fields: Mapping[str, Any]
     app_fields: Mapping[str, Any]
+    native_root_app_fields: Mapping[str, tuple[EngineSetting, ...]]
     app_counts: Mapping[str, Mapping[str, int]]
     app_hosts: frozenset[str]
     multi_app_hosts: frozenset[str]
@@ -83,6 +107,9 @@ class AdapterCompilationContext:
         node_fields, app_fields = freeze_adapter_source_fields(
             document, schedule,
         )
+        native_root_app_fields = freeze_native_root_app_source_fields(
+            document, inventory, schedule,
+        )
         multi_counts = {
             host: owners for host, owners in app_counts.items()
             if sum(owners.values()) > 1
@@ -92,6 +119,7 @@ class AdapterCompilationContext:
                        if schedule else None),
             node_fields=node_fields,
             app_fields=app_fields,
+            native_root_app_fields=native_root_app_fields,
             app_counts=app_counts,
             app_hosts=frozenset(app_counts),
             multi_app_hosts=frozenset(multi_counts),
@@ -158,12 +186,10 @@ def apply_adapter_stage(
     source_context = before
     if (item.module_source_contract is not None
             or item.connection_source_contract is not None):
-        source_context = EngineIR(
-            before.identity, before.revision, before.seed, before.time_limit,
-            before.nodes + expected_module_fields.get(item.id, ()),
-            before.connections + expected_connection_fields.get(item.id, ()),
-            before.settings, before.provenance,
-            before.naming_policy, before.groups,
+        source_context = replace(
+            before,
+            nodes=before.nodes + expected_module_fields.get(item.id, ()),
+            connections=before.connections + expected_connection_fields.get(item.id, ()),
         )
         # Syntax/types and NED module existence are checked before
         # reviewing the narrower version-pinned gate signatures, so
@@ -232,6 +258,17 @@ def apply_adapter_stage(
                 "INVALID_SETTING_SEMANTICS",
                 item.id + " generated mismatched source-authored INI settings",
             )
+    if item.native_root_app_kinds:
+        root_settings = tuple(
+            setting for setting in next_plan.settings[len(before.settings):]
+            if setting.scope == "native-root-module"
+        )
+        if not _strict_ir_equal(
+                root_settings, context.native_root_app_fields[item.id]):
+            raise DocumentError(
+                "INVALID_NATIVE_ROOT_APPLICATION_SEMANTICS",
+                item.id + " generated native-root application settings that differ from its source oracle",
+            )
     if item.node_parameter_claims:
         _verify_node_source_effects(
             item, before, next_plan, context.node_fields[item.id],
@@ -240,7 +277,21 @@ def apply_adapter_stage(
     # A registered adapter that simply returns the unchanged IR is NOT
     # an implemented protocol binding. Host-app omissions are checked
     # more precisely by the source-app inventory gate below.
-    if (not item.emits_host_apps
+    # Explicit model activation can legitimately require no additional
+    # settings (e.g. diagnostic disabled or already correctly configured).
+    # All source oracles have already been checked above. This exception is
+    # never available to an adapter with any authored fact of its own.
+    model_only_noop = (
+        bool(item.activation_node_types)
+        and item.setting_source_contract is not None
+        and not expected_ini_fields[item.id]
+        and any(node.ned_type in item.activation_node_types for node in before.nodes)
+        and not any(
+            fact["kind"] + "@" + str(fact["kindVersion"]) in item.kinds
+            for fact in document["facts"]
+        )
+    )
+    if (not item.emits_host_apps and not model_only_noop
             and _strict_ir_equal(before, next_plan)):
         raise DocumentError(
             "MISSING_BINDING_EFFECT",

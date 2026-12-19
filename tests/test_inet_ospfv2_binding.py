@@ -6,7 +6,6 @@ import json
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
@@ -20,6 +19,17 @@ INV=json.loads((ROOT/"capabilities/inet-4.7.0.json").read_text(encoding="utf-8")
 
 
 class OspfSourceBindingTests(unittest.TestCase):
+    def test_pinned_reconnect_patch_gates_interface_up_on_down_state(self):
+        patch = (ROOT / "tools/inet-4.7.0-ospfv2-carrier.patch").read_text(encoding="utf-8")
+        recovery_branch = patch.split("+            else if (ospfRouter != nullptr)", 1)[1]
+        guard = "intf->getState() == Ospfv2Interface::DOWN_STATE"
+        event = "intf->processEvent(Ospfv2Interface::INTERFACE_UP)"
+        self.assertIn(guard, recovery_branch)
+        self.assertIn(event, recovery_branch)
+        self.assertLess(recovery_branch.index(guard), recovery_branch.index(event))
+        # Only DOWN may re-enter the OSPF interface state machine; a repeated
+        # UP notification when Full/active cannot initialize it a second time.
+
     def test_explicit_ospf_xml_and_source_compilation(self):
         doc=typed_ospf_document()
         validated=validate_document(doc,INV)
@@ -64,12 +74,10 @@ class OspfSourceBindingTests(unittest.TestCase):
         shuffled["elements"].reverse()
         shuffled["relations"].reverse()
         shuffled["facts"].reverse()
-        # This migrated-v1 document deliberately retains legacy-ordered
-        # source identity: the COMPLETE generated network digest therefore
-        # changes if input ordering changes. That is a compatibility
-        # guarantee, not an OSPF bug. Test only the adapter's invariant:
-        # identical source router IDs map to identical scoped Router XML.
+        # Canonical v3 projection and OSPF XML must ignore irrelevant
+        # element, relation, and fact list order.
         first_plan, second_plan = EngineIR.from_graph(doc), EngineIR.from_graph(shuffled)
+        self.assertEqual(first_plan.stable_fingerprint(), second_plan.stable_fingerprint())
         first = project_v3_ospfv2_to_ir(doc, first_plan, INV)
         second = project_v3_ospfv2_to_ir(shuffled, second_plan, INV)
         self.assertEqual(first_plan.resolved_ned_names()[2],
@@ -80,6 +88,16 @@ class OspfSourceBindingTests(unittest.TestCase):
                           if x.path == "ospf.ospfConfig")
         self.assertEqual(ET.tostring(ET.fromstring(first_xml)),
                          ET.tostring(ET.fromstring(second_xml)))
+        first_compiled = compile_document(doc, INV)
+        second_compiled = compile_document(shuffled, INV)
+        self.assertEqual(
+            (first_compiled.network_type, first_compiled.ned_path,
+             first_compiled.ned_source, first_compiled.ini_source,
+             first_compiled.module_names),
+            (second_compiled.network_type, second_compiled.ned_path,
+             second_compiled.ned_source, second_compiled.ini_source,
+             second_compiled.module_names),
+        )
 
     def test_two_scoped_ospf_routers_with_same_leaf_name_have_distinct_xml_paths(self):
         # This is an adapter-level structural unit test, NOT an
@@ -109,9 +127,9 @@ class OspfSourceBindingTests(unittest.TestCase):
 
     def test_no_legacy_physical_projection(self):
         doc=typed_ospf_document()
-        with patch("sim.semantic_v3._legacy_topology",
-                   side_effect=AssertionError("legacy projection used")):
-            compile_document(doc,INV)
+        import sim.semantic_v3 as semantic_v3
+        self.assertFalse(hasattr(semantic_v3, "project_v3_physical_only"))
+        compile_document(doc,INV)
 
     def test_missing_area_rejected_fail_closed(self):
         doc=typed_ospf_document()

@@ -10,10 +10,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from .domain import DocumentError
+from .interface_contracts import LogicalContract, Shape
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-adhoc-logical-wlan-interface-v1"
 ADHOC_HOST = "inet.node.inet.AdhocHost"
+INFRASTRUCTURE_STATION = "inet.node.inet.WirelessHost"
+ACCESS_POINT = "inet.node.wireless.AccessPoint"
 WLAN_MEDIA = "network.wlan"
 
 
@@ -21,15 +24,14 @@ def resolve_wlan_interface(
     node_type: str, port_binding: Mapping[str, Any],
     node_binding: Mapping[str, Any], inventory: Mapping[str, Any],
 ) -> str:
-    """Map only explicit AdhocHost wlanIndex=0 to native INET wlan0.
+    """Map an explicit wlanIndex=0 to native INET wlan0.
 
     No radio gate, wire, MAC/IP address, or RF connectivity is inferred.
-    WLAN support for other NED node types or multiple radios is intentionally
-    rejected until independently demonstrated on the pinned engine.
+    Model and infrastructure configuration are checked independently.
     """
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", BINDING_ID + " requires pinned INET")
-    if node_type != ADHOC_HOST:
+    if node_type not in WLAN_NODE_TYPES:
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "no verified logical WLAN index adapter for " + node_type)
     if (not isinstance(port_binding, Mapping)
@@ -42,7 +44,16 @@ def resolve_wlan_interface(
     if type(count) is not int or count != 1:
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "wlan0 requires exactly one source-declared INET WLAN interface")
-    if node_binding.get("gateSizes", {}):
+    if set(node_binding.get("gateSizes", {})) - ({"ethg"} if node_type == ACCESS_POINT else set()):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",
                             "WLAN index must not masquerade as an INET physical gate vector")
     return "wlan0"
+
+
+INFRASTRUCTURE_KIND = "network.wlan.infrastructure"
+WLAN_CONTRACT = LogicalContract(
+    BINDING_ID, INET_VERSION, WLAN_MEDIA, Shape((("wlanIndex", int),), ("wlanIndex",)),
+    ((ADHOC_HOST, None), (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
+     (ACCESS_POINT, (INFRASTRUCTURE_KIND, 1))), resolve_wlan_interface,
+)
+WLAN_NODE_TYPES = frozenset(dict(WLAN_CONTRACT.owners))

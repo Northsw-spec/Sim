@@ -7,48 +7,75 @@ from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
-from sim.semantic import engine_binding_readiness, migrate_v1_to_v2
+from sim.engine_ir import EngineSetting
 from sim.inet_ipv4_binding import BINDING_ID
+from sim.semantic_v3 import project_v3_for_engine
 from tools.typed_v3_ppp_fixture import ethernet_ppp_document, ppp_direct_document
+from tools.typed_v3_ipv4_fixture import two_router_document
 
 ROOT = Path(__file__).resolve().parents[1]
 INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
 
 
 def router_document():
-    source = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
-    doc = migrate_v1_to_v2(source, INV)
-    doc["inetOverrides"]["settings"] = [s for s in doc["inetOverrides"]["settings"] if s["path"] != "config"]
-    return doc
+    return two_router_document()
 
 
 def port(doc, device_id, index):
-    return next(p for p in doc["interfaces"] if p["deviceId"] == device_id and
-                p["binding"] == {"gate": "ethg", "index": index})
+    return next(p for p in doc["elements"] if p["kind"] == "network.interface"
+                and p.get("parentId") == device_id
+                and p["properties"]["binding"] == {"gate": "ethg", "index": index})
+
+
+def add_route(doc, identity, device_id, destination, next_hop, interface_id, metric=None):
+    data = {"destination": destination, "nextHop": next_hop}
+    if metric is not None:
+        data["metric"] = metric
+    doc["facts"].append({
+        "id": identity, "kind": "network.ipv4.static-route", "kindVersion": 1,
+        "ownerId": device_id, "data": data,
+        "references": [{"role": "outgoing-interface", "targetId": interface_id}],
+    })
 
 
 class InetIpv4BindingTests(unittest.TestCase):
     def test_adapter_is_explicitly_versioned_and_deterministic(self):
         self.assertIn("inet-4.7.0", BINDING_ID)
         doc = router_document()
-        doc["ipv4Addresses"] = [
-            {"id": "a", "interfaceId": port(doc, "router-a", 0)["id"], "address": "10.1.1.1", "prefixLength": 24},
-            {"id": "b", "interfaceId": port(doc, "router-a", 1)["id"], "address": "10.2.2.1", "prefixLength": 24},
-        ]
         first = compile_document(doc, INV)
         second = compile_document(doc, INV)
         self.assertEqual(first.ini_source, second.ini_source)
         self.assertIn('names=\\"eth0\\"', first.ini_source)
         self.assertIn('names=\\"eth1\\"', first.ini_source)
-        self.assertIn("10.2.2.1", first.ini_source)
-        self.assertIn("10.1.1.1", first.ini_source)
+        self.assertIn("192.168.1.2", first.ini_source)
+        self.assertIn("192.168.60.1", first.ini_source)
+
+    def test_requested_native_route_dump_is_projected_by_the_ipv4_adapter(self):
+        doc = router_document()
+        configurator = next(
+            item for item in doc["elements"]
+            if item["properties"].get("binding", {}).get("nedType", "").endswith(
+                "Ipv4NetworkConfigurator"
+            )
+        )
+        configurator["properties"]["binding"]["parameters"]["dumpRoutes"] = True
+
+        plan = project_v3_for_engine(doc, INV)
+        observed_settings = [
+            setting for setting in plan.settings
+            if setting.path == "cmdenv-express-mode"
+        ]
+        self.assertEqual(
+            observed_settings,
+            [EngineSetting("global", "cmdenv-express-mode", False)],
+        )
+        compiled = compile_document(doc, INV)
+        self.assertEqual(compiled.ini_source.count("cmdenv-express-mode = false"), 1)
 
     def test_static_route_uses_explicit_owner_output_interface_and_disables_autoroutes(self):
         doc = router_document()
-        doc["staticRoutes"].append({
-            "id": "r1", "deviceId": "router-a", "destination": "10.99.0.0/24",
-            "nextHop": "192.168.60.2", "outgoingInterfaceId": port(doc, "router-a", 1)["id"], "metric": 5,
-        })
+        add_route(doc, "r1", "router-a", "10.99.0.0/24", "192.168.60.2",
+                  port(doc, "router-a", 1)["id"], metric=5)
         result = compile_document(doc, INV)
         self.assertIn("10.99.0.0", result.ini_source)
         self.assertIn("192.168.60.2", result.ini_source)
@@ -131,24 +158,20 @@ class InetIpv4BindingTests(unittest.TestCase):
 
     def test_nodes_resolve_a_nonstandard_global_configurator_name(self):
         doc = router_document()
-        configurator = next(item for item in doc["devices"]
-                            if item["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
-        configurator["binding"]["nedName"] = "cfgConfigurator"
-        doc["ipv4Addresses"].append({
-            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
-            "address": "192.0.2.1", "prefixLength": 24,
-        })
+        configurator = next(item for item in doc["elements"]
+                            if item["kind"] == "network.device"
+                            and item["properties"]["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
+        configurator["properties"]["binding"]["nedName"] = "cfgConfigurator"
 
         result = compile_document(doc, INV)
 
-        self.assertIn('*.R1.ipv4.configurator.networkConfiguratorModule = "cfgConfigurator"', result.ini_source)
+        self.assertIn(
+            f'*.{result.module_names["router-a"]}.ipv4.configurator.networkConfiguratorModule = "cfgConfigurator"',
+            result.ini_source,
+        )
 
     def test_network_configurator_module_override_cannot_shadow_typed_binding(self):
         doc = router_document()
-        doc["ipv4Addresses"].append({
-            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
-            "address": "192.0.2.1", "prefixLength": 24,
-        })
         doc["inetOverrides"]["settings"].append({
             "scope": "pattern", "pattern": "**", "path": "ipv4.configurator.networkConfiguratorModule",
             "value": "wrongConfigurator",
@@ -159,67 +182,60 @@ class InetIpv4BindingTests(unittest.TestCase):
     def test_duplicate_primary_ip_on_one_port_fails_closed(self):
         doc = router_document()
         selected = port(doc, "router-a", 0)["id"]
-        doc["ipv4Addresses"] = [
-            {"id": "a", "interfaceId": selected, "address": "10.1.1.1", "prefixLength": 24},
-            {"id": "b", "interfaceId": selected, "address": "10.1.1.2", "prefixLength": 24},
-        ]
+        doc["facts"] = [f for f in doc["facts"]
+                        if not (f["kind"] == "network.ipv4.address"
+                                and f.get("ownerId") == selected)]
+        for identity, address in (("dup-a", "10.1.1.1"), ("dup-b", "10.1.1.2")):
+            doc["facts"].append({
+                "id": identity, "kind": "network.ipv4.address", "kindVersion": 1,
+                "ownerId": selected,
+                "data": {"address": address, "prefixLength": 24}, "references": [],
+            })
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_ADDRESS"):
             compile_document(doc, INV)
 
     def test_unbound_switch_address_is_rejected_without_using_a_generic_guess(self):
-        doc = migrate_v1_to_v2(json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8")), INV)
-        doc["inetOverrides"]["settings"] = [s for s in doc["inetOverrides"]["settings"] if s["path"] != "config"]
-        selected = next(p for p in doc["interfaces"] if
-                        next(d for d in doc["devices"] if d["id"] == p["deviceId"])["binding"]["nedType"] ==
-                        "inet.node.ethernet.EthernetSwitch")
-        doc["ipv4Addresses"].append({
-            "id": "bad", "interfaceId": selected["id"], "address": "10.9.9.1", "prefixLength": 24,
+        doc = json.loads((ROOT / "tests/fixtures/v3/scenarios/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
+        selected = next(p for p in doc["elements"] if p["kind"] == "network.interface"
+                        and next(d for d in doc["elements"] if d["id"] == p["parentId"])
+                        ["properties"]["binding"]["nedType"] == "inet.node.ethernet.EthernetSwitch")
+        doc["facts"].append({
+            "id": "bad", "kind": "network.ipv4.address", "kindVersion": 1,
+            "ownerId": selected["id"],
+            "data": {"address": "10.9.9.1", "prefixLength": 24}, "references": [],
         })
         validate_document(doc, INV)
         with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             compile_document(doc, INV)
 
-    def test_legacy_config_and_typed_ipv4_cannot_compete(self):
-        doc = migrate_v1_to_v2(json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8")), INV)
-        selected = port(doc, "host-a", 0)["id"]
-        doc["ipv4Addresses"].append({"id": "a", "interfaceId": selected, "address": "192.0.2.1", "prefixLength": 24})
+    def test_configurator_xml_and_typed_ipv4_cannot_compete(self):
+        doc = router_document()
+        doc["inetOverrides"]["settings"].append({
+            "scope": "module", "moduleId": "configurator", "path": "config",
+            "value": {"type": "xml", "value": "<config/>"},
+        })
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 
     def test_unrelated_module_config_parameter_does_not_shadow_global_ipv4(self):
         doc = router_document()
-        doc["ipv4Addresses"].append({
-            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
-            "address": "192.0.2.1", "prefixLength": 24,
-        })
         doc["inetOverrides"]["settings"].append({
             "scope": "module", "moduleId": "router-b", "path": "config",
             "value": "opaque non-IPv4 configuration",
         })
         compiled = compile_document(doc, INV)  # Source contract, not engine proof.
-        self.assertIn("192.0.2.1", compiled.ini_source)
+        self.assertIn("192.168.1.1", compiled.ini_source)
         self.assertIn('config = "opaque non-IPv4 configuration"', compiled.ini_source)
 
     def test_actual_configurator_module_config_remains_blocked(self):
         doc = router_document()
-        doc["ipv4Addresses"].append({
-            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
-            "address": "192.0.2.1", "prefixLength": 24,
-        })
-        configurator = next(item for item in doc["devices"] if
-                            item["binding"]["nedType"].endswith("Ipv4NetworkConfigurator"))
-        # NED submodule parameters are scalar in v2; a scalar config remains
-        # a conflicting configurator authority and must fail closed.
-        configurator["binding"]["parameters"]["config"] = "<config/>"
+        configurator = next(item for item in doc["elements"] if item["id"] == "configurator")
+        configurator["properties"]["binding"]["parameters"]["config"] = "<config/>"
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 
     def test_wildcard_config_is_still_fail_closed(self):
         doc = router_document()
-        doc["ipv4Addresses"].append({
-            "id": "router-a-ip", "interfaceId": port(doc, "router-a", 0)["id"],
-            "address": "192.0.2.1", "prefixLength": 24,
-        })
         doc["inetOverrides"]["settings"].append({
             "scope": "pattern", "pattern": "**", "path": "config",
             "value": {"type": "xml", "value": "<config/>"},
@@ -227,28 +243,19 @@ class InetIpv4BindingTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(doc, INV)
 
-    def test_v2_without_typed_addresses_cannot_run_from_migrated_configurator_xml(self):
-        legacy = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
-        doc = migrate_v1_to_v2(legacy, INV)
-        self.assertEqual(doc["ipv4Addresses"], [])
-        self.assertTrue(any(
-            setting["path"] == "config" and "10.0.0.1" in setting["value"]["value"]
-            for setting in doc["inetOverrides"]["settings"]
-        ))
-
-        readiness = engine_binding_readiness(doc, INV)
-        self.assertFalse(readiness["engineCompilable"])
-        self.assertEqual(readiness["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
-        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
-            compile_document(doc, INV)
+    def test_product_ipv4_ingress_rejects_v1_v2_without_migration(self):
+        for version in (1, 2):
+            doc = {"schemaVersion": version}
+            with self.subTest(version=version), self.assertRaisesRegex(
+                DocumentError, "UNSUPPORTED_SCHEMA",
+            ):
+                compile_document(doc, INV)
 
     def test_route_output_interface_must_belong_to_route_owner(self):
         doc = router_document()
-        doc["staticRoutes"].append({
-            "id": "wrong-owner", "deviceId": "router-a", "destination": "10.99.0.0/24",
-            "nextHop": "192.168.60.2", "outgoingInterfaceId": port(doc, "router-b", 0)["id"],
-        })
-        with self.assertRaisesRegex(DocumentError, "MISSING_REFERENCE"):
+        add_route(doc, "wrong-owner", "router-a", "10.99.0.0/24", "192.168.60.2",
+                  port(doc, "router-b", 0)["id"])
+        with self.assertRaises(DocumentError):
             compile_document(doc, INV)
 
 

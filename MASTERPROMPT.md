@@ -1,11 +1,46 @@
 # MASTERPROMPT — GENERELL LINUX-NÄTVERKSSIMULATOR MED OMNeT++ OCH INET
 
-**Version:** 1.9<br>
-**Datum:** 2026-12-12<br>
-**Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Denna statusrevision förs fram via dokumentations-PR #5 (kontrollera Open/Merged live); nästa produktfas P1 har ännu inte startat i denna version. Detta dokument definierar fortfarande permanenta produktkrav.
+> **Senaste arbetsbeslut 2026-12-19:** Åtgärda granskningsfynd inom befintliga PR #6 och behåll enda PR-/branch-spåret. Ägaren har gett villkorat tillstånd att mergea PR #6 endast om arkitektur- och leveransbedömningen visar att det är lämpligt och tillämpliga exact-head-grindar passerar. Detta ändrar inte P1-status, fasövergång eller branchskydd. Äldre daterade uppgifter om att merge ännu inte godkänts beskriver statusen vid respektive beslut; den permanenta regeln att aldrig mergea utan uttryckligt ägartillstånd gäller fortsatt.
+>
+
+> **Ägarbeslut 2026-12-18**
+> Fortsätt IPv6/NDP, RA/SLAAC och avgränsad DHCPv6 i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
+> Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA med DAD, T1-förnyelse, T2-rebind och adressutgång i en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
+> Verifiera NS/NA, ekopaket och faktisk vidarebefordran med råpaket och negativ kontroll på samma SHA.
+>
+> **Fortsättningsbeslut 2026-12-18:** Den versionsbundna DNS-adaptern i samma PR stöder endast A-frågor över UDP/IPv4 på en direkt Ethernet-/24-länk med positivt A-svar och NXDOMAIN. Produktkodens exact-head `173399b5f8180d6ea9fbd9334d3d119021bca356` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Generell DNS-konformitet, recursion, cache, zone transfer, andra posttyper och TCP fallback påstås inte. Detta ändrar inte fasstatus, mergevillkor eller produktens övriga protokollbegränsningar.
+>
+> **Fortsättningsbeslut 2026-12-19:** Den versionsbundna eBGPv4-adaptern i samma PR #6 är avgränsad till två direktanslutna routrar på Ethernet-/30, ett explicit anslutet IPv4-prefix per router och typade AS-, router-ID- och timerfakta. Den riktade native-grinden med BGP OPEN/UPDATE, paketprober före/under/efter peer-länkavbrott, route withdrawal/recovery och oberoende replay av INET:s routingtabell passerade på exakt produktkod-HEAD `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. INET 4.7.0 sätter IPv4 OPEN-identifieraren från den lokala TCP-interfaceadressen, därför måste typat `routerId` matcha peer-interfaceadressen. En efterföljande fail-closed-kontroll avvisar lika `connectRetryTime`, eftersom samtidiga aktiva återförsök kan kollidera i denna INET-version. Denna uppföljande kodändring har en riktad negativ regression och dess fullständiga exact-head-status ska läsas från PR-checkarna. Profilen påstår inte stöd för iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP eller generell BGP/RFC-konformitet. P1 förblir pågående. Inget merge- eller fasbeslut följer automatiskt.
+>
+
+> **Verifieringspolicy 2026-12-18**
+> Långvariga Soak-profiler, upprepningsserier och viloprov har avvecklats.
+> Kör korta, riktade regressioner och relevanta verkliga motor-/UI-prov.
+> Redovisa faktisk täckning och exakt SHA. Ingen ändring av branchskydd.
+>
+> **Nyast giltiga användarbeslut 2026-12-14 (ersätter tidigare felaktig UI-avveckling):**
+> Den användargodkända **YadiLab Legacy-designen med fri interaktiv topologicanvas,
+> inventering, inspektör, portar, länkar och ELK-layout är Sims ENDA publika UI på `/`**.
+> Namnet beskriver designens härkomst; källan är enbart **NetworkDocument v3**.
+> Classic v1/v2-gränssnittet och den separata lilla formulärbaserade v3-editorn
+> avvecklas som parallella UI. Endast v3-projekt får öppnas, sparas och exekveras via
+> publika API:er. Gamla v1/v2-projektformat eller automatisk migrering erbjuds inte.
+> Den uttryckligt godkända källtrogna CSV/XLSX/ODS-importen – inklusive märkta
+> sexbladiga dokumenterade topologier – behålls och skriver endast v3.
+> Dokumenterade relationer är **inte** automatiskt verkliga INET-portar/kablar.
+> Äldre interna native-testfixturer får avvecklas först när likvärdiga v3-bevis
+> körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
+> Allt arbete stannar i befintliga Draft PR #6; ingen merge. P1 IN_PROGRESS,
+> §6.1 PARTIAL tills faktiska käll-/browser-/Linux-/native-grindar är godkända.
+>
+> **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
+
+**Version:** 1.14<br>
+**Datum:** 2026-12-19<br>
+**Status:** Överordnat produkt- och arkitekturkontrakt. PR #3 och PR #4 mergades 2026-12-12; P0 verifierades avslutad på `main` `a52bed225581fbc9bc2712317bcf1b1961e5aba5` med aktivt branchskydd. **Aktuell fas, enda aktiva PR, beslut och exit-grindar finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).** Läs den först i varje ny konversation och verifiera därefter live GitHub-status. Dokumentations-PR #5 är mergad. P1 pågår i Draft PR #6. Detta dokument definierar fortfarande permanenta produktkrav.
 **Syfte:** Detta dokument ersätter äldre Sim-/YadiLab-planer och tidigare begränsningar. Det är inte ett påstående om redan levererad programvara.
 
-**Implementeringsstatus:** Den kanoniska v3-grafen, separata layoutdata, EngineIR och avgränsade CSV/XLSX/ODS-flöden integrerades med PR #3. CI- och styrningsreparation från PR #4 har verifierats på exakt efterföljande `main`-SHA inklusive Static, Linux och verklig pinned engine. Detta bevisar inte full nätverkssimulator, generell importkörbarhet, generell Packet Tracer-paritet eller stöd för ännu obestyrkta protokoll. Produktens aktuella status: [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), P0 **DONE**, P1 **NOT_STARTED**; övriga avgränsningar finns i [docs/CAPABILITY_STATUS_2026-12-12.md](docs/CAPABILITY_STATUS_2026-12-12.md).
+**Implementeringsstatus:** Den kanoniska v3-grafen, separata layoutdata, EngineIR och avgränsade CSV/XLSX/ODS-flöden integrerades med PR #3. CI- och styrningsreparation från PR #4 har verifierats på exakt efterföljande `main`-SHA inklusive Static, Linux och verklig pinned engine. Detta bevisar inte full nätverkssimulator, generell importkörbarhet, generell Packet Tracer-paritet eller stöd för ännu obestyrkta protokoll. Produktens aktuella status: [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md), P0 **DONE**, P1 **IN_PROGRESS**. Övriga avgränsningar finns i [docs/CAPABILITY_STATUS_2026-12-12.md](docs/CAPABILITY_STATUS_2026-12-12.md).
 
 ## ÖVERORDNAT PERMANENT FÖRBUD – ENDAST PRODUKTUTVECKLING
 
@@ -20,7 +55,7 @@
 
 ## OBLIGATORISK KÄLLTROGEN OCH BOUNDED V3-RENDERING
 
-- `webapp/v3.js` ska undvika onödig rekonstruktion av oförändrade källkort och SVG; omritningar ska grundas på hela dokumentets och layoutens verkliga aktuella värden, inte på osäkra antaganden om objektidentitet.
+- Det godkända YadiLab-gränssnittet (`webapp/legacy/`) ska undvika onödigt renderingsarbete; omritningar ska grundas på verkliga käll- och layoutvärden, inte på osäkra antaganden om objektidentitet. Det tidigare formulärgränssnittets renderingsimplementation är pensionerad.
 - Stora objektlistor får vara stegvis renderade men alla objekt måste förbli åtkomliga och de ursprungliga `NetworkDocument v3`-data får aldrig trunkeras för UI-prestanda.
 - Nya optimeringar måste verifieras i verklig browser-smoke med många källobjekt, bevarad DOM-identitet vid presentationsändringar, och samma servervalidering/körningsgrindar. Källdokumentet, länkar, interface, adresser och paket får inte ändras eller hittas på av ritmotorn.
 
@@ -44,7 +79,7 @@
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som IPv6/NDP, BGP, DNS, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. Förteckningen är en prioriteringsriktning, inte ett påstående om levererat protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS A/UDP och den avgränsade direkta eBGPv4-profilen har native-evidens på sina dokumenterade revisioner. Det innebär inte generell DNS- eller BGP-konformitet. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 
@@ -129,7 +164,7 @@ Modulens existens, en NED-parserträff eller att INET:s hemsida nämner protokol
 
 Verifiera källrevision och byggidentifiering, faktisk `opp_run`, laddade relevanta bibliotek, NED-sökvägar, byggfunktioner och processens exakta kommandorad. Filhash, versionssträng, Git-källstatus och faktiskt laddat bibliotek är **olika bevis**. En inspelad kommandorad eller två SHA-256-värden är inte självständigt bevis för processens hela binäridentitet.
 
-**Licensgrind:** OMNeT++ Academic Public License begränsar användningen och kräver särskild bedömning/licens vid kommersiell användning, inklusive konsultverksamhet. INET 4.7:s LGPL-licens och licenser för andra komponenter, eventuell Legacy-kod och UI-bibliotek ska kontrolleras per faktisk version. Produkten får aldrig marknadsföras, distribueras eller användas kommersiellt med ett obekräftat licensantagande. Privat lärande är ett mål; eventuell senare yrkesmässig användning kräver separat klartecken.
+**Fast produktbeslut 2026-12-13 – gratis och icke-kommersiell Sim:** Sim utvecklas och tillhandahålls endast för kostnadsfri, icke-kommersiell användning. Kommersiell användning, konsultdrift och kommersiella distributionslicenser ingår **inte** i produktomfattningen, P1:s exitvillkor eller den aktiva utvecklingskön. Ett framtida ändrat användningsomfång kräver ett nytt uttryckligt ägarbeslut. OMNeT++ Academic Public License 1.1 och INET 4.7.0:s LGPLv3 samt övriga komponenters faktiska licensvillkor ska fortfarande följas i den avsedda icke-kommersiella användningen och vid eventuell spridning: bevara notiser, motsvarande källkod och relevanta rättigheter för modifierade bibliotek. Scope-beslutet är ingen ny licens eller generell dispens från dessa villkor, men kommersiell licensiering och ett särskilt distributionsprojekt ska inte blockera teknisk P1-acceptans.
 
 Officiella uppslagskällor och kontrollpunkter:
 
@@ -195,6 +230,16 @@ Upptäck verkliga upstream-moduler, deras NED-typ, gränssnitt, parametrar, subm
 
 Varje bindning ska ange: versionskrav, källreferens, tillämpliga enhets-/interface-/protokolltyper, obligatoriska beroenden, parameter-/configschema, inkompatibla kombinationer, NED/INI-artefakter, observerbara signaler, begränsningar och verifierade fall. Detta betyder inte att ett allmänt JSON-schema automatiskt förstår NED-modulens semantik; semantiska validerare och verkliga integrationsprov krävs fortfarande.
 
+**Införande av en protokollfamilj:** registrera dess versionerade källschema i
+`capabilities/fact-model-v3.json`, eventuella källsemantiska regler och en
+versionsbunden adapter med oberoende källoracle för varje effekt. Deklarera
+beroenden, ägda NED/INI-fält, eventuella produktmoduler och kända
+kombinationsbegränsningar. Källschemat ska finnas före exekvering.
+Verifiera positiva, negativa och kausala fall i den riktiga motorn och bind
+råbevis och replay till samma revision. En syntetisk adapter prövar kärnans
+utbyggnadsgräns och styrker inget nätverksbeteende. Lägg inte till
+protokollgrenar i den gemensamma kompilatorn.
+
 **Fail closed:** en begärd exekverbar egenskap utan bindning eller ofullständig mapping får `UNSUPPORTED`/`BLOCKED`, inte en tyst avskalad simulering. En valfri dokumentationsuppgift får lagras utan att exekveras, men detta måste synas i UI, kompilatorrapport och körmanifest.
 
 ### 4.4 Generell kompilering till NED/INI
@@ -237,7 +282,7 @@ Ett scenario måste kunna gälla helt andra enheter och protokoll än första de
 
 Separera `NetworkDocument`, valfri `ViewLayout`, användarens åtgärdshistorik, scenarioinstans, körningar och råbevis. Save/Open ska vara atomiska och versionshanterade; öppning ska validera projektet innan aktivt tillstånd ersätts. Ingen tyst förlust av okända dokumentationsfält, historiska projekt eller refererade körningar.
 
-Varje körning får unik identitet, immutable snapshot, manifest, exact-version-bindning, SHA-256, fullständig processstatus och explicita resultat. Lagringstak måste vara **återhämtningsbara**, men ingen körbevisfil får automatiskt raderas utan en kontrollerad policy. Skilj inventering, integritetskontroll, verifierad export, referensanalys och explicit rensning. Arkivering är aldrig bevis för att en simulering var nätverkstekniskt korrekt.
+Varje körning får unik identitet, immutable snapshot, manifest, exact-version-bindning, SHA-256, fullständig processstatus och explicita resultat. Lagringstak måste vara **återhämtningsbara**, men ingen körbevisfil får automatiskt raderas utan en kontrollerad policy. Skilj inventering, integritetskontroll, verifierad export, referensanalys och explicit rensning. Arkivering är aldrig bevis för att en simulering var nätverkstekniskt korrekt. Denna regel gäller originala Sim-körningar och deras råbevis. Den begränsar inte riktad rensning av Codex egna verifierade temporärkopior, cachefiler eller reproducerbara byggartefakter; sådan miljörensning styrs separat av §8.2.
 
 Krasch, avbrott, diskbrist och ofullständigt manifest ska ha definierad återhämtningsväg utan att originalbevis tyst ersätts eller gamla projekt görs oläsbara.
 
@@ -337,12 +382,12 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 
 ### 6.1 ÖVERORDNAD GRIND FÖRE IMPORT OCH ANNAN STÖRRE FUNKTIONSBREDD: ARKITEKTUR FÖR HELA APPVISIONEN (användarbeslut 2026-12-06)
 
-**Permanent kvalitetsgrind, ursprungligt beslut 2026-12-06 (inte längre ett öppet PR #3-uppdrag):** Granska vid ny större funktionsfas faktisk källkod, motorgränser, testbevis och öppna arkitekturbrister **mot Sim som hel produkt**: en långsiktigt omfattande Linux-nätverkssimulator med funktionell bredd jämförbar med och på sikt större än Cisco Packet Tracer, utan VM-/GNS3-emulering och med en enda verklig OMNeT++/INET-simuleringsmotor. Arkitekturen får inte betraktas som generellt verifierad enbart för att v3, `EngineIR` och vissa protokollbindningar fungerar. **Dagens uppgift hämtas från [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md): P0 är DONE; avsluta först status-PR #5, därefter kan P1-INTEGRATED-ACCEPTANCE startas och efter dess tillämpliga grindar eventuellt P2-IPV6-NDP.**
+**Permanent kvalitetsgrind, ursprungligt beslut 2026-12-06 (inte längre ett öppet PR #3-uppdrag):** Granska vid ny större funktionsfas faktisk källkod, motorgränser, testbevis och öppna arkitekturbrister **mot Sim som hel produkt**: en långsiktigt omfattande Linux-nätverkssimulator med funktionell bredd jämförbar med och på sikt större än Cisco Packet Tracer, utan VM-/GNS3-emulering och med en enda verklig OMNeT++/INET-simuleringsmotor. Arkitekturen får inte betraktas som generellt verifierad enbart för att v3, `EngineIR` och vissa protokollbindningar fungerar. **Dagens uppgift hämtas från [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md): P0 är DONE och P1-INTEGRATED-ACCEPTANCE pågår. P2-IPV6-NDP förutsätter verifierade P1-grindar och ägarens fasbeslut.**
 
 **Krav på en appomfattande arkitekturprövning och kompletteringsplan:**
 
 1. **Spårbar vision→förmåga→arkitektur→bevis-matris**: täck enhets- och modulmodell, kapslade interface/portar/gates och media, fysiska/logiska/trådlösa förbindelser, L2/L3, IPv4/IPv6, routing, switching, protokoll- och applikationskomposition, trafik, timers, dynamik, VLAN/STP/OSPF/BGP och andra relevanta installerade INET-familjer; även skalning, vendor-profiler, stödda/osupporterade modellkombinationer och säker versionsuppgradering. Detta är **arkitekturprövningsomfång**, aldrig ett obevisat påstående att alla dessa protokoll redan stöds av installerad version eller Sim.
-2. **Hela produktens genomgående livscykel:** Linux-UI och inspektörer, generella projekt/Save/Open/migration, dokumentimport och separat layout (som framtida integrerad komponent), scenarier, felinjektion, probes/testtrafik, motorstyrning och faktisk pause/step/inspect när verifierad, loggar/signaler/tillstånd, evidens/oberoende replay, felsökningsövningar, säkerhets- och licensgränser samt resurs-/processhantering. Visa var varje ansvar hör hemma utan duplicerad protokollsemantik eller parallella tidsmodeller.
+2. **Hela produktens genomgående livscykel:** Linux-UI och inspektörer, generella projekt/Save/Open och eventuella ägarbeslutade framtida schemaövergångar, dokumentimport och separat layout (som framtida integrerad komponent), scenarier, felinjektion, probes/testtrafik, motorstyrning och faktisk pause/step/inspect när verifierad, loggar/signaler/tillstånd, evidens/oberoende replay, felsökningsövningar, säkerhets- och licensgränser samt resurs-/processhantering. Visa var varje ansvar hör hemma utan duplicerad protokollsemantik eller parallella tidsmodeller.
 3. **Adversariell gap- och beroendeanalys:** klassificera varje kritisk del som `VERIFIED`, `PARTIALLY_VERIFIED`, `DESIGNED_UNPROVEN`, `MISSING`, `INCOMPATIBLE` eller `BLOCKED`, med exakt kod-/testgrund, allvarlighetsgrad, beroenden, falsifierande prov och vald korrigeringsstrategi. Undvik att kalla planer och diagram för implementation, att förväxla upstream-modulers existens med fungerande adapter och att anta att vissa få scenarier bevisar hela arkitekturen.
 4. **Riktningsbeslut:** för varje strukturellt fel bedöm `BEHÅLL` / `OMFORMA` / `ERSÄTT GRUNDEN` mot reproducerbara motbevis, kostnad/risk och konsekvens för fullbreddsvisionen. Ingen kod bevaras av prestige, men en ny motor eller ett nytt repository beslutas inte av bekvämlighet eller gissning. Undvik storskalig funktionsutbyggnad under röd arkitekturgrind.
 5. **Konkreta varierade arkitekturprov:** behåll §6 A–D som minsta verkliga multiprotokollbevis; komplettera med scenarier som utmanar nya enhets-/modulfamiljer, flera protokoll/applikationer i samma topologi, varierande interface och medier, faktisk fel-/tidssemantik, korrekt observation, oberoende motorverifiering, fail-closed och kompatibel projekt-/UI-/lagringslivscykel. Bevisen ska vara versions-/SHA-bundna, positiva och negativa. Om något framtida mål inte kan verifieras i nuvarande INET-version anges detta uttryckligen som begränsning, inte som en låtsasimplementation.
@@ -357,7 +402,7 @@ Dessutom krävs en medvetet **ostödd** kapabilitet som avvisas korrekt med för
 3. **Riktig engine integration:** starta verklig OMNeT++/INET, jämför genererad konfiguration med faktisk modultopologi och inspektera rådata från positiva/negativa prov. Spara exakt SHA, seed, konfiguration, versionsinfo och exitkod.
 4. **Metamorfiska/kausala tester:** ändra en avsedd sak åt gången. En irrelevant ändring får inte reparera ett routingfel; en felaktig gateway får inte godkännas för att ping av någon annan orsak fungerar.
 5. **Verklig browser-E2E på Linux:** använd den lokala applikationen i en faktiskt tillgänglig **Chrome, Chromium eller Firefox** för att bygga topologi eller importera dokument, konfigurera, starta, observera, diagnostisera, spara, öppna och återköra. Ett godkänt test i **en** av dessa uppfyller den gemensamma lokala E2E-grinden enligt §1.1; saknad Chrome kräver fallback till Chromium/Firefox och får inte blockera provet. Rapportera exakt testad webbläsare och avgränsa kompatibilitetsanspråk. En DOM-unit-test är inte ett fungerande produktflöde.
-6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, långvariga körningar, avbrott, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
+6. **Regressions- och skalbarhetsprov:** successivt större och mer varierade topologier, minnes-/CPU-/diskmätning, korta avbrotts- och återhämtningsprov, recovery, protokollkombinationer och kända kompatibilitetsproblem. Inga påhittade garantier om 1 000 eller 10 000 noder; mät varje relevant konfiguration.
 7. **Säkerhetsgranskning:** hotmodell för fientliga importfiler och projekt, NED/INI-injektion, fil-/ZIP-/XML-sårbarheter, API-åtkomst, symlänkar, processkontroll, rollback och diskfyllnad.
 
 Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten dokumentändring. Ha snabba obligatoriska PR-kontroller och en uttryckligt finansierad/verifierad motorgrind när ändring påverkar motor, bindning eller observationsorakel. Återanvänd kompatibla byggartefakter efter identitetskontroll; kör inte gammal artefakt som om den byggts från ny HEAD.
@@ -368,7 +413,7 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 1. **En enda permanent branch (`main`), högst en tillfällig utvecklingsbranch och en aktiv implementations-PR åt gången.** Innan ny uppgift: inventera alla brancher och draft-/öppna PR:er och kontrollera aktuell `origin/main`. Stående godkännande finns för nästa *enda* kortlivade branch/PR efter avslutad och verifierad föregående etapp; inga parallella brancher eller mergebeslut därmed godkända.
 2. **Arbete är inte levererat när PR öppnas.** Färdigt betyder granskad diff, riktiga tester på aktuell HEAD, korrekt merge, verifierad ny `main` och inga tyst kvarlämnade beroende-PR:er. Om merge ej godkänns: `OPEN/BLOCKED` med exakt orsak, ägare och nästa beslut.
-3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering** utan uttryckligt mandat och säkra kontroller. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
+3. **Ingen automatisk merge, ingen bypass, ingen force-push, massstängning eller radering av repository-/produktdata** utan uttryckligt mandat och säkra kontroller. Denna Git-regel begränsar inte den riktade, säkra rensningen av Codex egna temporärfiler och reproducerbara artefakter som uttryckligen godkänts i §8.2. Ingen passiv Actions-polling och ingen meningslös fullkompilering.
 4. **Varje PR har ett användbart vertikalt mål:** tillräckligt liten att förstå, men tillräckligt verklig för att exponera arkitekturproblem. Inga PR:er vars huvudsakliga leverans är en stor mängd tomma kataloger, abstraktionsklasser, dokument eller mockade PASS-resultat.
 5. **Adversariell granskning före merge:** identifiera hur ändringen skulle kunna ge falsk verifiering, borttappade fakta, inkompatibla INET-moduler, dataförlust, osäkert subprocessanrop eller växande specialfallslogik.
 6. **Ursprungsbevis:** ingen uppgift får hänvisa till påstådd användaravsikt som försvagar detta dokument. Alla oklara krav ska lösas genom att bevara generaliteten och dokumentera öppna arkitekturval; irreversibla avsteg från visionen kräver användarens godkännande.
@@ -379,9 +424,19 @@ Motorprov ska inte gömmas i en tung CI-körning som byggs om för varje liten d
 
 PR #1 stängdes utan merge. PR #2:s v2-renovering och R0–R8-dokumentation är historiska referenser. **PR #3 mergades i `main` 2026-12-12 genom squash-commit `538753d56858ea62556aaa27cf5a20bf63d157f6`; den gamla feature-branchen raderades.** Det tidigare sista testade PR-headets källträd var identiskt men commit-SHA skilde sig. Historiska evidensresultat gäller därför inte automatiskt den nya `main`-SHA:n.
 
-**Auktoritativt aktuellt arbete:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Den tekniska och styrande fasen `P0-CI-GOVERNANCE` är **DONE**: [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades i `main`, alla tre post-merge-workflows passerade på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`, och [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) skyddar `main`. [PR #5](https://github.com/Northsw-spec/Sim/pull/5) är fasövergångens dokumentationsändring, inte produktkod; den faktiska PR-statusen måste kontrolleras live i GitHub. `P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED** och är nästa avsedda produktfas efter avslutad PR #5. Därefter får `P2-IPV6-NDP` endast inledas efter tillämpliga kvalitetsgrindar. **Högst en tillfällig branch/PR och ingen merge utan explicit godkännande.**
+**Auktoritativt aktuellt arbete:** [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Den tekniska och styrande fasen `P0-CI-GOVERNANCE` är **DONE**: [PR #4](https://github.com/Northsw-spec/Sim/pull/4) mergades i `main`, alla tre post-merge-workflows passerade på `a52bed225581fbc9bc2712317bcf1b1961e5aba5`, och [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914) skyddar `main`. [PR #5](https://github.com/Northsw-spec/Sim/pull/5) slutförde fasövergångens dokumentation. `P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS** i Draft PR #6. Därefter får `P2-IPV6-NDP` endast inledas efter tillämpliga kvalitetsgrindar. **Högst en tillfällig branch/PR och ingen merge utan explicit godkännande.**
 
 §6.1 och G0–G6 är fortsatta krav och kvalitetsgrindar, inte bevis för färdig arkitektur. Nya protokoll måste gå samma kanoniska v3→EngineIR→OMNeT++/INET-produktväg; ingen parallell motor, tyst antagande eller falskt paketbevis tillåts. Dokumentimportens Fas A/B/C är en **annan** fasindelning än aktuell utvecklingsplan; kontrollera statusfilen innan nästa uppgift väljs.
+
+### 8.2 Permanent användarbeslut: säker rensning av Codex exekveringsmiljö
+
+Codex har permanent uttryckligt tillstånd att självständigt rensa egna temporärfiler, cachefiler, inaktiva och reproducerbara byggartefakter samt redundant nedladdade eller extraherade CI-artefakter när den nödvändiga evidensen redan har säkrats. Tillståndet omfattar `/tmp`; normal riktad rensning kräver inte en ny fråga eller ett godkännandesteg.
+
+Före rensning ska Codex kontrollera `df -h` och `df -i`, inventera större kandidater och fastställa sökväg, ägare, ålder, storlek, kopior/evidensstatus samt om de används av en aktiv process. Ta endast bort identifierade egna filer efter att nödvändiga resultat och unika råbevis har bevarats och validerats. Föredra exakt avgränsad rensning framför masskommandon mot `/tmp` eller hela arbetsytor.
+
+Skydda alltid ocommittad källkod, commits som ännu inte pushats, unika och osäkrade råbevis, aktiva arbetskopior och byggen, aktiva processer, sockets och systemresurser samt filer som tillhör andra processer eller användare. Rensa inte en byggkatalog medan bygget körs. Om borttagning inte frigör förväntat utrymme, kontrollera borttagna men öppna filer, exempelvis med `lsof +L1`; döda inte processer eller sockets för att återvinna utrymme.
+
+Om tillgängligt utrymme fortfarande hindrar arbetet efter säker riktad rensning ska rapporten ange uppmätta byte/inoder, inventerade kandidater, vad som togs bort och den konkreta återstående orsaken. Denna miljöpolicy ger inte tillstånd att radera Sim-projekt, användardata, Git-historik, commits, brancher eller originala produktkörningsbevis; dessa följer respektive produkt- och Git-kontrakt.
 
 ## 9. ETAPPORDNING FÖR ETT TOMT REPOSITORY
 
@@ -423,7 +478,7 @@ Bygg lokal Linux-webbapp för Google Chrome, Chromium och Mozilla Firefox med ko
 
 ### G6 — Bredd, skalning och avancerad runtime
 
-Utöka kapabilitetskatalog och INET-bindningar med väl testade protokollfamiljer; utveckla eventuell C++-runtime bridge för riktig pause/step/inspect. Inför stresstester, bättre protokollinspektörer, säker körbevislivscykel, tillförlitlig paketering och versionsmigrering. Långsiktig Packet Tracer-jämförelse blir en verifierad feature-för-feature-matris, inte en marknadsföringsfras.
+Utöka kapabilitetskatalog och INET-bindningar med väl testade protokollfamiljer; utveckla eventuell C++-runtime bridge för riktig pause/step/inspect. Inför avgränsade skalningsprov vid behov, bättre protokollinspektörer, säker körbevislivscykel, tillförlitlig paketering och versionsmigrering. Långsiktig Packet Tracer-jämförelse blir en verifierad feature-för-feature-matris, inte en marknadsföringsfras.
 
 **Gate:** Varje ny kategori har versionsbunden faktaverifiering, minst ett negativt prov och användbar träningsnytta.
 

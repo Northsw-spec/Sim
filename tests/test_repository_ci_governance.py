@@ -3,8 +3,18 @@
 This verifies repository configuration only; it is not native engine evidence.
 """
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib
+import json
+import os
 import re
+import subprocess
+import textwrap
 import unittest
+
+from tools.relink_inet_ipv4_netmask import (
+    require_isolated_output, require_pristine_configurator_source, require_pristine_source,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +70,100 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         self.assertIn("sourceCommit", source)
         self.assertIn("Launch actual extracted distribution", source)
 
+    def test_mandatory_native_proof_artifacts_fail_if_missing(self):
+        for workflow, label in (
+            ("native", "v3-pinned-raw-evidence.tar.gz"),
+            ("linux", "Sim-Linux-engine-proof-"),
+        ):
+            with self.subTest(workflow=workflow):
+                source = WORKFLOWS[workflow].read_text(encoding="utf-8")
+                anchor = source.rindex(label)
+                nearby = source[anchor:anchor + 350]
+                self.assertIn("if-no-files-found: error", nearby)
+
+    def test_ipv4_relink_cannot_modify_pinned_build_or_accept_unknown_source(self):
+        with TemporaryDirectory(prefix="sim-p1-relink-") as directory:
+            root = Path(directory)
+            build = root / "original-engine"
+            build.mkdir()
+            for candidate in (build, build / "candidate", build / "out" / "candidate"):
+                with self.subTest(candidate=str(candidate)):
+                    with self.assertRaises(ValueError):
+                        require_isolated_output(build, candidate)
+            require_isolated_output(build, root / "candidate")
+            tampered = root / "Ipv4RoutingTable.cc"
+            tampered.write_text("changed source", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                require_pristine_source(tampered)
+            with self.assertRaises(ValueError):
+                require_pristine_configurator_source(tampered)
+
+    def test_ipv4_relink_records_all_release_and_replacement_object_hashes(self):
+        source = (ROOT / "tools/relink_inet_ipv4_netmask.py").read_text(encoding="utf-8")
+        self.assertIn('EXPECTED_GCC = "g++ (Debian 14.2.0-19) 14.2.0"', source)
+        self.assertIn("CANDIDATE_LIB_SHA256", source)
+        self.assertIn('"releaseObjects": release_object_sha256', source)
+        self.assertIn('"linkedObjects": linked_objects', source)
+        self.assertIn('"sha256": digest(object_path)', source)
+        self.assertIn('"compileIpv4RoutingTable": compile_route_command', source)
+        self.assertIn('"compileIpv4NetworkConfigurator": compile_configurator_command', source)
+        self.assertIn('"linkProductLibrary": link_command', source)
+
+    def test_attestation_write_permission_isolated_to_main_only_job(self):
+        source = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        header, jobs = source.split("\n" + "jobs:\n", 1)
+        normal, signer = jobs.split("\n  attest-release:\n", 1)
+        self.assertNotIn("id-token: write", header)
+        self.assertNotIn("attestations: write", header)
+        self.assertNotIn("id-token: write", normal)
+        self.assertNotIn("attestations: write", normal)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", signer)
+        self.assertIn("needs: linux-archive", signer)
+        self.assertIn("id-token: write", signer)
+        self.assertIn("attestations: write", signer)
+        self.assertIn("artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}", signer)
+        self.assertIn('sha256sum "$full" "$thin" | cmp - SHA256SUMS', signer)
+        self.assertIn("CHECKSUM_DIGEST: ${{ needs.linux-archive.outputs.release-checksum-digest }}", signer)
+        self.assertIn("actions/download-artifact@", signer)
+        # Portable checksums refer only to artifact filenames, not to the
+        # previous runner's absolute temporary directory.
+        self.assertIn('sha256sum "Sim-Linux-x86_64-$version.tar.gz"', normal)
+        self.assertIn('sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz"', normal)
+
+    def test_signing_step_rejects_missing_or_changed_archive_bytes(self):
+        workflow = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        check = workflow.split("- name: Verify the two archive digests before signing", 1)[1]
+        script = textwrap.dedent(check.split("        run: |\n", 1)[1].split("\n      #", 1)[0])
+        head = "1" * 40
+        filenames = [f"Sim-Linux{suffix}-x86_64-{head[:12]}.tar.gz" for suffix in ("", "-thin")]
+
+        for mutation in (None, "modified", "missing", "extra", "duplicated checksum", "wrong revision"):
+            with self.subTest(mutation=mutation), TemporaryDirectory() as directory:
+                dist = Path(directory) / "dist"
+                dist.mkdir()
+                paths = [dist / name for name in filenames]
+                for path in paths:
+                    path.write_bytes(path.name.encode())
+                def sha(path):
+                    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+                checksums = dist / "SHA256SUMS"
+                sums = [f"{sha(path)}  {path.name}\n" for path in paths]
+                checksums.write_text("".join(sums), encoding="utf-8")
+                if mutation == "duplicated checksum":
+                    checksums.write_text(sums[0] * 2, encoding="utf-8")
+                env = {**os.environ, "RUNNER_TEMP": directory,
+                       "RELEASE_SHA": head if mutation != "wrong revision" else "2" * 40,
+                       "CHECKSUM_DIGEST": sha(checksums)}
+                if mutation == "modified":
+                    paths[0].write_bytes(b"changed")
+                if mutation == "missing":
+                    paths[1].unlink()
+                if mutation == "extra":
+                    (dist / "unexpected.tar.gz").write_bytes(b"extra")
+                result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode == 0, mutation is None, result.stderr)
+
     def test_single_permanent_branch_policy_is_recorded(self):
         """The lifecycle must be available to future sessions in authoritative docs."""
         phase = (ROOT / "docs/CURRENT_PHASE.md").read_text(encoding="utf-8")
@@ -83,16 +187,16 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
         self.assertIn("**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**", phase)
-        self.assertIn("**Nästa produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **NOT_STARTED**", phase)
-        self.assertIn("**Fasövergångens ändrings-PR:**", phase)
-        self.assertIn("Öppen/mergad status är avsiktligt inte hårdkodad", phase)
+        self.assertIn("**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**", phase)
+        self.assertIn("https://github.com/Northsw-spec/Sim/pull/6/checks", phase)
+        self.assertIn("15f470e85670546fb59a8fb57d0e173a073410f1", phase)
         self.assertIn("a52bed225581fbc9bc2712317bcf1b1961e5aba5", phase)
         self.assertIn("rules/29378914", phase)
         self.assertIn("48992124746", phase)
         self.assertIn("48992124696", phase)
         self.assertIn("48992124758", phase)
         self.assertIn("| `P0-CI-GOVERNANCE` | **DONE**", phase)
-        self.assertIn("| `P1-INTEGRATED-ACCEPTANCE` | NOT_STARTED", phase)
+        self.assertIn("| `P1-INTEGRATED-ACCEPTANCE` | **IN_PROGRESS**", phase)
 
         for doc, text in (
             ("STYRDOKUMENT.md", steering),
@@ -106,8 +210,20 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
                 self.assertNotIn("Draft PR #5", text)
 
         self.assertIn("P0-CI-GOVERNANCE` är **DONE**", steering)
-        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
+        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS**", master)
+        self.assertNotIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
         self.assertIn("P0 is DONE", readme)
+
+    def test_documented_engine_coverage_matches_machine_contract(self):
+        """Current prose may not silently lag the executable proof contract."""
+        contract = json.loads((ROOT / "capabilities/engine-proof-coverage-v1.json").read_text(encoding="utf-8"))
+        prose = (ROOT / "docs/ENGINE_PROOF_COVERAGE.md").read_text(encoding="utf-8")
+        cases = sum(suite["expectedCases"] for suite in contract["suites"])
+        for count, label in ((len(contract["requiredBoundFactKinds"]), "executable fact kinds"),
+                             (len(contract["suites"]), "source-owned suites"),
+                             (cases, "mandatory native cases")):
+            with self.subTest(label=label):
+                self.assertEqual(re.findall(r"\*\*(\d+) " + re.escape(label) + r"\*\*", prose), [str(count)])
 
 
 if __name__ == "__main__":

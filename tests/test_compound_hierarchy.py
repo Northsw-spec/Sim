@@ -10,7 +10,7 @@ from pathlib import Path
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineGroup, validate_engine_ir
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_compound_fixture import (
     hierarchical_document, hierarchical_expectations, hierarchical_physical_document,
     cross_pod_document, cross_pod_expectations, cross_pod_physical_document,
@@ -311,7 +311,7 @@ class CompoundHierarchyTests(unittest.TestCase):
             validate_document(doc, INV)
         doc = cross_pod_physical_document()
         resource(doc, "west-ppp-boundary")["properties"]["binding"]["mediaKind"] = "network.radio"
-        with self.assertRaisesRegex(DocumentError, "INVALID_BOUNDARY_GATE"):
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
             validate_document(doc, INV)
         doc = cross_pod_physical_document()
         resource(doc, "west-ppp-boundary")["properties"]["binding"].pop("mediaKind")
@@ -346,6 +346,20 @@ class CompoundHierarchyTests(unittest.TestCase):
         next(x for x in doc["relations"] if x["id"] == "cross-pod-ppp-cable")["kind"] = "network.directed-connection"
         with self.assertRaisesRegex(DocumentError, "INVALID_LINK"):
             validate_document(doc, INV)
+
+    def test_unknown_namespaced_medium_is_preserved_but_not_executable(self):
+        doc = cross_pod_physical_document()
+        for item in doc["elements"]:
+            if item["kind"] == "network.gate" and item["properties"].get("direction") == "inout":
+                item["properties"]["binding"]["mediaKind"] = "network.radio"
+        original = copy.deepcopy(doc)
+        self.assertEqual(validate_document(doc, INV), original)
+        readiness = engine_binding_readiness(doc, INV)
+        self.assertFalse(readiness["engineCompilable"])
+        self.assertEqual(readiness["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
+        with self.assertRaisesRegex(DocumentError, "no pinned physical-media adapter"):
+            compile_document(doc, INV)
+        self.assertEqual(doc, original)
 
     def test_physical_compound_path_has_exactly_one_datarate_channel(self):
         for mixed in (False, True):

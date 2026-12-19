@@ -139,16 +139,11 @@ def validate_connections(
     # connection resources. Ordinary module gates have only one side.
     occupied: set[tuple[str, str, int | None, str]] = set()
     links: set[str] = set()
-    legacy_ids: set[str] = set()
     for index, link in enumerate(plan.connections):
         path = f"$.relations[{index}]"
         if not ID_RE.fullmatch(link.identity) or link.identity in links:
             raise DocumentError("DUPLICATE_ID", "invalid or repeated connection ID", path)
         links.add(link.identity)
-        legacy_id = link.legacy_identity or link.identity
-        if legacy_id in legacy_ids:
-            raise DocumentError("DUPLICATE_SOURCE_IDENTITY", "duplicate legacy link identity", path)
-        legacy_ids.add(legacy_id)
         scope = _connection_scope(link, nodes, groups, path)
         left, right = link.source, link.target
         for endpoint, expected_direction in ((left, "output"), (right, "input")):

@@ -46,7 +46,8 @@ def _scalar(value: object) -> str:
 
 
 def _records(document: dict) -> dict[str, list[tuple[str, ...]]]:
-    if (document.get("schemaVersion") != 3
+    if (type(document.get("schemaVersion")) is not int
+            or document["schemaVersion"] != 3
             or not isinstance(document.get("elements"), list)
             or not isinstance(document.get("relations"), list)
             or not isinstance(document.get("facts"), list)):

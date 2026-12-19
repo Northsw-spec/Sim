@@ -16,22 +16,11 @@ on:
       - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/build-linux-app.yml"
-      - "packaging/linux/**"
-      - "sim/**"
-      - "tools/**"
-      - "webapp/**"
-      - "capabilities/**"
-      - "tests/**"
-      - "third_party/sim_engine_linux_x86_64/**"
 
+# PR code and normal package tests must not receive attestation or OIDC
+# write grants. The separate post-build job receives them only on main.
 permissions:
   contents: read
-  # The Sigstore/GitHub OIDC identity authenticates the CI build's origin;
-  # no private signing keys are stored in the repository or release archive.
-  id-token: write
-  attestations: write
 
 concurrency:
   group: sim-linux-build-${{ github.ref }}
@@ -41,14 +30,18 @@ jobs:
   linux-archive:
     name: Linux x86_64 app + pinned compiled INET (Debian 13)
     runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     container:
       image: debian:trixie
     timeout-minutes: 18
+    outputs:
+      release-artifact-id: ${{ steps.upload-release.outputs.artifact-id }}
+      release-checksum-digest: ${{ steps.build-release.outputs.checksum-digest }}
     # pull_request GITHUB_SHA is a synthetic merge commit, not the source
     # actually exercised by the pinned v3 engine proof. Use the same exact
     # head SHA on both push and PR, including package identity and artifact.
-    env:
-      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Install pinned Debian 13 native runtime and basic build tools
         env:
@@ -56,7 +49,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends \
-            bash ca-certificates curl git python3 xz-utils tar gzip coreutils \
+            bash ca-certificates chromium curl git python3 python3-venv xz-utils tar gzip coreutils build-essential \
             libavcodec61 libavformat61 libavutil59 libzmq5 \
             libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
             libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
@@ -79,6 +72,7 @@ jobs:
           (cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS)
 
       - name: Build offline source and native Linux release archive
+        id: build-release
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -107,8 +101,8 @@ jobs:
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
             -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             "Sim-Linux-x86_64-$version"
-          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
-            | tee "$RUNNER_TEMP/dist/SHA256SUMS"
+          ( cd "$RUNNER_TEMP/dist" && \
+            sha256sum "Sim-Linux-x86_64-$version.tar.gz" | tee SHA256SUMS )
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-x86_64-$version/Sim" >/dev/null
 
@@ -131,10 +125,13 @@ jobs:
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
             -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
             "Sim-Linux-thin-x86_64-$version"
-          sha256sum "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
-            >> "$RUNNER_TEMP/dist/SHA256SUMS"
+          ( cd "$RUNNER_TEMP/dist" && \
+            sha256sum "Sim-Linux-thin-x86_64-$version.tar.gz" >> SHA256SUMS )
           tar -tzf "$RUNNER_TEMP/dist/Sim-Linux-thin-x86_64-$version.tar.gz" \
             | grep -F "Sim-Linux-thin-x86_64-$version/Sim" >/dev/null
+
+          checksum_digest="$(sha256sum < "$RUNNER_TEMP/dist/SHA256SUMS")"
+          printf 'checksum-digest=%s\n' "${checksum_digest%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Launch actual extracted distribution with compiled engine
         shell: bash
@@ -154,7 +151,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18765/v3 -o "$RUNNER_TEMP/v3.html" 2>/dev/null; then
+              http://127.0.0.1:18765/ -o "$RUNNER_TEMP/approved-yadilab-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -163,7 +160,7 @@ jobs:
             cat "$RUNNER_TEMP/sim-launch.log"
             exit 1
           fi
-          grep -q -i 'v3' "$RUNNER_TEMP/v3.html"
+          grep -q -F 'id="topology"' "$RUNNER_TEMP/approved-yadilab-v3.html"
           echo "PASS: extracted ./Sim serves actual v3 UI with restored pinned INET engine."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
@@ -348,13 +345,98 @@ jobs:
           SIM_ENGINE_ROOT="$root" "$thin/Sim" --prepare-engine
           echo "PASS: genuine installed engine verified; modified original and injected extra library rejected; recovery verified."
 
+      - name: Verify the packaged canonical v3 workbench in Chromium with the real engine
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/package-browser-venv"
+          browser_python="$RUNNER_TEMP/package-browser-venv/bin/python"
+          "$browser_python" -m pip install --disable-pip-version-check playwright==1.56.0
+          "$browser_python" tests/packaged_browser_acceptance.py \
+            --distribution "$RUNNER_TEMP/extracted/Sim-Linux-x86_64-${VERIFIED_HEAD_SHA:0:12}" \
+            --engine-root "$RUNNER_TEMP/sim-native-engine-first" \
+            --output "$RUNNER_TEMP/linux-package-engine-proof/browser" \
+            --commit "$VERIFIED_HEAD_SHA"
+
+      - name: Verify that the Linux evidence includes all required replays
+        shell: bash
+        run: |
+          python3 - "$RUNNER_TEMP/linux-package-engine-proof" "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          root, head = Path(sys.argv[1]), sys.argv[2]
+          reports = [
+              "positive-direct-ppp-independent-replay.json",
+              "negative-missing-routes-independent-replay.json",
+              "browser/browser-independent-replay.json",
+              "browser/tabular-import/browser-independent-replay.json",
+              "browser/tabular-import-unreachable/browser-independent-replay.json",
+          ]
+          mapping_profiles = {
+              "mixed": ("routed-ethernet", "mapping-view-import"),
+              "csv": ("routed-ethernet", "mapping-view-csv"),
+              "xlsx": ("ethernet-ppp", "mapping-view-xlsx"),
+              "ods": ("ppp-direct", "mapping-view-ods"),
+              "mixed-reversed": ("routed-ethernet", "mapping-view-mixed-reversed"),
+          }
+          for _, case in mapping_profiles.values():
+              reports.extend([
+                  f"browser/{case}/browser-independent-replay.json",
+                  f"browser/{case}-unreachable/browser-independent-replay.json",
+              ])
+          for filename in reports:
+              report = json.loads((root / filename).read_bytes())
+              assert report["verified"] is True and report["commitSha"] == head, filename
+          # Retired documentation-topology import no longer creates a portless
+          # legacy artifact. Require the current, source-faithful v3 CSV/XLSX/ODS
+          # import receipts from both successful and unreachable native cases.
+          for case in ("tabular-import", "tabular-import-unreachable"):
+              proof = root / "browser" / case / "acceptance-receipt.json"
+              receipt = json.loads(proof.read_bytes())
+              assert receipt["reopenedDocument"]["schemaVersion"] == 3, proof
+              assert len(receipt["importReceipts"]) == 3, proof
+              assert set(receipt["sourceFileSha256"]) == {
+                  "elements.csv", "relations.xlsx", "facts.ods",
+              }, proof
+          for profile, (topology, case) in mapping_profiles.items():
+              for reachable, suffix in ((True, ""), (False, "-unreachable")):
+                  directory = root / "browser" / (case + suffix)
+                  proof = directory / "acceptance-receipt.json"
+                  receipt = json.loads(proof.read_bytes())
+                  replay = json.loads(
+                      (directory / "browser-independent-replay.json").read_bytes())
+                  assert receipt["formatProfile"] == profile, proof
+                  assert receipt["topology"] == topology, proof
+                  assert receipt["reachable"] is reachable, proof
+                  assert receipt["runId"] == replay["runId"], proof
+                  assert receipt["manifestSha256"] == replay["manifestSha256"], proof
+                  assert receipt["reopenedDocument"]["schemaVersion"] == 3, proof
+                  assert receipt["reopenedDocument"]["provenance"]["imports"] == [
+                      receipt["importReceipt"]
+                  ], proof
+                  imported_files = {
+                      item["fileName"]: item["sha256"]
+                      for item in receipt["importReceipt"]["sourceFiles"]
+                  }
+                  assert imported_files == receipt["sourceFileSha256"], proof
+                  assert receipt["expectations"]["assertions"]
+                  if topology in {"routed-ethernet", "ethernet-ppp"}:
+                      route = json.loads(
+                          (directory / "native-route-table-replay.json").read_bytes())
+                      assert route["runId"] == receipt["runId"], proof
+                      assert route["commitSha"] == head, proof
+                      assert route["expectedRoutePresent"] is reachable, proof
+                      assert route["snapshotSource"].startswith("INET "), proof
+          PY
+
       - name: Preserve extracted-package real engine evidence for audit
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}
+          name: Sim-Linux-engine-proof-${{ env.VERIFIED_HEAD_SHA }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/linux-package-engine-proof/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: Regression test app in spaced Linux path with native engine in safe user data folder
@@ -369,7 +451,7 @@ jobs:
           mkdir -p "$HOME"
           unset SIM_ENGINE_ROOT XDG_DATA_HOME
           "$nested/Sim/Sim" --prepare-engine
-          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-976591ff"
+          engine="$HOME/.local/share/Sim-engine-omnetpp6.4-inet4.7-4774436c"
           test -x "$engine/opp-env-venv/bin/opp_env"
           test ! -e "$nested/Sim/engine"
           "$nested/Sim/Sim" --port 18766 > "$RUNNER_TEMP/spaced-app-launch.log" 2>&1 &
@@ -378,7 +460,7 @@ jobs:
           ok=0
           for i in $(seq 1 25); do
             if curl --fail --silent --show-error --max-time 2 \
-              http://127.0.0.1:18766/v3 -o "$RUNNER_TEMP/spaced-v3.html" 2>/dev/null; then
+              http://127.0.0.1:18766/ -o "$RUNNER_TEMP/spaced-approved-yadilab-v3.html" 2>/dev/null; then
               ok=1; break
             fi
             sleep 1
@@ -387,26 +469,67 @@ jobs:
             cat "$RUNNER_TEMP/spaced-app-launch.log"
             exit 1
           fi
-          grep -q -i 'v3' "$RUNNER_TEMP/spaced-v3.html"
+          grep -q -F 'id="topology"' "$RUNNER_TEMP/spaced-approved-yadilab-v3.html"
           echo "PASS: app inside 'Documents & Files' serves v3 UI with independently restored native INET outside spaced path."
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
 
-      # Bind BOTH actual release archives (including their verifier and
-      # manifest bytes) to this GitHub workflow, repository and source ref.
-      # This is branch-build provenance, NOT an upstream vendor attestation
-      # or approval to publish a permanent release.
-      - name: Attest both release archives with GitHub OIDC and Sigstore
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/dist/*.tar.gz
-
       - name: Save executable Linux bundle and checksum
+        id: upload-release
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}
+          name: Sim-Linux-x86_64-${{ env.VERIFIED_HEAD_SHA }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  # Only a successful build from a trusted main push may be signed. This job
+  # never checks out or executes pull-request source, and its short-lived
+  # OIDC/attestation grants are not exposed to the build/test job.
+  attest-release:
+    name: Attest verified main release archives
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: linux-archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require the successful build's artifact ID
+        shell: bash
+        env:
+          RELEASE_ARTIFACT_ID: ${{ needs.linux-archive.outputs.release-artifact-id }}
+        run: '[[ "$RELEASE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+      - name: Download the exact successful build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}
+          path: ${{ runner.temp }}/dist
+      - name: Verify the two archive digests before signing
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          CHECKSUM_DIGEST: ${{ needs.linux-archive.outputs.release-checksum-digest }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/dist"
+          [[ "$CHECKSUM_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          version="${RELEASE_SHA:0:12}"
+          full="Sim-Linux-x86_64-$version.tar.gz"
+          thin="Sim-Linux-thin-x86_64-$version.tar.gz"
+          for file in "$full" "$thin" SHA256SUMS; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          test "$(find . -mindepth 1 | wc -l)" -eq 3
+          printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --strict --check -
+          sha256sum "$full" "$thin" | cmp - SHA256SUMS
+      # This is main-build provenance, not validation of a vendor component
+      # or permission to publish a separate permanent release.
+      - name: Attest both release archives with GitHub OIDC and Sigstore
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/*.tar.gz
+          create-storage-record: false

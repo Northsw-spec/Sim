@@ -1,12 +1,24 @@
 # Sim – v3-native topologisk skalverifiering
 
-Datum: 2026-12-06. Draft PR #3.
+Ursprunglig dokumentation: 2026-12-06 (PR #3).
+Aktualiserad sanering: 2026-12-14 (Draft PR #6).
 
-`tools/run_v3_scale_integration.py` bygger all nätverksdata som kanonisk
-`NetworkDocument v3`, med explicita `network.ipv4.address@1`-fakta och
-`network.traffic.icmp@2`. Den återanvänder endast de fysiska switch-
-och host-topologierna från äldre skalfixturer. Den äldre v1-fixturens
-råa XML-konfigurator och råa PingApp-inställningar **tas bort före kompilering**.
+`tools/run_v3_scale_integration.py` bygger nu **hela** källtopologin
+direkt som kanonisk `NetworkDocument v3`: NED-typade enheter, explicita
+och indexerade fysiska `network.interface`-portar, länkar,
+`network.ipv4.address@1` och `network.traffic.icmp@2`.
+Konstruktionen varken importerar en v1-fixtur eller kör
+`migrate_v1_to_v3`. Inga gamla NED/INI XML-konfiguratorinställningar
+tas in som källbeteende. Alla verkliga paketresultat och provstatus
+kräver fortfarande den pinnade OMNeT++/INET-motorn.
+
+Den tidigare, separata elvafallsmatrisen duplicerade storleks- och
+trafikkontrollerna från den kanoniska v3-skalkörningen. Den gamla
+`tools/run_engine_scale_matrix.py`-körvägen, dess separata testsvit och
+dess CI-steg är borttagna. Behålls görs endast de historiska
+resultatdokumenten som daterad evidens; de är inte aktiva grindar.
+`tools/run_v3_scale_integration.py` är nu den enda skalkörvägen och
+fortsätter att kräva riktig INET-körning och oberoende replay.
 
 ## Begränsad, reproducerbar matris
 
@@ -40,8 +52,9 @@ Med flaggan `--extended` kan en separat native-provkörning göras med
 produktkapacitet** förrän den verkliga körningen passerat på exakt
 aktuell commit. Den obligatoriska 500-värdarsgrinden måste separat
 passera verklig ICMP-trafik och oberoende replay. För fler än 200 värdar används unika adresser inom
-10.77.0.0/16, utan .0- eller .255-värdadresser. Äldre småfixturer
-behåller sin ursprungliga /24-konfiguration och kompilatordigest.
+10.77.0.0/16, utan .0- eller .255-värdadresser. Mindre direkta
+v3-topologier använder /24; gamla v1-dokumenthashar är **inte**
+ett beviskrav för den sanerade v3-källan.
 
 Varje trafikavsändare kräver observerad leverans och noll paketförlust.
 Detta är en **begränsad topologi-/trafikgrind**, inte ett godkännande av
@@ -69,8 +82,9 @@ av sammansatta host-appar bara läser hela INI-listan en gång.
 Testerna mäter **källalgoritmens beteende**, inte native-simulering
 för 1 500 aktiva hosts och inte slutanvändargränssnittets prestanda.
 En sådan produktkapacitet kräver separat verifierade INET-körningar
-och råbevis på exakt aktuell HEAD. Befintliga 100-värdars- och
-flerprotokollkörningar ska fortsätta vara obligatoriska.
+och råbevis på exakt aktuell HEAD. CI kör den kanoniska v3-skalkörningen
+med verklig motor och replay. Den avvecklade elvafallsmatrisen är inte en
+ytterligare grind.
 
 Den nya 50-hosts-kombinationen är en **falsifierbar native acceptansgrind**,
 inte godkänd funktion förrän den genomförts på exakt commit-SHA,

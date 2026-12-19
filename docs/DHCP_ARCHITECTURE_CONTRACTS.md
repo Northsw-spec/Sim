@@ -100,3 +100,46 @@ change to be implemented through the single canonical v3
 product flow. GitHub Actions enforce the repository-wide product
 scope audit. Previously separate suites are not executable features
 and must not return under another name.
+
+## DHCPv6 information profile
+
+The pinned INET DHCP client/server implement DHCPv4. Sim's separate
+`SimDhcpv6Information` native application implements a bounded direct-Ethernet
+IPv6 link-local Information-request/Reply exchange with the DNS server option.
+The v3 adapter owns the server DNS address, client request policy and start time.
+The IPv6 adapter owns link-local enablement. The client records the received
+DNS bytes as native scalars. No operating-system resolver is modeled.
+
+The source-owned native module uses INET UDP and IPv6 transport. Acceptance
+requires the matching on-wire transaction, client/server identifiers, DNS
+option and native client observations, with a no-DNS-request control. The
+profile excludes stateful IA_NA/IA_PD allocation, relay, retries, renewal,
+rebind and DHCPv6 authentication. Broader RFC conformance remains unverified.
+
+
+## DHCPv6 IA_NA profile
+
+A separate versioned adapter owns one direct Ethernet server and one client.
+It models one IA_NA address, DUID-LL, IAID, Solicit/Advertise/Request/Reply,
+and the advertised T1/T2 and address lifetimes. Version 1 requires the run to end before T1.
+The client adds the address as tentative and invokes INET neighbour discovery
+for DAD. A bound result requires the actual interface address to be permanent.
+The source-owned IPv6 host layer exposes the native DAD entry through a small
+neighbour-discovery subclass. The layer omits mobile IPv6, IPsec and MLD.
+
+The native positive case requires ordered wire messages, matching identifiers,
+lifetimes, DAD and the interface address. The negative control suppresses the
+server offer and requires no bound address. No relay, retransmission, renewal,
+rebinding, release, decline, prefix delegation or multiple-client pool is modeled.
+Version 2 adds one bounded T1 Renew and, if unanswered, T2 Rebind cycle.
+The server can independently suppress each reply. A successful reply extends
+the actual interface address lifetimes. If both exchanges fail, the client
+removes the address at valid-lifetime expiry. The run ends before a second
+renewal cycle. No reacquisition after expiry is modeled.
+
+The native cases cover renewal, rebind after an unanswered Renew, and expiry
+after both unanswered exchanges. Replay checks message identifiers, IA_NA
+contents and T1/T2 timing. The application does not model retransmission,
+relays, prefix delegation or multiple servers. These profiles do not establish
+full RFC 9915 conformance. Native evidence is valid only for the exact revision
+and engine in the recorded run.

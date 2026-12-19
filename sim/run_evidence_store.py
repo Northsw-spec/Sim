@@ -20,13 +20,16 @@ from .projects import ID_RE
 class RunEvidenceStoreMixin:
     def list_runs(self) -> list[dict[str, Any]]:
         """Return bounded, non-secret summary of retained local evidence."""
-        with self.lock:
-            values = list(self.runs.values())
         safe_fields = ("id", "status", "scenarioId", "evaluationMode",
                        "createdAt", "updatedAt", "finishedAt", "error", "exitCode",
                        "sourceBinding")
+        with self.lock:
+            summaries = [
+                {key: run[key] for key in safe_fields if key in run}
+                for run in self.runs.values()
+            ]
         return sorted(
-            [{key: run[key] for key in safe_fields if key in run} for run in values],
+            summaries,
             key=lambda item: (item.get("createdAt", ""), item.get("id", "")), reverse=True,
         )[:self.MAX_TOTAL_RUNS]
 
@@ -84,29 +87,60 @@ class RunEvidenceStoreMixin:
             try:
                 total_bytes = 0
                 file_count = 0
-                with tarfile.open(fileobj=output, mode="w:gz", compresslevel=1) as archive:
-                    for candidate in sorted(root.rglob("*")):
-                        info = candidate.lstat()
-                        if stat.S_ISLNK(info.st_mode):
-                            raise RuntimeError("run archive contains a symlink")
-                        if stat.S_ISDIR(info.st_mode):
-                            continue
-                        if not stat.S_ISREG(info.st_mode):
-                            raise RuntimeError("run archive contains a nonregular file")
-                        file_count += 1
-                        total_bytes += info.st_size
-                        if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
-                            raise RuntimeError("run archive exceeds export limits")
-                        relative = candidate.relative_to(root)
-                        with os.fdopen(os.open(candidate, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as stream:
-                            fd_info = os.fstat(stream.fileno())
-                            if not stat.S_ISREG(fd_info.st_mode) or fd_info.st_size != info.st_size:
-                                raise RuntimeError("run evidence changed while being archived")
-                            item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
-                            item.size = fd_info.st_size
-                            item.mode = 0o600
-                            item.mtime = 0
-                            archive.addfile(item, fileobj=stream)
+                def fail_closed(error: OSError) -> None:
+                    raise error
+
+                root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    directories = {Path("."): os.fstat(root_fd)}
+                    with tarfile.open(fileobj=output, mode="w:gz", compresslevel=1) as archive:
+                        for directory, children, files, parent_fd in os.fwalk(
+                            ".", dir_fd=root_fd, follow_symlinks=False, onerror=fail_closed
+                        ):
+                            relative_dir = Path(directory)
+                            expected = directories.pop(relative_dir, None)
+                            if expected is None or not os.path.samestat(expected, os.fstat(parent_fd)):
+                                raise RuntimeError("run evidence directory changed while being archived")
+                            children.sort()
+                            for child in children:
+                                info = os.stat(child, dir_fd=parent_fd, follow_symlinks=False)
+                                if stat.S_ISLNK(info.st_mode):
+                                    raise RuntimeError("run archive contains a symlink")
+                                if not stat.S_ISDIR(info.st_mode):
+                                    raise RuntimeError("run archive contains an unsafe directory entry")
+                                directories[relative_dir / child] = info
+                            for name in sorted(files):
+                                info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+                                if stat.S_ISLNK(info.st_mode):
+                                    raise RuntimeError("run archive contains a symlink")
+                                if not stat.S_ISREG(info.st_mode):
+                                    raise RuntimeError("run archive contains a nonregular file")
+                                file_count += 1
+                                total_bytes += info.st_size
+                                if file_count > 5000 or total_bytes > self.MAX_RUN_BYTES:
+                                    raise RuntimeError("run archive exceeds export limits")
+                                relative = relative_dir / name
+                                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                                descriptor = os.open(name, flags, dir_fd=parent_fd)
+                                with os.fdopen(descriptor, "rb") as stream:
+                                    fd_info = os.fstat(stream.fileno())
+                                    if (not stat.S_ISREG(fd_info.st_mode)
+                                            or not os.path.samestat(info, fd_info)
+                                            or fd_info.st_size != info.st_size):
+                                        raise RuntimeError("run evidence changed while being archived")
+                                    item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
+                                    item.size = fd_info.st_size
+                                    item.mode = 0o600
+                                    item.mtime = 0
+                                    archive.addfile(item, fileobj=stream)
+                                    after = os.fstat(stream.fileno())
+                                    if (after.st_mtime_ns != fd_info.st_mtime_ns
+                                            or after.st_size != fd_info.st_size):
+                                        raise RuntimeError("run evidence changed while being archived")
+                    if directories:
+                        raise RuntimeError("run evidence directory disappeared while being archived")
+                finally:
+                    os.close(root_fd)
                 output.seek(0)
                 return output
             except BaseException:

@@ -55,7 +55,10 @@ class HttpApiTests(unittest.TestCase):
 
     @staticmethod
     def fixture():
-        return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        # HTTP is v3-only; historical g2/v1 examples remain internal raw
+        # engine-provenance fixtures, never public compatibility formats.
+        from tools.typed_v3_fault_fixture import direct_link_document
+        return direct_link_document(broken=False)
 
     def test_real_dhcp_pcap_analyzer_http_and_access_control(self):
         # This is a real USER-VISIBLE API call, not native engine evidence.
@@ -86,109 +89,116 @@ class HttpApiTests(unittest.TestCase):
                                   {"pcapBase64": "***="})[0], 400)
         self.assertEqual(self.call("POST", endpoint,
                                   {**payload, "path": "/etc/passwd"})[0], 400)
-        page_status, page = self.call("GET", "/advanced", authenticated=False)
+        page_status, page = self.call("GET", "/", authenticated=False)
         self.assertEqual(page_status, 200)
         self.assertIn(b'id="dhcp-analyze"', page)
         self.assertIn(b'id="dhcp-pcap-file"', page)
-        root_status, root = self.call("GET", "/", authenticated=False)
-        self.assertEqual(root_status, 200)
-        self.assertIn(b'href="/advanced"', root)
-        self.assertIn(b'DHCP-PCAP', root)
-        self.assertLess(root.index(b'src="/api-client.js"'),
-                        root.index(b'type="module" src="/legacy/sim-ui.js"'))
-        classic_status, classic = self.call("GET", "/classic", authenticated=False)
-        self.assertEqual(classic_status, 200)
-        self.assertLess(classic.index(b'src="/api-client.js"'),
-                        classic.index(b'src="/classic-document.js"'))
-        self.assertLess(classic.index(b'src="/classic-document.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-runs.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-canvas.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-document-controller.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-projects.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-import.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-inspector.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-scenarios.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(classic.index(b'src="/classic-models.js"'),
-                        classic.index(b'src="/app.js"'))
-        self.assertLess(page.index(b'src="/api-client.js"'),
-                        page.index(b'src="/v3.js"'))
-        api_status, api_client = self.call("GET", "/api-client.js", authenticated=False)
-        self.assertEqual(api_status, 200)
-        self.assertIn(b"SimApiClient", api_client)
-        runs_status, runs_module = self.call(
-            "GET", "/classic-runs.js", authenticated=False)
-        self.assertEqual(runs_status, 200)
-        self.assertIn(b"SimClassicRuns", runs_module)
-        canvas_status, canvas_module = self.call(
-            "GET", "/classic-canvas.js", authenticated=False)
-        self.assertEqual(canvas_status, 200)
-        self.assertIn(b"SimClassicCanvas", canvas_module)
-        controller_status, controller_module = self.call(
-            "GET", "/classic-document-controller.js", authenticated=False)
-        self.assertEqual(controller_status, 200)
-        self.assertIn(b"SimClassicDocumentController", controller_module)
-        projects_status, projects_module = self.call(
-            "GET", "/classic-projects.js", authenticated=False)
-        self.assertEqual(projects_status, 200)
-        self.assertIn(b"SimClassicProjects", projects_module)
-        import_status, import_module = self.call(
-            "GET", "/classic-import.js", authenticated=False)
-        self.assertEqual(import_status, 200)
-        self.assertIn(b"SimClassicImport", import_module)
-        inspector_status, inspector_module = self.call(
-            "GET", "/classic-inspector.js", authenticated=False)
-        self.assertEqual(inspector_status, 200)
-        self.assertIn(b"SimClassicInspector", inspector_module)
-        scenarios_status, scenarios_module = self.call(
-            "GET", "/classic-scenarios.js", authenticated=False)
-        self.assertEqual(scenarios_status, 200)
-        self.assertIn(b"SimClassicScenarios", scenarios_module)
-        models_status, models_module = self.call(
-            "GET", "/classic-models.js", authenticated=False)
-        self.assertEqual(models_status, 200)
-        self.assertIn(b"SimClassicModels", models_module)
-        document_status, document_module = self.call(
-            "GET", "/classic-document.js", authenticated=False)
-        self.assertEqual(document_status, 200)
-        self.assertIn(b"SimClassicDocument", document_module)
-        script_status, script = self.call("GET", "/v3.js", authenticated=False)
-        self.assertEqual(script_status, 200)
-        self.assertIn(b"SimV3Dhcp.create", script)
-        self.assertIn(b'src="/v3-dhcp.js"', page)
-        module_status, module = self.call(
-            "GET", "/v3-dhcp.js", authenticated=False)
-        self.assertEqual(module_status, 200)
-        self.assertIn(b"/api/tools/dhcp-pcap/analyze", module)
-        self.assertIn(b"DHCP-PCAP", module)
+        self.assertIn(b'src="/legacy/sim-ui.js"', page)
+        for retired in ("/advanced", "/classic", "/v3", "/legacy",
+                        "/app.js", "/classic-runs.js"):
+            self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
+
+        # No second form editor is served; all native tools use one YadiLab v3 UI.
+        for retired_asset in ("/v3.js", "/v3.css", "/v3-run.js",
+                              "/v3-native-root.js", "/v3-renderer.js",
+                              "/v3-dhcp.js", "/styles.css"):
+            self.assertEqual(self.call("GET", retired_asset, authenticated=False)[0], 404)
+        status, module = self.call("GET", "/legacy/sim-native-workbench.js",
+                                   authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"attachNativeWorkbench", module)
+        self.assertIn(b"/api/runs", module)
+        self.assertIn(b"controlToken", module)
+        self.assertIn(b"simulation.nativeRoot", module)
         proof_status, proof_module = self.call(
             "GET", "/run-proof-label.js", authenticated=False)
         self.assertEqual(proof_status, 200)
         self.assertIn(b"CONSTRUCTION_ONLY", proof_module)
-        run_status, run_module = self.call("GET", "/v3-run.js", authenticated=False)
-        self.assertEqual(run_status, 200)
-        self.assertIn(b"/api/runs", run_module)
-        self.assertIn(b"SimRunProof.describe", run_module)
-        native_status, native_module = self.call(
-            "GET", "/v3-native-root.js", authenticated=False)
-        self.assertEqual(native_status, 200)
-        self.assertIn(b"SimV3NativeRoot", native_module)
-        self.assertIn(b"native-root-icmp-probe", native_module)
-        self.assertLess(page.index(b'src="/v3-native-root.js"'),
-                        page.index(b'src="/v3.js"'))
-        self.assertLess(page.index(b'src="/v3-run.js"'), page.index(b'src="/v3.js"'))
-        self.assertLess(page.index(b'src="/v3-renderer.js"'), page.index(b'src="/v3.js"'))
-        renderer_status, renderer_module = self.call(
-            "GET", "/v3-renderer.js", authenticated=False)
-        self.assertEqual(renderer_status, 200)
-        self.assertIn(b"SimV3Renderer", renderer_module)
+        self.assertIn(b'src="/run-proof-label.js"', page)
+        self.assertLess(page.index(b'src="/api-client.js"'),
+                        page.index(b'src="/legacy/sim-ui.js"'))
+        self.assertLess(page.index(b'src="/run-proof-label.js"'),
+                        page.index(b'src="/legacy/sim-ui.js"'))
+
+    def test_public_product_routes_reject_v1_v2_without_migration(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                document = {"schemaVersion": version}
+                self.assertEqual(self.call("POST", "/api/projects/validate",
+                    {"project": {"document": document, "viewLayout": {}}})[0], 400)
+                self.assertEqual(self.call("POST", "/api/projects/save",
+                    {"name": "retired", "document": document})[0], 400)
+                self.assertEqual(self.call("POST", "/api/runs",
+                    {"document": document})[0], 400)
+        self.assertEqual(self.call("POST", "/api/projects/migrate",
+                    {"document": {"schemaVersion": 1}})[0], 404)
+
+    def test_reference_scenario_run_without_document_is_accepted_over_http(self):
+        def finish_without_native_run(run_id, _request, _run_root, **_kwargs):
+            self.state.runs[run_id]["status"] = "ENGINE_ERROR"
+            self.state._persist_run(self.state.runs[run_id])
+
+        with mock.patch.object(self.state, "_run_worker",
+                               side_effect=finish_without_native_run):
+            status, response = self.call("POST", "/api/runs",
+                                         {"scenarioId": "direct-hosts"})
+        self.assertEqual(status, 202, response)
+        self.assertEqual(response["scenarioId"], "direct-hosts")
+        self.assertEqual(response["evaluationMode"], "REFERENCE")
+        self.assertRegex(response["id"], r"^[a-f0-9]{32}$")
+        self.state.workers[response["id"]].join(timeout=3)
+        self.assertEqual(self.state.get_run(response["id"])["status"], "ENGINE_ERROR")
+
+    def test_health_is_cheap_and_engine_verification_is_explicit(self):
+        with mock.patch.object(self.state, "engine_info",
+                               side_effect=AssertionError("health hashed engine files")) as verify:
+            status, health = self.call("GET", "/api/health", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(health, {"status": "ready", "product": "Sim"})
+        verify.assert_not_called()
+
+        expected = {"available": False, "engineArtifactsMatchInventory": False}
+        with mock.patch.object(self.state, "engine_info", return_value=expected) as verify:
+            status, engine = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertEqual(engine, expected)
+        verify.assert_called_once_with()
+
+    def test_engine_verification_http_status_changes_when_a_pinned_file_changes(self):
+        root = self.state.engine_root
+        files = {
+            "library": root / "inet-4.7.0/src/libINET.so",
+            "opp_run": root / "omnetpp-6.4.0/bin/opp_run",
+            "opp_env": root / "opp-env-venv/bin/opp_env",
+            "activate": root / "activate.sh",
+        }
+        for path in files.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(path.name.encode("utf-8"))
+        files["opp_run"].chmod(0o700)
+        hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest()
+                  for name, path in files.items()}
+        self.state.inventory["inet"]["sharedLibrary"].update(
+            {"path": "src/libINET.so", "sha256": hashes["library"]})
+        self.state.inventory["engineArtifacts"] = {
+            "inetLibrarySha256": hashes["library"],
+            "oppRunPath": "omnetpp-6.4.0/bin/opp_run",
+            "oppRunSha256": hashes["opp_run"],
+            "oppEnvPath": "opp-env-venv/bin/opp_env",
+            "oppEnvSha256": hashes["opp_env"],
+            "activateScriptSha256": hashes["activate"],
+        }
+        status, verified = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertTrue(verified["available"])
+        self.assertTrue(verified["engineArtifactsMatchInventory"])
+
+        files["opp_env"].write_bytes(b"changed pinned opp_env")
+        status, changed = self.call("GET", "/api/engine/verification")
+        self.assertEqual(status, 200)
+        self.assertTrue(changed["available"])
+        self.assertFalse(changed["engineArtifactsMatchInventory"])
+        self.assertNotEqual(changed["engineArtifactHashes"]["opp_env"], hashes["opp_env"])
 
     def test_authentication_cors_and_real_web_assets(self):
         self.assertEqual(self.call("GET", "/api/scenarios", authenticated=False)[0], 401)
@@ -197,10 +207,7 @@ class HttpApiTests(unittest.TestCase):
         status, html = self.call("GET", "/", authenticated=False)
         self.assertEqual(status, 200)
         self.assertIn(b"Sim", html)
-        self.assertEqual(self.call("GET", "/app.js", authenticated=False)[0], 200)
-        status, typed_script = self.call("GET", "/typed-editor.js", authenticated=False)
-        self.assertEqual(status, 200)
-        self.assertIn(b"openTypedEditor", typed_script)
+        self.assertEqual(self.call("GET", "/legacy/sim-ui.js", authenticated=False)[0], 200)
 
     def test_exact_api_route_matching_preserves_transport_authorization(self):
         # Similar-looking paths are not aliases to a valid source, run,
@@ -231,22 +238,14 @@ class HttpApiTests(unittest.TestCase):
                 self.assertEqual(self.call("POST", path, {})[0], 404)
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
-        # The YadiLab legacy UI is now the public Sim root and /v3.
-        # The prior v3 editor is retained at /advanced for untransplanted
-        # protocols, and all old browser assets remain individually served.
         for path, snippet in (("/", b'id="topology"'),
-                              ("/v3", b'id="topology"'),
-                              ("/legacy", b'id="topology"'),
-                              ("/advanced", b"NetworkDocument v3"),
-                              ("/classic", b"WORKSPACE"),
-                              ("/v3.js", b"commit("),
-                              ("/v3.css", b".v3-workspace")):
+                              ("/legacy/sim-ui.js", b"projectFromV3"),
+                              ("/legacy/canvas.js", b"TopologyCanvas")):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
             self.assertIn(snippet, content)
-            if path in {"/","/v3","/legacy"}:
-                self.assertIn(b"Spara lagrar v3-projekt", content)
-                self.assertNotIn(b"Spara skriver riktiga", content)
+        for retired in ("/v3", "/legacy", "/classic", "/advanced"):
+            self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
         self.assertEqual(self.call("GET", "/api/fact-schema-v3", authenticated=False)[0], 401)
         code, schema = self.call("GET", "/api/fact-schema-v3")
         self.assertEqual(code, 200)
@@ -346,35 +345,23 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("Load rejection", response["error"]["message"])
         self.assertEqual(self.call("GET", "/api/projects")[1]["items"], [])
 
-    def test_schema_v2_migration_roundtrip_save_and_engine_binding(self):
-        original = self.fixture()
-        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
-        self.assertEqual(status, 200)
-        self.assertEqual(migrated["document"]["schemaVersion"], 2)
-        self.assertTrue(migrated["losslessV1Migration"])
-        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": migrated["document"], "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertEqual(validated["document"]["schemaVersion"], 2)
-        status, saved = self.call("POST", "/api/projects/save", {"name": "Typed", "document": migrated["document"], "viewLayout": {}})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 2)
+    def test_import_preview_shares_expansion_budget_across_files(self):
+        from sim.importers import ImportExpansionBudget
 
-    def test_schema_v3_migration_validation_and_persisted_reload(self):
-        original = self.fixture()
-        status, response = self.call("POST", "/api/projects/migrate", {"document": original, "targetVersion": 3})
-        self.assertEqual(status, 200)
-        self.assertEqual(response["schemaVersion"], 3)
-        self.assertEqual(response["sourceSchemaVersion"], 1)
-        graph = response["document"]
-        self.assertEqual(len([x for x in graph["elements"] if x["kind"] == "network.device"]), len(original["modules"]))
-        status, validated = self.call("POST", "/api/projects/validate", {"project": {"document": graph, "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertEqual(validated["document"]["schemaVersion"], 3)
-        self.assertFalse(validated["engineCompilable"])
-        status, saved = self.call("POST", "/api/projects/save", {"name": "Graph v3", "document": graph, "viewLayout": {}})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.call("GET", f"/api/projects/{saved['id']}")[1]["document"]["schemaVersion"], 3)
-        self.assertEqual(self.call("POST", "/api/projects/migrate", {"document": graph, "targetVersion": 2})[0], 400)
+        files = [
+            {"fileName": name, "contentBase64": base64.b64encode(
+                b"id,name\nnode-a,Alpha\n").decode("ascii")}
+            for name in ("one.csv", "two.csv")
+        ]
+        budget = ImportExpansionBudget(max_rows=20, max_cells=15)
+        with mock.patch("sim.app_routes.ImportExpansionBudget",
+                        return_value=budget) as make_budget:
+            status, response = self.call("POST", "/api/import/inspect",
+                                         {"files": files})
+        self.assertEqual(status, 422, response)
+        self.assertEqual(response["error"]["code"], "IMPORT_CELL_LIMIT")
+        make_budget.assert_called_once_with()
+        self.assertGreater(budget.cells, 0)
 
     def test_duplicate_import_names_are_rejected(self):
         contents = base64.b64encode(b"id,nedType\nhost-a,inet.node.inet.StandardHost\n").decode("ascii")
@@ -469,15 +456,11 @@ class HttpApiTests(unittest.TestCase):
         status, response = self.call("GET", "/api/capabilities")
         self.assertEqual(status, 200)
         self.assertEqual(response["discoveredDeclarationCount"], 1274)
-        bindings = response["typedBindingContracts"]
-        self.assertEqual(len(bindings), 1)
-        self.assertEqual(bindings[0]["engineStatus"], "ENGINE_REVALIDATION_REQUIRED")
-        self.assertIn("staticRoutes", bindings[0]["facts"])
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
-        self.assertEqual(len(declared), 9)
+        self.assertEqual(len(declared), 17)
         self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 17
+            len({kind for contract in declared for kind in contract["factKinds"]}), 35
         )
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])
@@ -486,18 +469,17 @@ class HttpApiTests(unittest.TestCase):
             contract["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
             for contract in declared
         ))
-        self.assertIn(
-            "network.service.dhcp-client@3",
-            {kind for contract in declared for kind in contract["factKinds"]},
-        )
+        self.assertTrue({
+            "network.service.dhcp-client@3", "network.wlan.infrastructure@1",
+        } <= {kind for contract in declared for kind in contract["factKinds"]})
         self.assertEqual(
             self.call("GET", "/api/capabilities", authenticated=False)[0], 401
         )
 
     def test_missing_engine_cannot_produce_a_verified_scenario(self):
-        status, run = self.call("POST", "/api/runs", {"scenarioId": "direct-hosts"})
+        status, run = self.call("POST", "/api/runs", {"document": self.fixture()})
         self.assertEqual(status, 202)
-        self.assertEqual(run["evaluationMode"], "REFERENCE")
+        self.assertEqual(run["evaluationMode"], "CUSTOM_RUN")
         final_status = None
         for _ in range(60):
             status, state = self.call("GET", "/api/runs/" + run["id"])
@@ -507,50 +489,6 @@ class HttpApiTests(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
-
-    def test_v2_unbound_typed_facts_validate_and_save_without_claiming_engine_support(self):
-        original = self.fixture()
-        status, migrated = self.call("POST", "/api/projects/migrate", {"document": original})
-        self.assertEqual(status, 200)
-        doc = migrated["document"]
-        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
-        status, validation = self.call("POST", "/api/projects/validate", {
-            "project": {"document": doc, "viewLayout": {}}})
-        self.assertEqual(status, 200)
-        self.assertFalse(validation["engineCompilable"])
-        self.assertEqual(validation["engineBlocker"]["code"], "NOT_SEMANTICALLY_BOUND")
-        self.assertEqual(validation["document"]["vlans"], doc["vlans"])
-        status, saved = self.call("POST", "/api/projects/save", {
-            "name": "Typed document-only", "document": doc, "viewLayout": {}})
-        self.assertEqual(status, 200)
-        status, reopened = self.call("GET", f"/api/projects/{saved['id']}")
-        self.assertEqual(status, 200)
-        self.assertEqual(reopened["document"]["vlans"], doc["vlans"])
-
-    def test_v2_broken_interface_reference_is_rejected_by_real_http(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        doc["interfaces"][0]["binding"]["index"] = 100
-        status, response = self.call("POST", "/api/projects/validate", {
-            "project": {"document": doc, "viewLayout": {}}})
-        self.assertEqual(status, 422)
-        self.assertEqual(response["error"]["code"], "UNBOUND_INTERFACE")
-
-    def test_v2_spreadsheet_import_uses_same_authenticated_api_without_false_engine_pass(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        port = next(item["id"] for item in doc["interfaces"] if item["binding"]["gate"] == "ethg")
-        source = f"vlanId,interfaceId,mode\n42,{port},access\n".encode("utf-8")
-        status, response = self.call("POST", "/api/import/apply", {
-            "document": doc,
-            "files": [{"fileName": "VLAN.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
-            "mappings": [{"fileName": "VLAN.csv", "tableIndex": 0, "target": "vlans",
-                          "columns": {"vlanId": 0, "interfaceId": 1, "mode": 2}}],
-        })
-        self.assertEqual(status, 200)
-        self.assertEqual(response["document"]["vlans"][0]["vlanId"], 42)
-        self.assertFalse(response["engineCompilable"])
-        self.assertEqual(response["added"]["vlans"], 1)
 
     def test_validate_returns_same_source_sha_for_layout_only_changes(self):
         import hashlib
@@ -613,6 +551,9 @@ class HttpApiTests(unittest.TestCase):
                  "kernelEventlogRequested":True}
         record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
                 "runDirectory":str(folder),"sourceBinding":binding}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
@@ -700,6 +641,9 @@ class HttpApiTests(unittest.TestCase):
                 "sourceBinding":{"kind":"LINK_FAULT","kernelEventlogRequested":True,
                     "sourceDocumentId":doc["id"],"sourceRevision":doc["revision"],
                     "sourceDocumentSha256":"a"*64}}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"mock-test-only","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
@@ -937,6 +881,9 @@ class HttpApiTests(unittest.TestCase):
         record={"id":run_id,"status":"ENGINE_TESTED",
                 "manifestPath":str(manifest),
                 "runDirectory":str(folder),"sourceBinding":binding}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
         self.state.runs[run_id]=record
         self.state._persist_run(record)
         proof={"verified":True,"status":"ENGINE_TESTED",
@@ -1022,17 +969,6 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("historiska", catalog["statusNote"].lower())
 
 
-    def test_v2_unbound_network_facts_refused_before_any_run_is_enqueued(self):
-        _status, migrated = self.call("POST", "/api/projects/migrate", {"document": self.fixture()})
-        doc = migrated["document"]
-        doc["vlans"].append({"id": "vlan-42", "vlanId": 42, "memberships": []})
-        before = len(self.state.runs)
-        status, response = self.call("POST", "/api/runs", {"document": doc})
-        self.assertEqual(status, 422)
-        self.assertEqual(response["error"]["code"], "NOT_SEMANTICALLY_BOUND")
-        self.assertEqual(len(self.state.runs), before)
-        self.assertFalse(any(self.state.runs_root.iterdir()))
-
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
         doc = self.fixture()
         expected = {"schemaVersion": 1, "assertions": [
@@ -1046,26 +982,31 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
         self.assertEqual(self.state.list_runs(), [])
 
-    def test_student_repair_with_changed_device_ids_refuses_bad_catalogue_rubric(self):
+    def test_source_v3_renamed_device_rejects_stale_assertion_target(self):
         doc = self.fixture()
-        reference_device = doc["modules"][0]["id"]
-        doc["modules"][0]["id"] = "student-renamed-device"
-        for link in doc["links"]:
-            for name in ("source", "destination"):
-                if link[name]["moduleId"] == reference_device:
-                    link[name]["moduleId"] = "student-renamed-device"
-        for setting in doc["settings"]:
-            if setting.get("moduleId") == reference_device:
-                setting["moduleId"] = "student-renamed-device"
-            value = setting.get("value", {})
-            if isinstance(value, dict) and isinstance(value.get("value"), str):
-                value["value"] = value["value"].replace(
-                    "{{module:" + reference_device + "}}", "{{module:student-renamed-device}}"
-                )
+        # Rename an authored device and its source-owned references, never
+        # create a second compatible v1 run path in the public API.
+        old = "host-a"
+        new = "student-renamed-device"
+        device = next(e for e in doc["elements"] if e["id"] == old)
+        device["id"] = new
+        for item in doc["elements"]:
+            if item.get("parentId") == old:
+                item["parentId"] = new
+        for item in doc["facts"]:
+            if item.get("ownerId") == old:
+                item["ownerId"] = new
+            for ref in item.get("references", []):
+                if ref["targetId"] == old:
+                    ref["targetId"] = new
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": old, "scalar": "packetReceived:count",
+             "operator": "=", "value": 1}
+        ]}
         status, response = self.call("POST", "/api/runs", {
-            "scenarioId": "direct-hosts", "document": doc
+            "document": doc, "expectations": expected,
         })
-        self.assertEqual(status, 422)
+        self.assertEqual(status, 422, response)
         self.assertEqual(response["error"]["code"], "INVALID_ASSERTION_TARGET")
         self.assertEqual(self.state.list_runs(), [])
 
@@ -1108,6 +1049,68 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn("symlink", error["error"]["message"])
         self.assertEqual(external.read_text(encoding="utf-8"), "private")
+
+
+class HttpHeaderContractTests(unittest.TestCase):
+    def handler(self, headers, body=b""):
+        from email.message import Message
+        from sim.app import SimRequestHandler
+        handler = object.__new__(SimRequestHandler)
+        handler.headers = Message()
+        for key, value in headers:
+            handler.headers[key] = value
+        handler.rfile = io.BytesIO(body)
+        handler.server = type("Server", (), {"server_port": 8765})()
+        handler.server.app_state = type("State", (), {"access_key": "test-key", "csrf_token": "test-csrf"})()
+        return handler
+
+    def test_non_ascii_and_duplicate_credentials_fail_closed(self):
+        for headers in ([("X-Sim-Access-Key", "å")],
+                        [("X-Sim-Access-Key", "test-key"), ("X-Sim-Access-Key", "other")]):
+            self.assertFalse(self.handler(headers)._authorized())
+        self.assertFalse(self.handler([("X-Sim-CSRF", "å")])._csrf_valid())
+        self.assertTrue(self.handler([("X-Sim-Access-Key", "test-key")])._authorized())
+        self.assertFalse(self.handler([("Host", "127.0.0.1:8765"), ("Host", "other")])._host_allowed())
+
+    def test_body_requires_one_length_and_exact_bytes(self):
+        base = [("Content-Type", "application/json")]
+        self.assertEqual(self.handler(base + [("Content-Length", "2")], b"{}")._body(), {})
+        for headers in ([("Content-Length", "3")],
+                        [("Content-Length", "2"), ("Content-Length", "2")],
+                        [("Content-Length", "2"), ("Transfer-Encoding", "chunked")],
+                        [("Content-Length", "2"), ("Content-Type", "text/plain")],
+                        [("Content-Length", "+2")]):
+            with self.subTest(headers=headers), self.assertRaises(ValueError):
+                self.handler(base + headers, b"{}")._body()
+
+
+class LiveCommandContractTests(unittest.TestCase):
+    def test_invalid_token_is_rejected_before_snapshot(self):
+        from sim.live_control import LiveControlMixin
+        state = LiveControlMixin()
+        state.lock = threading.RLock()
+        state._live_control_key = b"test-key"
+        state.live_snapshot = mock.Mock()
+        with self.assertRaises(KeyError):
+            state.live_command("run", {"command": "step", "sequence": 0, "controlToken": "å"})
+        state.live_snapshot.assert_not_called()
+
+    def test_command_does_not_follow_predictable_temporary_symlink(self):
+        from sim.live_control import LiveControlMixin
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "live").mkdir()
+            target = root / "private"
+            target.write_text("unchanged", encoding="ascii")
+            (root / "live" / "command.tmp").symlink_to(target)
+            state = LiveControlMixin()
+            state.lock = threading.RLock()
+            state._live_control_key = b"test-key"
+            state.runs = {"run": {"runDirectory": directory}}
+            state.live_snapshot = mock.Mock(return_value={"observation": {"sequence": 0}, "commands": ["step"]})
+            state.live_command("run", {"command": "step", "sequence": 0, "controlToken": state._live_token("run")})
+            self.assertEqual(target.read_text(encoding="ascii"), "unchanged")
+            self.assertEqual((root / "live" / "command").read_text(encoding="ascii"), "1 step\n")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ from sim.domain import DocumentError
 from sim.ned_source_classification import (
     CONTRACT_ID, classify_index, load_classification,
     validate_general_model_bindings, validate_generic_model_gate,
+    get_generic_model_contract, _validate_generic_parameters,
+    _generic_value_matches_unit,
 )
 from sim.physical_bindings import validate_physical_execution
 from tools.typed_v3_directed_fixture import directed_packet_document
@@ -30,6 +32,51 @@ def opted_document() -> dict:
 
 
 class InetModelClassificationTests(unittest.TestCase):
+    def test_pinned_tcp_integer_seconds_match_omnet_conversion_rules(self):
+        # INET 4.7.0 Tcp.ned declares msl as int @unit(s). OMNeT++ 6.4.0
+        # cValue::intValueInUnit rejects ms -> s because the conversion factor
+        # is below one, even when 1000ms is mathematically one second.
+        tcp = get_generic_model_contract("inet.transportlayer.tcp.Tcp", INVENTORY)
+        self.assertEqual(tcp["effective"]["parameters"]["msl"]["type"], "int")
+        self.assertEqual(tcp["effective"]["parameters"]["msl"]["unit"], "s")
+        _validate_generic_parameters(
+            tcp, {"msl": {"type": "duration", "value": "1s"}})
+        with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+            _validate_generic_parameters(
+                tcp, {"msl": {"type": "duration", "value": "1000ms"}})
+
+    def test_generic_unit_check_accepts_same_unit_for_unreviewed_dimensions(self):
+        self.assertTrue(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1.5m"}, "m"))
+        self.assertFalse(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1Mbps"}, "m"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "64B"}, "B"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "100B"}, "b"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "100.1B"}, "b"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "8b"}, "B"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "0.5B"}, "b"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1s"}, "s"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1000ms"}, "s"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "duration", "value": "1s"}, "ms"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1KiB"}, "b"))
+        self.assertTrue(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1kbps"}, "bps"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "1Kbps"}, "bps"))
+        self.assertFalse(_generic_value_matches_unit(
+            "int", {"type": "quantity", "value": "64.5B"}, "B"))
+        self.assertFalse(_generic_value_matches_unit(
+            "double", {"type": "quantity", "value": "1e999999999m"}, "m"))
+
     def test_all_pinned_declarations_classified_without_execution_claims(self):
         result = load_classification()
         rows = result["models"]
@@ -378,8 +425,11 @@ class InetModelClassificationTests(unittest.TestCase):
                                "nedType": "inet.networks.ethernet.LinearNetwork",
                                "modelContract": CONTRACT_ID,
                                "parameters": {},
-                               "icmpProbe": {"source": "client", "destination": "server",
-                                             "count": 3}}},
+                               "applications": [{
+                                   "id": "probe-client", "kind": "network.traffic.icmp",
+                                   "kindVersion": 2, "modulePath": "client",
+                                   "data": {"destinationModule": "server", "count": 3},
+                               }]}},
             "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
         }
         model = compile_document(source, INVENTORY)
@@ -397,9 +447,11 @@ class InetModelClassificationTests(unittest.TestCase):
         # Reverse source/destination must bind distinct native scalar paths;
         # this is a compiler contract, not a claim of native reply proof.
         inverse = copy.deepcopy(source)
-        inverse["simulation"]["nativeRoot"]["icmpProbe"] = {
-            "source": "server", "destination": "client", "count": 2,
-        }
+        inverse["simulation"]["nativeRoot"]["applications"] = [{
+            "id": "probe-server", "kind": "network.traffic.icmp",
+            "kindVersion": 2, "modulePath": "server",
+            "data": {"destinationModule": "client", "count": 2},
+        }]
         reverse = compile_document(inverse, INVENTORY)
         self.assertEqual(reverse.module_names, {"server": "server"})
         self.assertIn('*.server.app[0].typename = "PingApp"', reverse.ini_source)
@@ -425,27 +477,22 @@ class InetModelClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "DUPLICATE_SEMANTIC_AUTHORITY"):
             compile_document(rejected, INVENTORY)
         plan = EngineIR.from_graph(source)
-        self.assertEqual(plan.native_root.icmp_probe.count, 3)
-        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["icmpProbe"]["count"], 3)
-        forged = replace(plan.native_root.icmp_probe,
-                         source_hashes=("0" * 64,) + plan.native_root.icmp_probe.source_hashes[1:])
-        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
-            validate_engine_ir(replace(plan, native_root=replace(
-                plan.native_root, icmp_probe=forged)), INVENTORY)
+        self.assertEqual(plan.native_root.applications[0].data["count"], 3)
+        self.assertEqual(plan.stable_fingerprint()["nativeRoot"]["applications"][0]["data"]["count"], 3)
         for edit, code in (
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": True}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"count": 17}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"destination": "client"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"source": "switch"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
-            (lambda doc: doc["simulation"]["nativeRoot"]["icmpProbe"].update({"ini": "arbitrary"}),
-             "INVALID_NATIVE_ICMP_PROBE"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"count": True}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"count": 17}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"destinationModule": "client"}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0].update({"modulePath": "switch"}),
+             "NOT_SEMANTICALLY_BOUND"),
+            (lambda doc: doc["simulation"]["nativeRoot"]["applications"][0]["data"].update({"ini": "arbitrary"}),
+             "INVALID_NATIVE_ROOT_APPLICATION"),
             (lambda doc: doc["simulation"]["nativeRoot"].update({
                 "nedType": "inet.networks.ppp.LinearNetwork"}),
-             "UNSUPPORTED_NATIVE_ICMP_PROBE"),
+             "UNSUPPORTED_ROOT_APPLICATION"),
             (lambda doc: doc["simulation"]["nativeRoot"].update({
                 "moduleParameters": {"client": {"numApps": 1}}}),
              "DUPLICATE_SEMANTIC_AUTHORITY"),
@@ -455,6 +502,29 @@ class InetModelClassificationTests(unittest.TestCase):
                 edit(invalid)
                 with self.assertRaisesRegex(DocumentError, code):
                     compile_document(invalid, INVENTORY)
+        from sim.binding_registry import GRAPH_BINDINGS
+        from sim.inet_icmp_traffic_binding import BINDING_ID
+        adapterless = tuple(item for item in GRAPH_BINDINGS if item.id != BINDING_ID)
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(source, INVENTORY, bindings=adapterless)
+        wrong_kind_version = copy.deepcopy(source)
+        wrong_kind_version["simulation"]["nativeRoot"]["applications"][0]["kindVersion"] = 1
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(wrong_kind_version, INVENTORY)
+        unknown_app = copy.deepcopy(source)
+        unknown_app["simulation"]["nativeRoot"]["applications"][0]["kind"] = "network.traffic.unknown"
+        with self.assertRaisesRegex(DocumentError, "NOT_SEMANTICALLY_BOUND"):
+            compile_document(unknown_app, INVENTORY)
+        wrong_engine = copy.deepcopy(INVENTORY)
+        wrong_engine["inet"]["version"] = "4.8.0"
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            compile_document(source, wrong_engine)
+        from dataclasses import replace as dataclass_replace
+        icmp = next(item for item in GRAPH_BINDINGS if item.id == BINDING_ID)
+        duplicate_owner = dataclass_replace(icmp, id="duplicate-icmp-owner")
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            compile_document(source, INVENTORY, bindings=(*GRAPH_BINDINGS, duplicate_owner))
+        self.assertNotIn("PingApp", __import__("pathlib").Path("sim/ini_renderer.py").read_text())
 
     def test_native_linear_root_two_concurrent_ping_apps_are_source_bound(self):
         from sim.engine_ir import EngineIR, validate_engine_ir
@@ -466,9 +536,13 @@ class InetModelClassificationTests(unittest.TestCase):
                                "nedType": "inet.networks.ethernet.LinearNetwork",
                                "modelContract": CONTRACT_ID,
                                "parameters": {},
-                               "icmpProbes": [
-                                   {"source": "client", "destination": "server", "count": 3},
-                                   {"source": "server", "destination": "client", "count": 3},
+                               "applications": [
+                                   {"id": "probe-client", "kind": "network.traffic.icmp",
+                                    "kindVersion": 2, "modulePath": "client",
+                                    "data": {"destinationModule": "server", "count": 3}},
+                                   {"id": "probe-server", "kind": "network.traffic.icmp",
+                                    "kindVersion": 2, "modulePath": "server",
+                                    "data": {"destinationModule": "client", "count": 3}},
                                ]}},
             "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
         }
@@ -485,40 +559,40 @@ class InetModelClassificationTests(unittest.TestCase):
             ):
                 self.assertIn(expected, model.ini_source)
         backward = copy.deepcopy(doc)
-        backward["simulation"]["nativeRoot"]["icmpProbes"].reverse()
+        backward["simulation"]["nativeRoot"]["applications"].reverse()
         self.assertEqual(compile_document(backward, INVENTORY).ini_source, model.ini_source)
         self.assertEqual(EngineIR.from_graph(backward).stable_fingerprint(),
                          EngineIR.from_graph(doc).stable_fingerprint())
         plan = EngineIR.from_graph(doc)
-        self.assertEqual(len(plan.native_root.icmp_probes), 2)
-        forged = replace(plan.native_root.icmp_probes[1], source_hashes=(
-            "0" * 64,) + plan.native_root.icmp_probes[1].source_hashes[1:])
-        with self.assertRaisesRegex(DocumentError, "MODEL_SOURCE_DRIFT"):
-            validate_engine_ir(replace(plan, native_root=replace(
-                plan.native_root,
-                icmp_probes=(plan.native_root.icmp_probes[0], forged))), INVENTORY)
-        for kind in ("empty", "three", "duplicate_source", "legacy_conflict",
+        self.assertEqual(len(plan.native_root.applications), 2)
+        empty = copy.deepcopy(doc)
+        empty["simulation"]["nativeRoot"]["applications"] = []
+        self.assertEqual(compile_document(empty, INVENTORY).compile_manifest["support"]
+                         ["configuredNativeRootApplications"], [])
+        for kind in ("three", "duplicate_source", "legacy_conflict",
                      "wrong_count", "bad_source", "authored_numapps", "wrong_type"):
             changed = copy.deepcopy(doc)
             root = changed["simulation"]["nativeRoot"]
             if kind == "empty":
-                root["icmpProbes"] = []
+                root["applications"] = []
             elif kind == "three":
-                root["icmpProbes"].append(
-                    {"source": "client", "destination": "server", "count": 3})
+                extra = copy.deepcopy(root["applications"][0])
+                extra["id"] = "probe-third"
+                extra["modulePath"] = "client"
+                root["applications"].append(extra)
             elif kind == "duplicate_source":
-                root["icmpProbes"][1]["source"] = "client"
-                root["icmpProbes"][1]["destination"] = "server"
+                root["applications"][1]["modulePath"] = "client"
+                root["applications"][1]["data"]["destinationModule"] = "server"
             elif kind == "legacy_conflict":
-                root["icmpProbe"] = root["icmpProbes"][0]
+                root["applications"][1]["id"] = root["applications"][0]["id"]
             elif kind == "wrong_count":
-                root["icmpProbes"][1]["count"] = True
+                root["applications"][1]["data"]["count"] = True
             elif kind == "bad_source":
-                root["icmpProbes"][1]["source"] = "switch"
+                root["applications"][1]["modulePath"] = "switch"
             elif kind == "authored_numapps":
                 root["moduleParameters"] = {"server": {"numApps": 1}}
             else:
-                root["icmpProbes"] = {"source": "client"}
+                root["applications"] = {"source": "client"}
             with self.subTest(kind=kind):
                 with self.assertRaises(DocumentError):
                     compile_document(changed, INVENTORY)
@@ -742,6 +816,16 @@ class InetModelClassificationTests(unittest.TestCase):
         invalid["relations"][0]["properties"]["channelParameters"] = {"datarate": 1}
         with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
             compile_document(invalid, INVENTORY)
+        for incompatible in (
+            {"type": "quantity", "value": "100B"},
+            {"type": "duration", "value": "1s"},
+        ):
+            invalid = copy.deepcopy(document)
+            invalid["relations"][0]["properties"]["channelParameters"] = {
+                "datarate": incompatible}
+            with self.subTest(datarate=incompatible):
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+                    compile_document(invalid, INVENTORY)
 
         physical = copy.deepcopy(document)
         physical["relations"][0]["kind"] = "network.physical-link"
@@ -791,6 +875,13 @@ class InetModelClassificationTests(unittest.TestCase):
         validate_physical_execution(doc, INVENTORY)
         model = compile_document(doc, INVENTORY)
         self.assertIn("UdpBasicApp", model.ned_source)
+        for incompatible in ("1Mbps", "1.5B"):
+            invalid = copy.deepcopy(doc)
+            invalid["elements"][0]["properties"]["binding"]["parameters"][
+                "messageLength"]["value"] = incompatible
+            with self.subTest(messageLength=incompatible):
+                with self.assertRaisesRegex(DocumentError, "INVALID_NED_PARAMETER"):
+                    compile_document(invalid, INVENTORY)
         with self.assertRaisesRegex(DocumentError, "INVALID_NED_GATE"):
             validate_generic_model_gate(app_type, "socketOut", "input",
                                         indexed=False, inventory=INVENTORY)

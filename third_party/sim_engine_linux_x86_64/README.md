@@ -12,22 +12,26 @@ and the four exact top-level license copies before redistribution.
 
 Repository: <https://github.com/Northsw-spec/Sim>
 
-Branch: `feature/protocol-neutral-domain-v3`
+Branch: `feature/p1-integrated-acceptance`
 
-PR: <https://github.com/Northsw-spec/Sim/pull/3> (keep Draft)
+PR: <https://github.com/Northsw-spec/Sim/pull/6> (keep Draft)
 
-The clean GitHub checkout used for the real-engine verification was commit
-`16cb94fa11d404cec6ea9ac8e2063447eedc351d`. The current PR branch contains
+The earlier real-engine verification at commit
+`16cb94fa11d404cec6ea9ac8e2063447eedc351d` is a historical package baseline.
+The current PR branch contains the updated product package and manifest; its
+IPv4-specific build/test provenance is recorded below and in `manifest.json`.
+It contains
 the package at
-[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/)
-and its current [manifest](https://github.com/Northsw-spec/Sim/blob/feature/protocol-neutral-domain-v3/third_party/sim_engine_linux_x86_64/manifest.json).
-The report-only commits after the test revision update results and download
-instructions; they do not change the engine archive or Sim's scenario code.
+[`third_party/sim_engine_linux_x86_64/`](https://github.com/Northsw-spec/Sim/tree/feature/p1-integrated-acceptance/third_party/sim_engine_linux_x86_64/)
+and its current [manifest](https://github.com/Northsw-spec/Sim/blob/feature/p1-integrated-acceptance/third_party/sim_engine_linux_x86_64/manifest.json).
+The paragraph above describes the historical `16cb94f` package only. The
+current package includes a changed INET library and must be identified from the
+current manifest, not from that historical snapshot.
 
 A clean branch checkout downloads all six archive parts as ordinary Git blobs:
 
 ```bash
-git clone --branch feature/protocol-neutral-domain-v3 --depth 1 \
+git clone --branch feature/p1-integrated-acceptance --depth 1 \
   https://github.com/Northsw-spec/Sim.git
 cd Sim
 git lfs ls-files
@@ -41,12 +45,12 @@ were also checked from the clean Git clone.
 
 | Part | Git path | Raw download |
 | --- | --- | --- |
-| `part000` | `chunks/engine.tar.xz.part000` | [raw part000](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part000) |
-| `part001` | `chunks/engine.tar.xz.part001` | [raw part001](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part001) |
-| `part002` | `chunks/engine.tar.xz.part002` | [raw part002](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part002) |
-| `part003` | `chunks/engine.tar.xz.part003` | [raw part003](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part003) |
-| `part004` | `chunks/engine.tar.xz.part004` | [raw part004](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part004) |
-| `part005` | `chunks/engine.tar.xz.part005` | [raw part005](https://raw.githubusercontent.com/Northsw-spec/Sim/16cb94fa11d404cec6ea9ac8e2063447eedc351d/third_party/sim_engine_linux_x86_64/chunks/engine.tar.xz.part005) |
+| `part000` | `chunks/engine.tar.xz.part000` | [part000](chunks/engine.tar.xz.part000) |
+| `part001` | `chunks/engine.tar.xz.part001` | [part001](chunks/engine.tar.xz.part001) |
+| `part002` | `chunks/engine.tar.xz.part002` | [part002](chunks/engine.tar.xz.part002) |
+| `part003` | `chunks/engine.tar.xz.part003` | [part003](chunks/engine.tar.xz.part003) |
+| `part004` | `chunks/engine.tar.xz.part004` | [part004](chunks/engine.tar.xz.part004) |
+| `part005` | `chunks/engine.tar.xz.part005` | [part005](chunks/engine.tar.xz.part005) |
 
 `manifest.json` records each exact size and SHA-256. `restore_engine.py`
 checks each downloaded Git file and the joined archive before extracting.
@@ -95,7 +99,7 @@ python3 tools/run_engine_matrix.py \
 
 `--allow-extension-build` rebuilds the Sim-owned RSTP observer from the
 checked-out source against this restored engine. The engine itself is not
-rebuilt. The restored `sim-extension/manifest.json` can be passed to `tools/run_scenario.py --extensions` to use the bundled current observer directly. The same root can also be passed to `tools/run_typed_v2_integration.py` and `tools/run_engine_scale_matrix.py`.
+rebuilt. The restored `sim-extension/manifest.json` can be passed to `tools/run_scenario.py --extensions` to use the bundled observer directly. For bounded v3 scale verification, run `tools/run_v3_scale_integration.py` from a matching Sim source checkout. The retired v1/v2 and duplicate historical scale runners are not part of the current product workflow.
 
 ## Scope and platform
 
@@ -127,3 +131,45 @@ non-commercial use and distribution on its terms; the corresponding source
 and license are included. INET and `opp_env` LGPL source and notices are also
 included. Public redistribution still carries those license obligations,
 regardless of the user's private intended use.
+
+## INET 4.7.0 product IPv4 route idempotence (2026-12-15)
+
+The active Draft PR #6 package includes the corrected product `libINET.so`:
+SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`,
+221,040,064 bytes. The engine archive is 233,607,808 bytes with SHA-256 `caf2461099ea4d635221ab91a55e66b35cc5d62a0fdf57c119811567439d061b`. It was linked from the pinned full release objects after a
+byte-identical rebuild of the previous OSPF-corrected library. The package
+manifest records the source/patch hashes and the per-object build provenance.
+The focused acceptance restored the six-part package in isolation and passed
+same-state route, configurator, OSPF, route-priority and replay checks on Sim
+commit `979e9f01b497740037fe65acafc697cc5e007821`. Raw evidence SHA-256:
+`13c6bcfddd7def38c24b9a84e34bcd27ad5f2e36b9ff3a0ba099d41121fd0669`.
+This focused proof is not the full P1 exit: the final PR HEAD still needs the
+full native matrix, exact-head Static/Linux CI and applicable A/B/D acceptance.
+
+## INET 4.7.0 carrier-reconnect correction
+
+The historical OSPF-only package retained OMNeT++ 6.4.0 and INET upstream commit
+`dfe270b21f38856874e3ba50ef964bd557e4bb99` as its source base. The
+OSPF correction modifies `src/inet/routing/ospfv2/Ospfv2.cc`; the current
+product package also includes the two IPv4 source corrections documented above.
+[The source correction](../../tools/inet-4.7.0-ospfv2-carrier.patch)
+uses the upstream interface state machine.
+
+To reproduce the source correction, check out the upstream commit in
+the original Debian 13 / OMNeT++ 6.4.0 build environment, retain the pinned
+feature configuration, and apply the patch with
+`patch --fuzz=0 -p1 < /path/to/Sim/tools/inet-4.7.0-ospfv2-carrier.patch`
+from the INET source root. Source and build release objects for the
+same checkout are sufficient. Recompile `Ospfv2.cc` with GCC in C++17
+release mode (`-O3 -DNDEBUG=1 -g1 -ffp-contract=off -fPIC
+-fno-omit-frame-pointer -DOMNETPPLIBS_IMPORT -DINET_EXPORT`, including
+INET `src` and OMNeT++ `include`). Relink using the generated INET
+`src/Makefile` release object order and the same OMNeT++, FFmpeg, Z3,
+Python and OpenMP libraries. The refreshed payload replaces the source
+and library entries in the original PAX tar inventory. It is
+compressed with `xz -T2 -6` and split into 40 MiB chunks. For the
+original build with cached release objects, the [relink tool](../../tools/relink_inet_ospfv2.py)
+runs the same compilation and linking steps and prints the resulting
+source and binary SHA-256. The manifest
+records the new hashes, sizes and unchanged upstream source identity.
+The runtime installer verifies both the archive and each restored file.

@@ -1,9 +1,12 @@
 # Protokollarkitektur – kanoniskt produktkontrakt
 
-**Beslut:** 2026-12-11. **Status:** PR #3 mergad 2026-12-12; aktuell fas/PR finns i [CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda
-nätverksmotorn är OMNeT++ 6.4.0 och INET 4.7.0. Detta dokument beskriver
-arkitekturens gränser och utbyggnadsmekanism; det intygar inte ett
-protokolls funktion förrän verklig native-acceptans har passerat på aktuell HEAD.
+**Beslut:** 2026-12-11, uppdaterat för v3-only-produktflödet 2026-12-14.
+**Historisk PR #3-acceptansmatris:** siffrorna och migrationsbeskrivningarna
+nedan är daterade arkitekturhistorik, inte nuvarande formatstöd. Publika och
+interna dokumentflöden accepterar endast NetworkDocument v3; ingen v1/v2-
+kompatibilitetscompiler eller migrator finns. Aktuell fas/PR finns i
+[CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda motorn är OMNeT++ 6.4.0 och
+INET 4.7.0. Protokollfunktion kräver verklig native-acceptans på aktuell HEAD.
 
 ## Acceptansmatris för arkitekturarbetet i PR #3
 
@@ -29,16 +32,17 @@ avser hela definitioner enligt Python AST.
 |---|---|---|---|
 | Källdomän | `sim/semantic_v3.py` | Validera explicit `NetworkDocument v3`, ägarskap och relationer | Tolka ett registrerat protokoll som automatiskt fungerande |
 | Faktaschema | `sim/fact_schema.py` | Läs versionerad faktakatalog och validera typade datafält | Koppla mot en native-adapter eller härleda paket |
-| Migrationsgräns | `sim/v3_migration.py` | Lossless v1/v2-konvertering och källidentiteter | Vara den kanoniska v3-exekveringsmodellen |
+| Dokumentformatgräns | V3-only validator/compiler | Avvisar NetworkDocument v1/v2 före lagring och körning; framtida versionbyte kräver separat beslut | Migrera tyst äldre format |
 | Motor-IR | `sim/engine_ir.py` | Typade identiteter, moduler, gates, länkar, INI-verkningar och stabil namngivning | Skapa IP, MAC, VLAN, portar eller kablar från layout |
 | IR-validering | `sim/ir_validation.py` | Separata kontrakt för NED-gates, grupphierarki, källägarskap, anslutningar och INI-konflikter | Innehålla protokollsimulering eller grafmigrering |
 | Register | `sim/protocol_contracts.py` | Datakontrakt, globalt effektägarskap, komplett beroendegraf, deterministisk ordning, maskinläsbar kapabilitetsbeskrivning | Innehålla protokollsemantik eller paketlogik |
-| Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS`, behålla existerande API och historiska v1/v2-kompatibilitetsgränser | Implementera nätverksprotokoll i registrykod |
+| Produktregistrering | `sim/binding_registry.py` | Deklarera versionsbundna `GRAPH_BINDINGS` för v3-fakta | Implementera nätverksprotokoll eller dokumentversionslogik |
 | Projektionsorkestrering | `sim/protocol_projection.py` | Samordna versionsbundna adapterberoenden och IR-sammansättning | Innehålla protokollspecifika specialfall |
 | Faktaprognoser | `sim/source_contracts.py` | Frysa oberoende källorakel, exakt JSON- och IR-typjämförelse | Anropa adapterrenderare |
 | Adaptereffekter | `sim/adapter_effects.py` | Validera emitterade NED-/INI-effekter och källägarskap | Välja protokoll eller exekvera motorn |
 | Kompileringskontext | `sim/inventory_context.py` | En baslinje per fullständig adaptorschema-körning; separata INET-inventariekopior per adapter | Omdefiniera en adapters motorversion eller utfall |
 | Adapterlivscykel | `sim/adapter_stage.py` | Frys och verifiera en adapters källeffekter, NED/INI och host-app-emission som en typad övergång | Schemalägga beroenden eller skapa simulerade paket |
+| Runtime-komposition | `sim/protocol_contracts.py`, `sim/runtime_interactions.py` | Adapterägda versionsbundna guard-kontrakt; den neutrala grinden utvärderar bara händelse, endpoint-typ, verifierad motorhash och adapterägd profilpredikat | Hårdkoda en protokollidentitet eller undantagsprofil i den gemensamma grinden |
 | Exekveringsgräns | `sim/execution_gate.py` | Kräv explicita exekverbara grupper, portar och motorbindningar | Uppfinna kabel- eller paketbeteende |
 | Appkomposition | `sim/host_app_composition.py` | Tilldela verkliga INET `app[i]`-platser deterministiskt över olika protokoll | Acceptera dubbla parametrar eller outtalade appar |
 | Protokolladaptrar | `sim/inet_*_binding.py` | Tolka uttryckliga versionsbundna fakta och emittera exakta källägda INET-effekter | Simulera egna datapaket, bypassa source oracle |
@@ -53,7 +57,60 @@ avser hela definitioner enligt Python AST.
 ingen konkret `inet_*_binding.py`-modul och inga produktregistreringar.
 Kompilatorn ser enbart `EngineIR`, inte specifika protokollkontrakt.
 
-## Produktens enda kompilationsflöde
+Runtime-kompositionsbegränsningar deklareras på den versionsbundna adapter
+som äger den berörda modellen. Den generella grinden får inte testa adapter-ID
+eller protokollnamn. Ett uttryckligt undantag kräver både exakt verifierad
+motorbibliotekshash och adapterägd källprofilvalidator; okänd eller
+oförenlig kombination avvisas fortfarande före generering.
+
+## Modellaktiverade settings (2026-12-16)
+
+En versionsbunden adapter kan deklarera `activation_node_types` för exakta
+explicit författade NED-typer när en motoreffekt även behövs utan typade
+protokollfakta. Fact-DAG:s beroenden kontrolleras innan sådan modellaktivering;
+en konfiguratormodul får aldrig ersätta ett saknat IPv4-faktaberoende. Samma
+isolerade adaptersteg, source-oracle och ägarskapskontroller tillämpas.
+En modell-only projektion får bli en verifierad no-op när source-oracle
+kräver noll settings och inga ägda fakta finns. Faktabaserad no-op avvisas
+fortsatt. Första konkreta fallet är explicit IPv4-route dump utan adressfakta.
+Den generella INI-renderaren förblir helt protokollneutral. En modelselector
+är inte bevis för stöd hos hela NED-typen eller ett protokoll.
+
+## IPv4 route-dump: versionsbundet ägarskap
+
+`cmdenv-express-mode=false` för INET:s faktiska `Ipv4NetworkConfigurator.dumpRoutes()`-logg ägs av `sim/inet_ipv4_binding.py`, både i dess emitter och oberoende source oracle. `sim/ini_renderer.py` känner bara till generiska `EngineIR`-settings och innehåller ingen IPv4-modul-/parameterkontroll. Den exakta authored IPv4-konfiguratorn kan aktivera denna observation utan IPv4-fakta; fact-DAG, adress-/routekrav och typed adaptervalidering förblir oförändrade. Inga modell-only-fall räknas som faktabeteende. På `0503af4` verifierades nio beteendefall samt två `ENGINE_TESTED` observationer med verkliga OMNeT++ 6.4.0/INET 4.7.0 och oberoende replay. Route dumpen bevisar installerad route state vid konfigurationstid, inte paketväg eller fullständig session.
+
+## Runtime-kompositionsguards ägs av adapter (2026-12-17)
+
+En adversariell granskning fann att en OSPF-specifik återanslutningsregel tidigare låg i `sim/runtime_interactions.py`: den gemensamma grinden kände till OSPF NED-typen, en tillåten patched-library-hash och det konkreta OSPF-profilundantaget. Detta bröt adapterägarskap och skapade en central protokollspecialgren.
+
+I `3c02a96` flyttades den typade `RuntimeCompositionGuard`-deklarationen till `GraphBindingContract` i `sim/protocol_contracts.py`. OSPF-adaptern i `sim/inet_ospfv2_binding.py` äger sin versionsbundna profilpredicate, INET-version, endpoint-typ, event kind, förklaring och eventuella exakta bibliotekshash. `sim/runtime_interactions.py` är nu en neutral evaluator som inte känner till OSPF eller INET-typnamn. `52a81e1` lade till registryvalidering som kräver att varje guards INET-version matchar adaptern som deklarerar den; dormant registreringar valideras också. Hash/predicate måste deklareras tillsammans, guard-identiteter och scopes måste vara unika, och ett fel eller en icke-boolsk predicaterespons avvisas fail-closed. Källregressionen finns i `tests/test_protocol_architecture_layers.py`.
+
+Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna OSPF-återanslutningsprofilen kräver fortfarande exakt verifierad produktbibliotekshash samt explicit Ethernet och point-to-point area `0.0.0.0` interface-fakta vid båda ändarna. Stock INET-biblioteket och den testade broadcastprofilen blockeras. Det fullständiga native-beteendet måste verifieras igen med OMNeT++ 6.4.0 / INET 4.7.0 på aktuell integrations-HEAD; källtestet bevisar inte motoreffekt.
+
+## Aktuella arkitekturkorrektioner — native-root applications och compile-manifest
+
+Den här sektionen beskriver den aktiva produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. Nuvarande SHA och exact-HEAD native-, Linux/G5-, Static- och Extended-status finns i live PR #6; lokala tester eller tidigare SHA bevisar inte beteende på den aktuella revisionen.
+
+### Versionsbundet native-root-ägarskap
+
+NativeRoot/EngineIR bär nu generiska NativeRootApplication-påståenden: identitet, application kind och schema-version, exakt source-bound modulväg samt typad data. V3- och IR-gränserna validerar den generiska formen och NED-vägen utan PingApp-semantik. GraphBindingContract äger applikationskind/version, källoracle, adapterversion, beroenden och tillåtna settings. ICMP-adaptern äger kind ICMP@2 för exakt INET 4.7.0; dess source oracle granskar StandardHost/IApp/PingApp inheritance, vektorslotten, parametrarnas typer/enheter och native-root-profilen.
+
+Adapter-stage fryser den oberoende källförväntningen innan projektion och kräver exakt equality mellan oracle och adaptereffekter. Registry kontrollerar okända kind, saknad eller dubbel ägare, versionsglapp, felaktig DAG och konflikt. Runner-ägda settings kan inte emitteras av applikationsadaptern. Kvarvarande settings går till EngineIR som native-root-module scope; ini_renderer serialiserar generiska typade värden och innehåller inte PingApp-/ICMP-fall.
+
+För bevarad källkompatibilitet äger samma deklarerade ICMP-adapter de historiska schema-v3-aliasen `icmpProbe` och `icmpProbes`. `binding_registry` väljer entydig ägare och kräver exakt adapterversion; adaptern kan endast normalisera sina egna fält till kanoniska ICMP@2 claims, varefter det oberoende root-app source oraclet körs igen. Skyddet mot ändring av opägt innehåll använder strikt typbevarande JSON-jämförelse (`1` och `true` är olika värden). Mix med typed applications, fel version, saknad/dubbel adapter och felaktig/runnerägd parameter avvisas innan kompilering. Normaliseringen kopierar källan och påverkar inte generell INI-rendering, EngineIR-semantik eller UI.
+
+### Compile-manifest v1 och run-evidens
+
+compile_document returnerar GeneratedModel med maskinläsbart manifest samt exakt kanoniska bytes. SchemaVersion 1 använder sim-json-v1 (UTF-8, lexikografiskt sorterade object keys, compact JSON, allow_nan=false och en trailing LF). Innehållet binds till NetworkDocument-identitet/revision/canonical hash, motormål och inventoryhash, genererade NED/INI SHA-256, adapter-/faktabindningar och versionerade ägare, konfigurerade root applications, explicit stöd och en sluten unsupportedregel, gate/interface-karta samt källhärledda NED-lineage, submodule- och adapterberoenden. Aktivering modelleras för båda v3-kinds `network.device` och `network.module`.
+
+Manifestet rapporterar konfigurationen som kompilerad och nativebeteende som EJ ASSERTED BY COMPILE-MANIFEST. tools/run_scenario.py sparar compile-manifest.json som hashbunden råfil och binder dess SHA-256 i run-manifest v3/r0-5; inga run-ID:n ingår i compile-manifestet. tools/verify_evidence.py räknar om compile-manifest från samma källa och verifierad adapterplan, jämför exakt kanoniska bytes och kontrollerar den hashbundna råfilen under oberoende replay. Tampering, rebinding, fel source revision eller compile plan drift avvisas.
+
+Produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` passerade den fullständiga native-grinden med 117 fall i 20 sviter för 32 versionerade faktatyper. DNS-sviten verifierade A-svar och NXDOMAIN i pinned INET med oberoende replay. Exakta resultat finns i [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/50401117988), [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093) och [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970). Sex model-construction fall förblir `ENGINE_TESTED` utan beteendepåståenden. Dokumentationen gör inga påståenden om senare kodändringar eller generell DNS-konformitet.
+
+## Historisk kompilationsstatus före native-root och compile-manifest-korrigering
+
+Dokumenterad fullständig revisions-HEAD för produkt- och dokumentationsevidens är `a40facdfd35ec0c9886b20835ccd9d92b1f7441b`; produktkällan är oförändrad från `25499ac`. Static CI run 50019136738, Linux run 50019136825, pinned-native run 50019136773 och separat Extended A/B/D dispatch 50019160728 passerade attempt 1 med OMNeT++ 6.4.0 / INET 4.7.0. Extended omfattade 120 batch, 60 live, 30 samtidiga gruppprofiler med 60 native-körningar och 600 simulerade sekunder; cleanup och färsk-processkontroll kördes separat. Detta verifierar de registrerade profilerna, inte okända protokollkombinationer, vendor-profiler eller en annan INET-version. Slutbedömningen av §6.1 är **PARTIAL** av native-root ICMP/PingApp-data som ligger i `NativeRoot`/`EngineIR`/generell renderer i stället för en versionsbunden adapter. Dessutom saknas §4.4:s separata compile-manifest med gate/interface-karta och beroenden; befintliga run-manifest och kapabilitetskatalog täcker delar av proveniensen men uppfyller inte hela utdataformen. P1-fasregistret listar inte manifestet som eget exitvillkor, men det är öppet inför full arkitektur-PASS. Nästa tekniska steg är native-root-apprefaktor och per-kompileringsmanifest från validerad IR/adapterplan; bevara de fyra verifierade root-PingApp-fallen. P1 förblir `IN_PROGRESS`; fasövergång kräver ägarens uttryckliga godkännande efter ny exact-HEAD-verifiering. Senare SHA-resultat får endast återges från live [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks) och PR-beskrivningens exact-HEAD-status.
 
 ```text
 NetworkDocument v3
@@ -99,18 +156,16 @@ källa får inte skrivas om av en senare adapter.
 ## Separat NED-renderare och skalbar gruppindelning
 
 NED-generering ligger nu i `sim/ned_renderer.py` och delar endast
-literalformat med INI via `sim/render_literals.py`. Kompilatorn är
-fortsatt den enda källstyrda ingången för v1/v2-kompatibilitet och
-kanoniskt v3. NED-renderaren känner inte till paketprotokoll,
-INET-adaptrar eller PCAP.
+literalformat med INI via `sim/render_literals.py`. Kompilatorn tar endast kanonisk v3-källa och bygger EngineIR direkt.
+NED-renderaren känner inte till paketprotokoll, INET-adaptrar eller PCAP.
 
 Grupperade moduler, undergrupper och länkar indexeras **en gång** per
 ägande compound. Den tidigare per-grupp-scanningen av hela nod- och
 länkmängden är borttagen; uppdelningen har O(M+G+L) före själva
 NED-utskriften i stället för O(G·(M+G+L)). Utmatningen använder
-exakt tidigare sorteringsordning och källbaserade namn och byter
-inte nätverksmotor. Legacy-formatens hash- och bytesbeteende skyddas
-av samma regressioner som tidigare, inklusive native-matrisen.
+kanonisk, deterministisk sorteringsordning och v3-källbaserade namn och
+byter inte nätverksmotor. Regressioner kräver stabil EngineIR/NED/INI för
+semantiskt identiska v3-grafer.
 
 ## Separat INI- och native-capture-plan
 
@@ -128,7 +183,7 @@ ingen alternativ protokollsimulator och ingen egen motor.
 Det gemensamma flödet är nu:
 
 ```text
-v1/v2-kompatibilitet eller NetworkDocument v3
+NetworkDocument v3
     -> EngineIR och adapterprojektion
     -> gemensam slutvalidering
     -> ned_renderer (indexerade compound-scope)
@@ -149,23 +204,21 @@ omfattande valideringsalgoritmen ligger i `sim/ir_validation.py`
 och `sim/ir_connections.py` med eget ansvar för NED-gränssnitt, hierarkier, anslutningar,
 modelltyper och INI-ägarskapskonflikter. Det befintliga offentliga
 `validate_engine_ir(plan, inventory, ...)` är en tunn
-kompatibilitetsgräns: både legacy och v3 använder fortfarande
-**samma** slutliga validatorkontrakt.
+generell IR-valideringsgräns: alla nuvarande produktdokument är v3
+och använder samma slutliga validatorkontrakt.
 
 Denna uppdelning är strukturell, inte en lättnad av befintliga
 blockeringar eller ett nytt bevis för protokollstöd. Även det
 separerade validatorlagret versionsbinds till raw native replay
 och medföljer produktens offlinekällpaket.
 
-## Separat v3-domän, faktaschema och migration
+## Separat v3-domän och faktaschema
 
-Den tidigare `semantic_v3.py` innehöll samtidigt kanonisk grafvalidering,
-faktavärdesgrammatik och hela v1/v2-konverteringen. Dessa ansvar ligger
-nu i tre tydliga lager. `fact_schema.py` tolkar enbart den deklarativa
-`fact-model-v3.json`; `v3_migration.py` bevarar identiteter och
-historisk NED-kompatibilitet utan att vara en exekveringsmodell.
-`semantic_v3.py` är fortfarande det offentliga ingångs-API:t och
-refererar vidare till identiska migrationsfunktioner.
+`semantic_v3.py` validerar den kanoniska grafen, medan `fact_schema.py`
+tolkar deklarativa `kind@version`-kontrakt. NetworkDocument v1/v2-
+konverteringen och dess compiler-portar är borttagna. Framtida schemaövergångar
+kräver ett uttryckligt ägarbeslut, versionsbundet kontrakt och separata
+regressioner; de ändrar inte den nuvarande v3-only-gränsen.
 
 Faktakatalogens sökväg förblir dynamisk per validering. Testfixturer som
 utökar schemat kan därför byta `FACT_SCHEMAS_PATH` utan en global,
@@ -247,10 +300,8 @@ framtida breda register.
 
 ## Maskinläsbar produkttäckning i appen
 
-Appens autentiserade `GET /api/capabilities` returnerar nu både
-`typedBindingContracts` (äldre v2-kompatibilitet) och
-`graphBindingContracts` (samtliga registrerade, versionerade
-v3-protokolladaptrar). Varje v3-post har deklarerade faktaversioner,
+Appens autentiserade `GET /api/capabilities` exponerar
+`graphBindingContracts` för registrerade, versionsbundna v3-protokolladaptrar. Varje v3-post har deklarerade faktaversioner,
 beroenden, NED/INI-ägarskap, host-app-flagga, produkttyper och
 `REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED`. Fälten är
 stabilt sorterade och kommer direkt från det verkliga registryt.
@@ -293,16 +344,23 @@ påstående att alla kombinationer fungerar.
 
 ## Utbyggbarhet för vanliga nätverksfunktioner
 
-Nedan är **framtida produktområden**, inte påstått implementerat stöd.
+Nedan finns områden med begränsat eller framtida stöd. Registrerad källkod
+eller ett NED-namn är inte ett påstående om native verifiering. DNS A/UDP
+har en separat native-verifierad revision. Den avgränsade eBGPv4-profilen
+passerade native-grind och oberoende replay på produktkod-HEAD
+`5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. En efterföljande fail-closed
+validering av peer-timers har en riktad regression. Aktuell exact-head-status
+finns i [PR #6 live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
 | Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
 |---|---|---|
-| DHCPv4 utökat | T2, livstid/utgång, återanvändning, relay, flera servrar | Nätverksorsakad ombindning och oberoende IP-tabelltillstånd |
+| Återstående DHCPv4-bredd | Lease-livstid/utgång, relay, flera servrar och flerklientbeteenden utöver de testade DORA-, T1-, T2- och dual-T1-fallen | Native lease-livscykel med oberoende tilldelnings-/routningstillstånd, inklusive de utökade profilerna |
 | IPv6, SLAAC och DHCPv6 | Gränssnitt, prefix, NDP, routerannonsering, versionerade IPv6-fakta | Faktiskt tilldelade IPv6-adresser och NDP-paket |
-| DNS | Versionsbundna server- och klientfakta, namn/record-kontrakt | Verkliga native DNS-förfrågningar och svar |
+| DNS | `dns-server@2` och `dns-query@1`, A-post med positivt svar eller NXDOMAIN på en direkt Ethernet-/IPv4-länk | Exact-HEAD native A- och NXDOMAIN-fall med kontrollerad råpaketreplay; recursion, cache, andra posttyper och TCP fallback ingår inte |
 | ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
 | OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
-| BGP | ASN, peers, policies, RIB/FIB och timers | Native session, route advertisement/withdrawal, failover |
+| BGPv4 @1, bounded native-profil | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router och typade AS-nummer, router-ID:n och timers. INET 4.7.0 kräver router-ID lika med lokal peer-interfaceadress. Peers måste ha olika `connectRetryTime`-värden. | Native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell passerade på `5c5e3db`. Aktuell exact-head CI finns i PR-checkarna. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte |
+| RIPv2 @1, bounded direkt router-par | Två INET Router-moduler, direkt Ethernet-/30, en StandardHost på eget /24 per router, inga routerägda statiska rutter, och separata typade timer- och interfacefakta. | Positiv route learning och ICMP, kausal `NoRIP`-kontroll på peer-port samt oberoende replay av hashbunden `.rt`-fil. Registreringen kräver exakt-head native-bevis innan stöd rapporteras. Se `docs/TYPED_RIPV2_BINDING.md`. Flerroutersnät, RIPng, route-utgång och allmän RFC-konformitet ingår inte |
 | L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
 | NAT/PAT och ACL | Typed match/order/actions, protokollriktning och state | Paket före/efter översättning, blockerade flöden |
 | QoS och köer | Klassificering, scheduler, shaping, ködimensioner | Observerad fördröjning, drop och fairness |

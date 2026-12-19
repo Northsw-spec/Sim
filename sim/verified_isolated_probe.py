@@ -6,12 +6,157 @@ does not require a measurement from the other protocol.
 """
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
+import re
 from pathlib import Path
 from typing import Any, Mapping
 
 from .compiler import compile_document
 from .domain import validate_document
+from .icmp_probes import prepare_icmp_probe
+from .inet_link_failure_binding import SCENARIO_TYPE
+from .link_fault_probes import prepare_link_fault_probe
 from .sca import parse_scalars, parse_scalars_bytes
+
+
+MAX_PROBE_SOURCE_BYTES = 32 * 1024 * 1024
+
+
+def _normalize_probe_candidate(candidate: dict[str, Any], kind: str) -> dict[str, Any]:
+    """Erase only the documented random IDs introduced by a probe transform."""
+    normalized = copy.deepcopy(candidate)
+    if kind == "ICMP":
+        probes = [fact for fact in normalized["facts"]
+                  if fact["kind"] == "network.traffic.icmp"
+                  and fact["kindVersion"] == 2]
+        if len(probes) != 1 or not re.fullmatch(r"ui-probe-[a-f0-9]{16}", probes[0]["id"]):
+            raise ValueError("isolated ICMP candidate has no unique generated probe identity")
+        probes[0]["id"] = "__sim_generated_icmp_probe__"
+    elif kind == "LINK_FAULT":
+        expected = {
+            "network.fault.link-down": "__sim_generated_link_down__",
+            "network.fault.link-up": "__sim_generated_link_up__",
+        }
+        seen: set[str] = set()
+        for fact in normalized["facts"]:
+            if fact["kind"] in expected:
+                prefix = "break" if fact["kind"] == "network.fault.link-down" else "restore"
+                if fact["kind"] in seen or not re.fullmatch(
+                        rf"ui-link-{prefix}-[a-f0-9]{{16}}", fact["id"]):
+                    raise ValueError("link-fault candidate has ambiguous generated fault identity")
+                seen.add(fact["kind"])
+                fact["id"] = expected[fact["kind"]]
+        managers = [
+            element for element in normalized["elements"]
+            if element["kind"] == "network.device"
+            and element.get("properties", {}).get("binding", {}).get("nedType") == SCENARIO_TYPE
+            and element["id"].startswith("ui-link-scenario-")
+        ]
+        if len(managers) > 1:
+            raise ValueError("link-fault candidate has multiple generated ScenarioManagers")
+        for manager in managers:
+            if not re.fullmatch(r"ui-link-scenario-[a-f0-9]{16}", manager["id"]):
+                raise ValueError("link-fault ScenarioManager identity is malformed")
+            manager["id"] = "__sim_generated_scenario_manager__"
+    else:
+        raise ValueError("unsupported source-bound probe kind")
+    return normalized
+
+
+def match_probe_bindings(
+    manifest_binding: Any, journal_binding: Any,
+) -> dict[str, Any]:
+    """Reject a recovered journal receipt that differs from independent evidence."""
+    if (not isinstance(manifest_binding, dict)
+            or not isinstance(journal_binding, dict)
+            or manifest_binding != journal_binding):
+        raise ValueError("run journal source binding differs from independent evidence replay")
+    return manifest_binding
+
+
+def validate_probe_source_binding(
+    source_candidate: dict[str, Any], engine_candidate: dict[str, Any],
+    inventory: Mapping[str, Any], binding: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Recreate a private probe transform from archived source and typed receipt."""
+    if not isinstance(binding, Mapping):
+        raise ValueError("probe source transformation receipt is missing")
+    kind = binding.get("kind")
+    if kind not in {"ICMP", "LINK_FAULT"}:
+        raise ValueError("probe source transformation kind is unsupported")
+    source = validate_document(source_candidate, inventory)
+    candidate = validate_document(engine_candidate, inventory)
+    fingerprint = hashlib.sha256(json.dumps(
+        source, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    if (binding.get("sourceDocumentId") != source["id"]
+            or binding.get("sourceRevision") != source["revision"]
+            or binding.get("sourceDocumentSha256") != fingerprint):
+        raise ValueError("probe source archive differs from its typed source identity")
+    if binding.get("kernelEventlogRequested") is not True:
+        raise ValueError("probe candidate lacks the required native eventlog receipt")
+    pcap_requested = binding.get("pcapCaptureRequested")
+    if type(pcap_requested) is not bool:
+        raise ValueError("probe PCAP request receipt must be a boolean")
+
+    if kind == "ICMP":
+        request = {
+            "document": source,
+            "sourceInterfaceId": binding.get("probeSourceInterfaceId"),
+            "sourceIPv4": binding.get("probeSourceIPv4"),
+            "destinationIPv4": binding.get("probeDestinationIPv4"),
+            # TTLs are explicitly acknowledged as unbound and do not alter
+            # this candidate's authored traffic fact.
+            "requestTtl": 1, "replyTtl": 1,
+            "acknowledgeUnboundTtl": True,
+            "captureEthernetPcap": pcap_requested,
+        }
+        expected, receipt = prepare_icmp_probe(request, inventory)
+        if pcap_requested != receipt["captureEthernetPcapRequested"]:
+            raise ValueError("probe PCAP request differs from the recomputed receipt")
+        receipt_fields = (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
+            "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+            "packetPathObservable", "claim",
+        )
+    else:
+        if pcap_requested:
+            raise ValueError("link-fault probes cannot claim ICMP PCAP capture")
+        request = {
+            "document": source, "linkId": binding.get("linkId"),
+            "downAt": binding.get("downAt"), "restoreAt": binding.get("restoreAt"),
+        }
+        expected, receipt = prepare_link_fault_probe(request, inventory)
+        receipt_fields = (
+            "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+            "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+            "temporaryScenarioManagerAdded", "originalNetworkModified",
+            "physicalTransitionObserved", "packetLossObserved", "recoveryVerified",
+            "claim",
+        )
+
+    expected_binding_keys = set(receipt_fields) | {
+        "kind", "kernelEventlogRequested", "pcapCaptureRequested",
+    }
+    if set(binding) != expected_binding_keys:
+        raise ValueError("probe source transformation receipt has missing or unknown fields")
+    if any(
+        type(binding.get(field)) is not type(receipt.get(field))
+        or binding.get(field) != receipt.get(field)
+        for field in receipt_fields
+    ):
+        raise ValueError("probe source transformation receipt differs from the original document")
+    if (_normalize_probe_candidate(expected, kind)
+            != _normalize_probe_candidate(candidate, kind)):
+        raise ValueError("engine candidate cannot be reproduced from the archived probe source")
+    return {
+        "sourceDocument": source, "engineCandidate": candidate,
+        "sourceDocumentSha256": fingerprint, "receipt": dict(binding),
+    }
 
 
 def validate_isolated_probe_source(

@@ -21,3 +21,10 @@ The candidate preview reports source cells and readiness without mutating
 the project. A separate confirmation atomically applies the validated graph.
 A browser smoke test exercises the complete CSV mapping/preview/apply flow.
 A `.sim` project import remains available independently.
+
+Each inspection or apply operation shares its expansion budget across all
+uploaded files and worksheets: at most 50,000 expanded rows and 250,000
+combined source-cell expansions and output cell slots, in addition to the
+existing per-file archive, worksheet, row and column limits. ODS repeated-row
+and repeated-column counts are checked against those budgets before repeated
+cells or rows are allocated.

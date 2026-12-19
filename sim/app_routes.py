@@ -19,15 +19,27 @@ from urllib.parse import parse_qs, urlsplit
 from .dhcp_capture_analysis import analyze_dhcp_pcap, decode_dhcp_pcap_upload
 from .domain import validate_document
 from .import_service import apply_import
-from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .importers import (
+    ImportError as DocumentImportError, ImportExpansionBudget, decode_upload,
+    inspect_document,
+)
 from .projects import _document_device_ids, _project_layout
-from .semantic import engine_binding_readiness, migrate_v1_to_v2
-from .semantic_v3 import migrate_v1_to_v3, migrate_v2_to_v3
+from .engine_readiness import engine_binding_readiness
 from .semantic_v3 import FACT_SCHEMAS_PATH
 
 
 class UnknownApiRoute(LookupError):
     """No declared product endpoint matches this complete path."""
+
+
+def _require_product_v3(document: Any) -> None:
+    """Public product endpoints accept one canonical document format only.
+
+    Both custom projects and reference scenarios use canonical NetworkDocument
+    v3. Versioned assertion rubrics are separate contracts, not document formats.
+    """
+    if not isinstance(document, dict) or type(document.get("schemaVersion")) is not int or document["schemaVersion"] != 3:
+        raise ValueError("Only NetworkDocument v3 is supported; v1/v2 have no migration or runtime compatibility")
 
 
 def dispatch_get(
@@ -36,7 +48,11 @@ def dispatch_get(
 ) -> dict[str, Any]:
     """Return one JSON GET payload after transport-level authorization."""
     if path == "/api/health":
-        return {"status": "ready", "engine": state.engine_info(), "product": "Sim"}
+        # Liveness is cheap; checking the pinned engine hashes is an explicit,
+        # separate operation because it reads every native artifact.
+        return {"status": "ready", "product": "Sim"}
+    if path == "/api/engine/verification":
+        return state.engine_info()
     if path == "/api/fact-schema-v3":
         return json.loads(FACT_SCHEMAS_PATH.read_text(encoding="utf-8"))
     if path == "/api/capabilities":
@@ -50,6 +66,7 @@ def dispatch_get(
         if record is None:
             raise KeyError("scenario was not found")
         document = json.loads((root / record["document"]).read_text(encoding="utf-8"))
+        _require_product_v3(document)
         return {"document": validate_document(document, state.inventory)}
     if path == "/api/models/coverage":
         return state.model_coverage()
@@ -70,7 +87,9 @@ def dispatch_get(
         return {"items": state.list_runs()}
     project = re.fullmatch(r"/api/projects/([^/]+)", path)
     if project:
-        return state.load_project(project.group(1))
+        loaded = state.load_project(project.group(1))
+        _require_product_v3(loaded["document"])
+        return loaded
     # Prefer exact observation routes to generic run details. Resolve the
     # handler only when this complete path was matched.
     observation = re.fullmatch(
@@ -85,6 +104,9 @@ def dispatch_get(
             "observations": state.observed_run_timeline,
         }
         return observation_methods[observation.group(2)](observation.group(1))
+    live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
+    if live:
+        return state.live_snapshot(live.group(1))
     run = re.fullmatch(r"/api/runs/([^/]+)", path)
     if run:
         return state.get_run(run.group(1))
@@ -96,7 +118,7 @@ def dispatch_post(
 ) -> tuple[HTTPStatus, dict[str, Any]]:
     """Return (HTTP status, response) for one authorized JSON POST."""
     if path == "/api/auth/check":
-        return HTTPStatus.OK, {"authenticated": True, "engine": state.engine_info()}
+        return HTTPStatus.OK, {"authenticated": True}
     if path == "/api/ui/session":
         if set(payload) != {"action", "tabId"}:
             raise ValueError("browser lease accepts only action and tabId")
@@ -108,6 +130,7 @@ def dispatch_post(
         if set(payload) != {"project"} or not isinstance(payload["project"], dict):
             raise ValueError("project validation requires one project object")
         project = payload["project"]
+        _require_product_v3(project.get("document"))
         document = validate_document(project.get("document"), state.inventory)
         layout = _project_layout(
             project.get("viewLayout", {}), _document_device_ids(document),
@@ -123,31 +146,12 @@ def dispatch_post(
             "document": document, "viewLayout": layout,
             "sourceDocumentSha256": source_sha256, **readiness,
         }
-    if path == "/api/projects/migrate":
-        if set(payload) not in ({"document"}, {"document", "targetVersion"}):
-            raise ValueError("migration accepts document and optional targetVersion")
-        source = validate_document(payload["document"], state.inventory)
-        target = payload.get("targetVersion", 2)
-        if type(target) is not int or target not in {2, 3}:
-            raise ValueError("unsupported migration target version")
-        if target == 2 and source["schemaVersion"] == 1:
-            migrated = migrate_v1_to_v2(source, state.inventory)
-        elif target == 3 and source["schemaVersion"] == 1:
-            migrated = migrate_v1_to_v3(source, state.inventory)
-        elif target == 3 and source["schemaVersion"] == 2:
-            migrated = migrate_v2_to_v3(source, state.inventory)
-        elif target == source["schemaVersion"]:
-            migrated = source
-        else:
-            raise ValueError("downgrade is not a lossless migration")
-        return HTTPStatus.OK, {
-            "document": migrated, "schemaVersion": target,
-            "sourceSchemaVersion": source["schemaVersion"],
-            "losslessMigration": True, "losslessV1Migration": source["schemaVersion"] == 1,
-        }
     if path == "/api/projects/save":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.OK, state.save_project(payload)
     if path == "/api/projects/layout":
+        project_id = payload.get("projectId")
+        _require_product_v3(state.load_project(project_id)["document"])
         return HTTPStatus.OK, state.save_project_layout(payload)
     if path == "/api/export/spreadsheet":
         if set(payload) != {"document", "format"}:
@@ -171,8 +175,10 @@ def dispatch_post(
     if path == "/api/runs":
         return HTTPStatus.ACCEPTED, state.start_run(payload)
     if path == "/api/probes/icmp":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_icmp_probe(payload)
     if path == "/api/probes/link-fault":
+        _require_product_v3(payload.get("document"))
         return HTTPStatus.ACCEPTED, state.start_link_fault_probe(payload)
     if path == "/api/import/inspect":
         if set(payload) != {"files"}:
@@ -183,6 +189,7 @@ def dispatch_post(
         reports = []
         names: set[str] = set()
         total = 0
+        budget = ImportExpansionBudget()
         for item in files:
             name, raw = decode_upload(item)
             if name in names:
@@ -196,13 +203,19 @@ def dispatch_post(
                 raise DocumentImportError(
                     "UPLOAD_SIZE_LIMIT", "the combined import exceeds 16 MiB",
                 )
-            reports.append(inspect_document(name, raw))
+            reports.append(inspect_document(name, raw, budget))
         return HTTPStatus.OK, {"files": reports}
     if path == "/api/import/apply":
         return HTTPStatus.OK, apply_import(payload, state.inventory)
+    live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
+    if live:
+        return HTTPStatus.ACCEPTED, state.live_command(live.group(1), payload)
     cancellation = re.fullmatch(r"/api/runs/([^/]+)/cancel", path)
     if cancellation:
-        return HTTPStatus.ACCEPTED, state.cancel_run(cancellation.group(1))
+        run_id = cancellation.group(1)
+        if state.get_run(run_id).get("interactive"):
+            raise RuntimeError("interactive runs require the run control token")
+        return HTTPStatus.ACCEPTED, state.cancel_run(run_id)
     deletion = re.fullmatch(r"/api/runs/([^/]+)/delete", path)
     if deletion:
         return HTTPStatus.OK, state.delete_completed_run(deletion.group(1))

@@ -11,14 +11,15 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_icmp_traffic_binding import _seconds
-from .inet_udp_echo_binding import _assert_app_ownership
+from .duration_values import duration_seconds
+from .host_app_contracts import assert_no_raw_application_ownership
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-tcp-session-echo-v1"
 SESSION_KIND = "network.traffic.tcp-session@1"
 SERVICE_KIND = "network.service.tcp-echo@1"
 KINDS = frozenset({SESSION_KIND, SERVICE_KIND})
+HOST_NED_TYPE = "inet.node.inet.StandardHost"
 
 
 def _key(fact: Mapping[str, Any]) -> str:
@@ -75,7 +76,9 @@ def project_v3_tcp_session_to_ir(
     sources: dict[str, dict[str, Any]] = {}
     for fact in relevant:
         owner = fact.get("ownerId")
-        _assert_app_ownership(owner, plan)
+        assert_no_raw_application_ownership(
+            owner, plan, required_ned_type=HOST_NED_TYPE, binding_label="TCP session @1",
+        )
         by_owner = services if _key(fact) == SERVICE_KIND else sources
         if owner in by_owner:
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
@@ -114,8 +117,8 @@ def project_v3_tcp_session_to_ir(
         if data["destinationPort"] != services[target]["data"]["listenPort"]:
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "TCP connectPort mismatches declared listener port")
-        open_time, send_time = _seconds(data["tOpen"]), _seconds(data["tSend"])
-        if not (0 <= open_time <= send_time <= _seconds(plan.time_limit)):
+        open_time, send_time = duration_seconds(data["tOpen"]), duration_seconds(data["tSend"])
+        if not (0 <= open_time <= send_time <= duration_seconds(plan.time_limit)):
             raise DocumentError("INVALID_DURATION",
                                 "TCP session times must be monotonic and inside simTimeLimit")
         add(host, "numApps", 1)

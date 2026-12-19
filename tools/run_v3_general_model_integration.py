@@ -7,11 +7,31 @@ import copy
 import json
 from pathlib import Path
 import sys
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from sim.assess import validate_expectations  # noqa: E402
 from sim.compiler import compile_document  # noqa: E402
+
+
+def _native_icmp_application(identity: str, source: str, destination: str,
+                              count: int) -> dict[str, Any]:
+    return {
+        "id": identity, "kind": "network.traffic.icmp", "kindVersion": 2,
+        "modulePath": source,
+        "data": {"destinationModule": destination, "count": count},
+    }
+
+
+def _native_root_single_packet_expectations() -> dict[str, Any]:
+    """Validate the exact causal PingApp rubric against the product evaluator."""
+    return validate_expectations({"schemaVersion": 1, "assertions": [
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": "=", "value": 1}
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]})
 from sim.ned_source_classification import CONTRACT_ID, load_classification  # noqa: E402
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_directed_fixture import (  # noqa: E402
@@ -254,9 +274,9 @@ def main() -> int:
     ping_root = copy.deepcopy(direct_root)
     ping_root["id"] = "general-linear-native-icmp-positive"
     ping_root["simulation"]["simTimeLimit"] = "4s"
-    ping_root["simulation"]["nativeRoot"]["icmpProbe"] = {
-        "source": "client", "destination": "server", "count": 3,
-    }
+    ping_root["simulation"]["nativeRoot"]["applications"] = [
+        _native_icmp_application("native-icmp-client", "client", "server", 3)
+    ]
     ping_model = compile_document(ping_root, inventory)
     if (ping_model.network_type != network_type
             or ping_model.module_names.get("client") != "client"
@@ -279,14 +299,32 @@ def main() -> int:
                       "status": report["status"],
                       "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Causal one-packet control: preserve the same source, destination,
+    # topology, engine and run window while changing only the adapter-owned
+    # PingApp count from three to one. The real counters must reflect that
+    # exact native parameter effect, and replay checks the original .sca.
+    single_packet_root = copy.deepcopy(ping_root)
+    single_packet_root["id"] = "general-linear-native-icmp-single-packet-control"
+    single_packet_root["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
+    single_packet_expectations = _native_root_single_packet_expectations()
+    report = _verified_case(
+        "general-linear-native-icmp-single-packet-control",
+        single_packet_root, single_packet_expectations,
+        output=output, engine_root=args.engine_root.resolve(),
+        inventory_path=args.inventory.resolve(), timeout=args.timeout,
+    )
+    results.append(report)
+    print(json.dumps({"case": report["id"], "status": report["status"],
+                      "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
+
     # Verify both native endpoints, not just the original client-to-server
     # orientation. Source-owned network wiring is unchanged and packets come
     # exclusively from the real INET PingApp on the selected child.
     reverse_root = copy.deepcopy(ping_root)
     reverse_root["id"] = "general-linear-native-icmp-reverse-positive"
-    reverse_root["simulation"]["nativeRoot"]["icmpProbe"] = {
-        "source": "server", "destination": "client", "count": 3,
-    }
+    reverse_root["simulation"]["nativeRoot"]["applications"] = [
+        _native_icmp_application("native-icmp-server", "server", "client", 3)
+    ]
     reverse_model = compile_document(reverse_root, inventory)
     if (reverse_model.network_type != network_type
             or reverse_model.module_names != {"server": "server"}
@@ -317,9 +355,9 @@ def main() -> int:
     conditional_ping["simulation"]["simTimeLimit"] = "4s"
     root = conditional_ping["simulation"]["nativeRoot"]
     root["moduleParameters"]["client"].pop("numApps")
-    root["icmpProbe"] = {
-        "source": "client", "destination": "server", "count": 3,
-    }
+    root["applications"] = [
+        _native_icmp_application("native-icmp-client", "client", "server", 3)
+    ]
     nested_model = compile_document(conditional_ping, inventory)
     if (nested_model.network_type != network_type
             or nested_model.module_names != {"client": "client"}
@@ -344,10 +382,9 @@ def main() -> int:
     dual_root = copy.deepcopy(ping_root)
     dual_root["id"] = "general-dual-native-icmp-positive"
     native_root = dual_root["simulation"]["nativeRoot"]
-    native_root.pop("icmpProbe")
-    native_root["icmpProbes"] = [
-        {"source": "client", "destination": "server", "count": 3},
-        {"source": "server", "destination": "client", "count": 3},
+    native_root["applications"] = [
+        _native_icmp_application("native-icmp-client", "client", "server", 3),
+        _native_icmp_application("native-icmp-server", "server", "client", 3),
     ]
     dual_model = compile_document(dual_root, inventory)
     if (dual_model.network_type != network_type
@@ -390,15 +427,26 @@ def main() -> int:
         "general-inet-linear-native-conditional-child-engine-tested",
         "general-compound-standard-host-engine-tested",
         "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-single-packet-control",
         "general-linear-native-icmp-reverse-positive",
         "general-linear-native-conditional-icmp-positive",
         "general-dual-native-icmp-positive",
     )
     if tuple(item["id"] for item in results) != expected_cases:
         raise RuntimeError("mandatory general-model native-case identities changed")
-    if any((row["status"] != ("CUSTOM_ASSERTIONS_PASSED" if i < 3 or i >= 9 else "ENGINE_TESTED")
-            or bool(row["assertions"]) != (i < 3 or i >= 9))
-           for i, row in enumerate(results)):
+    behavior_cases = {
+        "general-source-sink-positive", "general-source-sink-slow-control",
+        "general-thruput-metering-channel-positive",
+        "general-linear-native-icmp-positive",
+        "general-linear-native-icmp-reverse-positive",
+        "general-linear-native-conditional-icmp-positive",
+        "general-dual-native-icmp-positive",
+        "general-linear-native-icmp-single-packet-control",
+    }
+    if any((row["status"] != ("CUSTOM_ASSERTIONS_PASSED" if row["id"] in behavior_cases
+                              else "ENGINE_TESTED")
+            or bool(row["assertions"]) != (row["id"] in behavior_cases))
+           for row in results):
         raise RuntimeError("general-model evidence status/behavior boundary drift")
     report = {
         "schemaVersion": 1,
@@ -407,8 +455,9 @@ def main() -> int:
         "cases": len(results),
         "commitSha": results[0]["commitSha"],
         "results": results,
-        "claim": "7 independently replayed traffic cases including concurrent "
-                 "bidirectional native PingApps; 6 native NED construction-only cases",
+        "claim": "8 independently replayed behavior cases including concurrent "
+                 "bidirectional native PingApps and a one-packet causal control; "
+                 "6 native NED construction-only cases",
     }
     (output / "suite-report.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"

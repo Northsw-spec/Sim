@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineNode, EngineConnection, EngineSetting
-from .protocol_contracts import GraphBindingContract
+from .protocol_contracts import GraphBindingContract, setting_target_types
 from .source_contracts import _strict_ir_equal
 
 
@@ -86,7 +86,7 @@ def _assert_adapter_effects(
     if binding.module_source_contract is not None:
         owned_ids.update(node.identity for node in after.nodes[len(before.nodes):])
     stable_fields = ("identity", "revision", "seed", "time_limit",
-                     "provenance", "naming_policy")
+                     "provenance", "naming_policy", "native_root")
     if any(not _strict_ir_equal(getattr(before, field), getattr(after, field))
            for field in stable_fields):
         raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " altered network identity or topology")
@@ -112,6 +112,9 @@ def _assert_adapter_effects(
         ):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " emitted an unowned INI parameter: " + setting.path)
+        target_type = dict(binding.scoped_setting_types).get(setting.path)
+        if target_type and (setting.scope != "module" or node_types.get(setting.module_id) not in setting_target_types(target_type)):
+            raise DocumentError("UNSAFE_BINDING_EFFECT", binding.id + " targeted an unowned NED type")
         if binding.allowed_setting_scopes and setting.scope not in binding.allowed_setting_scopes:
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " wrote INI setting in an unowned scope")
@@ -119,10 +122,17 @@ def _assert_adapter_effects(
                 and setting.pattern not in binding.allowed_setting_patterns):
             raise DocumentError("UNSAFE_BINDING_EFFECT",
                                 binding.id + " used an unregistered INI wildcard")
-        if (document is not None and binding.module_targets_must_own_facts
-                and (setting.scope != "module" or setting.module_id not in owned_ids)):
-            raise DocumentError("UNSAFE_BINDING_EFFECT",
-                                binding.id + " changed a module with no matching owned fact")
+        if document is not None and binding.module_targets_must_own_facts:
+            if (setting.scope == "module" and setting.module_id not in owned_ids
+                    or setting.scope not in {"module", "native-root-module"}):
+                raise DocumentError("UNSAFE_BINDING_EFFECT",
+                                    binding.id + " changed a module with no matching owned fact or root application")
+        if (setting.scope == "native-root-module"
+                and not binding.native_root_app_kinds):
+            raise DocumentError(
+                "UNSAFE_BINDING_EFFECT",
+                binding.id + " emitted native-root settings without owning native-root application kinds",
+            )
         if binding.allowed_setting_node_types and (
             setting.scope != "module"
             or node_types.get(setting.module_id) not in binding.allowed_setting_node_types
@@ -147,6 +157,8 @@ def _assert_adapter_effects(
             or not _strict_ir_equal(original.scalar_gates, updated.scalar_gates)
             or original.parent_group != updated.parent_group
             or not _strict_ir_equal(original.ned_position, updated.ned_position)
+            or original.model_contract != updated.model_contract
+            or original.model_source_contract_sha256 != updated.model_source_contract_sha256
             or original.gate_sizes_present != updated.gate_sizes_present
             or original.parameters_present != updated.parameters_present
             or any(name not in updated.parameters

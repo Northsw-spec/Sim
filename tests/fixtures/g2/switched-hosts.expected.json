@@ -28,6 +28,13 @@
       "scalar": "packetDropNoRouteFound:count",
       "operator": "=",
       "value": 0
+    },
+    {
+      "moduleId": "endpoint-left",
+      "moduleSuffix": "ipv4.arp",
+      "scalar": "arpResolutionCompleted:count",
+      "operator": ">",
+      "value": 0
     }
   ]
 }

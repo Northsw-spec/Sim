@@ -1,7 +1,12 @@
 # Källtrogen v3-rendering och stora topologier
 
-Datum: 2026-12-12. Detta dokument beskriver webbläsarens
-presentationsarkitektur, inte simuleringsmotorns prestanda.
+## Aktuell produktgräns
+
+Endast YadiLab (`webapp/legacy/`) är publikt UI. `webapp/legacy/sim-adapter.js` projicerar NetworkDocument v3 till visuella objekt utan att skapa nätverksfakta; `webapp/legacy/canvas.js` renderar topologin. Projekt-, import- och körningsflöden ligger i motsvarande `sim-*`-moduler i samma katalog. Källfakta och serverns validering är auktoritativa. Se [CURRENT_PHASE.md](CURRENT_PHASE.md) för aktuella bevis och begränsningar.
+
+## Historisk renderingsdokumentation (2026-12-12)
+
+**Hela återstoden av dokumentet är historisk**, från innan Classic och det separata formulärbaserade v3-gränssnittet avvecklades. Filer som `webapp/v3.js`, `v3-renderer.js` och Classic-moduler kan ha tagits bort; deras renderingsalgoritmer, paging och äldre mätningar är inte aktuella YadiLab-kapabiliteter. Detta dokument bevarar historisk presentationsarkitektur, inte simuleringsmotorns prestanda.
 
 ## Produktgräns
 

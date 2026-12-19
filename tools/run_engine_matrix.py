@@ -65,6 +65,88 @@ def _build_extension(engine: Path, output: Path, timeout: int) -> Path:
     return manifest
 
 
+def _behavior_delta(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Require at least one shared native scalar to change after a repair."""
+    key_fields = ("moduleId", "moduleSuffix", "scalar")
+    def index(rows: list[dict[str, Any]]) -> dict[tuple[Any, ...], dict[str, Any]]:
+        return {tuple(row.get(field) for field in key_fields): row for row in rows
+                if isinstance(row, dict)}
+    left, right = index(before), index(after)
+    changes = []
+    for key in sorted(left.keys() & right.keys(), key=repr):
+        old, new = left[key], right[key]
+        if old.get("actual") != new.get("actual"):
+            changes.append({
+                "moduleId": str(key[0]), "moduleSuffix": str(key[1] or ""),
+                "scalar": str(key[2]), "before": str(old.get("actual")),
+                "after": str(new.get("actual")),
+            })
+    return changes
+
+
+def _run_document(
+    *, case_id: str, document: Path, expectations: Path, engine: Path,
+    inventory: Path, output: Path, commit: str, timeout: int,
+    deadline: float, extension_manifest: Path | None, repair: bool,
+) -> dict[str, Any]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 1:
+        return {"status": "TIME_BUDGET_EXCEEDED", "verified": False,
+                "reason": "suite elapsed-time budget was exhausted"}
+    engine_timeout = min(timeout, max(1, int(remaining) - 1))
+    runner_timeout = min(remaining, float(engine_timeout + 45))
+    prior_run_names = {item.name for item in output.iterdir()
+                       if item.is_dir() and not item.is_symlink()}
+    argv = [
+        sys.executable, str(ROOT / "tools/run_scenario.py"), str(document), str(expectations),
+        "--engine-root", str(engine), "--inventory", str(inventory),
+        "--output", str(output), "--timeout", str(engine_timeout),
+    ]
+    if "rstp" in case_id and extension_manifest is not None:
+        argv.extend(["--extensions", str(extension_manifest)])
+    try:
+        completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                                   timeout=runner_timeout)
+        control = parse_runner_control(completed.stdout.encode("utf-8"))
+        if control["runnerExitCode"] != completed.returncode:
+            raise EvidenceVerificationError("runner process exit code differs from its control response")
+        run_dir = output / control["runDirectory"]
+        if (run_dir.name in prior_run_names or run_dir.is_symlink() or not run_dir.is_dir()
+                or run_dir.resolve().parent != output.resolve()):
+            raise EvidenceVerificationError("runner supplied a nonfresh or out-of-output evidence directory")
+        result: dict[str, Any] = {
+            "status": "NOT_OBSERVABLE", "verified": False,
+            "runDirectory": str(run_dir.resolve()),
+            "manifestPath": str(run_dir.resolve() / "manifest.json"),
+        }
+        if completed.returncode:
+            result.update(status="RUNNER_FAILED", runnerClaim=control["status"],
+                          reason=completed.stderr[-2500:] or "scenario runner rejected the run")
+            return result
+        manifest_path, manifest = read_published_manifest(
+            output, control["runDirectory"], control["manifestSha256"]
+        )
+        if manifest.get("status") != control["status"]:
+            raise EvidenceVerificationError("runner control status differs from the published manifest")
+        verified = verify_evidence(manifest_path, inventory, engine)
+        expected_status = "REPAIR_OUTCOME_PASSED" if repair else "SCENARIO_VERIFIED"
+        if verified.get("status") != expected_status or verified.get("commitSha") != commit:
+            raise RuntimeError("verified scenario does not match the requested status and clean source")
+        result.update(status=expected_status, verified=True,
+                      rawFiles=verified["rawFiles"], assertions=verified["assertions"],
+                      assertionResults=manifest.get("assertions", []),
+                      seed=verified["seed"], manifestPath=str(manifest_path.resolve()))
+        if repair:
+            result["repairConstraints"] = manifest.get("repairConstraints")
+            if not isinstance(result["repairConstraints"], dict) or not result["repairConstraints"].get("constraintsChecked"):
+                raise EvidenceVerificationError("repair passed without independently replayed structural constraints")
+        return result
+    except (OSError, ValueError, KeyError, json.JSONDecodeError, subprocess.TimeoutExpired,
+            EvidenceVerificationError, RuntimeError) as error:
+        return {"status": "NOT_OBSERVABLE", "verified": False,
+                "reason": f"{type(error).__name__}: {error}"}
+
+
 def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], timeout: int,
                allow_extension_build: bool, max_total_seconds: int) -> dict[str, Any]:
     commit = _git_commit()
@@ -86,66 +168,49 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
     for case in chosen:
         scenario = by_id[case]
         record: dict[str, Any] = {"id": case, "status": "NOT_RUN", "verified": False}
-        remaining = deadline - time.monotonic()
-        if remaining <= 1:
-            record.update(status="TIME_BUDGET_EXCEEDED", reason="suite elapsed-time budget was exhausted")
-            records.append(record)
-            continue
-        engine_timeout = min(timeout, max(1, int(remaining) - 1))
-        runner_timeout = min(remaining, float(engine_timeout + 45))
         if "rstp" in case and extension_manifest is None:
             record.update(status="EXTENSION_BUILD_REQUIRED", reason="run with --allow-extension-build to compile the versioned observer")
             records.append(record)
             continue
-        # A previous successful archive must never be reused as fresh evidence.
-        # The canonical runner creates a new direct child directory per run.
-        existing_run_names = {item.name for item in output.iterdir()
-                              if item.is_dir() and not item.is_symlink()}
-        argv = [
-            sys.executable, str(ROOT / "tools/run_scenario.py"),
-            str(ROOT / scenario["document"]), str(ROOT / scenario["expectations"]),
-            "--engine-root", str(engine), "--inventory", str(inventory),
-            "--output", str(output), "--timeout", str(engine_timeout),
-        ]
-        if "rstp" in case and extension_manifest is not None:
-            argv.extend(["--extensions", str(extension_manifest)])
-        try:
-            completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=runner_timeout)
-            control = parse_runner_control(completed.stdout.encode("utf-8"))
-            if control["runnerExitCode"] != completed.returncode:
-                raise EvidenceVerificationError("runner process exit code differs from its control response")
-            run_dir = output / control["runDirectory"]
-            # The control carries only a validated child-directory identifier;
-            # absolute paths from runner stdout are never used as locators.
-            if (run_dir.name in existing_run_names or run_dir.is_symlink() or not run_dir.is_dir()
-                    or run_dir.resolve().parent != output.resolve()):
-                raise EvidenceVerificationError("runner supplied a nonfresh or out-of-output evidence directory")
-            record["runDirectory"] = str(run_dir.resolve())
-            record["manifestPath"] = str(run_dir.resolve() / "manifest.json")
-            if completed.returncode:
-                record.update(status="RUNNER_FAILED", runnerClaim=control["status"],
-                              reason=completed.stderr[-2500:] or "scenario runner rejected the run")
-            else:
-                manifest_path, manifest = read_published_manifest(
-                    output, control["runDirectory"], control["manifestSha256"]
-                )
-                if manifest.get("status") != control["status"]:
-                    raise EvidenceVerificationError("runner control status differs from the published manifest")
-                verified = verify_evidence(manifest_path, inventory, engine)
-                if verified.get("status") != "SCENARIO_VERIFIED" or verified.get("commitSha") != commit:
-                    raise RuntimeError("verified scenario does not match the requested clean source")
-                record.update(status="SCENARIO_VERIFIED", verified=True, rawFiles=verified["rawFiles"],
-                              assertions=verified["assertions"], seed=verified["seed"])
-        except (OSError, ValueError, KeyError, json.JSONDecodeError, subprocess.TimeoutExpired,
-                EvidenceVerificationError, RuntimeError) as error:
-            record.update(status="NOT_OBSERVABLE", reason=f"{type(error).__name__}: {error}")
+        base_result = _run_document(
+            case_id=case, document=ROOT / scenario["document"],
+            expectations=ROOT / scenario["expectations"], engine=engine,
+            inventory=inventory, output=output, commit=commit, timeout=timeout,
+            deadline=deadline, extension_manifest=extension_manifest, repair=False,
+        )
+        record.update({key: value for key, value in base_result.items()
+                       if key != "assertionResults"})
+        if base_result.get("verified") and scenario.get("repairDocument"):
+            repair_result = _run_document(
+                case_id=case, document=ROOT / scenario["repairDocument"],
+                expectations=ROOT / scenario["repairExpectations"], engine=engine,
+                inventory=inventory, output=output, commit=commit, timeout=timeout,
+                deadline=deadline, extension_manifest=extension_manifest, repair=True,
+            )
+            deltas = _behavior_delta(base_result.get("assertionResults", []),
+                                     repair_result.get("assertionResults", []))
+            repair_result.pop("assertionResults", None)
+            repair_result["behaviorDelta"] = deltas
+            if repair_result.get("verified") and not deltas:
+                repair_result.update(status="REPAIR_NO_BEHAVIOR_CHANGE", verified=False,
+                                     reason="native scalars did not change between baseline and repair")
+            record["repair"] = repair_result
+        elif scenario.get("repairDocument"):
+            record["repair"] = {"status": "NOT_RUN", "verified": False,
+                                 "reason": "baseline scenario did not pass its native assertions"}
         records.append(record)
         print(f"{case}: {record['status']}", flush=True)
+        if "repair" in record:
+            print(f"{case} repair: {record['repair']['status']}", flush=True)
+    repairs_requested = sum(bool(by_id[case].get("repairDocument")) for case in chosen)
+    repairs_verified = sum(bool(item.get("repair", {}).get("verified")) for item in records)
     return {
         "schemaVersion": 1, "sourceCommit": commit, "startedAtUtc": datetime.now(timezone.utc).isoformat(),
         "engineRoot": str(engine), "inetVersion": inventory_data["inet"]["version"],
         "cases": records, "requested": len(chosen), "verified": sum(item["verified"] for item in records),
-        "status": "PASS" if records and all(item["verified"] for item in records) else "FAIL",
+        "repairsRequested": repairs_requested, "repairsVerified": repairs_verified,
+        "status": "PASS" if (records and all(item["verified"] for item in records)
+                               and repairs_verified == repairs_requested) else "FAIL",
     }
 
 

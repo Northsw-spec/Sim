@@ -138,11 +138,11 @@ class ProductGateSizeIngressTests(unittest.TestCase):
             (root / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8")
         )
         cls.document = json.loads(
-            (root / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8")
+            (root / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(encoding="utf-8")
         )
 
     def test_final_engine_ir_refuses_conflicting_fixed_size_parameter(self):
-        plan = EngineIR.from_legacy(self.document)
+        plan = EngineIR.from_graph(self.document)
         self.assertIs(validate_engine_ir(plan, self.inventory), plan)
         changed = replace(plan, nodes=tuple(
             replace(n, parameters={**n.parameters, "numEthInterfaces": 2})
@@ -153,7 +153,7 @@ class ProductGateSizeIngressTests(unittest.TestCase):
             validate_engine_ir(changed, self.inventory)
 
     def test_final_engine_ir_refuses_module_ini_and_wildcard_conflicts(self):
-        plan = EngineIR.from_legacy(self.document)
+        plan = EngineIR.from_graph(self.document)
         for setting, code in (
             (module_override("numEthInterfaces", 2, owner="host-a"),
              "CONFLICTING_GATE_SIZE_AUTHORITY"),
@@ -173,34 +173,23 @@ class ProductGateSizeIngressTests(unittest.TestCase):
         for mutation in ("parameter", "ini"):
             doc = copy.deepcopy(self.document)
             if mutation == "parameter":
-                next(m for m in doc["modules"] if m["id"] == "host-a")[
-                    "parameters"]["numEthInterfaces"] = 2
+                host = next(e for e in doc["elements"]
+                            if e["kind"] == "network.device" and e["id"] == "host-a")
+                host["properties"]["binding"]["parameters"]["numEthInterfaces"] = 2
             else:
-                doc["settings"].append({
+                doc["inetOverrides"]["settings"].append({
                     "scope": "module", "moduleId": "host-a",
                     "path": "numEthInterfaces", "value": 2,
                 })
-            from sim.semantic import migrate_v1_to_v2
-            # The legacy fixture contains configurator XML; v2 intentionally
-            # refuses that unrelated legacy network authority without typed
-            # addresses. Remove only that XML setting to isolate this gate
-            # conflict in its supported, source-only v2 projection.
-            v2_source = copy.deepcopy(doc)
-            v2_source["settings"] = [
-                item for item in v2_source["settings"]
-                if not (item["scope"] == "module" and item["path"] == "config")
-            ]
-            migrated = migrate_v1_to_v2(v2_source, self.inventory)
-            for schema, input_document in ((1, doc), (2, migrated)):
-                with self.subTest(mutation=mutation, schema=schema):
-                    with self.assertRaisesRegex(
-                        DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"
-                    ):
-                        compile_document(input_document, self.inventory)
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(
+                    DocumentError, "CONFLICTING_GATE_SIZE_AUTHORITY"
+                ):
+                    compile_document(doc, self.inventory)
 
 
     def test_document_only_skips_exactly_authority_not_ir_structure(self):
-        plan = EngineIR.from_legacy(self.document)
+        plan = EngineIR.from_graph(self.document)
         changed = replace(plan, nodes=tuple(
             replace(n, parameters={**n.parameters, "numEthInterfaces": 2})
             if n.identity == "host-a" else n
@@ -223,62 +212,34 @@ class ProductGateSizeIngressTests(unittest.TestCase):
                 malformed, self.inventory, enforce_gate_size_authority=False,
             )
 
-    def test_editable_v2_v3_documents_preserve_gate_conflicts_as_readiness(self):
+    def test_v3_document_preserves_gate_conflict_as_readiness(self):
         import copy
         from sim.domain import validate_document
-        from sim.semantic import migrate_v1_to_v2, engine_binding_readiness
-        from sim.semantic_v3 import migrate_v1_to_v3
-
+        from sim.engine_readiness import engine_binding_readiness
         clean = copy.deepcopy(self.document)
-        clean["settings"] = [
-            setting for setting in clean["settings"]
-            if not (setting["scope"] == "module" and setting["path"] == "config")
-        ]
-        for schema, migrated in (
-            (2, migrate_v1_to_v2(clean, self.inventory)),
-            (3, migrate_v1_to_v3(clean, self.inventory)),
-        ):
-            with self.subTest(schema=schema):
-                self.assertTrue(
-                    engine_binding_readiness(migrated, self.inventory)[
-                        "engineCompilable"
-                    ]
-                )
-                document = copy.deepcopy(migrated)
-                if schema == 2:
-                    bound = next(
-                        d["binding"] for d in document["devices"]
-                        if d["binding"]["nedType"] == HOST
-                    )
-                else:
-                    bound = next(
-                        e["properties"]["binding"] for e in document["elements"]
-                        if e["kind"] == "network.device"
-                        and e["properties"]["binding"]["nedType"] == HOST
-                    )
-                bound["parameters"]["numEthInterfaces"] = 2
-                snapshot = copy.deepcopy(document)
-                self.assertEqual(validate_document(document, self.inventory), snapshot)
-                readiness = engine_binding_readiness(document, self.inventory)
-                self.assertFalse(readiness["engineCompilable"])
-                self.assertEqual(
-                    readiness["engineBlocker"]["code"],
-                    "CONFLICTING_GATE_SIZE_AUTHORITY",
-                )
-                self.assertEqual(document, snapshot)
+        self.assertTrue(engine_binding_readiness(clean, self.inventory)["engineCompilable"])
+        document = copy.deepcopy(clean)
+        bound = next(
+            e["properties"]["binding"] for e in document["elements"]
+            if e["kind"] == "network.device"
+            and e["properties"]["binding"]["nedType"] == HOST
+        )
+        bound["parameters"]["numEthInterfaces"] = 2
+        snapshot = copy.deepcopy(document)
+        self.assertEqual(validate_document(document, self.inventory), snapshot)
+        readiness = engine_binding_readiness(document, self.inventory)
+        self.assertFalse(readiness["engineCompilable"])
+        self.assertEqual(
+            readiness["engineBlocker"]["code"],
+            "CONFLICTING_GATE_SIZE_AUTHORITY",
+        )
+        self.assertEqual(document, snapshot)
 
     def test_ambiguous_size_wildcard_is_readiness_blocker_not_document_loss(self):
         import copy
         from sim.domain import validate_document
-        from sim.semantic import engine_binding_readiness
-        from sim.semantic_v3 import migrate_v1_to_v3
-
-        clean = copy.deepcopy(self.document)
-        clean["settings"] = [
-            setting for setting in clean["settings"]
-            if not (setting["scope"] == "module" and setting["path"] == "config")
-        ]
-        document = migrate_v1_to_v3(clean, self.inventory)
+        from sim.engine_readiness import engine_binding_readiness
+        document = copy.deepcopy(self.document)
         document["inetOverrides"]["settings"].append({
             "scope": "pattern", "pattern": "**",
             "path": "numEthInterfaces", "value": 1,

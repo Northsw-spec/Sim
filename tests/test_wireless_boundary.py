@@ -42,6 +42,76 @@ def fixture():
 
 
 class WirelessBoundaryTests(unittest.TestCase):
+    def test_typed_infrastructure_uses_full_station_and_ap_management(self):
+        from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
+
+        document = infrastructure_wlan_document()
+        compiled = compile_document(document, INV)
+        self.assertIn("Ieee80211MgmtSta", compiled.ini_source)
+        self.assertIn("Ieee80211AgentSta", compiled.ini_source)
+        self.assertIn("Ieee80211MgmtAp", compiled.ini_source)
+        self.assertIn('defaultSsid = "SimLab"', compiled.ini_source)
+        self.assertIn("Eth100M", compiled.ned_source)
+        self.assertNotIn("radioIn", compiled.ned_source)
+
+    def test_typed_infrastructure_fails_closed(self):
+        from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
+
+        for case, error in (
+            ("missing-fact", "NOT_SEMANTICALLY_BOUND"),
+            ("missing-port", "UNSUPPORTED_WLAN_PROFILE"),
+            ("missing-medium", "UNSUPPORTED_WLAN_PROFILE"),
+            ("missing-uplink", "UNSUPPORTED_WLAN_PROFILE"),
+            ("gate-index", "NOT_SEMANTICALLY_BOUND"),
+            ("wrong-model", "NOT_SEMANTICALLY_BOUND|UNSUPPORTED_WLAN_PROFILE"),
+            ("bad-channel", "INVALID_FACT"),
+            ("bad-band", "INVALID_FACT"),
+            ("wrong-cable-channel", "NOT_SEMANTICALLY_BOUND|INVALID_CHANNEL"),
+            ("fake-physical-radio", "INVALID"),
+            ("bad-mac", "INVALID_WLAN_MAC"),
+            ("ambiguous-ssid", "INVALID_WLAN_SSID"),
+            ("other-ssid", "UNSUPPORTED_WLAN_PROFILE"),
+            ("override", "DUPLICATE_SEMANTIC_AUTHORITY"),
+        ):
+            with self.subTest(case=case):
+                document = infrastructure_wlan_document()
+                station = document["elements"][0]
+                radio = document["facts"][-1]
+                if case == "missing-fact":
+                    document["facts"].pop()
+                elif case == "missing-port":
+                    document["elements"].pop()
+                elif case == "missing-medium":
+                    document["elements"] = [node for node in document["elements"]
+                                            if node["id"] != "medium"]
+                elif case == "missing-uplink":
+                    document["relations"].clear()
+                elif case == "gate-index":
+                    document["elements"][4]["properties"]["binding"]["wlanIndex"] = 1
+                elif case == "wrong-model":
+                    station["properties"]["binding"]["nedType"] = "inet.node.inet.AdhocHost"
+                elif case == "bad-channel":
+                    radio["data"]["channelIndex"] = 11
+                elif case == "bad-band":
+                    radio["data"]["band"] = "5 GHz"
+                elif case == "wrong-cable-channel":
+                    document["relations"][0]["properties"]["channelType"] = "inet.common.Cable"
+                elif case == "fake-physical-radio":
+                    document["elements"][4]["properties"]["binding"] = {"gate": "radioIn", "index": 0}
+                elif case == "bad-mac":
+                    radio["data"]["macAddress"] = "01:00:00:00:00:01"
+                elif case == "ambiguous-ssid":
+                    radio["data"]["ssid"] = "Sim Lab"
+                elif case == "other-ssid":
+                    radio["data"]["ssid"] = "OtherLab"
+                else:
+                    document["inetOverrides"]["settings"].append({
+                        "scope": "module", "moduleId": "host-a",
+                        "path": "wlan[0].agent.typename", "value": "",
+                    })
+                with self.assertRaisesRegex(DocumentError, error):
+                    compile_document(document, INV)
+
     def test_explicit_source_only_compiles_without_claiming_packets(self):
         doc = fixture()
         snapshot = copy.deepcopy(doc)

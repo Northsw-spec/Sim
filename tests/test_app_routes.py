@@ -31,7 +31,8 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             list_projects=Mock(return_value=[]),
             list_runs=Mock(return_value=[]),
             get_run=Mock(return_value={"id": "run-one"}),
-            load_project=Mock(return_value={"id": "project-one"}),
+            load_project=Mock(return_value={"id": "project-one",
+                                            "document": {"schemaVersion": 3}}),
             observed_icmp_replies=Mock(return_value={"claim": "ICMP"}),
             observed_arp_counters=Mock(return_value={"claim": "ARP"}),
             observed_ethernet_pcap=Mock(return_value={"claim": "PCAP"}),
@@ -72,7 +73,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         state.get_run.assert_called_once_with("valid")
         self.assertEqual(
             dispatch_get(state, "/api/projects/project-one", "/api/projects/project-one", **args),
-            {"id": "project-one"},
+            {"id": "project-one", "document": {"schemaVersion": 3}},
         )
         for path in (
             "/api/runs/valid/observations/extra", "/api/runs/valid/evidence",
@@ -109,10 +110,10 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         state = self._state()
         ui_tabs = SimpleNamespace(update=Mock(return_value={"active": 1}))
         self.assertEqual(
-            dispatch_post(state, ui_tabs, "/api/runs", {"scenarioId": "foo"}),
+            dispatch_post(state, ui_tabs, "/api/runs", {"document": {"schemaVersion": 3}}),
             (HTTPStatus.ACCEPTED, {"status": "QUEUED"}),
         )
-        state.start_run.assert_called_once_with({"scenarioId": "foo"})
+        state.start_run.assert_called_once_with({"document": {"schemaVersion": 3}})
         self.assertEqual(
             dispatch_post(state, ui_tabs, "/api/runs/abc/cancel", {}),
             (HTTPStatus.ACCEPTED, {"status": "CANCELLED"}),
@@ -127,7 +128,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             "/api/runs/abc/cancel/", "/api/runs/abc/cancel/extra",
             "/api/runs/abc/delete/extra", "/api/runs/abc/evidence",
             "/api/runs/abc/observations", "/api/projects/abc",
-            "/api/tools/undocumented",
+            "/api/tools/undocumented", "/api/projects/migrate",
         ):
             with self.subTest(path=path):
                 with self.assertRaises(UnknownApiRoute):
@@ -141,7 +142,6 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
         ui_tabs = SimpleNamespace(update=Mock(return_value={"active": 1}))
         for path, body in (
             ("/api/projects/validate", {"project": {}, "other": 1}),
-            ("/api/projects/migrate", {"document": {}, "extra": 1}),
             ("/api/import/inspect", {"files": [], "other": 1}),
             ("/api/export/spreadsheet", {"format": "xlsx", "extra": 1}),
             ("/api/ui/session", {"action": "join", "other": "fake"}),

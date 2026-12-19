@@ -1,0 +1,19 @@
+--- a/src/inet/routing/ospfv2/Ospfv2.cc
++++ b/src/inet/routing/ospfv2/Ospfv2.cc
+@@ -125,3 +125,13 @@
+-            else {
+-                // interface went back online. Do nothing!
+-                // Wait for Hello messages to establish adjacency.
++            else if (ospfRouter != nullptr) {
++                for (const auto& areaId : ospfRouter->getAreaIds()) {
++                    auto *area = ospfRouter->getAreaByID(areaId);
++                    for (int i = 0; i < area->getInterfaceCount(); ++i) {
++                        auto *intf = area->_getInterface(i);
++                        if (intf->getType() != Ospfv2Interface::VIRTUAL &&
++                            intf->getIfIndex() == ie->getInterfaceId() &&
++                            intf->getState() == Ospfv2Interface::DOWN_STATE)
++                        {
++                            intf->processEvent(Ospfv2Interface::INTERFACE_UP);
++                        }
++                    }
++                }

@@ -2,6 +2,148 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.routing.bgpv4.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": [
+        "asNumber", "routerId", "advertisedNetwork", "connectRetryTime",
+        "holdTime", "keepAliveTime", "startDelay", "externalPeerStartDelayOffset"
+      ],
+      "fields": {
+        "asNumber": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "routerId": {"type": "ipv4"},
+        "advertisedNetwork": {"type": "cidr4"},
+        "connectRetryTime": {"type": "duration"},
+        "holdTime": {"type": "duration"},
+        "keepAliveTime": {"type": "duration"},
+        "startDelay": {"type": "duration"},
+        "externalPeerStartDelayOffset": {"type": "duration"}
+      },
+      "roles": {
+        "peering-interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+        "peer-router": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1},
+        "peer-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.routing.ripv2.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": [
+        "startupTime", "updateInterval", "routeExpiryTime", "routePurgeTime",
+        "holdDownTime", "triggeredUpdate", "triggeredUpdateDelay"
+      ],
+      "fields": {
+        "startupTime": {"type": "duration"},
+        "updateInterval": {"type": "duration"},
+        "routeExpiryTime": {"type": "duration"},
+        "routePurgeTime": {"type": "duration"},
+        "holdDownTime": {"type": "duration"},
+        "triggeredUpdate": {"type": "boolean"},
+        "triggeredUpdateDelay": {"type": "duration"}
+      },
+      "roles": {}
+    },
+    "network.routing.ripv2.interface@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["metric", "mode"],
+      "fields": {
+        "metric": {"type": "integer", "minimum": 1, "maximum": 15},
+        "mode": {"type": "string", "enum": [
+          "NoRIP", "NoSplitHorizon", "SplitHorizon", "SplitHorizonPoisonedReverse"
+        ]}
+      },
+      "roles": {}
+    },
+    "network.service.dns-server@2": {
+      "ownerKinds": ["network.device"],
+      "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],
+      "fields": {"listenPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+                 "recordName": {"type": "string"},
+                 "recordAddress": {"type": "ipv4"},
+                 "recordTtl": {"type": "integer", "minimum": 1, "maximum": 2147483647}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.dns-query@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "destinationPort", "queryName", "startTime"],
+      "fields": {"destinationAddress": {"type": "ipv4"},
+                 "destinationPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+                 "queryName": {"type": "string"},
+                 "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.dhcpv6-na-server@2": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["address", "respond", "t1", "t2", "preferredLifetime", "validLifetime", "answerRenew", "answerRebind"], "fields": {"address": {"type": "ipv6"}, "respond": {"type": "boolean"}, "t1": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "t2": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "preferredLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "answerRenew": {"type": "boolean"}, "answerRebind": {"type": "boolean"}}},
+    "network.service.dhcpv6-na-client@2": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["iaid", "startTime"], "fields": {"iaid": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "startTime": {"type": "duration"}}},
+    "network.service.dhcpv6-na-server@1": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["address", "respond", "t1", "t2", "preferredLifetime", "validLifetime"], "fields": {"address": {"type": "ipv6"}, "respond": {"type": "boolean"}, "t1": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "t2": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "preferredLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647}}},
+    "network.service.dhcpv6-na-client@1": {"ownerKinds": ["network.device"], "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}, "required": ["iaid", "startTime"], "fields": {"iaid": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "startTime": {"type": "duration"}}},
+    "network.service.dhcpv6-information-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["dnsAddress"],
+      "fields": {"dnsAddress": {"type": "ipv6"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.dhcpv6-information-client@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["requestDns", "startTime"],
+      "fields": {"requestDns": {"type": "boolean"}, "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}}
+    },
+    "network.ipv6.link-local@1": {
+      "ownerKinds": ["network.interface"], "required": [], "fields": {}, "roles": {}
+    },
+    "network.ipv6.router-advertisement@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["prefix", "onLink", "autonomous", "validLifetime", "preferredLifetime", "routerLifetime"],
+      "fields": {
+        "prefix": {"type": "cidr6"},
+        "onLink": {"type": "boolean"},
+        "autonomous": {"type": "boolean"},
+        "validLifetime": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "preferredLifetime": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "routerLifetime": {"type": "integer", "minimum": 0, "maximum": 65535}
+      },
+      "roles": {}
+    },
+    "network.ipv6.slaac-client@1": {
+      "ownerKinds": ["network.interface"],
+      "required": [],
+      "fields": {},
+      "roles": {
+        "advertising-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.ipv6.static-route@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destination", "nextHop"],
+      "fields": {
+        "destination": {"type": "cidr6"},
+        "nextHop": {"type": "ipv6"},
+        "metric": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+      },
+      "roles": {
+        "outgoing-interface": {"targetKinds": ["network.interface"], "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.ipv6.address@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["address", "prefixLength"],
+      "fields": {
+        "address": {"type": "ipv6"},
+        "prefixLength": {"type": "integer", "minimum": 0, "maximum": 128}
+      },
+      "roles": {}
+    },
+    "network.traffic.icmpv6@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "startTime", "stopTime"],
+      "fields": {
+        "destinationAddress": {"type": "ipv6"},
+        "startTime": {"type": "duration"},
+        "stopTime": {"type": "duration"}
+      },
+      "roles": {
+        "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}
+      }
+    },
     "network.ipv4.address@1": {
       "ownerKinds": [
         "network.interface"
@@ -400,6 +542,17 @@
           "minimum": 0,
           "maximum": 255
         }
+      },
+      "roles": {}
+    },
+    "network.wlan.infrastructure@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["ssid", "band", "channelIndex", "macAddress"],
+      "fields": {
+        "ssid": {"type": "string"},
+        "band": {"type": "string", "enum": ["2.4 GHz"]},
+        "channelIndex": {"type": "integer", "minimum": 0, "maximum": 10},
+        "macAddress": {"type": "string"}
       },
       "roles": {}
     },

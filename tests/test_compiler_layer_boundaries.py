@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from sim.compiler import compile_document
+from sim.domain import DocumentError
+from sim.engine_ir import EngineIR, EngineNode, EngineSetting
 from sim.ini_renderer import render_ini
 from sim.ned_renderer import render_ned
 from sim.semantic_v3 import project_v3_for_engine
@@ -58,6 +60,66 @@ class CompilerLayerBoundaryTests(unittest.TestCase):
             record_pcap=ethernet, record_wifi_pcap=wifi,
         )
         return ned, ini
+
+    def test_direct_media_follow_registry_and_reject_conflicts(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from sim import physical_bindings as ports
+        from sim.domain import DocumentError
+        from tools.typed_v3_ppp_fixture import ethernet_hub_document
+        document = ethernet_hub_document()
+        baseline = compile_document(document, INV)
+        existing = ports.PHYSICAL_PORTS[0]
+        extra = replace(existing, id="test.other-model", module_types=frozenset({"test.OtherModel"}),
+                        media_kind="test.medium")
+        with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, extra)):
+            self.assertEqual(ports.direct_gate_media(INV)[("test.OtherModel", existing.gate)],
+                             "test.medium")
+            self.assertEqual(compile_document(document, INV), baseline)
+        conflict = replace(extra, module_types=existing.module_types)
+        with patch.object(ports, "PHYSICAL_PORTS", (*ports.PHYSICAL_PORTS, conflict)):
+            with self.assertRaises(DocumentError) as caught:
+                compile_document(document, INV)
+            self.assertEqual(caught.exception.code, "AMBIGUOUS_PHYSICAL_BINDING")
+
+    def test_ini_renderer_rejects_unknown_scope_in_direct_engine_ir(self):
+        plan = EngineIR(
+            "direct-render-scope", 0, 1, "1s", (), (),
+            (EngineSetting("unknown", "cmdenv-express-mode", False),),
+        )
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_SCOPE"):
+            render_ini(
+                plan, "TestNetwork", {}, {}, {}, (), (),
+                record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+            )
+
+    def test_ini_renderer_does_not_infer_ipv4_observability_from_module_parameters(self):
+        # Protocol-specific runtime choices belong to the versioned adapter.
+        # A renderer receiving an IR with the native NED parameter must only
+        # serialize explicit EngineSetting records.
+        plan = EngineIR(
+            "direct-render-ipv4", 0, 1, "1s",
+            (EngineNode(
+                "config", "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+                "config", {}, {"dumpRoutes": True}, parameters_present=True,
+            ),), (), (),
+        )
+        rendered = render_ini(
+            plan, "TestNetwork", {}, {}, {}, (), (),
+            record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+        )
+        self.assertNotIn("cmdenv-express-mode", rendered.ini_source)
+
+        # The generic layer still honors an explicitly adapter-owned option.
+        explicit = EngineIR(
+            "direct-render-explicit", 0, 1, "1s", (), (),
+            (EngineSetting("global", "cmdenv-express-mode", False),),
+        )
+        rendered_explicit = render_ini(
+            explicit, "TestNetwork", {}, {}, {}, (), (),
+            record_eventlog=False, record_pcap=False, record_wifi_pcap=False,
+        )
+        self.assertIn("cmdenv-express-mode = false", rendered_explicit.ini_source)
 
     def test_scoped_compound_ini_matches_product_compiler(self):
         document = hierarchical_document()

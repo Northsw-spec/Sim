@@ -2,6 +2,10 @@
 
 Datum: 2026-12-06. Draft PR #3.
 
+Denna rapport avgränsar scenarierna nedan och är en historisk statusbild.
+En separat bounded eBGPv4-route-cycle-profil verifierades senare i Draft
+PR #6. Det senare beviset omfattar inte BGP-samverkan med scenarierna här.
+
 Flera samtidigt aktiva protokoll testas nu med **samma versionsbundna OMNeT++/INET-motor**, samma simuleringsklocka, samma graf och samma `EngineIR`.
 
 - **OSPFv2 + IPv4 + ICMP**: två routrar beräknar vägen medan en typad PingApp skickar till en annan host. Ett separat negativt scenario har explicit olika OSPF-areor och förväntad förlust.
@@ -14,7 +18,7 @@ Exekvering: `python3 tools/run_v3_mixed_integration.py --engine-root /path/to/en
 
 ### Begränsningar
 
-INET:s EthernetSwitch och StandardHost/OSPF-router används, inte Cisco IOS eller FortiOS. BGP, MPLS, IPv6, trådlöst, säkerhetsfunktioner och simultana fel saknar fortfarande motsvarande verkliga motorbevis. Kontrollfall som misslyckas skall stoppa CI, aldrig tolkas som support.
+INET:s EthernetSwitch och StandardHost/OSPF-router används, inte Cisco IOS eller FortiOS. Den här matrisen innehåller inte BGP, MPLS, IPv6, trådlöst, säkerhetsfunktioner eller simultana fel. BGP har separat bounded native-evidens, men det bevisar inte samverkan med dessa scenarier eller andra funktioner. Kontrollfall som misslyckas skall stoppa CI, aldrig tolkas som support.
 
 ## Upptäckt negativt motorfall
 

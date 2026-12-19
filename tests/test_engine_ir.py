@@ -3,15 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import copy
 import unittest
 from dataclasses import replace
-from unittest.mock import patch
 from pathlib import Path
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError
 from sim.engine_ir import EngineIR, EngineSetting, validate_engine_ir
-from sim.semantic_v3 import migrate_v1_to_v3
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -19,30 +18,34 @@ INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encodin
 
 class EngineIRBoundaryTests(unittest.TestCase):
     def _fixture(self):
-        return json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        return json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(encoding="utf-8"))
 
     def _executable_graph(self):
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
-        graph["inetOverrides"]["settings"] = [
-            setting for setting in graph["inetOverrides"]["settings"]
-            if not (setting["scope"] == "module" and setting["path"] == "config")
-        ]
-        return graph
+        return self._fixture()
 
-    def test_digest_compatible_with_prior_validated_v1_model(self):
-        original = self._fixture()
-        plan = EngineIR.from_legacy(original)
-        self.assertEqual(plan.stable_fingerprint(), original)
-        expected = hashlib.sha256(json.dumps(original, ensure_ascii=False, sort_keys=True,
+    def test_canonical_v3_digest_and_network_name_are_deterministic(self):
+        original = self._executable_graph()
+        from sim.semantic_v3 import project_v3_for_engine
+        plan = project_v3_for_engine(original, INVENTORY)
+        fingerprint = plan.stable_fingerprint()
+        expected = hashlib.sha256(json.dumps(fingerprint, ensure_ascii=False, sort_keys=True,
                                               separators=(",", ":")).encode("utf-8")).hexdigest()[:12]
         generated = compile_document(original, INVENTORY)
         self.assertEqual(generated.network_type, "sim.generated.SimNetwork_" + expected)
+
+    def test_engine_setting_mapping_rejects_unknown_scope_values(self):
+        for scope in ("unknown", None, 1, [], {}):
+            with self.subTest(scope=scope):
+                with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_SCOPE"):
+                    EngineSetting.from_mapping({
+                        "scope": scope, "path": "cmdenv-express-mode", "value": False,
+                    })
 
     def test_final_engine_ir_rejects_source_reviewed_gate_forgery(self):
         # The final IR is checked after adapters. Neither user input nor an
         # adapter may treat a source-reviewed StandardHost input gate as an
         # Ethernet inout cable, or invent an unlisted inherited NED gate.
-        original = EngineIR.from_legacy(self._fixture())
+        original = EngineIR.from_graph(self._executable_graph())
         self.assertIs(validate_engine_ir(original, INVENTORY), original)
         host = next(n for n in original.nodes if n.identity == "host-a")
         self.assertEqual(host.ned_type, "inet.node.inet.StandardHost")
@@ -86,10 +89,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
     def test_conflicting_fixed_ned_and_explicit_module_ini_is_rejected(self):
         # The pinned 6.4 compiler must reject a contradictory module value,
         # not source-compatible agreeing NED/INI assignments.
-        for schema, plan in (
-            ("legacy", EngineIR.from_legacy(self._fixture())),
-            ("graph", EngineIR.from_graph(self._executable_graph())),
-        ):
+        for schema, plan in (("canonical-v3", EngineIR.from_graph(self._executable_graph())),):
             nodes = tuple(
                 replace(n, parameters={**n.parameters, "numApps": 1})
                 if n.identity == "host-a" else n for n in plan.nodes
@@ -119,7 +119,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
                         validate_engine_ir(changed, INVENTORY)
 
     def test_unambiguous_wildcards_reject_conflicting_fixed_ned_values(self):
-        plan = EngineIR.from_legacy(self._fixture())
+        plan = EngineIR.from_graph(self._executable_graph())
         prepared = replace(plan, nodes=tuple(
             replace(n, parameters={**n.parameters, "numApps": 1})
             if n.identity == "host-a" else n for n in plan.nodes
@@ -160,7 +160,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
                 self.assertFalse(matches(pattern, path))
 
     def test_nested_and_partial_wildcards_reject_fixed_ned_conflicts(self):
-        plan = EngineIR.from_legacy(self._fixture())
+        plan = EngineIR.from_graph(self._executable_graph())
         host = next(n for n in plan.nodes if n.identity == "host-a")
         changed = replace(host, ned_name="hostPrimary",
                           parameters={**host.parameters, "numApps": 1})
@@ -184,7 +184,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
                 self.assertIs(validate_engine_ir(agreeing, INVENTORY), agreeing)
 
     def test_overlapping_narrow_ini_patterns_cannot_conflict_on_known_node(self):
-        plan = EngineIR.from_legacy(self._fixture())
+        plan = EngineIR.from_graph(self._executable_graph())
         host = plan.resolved_ned_names()[2]["host-b"]
         # Exclude fixed-NED parameter authority to test INI/INI precedence
         # independently; overlapping wildcard entries remain executable.
@@ -203,7 +203,8 @@ class EngineIRBoundaryTests(unittest.TestCase):
             EngineSetting("pattern", "numApps", 3, pattern="*." + host),
             EngineSetting("pattern", "numApps", 4, pattern="**." + host),
         )
-        direct_wins = replace(no_fixed, settings=no_fixed.settings + narrow)
+        direct_setting = EngineSetting("module", "numApps", 2, module_id="host-b")
+        direct_wins = replace(no_fixed, settings=no_fixed.settings + (direct_setting,) + narrow)
         self.assertIs(validate_engine_ir(direct_wins, INVENTORY), direct_wins)
         for permutation in (narrow, tuple(reversed(narrow))):
             with self.subTest(order=[s.pattern for s in permutation]):
@@ -228,7 +229,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
                       nonoverlapping)
 
     def test_unrelated_ini_path_is_not_mistaken_for_direct_ned_parameter(self):
-        plan = EngineIR.from_legacy(self._fixture())
+        plan = EngineIR.from_graph(self._executable_graph())
         with_ned = replace(plan, nodes=tuple(
             replace(n, parameters={**n.parameters, "numApps": 1})
             if n.identity == "host-a" else n for n in plan.nodes
@@ -246,7 +247,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
     def test_auto_generated_ned_module_name_cannot_be_shadowed(self):
         # The previous gate checked only two explicit NED names. One
         # hash-derived m_<id> name + one explicit equal name escaped.
-        original = EngineIR.from_legacy(self._fixture())
+        original = EngineIR.from_graph(self._executable_graph())
         self.assertIn("host-a", {n.identity for n in original.nodes})
         self.assertIn("host-b", {n.identity for n in original.nodes})
         implicit_alias = "m_" + hashlib.sha256(b"host-a").hexdigest()[:12]
@@ -299,28 +300,21 @@ class EngineIRBoundaryTests(unittest.TestCase):
         self.assertEqual(validate_document(isolated, INVENTORY), isolated)
         self.assertEqual(len(base["elements"]) + 1, len(isolated["elements"]))
 
-    def test_graph_lowers_without_a_legacy_network_document(self):
-        original = self._fixture()
+    def test_canonical_v3_graph_compiles_deterministically(self):
         graph = self._executable_graph()
-        without_xml = dict(original)
-        without_xml["settings"] = [
-            setting for setting in original["settings"]
-            if not (setting["scope"] == "module" and setting["path"] == "config")
-        ]
         graph_plan = EngineIR.from_graph(graph)
-        self.assertEqual(graph_plan.stable_fingerprint(), without_xml)
-        self.assertEqual(compile_document(graph, INVENTORY).ned_source,
-                         compile_document(without_xml, INVENTORY).ned_source)
-        self.assertEqual(compile_document(graph, INVENTORY).ini_source,
-                         compile_document(without_xml, INVENTORY).ini_source)
+        first = compile_document(graph, INVENTORY)
+        second = compile_document(copy.deepcopy(graph), INVENTORY)
+        self.assertEqual(graph_plan.naming_policy, "canonical-v3")
+        self.assertEqual((first.network_type, first.ned_source, first.ini_source),
+                         (second.network_type, second.ned_source, second.ini_source))
 
-    def test_v3_validation_and_execution_never_use_legacy_projection(self):
+    def test_v3_validation_and_execution_have_no_legacy_ir_entrypoint(self):
         from sim.domain import validate_document
         graph = self._executable_graph()
-        with patch("sim.semantic_v3._legacy_topology",
-                   side_effect=AssertionError("v1 projection reached")):
-            validate_document(graph, INVENTORY)
-            compile_document(graph, INVENTORY)
+        self.assertFalse(hasattr(EngineIR, "from_legacy"))
+        validate_document(graph, INVENTORY)
+        compile_document(graph, INVENTORY)
 
     def test_malformed_v3_properties_are_controlled_document_errors(self):
         import copy
@@ -344,7 +338,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
 
     def test_graph_rejects_noncanonical_physical_binding(self):
         from sim.domain import validate_document
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph = self._executable_graph()
         device = next(x for x in graph["elements"] if x["kind"] == "network.device")
         device["properties"]["binding"]["mysteryGate"] = "unverified"
         with self.assertRaisesRegex(DocumentError, "INVALID_BINDING"):
@@ -352,7 +346,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
 
     def test_graph_physical_gate_budget_is_bounded_before_materializing_ports(self):
         from sim.domain import validate_document
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph = self._executable_graph()
         devices = [
             x for x in graph["elements"] if x["kind"] == "network.device"
             and x["properties"]["binding"].get("gateSizes", {}).get("ethg")
@@ -363,7 +357,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
             validate_document(graph, INVENTORY)
 
     def test_v3_cannot_execute_unknown_versioned_fact(self):
-        graph = migrate_v1_to_v3(self._fixture(), INVENTORY)
+        graph = self._executable_graph()
         owner = next(x["id"] for x in graph["elements"] if x["kind"] == "network.device")
         graph["facts"].append({"id": "future", "kind": "network.routing.bgp", "kindVersion": 1,
                                "ownerId": owner, "data": {"asn": 64512}, "references": []})
@@ -374,7 +368,7 @@ class EngineIRBoundaryTests(unittest.TestCase):
     def test_nested_bound_device_is_documentation_only_not_silently_flattened(self):
         import copy
         from sim.domain import validate_document
-        from sim.semantic import engine_binding_readiness
+        from sim.engine_readiness import engine_binding_readiness
 
         graph = self._executable_graph()
         devices = [item for item in graph["elements"]
@@ -449,24 +443,6 @@ class EngineIRBoundaryTests(unittest.TestCase):
                 for d in INVENTORY["declarations"])
             for name in types
         ))
-        source = {
-            "schemaVersion": 1, "id": "ned-qualified-types",
-            "revision": 0, "seed": 1, "simTimeLimit": "1s",
-            "modules": [
-                {"id": f"meter-{index}", "nedType": name,
-                 "gateSizes": {}, "parameters": {}}
-                for index, name in enumerate(types)
-            ],
-            "links": [], "settings": [],
-        }
-        original = json.loads(json.dumps(source))
-        self.assertEqual(validate_document(source, INVENTORY), original)
-        legacy = compile_document(source, INVENTORY)
-        for name in types:
-            self.assertIn(f": {name} {{", legacy.ned_source)
-            self.assertNotIn(f"import {name};", legacy.ned_source)
-        self.assertEqual(source, original)
-
         native = {
             "schemaVersion": 3, "id": "ned-qualified-types",
             "revision": 0,
@@ -485,19 +461,21 @@ class EngineIRBoundaryTests(unittest.TestCase):
         native_original = json.loads(json.dumps(native))
         self.assertEqual(validate_document(native, INVENTORY), native_original)
         model = compile_document(native, INVENTORY)
-        self.assertEqual(legacy.ned_source.split("    submodules:")[1],
-                         model.ned_source.split("    submodules:")[1])
         self.assertEqual(model.ned_source.count("TokenBucketMeter {"), 2)
         self.assertEqual(native, native_original)
 
     def test_single_ned_type_keeps_previous_short_import_contract(self):
         source = {
-            "schemaVersion": 1, "id": "ned-no-collision",
-            "revision": 0, "seed": 1, "simTimeLimit": "1s",
-            "modules": [{"id": "meter-a",
-                         "nedType": "inet.queueing.meter.TokenBucketMeter",
-                         "gateSizes": {}, "parameters": {}}],
-            "links": [], "settings": [],
+            "schemaVersion": 3, "id": "ned-no-collision", "revision": 0,
+            "elements": [{"id": "meter-a", "kind": "network.device",
+                          "properties": {"binding": {
+                              "engine": "inet",
+                              "nedType": "inet.queueing.meter.TokenBucketMeter",
+                              "gateSizes": {}, "parameters": {},
+                          }}}],
+            "relations": [], "facts": [],
+            "simulation": {"simTimeLimit": "1s", "seed": 1},
+            "inetOverrides": {"settings": [], "status": "NO_OVERRIDES"},
         }
         model = compile_document(source, INVENTORY)
         self.assertIn("import inet.queueing.meter.TokenBucketMeter;", model.ned_source)

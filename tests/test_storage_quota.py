@@ -110,5 +110,34 @@ class StorageQuotaTests(unittest.TestCase):
             self.assertEqual(state._run_storage_bytes(first, limit=3), 3)
 
 
+class StorageQuotaRaceTests(unittest.TestCase):
+    def test_subtree_rename_restarts_the_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / "live"
+            original.mkdir()
+            (original / "journal").write_bytes(b"native")
+            walk = os.fwalk
+            moved = False
+
+            def concurrent_walk(*args, **kwargs):
+                nonlocal moved
+                if not moved:
+                    moved = True
+                    original.rename(root / "lost-live")
+                    kwargs["onerror"](FileNotFoundError("live"))
+                yield from walk(*args, **kwargs)
+
+            with mock.patch.object(os, "fwalk", concurrent_walk):
+                self.assertEqual(regular_tree_bytes(root, limit=1), 6)
+
+    def test_persistent_walk_failure_is_not_ignored(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch.object(os, "fwalk", side_effect=FileNotFoundError) as walk:
+                with self.assertRaises(FileNotFoundError):
+                    regular_tree_bytes(Path(temporary))
+                self.assertEqual(walk.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

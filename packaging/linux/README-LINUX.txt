@@ -1,7 +1,7 @@
 Sim — körbar Linux-app (x86_64, Debian 13)
 ========================================
 
-Ursprung: https://github.com/Northsw-spec/Sim/pull/3
+Ursprung: https://github.com/Northsw-spec/Sim/pull/6
 Exakt källcommit finns i build-info.json och package-manifest.json.
 
 Paketet är en lokal webbapp med körbar ./Sim-startare och redan kompilerad
@@ -20,6 +20,9 @@ Debian 13:
     libzmq5 libxml2 libz3-4 ocl-icd-libopencl1 librsvg2-2 \
     libgdk-pixbuf-2.0-0 libvpl2 libjxl0.11
 
+För interaktiv körning installeras även build-essential. Sim bygger den lilla
+OMNeT++-schemaläggaren mot den lokala, pinnade motorn vid första användning.
+
 INSTALLATION
 ------------
 Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.
@@ -32,14 +35,14 @@ Packa upp Sim-Linux-x86_64-*.tar.gz i en SKRIVBAR katalog i din hemkatalog.
 ./Sim återställer motorn automatiskt första gången om --prepare-engine
 inte körts. Restore kontrollerar arkivets SHA-256, bibliotek och opp_run.
 Den kompilerade motorn installeras separat från appkatalogen, normalt i
-~/.local/share/Sim-engine-omnetpp6.4-inet4.7-976591ff/.
+~/.local/share/Sim-engine-omnetpp6.4-inet4.7-4774436c/.
 Motorns installationskatalog måste sakna mellanslag och & eftersom den
 medföljande opp_env-startkedjan annars inte klarar den sökvägen.
 Sätt SIM_ENGINE_ROOT=/fullständig/sökväg/utan/mellanslag vid behov.
-Appen försöker använda http://127.0.0.1:8765/v3. Om porten redan
+Appen försöker använda http://127.0.0.1:8765/. Om porten redan
 används provar den automatiskt 8766–8774, utan att döda den tjänst som
 redan lyssnar. Öppna ALLTID den faktiska URL som servern skriver i
-terminalen, till exempel http://127.0.0.1:8766/v3.
+terminalen, till exempel http://127.0.0.1:8766/.
 Engångsnyckeln skrivs ut i terminalen.
 En uttryckligen vald port (--port 9000) används däremot exakt; en
 konflikt på den porten rapporteras som fel och föranleder ingen fallback.
@@ -179,4 +182,4 @@ Appen kan ligga i exempelvis "Documents & Files/IT/Dan proj".
 Motorn installeras i en separat säker sökväg (se ovan). Upstream
 opp_env stöder inte tillförlitligt mellanslag i motorns egen sökväg.
 Bygget regressionstestar att appen kan köras från den namngivna mappen
-med separat motorplacering och körbart HTTP-v3-gränssnitt.
+med separat motorplacering och körbar YadiLab-v3-topologiarbetsyta.

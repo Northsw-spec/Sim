@@ -11,7 +11,8 @@ def validate_root_document(
     raw_root: Any, doc: Mapping[str, Any], inventory: Mapping[str, Any] | None,
 ) -> None:
     root = _mapping(raw_root, "$.simulation.nativeRoot")
-    _shape(root, {"nedType", "modelContract"}, {"parameters", "moduleParameters", "icmpProbe", "icmpProbes"},
+    _shape(root, {"nedType", "modelContract"},
+           {"parameters", "moduleParameters", "applications"},
            "$.simulation.nativeRoot")
     from .ned_source_classification import (
         CONTRACT_ID, MAX_MODEL_PARAMETERS, _validate_generic_parameters,
@@ -52,14 +53,29 @@ def validate_root_document(
             if not isinstance(key, str) or not PARAMETER_RE.fullmatch(key):
                 _error("INVALID_NED_PARAMETER", "native submodule parameter name is invalid")
             validate_ini_value(value, "$.simulation.nativeRoot.moduleParameters." + slot)
-    if "icmpProbe" in root and "icmpProbes" in root:
-        _error("DUPLICATE_SEMANTIC_AUTHORITY", "only one native ICMP contract may own the host apps")
-    if "icmpProbe" in root:
-        from .native_root_contract import validate_native_icmp_probe
-        validate_native_icmp_probe(name, root["icmpProbe"], children)
-    if "icmpProbes" in root:
-        from .native_root_contract import validate_native_icmp_probes
-        validate_native_icmp_probes(name, root["icmpProbes"], children)
+    applications = root.get("applications", [])
+    if not isinstance(applications, list) or len(applications) > MAX_NATIVE_CHILDREN:
+        _error("RESOURCE_LIMIT", "native root application list is invalid or too large")
+    from .native_root_contract import _PATH
+    from .v3_structure import _id, _kind
+    seen_applications: set[str] = set()
+    for index, app in enumerate(applications):
+        path = f"$.simulation.nativeRoot.applications[{index}]"
+        app = _mapping(app, path)
+        _shape(app, {"id", "kind", "kindVersion", "modulePath", "data"}, set(), path)
+        identity = _id(app["id"], path + ".id")
+        if identity in seen_applications:
+            _error("DUPLICATE_ID", "duplicate native root application identity", path + ".id")
+        seen_applications.add(identity)
+        _kind(app["kind"], path + ".kind")
+        if (type(app["kindVersion"]) is not int
+                or not 1 <= app["kindVersion"] <= 65535):
+            _error("INVALID_FACT_VERSION", "kindVersion must be positive bounded integer",
+                   path + ".kindVersion")
+        if not isinstance(app["modulePath"], str) or not _PATH.fullmatch(app["modulePath"]):
+            _error("INVALID_ROOT_CHILD", "application modulePath must be a scalar NED path",
+                   path + ".modulePath")
+        _mapping(app["data"], path + ".data")
     # Native NED already owns the complete internal hierarchy. Mixing
     # source-authored graph elements or free-form INI would invent an
     # unsupported attachment/ownership mechanism.

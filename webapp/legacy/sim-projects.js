@@ -3,7 +3,8 @@ import {exportedProject} from "./sim-adapter.js";
 /* Own legacy project and file lifecycles. Workspace mutations still go through
    the shell's validated setSource boundary. */
 export function attachSimProjects({$,state,api,validateSource,setSource,
-  capturePresentation,notice,details,importer,getCanvas}){
+  capturePresentation,notice,details,importer,getCanvas,
+  waitForAutoLayout=async()=>{}}){
   const clone=v=>structuredClone(v);
   let replacementGeneration=0;
   let listGeneration=0;
@@ -13,11 +14,12 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     return {epoch:state.epoch,documentId:state.document?.id||null,
       revision:state.document?.revision??null};
   }
-  function ensureCurrent(token,generation){
+  function ensureCurrent(token,generation,
+    message="Arbetsytan ändrades medan projektet lästes in."){
     if(generation!==replacementGeneration||token.epoch!==state.epoch||
        token.documentId!==(state.document?.id||null)||
        token.revision!==(state.document?.revision??null))
-      throw Error("Arbetsytan ändrades medan projektet lästes in.");
+      throw Error(message);
   }
 
   async function doImport(files){
@@ -42,11 +44,9 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     ensureCurrent(token,generation);
     const parsed=JSON.parse(text);
     const wrapper=parsed.document?parsed:{document:parsed,viewLayout:{}};
-    let doc=wrapper.document;
-    if(doc.schemaVersion!==3){
-      doc=(await api("/api/projects/migrate",{document:doc,targetVersion:3})).document;
-      ensureCurrent(token,generation);
-    }
+    const doc=wrapper.document;
+    if(doc?.schemaVersion!==3)
+      throw Error("Endast NetworkDocument v3-projekt kan importeras; ingen migrering.");
     const verified=await validateSource(doc,wrapper.viewLayout||{positions:{},zoom:1});
     ensureCurrent(token,generation);
     setSource(verified,wrapper.name||file.name.replace(/\.(sim|json)$/i,""),
@@ -55,7 +55,13 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
   }
   function doSave(){
     if(savePromise)return savePromise;
-    const pending=performSave();
+    const token=workspaceToken(),generation=replacementGeneration;
+    const pending=(async()=>{
+      await waitForAutoLayout();
+      ensureCurrent(token,generation,
+        "Arbetsytan ändrades innan sparningen hann börja.");
+      return performSave();
+    })();
     let wrapped;
     wrapped=pending.finally(()=>{if(savePromise===wrapped)savePromise=null;});
     savePromise=wrapped;
@@ -130,17 +136,14 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     const token=workspaceToken(),generation=++replacementGeneration;
     const p=await api("/api/projects/"+encodeURIComponent(id));
     ensureCurrent(token,generation);
-    let doc=p.document;
-    const saved=doc.schemaVersion===3;
-    if(!saved){
-      doc=(await api("/api/projects/migrate",{document:doc,targetVersion:3})).document;
-      ensureCurrent(token,generation);
-    }
+    const doc=p.document;
+    if(doc?.schemaVersion!==3)
+      throw Error("Sparat projekt är inte NetworkDocument v3; ingen migrering.");
     const verified=await validateSource(doc,p.viewLayout);
     ensureCurrent(token,generation);
-    setSource(verified,p.name,{projectId:saved?p.id:null,
-      baseRevision:saved?p.document.revision:null,saved},false);
-    details(saved?"Sparat v3-projekt öppnat.":"Äldre projekt migrerat till ny osparad v3-kopia.");
+    setSource(verified,p.name,{projectId:p.id,
+      baseRevision:p.document.revision,saved:true},false);
+    details("Sparat v3-projekt öppnat.");
   }
   async function exportSpreadsheet(format){
     if(format!=="xlsx"&&format!=="ods")throw Error("Okänt dokumentationsformat.");

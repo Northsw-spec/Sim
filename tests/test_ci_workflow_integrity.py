@@ -24,8 +24,31 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_syntax_gate_covers_all_first_party_javascript_files(self):
         source = (WORKFLOWS / "static-ci.yml").read_text(encoding="utf-8")
         self.assertIn("find webapp -type f -name '*.js'", source)
-        self.assertIn("! -path 'webapp/legacy/vendor/*'", source)
+        self.assertNotIn("webapp/legacy/vendor", source)
         self.assertIn("xargs -0 -r -n 1 node --check", source)
+
+    def test_linux_package_probes_canonical_v3_and_current_import_receipts(self):
+        source = (WORKFLOWS / "build-linux-app.yml").read_text(encoding="utf-8")
+        for port in (18765, 18766):
+            self.assertIn(f"http://127.0.0.1:{port}/ -o", source)
+            self.assertNotIn(f"http://127.0.0.1:{port}/v3", source)
+        self.assertIn('id="topology"', source)
+        self.assertIn("approved-yadilab-v3.html", source)
+        self.assertNotIn("portless-reopened-project.json", source)
+        self.assertIn('"tabular-import", "tabular-import-unreachable"', source)
+        self.assertIn('receipt["reopenedDocument"]["schemaVersion"] == 3', source)
+        self.assertIn('len(receipt["importReceipts"]) == 3', source)
+
+    def test_linux_job_has_one_environment_mapping(self):
+        source = (WORKFLOWS / "build-linux-app.yml").read_text(encoding="utf-8")
+        job = source.split("  linux-archive:", 1)[1].split("\n  attest-release:", 1)[0]
+        self.assertEqual(re.findall(r"^    env:", job, re.MULTILINE), ["    env:"])
+        self.assertIn('      PYTHONDONTWRITEBYTECODE: "1"', job)
+        self.assertIn("      VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}", job)
+
+    def test_static_ci_runs_saved_project_autolayout_race_regression(self):
+        source = (WORKFLOWS / "static-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("node tests/sim_projects_test.mjs", source)
 
     def test_evidence_artifacts_have_review_window(self):
         for workflow in sorted(WORKFLOWS.glob("*.yml")):

@@ -107,7 +107,7 @@ def _freeze_source_expectation(
                     for node in result):
                 raise TypeError("module source contract must return EngineNode objects")
             result = tuple(result)
-            json_value = [node.legacy_fingerprint() for node in result]
+            json_value = [node.stable_fingerprint() for node in result]
         elif kind == "connections":
             if not isinstance(result, (tuple, list)) or any(
                     not isinstance(connection, EngineConnection)
@@ -116,7 +116,7 @@ def _freeze_source_expectation(
                     for connection in result):
                 raise TypeError("connection source contract must return EngineConnection objects")
             result = tuple(result)
-            json_value = [connection.legacy_fingerprint() for connection in result]
+            json_value = [connection.stable_fingerprint() for connection in result]
         elif kind == "apps":
             if not isinstance(result, Mapping) or any(
                     type(owner) is not str

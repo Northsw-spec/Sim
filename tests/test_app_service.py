@@ -9,6 +9,7 @@ import multiprocessing
 import os
 import subprocess
 import sys
+import stat
 import tarfile
 import threading
 import tempfile
@@ -48,6 +49,33 @@ def _save_same_revision(data_root: str, project: dict, barrier, results) -> None
 
 
 class AppServiceTests(unittest.TestCase):
+    @staticmethod
+    def project_fixture_v3():
+        """Durable product regression tests must never persist legacy v1/v2."""
+        from tools.typed_v3_fault_fixture import direct_link_document
+        return direct_link_document(broken=False)
+
+    def test_direct_custom_run_boundary_refuses_v1_v2_before_compilation_or_storage(self):
+        old_inputs = ({"schemaVersion": 1}, {"schemaVersion": 2},
+                      {"schemaVersion": True})
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(
+                Path("/workspace/Sim-engine"), Path(temporary) / "data",
+                "test-key", "test-csrf",
+            )
+            with mock.patch(
+                "sim.app.compile_document",
+                side_effect=AssertionError("legacy custom source reached compiler"),
+            ):
+                for document in old_inputs:
+                    with self.subTest(schema=document.get("schemaVersion")):
+                        with self.assertRaisesRegex(
+                            ValueError, "Only NetworkDocument v3",
+                        ):
+                            state.start_run({"document": document})
+            self.assertEqual(state.runs, {})
+            self.assertEqual(list(state.runs_root.iterdir()), [])
+
     def test_engine_info_checks_all_pinned_runtime_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -120,9 +148,7 @@ class AppServiceTests(unittest.TestCase):
     def test_layout_only_noop_keeps_revision_timestamp_and_exact_project_bytes(self):
         # A redundant Save must not burn a layout generation or invalidate
         # another editor's still-current source/layout token.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(
                 Path("/workspace/Sim-engine"), Path(temporary) / "data",
@@ -197,9 +223,7 @@ class AppServiceTests(unittest.TestCase):
         # A concurrent layout-only save leaves the source revision unchanged.
         # Old document-save requests without a layout guard used to overwrite
         # the newly saved positions without any conflict.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(
                 Path("/workspace/Sim-engine"), Path(temporary) / "data",
@@ -297,9 +321,7 @@ class AppServiceTests(unittest.TestCase):
         # is NOT authority to replace another root NetworkDocument identity.
         # The old Save path could transparently swap document["id"] while
         # retaining the original storage projectId and valid baseRevision.
-        document = json.loads(
-            (ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
-                encoding="utf-8"))
+        document = self.project_fixture_v3()
         switched = json.loads(json.dumps(document))
         switched["id"] = "foreign-network-document"
         with tempfile.TemporaryDirectory() as temporary:
@@ -349,7 +371,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(amended["revision"], created["revision"] + 1)
 
     def test_project_save_is_atomic_and_rejects_stale_revision(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             first = state.save_project({"name": "Regression", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
@@ -370,10 +392,11 @@ class AppServiceTests(unittest.TestCase):
                 })
             loaded = state.load_project(first["id"])
             self.assertEqual(loaded["document"]["revision"], 1)
-            self.assertEqual(len(loaded["document"]["modules"]), 3)
+            self.assertEqual(len([item for item in loaded["document"]["elements"]
+                                  if item["kind"] == "network.device"]), 4)
 
     def test_project_save_size_boundary_matches_restart_load_contract(self):
-        original_document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        original_document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"
             state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
@@ -384,7 +407,7 @@ class AppServiceTests(unittest.TestCase):
             def payload_for_size(target_size, next_revision):
                 document = json.loads(json.dumps(original_document))
                 document["revision"] = next_revision
-                document["settings"].append({"scope": "global", "path": "testValue", "value": ""})
+                document["provenance"] = {"bulk": ""}
                 record = {
                     "schemaVersion": 1,
                     "id": first["id"],
@@ -394,7 +417,7 @@ class AppServiceTests(unittest.TestCase):
                     "updatedAt": timestamp,
                 }
                 empty_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
-                document["settings"][-1]["value"] = "x" * (target_size - empty_size)
+                document["provenance"]["bulk"] = "x" * (target_size - empty_size)
                 actual_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
                 self.assertEqual(actual_size, target_size)
                 return {"projectId": first["id"], "baseRevision": next_revision - 1, "name": "Boundary", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
@@ -415,7 +438,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(exact["revision"], below["revision"] + 1)
 
     def test_concurrent_process_saves_with_same_revision_have_one_winner(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         context = multiprocessing.get_context("fork")
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"
@@ -436,7 +459,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(loaded["document"]["revision"], 2)
 
     def test_project_save_rejects_symlinked_project_file(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Safe", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
@@ -450,23 +473,32 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), "outside data\n")
 
     def test_project_save_rolls_back_if_directory_commit_fsync_fails(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
             path = state.projects_root / f"{project['id']}.json"
             original_bytes = path.read_bytes()
-            real_fsync = os.fsync
-            fsync_calls = 0
+            real_fsync, real_replace = os.fsync, os.replace
+            published = False
+            fsync_failed = False
+
+            def track_replace(source, destination, *args, **kwargs):
+                nonlocal published
+                result = real_replace(source, destination, *args, **kwargs)
+                if source.endswith(".tmp") and destination == f"{project['id']}.json":
+                    published = True
+                return result
 
             def fail_after_replace(descriptor):
-                nonlocal fsync_calls
-                fsync_calls += 1
-                if fsync_calls == 4:
+                nonlocal fsync_failed
+                if published and not fsync_failed and stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                    fsync_failed = True
                     raise OSError("injected directory fsync failure")
                 return real_fsync(descriptor)
 
-            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace):
+            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace), \
+                    mock.patch("sim.projects.os.replace", side_effect=track_replace):
                 with self.assertRaisesRegex(OSError, "injected directory fsync failure"):
                     state.save_project({
                         "projectId": project["id"],
@@ -480,7 +512,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(state.load_project(project["id"])["name"], "Stable")
 
     def test_project_save_rolls_back_if_published_file_fails_load_validation(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
@@ -501,7 +533,7 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(state.load_project(project["id"])["name"], "Stable")
 
     def test_project_listing_skips_corrupt_records_and_symlinks(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             valid = state.save_project({"name": "Keep", "document": document, "viewLayout": {}})
@@ -531,14 +563,14 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(restarted.load_project(valid["id"])["name"], "Keep")
 
     def test_project_save_rejects_bad_reference_before_replacing_existing_project(self):
-        document = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(encoding="utf-8"))
+        document = self.project_fixture_v3()
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             project = state.save_project({"name": "Valid", "document": document, "viewLayout": {}})
             path = state.projects_root / f"{project['id']}.json"
             original_bytes = path.read_bytes()
             invalid = json.loads(json.dumps(document))
-            invalid["links"][0]["destination"]["moduleId"] = "missing-device"
+            invalid["relations"][0]["targetId"] = "missing-device"
 
             with self.assertRaisesRegex(ValueError, "MISSING_REFERENCE"):
                 state.save_project({
@@ -658,9 +690,10 @@ class AppServiceTests(unittest.TestCase):
     def test_preparation_child_inherits_resource_limits_before_exec(self):
         code = "import json,resource; print(json.dumps({name: resource.getrlimit(getattr(resource, name)) for name in ('RLIMIT_CPU','RLIMIT_AS','RLIMIT_FSIZE')}))"
         output = subprocess.check_output(
-            [sys.executable, "-c", code],
+            [sys.executable, "-m", "sim.processes", "--profile", "preparation",
+             "--", sys.executable, "-c", code],
+            cwd=ROOT,
             text=True,
-            preexec_fn=AppState._set_preparation_process_resources,
         )
         limits = json.loads(output)
         self.assertEqual(limits["RLIMIT_CPU"], [185, 186])
@@ -733,6 +766,53 @@ class AppServiceTests(unittest.TestCase):
                     server.server_close()
                     server_thread.join(timeout=2)
 
+    def test_runner_preserves_first_stop_reason(self):
+        for cause, status, message in (
+            ("storage", "RESOURCE_LIMIT", "storage quota exceeded"),
+            ("stdout", "RESOURCE_LIMIT", "runner output limit exceeded"),
+            ("deadline", "TIMEOUT", "run exceeded its total time limit"),
+            ("user", "CANCELLED", None),
+            ("fast_user", "CANCELLED", None),
+            ("fast_deadline", "TIMEOUT", "run exceeded its total time limit"),
+        ):
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as temporary:
+                state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                                 "test-key", "test-csrf")
+                run_id = "9" * 32
+                root = state.runs_root / run_id
+                root.mkdir()
+                state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                      "runDirectory": str(root), "createdAt": "test"}
+                runner = mock.Mock(pid=800001, returncode=1)
+                runner.poll.side_effect = ([1] * 5 if cause.startswith("fast_") else [None, None, 1, 1, 1])
+                runner.wait.return_value = 1
+
+                def launch(*args, stdout, **kwargs):
+                    if cause == "stdout":
+                        stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
+                        stdout.flush()
+                    if cause in {"user", "fast_user"}:
+                        (root / "cancel.request").touch()
+                    return runner
+
+                with (
+                    mock.patch("sim.app.compile_document"),
+                    mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                    mock.patch("sim.app.subprocess.Popen", side_effect=launch),
+                    mock.patch.object(state, "_run_storage_bytes",
+                                      return_value=state.MAX_RUN_BYTES + (cause == "storage")),
+                    mock.patch("sim.app.time.sleep"),
+                    mock.patch("sim.app.time.monotonic",
+                               side_effect=[0, 211, 211, 211, 211, 211]),
+                    mock.patch("sim.app.read_runner_control_file") as control_reader,
+                ):
+                    state._run_worker(run_id, {"scenarioId": "direct-hosts"}, root)
+                    control_reader.assert_not_called()
+                result = state.get_run(run_id)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["error"], message)
+                self.assertEqual(result["exitCode"], 1)
+
     def test_fast_exiting_runner_cannot_bypass_control_output_limit(self):
         """A child can finish before the supervisor polls even once."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -769,6 +849,37 @@ class AppServiceTests(unittest.TestCase):
             self.assertIn("runner output limit exceeded", result["error"])
             self.assertEqual(result["exitCode"], 0)
 
+    def test_dns_document_dispatches_one_native_build_and_respects_cancellation(self):
+        from tools.typed_v3_dns_fixture import dns_document
+
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "8" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "PREPARING",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            cancel = folder / "cancel.request"
+            manifest = state.extensions_root / "build" / "extensions.json"
+
+            def build(command, *, stdout, **kwargs):
+                self.assertEqual(command[command.index("--extension") + 1], "SimDns")
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text("{}")
+                stdout.write(json.dumps({"manifest": str(manifest)}).encode())
+                stdout.flush()
+                return mock.Mock(pid=800002, returncode=0, **{"poll.return_value": 0})
+
+            with mock.patch("sim.app.subprocess.Popen", side_effect=build) as launch:
+                for positive in (True, False):
+                    self.assertEqual(state._extension_manifest_for(
+                        dns_document(positive=positive), run_id, cancel), manifest)
+                cancel.touch()
+                with self.assertRaises(InterruptedError):
+                    state._extension_manifest_for(dns_document(), run_id, cancel)
+                launch.assert_called_once()
+
     def test_fast_exit_extension_builder_rejects_malformed_and_oversized_stdout(self):
         """Builder output failures are execution faults, not invalid source."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -801,6 +912,14 @@ class AppServiceTests(unittest.TestCase):
                             )
                     self.assertIsNone(state.runs[run_id]["process"])
                     self.assertNotIn("SimStpObserver", state.extensions)
+
+            with (
+                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_run_storage_bytes", side_effect=[1, state.MAX_RUN_BYTES]),
+                self.assertRaisesRegex(RuntimeError, "storage quota exceeded"),
+            ):
+                state._ensure_extension("SimStpObserver", run_id, folder / "cancel.request")
+            self.assertNotIn("SimStpObserver", state.extensions)
 
     def test_extension_builder_is_reaped_on_failed_initial_journal(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -879,15 +998,56 @@ class AppServiceTests(unittest.TestCase):
             runner = mock.Mock(pid=800005, returncode=1)
             runner.poll.return_value = 1
             runner.wait.return_value = 1
+            state.workers[run_id] = threading.current_thread()
+
+            def check_finalizing(run_root, *, grace):
+                self.assertEqual(state.get_run(run_id)["status"], "RUNNING")
+                with self.assertRaisesRegex(RuntimeError, "finalizing"):
+                    state.archive_run_evidence(run_id)
+
             with (
                 mock.patch("sim.app.compile_document"),
                 mock.patch.object(state, "_extension_manifest_for", return_value=None),
                 mock.patch("sim.app.subprocess.Popen", return_value=runner),
-                mock.patch.object(state, "_terminate_recorded_engine_group") as cleanup,
+                mock.patch.object(state, "_terminate_recorded_engine_group",
+                                  side_effect=check_finalizing) as cleanup,
             ):
                 state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
             cleanup.assert_called_once_with(folder, grace=1.0)
             self.assertEqual(state.get_run(run_id)["status"], "NOT_OBSERVABLE")
+            with state.archive_run_evidence(run_id) as archive:
+                self.assertTrue(archive.read(2))
+
+    def test_terminal_journal_failure_releases_capacity_and_recovers_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            engine = Path(temporary) / "engine"
+            data = Path(temporary) / "data"
+            state = AppState(engine, data, "test-key", "test-csrf")
+            run_id = "4" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            state.workers[run_id] = threading.current_thread()
+            persist = state._persist_run
+
+            def write_journal(record):
+                if record["status"] in state.TERMINAL_RUN_STATUSES:
+                    raise OSError("injected final journal failure")
+                persist(record)
+
+            with (
+                mock.patch.object(state, "_persist_run", side_effect=write_journal),
+                mock.patch.object(state, "_materialize_run_inputs",
+                                  side_effect=OSError("injected input write failure")),
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+
+            self.assertEqual(state.workers, {})
+            self.assertEqual(state.get_run(run_id)["status"], "ENGINE_ERROR")
+            self.assertIn("run journal could not be finalized", state.get_run(run_id)["error"])
+            restarted = AppState(engine, data, "test-key", "test-csrf")
+            self.assertEqual(restarted.get_run(run_id)["status"], "INTERRUPTED")
 
     def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -905,8 +1065,10 @@ class AppServiceTests(unittest.TestCase):
                     state, "start_run",
                     side_effect=OSError("injected full disk at /secret/path"),
                 ):
+                    from tools.typed_v3_fault_fixture import direct_link_document
+                    request = json.dumps({"document": direct_link_document(broken=False)})
                     connection.request(
-                        "POST", "/api/runs", body=b"{}",
+                        "POST", "/api/runs", body=request.encode("utf-8"),
                         headers={
                             "Host": f"127.0.0.1:{server.server_port}",
                             "Origin": origin,
@@ -960,15 +1122,64 @@ class AppServiceTests(unittest.TestCase):
             recovered = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
             self.assertEqual(recovered.get_run(run_id)["status"], "INTERRUPTED")
 
+    def test_shutdown_waits_for_a_worker_registered_during_start(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            starting = threading.Event()
+            allow_start = threading.Event()
+            shutdown_complete = threading.Event()
+            errors = []
+            original_start = threading.Thread.start
+
+            def delayed_start(thread):
+                if thread.name.startswith("sim-run-"):
+                    starting.set()
+                    if not allow_start.wait(timeout=5):
+                        raise RuntimeError("test never released worker startup")
+                return original_start(thread)
+
+            def shut_down():
+                try:
+                    state.shutdown()
+                except RuntimeError as error:
+                    errors.append(error)
+                finally:
+                    shutdown_complete.set()
+
+            with mock.patch.object(threading.Thread, "start", delayed_start):
+                requester = threading.Thread(target=state.start_run,
+                                             args=({"scenarioId": "direct-hosts"},))
+                shutdown = threading.Thread(target=shut_down)
+                requester.start()
+                try:
+                    self.assertTrue(starting.wait(timeout=2))
+                    shutdown.start()
+                    self.assertTrue(state._shutting_down.wait(timeout=2))
+                    self.assertFalse(shutdown_complete.wait(timeout=0.1))
+                finally:
+                    allow_start.set()
+                    requester.join(timeout=5)
+                    if shutdown.ident is not None:
+                        shutdown.join(timeout=5)
+            self.assertTrue(shutdown_complete.is_set())
+            self.assertEqual(errors, [])
+            self.assertEqual(state.workers, {})
+            self.assertIn(state.list_runs()[0]["status"], {"CANCELLED", "INTERRUPTED"})
+
     def test_start_run_returns_the_accepted_queued_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
 
+            finished = threading.Event()
+
             def finish_immediately(run_id, request, run_root):
                 state._update_run(run_id, status="INTERRUPTED", finishedAt="test")
+                finished.set()
 
             with mock.patch.object(state, "_run_worker", side_effect=finish_immediately):
                 accepted = state.start_run({"scenarioId": "direct-hosts"})
+                self.assertTrue(finished.wait(timeout=2))
             self.assertEqual(accepted["status"], "QUEUED")
             self.assertEqual(state.get_run(accepted["id"])["status"], "INTERRUPTED")
 
@@ -1041,28 +1252,11 @@ class AppServiceTests(unittest.TestCase):
                 state._persist_run(record)
             self.assertFalse((run_root / "run.json").exists())
 
-    def test_import_apply_preserves_sources_and_does_not_mutate_input(self):
-        source = b"id,nedType,nedName,gateSizes,parameters\nnode-01,inet.node.inet.StandardHost,Host01,\"{\"\"ethg\"\": 1}\",{}\n"
-        document = {"schemaVersion": 1, "id": "empty", "revision": 0, "simTimeLimit": "2s", "seed": 1, "modules": [], "links": [], "settings": []}
-        result = apply_import({
-            "document": document,
-            "files": [{"fileName": "Devices.csv", "contentBase64": base64.b64encode(source).decode("ascii")}],
-            "mappings": [{"fileName": "Devices.csv", "tableIndex": 0, "target": "devices", "columns": {"id": 0, "nedType": 1, "nedName": 2, "gateSizes": 3, "parameters": 4}}],
-        }, INVENTORY)
-        self.assertEqual(len(document["modules"]), 0)
-        self.assertEqual(result["document"]["modules"][0]["id"], "node-01")
-        receipt = result["receipt"]["objects"][0]
-        self.assertEqual(receipt["sourceCells"]["id"], "Devices.csv:R2C1")
-        self.assertEqual(len(result["document"]["provenance"]["imports"]), 1)
-
-    def test_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
-        document = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
-        repaired = json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.json").read_text(encoding="utf-8"))
-        repaired_settings = {(x["scope"], x.get("moduleId"), x["path"]): x for x in repaired["settings"]}
-        for setting in document["settings"]:
-            key = (setting["scope"], setting.get("moduleId"), setting["path"])
-            if key in repaired_settings and setting["value"] != repaired_settings[key]["value"]:
-                setting["value"] = repaired_settings[key]["value"]
+    def test_v3_scenario_repair_uses_modified_workspace_not_reference_fixture(self):
+        document = json.loads((ROOT / "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.json").read_text(encoding="utf-8"))
+        vlan_policy = next(fact for fact in document["facts"] if fact["id"] == "vlan-policy-host-b")
+        vlan_policy["data"]["outboundMapper"]["eth0"]["-1"] = 42
+        vlan_policy["data"]["outboundFilter"]["eth0"] = [42]
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             root = Path(temporary) / "inputs"
@@ -1070,8 +1264,8 @@ class AppServiceTests(unittest.TestCase):
             result, doc_path, expected_path = state._materialize_run_inputs(
                 {"scenarioId": "vlan-two-switch-bad-tag", "document": document}, root
             )
-            self.assertEqual(result["seed"], 12)
-            self.assertEqual(json.loads(doc_path.read_text())["seed"], 12)
+            self.assertEqual(result["simulation"]["seed"], 12)
+            self.assertEqual(json.loads(doc_path.read_text()), document)
             self.assertEqual(
                 json.loads(expected_path.read_text())["assertions"],
                 json.loads((ROOT / "tests/fixtures/g3/vlan-two-switch.expected.json").read_text())["assertions"],
@@ -1090,22 +1284,12 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(result["id"], "g2-direct-hosts")
             self.assertTrue(json.loads(expected.read_text())["assertions"])
 
-    def test_duplicate_import_names_are_rejected_without_overwriting_sources(self):
-        source = b"id,nedType\nhost-a,inet.node.inet.StandardHost\n"
-        uploaded = {"fileName": "Devices.csv", "contentBase64": base64.b64encode(source).decode("ascii")}
-        doc = {"schemaVersion": 1, "id": "empty", "revision": 0, "simTimeLimit": "2s", "seed": 1, "modules": [], "links": [], "settings": []}
-        with self.assertRaisesRegex(ValueError, "DUPLICATE_FILENAME"):
-            apply_import({
-                "document": doc, "files": [uploaded, uploaded],
-                "mappings": [{"fileName": "Devices.csv", "tableIndex": 0, "target": "devices",
-                              "columns": {"id": 0, "nedType": 1}}],
-            }, INVENTORY)
-
     def test_repair_request_and_reference_mode_are_distinct(self):
-        document = json.loads((ROOT / "tests/fixtures/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
-        repaired = json.loads((ROOT / "tests/fixtures/g3/ospfv2-path.json").read_text(encoding="utf-8"))
-        reference_xml = next(x["value"] for x in repaired["settings"] if x["path"] == "ospf.ospfConfig")
-        next(x for x in document["settings"] if x["path"] == "ospf.ospfConfig")["value"] = reference_xml
+        document = json.loads((ROOT / "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.json").read_text(encoding="utf-8"))
+        document["facts"] = [fact for fact in document["facts"] if fact["id"] != "ospf-area-1"]
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b")["data"]["areaId"] = "0.0.0.0"
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b")["kindVersion"] = 1
+        next(fact for fact in document["facts"] if fact["id"] == "ospf-router-b-eth0")["data"]["areaId"] = "0.0.0.0"
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
             release = threading.Event()
@@ -1117,6 +1301,31 @@ class AppServiceTests(unittest.TestCase):
                     self.assertEqual(reference["evaluationMode"], "REFERENCE")
                 finally:
                     release.set()
+
+    def test_all_five_v3_repair_cases_pass_app_preflight(self):
+        catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
+        repairable = [item for item in catalogue if item.get("repairPolicy")]
+        self.assertEqual(len(repairable), 5)
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/missing-engine"), Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            accepted = []
+            def finish_without_native_run(run_id, _request, _run_root, **_kwargs):
+                state.runs[run_id]["status"] = "ENGINE_ERROR"
+                state._persist_run(state.runs[run_id])
+
+            with mock.patch.object(state, "_run_worker",
+                                   side_effect=finish_without_native_run):
+                for scenario in repairable:
+                    candidate = json.loads((ROOT / scenario["repairDocument"]).read_text(encoding="utf-8"))
+                    run = state.start_run({"scenarioId": scenario["id"], "document": candidate})
+                    self.assertEqual(run["evaluationMode"], "REPAIR", scenario["id"])
+                    accepted.append(run["id"])
+                    state.workers[run["id"]].join(timeout=3)
+            for worker in state.workers.values():
+                worker.join(timeout=3)
+            self.assertEqual(len(set(accepted)), 5)
+            self.assertTrue(set(accepted).issubset(state.runs))
 
     def test_client_cannot_replace_trusted_catalogue_assertions(self):
         with tempfile.TemporaryDirectory() as temporary:

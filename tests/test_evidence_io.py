@@ -47,10 +47,15 @@ class BoundedEvidenceReadTests(unittest.TestCase):
             (root / "results").mkdir(parents=True)
             data = root / "results" / "run.sca"
             data.write_bytes(b"native-raw-bytes")
+            nested_manifest = root / "results" / "manifest.json"
+            nested_manifest.write_bytes(b"nested raw metadata")
             (root / "manifest.json").write_bytes(b"published later")
             self.assertEqual(
                 hash_regular_run_files(root),
-                {"results/run.sca": hashlib.sha256(b"native-raw-bytes").hexdigest()},
+                {
+                    "results/run.sca": hashlib.sha256(b"native-raw-bytes").hexdigest(),
+                    "results/manifest.json": hashlib.sha256(b"nested raw metadata").hexdigest(),
+                },
             )
 
     def test_native_hashing_refuses_external_link_directory_link_and_fifo(self):

@@ -11,97 +11,35 @@ from dataclasses import dataclass
 import json
 from typing import Any, Callable, Mapping, Sequence
 
-from .domain import DocumentError, validate_document
+from .domain import DocumentError
 from .engine_ir import (
     EngineIR,
 )
 from .inet_ipv4_binding import (
     BINDING_ID as IPV4_BINDING_ID,
     ETHERNET_NODE_TYPES, INET_VERSION, CONFIGURATOR,
-    has_legacy_configurator_config, project_ipv4_to_inet,
+    has_configurator_config,
 )
-
-FACT_KINDS = (
-    "ipv4Addresses", "staticRoutes", "vlans", "ospfInstances",
-    "services", "traffic", "faults",
-)
-
-
-@dataclass(frozen=True)
-class BindingContract:
-    id: str
-    inet_version: str
-    facts: tuple[str, ...]
-    nodes: frozenset[str]
-    gate_mapping: str
-    renderer: Callable[[dict[str, Any], dict[str, Any], Mapping[str, Any]], dict[str, Any]]
-
-
-BINDINGS = (
-    BindingContract(
-        id=IPV4_BINDING_ID, inet_version=INET_VERSION,
-        facts=("ipv4Addresses", "staticRoutes"),
-        nodes=ETHERNET_NODE_TYPES, gate_mapping="ethg[index] -> eth{index}",
-        renderer=project_ipv4_to_inet,
-    ),
-)
-
-bound_facts = [fact for binding in BINDINGS for fact in binding.facts]
-if len(bound_facts) != len(set(bound_facts)) or not set(bound_facts).issubset(FACT_KINDS):
-    raise RuntimeError("semantic INET binding registry has overlapping or unknown fact ownership")
-
-
-def describe_binding_contracts() -> list[dict[str, Any]]:
-    """Source-level descriptions; never decorate a binding as motor-verified."""
-    return [{
-        "id": item.id, "inetVersion": item.inet_version,
-        "facts": list(item.facts), "nodeTypes": sorted(item.nodes),
-        "gateFamily": item.gate_mapping, "sourceStatus": "BINDING_IMPLEMENTED",
-        "engineStatus": "ENGINE_REVALIDATION_REQUIRED",
-        "statusNote": "Source compilation is not proof of actual protocol execution on this HEAD.",
-    } for item in BINDINGS]
-
-
-def project_v2_network(
-    document: dict[str, Any],
-    legacy: dict[str, Any],
-    inventory: Mapping[str, Any],
-    *,
-    require_engine_bindings: bool = False,
-) -> dict[str, Any]:
-    """Fail closed on any fact lacking an explicit versioned adapter."""
-    if any(item["adminState"] != "up" for item in document["interfaces"]):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "interface adminState=down has no verified INET adapter")
-    owners = {fact for item in BINDINGS for fact in item.facts}
-    unbound = [fact for fact in FACT_KINDS if fact not in owners and document[fact]]
-    if unbound:
-        raise DocumentError("NOT_SEMANTICALLY_BOUND",
-                            "no versioned INET adapter owns typed facts: " + ", ".join(sorted(unbound)))
-    has_owned_network_facts = any(document[fact] for item in BINDINGS for fact in item.facts)
-    if require_engine_bindings and not has_owned_network_facts and any(
-        has_legacy_configurator_config(legacy, item["id"])
-        for item in legacy["modules"] if item["nedType"] == CONFIGURATOR
-    ):
-        raise DocumentError(
-            "NOT_SEMANTICALLY_BOUND",
-            "NetworkDocument v2 cannot execute legacy configurator XML; migrate its addresses and routes to typed facts",
-        )
-    for item in BINDINGS:
-        if any(document[fact] for fact in item.facts):
-            if inventory.get("inet", {}).get("version") != item.inet_version:
-                raise DocumentError("UNSUPPORTED_BINDING", item.id + " requires its pinned INET version")
-            legacy = item.renderer(document, legacy, inventory)
-    return validate_document(legacy, inventory)
 
 
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
+from .inet_ipv6_binding import (BINDING_ID as IPV6_BINDING_ID, CONFIGURATOR as IPV6_CONFIG,
+                                POLICY as IPV6_POLICY, project_v3_ipv6_to_ir,
+                                source_ipv6_ini_contract)
+from .inet_icmpv6_binding import (BINDING_ID as ICMPV6_BINDING_ID,
+                                  project_v3_icmpv6_to_ir, source_icmpv6_app_contract)
 from .inet_icmp_traffic_binding import (BINDING_ID as ICMP_BINDING_ID,
-                                      project_v3_icmp_to_ir, source_icmp_app_contract)
+                                      KIND as ICMP_KIND, VERSION as ICMP_VERSION,
+                                      normalize_legacy_native_root_icmp,
+                                      project_v3_icmp_to_ir, source_icmp_app_contract,
+                                      source_icmp_native_root_app_contract,
+                                      source_icmp_native_root_manifest)
 from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
-                                KINDS as OSPF_KINDS, project_v3_ospfv2_to_ir,
+                                KINDS as OSPF_KINDS,
+                                COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
+                                project_v3_ospfv2_to_ir,
                                 source_ospfv2_ini_contract)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
@@ -113,10 +51,30 @@ from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
+from .inet_dhcpv6_binding import (
+    BINDING_ID as DHCPV6_ID, KINDS as DHCPV6_KINDS, PRODUCT_TYPES as DHCPV6_TYPES,
+    project_v3_dhcpv6, source_dhcpv6_apps,
+)
+from .inet_dhcpv6_na_binding import (
+    BINDING_ID as DHCPV6_NA_ID, KINDS as DHCPV6_NA_KINDS, PRODUCT_TYPES as DHCPV6_NA_TYPES,
+    project_v3_dhcpv6_na, source_na_apps, source_na_settings,
+)
 from .inet_dhcp_binding import (
     BINDING_ID as DHCP_BINDING_ID, KINDS as DHCP_KINDS,
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
+)
+from .inet_dns_binding import (
+    BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
+    project_v3_dns_to_ir, source_dns_apps, source_dns_settings,
+)
+from .inet_bgpv4_binding import (
+    BINDING_ID as BGPV4_BINDING_ID, KINDS as BGPV4_KINDS,
+    project_v3_bgpv4_to_ir, source_bgp_ini_contract, source_bgp_node_contract,
+)
+from .inet_ripv2_binding import (
+    BINDING_ID as RIPV2_BINDING_ID, KINDS as RIPV2_KINDS,
+    project_v3_ripv2_to_ir, source_ripv2_ini_contract, source_ripv2_node_contract,
 )
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
@@ -126,9 +84,20 @@ from .inet_link_failure_binding import (
     project_v3_link_failure_to_ir, source_link_transition_ini_contract,
 )
 
+from .inet_wlan_infrastructure_binding import (
+    BINDING_ID as WLAN_BINDING_ID, CLAIMS as WLAN_CLAIMS, KINDS as WLAN_KINDS,
+    project_wlan_infrastructure, source_wlan_infrastructure_settings,
+)
+from .inet_wireless_boundary import (
+    SCALAR_MEDIUM as WLAN_SCALAR_MEDIUM,
+    WIRELESS_NODES as WLAN_SOURCE_NODES,
+    validate_wireless_source,
+)
+
 from .protocol_contracts import (
     GraphBindingContract, plan_graph_bindings as _plan_graph_bindings,
     describe_protocol_capabilities as _describe_protocol_capabilities,
+    validate_registered_source_contracts as _validate_registered_source_contracts,
 )
 from .protocol_projection import (
     lower_protocol_graph, _strict_ir_equal, _require_exact_json_tree,
@@ -138,13 +107,69 @@ from .protocol_projection import (
 
 GRAPH_BINDINGS = (
     GraphBindingContract(
+        id=WLAN_BINDING_ID, inet_version=INET_VERSION,
+        kinds=WLAN_KINDS, renderer=project_wlan_infrastructure,
+        setting_claims=WLAN_CLAIMS,
+        setting_source_contract=source_wlan_infrastructure_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        source_node_types=WLAN_SOURCE_NODES | {WLAN_SCALAR_MEDIUM},
+        source_validator=validate_wireless_source,
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
         id=IPV4_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
         renderer=project_v3_ipv4_to_ir,
         setting_claims=frozenset({"config", "addStaticRoutes", "assignAddresses",
                                   "addManualRoutes",
-                                  "ipv4.configurator.networkConfiguratorModule"}),
+                                  "ipv4.configurator.networkConfiguratorModule",
+                                  "cmdenv-express-mode"}),
+        scoped_setting_types=tuple((key, CONFIGURATOR) for key in
+                                   ("config", "addStaticRoutes", "assignAddresses", "addManualRoutes")),
         setting_source_contract=source_ipv4_ini_contract,
+        activation_node_types=frozenset({CONFIGURATOR}),
+        allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=IPV6_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1",
+                         "network.ipv6.router-advertisement@1", "network.ipv6.slaac-client@1",
+                         "network.ipv6.link-local@1"}),
+        renderer=project_v3_ipv6_to_ir,
+        setting_claims=frozenset(IPV6_POLICY) | frozenset({
+            "config", "hasIpv6", "ipv6.configurator.networkConfiguratorModule"}),
+        scoped_setting_types=(tuple((key, IPV6_CONFIG) for key in
+                                    (*IPV6_POLICY, "config"))
+                              + (("hasIpv6", frozenset({"inet.node.inet.StandardHost", "inet.node.inet.Router"})),)),
+        setting_source_contract=source_ipv6_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        activation_node_types=frozenset({IPV6_CONFIG}),
+    ),
+    GraphBindingContract(
+        id=ICMPV6_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({"network.traffic.icmpv6@1"}), renderer=project_v3_icmpv6_to_ir,
+        requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_icmpv6_app_contract,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=DHCPV6_ID, inet_version=INET_VERSION, kinds=DHCPV6_KINDS,
+        renderer=project_v3_dhcpv6, requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}), emits_host_apps=True,
+        app_source_contract=source_dhcpv6_apps,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=DHCPV6_TYPES,
+    ),
+    GraphBindingContract(
+        id=DHCPV6_NA_ID, inet_version=INET_VERSION, kinds=DHCPV6_NA_KINDS,
+        renderer=project_v3_dhcpv6_na, requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({"numApps", "ipv6.typename"}),
+        setting_prefixes=frozenset({"app["}), emits_host_apps=True,
+        app_source_contract=source_na_apps, setting_source_contract=source_na_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=DHCPV6_NA_TYPES,
     ),
     GraphBindingContract(
         id=DHCP_BINDING_ID, inet_version=INET_VERSION,
@@ -160,15 +185,56 @@ GRAPH_BINDINGS = (
         product_types=DHCP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
+        id=DNS_BINDING_ID, inet_version=INET_VERSION, kinds=DNS_KINDS,
+        renderer=project_v3_dns_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_dns_apps,
+        setting_source_contract=source_dns_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=DNS_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=BGPV4_BINDING_ID, inet_version=INET_VERSION, kinds=BGPV4_KINDS,
+        renderer=project_v3_bgpv4_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({
+            "bgp.bgpConfig", "bgp.routerId", "bgp.connectRetryTime", "bgp.holdTime",
+            "bgp.keepAliveTime", "bgp.startDelay", "bgp.ExternalPeerStartDelayOffset",
+        }),
+        node_parameter_claims=frozenset({"hasBgp"}),
+        node_source_contract=source_bgp_node_contract,
+        setting_source_contract=source_bgp_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=RIPV2_BINDING_ID, inet_version=INET_VERSION, kinds=RIPV2_KINDS,
+        renderer=project_v3_ripv2_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({
+            "rip.mode", "rip.udpPort", "rip.ripConfig", "rip.startupTime",
+            "rip.updateInterval", "rip.routeExpiryTime", "rip.routePurgeTime",
+            "rip.holdDownTime", "rip.triggeredUpdate", "rip.triggeredUpdateDelay",
+        }),
+        node_parameter_claims=frozenset({"hasRip"}),
+        node_source_contract=source_ripv2_node_contract,
+        setting_source_contract=source_ripv2_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
         id=ICMP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.traffic.icmp@2"}),
         renderer=project_v3_icmp_to_ir,
+        native_root_app_kinds=frozenset({ICMP_KIND + "@" + str(ICMP_VERSION)}),
+        native_root_app_source_contract=source_icmp_native_root_app_contract,
+        native_root_app_manifest_contract=source_icmp_native_root_manifest,
+        native_root_legacy_fields=frozenset({"icmpProbe", "icmpProbes"}),
+        native_root_legacy_normalizer=normalize_legacy_native_root_icmp,
         requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}),
         setting_prefixes=frozenset({"app["}),
         emits_host_apps=True,
         app_source_contract=source_icmp_app_contract,
-        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_scopes=frozenset({"module", "native-root-module"}),
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
@@ -179,6 +245,7 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ospfv2_ini_contract,
         allowed_setting_scopes=frozenset({"pattern"}),
         allowed_setting_patterns=frozenset({"**"}),
+        composition_guards=OSPF_COMPOSITION_GUARDS,
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,
@@ -242,11 +309,147 @@ def plan_graph_bindings(
     return _plan_graph_bindings(document, bindings)
 
 
+def normalize_legacy_v3_source(
+    document: Any,
+    inventory: Mapping[str, Any] | None,
+    *,
+    bindings: Sequence[GraphBindingContract] | None = None,
+) -> Any:
+    """Normalize adapter-owned historical v3 fields before strict validation.
+
+    The registry chooses one versioned owner from declared aliases. The
+    adapter performs the semantic conversion and its source oracle validates
+    the resulting typed claim. This dispatcher permits changes only inside
+    nativeRoot's owned aliases and newly produced applications field.
+    """
+    if not isinstance(document, Mapping):
+        return document
+    simulation = document.get("simulation")
+    root = simulation.get("nativeRoot") if isinstance(simulation, Mapping) else None
+    if not isinstance(root, Mapping):
+        return document
+
+    registrations = tuple(GRAPH_BINDINGS if bindings is None else bindings)
+    for item in registrations:
+        if (type(item) is not GraphBindingContract
+                or type(item.native_root_legacy_fields) is not frozenset
+                or any(type(field) is not str or not field
+                       for field in item.native_root_legacy_fields)):
+            raise DocumentError(
+                "INVALID_BINDING_REGISTRY",
+                "native-root compatibility aliases require a valid frozen adapter declaration",
+            )
+    present_aliases = {
+        field for item in registrations
+        for field in item.native_root_legacy_fields
+        if field in root
+    }
+    if not present_aliases:
+        return document
+
+    # Validate the complete adapter registry, including dormant compatibility
+    # declarations, before allowing any source transformation.
+    _plan_graph_bindings({"facts": []}, registrations)
+    owners = [item for item in registrations
+              if present_aliases.issubset(item.native_root_legacy_fields)]
+    if len(owners) != 1:
+        raise DocumentError(
+            "NOT_SEMANTICALLY_BOUND",
+            "legacy native-root application fields require one versioned adapter owner",
+        )
+    owner = owners[0]
+    if (not isinstance(inventory, Mapping)
+            or not isinstance(inventory.get("inet"), Mapping)
+            or inventory["inet"].get("version") != owner.inet_version):
+        raise DocumentError(
+            "UNSUPPORTED_BINDING",
+            owner.id + " legacy native-root compatibility requires INET " + owner.inet_version,
+        )
+    if (owner.native_root_legacy_normalizer is None
+            or owner.native_root_app_source_contract is None):
+        raise DocumentError(
+            "INVALID_BINDING_REGISTRY",
+            owner.id + " has no complete versioned native-root compatibility contract",
+        )
+    from .json_contract import check_json_complexity
+    try:
+        check_json_complexity(document)
+    except ValueError as error:
+        raise DocumentError("RESOURCE_LIMIT", str(error)) from error
+    try:
+        normalized = owner.native_root_legacy_normalizer(
+            deepcopy(dict(document)), inventory,
+        )
+    except DocumentError:
+        raise
+    except Exception as error:
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " legacy source normalizer failed: " + type(error).__name__,
+        ) from error
+
+    if not isinstance(normalized, Mapping):
+        raise DocumentError("INVALID_BINDING_EXECUTION",
+                            owner.id + " legacy source normalizer did not return a document")
+    migrated_simulation = normalized.get("simulation")
+    migrated_root = (migrated_simulation.get("nativeRoot")
+                     if isinstance(migrated_simulation, Mapping) else None)
+    expected_root_keys = (set(root) - present_aliases) | {"applications"}
+    if (not isinstance(migrated_root, Mapping)
+            or set(normalized) != set(document)
+            or not isinstance(migrated_simulation, Mapping)
+            or set(migrated_simulation) != set(simulation)
+            or set(migrated_root) != expected_root_keys
+            or any(not _strict_ir_equal(document[key], normalized[key])
+                   for key in document if key != "simulation")
+            or any(not _strict_ir_equal(simulation[key], migrated_simulation[key])
+                   for key in simulation if key != "nativeRoot")
+            or any(not _strict_ir_equal(root[key], migrated_root[key])
+                   for key in root if key not in present_aliases)
+            or not isinstance(migrated_root.get("applications"), list)
+            or not migrated_root["applications"]):
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " legacy source normalizer changed unowned document content",
+        )
+
+    owned_kinds = owner.native_root_app_kinds
+    for application in migrated_root["applications"]:
+        kind = application.get("kind") if isinstance(application, Mapping) else None
+        version = application.get("kindVersion") if isinstance(application, Mapping) else None
+        if (not isinstance(kind, str)
+                or kind + "@" + str(version) not in owned_kinds):
+            raise DocumentError(
+                "NOT_SEMANTICALLY_BOUND",
+                owner.id + " normalizer emitted an unowned native-root application",
+            )
+    # Re-run the independent source oracle after generic mutation checks. The
+    # normalizer cannot grant itself executable authority by returning claims.
+    try:
+        owner.native_root_app_source_contract(normalized, inventory)
+    except DocumentError:
+        raise
+    except Exception as error:
+        raise DocumentError(
+            "INVALID_BINDING_EXECUTION",
+            owner.id + " native-root source oracle failed: " + type(error).__name__,
+        ) from error
+    return deepcopy(dict(normalized))
+
+
 def describe_graph_capabilities(
     bindings: Sequence[GraphBindingContract] = GRAPH_BINDINGS,
 ) -> list[dict[str, Any]]:
     """Stable machine-readable source capability catalogue, not native proof."""
     return _describe_protocol_capabilities(bindings)
+
+
+def validate_source_contracts(
+    plan: EngineIR, inventory: Mapping[str, Any],
+    bindings: Sequence[GraphBindingContract] = GRAPH_BINDINGS,
+) -> None:
+    """Apply registered model-specific source constraints deterministically."""
+    _validate_registered_source_contracts(plan, inventory, bindings)
 
 
 def project_v3_network(
@@ -256,13 +459,13 @@ def project_v3_network(
     """Compatibility facade: validation and protocol-neutral v3 lowering."""
     if bindings is None:
         bindings = GRAPH_BINDINGS
-    # V3 source facts must replace legacy, unowned INET configurator XML.
-    # This migration boundary belongs to the IPv4 registration, not to
-    # the protocol-neutral engine projection.
+    # Typed v3 source facts must replace unowned INET configurator XML.
+    # This constraint belongs to the IPv4 registration, not to the
+    # protocol-neutral engine projection.
     if not document["facts"] and any(
-        has_legacy_configurator_config(
-            {"modules": [n.legacy_fingerprint() for n in plan.nodes],
-             "settings": [s.legacy_fingerprint() for s in plan.settings]}, item.identity)
+        has_configurator_config(
+            [n.stable_fingerprint() for n in plan.nodes],
+            [s.stable_fingerprint() for s in plan.settings], item.identity)
         for item in plan.nodes if item.ned_type == CONFIGURATOR
     ):
         raise DocumentError("NOT_SEMANTICALLY_BOUND",

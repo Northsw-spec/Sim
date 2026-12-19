@@ -56,12 +56,20 @@ def render_ini(
         if setting.scope == "module":
             target = "*." + module_names[setting.module_id] + "."
             precedence = 0
+        elif setting.scope == "native-root-module":
+            target = "*." + setting.module_id + "."
+            precedence = 0
         elif setting.scope == "pattern":
             target = setting.pattern + "."
             precedence = 2 if setting.pattern == "**" else 1
-        else:
+        elif setting.scope == "global":
             target = ""
             precedence = 3
+        else:
+            raise DocumentError(
+                "UNSUPPORTED_SCOPE", "invalid INI setting scope",
+                f"$.settings[{index}].scope",
+            )
         emitted_path = target + setting.path
         if emitted_path in emitted_keys:
             raise DocumentError(
@@ -95,21 +103,6 @@ def render_ini(
                 # An exact, source-bound direct child, never a free-form INI
                 # wildcard or an inferred dynamic module location.
                 ini.append(f"*.{child.slot}.{name} = {_literal(value)}")
-        # Pinned StandardHost app[numApps] like IApp; never arbitrary INI.
-        # Sort by source so equivalent two-source lists compile identically.
-        probes = ((plan.native_root.icmp_probe,)
-                  if plan.native_root.icmp_probe is not None
-                  else plan.native_root.icmp_probes)
-        for probe in sorted(probes, key=lambda item: item.source):
-            source = "*." + probe.source
-            ini.extend([
-                f"{source}.numApps = 1",
-                f'{source}.app[0].typename = "PingApp"',
-                f'{source}.app[0].destAddr = "{probe.destination}"',
-                f"{source}.app[0].count = {probe.count}",
-                f"{source}.app[0].startTime = 1s",
-                f"{source}.app[0].sendInterval = 0.25s",
-            ])
     for _precedence, path, _canonical_value, value in settings:
         if isinstance(value, Mapping) and value.get("type") == "xml":
             text = value["value"]

@@ -34,6 +34,15 @@
 .sim-documentation-import {margin:12px 0;padding:12px;border:1px solid #6784a4;border-radius:8px}
 .sim-documentation-import button {margin:6px 6px 3px 0}
 .sim-documentation-import .source-note {font-size:.84rem;line-height:1.55}
+.sim-documentation-decisions{display:grid;gap:6px;max-height:300px;overflow:auto;
+  margin:8px 0;padding:10px;border:1px solid #45627b;border-radius:6px;
+  background:#102132}
+.sim-documentation-decisions strong{color:#e2f1f8;font-size:.88rem}
+.sim-documentation-decisions .source-note{margin:0;color:#a8c1d1}
+.sim-source-exclusion{display:grid;grid-template-columns:16px minmax(0,1fr);
+  align-items:start;gap:8px;padding:4px;color:#c5d6e0;font-size:.82rem;
+  line-height:1.45;overflow-wrap:anywhere}
+.sim-source-exclusion input{margin:.12rem 0 0}
 
 /* Source-only overview: visual scope is independent of Sim's real engine. */
 .sim-overview-bar{padding:14px 18px 12px;background:#0d2130;

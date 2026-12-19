@@ -12,9 +12,12 @@ from typing import Any
 
 from .domain import validate_document
 from .import_service import _mapped_value
-from .importers import ImportError as DocumentImportError, decode_upload, inspect_document
+from .importers import (
+    ImportError as DocumentImportError, ImportExpansionBudget, decode_upload,
+    inspect_document, review_import_coverage, validate_mapping_shapes,
+)
 from .json_contract import loads_strict
-from .semantic import engine_binding_readiness
+from .engine_readiness import engine_binding_readiness
 
 REQUIRED = {
     "elements": frozenset({"id", "kind", "properties"}),
@@ -22,11 +25,11 @@ REQUIRED = {
     "facts": frozenset({"id", "kind", "kindVersion", "data", "references"}),
 }
 OPTIONAL = {
-    "elements": frozenset({"parentId", "sourceIdentity"}),
-    "relations": frozenset({"sourceIdentity"}),
-    "facts": frozenset({"ownerId", "sourceIdentity"}),
+    "elements": frozenset({"parentId"}),
+    "relations": frozenset(),
+    "facts": frozenset({"ownerId"}),
 }
-JSON_FIELDS = frozenset({"properties", "data", "references", "sourceIdentity"})
+JSON_FIELDS = frozenset({"properties", "data", "references"})
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
 MAX_FILES = 20
 MAX_MAPPINGS = 50
@@ -64,9 +67,11 @@ def _record(kind: str, values: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[str, Any]:
+    required_keys = {"document", "files", "mappings"}
+    optional_keys = {"rowDecisions", "tableDecisions", "columnDecisions"}
     if (not isinstance(payload, dict)
-            or set(payload) not in ({"document", "files", "mappings"},
-                                    {"document", "files", "mappings", "rowDecisions"})):
+            or not required_keys.issubset(payload)
+            or set(payload) - (required_keys | optional_keys)):
         raise DocumentImportError("INVALID_IMPORT", "v3 import requires document, files, mappings and optional rowDecisions")
     document = copy.deepcopy(validate_document(payload["document"], inventory))
     if document["schemaVersion"] != 3:
@@ -77,6 +82,7 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         raise DocumentImportError("INVALID_IMPORT", "supply bounded files and explicit table mappings")
     inspected = {}
     size = 0
+    budget = ImportExpansionBudget()
     for incoming in files:
         name, raw = decode_upload(incoming)
         size += len(raw)
@@ -84,7 +90,16 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
             raise DocumentImportError("UPLOAD_SIZE_LIMIT", "combined source files exceed 16 MiB")
         if name in inspected:
             raise DocumentImportError("DUPLICATE_FILENAME", "source file is repeated")
-        inspected[name] = inspect_document(name, raw)
+        inspected[name] = inspect_document(name, raw, budget)
+    validate_mapping_shapes(
+        inspected, mappings, REQUIRED,
+        {target: REQUIRED[target] | OPTIONAL[target] for target in REQUIRED},
+        missing_mapping_code="INVALID_MAPPING",
+    )
+    excluded_tables, excluded_columns = review_import_coverage(
+        inspected, mappings, payload.get("tableDecisions"),
+        payload.get("columnDecisions"),
+    )
     # Explicit, source-row-identified exclusions are the only supported
     # row decisions. Never rewrite a source cell or infer a replacement value.
     raw_decisions = payload.get("rowDecisions", [])
@@ -173,6 +188,8 @@ def apply_import_v3(payload: dict[str, Any], inventory: dict[str, Any]) -> dict[
         "appliedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "objects": receipts,
         "excludedRows": excluded_receipts,
+        "excludedTables": excluded_tables,
+        "excludedColumns": excluded_columns,
     }
     imports.append(receipt)
     candidate["provenance"] = provenance

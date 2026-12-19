@@ -1,63 +1,28 @@
-"""Version-pinned, source-controlled restrictions on unsupported adapter combinations.
+"""Protocol-neutral evaluation of adapter-owned composition guards.
 
-An independently verified physical event and an independently verified routing
-protocol do not imply their combination is faithful. Block known invalid
-cross-family execution at the adapter boundary, not in NetworkDocument v3.
+This module evaluates declared cross-family restrictions. Concrete model
+identities, engine hashes and narrowly supported profiles belong to the
+versioned adapters that own them; the shared gate has no protocol branches.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from .domain import DocumentError
 from .engine_ir import EngineIR
-
-
-@dataclass(frozen=True)
-class UnverifiedComposition:
-    identity: str
-    inet_version: str
-    event_kind: str
-    endpoint_ned_types: frozenset[str]
-    reason: str
-
-
-COMPOSITION_BLOCKS: tuple[UnverifiedComposition, ...] = (
-    UnverifiedComposition(
-        identity="inet-4.7.0-ospfv2-physical-reconnect-v1",
-        inet_version="4.7.0",
-        event_kind="network.fault.link-up@1",
-        endpoint_ned_types=frozenset({"inet.node.ospfv2.OspfRouter"}),
-        reason=(
-            "INET 4.7.0 Ospfv2::receiveSignal does not restart an "
-            "INTERFACE_DOWN interface when F_CARRIER returns; real "
-            "39s/41s product acceptance runs observed persistent missing routes"
-        ),
-    ),
+from .protocol_contracts import (
+    RuntimeCompositionGuard, validate_runtime_composition_guards,
 )
 
 
 def require_verified_compositions(
     document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
-    *, guards: Sequence[UnverifiedComposition] = COMPOSITION_BLOCKS,
+    *, guards: Sequence[RuntimeCompositionGuard] = (),
 ) -> None:
-    """Refuse only explicitly registered unsafe combinations.
-
-    A source model remains loadable and editable; run/compile fails closed.
-    These rules never rewrite topology, route tables, protocol or engine state.
-    """
-    identities = [rule.identity for rule in guards]
-    keys = [(rule.inet_version, rule.event_kind, ned_type)
-            for rule in guards for ned_type in rule.endpoint_ned_types]
-    if (len(identities) != len(set(identities))
-            or len(keys) != len(set(keys))
-            or any(not rule.identity or not rule.endpoint_ned_types or not rule.reason
-                   for rule in guards)):
-        raise DocumentError("INVALID_COMPOSITION_REGISTRY",
-                            "duplicate or incomplete runtime interaction guards")
-
+    """Refuse declared unsafe interactions, except exact adapter-owned profiles."""
+    validate_runtime_composition_guards(guards)
     inet_version = inventory.get("inet", {}).get("version")
-    by_kind: dict[str, list[UnverifiedComposition]] = {}
+    by_kind: dict[str, list[RuntimeCompositionGuard]] = {}
     for rule in guards:
         if rule.inet_version == inet_version:
             by_kind.setdefault(rule.event_kind, []).append(rule)
@@ -81,9 +46,32 @@ def require_verified_compositions(
             elements[link["targetId"]].get("parentId"),
         }
         for rule in by_kind[kind]:
-            if any(node_types.get(node_id) in rule.endpoint_ned_types
-                   for node_id in endpoint_nodes):
-                raise DocumentError(
-                    "UNVERIFIED_PROTOCOL_COMPOSITION",
-                    rule.identity + ": " + rule.reason,
+            if not any(node_types.get(node_id) in rule.endpoint_ned_types
+                       for node_id in endpoint_nodes):
+                continue
+            if rule.permitted_profile is not None:
+                library_hash = inventory.get("engineArtifacts", {}).get(
+                    "inetLibrarySha256",
                 )
+                if library_hash == rule.permitted_library_sha256:
+                    try:
+                        permitted = rule.permitted_profile(
+                            document, link, node_types, elements,
+                        )
+                    except Exception as error:
+                        raise DocumentError(
+                            "INVALID_COMPOSITION_EXECUTION",
+                            rule.identity + " source-profile validator raised "
+                            + type(error).__name__,
+                        ) from error
+                    if type(permitted) is not bool:
+                        raise DocumentError(
+                            "INVALID_COMPOSITION_EXECUTION",
+                            rule.identity + " source-profile validator must return bool",
+                        )
+                    if permitted:
+                        continue
+            raise DocumentError(
+                "UNVERIFIED_PROTOCOL_COMPOSITION",
+                rule.identity + ": " + rule.reason,
+            )

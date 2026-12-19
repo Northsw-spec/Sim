@@ -13,6 +13,7 @@ import {attachSimKernelReplay} from "./sim-kernel-replay.js";
 import {attachSimTraining} from "./sim-training.js";
 import {computeElkPreview} from "./features/layout/elk.js";
 import {setupWorkspacePanels} from "./ui/workspace-panels.js";
+import {attachNativeWorkbench} from "./sim-native-workbench.js";
 import {projectFromV3,positionsFromProjection,addressChoices,
         documentationGridLayout} from "./sim-adapter.js";
 
@@ -38,6 +39,9 @@ let documentation;
 let faultLab;
 let kernelReplay;
 let trainingLab;
+let nativeWorkbench;
+let initializationPromise=null;
+let pendingAutoLayout=null;
 function notice(message){
   const node=$("save-indicator");
   if(node){node.textContent=String(message);node.title=String(message);}
@@ -51,7 +55,8 @@ const apiRequest=window.SimApiClient.create({
   getAccessKey:()=>sessionStorage.getItem(KEY)||"",
   csrfToken:document.body.dataset.csrfToken,
   includeErrorCode:true,
-  validatePath:path=>/^\/api\/[a-zA-Z0-9_/-]+$/.test(path),
+  validatePath:path=>/^\/api\/[a-zA-Z0-9_/-]+$/.test(path) ||
+    path==="/api/models?kind=network&contextStatus=SOURCE_SCHEMA_READY&limit=100",
   onUnauthorized:()=>{
     $("local-api-auth-dialog")?.showModal();
     return "Lokal API-nyckel krävs.";
@@ -147,6 +152,7 @@ function setSource(verified,name,info={},autoLayout=false){
   state.projectId=info.projectId||null;
   state.baseRevision=info.baseRevision??null;
   state.epoch++;
+  nativeWorkbench?.reset();
   trainingLab?.onWorkspaceChange(state.document,!!info.trainingContinuation);
   state.selected=null;state.pending=null;state.lastRun=null;
   $("probe-status").textContent="Ingen aktuell paketresa. Tidigare motorresultat hör till ett annat arbetsytetillstånd.";
@@ -157,7 +163,10 @@ function setSource(verified,name,info={},autoLayout=false){
   importer?.refreshHistory();
   restorePresentation();
   if(autoLayout && state.view.nodes.length){
-    proposeELK({automatic:true}).catch(e=>details(e.message));
+    const pending=Promise.resolve(proposeELK({automatic:true}));
+    pendingAutoLayout=pending;
+    const clear=()=>{if(pendingAutoLayout===pending)pendingAutoLayout=null;};
+    pending.then(clear,clear);
   }
 }
 async function validateSource(document,layout=state.layout){
@@ -463,6 +472,11 @@ function chooseSupportedAction(){
     "run-archive-refresh",
     "training-refresh","training-load","training-run-reference","training-assess",
     "add-node","add-zone","empty-add","load-example",
+    "dhcp-pcap-open","dhcp-pcap-close","dhcp-analyze",
+    "native-root-open","native-root-save","native-root-close",
+    "native-run-open","native-run-start","native-run-cancel",
+    "native-run-observations","native-run-evidence",
+    "native-live-step","native-live-inspect","native-live-resume","native-live-stop",
     "local-api-auth-submit","preview-close","external-close",
     "preview-tables","preview-choose","external-import",
     "external-inspect-files","external-add-view","external-plan-button",
@@ -485,6 +499,7 @@ function chooseSupportedAction(){
 }
 function bind(){
   setupWorkspacePanels();
+  nativeWorkbench=attachNativeWorkbench({$,state,api,clone,changeSource,details});
   kernelReplay=attachSimKernelReplay({
     api,
     getDocument:()=>state.document,
@@ -558,7 +573,30 @@ function bind(){
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
-  click("load-example",()=>window.location.assign("/advanced"));
+  click("load-example",()=>{
+    const control=document.getElementById("training-refresh");
+    if(control){control.click();control.scrollIntoView({block:"center"});}
+    else details("Övningskatalogen läses här i samma YadiLab-arbetsyta. Ingen annan editor öppnas.");
+  });
+  click("dhcp-pcap-open",()=>$("dhcp-pcap-dialog").showModal());
+  click("dhcp-pcap-close",()=>$("dhcp-pcap-dialog").close());
+  click("dhcp-analyze",async()=>{
+    const file=$("dhcp-pcap-file").files?.[0];
+    if(!file)throw Error("Välj en verklig PCAP-fil innan analys.");
+    if(file.size<24||file.size>10*1024*1024)
+      throw Error("PCAP måste vara mellan 24 byte och 10 MiB.");
+    const button=$("dhcp-analyze"),result=$("dhcp-pcap-result");
+    button.disabled=true;result.textContent="Analyserar originalbytes...";
+    try{
+      const data=new Uint8Array(await file.arrayBuffer());
+      let text="";
+      for(let offset=0;offset<data.length;offset+=8192)
+        text+=String.fromCharCode(...data.slice(offset,offset+8192));
+      const report=await api("/api/tools/dhcp-pcap/analyze",{pcapBase64:btoa(text)});
+      result.textContent=JSON.stringify(report,null,2);
+    }catch(error){result.textContent="Analys avvisad: "+error.message;}
+    finally{button.disabled=false;}
+  });
   click("save-project",(...args)=>projects.saveProject(...args));
   click("export-project",(...args)=>projects.downloadProject(...args));
   click("export-xlsx",()=>projects.exportSpreadsheet("xlsx"));
@@ -589,7 +627,8 @@ function bind(){
       const viewLayout=options.documentationOnly?
         documentationGridLayout(candidate):{positions:{},zoom:1};
       const verified=await validateSource(candidate,viewLayout);
-      if(epoch!==state.epoch)throw Error("Föråldrad importerad kandidat.");
+      if(epoch!==state.epoch || (options.isCurrent && !options.isCurrent()))
+        throw Error("Föråldrad importerad kandidat.");
       const entered=$("external-project-name").value.trim();
       setSource(verified,options.documentationOnly?
         (options.sourceTitle||"Dokumentationsnät"):(entered||state.name),{
@@ -600,9 +639,13 @@ function bind(){
     }
   });
   projects=attachSimProjects({$,state,api,validateSource,setSource,
-    capturePresentation,notice,details,importer,getCanvas:()=>canvas});
+    capturePresentation,notice,details,importer,getCanvas:()=>canvas,
+    waitForAutoLayout:()=>pendingAutoLayout});
   $("import-file").addEventListener("change",async e=>{
-    try{await projects.importProject(e.target.files);}
+    try{
+      if(initializationPromise)await initializationPromise;
+      await projects.importProject(e.target.files);
+    }
     catch(ex){details("Import avvisad: "+ex.message);}
     finally{e.target.value="";}
   });
@@ -636,7 +679,9 @@ function bind(){
     sessionStorage.setItem(KEY,key);
     try{await api("/api/auth/check",{});$("local-api-auth-dialog").close();
       window.dispatchEvent(new Event("sim-authenticated"));
-      $("local-api-access-key").value="";await initialize();}
+      $("local-api-access-key").value="";
+      initializationPromise=initialize();
+      await initializationPromise;}
     catch(error){$("local-api-auth-feedback").textContent=error.message;
       sessionStorage.removeItem(KEY);}
   });
@@ -658,11 +703,16 @@ function bind(){
   });
 }
 async function initialize(){
+  const startingEpoch=state.epoch;
   try{
     await api("/api/auth/check",{});
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
-    setSource(verified,"Nytt Sim-nätverk",{saved:false});
+    // Import/Open can finish while the empty workspace validation is still
+    // in flight. A late startup reply must not replace the user's newer source.
+    if(state.epoch===startingEpoch)
+      setSource(verified,"Nytt Sim-nätverk",{saved:false});
     await projects.refreshProjectList();
+    if(state.epoch!==startingEpoch)return;
     details("Sim v3 + verklig OMNeT++/INET · YadiLab legacy-arbetsyta. "
       +"UI är delvis inkopplat; saknade motorbindningar markeras uttryckligen.");
   }catch(e){details(e.message);if(!sessionStorage.getItem(KEY))
@@ -696,7 +746,7 @@ function boot(){
   status.setAttribute("aria-live","polite");status.className="save-state";
   $("breadcrumb")?.parentElement?.append(status);
   bind();
-  if(sessionStorage.getItem(KEY))initialize();
+  if(sessionStorage.getItem(KEY))initializationPromise=initialize();
   else $("local-api-auth-dialog").showModal();
 }
 boot();

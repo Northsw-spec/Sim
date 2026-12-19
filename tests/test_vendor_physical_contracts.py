@@ -38,7 +38,7 @@ class PhysicalAndVendorContractTests(unittest.TestCase):
         # only Eth100M and Eth1G have actually passed the pinned Ethernet
         # packet/native topology matrix for the product's physical media
         # adapters. Existence is not sufficient to authorize execution.
-        from sim.semantic import engine_binding_readiness
+        from sim.engine_readiness import engine_binding_readiness
         base = self._vlan()
         ethernet = next(
             item for item in base["relations"]

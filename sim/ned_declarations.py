@@ -317,6 +317,29 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 # NED/CPP hashes by the product loader and the native runtime replay.
 PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
+        "sim.observers.SimDhcpv6IaNa",
+        "abf1ccaac77a3ab26159315ffec446f44d5ff0f154dd0a137832a28a62cd59b5",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimIpv6NetworkLayer",
+        "ef748c4172f6a7a3fd428982126798436a1063b44146eccf16337eeebf955ab9",
+        implements=frozenset({"inet.networklayer.contract.INetworkLayer"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimIpv6NeighbourDiscovery",
+        "88812a0160685727f5fbe15a3c8c5c9dd221f0e1de2465d85fb0612e466708cb",
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimDhcpv6Information",
+        "8efa93d97f7d966948b909be3bdf5b19e4e0775672602044b2902dc6a72eb923",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "sim.observers.CheckedDhcpServer",
         "6509e05f8ea541c48521c9f8e24e42852e8db804a97bb8fba910c9a4461ee68c",
         implements=frozenset({"inet.applications.contract.IApp"}),
@@ -325,6 +348,12 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
         "sim.observers.Rfc2131DhcpClient",
         "8a4594af5f90e3bb814a2489a22d3fcbb74e5bbef83038d821c06a2a9dd67512",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimDns",
+        "d4f06a5003958b75bdb745f888f621e92c2f7725d943e7c05b84dbe712e07af0",
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
     ),

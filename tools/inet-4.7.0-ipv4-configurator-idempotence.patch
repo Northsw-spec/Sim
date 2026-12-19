@@ -1,0 +1,16 @@
+--- a/src/inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.cc
++++ b/src/inet/networklayer/configurator/ipv4/Ipv4NetworkConfigurator.cc
+@@ -197,7 +197,11 @@
+         Node *node = (Node *)topology.getNode(i);
+         if (node->routingTable == routingTable) {
+-            node->routingTableNetworkInterfaces.push_back(networkInterface);
+-            configureRoutingTable(node);
++            // Repeated UP notifications must not duplicate an active interface
++            // or trigger another full static-route reconfiguration.
++            if (!contains(node->routingTableNetworkInterfaces, networkInterface)) {
++                node->routingTableNetworkInterfaces.push_back(networkInterface);
++                configureRoutingTable(node);
++            }
+             break;
+         }
+     }

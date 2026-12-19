@@ -1,6 +1,7 @@
 """Strict JSON decoding and bounded object complexity for untrusted input."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from decimal import Decimal, InvalidOperation
@@ -82,3 +83,10 @@ def loads_strict(raw: bytes | str, *, validate_complexity: bool = True) -> Any:
     if validate_complexity:
         check_json_complexity(result)
     return result
+
+
+def canonical_json_sha256(value: Any) -> str:
+    """Content identity for parsed JSON, independent of object-key order and whitespace."""
+    body = json.dumps(value, sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return hashlib.sha256(body).hexdigest()

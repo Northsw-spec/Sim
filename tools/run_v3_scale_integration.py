@@ -20,72 +20,167 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
-from sim.semantic_v3 import migrate_v1_to_v3  # noqa: E402
-from tools.run_engine_scale_matrix import build_topology, scale_host_address  # noqa: E402
+
+
+# This is the single native scale harness. Sources are directly authored v3
+# graph data, and every native case is independently replayed.
+def scale_host_address(index: int) -> str:
+    """Bounded, unique usable IPv4 addresses across /24-size boundaries."""
+    if type(index) is not int or index < 0 or index >= 1000:
+        raise ValueError("scale host index is outside the bounded address pool")
+    return f"10.77.{index // 254}.{index % 254 + 1}"
 
 
 def build_typed_scale_document(
     host_count: int, *, topology: str, traffic: bool, inventory: dict[str, Any],
     traffic_sources: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Use only the historical physical fixture, never its raw network config."""
+    """Construct native NetworkDocument v3 without any v1/v2 bridge.
+
+    Gate sizes, indexed physical interfaces, links and IPv4 facts are all
+    explicit source resources. A real pinned INET run still decides whether
+    this topology and its traffic work. No routes or behavior are inferred.
+    """
+    if type(host_count) is not int or not 2 <= host_count <= 1000:
+        raise ValueError("scale probes support 2..1000 hosts")
+    if topology not in {"one-switch", "two-switch"}:
+        raise ValueError("topology must be one-switch or two-switch")
     source_count = (1 if traffic else 0) if traffic_sources is None else traffic_sources
     if (type(source_count) is not int or
             (traffic and not 1 <= source_count <= min(host_count - 1, 16)) or
             (not traffic and source_count != 0)):
-        raise ValueError("traffic source count must be explicit, bounded and consistent with case mode")
-    old, expectations = build_topology(
-        host_count, topology=topology, traffic=traffic, label="typed-v3"
-    )
-    doc = migrate_v1_to_v3(old, inventory)
-    # This is now a fully typed, natively authored v3 simulation. Preserve
-    # only physical fixture geometry, not the legacy ordered NED naming policy.
-    doc.pop("migrationMetadata", None)
-    doc["id"] = f"typed-v3-scale-{topology}-{host_count}-{'ping'+str(source_count) if traffic else 'idle'}"
-    doc["inetOverrides"]["settings"] = [
-        setting for setting in doc["inetOverrides"]["settings"]
-        if not (setting["path"] == "config" and setting["scope"] == "module"
-                and setting.get("moduleId") == "ip-config")
-        and not (setting["scope"] == "module"
-                 and setting.get("moduleId") == "host-000"
-                 and (setting["path"] == "numApps" or setting["path"].startswith("app[")))
-    ]
-    host_ports = {
-        e["parentId"]: e["id"] for e in doc["elements"]
-        if e["kind"] == "network.interface" and e["parentId"].startswith("host-")
-    }
-    if len(host_ports) != host_count:
-        raise ValueError("the typed scale conversion lost a physical host interface")
-    for number in range(host_count):
-        host = f"host-{number:03d}"
-        doc["facts"].append({
-            "id": f"ip-{host}", "kind": "network.ipv4.address", "kindVersion": 1,
-            "ownerId": host_ports[host],
+        raise ValueError(
+            "traffic source count must be explicit, bounded and consistent with case mode"
+        )
+    host_ids = [f"host-{number:03d}" for number in range(host_count)]
+    if topology == "one-switch":
+        switch_defs = [("switch-a", host_count)]
+        assignments = [(index, "switch-a", index) for index in range(host_count)]
+    else:
+        left_count = host_count // 2
+        right_count = host_count - left_count
+        switch_defs = [("switch-a", left_count + 1), ("switch-b", right_count + 1)]
+        assignments = [
+            (index, "switch-a", index) if index < left_count
+            else (index, "switch-b", index - left_count)
+            for index in range(host_count)
+        ]
+
+    elements: list[dict[str, Any]] = []
+    relations: list[dict[str, Any]] = []
+    facts: list[dict[str, Any]] = []
+    def add_device(identity: str, ned_type: str, ned_name: str,
+                   gate_count: int = 0, parameters: dict[str, Any] | None = None) -> None:
+        elements.append({
+            "id": identity, "kind": "network.device",
+            "properties": {"binding": {
+                "engine": "inet", "nedType": ned_type, "nedName": ned_name,
+                "gateSizes": {"ethg": gate_count} if gate_count else {},
+                "parameters": parameters or {},
+            }},
+        })
+
+    def port_id(device_id: str, index: int) -> str:
+        return f"if-{device_id}-eth{index}"
+
+    for switch_id, gate_count in switch_defs:
+        add_device(switch_id, "inet.node.ethernet.EthernetSwitch",
+                   switch_id.replace("-", ""), gate_count,
+                   {"numEthInterfaces": gate_count})
+    add_device("ip-config", "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+               "configurator")
+    for host_id in host_ids:
+        add_device(host_id, "inet.node.inet.StandardHost",
+                   host_id.replace("-", ""), 1)
+
+    # Every port is explicit, including the unused switch uplinks in the
+    # one-switch case (none) and the two precisely connected core uplinks.
+    for switch_id, gate_count in switch_defs:
+        for index in range(gate_count):
+            elements.append({
+                "id": port_id(switch_id, index), "kind": "network.interface",
+                "parentId": switch_id, "properties": {
+                    "mediaKind": "network.ethernet", "adminState": "up",
+                    "binding": {"gate": "ethg", "index": index},
+                },
+            })
+    for host_id in host_ids:
+        elements.append({
+            "id": port_id(host_id, 0), "kind": "network.interface",
+            "parentId": host_id, "properties": {
+                "mediaKind": "network.ethernet", "adminState": "up",
+                "binding": {"gate": "ethg", "index": 0},
+            },
+        })
+
+    def add_link(identity: str, source: str, target: str) -> None:
+        relations.append({
+            "id": identity, "kind": "network.physical-link",
+            "sourceId": source, "targetId": target,
+            "properties": {
+                "channelType": "inet.node.ethernet.Eth100M",
+                "channelParameters": {},
+            },
+        })
+
+    if topology == "two-switch":
+        add_link("switch-core", port_id("switch-a", left_count),
+                 port_id("switch-b", right_count))
+    for number, switch_id, switch_port in assignments:
+        add_link(f"access-{number:03d}", port_id(host_ids[number], 0),
+                 port_id(switch_id, switch_port))
+
+    for number, host_id in enumerate(host_ids):
+        facts.append({
+            "id": f"ip-{host_id}", "kind": "network.ipv4.address",
+            "kindVersion": 1, "ownerId": port_id(host_id, 0),
             "data": {"address": scale_host_address(number),
                      "prefixLength": 24 if host_count <= 200 else 16},
             "references": [],
         })
+
+    assertions: list[dict[str, Any]] = []
     if traffic:
-        for index in range(source_count):
-            host = f"host-{index:03d}"
-            doc["facts"].append({
-                "id": f"scale-icmp-probe-{index:03d}",
+        for number in range(source_count):
+            host_id = host_ids[number]
+            facts.append({
+                "id": f"scale-icmp-probe-{number:03d}",
                 "kind": "network.traffic.icmp", "kindVersion": 2,
-                "ownerId": host,
-                "data": {"destinationAddress": scale_host_address(host_count - 1),
-                         "startTime": "0.2s", "stopTime": "1.5s"},
-                "references": [{"role": "destination", "targetId": f"host-{host_count-1:03d}"}],
+                "ownerId": host_id,
+                "data": {
+                    "destinationAddress": scale_host_address(host_count - 1),
+                    "startTime": "0.2s", "stopTime": "1.5s",
+                },
+                "references": [{
+                    "role": "destination", "targetId": host_ids[-1],
+                }],
             })
-            if index:
-                expectations["assertions"].extend([
-                    {"moduleId": host, "moduleSuffix": "app[0]",
-                     "scalar": "Pings sent", "operator": ">=", "value": 1},
-                    {"moduleId": host, "moduleSuffix": "app[0]",
-                     "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
-                    {"moduleId": host, "moduleSuffix": "app[0]",
-                     "scalar": "ping loss rate (%)", "operator": "=", "value": 0},
-                ])
-    return validate_document(doc, inventory), expectations
+            assertions.extend([
+                {"moduleId": host_id, "moduleSuffix": "app[0]",
+                 "scalar": "Pings sent", "operator": ">=", "value": 1},
+                {"moduleId": host_id, "moduleSuffix": "app[0]",
+                 "scalar": "pingRxSeq:count", "operator": ">", "value": 0},
+                {"moduleId": host_id, "moduleSuffix": "app[0]",
+                 "scalar": "ping loss rate (%)", "operator": "=", "value": 0},
+            ])
+
+    document = {
+        "schemaVersion": 3,
+        "id": f"typed-v3-scale-{topology}-{host_count}-"
+              f"{'ping'+str(source_count) if traffic else 'idle'}",
+        "revision": 1,
+        "elements": elements, "relations": relations, "facts": facts,
+        "simulation": {"simTimeLimit": "2s", "seed": 13},
+        "inetOverrides": {"status": "NOT_SEMANTICALLY_BOUND", "settings": [
+            {"scope": "pattern", "pattern": "**", "path": "fcsMode",
+             "value": "computed"},
+            {"scope": "pattern", "pattern": "**", "path": "checksumMode",
+             "value": "computed"},
+        ]},
+    }
+    return validate_document(document, inventory), {
+        "schemaVersion": 1, "assertions": assertions,
+    }
 
 
 def build_multi_protocol_scale_document(inventory: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:

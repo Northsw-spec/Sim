@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
@@ -25,8 +24,9 @@ class TypedVlanBindingTests(unittest.TestCase):
 
     def test_no_v1_projection_in_v3(self):
         doc=typed_vlan_document()
-        with patch("sim.semantic_v3._legacy_topology",side_effect=AssertionError("legacy used")):
-            compile_document(doc,INV)
+        import sim.semantic_v3 as semantic_v3
+        self.assertFalse(hasattr(semantic_v3, "project_v3_physical_only"))
+        compile_document(doc,INV)
 
     def test_legacy_vlan_membership_unbound(self):
         doc=typed_vlan_document()

@@ -16,11 +16,31 @@ No separate packet engine, hidden feature mode, unregistered
 adapters, alternate NED/INI runner, or isolated demonstration
 is an executable product feature.
 
+## Compile manifest and native-root application ownership
+
+Each validated compile now emits a deterministic schemaVersion 1 compile
+manifest using canonicalization sim-json-v1. It records source identity,
+revision and hash; target engine/inventory; generated NED/INI hashes;
+versioned adapter owners and module bindings; explicit supported and closed
+unsupported sets; gate/interface mapping; and source-derived NED and adapter
+dependencies. The manifest is archived and hash-bound by the run manifest,
+then reconstructed from the source plan during independent replay. It states
+that native behavior is not asserted by the compile manifest.
+
+Native-root application claims use the same versioned GraphBindingContract
+and independent source-oracle lifecycle as graph facts. The generic renderer
+serializes typed native-root-module settings without PingApp semantics. The
+native release contract contains four source-bound root PingApp behavior
+cases and one causal single-packet control; the six construction-only cases
+remain ENGINE_TESTED. These claims require exact-HEAD native raw evidence and
+independent replay before status is upgraded.
+
 ## Required CI acceptance
 
-At this revision the signed-off acceptance contract contains
-**17 executable fact kinds**, **16 source-owned suites** and
-**97 mandatory native cases**. Each suite has named case identities,
+The current source contract registers
+**35 executable fact kinds**, **22 source-owned suites** and
+**120 mandatory native cases**. These numbers define required evidence and
+do not certify an unverified revision. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -31,8 +51,12 @@ test-file names.
 - Timed link-down/link-up and restored-control cases.
 - Physical PPP, directed gate connections and compound hierarchy.
 - Product WLAN IPv4/ICMP near/far acceptance on explicit `wlan0`
-  interfaces using the stationary INET `AdhocHost` profile. Neither case
+  interfaces using the stationary INET `AdhocHost` profile. Neither ad-hoc case
   asserts AP association, WPA, multi-radio operation or dynamic mobility.
+- Separate stationary open infrastructure WLAN: one access point and one
+  station; same-channel positive and off-channel negative controls exercise
+  scanning, authentication, association and ICMP. No WPA, roaming or general
+  multi-BSS support is implied.
 - Native bounded v3 scale profiles, including 500 hosts and ten
   simultaneous ICMP sources. The additional scale cases require 50 hosts
   with ten simultaneous ICMP sources plus native UDP and TCP traffic
@@ -40,6 +64,29 @@ test-file names.
 - Seven mandatory product DHCPv4 @3 cases: DORA and timing/negative
   controls, final usable /24 address, T1 renewal, bounded T2 rebinding
   after a server-link outage, and independent two-client T1 renewal.
+- Two bounded DNS A/UDP cases: an explicit positive A answer and an
+  NXDOMAIN negative control. The profile uses one configured server and one
+  client on a directly linked /24. Recursion, caching, zone transfer,
+  non-A record types and TCP fallback remain outside its contract.
+- One bounded eBGPv4 route-cycle case passed its native proof on product-code
+  HEAD `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`: two directly
+  connected routers on Ethernet-/30, one connected advertised IPv4 prefix per
+  router, native OPEN/UPDATE scalars and traffic probes before, during and
+  after a source-authored peer-link outage. Independent replay checks the
+  hash-bound INET routing-table log for route install, withdrawal and
+  reinstallation. INET 4.7.0 requires typed `routerId` to match each local
+  peering-interface IPv4 address. A follow-up fail-closed check rejects equal
+  peer `connectRetryTime` values to avoid simultaneous active-open collisions.
+  iBGP, policy filters, multipath, redistribution, alternate-path failover,
+  IPv6/MP-BGP and general BGP/RFC conformance are out of scope.
+- A bounded RIPv2 @1 adapter registers separate router-timer and interface
+  policy facts. Its required positive case checks learned-route state and ICMP
+  delivery. A causal negative case disables RIP on one explicitly typed peer
+  interface while preserving the source topology and traffic. Independent
+  replay checks the original hash-bound INET `.rt` file. Until the mandatory
+  exact-HEAD pinned run passes, registration and source tests do not count as
+  verified RIPv2 behavior. RIPng, broader topologies, route expiry and general
+  RFC 2453 conformance remain out of scope.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
@@ -50,6 +97,12 @@ A mandatory idle or construction-only case (even one also listed under
 `requiredCaseIds`) must **never** contribute to coverage of an executable
 protocol fact kind. Fact coverage requires positive asserted native behavior;
 negative and observation-only identities are excluded before fact collection.
+
+The IPv4 suite retains the nine asserted traffic cases and adds two mandatory
+model-only route-dump controls (requested and disabled, identical effective
+Cmdenv logging). They carry no scalar assertions and remain ENGINE_TESTED;
+both original raw manifests must be accounted for and independently replayed.
+They demonstrate native log observability, never extra positive fact coverage.
 
 ## Evidence integrity
 
@@ -66,15 +119,15 @@ digital signature attesting that a third party ran the engine.
 ## Scope of verification
 
 The existence of a type or an INET upstream model does not prove
-production fidelity. In particular, the tested stationary ad-hoc WLAN
-profile is not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
+production fidelity. In particular, the tested stationary ad-hoc and open
+single-BSS infrastructure WLAN profiles are not a comprehensive Wi-Fi implementation; typed OSPFv2 is not
 automatically multi-area/ABR correctness; and bounded DHCPv4 DORA/T1/T2
 cases do not imply a complete lease lifecycle. Relay, multi-server,
-general lease expiry and DHCPv6 remain outside the accepted DHCP scope.
-Cisco IOS, FortiOS,
-BGP, MPLS and other unregistered product functions remain
-unsupported unless separately implemented and accepted in the
-canonical product flow.
+general lease expiry remains outside the accepted DHCPv4 scope. Separate DHCPv6 information, pre-T1 IA_NA and bounded renewal/rebind/expiry profiles have their own native evidence cases.
+Cisco IOS, FortiOS, MPLS and other unregistered product functions remain
+unsupported unless separately implemented and accepted in the canonical
+product flow. The bounded eBGPv4 proof above does not imply general BGP
+support.
 
 ## Permanent architectural policy
 
@@ -87,7 +140,7 @@ retained; non-product paths cannot be treated as coverage.
 
 ## General INET / native-root release coverage
 
-The pinned general-model native workflow now creates `v3-general-model-evidence/suite-report.json` and is a required input to the same-commit release auditor. The thirteen exact source-owned case identities include three directed/channel cases and four native LinearNetwork PingApp cases (forward, reverse, nested-conditional) with independently replayed traffic scalar assertions, plus six *observation-only* NED construction cases (`ENGINE_TESTED`) with deliberately empty behavior rubrics. All thirteen original raw engine manifests must be present, uniquely accounted for, and traceable to the same engine build and source commit. A missing, extra, renamed, incorrectly promoted or un-replayed native-root case blocks release. This is **not** a claim of packet delivery by the six native root/compound construction cases. The remaining native-root and standalone compound construction cases require separate source-bound traffic generation and assertions; the native PingApp cases cover only the selected source-bound hosts and one nested-conditional configuration.
+The pinned general-model native workflow now creates `v3-general-model-evidence/suite-report.json` and is a required input to the same-commit release auditor. The fourteen exact source-owned case identities include three directed/channel cases, four native LinearNetwork PingApp cases (forward, reverse, nested-conditional, and dual-source) with independently replayed traffic scalar assertions, one causal one-packet control, and six *observation-only* NED construction cases (`ENGINE_TESTED`) with deliberately empty behavior rubrics. The control keeps source, destination, topology, run window, engine and seed fixed against the forward case and changes only the adapter-owned PingApp `count` from three to one; replay requires exactly one transmitted and received packet. All fourteen original raw engine manifests must be present, uniquely accounted for, and traceable to the same engine build and source commit. A missing, extra, renamed, incorrectly promoted or un-replayed native-root case blocks release. This is **not** a claim of packet delivery by the six native root/compound construction cases. The remaining native-root and standalone compound construction cases require separate source-bound traffic generation and assertions; the native PingApp cases cover only the selected source-bound hosts and one nested-conditional configuration.
 
 The three single-source native PingApp positive cases must also match immutable per-case source and scalar assertion contracts (`requiredNativeRootByCase`): endpoint direction, INET root type, simulation length, seed, packet count, and exact nested NED child parameters. A different passing model or scalar rubric is not interchangeable evidence.
 

@@ -22,6 +22,18 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         restore_engine.PACKAGE_ROOT = self.old_package_root
         self.temporary.cleanup()
 
+    def test_runtime_checks_keep_engine_bytecode_read_only(self):
+        completed = CompletedProcess([], 0, stdout="Version: 6.4.0, build: 260506-2cf25223fe",
+                                     stderr="")
+        with patch.dict("os.environ", {"PYTHONDONTWRITEBYTECODE": "",
+                                       "PYTHONPATH": "/unrelated"}, clear=True):
+            with patch.object(restore_engine.subprocess, "run", return_value=completed) as execute:
+                restore_engine.verify_runtime(self.package)
+        self.assertEqual(execute.call_count, 3)
+        for call in execute.call_args_list:
+            self.assertEqual(call.kwargs["env"]["PYTHONDONTWRITEBYTECODE"], "1")
+            self.assertNotIn("PYTHONPATH", call.kwargs["env"])
+
     def test_complete_archive_part_is_verified_and_joined(self):
         payload = b"known archive bytes"
         part = self.package / "chunks/part000"
@@ -163,6 +175,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_rechecks_all_original_files_not_a_local_receipt(self):
         root = self.package / "installed"
         (root / "bin").mkdir(parents=True)
+        (root / "bin").chmod(0o755)
         executable = root / "bin/opp_run"
         original = b"ELF pinned bytes"
         executable.write_bytes(original)
@@ -202,6 +215,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_rejects_all_unmanifested_runtime_paths(self):
         root = self.package / "closed-inventory"
         (root / "bin").mkdir(parents=True)
+        (root / "bin").chmod(0o755)
         executable = root / "bin/opp_run"
         original = b"pinned native binary"
         executable.write_bytes(original)
@@ -246,6 +260,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
     def test_installed_engine_reverses_only_declared_relocations_before_hashing(self):
         root = self.package / "restored"
         (root / "config").mkdir(parents=True)
+        (root / "config").chmod(0o755)
         originals = {
             "config/python.cfg": b"home=@ENGINE_ROOT@\ninclude=@ENGINE_ROOT@\n",
             "config/desktop.txt": b"prefix=/workspace/Sim-engine\n",
@@ -259,7 +274,9 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         ]
         for name, raw in originals.items():
             token = b"@ENGINE_ROOT@" if name.endswith(".cfg") else b"/workspace/Sim-engine"
-            (root / name).write_bytes(raw.replace(token, str(root).encode("utf-8")))
+            path = root / name
+            path.write_bytes(raw.replace(token, str(root).encode("utf-8")))
+            path.chmod(0o644)
         entries = [{"path": "config", "type": "directory", "mode": 0o755}]
         for name, raw in originals.items():
             entries.append({"path": name, "type": "file", "mode": 0o644,
@@ -276,11 +293,47 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(restore_engine.RestoreError, "size differs"):
             restore_engine.verify_installed_engine(root, manifest)
 
+    def test_parent_segments_use_one_relocation_identity_and_keep_symlinks_forbidden(self):
+        spelled_parent = self.package / "intermediate"
+        spelled_parent.mkdir()
+        root = self.package / "restored-noncanonical"
+        root.mkdir()
+        alias = spelled_parent / ".." / root.name
+        original = b"home=@ENGINE_ROOT@/bin\n"
+        target = root / "python.cfg"
+        target.write_bytes(original)
+        target.chmod(0o644)
+        manifest = {"tree": {"entryCount": 1, "entries": [
+            {"path": "python.cfg", "type": "file", "mode": 0o644,
+             "sizeBytes": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+        ]}, "relocations": [
+            {"kind": "engine-root-token", "path": "python.cfg",
+             "token": "@ENGINE_ROOT@", "expectedOccurrences": 1},
+        ]}
+        restore_engine.apply_relocations(alias, manifest)
+        self.assertEqual(target.read_bytes(), original.replace(
+            b"@ENGINE_ROOT@", str(root).encode("utf-8")))
+        for spelling in (root, alias):
+            self.assertEqual(restore_engine.verify_installed_engine(
+                spelling, manifest)["relocationsVerified"], 1)
+
+        # The alias/.. spelling appears lexically harmless, but resolving
+        # first would cross a symlink. Neither restore nor reuse may do so.
+        linked = self.package / "linked"
+        linked.symlink_to(spelled_parent, target_is_directory=True)
+        invalid = linked / ".." / root.name
+        with self.assertRaisesRegex(restore_engine.RestoreError, "symlinks"):
+            restore_engine.verify_installed_engine(invalid, manifest)
+        with self.assertRaisesRegex(restore_engine.RestoreError, "symlinks"):
+            restore_engine.canonical_engine_path(linked / ".." / "new-engine")
+
     def test_generated_extension_manifest_must_match_pinned_template(self):
         root = self.package / "rendered"
         (root / "ext").mkdir(parents=True)
+        (root / "ext").chmod(0o755)
         template = b'{"schemaVersion":1,"extensions":[],"library":"@ENGINE_ROOT@"}\n'
         (root / "ext/template.json").write_bytes(template)
+        (root / "ext/template.json").chmod(0o644)
         model = {"tree": {"entryCount": 2, "entries": [
             {"path": "ext", "type": "directory", "mode": 0o755},
             {"path": "ext/template.json", "type": "file", "mode": 0o644,
@@ -298,6 +351,7 @@ class RestoreEngineArchiveTests(unittest.TestCase):
         import json
         generated = root / "ext/manifest.json"
         generated.write_text(json.dumps(rendered, indent=2, sort_keys=True) + "\n")
+        generated.chmod(0o644)
         self.assertEqual(
             restore_engine.verify_installed_engine(root, model)["generatedManifestsVerified"], 1)
         generated.write_text(generated.read_text().replace("6.4.0", "6.4.1"))

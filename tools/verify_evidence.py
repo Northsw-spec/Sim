@@ -7,10 +7,17 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+# Read evidence-verifier dependencies from source, never ignored bytecode.
+# Also avoid creating new Git-ignored caches in the source tree.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+sys.dont_write_bytecode = True
+sys.pycache_prefix = os.devnull
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -23,12 +30,15 @@ from sim.compiler import (  # noqa: E402
     compile_document,
 )
 from sim.domain import document_seed  # noqa: E402
+from sim.verified_isolated_probe import (  # noqa: E402
+    MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding,
+)
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources, bind_verified_status  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
-from sim.json_contract import loads_strict  # noqa: E402
+from sim.json_contract import canonical_json_sha256, loads_strict  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
@@ -43,6 +53,9 @@ MAX_RAW_ARTIFACTS = 5000
 MAX_EVIDENCE_BYTES = 256 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 
+
+from sim.live_network import profile
+from sim.live_control import MAX_JOURNAL, SCHEDULER, verify_completed_journal
 
 def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
     """Compare original .sca records with the sole canonical scalar claim.
@@ -75,8 +88,9 @@ def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
     for candidate in run_root.rglob("*"):
         if candidate.is_symlink():
             raise EvidenceVerificationError(f"evidence directory contains a symlink: {candidate.relative_to(run_root)}")
-        if candidate.is_file() and candidate.name != "manifest.json":
-            actual_files.add(str(candidate.relative_to(run_root)))
+        relative = candidate.relative_to(run_root).as_posix()
+        if candidate.is_file() and relative != "manifest.json":
+            actual_files.add(relative)
             total_bytes += candidate.stat().st_size
             if len(actual_files) > MAX_RAW_ARTIFACTS or total_bytes > MAX_EVIDENCE_BYTES:
                 raise EvidenceVerificationError("evidence archive exceeds its file-count or byte limit")
@@ -94,6 +108,33 @@ def verify_raw_artifacts(run_root: Path, manifest: dict[str, Any]) -> None:
             raise EvidenceVerificationError(f"raw file escapes its evidence directory: {relative}") from error
         if not isinstance(expected, str) or sha256(path) != expected:
             raise EvidenceVerificationError(f"raw-file hash mismatch: {relative}")
+
+
+def verify_compile_manifest(
+    path: Path, expected_sha256: str, raw_hashes: dict[str, Any],
+    expected_replay_bytes: bytes,
+) -> dict[str, Any]:
+    """Bind the archived compile plan to both the run hashes and fresh replay."""
+    if (not isinstance(expected_sha256, str)
+            or raw_hashes.get("compile-manifest.json") != expected_sha256):
+        raise EvidenceVerificationError(
+            "compile manifest is not bound to raw-file and run provenance",
+        )
+    try:
+        raw = read_bounded_regular_bytes(path, 32 * 1024 * 1024)
+    except (OSError, ValueError) as error:
+        raise EvidenceVerificationError("compile manifest is missing, unsafe or oversized") from error
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise EvidenceVerificationError("compile manifest hash disagrees with run provenance")
+    try:
+        parsed = loads_strict(raw)
+    except ValueError as error:
+        raise EvidenceVerificationError("compile manifest has invalid or ambiguous JSON") from error
+    if raw != expected_replay_bytes:
+        raise EvidenceVerificationError(
+            "compile manifest differs from independent source, adapter and EngineIR replay",
+        )
+    return parsed
 
 
 def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], engine_root: Path) -> None:
@@ -154,7 +195,8 @@ def verify_engine_identity(manifest: dict[str, Any], inventory: dict[str, Any], 
         raise EvidenceVerificationError("engine identity fingerprint does not match the pinned binaries")
 
 
-def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path) -> dict[str, Any]:
+def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path,
+                    *, expected_run_id: str | None = None) -> dict[str, Any]:
     if manifest_path.is_symlink():
         raise EvidenceVerificationError("evidence manifest cannot be a symlink")
     manifest_path = manifest_path.resolve(strict=True)
@@ -174,8 +216,18 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("evidence manifest must be a JSON object")
     manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if manifest.get("schemaVersion") != 2 or manifest.get("verifierVersion") != "r0-3":
+    if (type(manifest.get("schemaVersion")) is not int
+            or manifest["schemaVersion"] != 3
+            or manifest.get("verifierVersion") != "r0-5"):
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
+    run_id = manifest.get("runId")
+    if run_id is not None and (not isinstance(run_id, str)
+                               or not re.fullmatch(r"[a-f0-9]{32}", run_id)):
+        raise EvidenceVerificationError("evidence run ID is malformed")
+    if expected_run_id is not None and (
+            not re.fullmatch(r"[a-f0-9]{32}", expected_run_id)
+            or run_id != expected_run_id):
+        raise EvidenceVerificationError("evidence run ID does not match the expected product run")
     status = manifest.get("status")
     if not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES or manifest.get("exitCode") != 0:
         raise EvidenceVerificationError("evidence is not an independently verifiable completed engine result")
@@ -223,6 +275,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     source_document_path = checked_file("source-document.json", manifest.get("sourceDocumentSha256"))
     source_expectations_path = checked_file("source-expectations.json", manifest.get("sourceExpectationsSha256"))
     ini_path = checked_file("omnetpp.ini", manifest.get("iniSha256"))
+    compile_manifest_sha = manifest.get("compileManifestSha256")
+    if not isinstance(compile_manifest_sha, str):
+        raise EvidenceVerificationError("compile manifest hash is missing from run provenance")
+    compile_manifest_path = checked_file("compile-manifest.json", compile_manifest_sha)
     ned_paths = [path for path in run_root.rglob("*.ned") if not path.is_symlink() and sha256(path) == manifest.get("nedSha256")]
     if len(ned_paths) != 1:
         raise EvidenceVerificationError("generated NED file is missing, duplicated, or changed")
@@ -232,6 +288,32 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     source_expectations = json.loads(source_expectations_path.read_text(encoding="utf-8"))
     if source_document != document or source_expectations != expectations:
         raise EvidenceVerificationError("archived input files do not match the compiled document and expectations")
+    probe_binding = manifest.get("probeSourceBinding")
+    probe_source_sha = manifest.get("probeSourceDocumentSha256")
+    probe_source_name = "probe-source-document.json"
+    if probe_binding is None:
+        if probe_source_sha is not None or probe_source_name in raw_names:
+            raise EvidenceVerificationError("probe source archive has no typed transformation receipt")
+    else:
+        if not isinstance(probe_binding, dict):
+            raise EvidenceVerificationError("probe source transformation receipt is malformed")
+        raw_probe_sha = manifest["rawFilesSha256"].get(probe_source_name)
+        if not isinstance(raw_probe_sha, str) or raw_probe_sha != probe_source_sha:
+            raise EvidenceVerificationError("probe source archive hash is not bound to raw-file evidence")
+        if (probe_binding.get("kernelEventlogRequested") is not True
+                or manifest.get("kernelEventlogRequested") is not True
+                or probe_binding.get("pcapCaptureRequested")
+                is not manifest.get("pcapCaptureRequested", False)):
+            raise EvidenceVerificationError("probe source receipt differs from native capture options")
+        probe_source_path = checked_file(probe_source_name, probe_source_sha)
+        try:
+            probe_source = loads_strict(read_bounded_regular_bytes(
+                probe_source_path, MAX_PROBE_SOURCE_BYTES))
+            validate_probe_source_binding(probe_source, document, inventory, probe_binding)
+        except (ValueError, TypeError, KeyError) as error:
+            raise EvidenceVerificationError(
+                "probe source cannot reproduce the engine candidate: " + str(error)
+            ) from error
     scenario_binding = bind_scenario_sources(
         document.get("id"),
         manifest.get("sourceDocumentSha256"),
@@ -240,13 +322,18 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     )
     if manifest.get("scenarioBinding") != scenario_binding:
         raise EvidenceVerificationError("scenario provenance does not match the trusted catalogue binding")
+    repair_constraints = None
     if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
         definition = next(s for s in catalogue["scenarios"] if s["id"] == scenario_binding["catalogId"])
         try:
-            validate_repair_candidate(definition, document, root=ROOT, inventory=inventory)
+            repair_constraints = validate_repair_candidate(
+                definition, document, root=ROOT, inventory=inventory,
+            )
         except (ValueError, KeyError, TypeError) as error:
             raise EvidenceVerificationError("repair constraints did not replay: " + str(error)) from error
+    if manifest.get("repairConstraints") != repair_constraints:
+        raise EvidenceVerificationError("repair constraint report does not match independent v3 replay")
     if document_seed(document) != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
@@ -320,6 +407,12 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     generated = compile_document(
         document, inventory, record_eventlog=eventlog_flag,
         record_pcap=pcap_requested, record_wifi_pcap=wifi_requested)
+    archived_compile_manifest = verify_compile_manifest(
+        compile_manifest_path, compile_manifest_sha,
+        manifest["rawFilesSha256"], generated.compile_manifest_bytes,
+    )
+    if generated.compile_manifest != archived_compile_manifest:
+        raise EvidenceVerificationError("compile manifest parsed object differs from independent replay")
     if manifest.get("wifiPcapCaptures", []) != list(generated.wifi_pcap_captures):
         raise EvidenceVerificationError("Wi-Fi PCAP capture sources differ from the compiled network")
     if manifest.get("wifiPcapError") is not None:
@@ -351,6 +444,25 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
     log = log_path.read_text(encoding="utf-8", errors="replace")
+    live = manifest.get("liveControl")
+    if {"native-control.tsv", "libSimLiveScheduler.so"} & raw_names or live is not None:
+        if not isinstance(live, dict) or manifest.get("liveControlError") is not None:
+            raise EvidenceVerificationError("incomplete native live control evidence")
+        journal = checked_file("native-control.tsv", manifest["rawFilesSha256"].get("native-control.tsv"))
+        library = checked_file("libSimLiveScheduler.so", live.get("librarySha256"))
+        network = profile(document, generated, live.get("runId"))
+        if "SIM_LIVE_BINDING=" + network["binding"] + " " not in manifest["command"]:
+            raise EvidenceVerificationError("live run identity differs from launch")
+        expected = {"scheduler": SCHEDULER, "runId": live.get("runId"),
+                    "librarySha256": sha256(library),
+                    **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL), network)}
+        if (live != expected or not isinstance(live.get("runId"), str)
+                or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
+                or "--scheduler-class=" + SCHEDULER not in manifest["command"]
+                or not re.search(r"calling init: [^\n]+/libSimLiveScheduler\.so\s*$",
+                                 log, re.MULTILINE)):
+            raise EvidenceVerificationError("native live control observations differ from the journal")
+
     recomputed_log = evaluate_log_assertions(expectations, log)
     expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)
     if recomputed_log != manifest.get("logAssertions") or expected_status != manifest["status"]:
@@ -408,8 +520,11 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
                 raise EvidenceVerificationError(f"product extension NED source hash mismatch: {ned_type}")
     return {
         "manifestSha256": manifest_sha256,
+        "sourceDocumentContentSha256": canonical_json_sha256(source_document),
+        "assertionResultsSha256": canonical_json_sha256(recomputed),
         "verified": True,
         "status": manifest["status"],
+        "runId": manifest.get("runId"),
         "commitSha": manifest["commitSha"],
         "seed": manifest["seed"],
         "inetLibrarySha256": manifest["inetLibrarySha256"],
@@ -427,9 +542,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("manifest", type=Path, help="scenario run manifest.json")
     parser.add_argument("--inventory", type=Path, default=ROOT / "capabilities" / "inet-4.7.0.json")
     parser.add_argument("--engine-root", type=Path, default=Path(os.environ["SIM_ENGINE_ROOT"]) if os.environ.get("SIM_ENGINE_ROOT") else Path("/workspace/Sim-engine"))
+    parser.add_argument("--run-id", help="Expected owning product run ID for run-bound replay.")
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(verify_evidence(args.manifest, args.inventory, args.engine_root), indent=2, ensure_ascii=False))
+        print(json.dumps(verify_evidence(
+            args.manifest, args.inventory, args.engine_root,
+            expected_run_id=args.run_id), indent=2, ensure_ascii=False))
     except (EvidenceVerificationError, OSError, KeyError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
         print(f"Evidence rejected: {error}", file=sys.stderr)
         return 1

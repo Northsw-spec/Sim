@@ -11479,8 +11479,8 @@
     "nedFileCount": 1262,
     "sharedLibrary": {
       "path": "src/libINET.so",
-      "sha256": "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096",
-      "sizeBytes": 220970984
+      "sha256": "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0",
+      "sizeBytes": 221040064
     },
     "sourceCommit": "dfe270b21f38856874e3ba50ef964bd557e4bb99",
     "sourceCommitPrefix": "dfe270b21f",
@@ -11492,7 +11492,7 @@
   },
   "engineArtifacts": {
     "activateScriptSha256": "1e8716da5103f87cc0c2855bd10eda285b88ab0f90d0f8274de8ae6b1de0d215",
-    "inetLibrarySha256": "89dc037f8cce599ac74d0e84b1f7ce5a212fd87e1de7278fc8906b82caf45096",
+    "inetLibrarySha256": "4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0",
     "omnetppBuild": "260506-2cf25223fe",
     "omnetppVersion": "6.4.0",
     "oppEnvPath": "opp-env-venv/bin/opp_env",
@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
+      "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDhcpv6Information.ned",
+      "nedSourceSha256": "8efa93d97f7d966948b909be3bdf5b19e4e0775672602044b2902dc6a72eb923",
+      "scope": "Bounded native DHCPv6 Information-request/Reply DNS option; no address leases or relay.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDhcpv6Information",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/StpResultRecorder.cc",
       "cppSourceSha256": "ff1105e5cd6274797e54d1a364f9495e6e2b24d5def59b3900355583ac97d1cd",
       "extension": "SimStpObserver",
@@ -11525,11 +11537,11 @@
       "type": "sim.observers.StpResultRecorder",
       "verification": {
         "limit": "INET 4.7.0 RSTP ring behavior only; this does not establish full IEEE conformance.",
-        "negativeControl": "tests/fixtures/g3/rstp-disabled-loop-control.json",
+        "negativeControl": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.json",
         "negativeExpectations": "tests/fixtures/g3/rstp-disabled-loop-control.expected.json",
         "observerSampleTime": "8s",
         "positiveExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
-        "positiveScenario": "tests/fixtures/g3/rstp-ring.json"
+        "positiveScenario": "tests/fixtures/v3/scenarios/g3/rstp-ring.json"
       },
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
@@ -11555,6 +11567,54 @@
       "scope": "Bounded DHCPv4 DORA, T1 renewal, and one source-owned server-link outage with native T2 rebinding. Native finish() emits T1/T2 request and accepted-ACK counters plus exact IPv4 read from the bound INET interface; concurrent clients require distinct bound addresses. ENGINE_REVALIDATION_REQUIRED remains until native acceptance passes; lease expiry and full RFC 2131 behavior remain unverified.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.Rfc2131DhcpClient",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDhcpv6IaNa.ned",
+      "nedSourceSha256": "abf1ccaac77a3ab26159315ffec446f44d5ff0f154dd0a137832a28a62cd59b5",
+      "scope": "Bounded direct DHCPv6 IA_NA SARR with native DAD and optional single T1/T2 renewal or expiry cycle.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDhcpv6IaNa",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "extension": "SimDhcpv6",
+      "kind": "module",
+      "nedSource": "sim/observers/SimIpv6NetworkLayer.ned",
+      "nedSourceSha256": "ef748c4172f6a7a3fd428982126798436a1063b44146eccf16337eeebf955ab9",
+      "scope": "Host IPv6 stack with source-owned native DAD entry.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpv6NetworkLayer",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
+      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "extension": "SimDhcpv6",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimIpv6NeighbourDiscovery.ned",
+      "nedSourceSha256": "88812a0160685727f5fbe15a3c8c5c9dd221f0e1de2465d85fb0612e466708cb",
+      "scope": "INET neighbour discovery with a public DHCPv6 DAD entry.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpv6NeighbourDiscovery",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimDns.cc",
+      "cppSourceSha256": "a6a09d4eca2e29a522725fa2e6a4f6a87e3d46249b581fa03885f60c0eeb456d",
+      "extension": "SimDns",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimDns.ned",
+      "nedSourceSha256": "d4f06a5003958b75bdb745f888f621e92c2f7725d943e7c05b84dbe712e07af0",
+      "scope": "Bounded DNS A query and authoritative UDP/IPv4 server over one direct Ethernet link; positive A answer and NXDOMAIN only. No recursion, cache, zone transfer, TCP fallback, or other resource-record types.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimDns",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],

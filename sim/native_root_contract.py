@@ -20,10 +20,6 @@ _PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,3}\Z")
 _SLOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _LITERAL_TYPE = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"\Z')
 _CAPTURE_PARAMETERS = frozenset({"recordpcap", "numpcaprecorders"})
-_NATIVE_ICMP_ROOT = "inet.networks.ethernet.LinearNetwork"
-_NATIVE_ICMP_HOST = "inet.node.inet.StandardHost"
-_NATIVE_ICMP_PING = "inet.applications.pingapp.PingApp"
-_NATIVE_ICMP_APP_LAYER = "inet.node.base.ApplicationLayerNodeBase"
 
 
 @dataclass(frozen=True)
@@ -49,70 +45,22 @@ class NativeRootModuleBinding:
         return result
 
 @dataclass(frozen=True)
-class NativeIcmpProbe:
-    source: str
-    destination: str
-    count: int
-    source_hashes: tuple[str | None, str | None, str | None]
+class NativeRootApplication:
+    """Protocol-neutral typed application claim attached to a native root."""
+    identity: str
+    kind: str
+    kind_version: int
+    module_path: str
+    data: Mapping[str, Any]
 
     def fingerprint(self) -> dict[str, Any]:
-        return {"source": self.source, "destination": self.destination,
-                "count": self.count, "sourceSha256": list(self.source_hashes)}
-
-
-def validate_native_icmp_probes(
-    root_type: str, raw: Any, children: Mapping[str, Mapping[str, Any]],
-) -> None:
-    """Bounded two-source native PingApp plan; each host owns at most one app."""
-    if type(raw) is not list or not 1 <= len(raw) <= 2:
-        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
-                            "native ICMP probes require a list of 1-2 host plans")
-    seen: set[str] = set()
-    for probe in raw:
-        validate_native_icmp_probe(root_type, probe, children)
-        if probe["source"] in seen:
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                                "only one native PingApp may own each host's numApps")
-        seen.add(probe["source"])
-
-
-def validate_native_icmp_probe(root_type: str, raw: Any,
-                               children: Mapping[str, Mapping[str, Any]]) -> None:
-    """Only explicit PingApp through pinned StandardHost app[numApps] is supported."""
-    if root_type != _NATIVE_ICMP_ROOT:
-        raise DocumentError("UNSUPPORTED_NATIVE_ICMP_PROBE",
-                            "typed native ICMP requires Ethernet LinearNetwork")
-    if not isinstance(raw, Mapping) or set(raw) != {"source", "destination", "count"}:
-        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
-                            "native ICMP requires source, destination and count")
-    source, destination, count = raw["source"], raw["destination"], raw["count"]
-    if (type(source) is not str or type(destination) is not str
-            or source not in {"client", "server"} or destination not in {"client", "server"}
-            or source == destination or type(count) is not int or not 1 <= count <= 16):
-        raise DocumentError("INVALID_NATIVE_ICMP_PROBE",
-                            "native ICMP requires two distinct pinned hosts and 1-16 packets")
-    if "numApps" in children.get(source, {}):
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                            "native PingApp owns source.numApps")
-    for slot in (source, destination):
-        if resolve_native_direct_child(root_type, slot) != _NATIVE_ICMP_HOST:
-            raise DocumentError("UNVERIFIED_ROOT_CHILD", "native ICMP endpoint is not StandardHost")
-    models = _catalogue_models()
-    host, app_base, ping = (models[_NATIVE_ICMP_HOST],
-                            models[_NATIVE_ICMP_APP_LAYER], models[_NATIVE_ICMP_PING])
-    if (not any(row["type"] == _NATIVE_ICMP_APP_LAYER for row in host["sourceLineage"])
-            or not any(row["name"] == "app" and row["vectorSizeExpression"] == "numApps"
-                       and row["likeType"] == "IApp" and row["type"] is None
-                       for row in app_base["direct"]["submodules"])
-            or "IApp" not in ping["direct"]["implements"]):
-        raise DocumentError("MODEL_SOURCE_DRIFT", "native PingApp slot/source contract changed")
-    for name, kind, unit in (("destAddr", "string", None),
-                             ("count", "int", None),
-                             ("startTime", "double", "s"),
-                             ("sendInterval", "double", "s")):
-        parameter = ping["effective"]["parameters"].get(name)
-        if parameter is None or parameter["type"] != kind or parameter["unit"] != unit:
-            raise DocumentError("MODEL_SOURCE_DRIFT", "native PingApp parameter schema changed")
+        return {
+            "id": self.identity,
+            "kind": self.kind,
+            "kindVersion": self.kind_version,
+            "modulePath": self.module_path,
+            "data": copy.deepcopy(self.data),
+        }
 
 
 @dataclass(frozen=True)
@@ -122,8 +70,7 @@ class EngineNativeRoot:
     source_contract_sha256: str | None
     parameters: Mapping[str, Any]
     module_bindings: tuple[NativeRootModuleBinding, ...] = ()
-    icmp_probe: NativeIcmpProbe | None = None
-    icmp_probes: tuple[NativeIcmpProbe, ...] = ()
+    applications: tuple[NativeRootApplication, ...] = ()
 
     def stable_fingerprint(self) -> dict[str, Any]:
         result = {
@@ -137,11 +84,9 @@ class EngineNativeRoot:
                 binding.fingerprint()
                 for binding in sorted(self.module_bindings, key=lambda x: x.slot)
             ]
-        if self.icmp_probe is not None:
-            result["icmpProbe"] = self.icmp_probe.fingerprint()
-        if self.icmp_probes:
-            result["icmpProbes"] = [
-                probe.fingerprint() for probe in sorted(self.icmp_probes, key=lambda x: x.source)
+        if self.applications:
+            result["applications"] = [
+                app.fingerprint() for app in sorted(self.applications, key=lambda x: x.identity)
             ]
         return result
 
@@ -302,28 +247,14 @@ def native_root_from_graph(
             slot, model_type, source_hashes.get(model_type),
             copy.deepcopy(parameters), steps,
         ))
-    if "icmpProbe" in root and "icmpProbes" in root:
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                            "legacy and multi-probe native ICMP cannot be combined")
-    hashes = (source_hashes.get(_NATIVE_ICMP_PING),
-              source_hashes.get(_NATIVE_ICMP_APP_LAYER),
-              source_hashes.get(_NATIVE_ICMP_HOST))
-    def make_probe(item: Mapping[str, Any]) -> NativeIcmpProbe:
-        return NativeIcmpProbe(item["source"], item["destination"], item["count"], hashes)
-
-    probe = None
-    if "icmpProbe" in root:
-        item = root["icmpProbe"]
-        validate_native_icmp_probe(root["nedType"], item, authored)
-        probe = make_probe(item)
-    probes: tuple[NativeIcmpProbe, ...] = ()
-    if "icmpProbes" in root:
-        validate_native_icmp_probes(root["nedType"], root["icmpProbes"], authored)
-        probes = tuple(make_probe(item) for item in root["icmpProbes"])
+    applications = tuple(NativeRootApplication(
+        app["id"], app["kind"], app["kindVersion"], app["modulePath"],
+        copy.deepcopy(app["data"]),
+    ) for app in root.get("applications", ()))
     return EngineNativeRoot(
         root["nedType"], root["modelContract"],
         source_hashes.get(root["nedType"]),
-        copy.deepcopy(root.get("parameters", {})), tuple(bindings), probe, probes,
+        copy.deepcopy(root.get("parameters", {})), tuple(bindings), applications,
     )
 
 
@@ -393,33 +324,32 @@ def validate_native_root_ir(root: EngineNativeRoot, inventory: Mapping[str, Any]
             if binding.source_contract_sha256 != model["genericSourceContractSha256"]:
                 raise DocumentError("MODEL_SOURCE_DRIFT", "native child source lineage changed")
             _validate_generic_parameters(model, binding.parameters)
-    if root.icmp_probe is not None and root.icmp_probes:
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
-                            "legacy and multi-probe native ICMP cannot be combined")
-    if type(root.icmp_probes) is not tuple:
-        raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "IR probes must be an immutable tuple")
-    all_probes = (() if root.icmp_probe is None else (root.icmp_probe,)) + root.icmp_probes
-    if root.icmp_probes:
-        if not 1 <= len(root.icmp_probes) <= 2:
-            raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "1-2 native ICMP sources supported")
-        if len({probe.source for probe in root.icmp_probes
-                if isinstance(probe, NativeIcmpProbe)}) != len(root.icmp_probes):
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "duplicate source host PingApp")
-    for probe in all_probes:
-        if not isinstance(probe, NativeIcmpProbe):
-            raise DocumentError("INVALID_NATIVE_ICMP_PROBE", "invalid IR probe")
-        validate_native_icmp_probe(root.ned_type, {
-            "source": probe.source, "destination": probe.destination,
-            "count": probe.count,
-        }, authored_bindings)
-        if inventory is not None:
-            for index, model_type in enumerate((
-                _NATIVE_ICMP_PING, _NATIVE_ICMP_APP_LAYER, _NATIVE_ICMP_HOST,
-            )):
-                model = get_generic_model_contract(model_type, inventory)
-                if probe.source_hashes[index] != model["genericSourceContractSha256"]:
-                    raise DocumentError("MODEL_SOURCE_DRIFT",
-                                        "native PingApp source hash changed")
+    if type(root.applications) is not tuple or len(root.applications) > MAX_NATIVE_CHILDREN:
+        raise DocumentError("INVALID_ROOT_APPLICATION", "native root applications must be immutable")
+    from .v3_structure import _id, _kind
+    from .json_contract import check_json_complexity
+    application_ids: set[str] = set()
+    for application in root.applications:
+        if (not isinstance(application, NativeRootApplication)
+                or type(application.kind_version) is not int
+                or not 1 <= application.kind_version <= 65535
+                or not isinstance(application.data, Mapping)
+                or len(application.data) > 256):
+            raise DocumentError("INVALID_ROOT_APPLICATION", "malformed native root application")
+        _id(application.identity, "$.simulation.nativeRoot.applications.id")
+        _kind(application.kind, "$.simulation.nativeRoot.applications.kind")
+        try:
+            check_json_complexity(application.data)
+        except ValueError as error:
+            raise DocumentError("INVALID_ROOT_APPLICATION",
+                                "native root application data is not bounded JSON") from error
+        if application.identity in application_ids:
+            raise DocumentError("DUPLICATE_ID", "duplicate native root application identity")
+        application_ids.add(application.identity)
+        resolve_native_module_path(
+            root.ned_type, application.module_path,
+            root_parameters=root.parameters, module_parameters=authored_bindings,
+        )
 
 
 def _validate_direct_parameter(key: Any, value: Any) -> None:

@@ -9,8 +9,6 @@ compiled. No Python network simulation takes place here.
 from __future__ import annotations
 
 import copy
-import json
-import re
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
@@ -23,27 +21,21 @@ if TYPE_CHECKING:
 from .domain import (
     MAX_DOCUMENT_DEVICES, MAX_DOCUMENT_INTERFACES,
     MAX_DOCUMENT_LINKS, TIME_RE,
-    validate_document,
 )
+from .json_contract import check_json_complexity
 from .v3_structure import Records, _error, _id, _kind, _mapping, _reference_id, _shape, _unique
 from .v3_topology import validate_topology
 from .fact_schema import (
-    KIND_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
-    _check_field_schema, _field, load_fact_catalogue,
+    KIND_RE, ROLE_RE, MAX_FIELD_SCHEMA_DEPTH, SUPPORTED_FIELD_TYPES,
+    _check_field_schema, _field, field_identity, load_fact_catalogue,
 )
-# Stable ingress API remains here while migration is a separate layer.
-from .v3_migration import (
-    MIGRATION_COLLECTIONS, _legacy_topology, migrate_v1_to_v3, migrate_v2_to_v3,
-)
-
 ROOT = Path(__file__).resolve().parents[1]
 FACT_SCHEMAS_PATH = ROOT / "capabilities" / "fact-model-v3.json"
-ROLE_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$")
 MAX_GRAPH_FACTS = 50_000
 MAX_GRAPH_REFS = 100_000
 
 
-def _schema_catalogue() -> dict[str, Any]:
+def load_current_fact_catalogue() -> dict[str, Any]:
     """Resolve the current schema path on every call (also for test fixtures)."""
     return load_fact_catalogue(FACT_SCHEMAS_PATH)
 
@@ -55,7 +47,7 @@ def _validate_fact(
     role_targets: dict[tuple[str, str], list[str]],
     path: str,
 ) -> None:
-    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId", "sourceIdentity"}, path)
+    _shape(fact, {"id", "kind", "kindVersion", "data", "references"}, {"ownerId"}, path)
     kind = _kind(fact["kind"], path + ".kind")
     if type(fact["kindVersion"]) is not int or fact["kindVersion"] < 1 or fact["kindVersion"] > 65535:
         _error("INVALID_FACT_VERSION", "kindVersion must be positive bounded integer", path)
@@ -86,8 +78,7 @@ def _validate_fact(
             value_key = (schema_key, ",".join(group))
             # Canonical, JSON-safe uniqueness works for both scalar and
             # structured schema fields; dict/list values must not crash the API.
-            signature = tuple(json.dumps(data.get(key), sort_keys=True,
-                                         ensure_ascii=False, separators=(",", ":"))
+            signature = tuple(field_identity(data.get(key), fields.get(key))
                               for key in group)
             if signature in unique_values[value_key]:
                 _error("DUPLICATE_FACT", "fact uniqueness constraint violated", path)
@@ -133,16 +124,9 @@ def _validate_fact(
 def _index_document(value: Any) -> tuple[dict[str, Any], Records, Records, Records]:
     doc = _mapping(value, "$")
     _shape(doc, {"schemaVersion", "id", "revision", "elements", "relations", "facts",
-                 "simulation", "inetOverrides"}, {"provenance", "migrationMetadata"}, "$")
-    if doc["schemaVersion"] != 3:
+                 "simulation", "inetOverrides"}, {"provenance"}, "$")
+    if type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 3:
         _error("UNSUPPORTED_SCHEMA", "expected NetworkDocument version 3")
-    if "migrationMetadata" in doc:
-        metadata = _mapping(doc["migrationMetadata"], "$.migrationMetadata")
-        _shape(metadata, {"sourceSchemaVersion", "namingPolicy"}, set(), "$.migrationMetadata")
-        if (type(metadata["sourceSchemaVersion"]) is not int
-                or metadata["sourceSchemaVersion"] not in {1, 2}
-                or metadata["namingPolicy"] != "legacy-ordered-v1"):
-            _error("INVALID_MIGRATION_METADATA", "only explicit legacy naming migration is supported")
     _id(doc["id"], "$.id")
     if type(doc["revision"]) is not int or doc["revision"] < 0:
         _error("INVALID_REVISION", "invalid document revision")
@@ -205,7 +189,7 @@ def _validate_ownership(parents: dict[str, str], elements: Records, facts: Recor
 def _validate_facts(
     elements: Records, relations: Records, facts: Records, parents: dict[str, str],
 ) -> None:
-    catalogue = _schema_catalogue()
+    catalogue = load_current_fact_catalogue()
     unique_values: dict[tuple[str, str], set[tuple[Any, ...]]] = defaultdict(set)
     role_targets: dict[tuple[str, str], list[str]] = defaultdict(list)
     ref_count = sum(len(f["references"]) for f in facts.values() if isinstance(f.get("references"), list))
@@ -229,6 +213,10 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
 
     Unknown namespaced kinds are preservable, not asserted to be supported.
     """
+    try:
+        check_json_complexity(value)
+    except ValueError as error:
+        _error("RESOURCE_LIMIT", str(error))
     doc, elements, relations, facts = _index_document(value)
     parents = validate_topology(elements, relations)
     _validate_simulation(doc, inventory)
@@ -236,7 +224,7 @@ def validate_v3(value: Any, inventory: Mapping[str, Any] | None = None) -> dict[
     # Cross-fact source contracts are non-executable and protocol-owned.
     from .source_semantic_contracts import validate_source_semantic_contracts
     validate_source_semantic_contracts(doc)
-    # Validate native physical IR without the v1 validator or a legacy document.
+    # Validate native physical IR directly from the canonical v3 graph.
     # Unbound logical resources and contradictory *explicit* gate sizing
     # remain preservable source facts; final execution and compilation still
     # enforce all gate-size authority conflicts after adapter projection.
@@ -252,13 +240,28 @@ def project_v3_for_engine(
     document: Any, inventory: Mapping[str, Any],
     *, bindings: "Sequence[GraphBindingContract] | None" = None,
 ) -> "EngineIR":
-    doc = validate_v3(document, inventory)
-    from .binding_registry import project_v3_network
+    # Keep direct compiler clients on the same adapter-owned historical-source
+    # normalization and strict canonical validation path as the application.
+    from .domain import validate_document
+    doc = validate_document(document, inventory, bindings=bindings)
+    # Unknown source kinds can be preserved as documentation. Execution
+    # requires a registered source schema even when an adapter is supplied.
+    claimed = {fact["kind"] + "@" + str(fact["kindVersion"])
+               for fact in doc["facts"]}
+    root = doc.get("simulation", {}).get("nativeRoot") or {}
+    claimed.update(app["kind"] + "@" + str(app["kindVersion"])
+                   for app in root.get("applications", ()))
+    from .binding_registry import GRAPH_BINDINGS, GraphBindingContract, project_v3_network
+    registrations = GRAPH_BINDINGS if bindings is None else bindings
+    registered = {kind for item in registrations
+                  if type(item) is GraphBindingContract
+                  and type(item.kinds) is frozenset
+                  and type(item.native_root_app_kinds) is frozenset
+                  for kind in item.kinds | item.native_root_app_kinds}
+    missing = (claimed & registered) - load_current_fact_catalogue().keys()
+    if missing:
+        _error("INVALID_BINDING_REGISTRY",
+               "executable claims lack source schemas: " + ", ".join(sorted(missing)))
     from .engine_ir import EngineIR
     return project_v3_network(doc, EngineIR.from_graph(doc), inventory,
                               bindings=bindings)
-
-
-def project_v3_physical_only(document: Any, inventory: Mapping[str, Any]) -> dict[str, Any]:
-    """For exact v1 fixture roundtrip proof; *not* an executable endorsement."""
-    return validate_document(_legacy_topology(validate_v3(document, inventory)), inventory)

@@ -24,6 +24,11 @@ from .domain import validate_document
 from .json_contract import loads_strict
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
+PROJECT_BACKUP_FILE_RE = re.compile(r"^\.([0-9a-f]{32})\.bak$")
+PROJECT_JOURNAL_FILE_RE = re.compile(r"^\.([0-9a-f]{32})\.txn$")
+PROJECT_TRANSACTION_FILE_RE = re.compile(
+    r"^\.([0-9a-f]{32})\.([0-9a-f]{16})\.(?:tmp|bak)$"
+)
 PROJECT_SCHEMA_VERSION = 1
 MAX_PROJECT_BYTES = 4 * 1024 * 1024
 MAX_PROJECT_NAME_LENGTH = 120
@@ -39,14 +44,11 @@ def _finite_number(value: Any) -> bool:
 
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:
-    if document.get("schemaVersion") == 3:
-        # View-only coordinates are valid for every actual v3 graphical
-        # node, not merely physical INET devices. Generated NED groups and
-        # functional modules must remain freely draggable and persistable.
-        return {entry["id"] for entry in document["elements"]
-                if entry["kind"] in {"network.device", "network.module", "network.group"}}
-    key = "devices" if document.get("schemaVersion") == 2 else "modules"
-    return {entry["id"] for entry in document[key]}
+    # The durable project archive is v3-only, independent of HTTP callers.
+    if document.get("schemaVersion") != 3:
+        raise ValueError("project layout requires NetworkDocument v3")
+    return {entry["id"] for entry in document["elements"]
+            if entry["kind"] in {"network.device", "network.module", "network.group"}}
 
 
 def _project_layout(
@@ -203,6 +205,8 @@ class ProjectStoreMixin:
             raise ValueError("project name must be 1–120 printable characters")
 
         document = validate_document(project.get("document"), self.inventory)
+        if document["schemaVersion"] != 3:
+            raise ValueError("persisted projects must contain NetworkDocument v3")
         revision = document.get("revision")
         if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
             raise ValueError("persisted project document revision must be a positive integer")
@@ -232,14 +236,34 @@ class ProjectStoreMixin:
             os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
         )
         try:
-            for filename in os.listdir(directory_fd):
-                if not filename.endswith(".json"):
-                    continue
-                project_id = filename[:-5]
-                if not ID_RE.fullmatch(project_id):
-                    continue
+            names = os.listdir(directory_fd)
+            project_ids = {
+                filename[:-5] for filename in names
+                if filename.endswith(".json")
+                and ID_RE.fullmatch(filename[:-5])
+            }
+            # A process can die after staging a project transaction. Include
+            # its generated ID in recovery even if the final .json name was
+            # not published yet.
+            project_ids.update(
+                match.group(1) for filename in names
+                if (match := PROJECT_TRANSACTION_FILE_RE.fullmatch(filename))
+            )
+            project_ids.update(
+                match.group(1) for filename in names
+                if (match := PROJECT_BACKUP_FILE_RE.fullmatch(filename))
+            )
+            project_ids.update(
+                match.group(1) for filename in names
+                if (match := PROJECT_JOURNAL_FILE_RE.fullmatch(filename))
+            )
+            for project_id in sorted(project_ids):
+                filename = f"{project_id}.json"
                 try:
-                    project = self._read_project_at(directory_fd, filename, project_id)
+                    with self._project_transaction(project_id) as transaction_fd:
+                        project = self._read_project_at(
+                            transaction_fd, filename, project_id,
+                        )
                 except (KeyError, OSError, ValueError):
                     # A corrupt record is isolated from other valid projects.
                     # Details stay local to Load; list responses do not leak paths.
@@ -257,14 +281,10 @@ class ProjectStoreMixin:
     def load_project(self, project_id: str) -> dict[str, Any]:
         if not isinstance(project_id, str) or not ID_RE.fullmatch(project_id):
             raise KeyError("invalid project id")
-        directory_fd = os.open(
-            self.projects_root,
-            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
-        )
-        try:
-            project = self._read_project_at(directory_fd, f"{project_id}.json", project_id)
-        finally:
-            os.close(directory_fd)
+        with self._project_transaction(project_id) as directory_fd:
+            project = self._read_project_at(
+                directory_fd, f"{project_id}.json", project_id,
+            )
         return {
             "id": project["id"],
             "name": project["name"],
@@ -300,9 +320,14 @@ class ProjectStoreMixin:
     def _publish_project(self, directory_fd: int, project_id: str, raw: bytes, old_raw: bytes | None) -> dict[str, Any]:
         filename = f"{project_id}.json"
         temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
-        backup_name = f".{project_id}.{secrets.token_hex(8)}.bak" if old_raw is not None else None
+        # A stable backup and small transaction journal allow recovery without
+        # scanning every project's temporary files on each normal Load/Save.
+        backup_name = f".{project_id}.bak" if old_raw is not None else None
+        journal_name = f".{project_id}.txn"
         replaced = False
         preserve_backup = False
+        journal_written = False
+        commit_state_started = False
         try:
             self._write_at(directory_fd, temporary_name, raw)
             staged = self._read_project_bytes_at(directory_fd, temporary_name)
@@ -315,13 +340,38 @@ class ProjectStoreMixin:
                 # Make the rollback copy durable before replacing the old name.
                 os.fsync(directory_fd)
 
+            self._write_transaction_journal(
+                directory_fd, project_id,
+                {"version": 1, "state": "prepared", "hadPrevious": old_raw is not None},
+            )
+            journal_written = True
+
             os.replace(temporary_name, filename, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
             replaced = True
             os.fsync(directory_fd)
             # Validate the published name through the exact Load path before
             # the caller receives a successful Save response.
             published = self._read_project_at(directory_fd, filename, project_id)
+            # The replacement is durable before the journal switches to
+            # committed. Restart can distinguish interrupted publication from
+            # committed data whose backup cleanup was interrupted.
+            commit_state_started = True
+            self._write_transaction_journal(
+                directory_fd, project_id,
+                {"version": 1, "state": "committed", "hadPrevious": old_raw is not None},
+            )
         except BaseException as error:
+            if commit_state_started and journal_written:
+                try:
+                    self._write_transaction_journal(
+                        directory_fd, project_id,
+                        {"version": 1, "state": "prepared", "hadPrevious": old_raw is not None},
+                    )
+                except BaseException as journal_error:
+                    preserve_backup = backup_name is not None
+                    raise RuntimeError(
+                        "project save failed and its transaction journal could not be reset"
+                    ) from journal_error
             if replaced:
                 try:
                     if backup_name is not None:
@@ -333,6 +383,16 @@ class ProjectStoreMixin:
                 except BaseException as restore_error:
                     preserve_backup = backup_name is not None
                     raise RuntimeError("project save failed and the previous project could not be restored") from restore_error
+            if journal_written:
+                try:
+                    os.unlink(journal_name, dir_fd=directory_fd)
+                    os.fsync(directory_fd)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    # A prepared journal is safe to leave: restart recovery
+                    # uses hadPrevious to recognize an already-restored file.
+                    pass
             if backup_name is not None and not preserve_backup:
                 try:
                     os.unlink(backup_name, dir_fd=directory_fd)
@@ -345,15 +405,52 @@ class ProjectStoreMixin:
             except FileNotFoundError:
                 pass
 
+        # The committed journal is the durable commit record. Backup and
+        # journal removal are recoverable cleanup, not Save failure.
         if backup_name is not None:
             try:
                 os.unlink(backup_name, dir_fd=directory_fd)
-                # The new project was already durably committed above; a
-                # cleanup fsync failure can leave only an ignored backup name.
-                os.fsync(directory_fd)
-            except OSError:
+            except FileNotFoundError:
                 pass
+            except OSError:
+                return published
+            else:
+                # Persist backup removal while the committed journal still
+                # exists. A crash now leaves enough state to keep the new file.
+                try:
+                    os.fsync(directory_fd)
+                except OSError:
+                    return published
+        try:
+            os.unlink(journal_name, dir_fd=directory_fd)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return published
+        try:
+            os.fsync(directory_fd)
+        except OSError:
+            pass
         return published
+
+    def _write_transaction_journal(
+        self, directory_fd: int, project_id: str, state: dict[str, Any],
+    ) -> None:
+        journal_name = f".{project_id}.txn"
+        temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
+        raw = (json.dumps(state, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+        self._write_at(directory_fd, temporary_name, raw)
+        try:
+            os.replace(
+                temporary_name, journal_name,
+                src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
+            )
+            os.fsync(directory_fd)
+        finally:
+            try:
+                os.unlink(temporary_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
 
 
     def save_project_layout(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -412,6 +509,8 @@ class ProjectStoreMixin:
         if set(payload) - {"projectId", "baseRevision", "baseLayoutRevision", "name", "document", "viewLayout"}:
             raise ValueError("unsupported project fields")
         document = validate_document(payload.get("document"), self.inventory)
+        if document["schemaVersion"] != 3:
+            raise ValueError("new projects require NetworkDocument v3")
         name = payload.get("name", "Nytt nätverkslabb")
         if (
             not isinstance(name, str)
@@ -543,8 +642,50 @@ class ProjectStoreMixin:
             "viewLayout": project["viewLayout"],
         }
 
+    def _recover_project_transactions(self) -> None:
+        """One startup scan for interrupted transactions from old releases."""
+        directory_fd = os.open(
+            self.projects_root,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            names = os.listdir(directory_fd)
+        finally:
+            os.close(directory_fd)
+        project_ids = {
+            filename[:-5] for filename in names
+            if filename.endswith(".json") and ID_RE.fullmatch(filename[:-5])
+        }
+        project_ids.update(
+            match.group(1) for filename in names
+            if (match := PROJECT_TRANSACTION_FILE_RE.fullmatch(filename))
+        )
+        project_ids.update(
+            match.group(1) for filename in names
+            if (match := PROJECT_BACKUP_FILE_RE.fullmatch(filename))
+        )
+        project_ids.update(
+            match.group(1) for filename in names
+            if (match := PROJECT_JOURNAL_FILE_RE.fullmatch(filename))
+        )
+        transaction_names: dict[str, set[str]] = {}
+        for filename in names:
+            match = PROJECT_TRANSACTION_FILE_RE.fullmatch(filename)
+            if match:
+                transaction_names.setdefault(match.group(1), set()).add(filename)
+        for project_id in sorted(project_ids):
+            with self._project_transaction(
+                    project_id, include_legacy_backups=True,
+                    cleanup_orphan_temporaries=True,
+                    recovery_names=transaction_names.get(project_id, ())):
+                pass
+
     @contextmanager
-    def _project_transaction(self, project_id: str):
+    def _project_transaction(
+        self, project_id: str, *, include_legacy_backups: bool = False,
+        cleanup_orphan_temporaries: bool = False,
+        recovery_names: Any = (),
+    ):
         directory_fd = os.open(
             self.projects_root,
             os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
@@ -560,6 +701,12 @@ class ProjectStoreMixin:
             if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
                 raise RuntimeError("project lock is not a regular file")
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            self._recover_interrupted_project_transaction(
+                directory_fd, project_id,
+                include_legacy_backups=include_legacy_backups,
+                cleanup_orphan_temporaries=cleanup_orphan_temporaries,
+                recovery_names=recovery_names,
+            )
             yield directory_fd
         finally:
             if lock_fd >= 0:
@@ -568,3 +715,156 @@ class ProjectStoreMixin:
                 finally:
                     os.close(lock_fd)
             os.close(directory_fd)
+
+    def _recover_interrupted_project_transaction(
+        self, directory_fd: int, project_id: str, *,
+        include_legacy_backups: bool, cleanup_orphan_temporaries: bool,
+        recovery_names: Any,
+    ) -> None:
+        """Recover a locked project's interrupted atomic save, if present."""
+        backups: list[str] = []
+        journal_name = f".{project_id}.txn"
+        journal: dict[str, Any] | None = None
+        try:
+            os.stat(journal_name, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            raise RuntimeError("interrupted project journal cannot be inspected") from error
+        else:
+            try:
+                raw_journal = self._read_project_bytes_at(directory_fd, journal_name)
+                parsed_journal = loads_strict(raw_journal)
+            except (OSError, ValueError, KeyError) as error:
+                raise RuntimeError("interrupted project journal is unreadable") from error
+            if (not isinstance(parsed_journal, dict)
+                    or set(parsed_journal) != {"version", "state", "hadPrevious"}
+                    or type(parsed_journal.get("version")) is not int
+                    or parsed_journal["version"] != 1
+                    or parsed_journal.get("state") not in {"prepared", "committed"}
+                    or type(parsed_journal.get("hadPrevious")) is not bool):
+                raise RuntimeError("interrupted project journal has an unsupported contract")
+            journal = parsed_journal
+
+        stable_backup = f".{project_id}.bak"
+        try:
+            os.stat(stable_backup, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            raise RuntimeError("interrupted project backup cannot be inspected") from error
+        else:
+            backups.append(stable_backup)
+        temporaries: list[str] = []
+        if include_legacy_backups or cleanup_orphan_temporaries:
+            for name in recovery_names:
+                match = PROJECT_TRANSACTION_FILE_RE.fullmatch(name)
+                if not match or match.group(1) != project_id:
+                    continue
+                if name.endswith(".bak") and include_legacy_backups:
+                    backups.append(name)
+                elif name.endswith(".tmp") and cleanup_orphan_temporaries:
+                    temporaries.append(name)
+        backups = sorted(set(backups))
+        temporaries = sorted(set(temporaries))
+        if len(backups) > 1:
+            raise RuntimeError(
+                "multiple interrupted project backups require explicit recovery"
+            )
+        if journal is not None and journal["state"] == "prepared":
+            if journal["hadPrevious"]:
+                if backups:
+                    self._restore_interrupted_project_backup(
+                        directory_fd, project_id, backups[0],
+                    )
+                else:
+                    # A failed in-process rollback may have consumed the
+                    # backup while leaving its prepared journal behind.
+                    self._read_project_at(directory_fd, f"{project_id}.json", project_id)
+            else:
+                if backups:
+                    raise RuntimeError(
+                        "prepared first-save journal unexpectedly has a backup"
+                    )
+                try:
+                    os.unlink(f"{project_id}.json", dir_fd=directory_fd)
+                except FileNotFoundError:
+                    pass
+        elif journal is not None and journal["state"] == "committed":
+            if not journal["hadPrevious"] and backups:
+                raise RuntimeError(
+                    "committed first-save journal unexpectedly has a backup"
+                )
+            self._read_project_at(directory_fd, f"{project_id}.json", project_id)
+            for backup in backups:
+                try:
+                    os.unlink(backup, dir_fd=directory_fd)
+                except FileNotFoundError:
+                    pass
+                except OSError as error:
+                    raise RuntimeError("committed project backup could not be removed") from error
+            if backups:
+                try:
+                    os.fsync(directory_fd)
+                except OSError as error:
+                    raise RuntimeError(
+                        "committed project backup cleanup could not be made durable"
+                    ) from error
+        elif backups:
+            # Previous versions retained a backup only if rollback failed.
+            # In that format it is the authoritative previous version.
+            self._restore_interrupted_project_backup(directory_fd, project_id, backups[0])
+
+        if journal is not None:
+            try:
+                os.unlink(journal_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                raise RuntimeError("interrupted project journal could not be removed") from error
+
+        # A staged temporary is never a committed project. Once the lock has
+        # excluded another writer, remove only matching regular temp files.
+        for temporary in temporaries:
+            try:
+                info = os.stat(temporary, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            except OSError as error:
+                raise RuntimeError("interrupted project temporary cannot be inspected") from error
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_PROJECT_BYTES:
+                raise RuntimeError("interrupted project temporary is not a bounded regular file")
+            try:
+                os.unlink(temporary, dir_fd=directory_fd)
+            except OSError as error:
+                raise RuntimeError("interrupted project temporary could not be removed") from error
+        if backups or journal is not None or temporaries:
+            try:
+                os.fsync(directory_fd)
+            except OSError as error:
+                raise RuntimeError("interrupted project recovery could not be made durable") from error
+
+    def _restore_interrupted_project_backup(
+        self, directory_fd: int, project_id: str, backup: str,
+    ) -> None:
+        try:
+            info = os.stat(backup, dir_fd=directory_fd, follow_symlinks=False)
+        except OSError as error:
+            raise RuntimeError("interrupted project backup cannot be inspected") from error
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_PROJECT_BYTES:
+            raise RuntimeError("interrupted project backup is not a bounded regular file")
+        try:
+            raw = self._read_project_bytes_at(directory_fd, backup)
+            self._project_from_bytes(raw, project_id)
+        except (OSError, ValueError, KeyError) as error:
+            raise RuntimeError(
+                "interrupted project backup failed validation; both versions were preserved"
+            ) from error
+        try:
+            os.replace(
+                backup, f"{project_id}.json",
+                src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
+            )
+            os.fsync(directory_fd)
+        except OSError as error:
+            raise RuntimeError("interrupted project transaction could not be rolled back") from error

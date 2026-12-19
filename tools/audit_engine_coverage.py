@@ -10,6 +10,7 @@ This is evidence coverage, not Cisco or complete Packet Tracer fidelity.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -22,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.runner_protocol import MAX_MANIFEST_BYTES  # noqa: E402
+from sim.assess import validate_expectations  # noqa: E402
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -159,7 +161,7 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                     or len(ids) != len(set(ids))):
                 _fail("invalid suite case ID contract: " + name)
         # A count and a subset of named controls are not sufficient. Every
-        # real native native case across all 17 suites needs a pinned label.
+        # real native case needs a pinned label.
         all_ids = entry.get("allCaseIds")
         if (not isinstance(all_ids, list) or len(all_ids) != cases
                 or any(not isinstance(item, str) or not NAME.fullmatch(item)
@@ -296,6 +298,42 @@ def validate_contract(manifest: Mapping[str, Any]) -> tuple[dict[str, Any], ...]
                 _fail("native dual-source behavior case has a malformed source contract")
         elif multi is not None:
             _fail("native dual-source contract must belong to general INET suite")
+        root_controls = entry.get("requiredNativeRootCausalNegativeByCase")
+        if name == "v3-general-model-evidence":
+            identity = "general-linear-native-icmp-single-packet-control"
+            if (not isinstance(root_controls, dict)
+                    or set(root_controls) != {identity}
+                    or identity not in positive or identity not in all_ids
+                    or identity in negative | observation):
+                _fail("native-root causal negative control is missing or contradictory")
+            rule = root_controls[identity]
+            if (not isinstance(rule, dict) or set(rule) != {
+                    "baselineCaseId", "baselineCount", "count", "destination",
+                    "documentId", "moduleParameters", "nedType", "seed",
+                    "simTimeLimit", "source"}
+                    or rule["documentId"] != identity
+                    or rule["baselineCaseId"] != "general-linear-native-icmp-positive"
+                    or type(rule["baselineCount"]) is not int or rule["baselineCount"] != 3
+                    or type(rule["count"]) is not int or rule["count"] != 1
+                    or rule["nedType"] != "inet.networks.ethernet.LinearNetwork"
+                    or type(rule["seed"]) is not int or rule["seed"] != 17
+                    or rule["simTimeLimit"] != "4s"
+                    or rule["source"] != "client"
+                    or rule["destination"] != "server"
+                    or rule["moduleParameters"] != {}):
+                _fail("native-root causal control has an invalid paired source contract")
+            baseline = native_cases.get(rule["baselineCaseId"])
+            if (not isinstance(baseline, dict)
+                    or baseline.get("count") != rule["baselineCount"]
+                    or baseline.get("source") != rule["source"]
+                    or baseline.get("destination") != rule["destination"]
+                    or baseline.get("moduleParameters") != rule["moduleParameters"]
+                    or baseline.get("nedType") != rule["nedType"]
+                    or baseline.get("seed") != rule["seed"]
+                    or baseline.get("simTimeLimit") != rule["simTimeLimit"]):
+                _fail("native-root causal control baseline does not match the paired source")
+        elif root_controls is not None:
+            _fail("native-root causal control must belong to general INET suite")
         indexed[name] = entry
     sources = manifest.get("proofSourceSuiteIds")
     if (not isinstance(sources, list) or not sources
@@ -360,8 +398,13 @@ def _assert_native_root_source_case_contract(
         "nedType": rule["nedType"],
         "modelContract": "inet-ast-4.7.0",
         "parameters": {},
-        "icmpProbe": {"source": rule["source"],
-                      "destination": rule["destination"], "count": rule["count"]},
+        "applications": [{
+            "id": "native-icmp-" + rule["source"],
+            "kind": "network.traffic.icmp", "kindVersion": 2,
+            "modulePath": rule["source"],
+            "data": {"destinationModule": rule["destination"],
+                     "count": rule["count"]},
+        }],
     }
     if rule["moduleParameters"]:
         root["moduleParameters"] = rule["moduleParameters"]
@@ -405,7 +448,13 @@ def _assert_native_dual_source_case_contract(
                            "nedType": rule["nedType"],
                            "modelContract": "inet-ast-4.7.0",
                            "parameters": {},
-                           "icmpProbes": rule["probes"],
+                           "applications": [{
+                               "id": "native-icmp-" + probe["source"],
+                               "kind": "network.traffic.icmp", "kindVersion": 2,
+                               "modulePath": probe["source"],
+                               "data": {"destinationModule": probe["destination"],
+                                        "count": probe["count"]},
+                           } for probe in rule["probes"]],
                        }},
         "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
     }
@@ -426,6 +475,64 @@ def _assert_native_dual_source_case_contract(
     ]
     if actual != expected_scalars:
         _fail("native dual-source PingApp scalar proof source/threshold drift: " + identity)
+
+
+def _assert_native_root_causal_negative_case_contract(
+    case: Mapping[str, Any], document: Mapping[str, Any],
+    baseline_document: Mapping[str, Any], rule: Mapping[str, Any],
+) -> None:
+    """Prove one adapter-owned count change yields exactly one real packet."""
+    identity = rule["documentId"]
+    expected = {
+        "schemaVersion": 3, "id": identity, "revision": 0,
+        "elements": [], "relations": [], "facts": [],
+        "simulation": {"seed": 17, "simTimeLimit": "4s", "nativeRoot": {
+            "nedType": "inet.networks.ethernet.LinearNetwork",
+            "modelContract": "inet-ast-4.7.0", "parameters": {},
+            "applications": [{
+                "id": "native-icmp-client", "kind": "network.traffic.icmp",
+                "kindVersion": 2, "modulePath": "client",
+                "data": {"destinationModule": "server", "count": 1},
+            }],
+        }},
+        "inetOverrides": {"status": "NO_OVERRIDES", "settings": []},
+    }
+    if document != expected or case.get("documentId") != identity:
+        _fail("native-root causal negative source document changed: " + identity)
+    paired = copy.deepcopy(baseline_document)
+    paired["id"] = identity
+    paired["simulation"]["nativeRoot"]["applications"][0]["data"]["count"] = 1
+    if paired != document:
+        _fail("native-root causal control changed more than PingApp count: " + identity)
+    assertions = case.get("assertions")
+    if (not isinstance(assertions, list) or len(assertions) != 2
+            or any(not isinstance(item, dict) for item in assertions)):
+        _fail("native-root causal control needs exactly two raw counter assertions: " + identity)
+    try:
+        validate_expectations({
+            "schemaVersion": 1,
+            "assertions": [{
+                "moduleId": item.get("moduleId"),
+                **({"moduleSuffix": item["moduleSuffix"]}
+                   if "moduleSuffix" in item else {}),
+                "scalar": item.get("scalar"), "operator": item.get("operator"),
+                "value": item.get("expected"),
+            } for item in assertions],
+        })
+    except (TypeError, ValueError) as error:
+        _fail("native-root causal assertion violates the product scalar evaluator: "
+              + str(error))
+    expected_scalars = [
+        {"moduleId": "client", "moduleSuffix": "app[0]",
+         "scalar": scalar, "operator": "=", "expected": 1}
+        for scalar in ("pingTxSeq:count", "pingRxSeq:count")
+    ]
+    actual = [
+        {key: item.get(key) for key in expected_scalars[0]}
+        for item in assertions if isinstance(item, dict)
+    ] if isinstance(assertions, list) else []
+    if actual != expected_scalars:
+        _fail("native-root causal control lacks exact one-packet raw assertions: " + identity)
 
 
 def _can_prove_fact_kind(
@@ -634,12 +741,134 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 case["id"] = identity
             _check_case(case, commit, observation_only=identity in observation_only)
             _check_original_raw(case, commit, original_manifests)
+            # Replay the native IPv6 packet proof from the original, SHA-checked
+            # capture rather than trusting a summary written by the suite.
+            if name == "v3-ipv6-evidence":
+                from sim.pcap_ndp import verify_ipv6_observations, verify_ipv6_routing, verify_ipv6_slaac
+                from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
+                cases6 = {"ipv6-nd-onlink": (False, False), "ipv6-isolated-prefix": (False, True),
+                          "ipv6-routed-positive": (True, False), "ipv6-routed-no-return": (True, True)}
+                slaac = {"ipv6-slaac-positive": True, "ipv6-slaac-no-autonomous": False}
+                document = _json(folder / identity / "document.json")
+                original = original_manifests[case["manifestSha256"]]
+                if identity in slaac:
+                    expected_doc = ipv6_slaac_document(autonomous=slaac[identity])
+                    if document != expected_doc:
+                        _fail("SLAAC evidence source differs from the reviewed fixture")
+                    observations = verify_ipv6_slaac(original.parent, _json(original), document, slaac[identity])
+                else:
+                    if identity not in cases6:
+                        _fail("unknown IPv6 evidence case")
+                    routed, isolated = cases6[identity]
+                    expected_doc = (ipv6_routed_document(missing_return=isolated) if routed
+                                    else ipv6_document(isolated=isolated))
+                    if document != expected_doc:
+                        _fail("IPv6 evidence source differs from the reviewed fixture")
+                    verify = verify_ipv6_routing if routed else verify_ipv6_observations
+                    observations = verify(original.parent, _json(original), document, not isolated)
+                if case.get("ipv6Observations") != observations:
+                    _fail("IPv6 report differs from independently replayed native packets")
+            if name == "v3-dhcpv6-evidence":
+                from sim.pcap_dhcpv6 import verify_dhcpv6_information, verify_dhcpv6_na, verify_dhcpv6_lease
+                from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
+                from tools.run_v3_dhcpv6_integration import expectations, na_expectations, lease_expectations
+                info_cases = {"dhcpv6-information-dns": True, "dhcpv6-information-no-dns": False}
+                na_cases = {"dhcpv6-ia-na-bound": True, "dhcpv6-ia-na-no-offer": False}
+                if identity in info_cases:
+                    value = info_cases[identity]
+                    expected_doc, expected_assertions = dhcpv6_document(request_dns=value), expectations(value)
+                    verify = verify_dhcpv6_information
+                elif identity in na_cases:
+                    value = na_cases[identity]
+                    expected_doc, expected_assertions = dhcpv6_na_document(respond=value), na_expectations(value)
+                    verify = verify_dhcpv6_na
+                elif identity in {"dhcpv6-lease-renew", "dhcpv6-lease-rebind", "dhcpv6-lease-expire"}:
+                    renew = identity == "dhcpv6-lease-renew"
+                    rebind = identity != "dhcpv6-lease-expire"
+                    expected_doc = dhcpv6_lease_document(answer_renew=renew, answer_rebind=rebind)
+                    expected_assertions, verify = lease_expectations(renew, rebind), verify_dhcpv6_lease
+                else:
+                    _fail("unknown DHCPv6 evidence case")
+                document = _json(folder / identity / "document.json")
+                if document != expected_doc or _json(folder / identity / "expectations.json") != expected_assertions:
+                    _fail("DHCPv6 source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("dhcpv6Observations") != verify(original.parent, _json(original), document):
+                    _fail("DHCPv6 report differs from independently replayed packets")
+            if name == "v3-dns-evidence":
+                from sim.pcap_dns import verify_dns_capture
+                from tools.typed_v3_dns_fixture import dns_document
+                from tools.run_v3_dns_integration import expectations
+                positive = identity == "dns-a-positive"
+                if identity not in {"dns-a-positive", "dns-a-nxdomain"}:
+                    _fail("unknown DNS evidence case")
+                expected_doc = dns_document(positive=positive)
+                expected_assertions = expectations(positive)
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("DNS source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_dns_capture(original.parent, _json(original), document)
+                if case.get("dnsObservations") != observations:
+                    _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-bgp-evidence":
+                from sim.verified_bgp_routes import (
+                    verify_bgp_open_identifiers, verify_bgp_route_transitions,
+                )
+                from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
+                from tools.run_v3_bgp_integration import native_expectations
+                if identity != "typed-v3-bgpv4-direct-ebgp-route-cycle":
+                    _fail("unknown BGP evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = bgp_direct_pair_document()
+                expected_assertions = native_expectations()
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("BGP source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_bgp_route_transitions(
+                    original.parent, _json(original), document,
+                )
+                if case.get("bgpObservations") != observations:
+                    _fail("BGP report differs from independently replayed INET route changes")
+                open_identifiers = verify_bgp_open_identifiers(
+                    original.parent, _json(original), document,
+                )
+                if case.get("bgpOpenIdentifierObservations") != open_identifiers:
+                    _fail("BGP OPEN identifier report differs from hash-bound INET logs")
+            if name == "v3-ripv2-evidence":
+                from sim.verified_ripv2_routes import verify_ripv2_route_state
+                from tools.typed_v3_ripv2_fixture import ripv2_direct_pair_document
+                from tools.typed_v3_ripv2_fixture import ripv2_expectations
+                positive = identity == "typed-v3-ripv2-direct-pair-positive"
+                if identity not in {
+                        "typed-v3-ripv2-direct-pair-positive",
+                        "typed-v3-ripv2-peer-interface-disabled"}:
+                    _fail("unknown RIPv2 evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ripv2_direct_pair_document(
+                    disable_router_a_peer=not positive,
+                )
+                expected_assertions = ripv2_expectations(expect_delivery=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("RIPv2 source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ripv2_route_state(
+                    original.parent, _json(original), document,
+                )
+                if case.get("ripv2RouteObservations") != observations:
+                    _fail("RIPv2 report differs from independently replayed INET route state")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
             native_rule = entry.get("requiredNativeRootByCase", {}).get(identity)
             dual_rule = entry.get("requiredNativeMultiProbeByCase", {}).get(identity)
+            causal_negative_rule = entry.get(
+                "requiredNativeRootCausalNegativeByCase", {}).get(identity)
             if (source_rule is not None or native_rule is not None or dual_rule is not None
+                    or causal_negative_rule is not None
                     or (name in proof_source_suites and identity not in negative)):
                 # A verified assertion is not enough to prove a *fact kind*:
                 # tie it to the exact source document whose SHA was preserved.
@@ -661,6 +890,13 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     _assert_native_root_source_case_contract(case, doc, native_rule)
                 if dual_rule is not None:
                     _assert_native_dual_source_case_contract(case, doc, dual_rule)
+                if causal_negative_rule is not None:
+                    baseline_path = (folder / causal_negative_rule["baselineCaseId"]
+                                     / "document.json").resolve(strict=True)
+                    baseline_doc = _json(baseline_path)
+                    _assert_native_root_causal_negative_case_contract(
+                        case, doc, baseline_doc, causal_negative_rule,
+                    )
                 if not _can_prove_fact_kind(identity, negative, observation_only):
                     # Neither negative controls nor construction-only/idle
                     # engine runs can prove executable protocol semantics,

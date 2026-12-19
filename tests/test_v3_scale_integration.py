@@ -5,7 +5,6 @@ import copy
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from sim.compiler import compile_document
 from sim.domain import validate_document
@@ -24,6 +23,53 @@ class V3NativeScaleTests(unittest.TestCase):
             traffic_sources=sources,
         )
 
+    def test_native_scale_source_is_direct_v3_without_historical_builder(self):
+        source = (ROOT / "tools/run_v3_scale_integration.py").read_text(
+            encoding="utf-8"
+        )
+        for forbidden in (
+            "migrate_v1_to_v3", "migrate_v2_to_v3",
+            "build_topology(",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+        for count, topology, traffic in (
+            (10, "one-switch", True),
+            (25, "one-switch", False),
+            (50, "two-switch", True),
+            (1000, "two-switch", True),
+        ):
+            with self.subTest(count=count, topology=topology, traffic=traffic):
+                doc, expected = self._build(count, topology, traffic)
+                self.assertEqual(doc["schemaVersion"], 3)
+                self.assertNotIn("migrationMetadata", doc)
+                self.assertFalse(any(key in doc for key in ("modules", "links", "settings")))
+                self.assertEqual(len([
+                    row for row in doc["elements"]
+                    if row["kind"] == "network.device"
+                ]), count + (2 if topology == "one-switch" else 3))
+                self.assertEqual(len(doc["relations"]),
+                                 count + int(topology == "two-switch"))
+                self.assertEqual(len(expected["assertions"]), 3 if traffic else 0)
+
+    def test_source_names_and_exact_core_link_ownership(self):
+        doc, _ = self._build(50, "two-switch")
+        nodes = {
+            row["id"]: row["properties"]["binding"]
+            for row in doc["elements"] if row["kind"] == "network.device"
+        }
+        self.assertEqual(nodes["switch-a"]["nedName"], "switcha")
+        self.assertEqual(nodes["switch-b"]["nedName"], "switchb")
+        self.assertEqual(nodes["host-000"]["nedName"], "host000")
+        self.assertEqual(nodes["ip-config"]["nedName"], "configurator")
+        self.assertEqual(nodes["switch-a"]["gateSizes"]["ethg"], 26)
+        self.assertEqual(nodes["switch-b"]["gateSizes"]["ethg"], 26)
+        core = next(row for row in doc["relations"] if row["id"] == "switch-core")
+        self.assertEqual(core["sourceId"], "if-switch-a-eth25")
+        self.assertEqual(core["targetId"], "if-switch-b-eth25")
+        self.assertEqual(len({row["id"] for row in doc["elements"]}),
+                         len(doc["elements"]))
+
     def test_typed_star_uses_facts_not_raw_address_or_ping_config(self):
         doc, expected = self._build()
         self.assertEqual(doc["schemaVersion"], 3)
@@ -41,9 +87,7 @@ class V3NativeScaleTests(unittest.TestCase):
         ))
         self.assertEqual(len(expected["assertions"]), 3)
         original = copy.deepcopy(doc)
-        with patch("sim.semantic_v3._legacy_topology",
-                   side_effect=AssertionError("v1 must not compile v3")):
-            model = compile_document(doc, INV)
+        model = compile_document(doc, INV)
         self.assertEqual(doc, original)
         self.assertIn("Ipv4NetworkConfigurator", model.ned_source)
         self.assertIn(".config = xml(", model.ini_source)

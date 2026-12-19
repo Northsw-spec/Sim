@@ -25,9 +25,9 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(
 
 class IrValidationBoundaryTests(unittest.TestCase):
     def _plan(self):
-        fixture = json.loads((ROOT / "tests/fixtures/g2/direct-hosts.json").read_text(
+        fixture = json.loads((ROOT / "tests/fixtures/v3/scenarios/g2/direct-hosts.json").read_text(
             encoding="utf-8"))
-        return EngineIR.from_legacy(fixture)
+        return EngineIR.from_graph(fixture)
 
     def test_public_boundary_delegates_to_exact_same_ir_validation(self):
         plan = self._plan()
@@ -39,8 +39,11 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(DocumentError, "DUPLICATE_ID"):
                     check(invalid, INV)
 
-    def test_projection_and_rendering_match_pre_split_a46ac1f(self):
-        # Independent baselines for the canonical IR fingerprint, NED and INI.
+    def test_projection_and_rendering_match_reviewed_fingerprints(self):
+        # These fingerprints bind the canonical IR, NED and INI for each
+        # product fixture. The OSPF source was corrected to direct v3 and no
+        # longer carries false legacy naming metadata, so its v3 fingerprint
+        # intentionally uses the canonical-v3 naming policy.
         baselines = {
             cross_pod_document: (
                 "3f9f5e75fb31bbb072e66ed7d1f5af4e4317a43f1007a8e77396f1cf3c6d82ef",
@@ -53,9 +56,13 @@ class IrValidationBoundaryTests(unittest.TestCase):
                 "b81dbbf5a216a8d98f8fee2c578658249ae882a8dbe09e1e08ef40023ab27848",
             ),
             three_family_document: (
-                "8902d547be7542e3a4062d7355f4fdbfd0a6514c878a690332b65879dfe1850e",
-                "c1e2e4c3ca14fc4a6163db370a29f976e95ea8d79e6ea5cbffc9f13cfe8310dc",
-                "802e8e8af03790cad27423ad3722fe452e2a37cccb454597080c8055522c52a0",
+                # The pinned IPv4 adapter now owns the explicit global Cmdenv
+                # setting needed to retain INET's native route snapshot. Since
+                # the canonical NED name binds the full EngineIR fingerprint,
+                # the generated network identifier changes with that setting.
+                "e24c94fd3a3b64479d35fed1dcca9d5c4d54b9d046c7845b0f67137553b5b898",
+                "9b90c5885a2d5e03b4a1c6d64dbf9435fa4c6316b51373a576b63d4d9601cb93",
+                "92d66deed41b927012409e53704c52cf29fa21015b30c2ae383dfdbd4d9bf396",
             ),
             directed_packet_document: (
                 "dc0e6a58a41c32322315fdb022f663f7429e2aa0bb0954ca031de36f09fe12a1",
@@ -67,6 +74,9 @@ class IrValidationBoundaryTests(unittest.TestCase):
             with self.subTest(fixture=build.__name__):
                 doc = build()
                 plan = project_v3_for_engine(doc, INV)
+                if build is three_family_document:
+                    self.assertNotIn("migrationMetadata", doc)
+                    self.assertEqual(plan.naming_policy, "canonical-v3")
                 model = compile_document(doc, INV)
                 outputs = (json.dumps(plan.stable_fingerprint(), sort_keys=True),
                            model.ned_source, model.ini_source)
@@ -87,8 +97,8 @@ class IrValidationBoundaryTests(unittest.TestCase):
              "INVALID_CHANNEL_TYPE", "$.relations[0]"),
             (replace(plan, settings=plan.settings[:1] * 2),
              "DUPLICATE_SETTING", "$.settings[1]"),
-            (replace(plan, nodes=(replace(node, parameters={"numApps": True}), *others)),
-             "DUPLICATE_SEMANTIC_AUTHORITY", "$.settings[1]"),
+            (replace(plan, nodes=(replace(node, parameters={"fcsMode": "fixed"}), *others)),
+             "DUPLICATE_SEMANTIC_AUTHORITY", "$.settings[0]"),
         ]
         for invalid, code, path in cases:
             with self.subTest(code=code):

@@ -14,7 +14,7 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-checked-dhcp-ethernet-v1"
@@ -61,8 +61,8 @@ def _start_time(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict[st
     simTimeLimit. Native INET retains sole ownership of packet/lease timers.
     """
     raw = fact["data"].get("startTime", "0s")
-    seconds = _seconds(raw)
-    horizon = _seconds(document["simulation"]["simTimeLimit"])
+    seconds = duration_seconds(raw)
+    horizon = duration_seconds(document["simulation"]["simTimeLimit"])
     if seconds < 0 or seconds >= horizon:
         raise DocumentError(
             "UNSUPPORTED_DHCP_RUNTIME",
@@ -81,8 +81,8 @@ def _server_params(document: Mapping[str, Any], fact: Mapping[str, Any]) -> dict
     capacity = hi - lo + 1
     # In a /24, .254 is still a usable host. Only .255 is broadcast;
     # upstream's allocator starts at network + numReservedAddresses.
-    lease = _seconds(data["leaseTime"])
-    horizon = _seconds(document["simulation"]["simTimeLimit"])
+    lease = duration_seconds(data["leaseTime"])
+    horizon = duration_seconds(document["simulation"]["simTimeLimit"])
     if (net.prefixlen != 24 or not 1 <= offset <= 254
             or not 1 <= capacity <= 254 or hi >= int(net.broadcast_address)):
         raise DocumentError(
@@ -296,13 +296,13 @@ def _validate_graph(document: Mapping[str, Any], plan: EngineIR) -> dict[str, An
                 "UNSUPPORTED_DHCP_RUNTIME",
                 "DHCP T2 recovery must restore the physical link serving the DHCP server",
             )
-        lease = _seconds(server["data"]["leaseTime"])
+        lease = duration_seconds(server["data"]["leaseTime"])
         t1 = Decimal(int(lease * Decimal("0.5")))
         t2 = Decimal(int(lease * Decimal("0.875")))
-        down_at = _seconds(downs[0]["data"]["at"])
-        up_at = _seconds(ups[0]["data"]["at"])
-        horizon = _seconds(document["simulation"]["simTimeLimit"])
-        if any(_seconds(f["data"].get("startTime", "0s")) != 0
+        down_at = duration_seconds(downs[0]["data"]["at"])
+        up_at = duration_seconds(ups[0]["data"]["at"])
+        horizon = duration_seconds(document["simulation"]["simTimeLimit"])
+        if any(duration_seconds(f["data"].get("startTime", "0s")) != 0
                for f in [server, *clients]):
             raise DocumentError(
                 "UNSUPPORTED_DHCP_RUNTIME",

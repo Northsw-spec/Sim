@@ -1,4 +1,4 @@
-"""Provenance regression: migrated v3 engine probes are not catalogue repairs."""
+"""Provenance regression: typed v3 engine probes are not catalogue repairs."""
 from __future__ import annotations
 
 import hashlib
@@ -6,6 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
+from sim.domain import validate_document
 from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources
 from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_stp_fixture import typed_stp_document
@@ -20,13 +21,55 @@ TESTS = (
 
 
 class V3ScenarioProvenanceTests(unittest.TestCase):
-    def test_v3_probes_are_independent_of_legacy_repair_rubric(self):
+    def test_all_g2_g3_catalogue_inputs_are_direct_v3_and_keep_distinct_oracles(self):
+        catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
+        inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+        expected_ids = {
+            "direct-hosts", "switched-hosts", "missing-route",
+            "vlan-two-switch", "vlan-two-switch-bad-tag",
+            "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
+            "rstp-disabled-loop-control", "rstp-mixed-interface",
+        }
+        scenarios = catalogue["scenarios"]
+        self.assertEqual({item["id"] for item in scenarios}, expected_ids)
+        self.assertEqual(len(scenarios), len(expected_ids))
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario["id"]):
+                document_path = ROOT / scenario["document"]
+                document = json.loads(document_path.read_text(encoding="utf-8"))
+                self.assertEqual(document["schemaVersion"], 3)
+                self.assertNotIn("migrationMetadata", document)
+                self.assertEqual(validate_document(document, inventory), document)
+
+                # The schemaVersion 1 here belongs to the assertion rubric,
+                # not to a NetworkDocument source or an intermediate model.
+                oracle = json.loads((ROOT / scenario["expectations"]).read_text(encoding="utf-8"))
+                self.assertEqual(oracle["schemaVersion"], 1)
+                self.assertIsInstance(oracle.get("assertions"), list)
+                self.assertFalse({"modules", "devices", "elements", "facts"} & set(oracle))
+                if scenario.get("repairDocument"):
+                    repaired = json.loads((ROOT / scenario["repairDocument"]).read_text(encoding="utf-8"))
+                    self.assertEqual(repaired["schemaVersion"], 3)
+                    self.assertEqual(validate_document(repaired, inventory), repaired)
+                    repair_oracle = json.loads(
+                        (ROOT / scenario["repairExpectations"]).read_text(encoding="utf-8"))
+                    self.assertEqual(repair_oracle["schemaVersion"], 1)
+                    self.assertIsInstance(repair_oracle.get("assertions"), list)
+
+                group = "g2" if scenario["id"] in {
+                    "direct-hosts", "switched-hosts", "missing-route"} else "g3"
+                self.assertFalse((ROOT / "tests/fixtures" / group / (scenario["id"] + ".json")).exists())
+
+    def test_direct_v3_catalogue_sources_are_independent_of_probe_builders(self):
         for factory, name, expected_id in TESTS:
             with self.subTest(case=name):
                 doc = factory()
                 self.assertEqual(doc["id"], expected_id)
-                legacy = json.loads((ROOT / "tests/fixtures/g3" / (name + ".json")).read_text())
-                self.assertNotEqual(doc["id"], legacy["id"])
+                catalogue_path = ROOT / "tests/fixtures/v3/scenarios/g3" / (name + ".json")
+                catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                self.assertEqual(catalogue["schemaVersion"], 3)
+                self.assertNotIn("migrationMetadata", catalogue)
+                self.assertNotEqual(doc["id"], catalogue["id"])
                 doc_bytes = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode()
                 expected_bytes = (ROOT / "tests/fixtures/g3" / (name + ".expected.json")).read_bytes()
                 self.assertIsNone(bind_scenario_sources(
@@ -36,6 +79,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
     def test_typed_compiler_and_fact_catalogue_are_hashed_for_engine_replay(self):
         required = (
             "capabilities/fact-model-v3.json", "sim/semantic_v3.py", "sim/engine_ir.py",
+            "sim/model_binding.py",
             "sim/inet_icmp_traffic_binding.py", "sim/inet_ospfv2_binding.py",
             "sim/inet_stp_binding.py", "sim/inet_vlan_binding.py",
             "sim/runtime_interactions.py",

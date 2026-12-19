@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import interface_registry
+from .interface_contracts import GATE, registry
 from .domain import GATE_RE, MAX_DOCUMENT_INTERFACES
 from .v3_structure import Records, _error, _kind, _mapping, _reference_id, _shape
 
@@ -10,7 +12,10 @@ from .v3_structure import Records, _error, _kind, _mapping, _reference_id, _shap
 class _Ports:
     def __init__(self) -> None:
         self.bindings: set[tuple[str, str, int]] = set()
-        self.wlan_bindings: set[tuple[str, int]] = set()
+        self.identities = set()
+        self.shapes, _ = registry(
+            interface_registry.PHYSICAL_PORTS, interface_registry.LOGICAL, interface_registry.INET_VERSION,
+        )
         self.gate_expectations: set[tuple[str, str, int]] = set()
         self.functional_vector_expectations: set[tuple[str, str, int]] = set()
         self.total_bound_gates = 0
@@ -80,11 +85,13 @@ class _Ports:
             _error("INVALID_GATE", "invalid explicit NED gate binding")
         if group_boundary and direction == "inout":
             # NED inout is a matched pair of physical input/output halves.
-            # Media is explicitly authored; no guessed Ethernet or PPP.
-            if (set(binding) != {"gate", "mediaKind"}
-                    or binding["mediaKind"] not in {"network.ethernet", "network.ppp"}):
+            # Preserve a well-formed declared medium in the source model.
+            # The pinned physical adapter registry, not the graph schema,
+            # decides whether it can compile into an executable path.
+            if set(binding) != {"gate", "mediaKind"}:
                 _error("INVALID_BOUNDARY_GATE",
-                       "inout compound gate requires an explicit verified media family")
+                       "inout compound gate requires an explicit namespaced media family")
+            _kind(binding["mediaKind"], "$.elements.properties.binding.mediaKind")
         elif set(binding) not in ({"gate"}, {"gate", "index"}):
             _error("INVALID_GATE", "functional NED gate cannot claim a physical media family")
         has_index = "index" in binding
@@ -131,29 +138,22 @@ class _Ports:
         binding = properties.get("binding")
         if binding is not None:
             binding = _mapping(binding, "$.elements.properties.binding")
-            if properties["mediaKind"] == "network.wlan":
-                # WLAN is a logical INET wlan[index], NOT a cGate or NED
-                # cable endpoint. Only the version-pinned execution
-                # registry can decide which node/index is supported.
-                if (set(binding) != {"wlanIndex"}
-                        or type(binding["wlanIndex"]) is not int
-                        or binding["wlanIndex"] < 0):
-                    _error("INVALID_BINDING",
-                           "WLAN interface requires only nonnegative wlanIndex")
-                key = (parent, binding["wlanIndex"])
-                if key in self.wlan_bindings:
-                    _error("DUPLICATE_BINDING", "same WLAN logical interface index declared twice")
-                self.wlan_bindings.add(key)
-                return
-            if set(binding) != {"gate", "index"}:
-                _error("INVALID_BINDING", "physical interface binding needs only gate and index")
-            gate, index = binding.get("gate"), binding.get("index")
-            if not isinstance(gate, str) or type(index) is not int or index < 0:
-                _error("INVALID_GATE", "invalid interface gate")
-            if (parent, gate, index) in self.bindings:
-                _error("DUPLICATE_BINDING", "two interfaces bind the same INET gate")
-            self.bindings.add((parent, gate, index))
-            self.physical_ports.add(element["id"])
+            family = properties["mediaKind"]
+            # Preserve legacy unverified gate references for editing only.
+            # Execution independently requires a registered medium and owner.
+            shape = self.shapes.get(family)
+            if shape is None:
+                if set(binding) != {"gate", "index"}:
+                    _error("INVALID_BINDING", "unregistered logical interface")
+                shape = GATE
+            key = shape.key(parent, family, binding)
+            if key in self.identities:
+                _error("DUPLICATE_BINDING", "duplicate interface identity")
+            self.identities.add(key)
+            if shape.ned_gate:
+                self.bindings.add((parent, binding["gate"], binding["index"]))
+            if shape.cable:
+                self.physical_ports.add(element["id"])
 
     def check_vectors(self) -> None:
         if self.bindings != self.gate_expectations:
@@ -167,7 +167,7 @@ class _Ports:
     def check_relations(self, elements: Records, relations: Records) -> None:
         occupied: set[str] = set()
         for relation in relations.values():
-            _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, {"sourceIdentity"}, "$.relations")
+            _shape(relation, {"id", "kind", "sourceId", "targetId", "properties"}, set(), "$.relations")
             kind = _kind(relation["kind"], "$.relations.kind")
             source = _reference_id(relation["sourceId"], "$.relations.sourceId")
             target = _reference_id(relation["targetId"], "$.relations.targetId")
@@ -222,7 +222,7 @@ def validate_topology(elements: Records, relations: Records) -> dict[str, str]:
     ports = _Ports()
     parents: dict[str, str] = {}
     for element in elements.values():
-        _shape(element, {"id", "kind", "properties"}, {"parentId", "sourceIdentity"}, "$.elements")
+        _shape(element, {"id", "kind", "properties"}, {"parentId"}, "$.elements")
         kind = _kind(element["kind"], "$.elements.kind")
         properties = _mapping(element["properties"], "$.elements.properties")
         parent = element.get("parentId")

@@ -13,7 +13,7 @@ import secrets
 from typing import Any, Mapping
 
 from .domain import DocumentError, validate_document
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
 from .inet_link_failure_binding import SCENARIO_TYPE
 
 REQUIRED = frozenset({"document", "linkId", "downAt", "restoreAt"})
@@ -50,14 +50,14 @@ def prepare_link_fault_probe(payload: dict[str, Any],
            for f in source["facts"]):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                             "existing link faults must be edited or explicitly isolated first")
-    down = _seconds(payload["downAt"])
-    limit = _seconds(source["simulation"]["simTimeLimit"])
+    down = duration_seconds(payload["downAt"])
+    limit = duration_seconds(source["simulation"]["simTimeLimit"])
     if not 0 < down < limit:
         raise DocumentError("INVALID_DURATION",
                             "disconnect must occur inside the source simulation interval")
     restore_value = payload["restoreAt"]
     if restore_value is not None:
-        restore = _seconds(restore_value)
+        restore = duration_seconds(restore_value)
         if not down < restore < limit:
             raise DocumentError("INVALID_DURATION",
                                 "reconnect must follow disconnect before simulation ends")

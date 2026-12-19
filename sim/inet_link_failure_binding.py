@@ -12,7 +12,7 @@ from typing import Any, Mapping
 
 from .domain import DocumentError
 from .engine_ir import EngineIR, EngineSetting
-from .inet_icmp_traffic_binding import _seconds
+from .duration_values import duration_seconds
 
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-timed-link-transitions-v2"
@@ -59,7 +59,7 @@ def source_link_transition_ini_contract(
                 "INVALID_FACT_OWNER", "link transition refers to no physical cable",
             )
         operation = "connect" if fact["kind"] == "network.fault.link-up" else "disconnect"
-        order.append((_seconds(fact["data"]["at"]), owner,
+        order.append((duration_seconds(fact["data"]["at"]), owner,
                       fact["id"], operation, fact["data"]["at"]))
     root = ET.Element("scenario")
     for _, owner, _, operation, at in sorted(order):
@@ -162,14 +162,14 @@ def project_v3_link_failure_to_ir(
 
     # One deterministic event timeline, state transitions owned by the cable.
     ordered = []
-    time_limit = _seconds(plan.time_limit)
+    time_limit = duration_seconds(plan.time_limit)
     for fact in events:
         link_id = fact["ownerId"]
         if link_id not in links:
             raise DocumentError("INVALID_FACT_OWNER",
                                 "link event must own a physical-link relation")
         at = fact["data"]["at"]
-        when = _seconds(at)
+        when = duration_seconds(at)
         if not 0 < when < time_limit:
             raise DocumentError("INVALID_DURATION",
                                 "link event must be strictly inside simulation interval")

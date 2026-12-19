@@ -1,8 +1,9 @@
-"""Adversarial constrained repair tests for committed negative scenarios."""
+"""Adversarial v3 repair constraints for the live native reference catalogue."""
 from __future__ import annotations
 
 import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -11,11 +12,16 @@ from sim.repair import validate_repair_candidate
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
-CATALOG = {s["id"]: s for s in json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
+CATALOG = {s["id"]: s for s in json.loads(
+    (ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
 
 
 def baseline(case: str):
     return json.loads((ROOT / CATALOG[case]["document"]).read_text(encoding="utf-8"))
+
+
+def repaired(case: str):
+    return json.loads((ROOT / CATALOG[case]["repairDocument"]).read_text(encoding="utf-8"))
 
 
 def check(case: str, candidate):
@@ -23,118 +29,121 @@ def check(case: str, candidate):
 
 
 class RepairConstraintsTests(unittest.TestCase):
-    def test_vlan_corrected_outbound_policy_is_allowed(self):
-        candidate = baseline("vlan-two-switch-bad-tag")
-        good = baseline("vlan-two-switch")
-        replacements = {(s["scope"], s.get("moduleId"), s["path"]): s["value"] for s in good["settings"]}
-        for setting in candidate["settings"]:
-            key = (setting["scope"], setting.get("moduleId"), setting["path"])
-            if key in replacements and replacements[key] != setting["value"]:
-                setting["value"] = replacements[key]
-        result = check("vlan-two-switch-bad-tag", candidate)
-        self.assertTrue(result["constraintsChecked"])
-        self.assertEqual(len(result["changed"]), 2)
+    def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
+        repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
+        self.assertEqual(len(repairable), 5)
+        for case in repairable:
+            with self.subTest(case=case["id"]):
+                candidate = repaired(case["id"])
+                report = check(case["id"], candidate)
+                self.assertEqual(report["policy"], "V3_STRUCTURAL_CONSTRAINTS_CHECKED")
+                self.assertTrue(report["constraintsChecked"])
+                self.assertTrue(report["changed"])
+                with self.assertRaises(DocumentError) as no_op:
+                    check(case["id"], baseline(case["id"]))
+                self.assertIn(no_op.exception.code,
+                              {"REPAIR_NOT_APPLIED", "REPAIR_STRUCTURE_CHANGED"})
+                unauthorized = copy.deepcopy(candidate)
+                unauthorized["revision"] += 1
+                with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+                    check(case["id"], unauthorized)
 
-    def test_unmodified_vlan_failure_is_not_an_attempted_repair(self):
-        with self.assertRaisesRegex(DocumentError, "REPAIR_NOT_APPLIED"):
-            check("vlan-two-switch-bad-tag", baseline("vlan-two-switch-bad-tag"))
+    def test_missing_route_repair_adds_explicit_forward_and_return_host_routes(self):
+        candidate = repaired("missing-route")
+        report = check("missing-route", candidate)
+        self.assertEqual(report["changed"], [
+            "add-fact:route-destination-source", "add-fact:route-source-destination",
+        ])
+        candidate["simulation"]["seed"] += 1
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("missing-route", candidate)
 
-    def test_topology_replacement_is_rejected(self):
-        candidate = baseline("vlan-two-switch-bad-tag")
-        candidate["modules"][0]["nedName"] = "replacementNode"
+        missing_return = repaired("missing-route")
+        missing_return["facts"] = [
+            fact for fact in missing_return["facts"]
+            if fact["id"] != "route-destination-source"
+        ]
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("missing-route", missing_return)
+
+    def test_vlan_repair_changes_only_the_two_host_egress_policy_values(self):
+        candidate = repaired("vlan-two-switch-bad-tag")
+        report = check("vlan-two-switch-bad-tag", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:vlan-policy-host-b:/data/outboundFilter/eth0",
+            "update-fact:vlan-policy-host-b:/data/outboundMapper/eth0/-1",
+        ])
+        candidate["relations"].pop()
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("vlan-two-switch-bad-tag", candidate)
 
-    def test_unrelated_setting_or_seed_change_is_rejected(self):
-        candidate = baseline("vlan-two-switch-bad-tag")
-        candidate["settings"][0]["value"] = 999
-        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
-            check("vlan-two-switch-bad-tag", candidate)
-        candidate = baseline("vlan-two-switch-bad-tag")
-        candidate["seed"] += 1
-        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
-            check("vlan-two-switch-bad-tag", candidate)
+    def test_candidate_may_choose_different_values_only_at_approved_v3_paths(self):
+        candidate = repaired("vlan-two-switch-bad-tag")
+        host_policy = next(fact for fact in candidate["facts"] if fact["id"] == "vlan-policy-host-b")
+        host_policy["data"]["outboundMapper"]["eth0"]["-1"] = 43
+        host_policy["data"]["outboundFilter"]["eth0"] = [43]
+        self.assertTrue(check("vlan-two-switch-bad-tag", candidate)["constraintsChecked"])
 
-    def test_ospf_repaired_area_can_change_without_replacing_routers(self):
-        candidate = baseline("ospfv2-area-mismatch")
-        good = baseline("ospfv2-path")
-        good_value = next(s["value"] for s in good["settings"] if s["path"] == "ospf.ospfConfig")
-        next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")["value"] = good_value
-        self.assertTrue(check("ospfv2-area-mismatch", candidate)["constraintsChecked"])
-        candidate["modules"][0]["nedName"] = "replacementNode"
+    def test_ospf_repair_preserves_ranges_and_restores_only_mismatched_core_area(self):
+        candidate = repaired("ospfv2-area-mismatch")
+        report = check("ospfv2-area-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "remove-fact:ospf-area-1",
+            "update-fact:ospf-router-b-eth0:/data/areaId",
+            "update-fact:ospf-router-b:/data/areaId",
+            "update-fact:ospf-router-b:/kindVersion",
+        ])
+        candidate["revision"] += 1
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("ospfv2-area-mismatch", candidate)
 
-    def test_ospf_repair_cannot_disable_interface_or_change_router_config(self):
-        candidate = baseline("ospfv2-area-mismatch")
-        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
-        setting["value"]["value"] = setting["value"]["value"].replace("interfaceOutputCost='2'", "interfaceOutputCost='999'")
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-
-    def test_stp_repair_can_activate_existing_bridge_protocol_only(self):
-        candidate = baseline("rstp-disabled-loop-control")
-        for module in candidate["modules"]:
-            if module["id"].startswith("bridge-"):
-                module["parameters"].update({"hasStp": True, "spanningTreeProtocol": "Rstp"})
-        self.assertTrue(check("rstp-disabled-loop-control", candidate)["constraintsChecked"])
-        candidate["modules"][0]["nedName"] = "fakeBridge"
+    def test_rstp_disabled_repair_adds_only_the_three_explicit_instances(self):
+        candidate = repaired("rstp-disabled-loop-control")
+        report = check("rstp-disabled-loop-control", candidate)
+        self.assertEqual(report["changed"], [
+            "add-fact:stp-bridge-a", "add-fact:stp-bridge-b", "add-fact:stp-bridge-c",
+        ])
+        candidate["elements"][0]["properties"]["binding"]["nedName"] = "ChangedBridge"
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("rstp-disabled-loop-control", candidate)
 
-    def test_missing_route_repair_must_preserve_existing_ip_interfaces(self):
-        candidate = baseline("missing-route")
-        setting = next(s for s in candidate["settings"] if s["path"] == "config")
-        xml = setting["value"]["value"]
-        setting["value"]["value"] = xml.replace("</config>", "<route hosts='{{module:source-node}}' destination='10.40.0.2' netmask='255.255.255.255' gateway='10.40.0.2'/></config>")
-        self.assertTrue(check("missing-route", candidate)["constraintsChecked"])
-        setting["value"]["value"] = setting["value"]["value"].replace("10.30.0.1", "10.40.0.1")
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("missing-route", candidate)
+    def test_mixed_rstp_repair_removes_only_the_disconnected_non_stp_observation_branch(self):
+        candidate = repaired("rstp-mixed-interface")
+        report = check("rstp-mixed-interface", candidate)
+        self.assertEqual(report["changed"], [
+            "remove-element:if-non-stp-edge-ethg-0",
+            "remove-element:if-observation-host-ethg-0",
+            "remove-element:non-stp-edge",
+            "remove-element:observation-host",
+            "remove-relation:host-edge",
+        ])
+        candidate["simulation"]["seed"] += 1
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("rstp-mixed-interface", candidate)
 
-    def test_ospf_repair_rejects_modified_address_ranges(self):
-        candidate = baseline("ospfv2-area-mismatch")
-        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
-        setting["value"]["value"] = setting["value"]["value"].replace(
-            "address='192.168.1.0'", "address='0.0.0.0'", 1
-        )
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-
-    def test_ospf_repair_rejects_added_range_and_root_modification(self):
-        candidate = baseline("ospfv2-area-mismatch")
-        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
-        xml = setting["value"]["value"]
-        setting["value"]["value"] = xml.replace(
-            "</Area>", "<AddressRange address='203.0.113.0' mask='255.255.255.0'/></Area>", 1
-        )
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-        setting["value"]["value"] = xml.replace("<OSPFASConfig>", "<OSPFASConfig dangerous='yes'>", 1)
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-
-    def test_ospf_repair_rejects_duplicated_area_and_changed_router_identity(self):
-        candidate = baseline("ospfv2-area-mismatch")
-        setting = next(s for s in candidate["settings"] if s["path"] == "ospf.ospfConfig")
-        xml = setting["value"]["value"]
-        setting["value"]["value"] = xml.replace("<Area id='0.0.0.1'>", "<Area id='0.0.0.0'>", 1)
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-        setting["value"]["value"] = xml.replace("<Router name='R1'", "<Router name='R999'", 1)
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("ospfv2-area-mismatch", candidate)
-
-    def test_ipv4_repair_rejects_modified_root_even_with_added_route(self):
-        candidate = baseline("missing-route")
-        setting = next(s for s in candidate["settings"] if s["path"] == "config")
-        xml = setting["value"]["value"]
-        setting["value"]["value"] = xml.replace(
-            "</config>", "<route hosts='{{module:source-node}}' destination='10.40.0.2' "
-            "netmask='255.255.255.255' gateway='10.40.0.2'/></config>", 1
-        ).replace("<config>", "<config unexpected='true'>", 1)
-        with self.assertRaisesRegex(DocumentError, "REPAIR_XML_CHANGED"):
-            check("missing-route", candidate)
+    def test_repair_policy_rejects_path_traversal_and_symbolic_links(self):
+        scenario = copy.deepcopy(CATALOG["missing-route"])
+        scenario["repairPolicy"]["schemaVersion"] = 2.0
+        with self.assertRaisesRegex(DocumentError, "INVALID_REPAIR_POLICY"):
+            validate_repair_candidate(scenario, repaired("missing-route"), root=ROOT,
+                                      inventory=INVENTORY)
+        scenario = copy.deepcopy(CATALOG["missing-route"])
+        scenario["repairPolicy"]["repairDocument"] = "../../etc/passwd"
+        with self.assertRaisesRegex(DocumentError, "INVALID_REPAIR_POLICY"):
+            validate_repair_candidate(scenario, repaired("missing-route"), root=ROOT,
+                                      inventory=INVENTORY)
+        with tempfile.TemporaryDirectory() as temporary:
+            base=Path(temporary)
+            (base/"baseline.json").write_text(json.dumps(baseline("missing-route")),encoding="utf-8")
+            target=base/"target.json"
+            target.write_text(json.dumps(repaired("missing-route")),encoding="utf-8")
+            (base/"repair.json").symlink_to(target)
+            linked=copy.deepcopy(CATALOG["missing-route"])
+            linked["document"]="baseline.json"
+            linked["repairPolicy"]["repairDocument"]="repair.json"
+            with self.assertRaisesRegex(DocumentError,"symbolic link"):
+                validate_repair_candidate(linked,repaired("missing-route"),root=base,
+                                          inventory=INVENTORY)
 
     def test_positive_reference_has_no_causal_repair_policy(self):
         self.assertFalse(check("direct-hosts", baseline("direct-hosts"))["constraintsChecked"])

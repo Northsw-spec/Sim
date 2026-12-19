@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 import json
 from sim.icmp_probes import prepare_icmp_probe
+from sim.verified_isolated_probe import match_probe_bindings, validate_probe_source_binding
 from sim.domain import DocumentError
 from tools.legacy_ui_100_fixture import hundred_host_document
 
@@ -40,6 +41,43 @@ class IcmpProbeApiTests(unittest.TestCase):
             {"role":"destination","targetId":"host-099"}])
         self.assertEqual(candidate["simulation"]["seed"],original["simulation"]["seed"])
         self.assertEqual(candidate["simulation"]["simTimeLimit"],"2s")
+        binding = {
+            "kind": "ICMP",
+            **{key: meta[key] for key in (
+                "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+                "probeSourceId", "probeSourceInterfaceId", "probeSourceIPv4",
+                "probeDestinationIPv4", "excludedExistingTrafficFacts", "ttlApplied",
+                "packetPathObservable", "claim")},
+            "kernelEventlogRequested": True, "pcapCaptureRequested": False,
+        }
+        validate_probe_source_binding(original, candidate, INV, binding)
+        for field, altered in (
+            ("excludedExistingTrafficFacts", meta["excludedExistingTrafficFacts"] + 1),
+            ("ttlApplied", not meta["ttlApplied"]),
+            ("packetPathObservable", not meta["packetPathObservable"]),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "receipt differs"):
+                validate_probe_source_binding(
+                    original, candidate, INV, {**binding, field: altered})
+        with self.assertRaisesRegex(ValueError, "receipt differs"):
+            validate_probe_source_binding(
+                original, candidate, INV, {**binding, "ttlApplied": int(meta["ttlApplied"])})
+        missing = {key: value for key, value in binding.items() if key != "ttlApplied"}
+        with self.assertRaisesRegex(ValueError, "missing or unknown fields"):
+            validate_probe_source_binding(original, candidate, INV, missing)
+        with self.assertRaisesRegex(ValueError, "missing or unknown fields"):
+            validate_probe_source_binding(
+                original, candidate, INV, {**binding, "recoveryVerified": True})
+        self.assertEqual(match_probe_bindings(binding, binding), binding)
+        with self.assertRaisesRegex(ValueError, "differs from independent evidence"):
+            match_probe_bindings(binding, {**binding, "sourceDocumentSha256": "0" * 64})
+        tampered_binding = {**binding, "sourceDocumentSha256": "0" * 64}
+        with self.assertRaisesRegex(ValueError, "source archive"):
+            validate_probe_source_binding(original, candidate, INV, tampered_binding)
+        tampered_candidate = copy.deepcopy(candidate)
+        tampered_candidate["simulation"]["seed"] += 1
+        with self.assertRaisesRegex(ValueError, "cannot be reproduced"):
+            validate_probe_source_binding(original, tampered_candidate, INV, binding)
 
     def test_fails_closed_for_wrong_port_ip_destination_or_ttl(self):
         for changed in (

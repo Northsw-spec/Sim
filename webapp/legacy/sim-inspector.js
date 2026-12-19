@@ -360,7 +360,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       });
       if(!el.documentationOnly){
         editorForNode(box,el);
-        action(box,"Redigera avancerade v3-fakta",()=>window.location.assign("/advanced"));
+        paragraph(box,"Avancerade v3-fakta redigeras i den kanoniska käll- och egenskapsinspektören. Separat editor finns inte längre.");
       }else{
         paragraph(box,"För att skapa ett exekverbart labb krävs separat "+
           "källvaliderad mappning till verkliga NED-typer och portar.");

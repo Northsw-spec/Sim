@@ -13,30 +13,24 @@ on:
       - "third_party/sim_engine_linux_x86_64/**"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/pinned-v3-engine.yml"
-      - "sim/**"
-      - "tools/**"
-      - "tests/**"
-      - "capabilities/**"
-      - "third_party/sim_engine_linux_x86_64/**"
 
 permissions:
   contents: read
 
 concurrency:
   group: v3-real-engine-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pinned-v3-engine:
     name: Real OMNeT++/INET v3 integration (not an emulator)
     env:
       VERIFIED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
-    timeout-minutes: 18
+    timeout-minutes: 45
     steps:
       - name: Install pinned-runtime Linux dependencies
         env:
@@ -84,6 +78,18 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Verify native IPv6 Neighbor Discovery and echo with isolated control
+        run: |
+          python3 tools/run_v3_ipv6_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ipv6-evidence" \
+            --timeout 45
+      - name: Fail fast on exact IPv4 patch and pinned-ABI carrier probe compilation
+        run: |
+          python3 tests/ospf_carrier_acceptance.py \
+            --preflight \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-preflight-evidence"
       - name: Export pinned OMNeT++ NEDXML source AST into discovery-only structure index
         run: |
           python3 tools/inventory_ned_ast.py \
@@ -111,6 +117,28 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dhcp-product-evidence" \
             --timeout 55
+      - name: Verify native DHCPv6 information and IA_NA exchanges with negative controls
+        run: |
+          python3 tools/run_v3_dhcpv6_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dhcpv6-evidence"
+      - name: Verify bounded native DNS A/UDP and NXDOMAIN with independent replay
+        run: |
+          python3 tools/run_v3_dns_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-dns-evidence"
+      - name: Verify native eBGPv4 route advertisement, withdrawal and restoration
+        run: |
+          python3 tools/run_v3_bgp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-bgp-evidence" \
+            --timeout 80
+      - name: Verify bounded native RIPv2 route learning with causal NoRIP control
+        run: |
+          python3 tools/run_v3_ripv2_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ripv2-evidence" \
+            --timeout 55
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
@@ -125,8 +153,7 @@ jobs:
             --timeout 55
       - name: Run typed v3 IPv4, static-route and ICMP traffic matrix with evidence replay
         run: |
-          python3 tools/run_typed_v2_integration.py \
-            --document-version 3 \
+          python3 tools/run_v3_ipv4_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-engine-evidence" \
             --timeout 25
@@ -135,6 +162,12 @@ jobs:
           python3 tools/run_v3_ppp_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ppp-evidence" \
+            --timeout 45
+      - name: Verify new EthernetHub adapter with positive/negative native ICMP and replay
+        run: |
+          python3 tools/run_v3_ethernet_hub_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ethernet-hub-evidence" \
             --timeout 45
       - name: Run real directed INET packet source/sink modules with raw replay
         run: |
@@ -202,6 +235,11 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-mixed-evidence" \
             --timeout 55
+      - name: Verify native infrastructure WLAN association and bridged ICMP
+        run: |
+          python3 tools/run_v3_wlan_infrastructure_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-wlan-infrastructure-evidence"
       - name: Reject any executable v3 fact without positive same-commit raw engine proof
         run: |
           python3 tools/audit_engine_coverage.py \
@@ -209,6 +247,56 @@ jobs:
             --evidence-root "$RUNNER_TEMP" \
             --commit "$(git rev-parse HEAD)" \
             --output "$RUNNER_TEMP/v3-coverage-evidence/coverage-report.json"
+      - name: Run and independently replay source-bound ICMP and link-fault probes through pinned INET
+        run: |
+          python3 tools/run_probe_source_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-probe-source-evidence"
+      - name: Verify three-router OSPF neighbor, route and packet recovery
+        run: |
+          python3 tests/three_router_ospf_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-transit-evidence"
+      - name: Revalidate the reference catalogue with the pinned product runner
+        run: |
+          python3 tools/run_engine_matrix.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-reference-catalogue-evidence" \
+            --allow-extension-build
+      - name: Verify delivered same-state OSPF carrier signals and replay raw results
+        run: |
+          python3 tests/ospf_carrier_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence"
+          python3 tests/ospf_carrier_acceptance.py --replay \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence" \
+            > "$RUNNER_TEMP/v3-p1-ospf-carrier-evidence/independent-replay.json"
+      - name: Verify native event-boundary pause, step, resume, inspect and failure handling
+        run: |
+          python3 tests/live_engine_acceptance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-live-control-evidence"
+      - name: Confirm the runtime and extension builds preserved the pinned installation
+        run: |
+          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
+            --verify-existing "$RUNNER_TEMP/sim-engine" \
+            > "$RUNNER_TEMP/v3-reference-catalogue-evidence/installed-engine-verification.json"
+      - name: Require complete native evidence before archiving
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP"
+          test -s v3-coverage-evidence/coverage-report.json
+          test -s v3-reference-catalogue-evidence/installed-engine-verification.json
+          test -s v3-live-control-evidence/live-report.json
+          python3 - "$VERIFIED_HEAD_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          report = json.loads(Path("v3-live-control-evidence/live-report.json").read_bytes())
+          assert report["commitSha"] == sys.argv[1]
+          PY
+
       - name: Package actual raw INET observations for independent offline verification
         if: always()
         run: |
@@ -224,7 +312,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: v3-pinned-raw-evidence-${{ github.run_id }}
+          name: v3-pinned-raw-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v3-pinned-raw-evidence.tar.gz
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

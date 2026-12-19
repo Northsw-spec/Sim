@@ -12,9 +12,12 @@ from sim.binding_registry import (
 )
 from sim.compiler import compile_document
 from sim.domain import DocumentError
+from sim.engine_ir import EngineIR, EngineNode
 from sim.protocol_contracts import (
     GraphBindingContract as CanonicalContract,
+    RuntimeCompositionGuard,
     describe_protocol_capabilities, plan_graph_bindings as plan_core,
+    validate_registered_source_contracts,
 )
 from tools.typed_v3_mixed_fixture import ospf_icmp_document, vlan_rstp_icmp_document
 from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_dual_t1_document
@@ -42,6 +45,106 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             self.assertNotIn("GRAPH_BINDINGS", code, path)
         self.assertIs(GraphBindingContract, CanonicalContract)
 
+    def test_shared_adapter_utilities_do_not_depend_on_concrete_protocol_adapters(self):
+        for path in (
+            "sim/duration_values.py", "sim/host_app_contracts.py",
+            "sim/dhcpv6_topology.py",
+        ):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text(encoding="utf-8")
+                self.assertNotIn("from .inet_", source)
+        for path in (
+            "sim/inet_icmp_traffic_binding.py", "sim/inet_icmpv6_binding.py",
+            "sim/inet_udp_echo_binding.py", "sim/inet_tcp_echo_binding.py",
+            "sim/inet_dhcp_binding.py", "sim/inet_dhcpv6_binding.py",
+            "sim/inet_dhcpv6_na_binding.py", "sim/inet_link_failure_binding.py",
+            "sim/inet_bgpv4_binding.py",
+        ):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text(encoding="utf-8")
+                self.assertNotIn("from .inet_icmp_traffic_binding import _seconds", source)
+        self.assertNotIn(
+            "from .inet_udp_echo_binding import _assert_app_ownership",
+            (ROOT / "sim/inet_tcp_echo_binding.py").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "from .inet_dhcpv6_binding import _direct_profile",
+            (ROOT / "sim/inet_dhcpv6_na_binding.py").read_text(encoding="utf-8"),
+        )
+
+    def test_compiler_dispatches_source_constraints_from_adapter_registry(self):
+        compiler_source = (ROOT / "sim/compiler.py").read_text(encoding="utf-8")
+        self.assertNotIn("inet_wireless_boundary", compiler_source)
+        self.assertNotIn("validate_wireless_source", compiler_source)
+        wireless = next(item for item in GRAPH_BINDINGS
+                        if item.id.startswith("inet-4.7.0-wlan"))
+        self.assertIn("inet.node.inet.WirelessHost", wireless.source_node_types)
+        self.assertIsNotNone(wireless.source_validator)
+
+        calls = []
+        first = replace(
+            foreign(identity="source-first"),
+            source_node_types=frozenset({"lab.Node"}),
+            source_validator=lambda plan: calls.append("first"),
+        )
+        second = replace(
+            foreign(identity="source-second"),
+            kinds=frozenset({"network.future.second@1"}),
+            source_node_types=frozenset({"lab.Node"}),
+            source_validator=lambda plan: calls.append("second"),
+        )
+        plan = EngineIR(
+            "source-contract-test", 0, 1, "1s",
+            (EngineNode("node", "lab.Node", None, {}, {}),), (), (),
+        )
+        validate_registered_source_contracts(plan, INV, (second, first))
+        self.assertEqual(calls, ["first", "second"])
+
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_BINDING"):
+            validate_registered_source_contracts(
+                plan, INV, (replace(first, inet_version="5.0.0"),),
+            )
+        malformed = replace(first, source_validator=None)
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            validate_registered_source_contracts(plan, INV, (malformed,))
+
+    def test_runtime_composition_policy_is_owned_by_the_concrete_adapter(self):
+        ospf = next(item for item in GRAPH_BINDINGS
+                    if item.id == "inet-4.7.0-ospfv2-typed-config-v1")
+        self.assertEqual(len(ospf.composition_guards), 1)
+        guard = ospf.composition_guards[0]
+        self.assertEqual(guard.event_kind, "network.fault.link-up@1")
+        self.assertEqual(guard.endpoint_ned_types,
+                         frozenset({"inet.node.ospfv2.OspfRouter"}))
+        self.assertEqual(len(guard.permitted_library_sha256), 64)
+        self.assertTrue(callable(guard.permitted_profile))
+
+        generic_gate = (ROOT / "sim/runtime_interactions.py").read_text(encoding="utf-8")
+        self.assertNotRegex(generic_gate.lower(), r"ospf|inet\.node|product_inet")
+        self.assertIn("rule.permitted_profile", generic_gate)
+
+        # Dormant registrations cannot inject malformed runtime policies.
+        malformed = replace(
+            foreign(identity="future-malformed-composition"),
+            composition_guards=(RuntimeCompositionGuard(
+                identity="future-guard", inet_version="4.7.0",
+                event_kind="network.fault.link-up@1",
+                endpoint_ned_types=frozenset({"lab.Router"}), reason="blocked",
+                permitted_library_sha256="not-a-sha256",
+                permitted_profile=lambda document, link, nodes, elements: True,
+            ),),
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_COMPOSITION_REGISTRY"):
+            plan_core({"facts": []}, GRAPH_BINDINGS + (malformed,))
+
+        mismatched_guard = replace(guard, inet_version="4.8.0")
+        mismatched_adapter = replace(ospf, composition_guards=(mismatched_guard,))
+        mismatched_registry = tuple(
+            mismatched_adapter if item is ospf else item for item in GRAPH_BINDINGS
+        )
+        with self.assertRaisesRegex(DocumentError, "INVALID_BINDING_REGISTRY"):
+            plan_core({"facts": []}, mismatched_registry)
+
     def test_catalogue_is_reproducible_machine_readable_source_metadata(self):
         forward = describe_graph_capabilities()
         reversed_declaration = describe_protocol_capabilities(
@@ -53,7 +156,7 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             kind for item in forward for kind in item["factKinds"]
         }
         self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
-        self.assertEqual(len(owned), 17)
+        self.assertEqual(len(owned), 35)
         self.assertTrue(all(
             row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
             for row in forward

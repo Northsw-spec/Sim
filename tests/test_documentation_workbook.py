@@ -86,6 +86,10 @@ class DocumentationWorkbookTests(unittest.TestCase):
     def test_fail_closed_unsafe_xml_and_unsupported_formats(self):
         with self.assertRaisesRegex(ValueError,"format"):
             export_documentation(self.document,"csv")
+        bad_version=copy.deepcopy(self.document)
+        bad_version["schemaVersion"]=3.0
+        with self.assertRaisesRegex(ValueError,"canonical NetworkDocument v3"):
+            export_documentation(bad_version,"xlsx")
         bad=copy.deepcopy(self.document)
         bad["id"]="bad-\x01source"
         with self.assertRaisesRegex(ValueError,"nonrepresentable"):

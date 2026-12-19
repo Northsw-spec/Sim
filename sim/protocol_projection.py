@@ -35,7 +35,12 @@ def lower_protocol_graph(
     # A supported fact and a supported protocol do not automatically form
     # a supported runtime interaction; keep known engine bugs fail-closed.
     from .runtime_interactions import require_verified_compositions
-    require_verified_compositions(document, plan, inventory)
+    require_verified_compositions(
+        document, plan, inventory,
+        guards=tuple(
+            guard for binding in bindings for guard in binding.composition_guards
+        ),
+    )
     from .host_app_composition import (
         compose_host_app_bundles, validate_composed_host_app_vectors,
     )

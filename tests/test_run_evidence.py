@@ -139,6 +139,30 @@ class RunEvidenceTests(unittest.TestCase):
                         verify_evidence(path, ROOT/"capabilities/inet-4.7.0.json",
                                         Path(temp)/"missing-engine")
 
+    def test_product_replay_requires_the_exact_manifest_run_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "manifest.json"
+            cases = (
+                ({"schemaVersion": 3, "verifierVersion": "r0-5"},
+                 "expected product run"),
+                ({"schemaVersion": 3, "verifierVersion": "r0-5",
+                  "runId": "a" * 32}, "expected product run"),
+                ({"schemaVersion": 3, "verifierVersion": "r0-5",
+                  "runId": "not-a-run"}, "malformed"),
+                ({"schemaVersion": 2, "verifierVersion": "r0-4"},
+                 "unsupported evidence manifest"),
+                ({"schemaVersion": 3.0, "verifierVersion": "r0-5"},
+                 "unsupported evidence manifest"),
+            )
+            for manifest, message in cases:
+                with self.subTest(run_id=manifest.get("runId")):
+                    path.write_text(json.dumps(manifest), encoding="utf-8")
+                    with self.assertRaisesRegex(EvidenceVerificationError, message):
+                        verify_evidence(
+                            path, ROOT / "capabilities/inet-4.7.0.json",
+                            Path(temp) / "missing-engine", expected_run_id="b" * 32,
+                        )
+
     def test_packet_signal_recognition_is_generic_and_never_arp_specific(self):
         from sim.sca import is_packet_vector_signal
         self.assertTrue(is_packet_vector_signal("arpRequestSent:vector(packetBytes)"))
@@ -228,6 +252,19 @@ class RunEvidenceTests(unittest.TestCase):
             scalar.parent.mkdir()
             scalar.write_text("scalar evidence\n", encoding="utf-8")
             vector.write_text("vector evidence\n", encoding="utf-8")
+            manifest = {"rawFilesSha256": {"results/run.sca": sha256(scalar)}}
+            with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
+                verify_raw_artifacts(run_root, manifest)
+
+    def test_nested_manifest_must_be_named_in_raw_hash_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run_root = Path(temporary)
+            results = run_root / "results"
+            results.mkdir()
+            scalar = results / "run.sca"
+            nested_manifest = results / "manifest.json"
+            scalar.write_text("scalar evidence\n", encoding="utf-8")
+            nested_manifest.write_text("unlisted raw metadata\n", encoding="utf-8")
             manifest = {"rawFilesSha256": {"results/run.sca": sha256(scalar)}}
             with self.assertRaisesRegex(EvidenceVerificationError, "incomplete"):
                 verify_raw_artifacts(run_root, manifest)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -47,8 +48,28 @@ def _unverified() -> dict[str, Any]:
     return {
         "commitSha": None, "branch": None, "workingTreeClean": False,
         "sourceStateVerified": False, "provenanceMode": "UNVERIFIED",
-        "sourceManifestSha256": None,
+        "sourceManifestSha256": None, "gitWorkingTreeClean": None,
+        "ignoredBytecodeCount": None,
     }
+
+
+def _git_bytecode_paths(root: Path) -> list[str]:
+    """Find tracked and ignored bytecode that Git status intentionally hides."""
+    pathspecs = (
+        ":(glob)**/__pycache__/**",
+        ":(glob)**/*.pyc",
+        ":(glob)**/*.pyo",
+    )
+    tracked = subprocess.check_output(
+        ["git", "-C", str(root), "ls-files", "-z", "--", *pathspecs],
+        stderr=subprocess.DEVNULL,
+    )
+    ignored = subprocess.check_output(
+        ["git", "-C", str(root), "ls-files", "--others", "--ignored",
+         "--exclude-standard", "-z", "--", *pathspecs],
+        stderr=subprocess.DEVNULL,
+    )
+    return sorted({os.fsdecode(path) for path in (tracked + b"\0" + ignored).split(b"\0") if path})
 
 
 def _verified_package(root: Path) -> dict[str, Any]:
@@ -64,12 +85,12 @@ def _verified_package(root: Path) -> dict[str, Any]:
     build = json.loads(build_path.read_text(encoding="utf-8"))
     listing = json.loads(listing_path.read_text(encoding="utf-8"))
     commit = meta.get("sourceCommit")
-    if (meta.get("schemaVersion") != 1
+    if (type(meta.get("schemaVersion")) is not int or meta["schemaVersion"] != 1
             or meta.get("type") != "sim-offline-source"
             or not isinstance(commit, str) or not SHA40.fullmatch(commit)
-            or build.get("schemaVersion") != 1
+            or type(build.get("schemaVersion")) is not int or build["schemaVersion"] != 1
             or build.get("sourceCommit") != commit
-            or listing.get("schemaVersion") != 1
+            or type(listing.get("schemaVersion")) is not int or listing["schemaVersion"] != 1
             or listing.get("type") != "sim-offline-source"):
         raise ValueError("invalid or contradictory source package identity")
     files = listing.get("files")
@@ -117,7 +138,8 @@ def _verified_package(root: Path) -> dict[str, Any]:
     return {
         "commitSha": commit, "branch": None, "workingTreeClean": False,
         "sourceStateVerified": True, "provenanceMode": "VERIFIED_LINUX_BUNDLE",
-        "sourceManifestSha256": _sha(meta_path),
+        "sourceManifestSha256": _sha(meta_path), "gitWorkingTreeClean": None,
+        "ignoredBytecodeCount": 0,
     }
 
 
@@ -133,7 +155,10 @@ def source_provenance(root: Path) -> dict[str, Any]:
             ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
             text=True, stderr=subprocess.DEVNULL,
         ).strip()
-        if Path(top).resolve() == root:
+    except (OSError, ValueError, subprocess.SubprocessError):
+        top = ""
+    if top and Path(top).resolve() == root:
+        try:
             commit = subprocess.check_output(
                 ["git", "-C", str(root), "rev-parse", "HEAD"],
                 text=True, stderr=subprocess.DEVNULL,
@@ -143,18 +168,22 @@ def source_provenance(root: Path) -> dict[str, Any]:
                 text=True, stderr=subprocess.DEVNULL,
             ).strip()
             status = subprocess.check_output(
-                ["git", "-C", str(root), "status", "--porcelain"],
+                ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
                 text=True, stderr=subprocess.DEVNULL,
             ).strip()
-            clean = bool(SHA40.fullmatch(commit)) and not status
+            bytecode_paths = _git_bytecode_paths(root)
+            git_clean = bool(SHA40.fullmatch(commit)) and not status
+            clean = git_clean and not bytecode_paths
             return {
                 "commitSha": commit if SHA40.fullmatch(commit) else None,
                 "branch": branch, "workingTreeClean": clean,
                 "sourceStateVerified": clean, "provenanceMode": "GIT_CHECKOUT",
                 "sourceManifestSha256": None,
+                "gitWorkingTreeClean": git_clean,
+                "ignoredBytecodeCount": len(bytecode_paths),
             }
-    except (OSError, ValueError, subprocess.SubprocessError):
-        pass
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return _unverified()
     # A missing/invalid package is never reclassified as a clean Git tree.
     try:
         return _verified_package(root)

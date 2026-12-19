@@ -14,7 +14,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
 from sim.engine_ir import EngineIR, EngineEndpoint, validate_engine_ir
 from sim.physical_bindings import resolve_directed_gate
-from sim.semantic import engine_binding_readiness
+from sim.engine_readiness import engine_binding_readiness
 from tools.typed_v3_directed_fixture import directed_packet_document
 
 ROOT = Path(__file__).resolve().parents[1]
