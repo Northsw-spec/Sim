@@ -40,13 +40,20 @@ def validate_expectations(data: Any) -> dict[str, Any]:
             raise ValueError(f"assertion {index} has invalid moduleSuffix")
         if not isinstance(item["scalar"], str) or not (1 <= len(item["scalar"]) <= 256):
             raise ValueError(f"assertion {index} has invalid scalar name")
-        if item["operator"] not in OPERATORS:
+        if not isinstance(item["operator"], str) or item["operator"] not in OPERATORS:
             raise ValueError(f"assertion {index} has unsupported operator")
         value = item["value"]
         if not isinstance(value, (str, int, float, bool)) or isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"assertion {index} has invalid expected value")
         if isinstance(value, str) and len(value) > 1024:
             raise ValueError(f"assertion {index} has excessively long expected value")
+        if item["operator"] not in {"=", "!="}:
+            try:
+                bound = Decimal(str(value))
+            except (InvalidOperation, ValueError) as error:
+                raise ValueError(f"assertion {index} requires a numeric bound") from error
+            if not bound.is_finite():
+                raise ValueError(f"assertion {index} requires a finite bound")
     fragments = data.get("logContains", [])
     if not isinstance(fragments, list) or len(fragments) > MAX_LOG_FRAGMENTS:
         raise ValueError("logContains must be a bounded list")
@@ -96,7 +103,9 @@ def evaluate_assertions(
     """
     validate_expectations(expectations)
     requirements = []
-    wanted: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    counts: dict[tuple[str, str], int] = {}
+    unique: dict[tuple[str, str], dict[str, Any]] = {}
+    suffix_lengths: dict[str, set[int]] = {}
     for index, assertion in enumerate(expectations["assertions"]):
         module_id = assertion["moduleId"]
         if module_id not in module_names:
@@ -105,26 +114,31 @@ def evaluate_assertions(
         module_name = "." + module_names[module_id] + ("." + suffix if suffix else "")
         target = (module_name, assertion["scalar"])
         requirements.append((assertion, target))
-        wanted.setdefault(target, [])
+        counts[target] = 0
+        suffix_lengths.setdefault(target[1], set()).add(len(module_name))
 
-    # Every candidate is a suffix beginning at a dot boundary, equivalent
-    # to the old str.endswith check. This includes nested applications and
-    # distinct compound scopes; any ambiguity still fails closed.
-    if wanted:
+    # Search only requested scalar names and exact suffix lengths. The
+    # leading dot in each target preserves the module boundary. Retain one
+    # observation per unambiguous key, even for millions of duplicate rows.
+    if counts:
         for item in scalars:
-            module = item["module"]
             scalar = item["name"]
-            dot = module.find(".")
-            while dot != -1:
-                matches = wanted.get((module[dot:], scalar))
-                if matches is not None:
-                    matches.append(item)
-                dot = module.find(".", dot + 1)
+            for length in suffix_lengths.get(scalar, ()):
+                module = item["module"]
+                if len(module) < length:
+                    continue
+                key = (module[-length:], scalar)
+                if key in counts:
+                    counts[key] += 1
+                    if counts[key] == 1:
+                        unique[key] = item
+                    else:
+                        unique.pop(key, None)
 
     results: list[dict[str, Any]] = []
     for assertion, target in requirements:
-        matches = wanted[target]
-        actual = matches[0]["rawValue"] if len(matches) == 1 else None
+        match = unique.get(target)
+        actual = match["rawValue"] if match is not None else None
         results.append({
             "moduleId": assertion["moduleId"],
             "moduleSuffix": assertion.get("moduleSuffix", ""),
@@ -132,8 +146,8 @@ def evaluate_assertions(
             "operator": assertion["operator"],
             "expected": assertion["value"],
             "actual": actual,
-            "matches": len(matches),
-            "sourceLine": matches[0]["line"] if len(matches) == 1 else None,
+            "matches": counts[target],
+            "sourceLine": match["line"] if match is not None else None,
             "passed": actual is not None and _compare(actual, assertion["operator"], assertion["value"]),
         })
     return results
@@ -152,8 +166,6 @@ def classify_assertion_result(
 ) -> str:
     """A matching log line alone can never establish SCENARIO_VERIFIED."""
     validate_expectations(expectations)
-    if not expectations["assertions"]:
-        return "ENGINE_TESTED"
     required_logs = expectations.get("logContains", [])
     if (len(scalar_results) != len(expectations["assertions"])
             or len(log_results) != len(required_logs)):
@@ -166,11 +178,14 @@ def classify_assertion_result(
                 or item.get("moduleSuffix") != requirement.get("moduleSuffix", "")
                 or item.get("scalar") != requirement["scalar"]
                 or item.get("operator") != requirement["operator"]
+                or type(item.get("expected")) is not type(requirement["value"])
                 or item.get("expected") != requirement["value"]):
             return "NOT_OBSERVABLE"
     for requirement, item in zip(required_logs, log_results):
         if not isinstance(item, Mapping) or item.get("contains") != requirement:
             return "NOT_OBSERVABLE"
+    if not expectations["assertions"]:
+        return "ENGINE_TESTED" if all(row.get("passed") is True for row in log_results) else "NOT_OBSERVABLE"
     if (all(item.get("passed") is True
             and _compare(item["actual"], requirement["operator"], requirement["value"])
             for requirement, item in zip(expectations["assertions"], scalar_results))
