@@ -31,6 +31,7 @@ class Ipv4StaticNatBindingTests(unittest.TestCase):
         self.assertIn('type=\\"prerouting\\"', generated.ini_source)
         self.assertIn('type=\\"postrouting\\"', generated.ini_source)
         self.assertIn("has(udp)", generated.ini_source)
+        self.assertNotIn("expr(", generated.ini_source)
         self.assertIn("203.0.113.1", generated.ini_source)
         self.assertIn("10.40.0.2", generated.ini_source)
         self.assertEqual(generated.ini_source.count("ipv4.natTable.config"), 1)

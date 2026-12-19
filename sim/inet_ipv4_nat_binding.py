@@ -177,16 +177,16 @@ def _settings(rows: list[dict[str, Any]]) -> tuple[EngineSetting, ...]:
     result: list[EngineSetting] = []
     for row in rows:
         config = ET.Element("config")
-        # INET 4.7.0's Ipv4NatTable evaluates packetFilter at the selected
-        # netfilter hook. Address values come only from explicit v3 facts.
+        # INET 4.7.0 passes packetFilter directly to PacketFilter::setExpression.
+        # Address values come only from explicit v3 facts.
         ET.SubElement(config, "entry", {
             "type": "prerouting",
-            "packetFilter": "expr(has(udp) && ipv4.destAddress.str() == '" + row["outsideAddress"] + "')",
+            "packetFilter": "has(udp) && ipv4.destAddress.str() == '" + row["outsideAddress"] + "'",
             "destAddress": row["insideAddress"],
         })
         ET.SubElement(config, "entry", {
             "type": "postrouting",
-            "packetFilter": "expr(has(udp) && ipv4.srcAddress.str() == '" + row["insideAddress"] + "')",
+            "packetFilter": "has(udp) && ipv4.srcAddress.str() == '" + row["insideAddress"] + "'",
             "srcAddress": row["outsideAddress"],
         })
         result.append(EngineSetting(
@@ -299,12 +299,12 @@ def source_ipv4_nat_ini_contract(
     config = ET.Element("config")
     ET.SubElement(config, "entry", {
         "type": "prerouting",
-        "packetFilter": "expr(has(udp) && ipv4.destAddress.str() == '" + outside_address + "')",
+        "packetFilter": "has(udp) && ipv4.destAddress.str() == '" + outside_address + "'",
         "destAddress": inside_address,
     })
     ET.SubElement(config, "entry", {
         "type": "postrouting",
-        "packetFilter": "expr(has(udp) && ipv4.srcAddress.str() == '" + inside_address + "')",
+        "packetFilter": "has(udp) && ipv4.srcAddress.str() == '" + inside_address + "'",
         "srcAddress": outside_address,
     })
     return (EngineSetting(

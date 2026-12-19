@@ -12,6 +12,8 @@ The profile accepts one mapping per document. The inside host must have exactly 
 
 The adapter owns only `ipv4.natTable.config` on the selected Router. It emits two INET 4.7.0 entries. The prerouting rule changes the destination address of matching UDP packets addressed to the Router's outside IPv4 address to the inside host's address. The postrouting rule changes the source address of matching UDP packets from the inside host's address to the Router's outside address. Ports are preserved. The filters are address-wide for UDP, so every UDP port matching either address rule is in scope. This profile does not provide per-port forwarding or a security policy.
 
+Each `packetFilter` is the raw INET `PacketFilter` dynamic expression. INET 4.7.0 passes this field directly to `PacketFilter::setExpression`, so the rule uses `has(udp) && ipv4.destAddress.str() == '…'` without an `expr(...)` wrapper. See the pinned [Ipv4NatTable implementation](https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/networklayer/ipv4/Ipv4NatTable.cc) and [PacketFilter implementation](https://github.com/inet-framework/inet/blob/v4.7.0/src/inet/common/packet/PacketFilter.cc).
+
 The source oracle independently derives the expected setting from the typed fact, referenced interfaces and explicit address facts. It does not call the adapter's renderer. Competing raw `ipv4.natTable.config` settings are rejected. The adapter depends on the existing IPv4 configuration adapter and uses the ordinary v3 → `EngineIR` → compiler → OMNeT++/INET product path.
 
 ## Required native proof
