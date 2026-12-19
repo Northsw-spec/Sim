@@ -68,7 +68,7 @@ def main() -> int:
         result = _verified_case(
             label, document, expectations(translation_enabled=enabled),
             output=output, engine_root=engine_root, inventory_path=inventory_path,
-            timeout=args.timeout, record_pcap=True,
+            timeout=args.timeout, record_eventlog=True, record_pcap=True,
         )
         manifests = sorted((output / label).glob("scenario-*/manifest.json"))
         if len(manifests) != 1:
