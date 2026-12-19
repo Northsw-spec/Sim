@@ -30,6 +30,8 @@ class OspfV3BindingTests(unittest.TestCase):
         self.assertIn("<RouterID>10.0.0.1</RouterID>", generated.ini_source)
         self.assertIn("<InterfaceType>Broadcast</InterfaceType>", generated.ini_source)
         self.assertIn("<Area>0.0.0.0</Area>", generated.ini_source)
+        self.assertIn("<HelloInterval>1</HelloInterval>", generated.ini_source)
+        self.assertIn("<DeadInterval>4</DeadInterval>", generated.ini_source)
         self.assertIn('ospf.checksumMode = "computed"', generated.ini_source)
         self.assertNotIn("*.OspfRoutera.hasIpv6", generated.ini_source)
         self.assertEqual(document["id"], "typed-v3-ospfv3-route")
@@ -55,6 +57,19 @@ class OspfV3BindingTests(unittest.TestCase):
         next(f for f in raw["facts"] if f["id"] == "ospfv3-router-a-eth0")["data"]["routerPriority"] = 0
         _document, generated = self.compile_document(raw)
         self.assertIn("<RouterPriority>0</RouterPriority>", generated.ini_source)
+
+    def test_adjacent_routers_must_agree_on_hello_and_dead_intervals(self):
+        raw = ospfv3_document()
+        next(f for f in raw["facts"] if f["id"] == "ospfv3-router-b-eth0")["data"]["helloIntervalSeconds"] = 2
+        with self.assertRaisesRegex(DocumentError, "matching HelloInterval and DeadInterval"):
+            self.compile_document(raw)
+
+    def test_dead_interval_must_exceed_hello_interval(self):
+        raw = ospfv3_document()
+        policy = next(f for f in raw["facts"] if f["id"] == "ospfv3-router-a-eth0")["data"]
+        policy["deadIntervalSeconds"] = policy["helloIntervalSeconds"]
+        with self.assertRaisesRegex(DocumentError, "larger DeadInterval"):
+            self.compile_document(raw)
 
     def test_unrelated_protocol_facts_are_rejected_from_this_bounded_profile(self):
         raw = ospfv3_document()

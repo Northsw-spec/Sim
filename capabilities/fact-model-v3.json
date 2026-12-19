@@ -655,12 +655,14 @@
     },
     "network.routing.ospfv3.interface@1": {
       "ownerKinds": ["network.interface"],
-      "required": ["areaId", "networkType", "routerPriority", "cost"],
+      "required": ["areaId", "networkType", "routerPriority", "cost", "helloIntervalSeconds", "deadIntervalSeconds"],
       "fields": {
         "areaId": {"type": "ipv4"},
         "networkType": {"type": "string", "enum": ["broadcast"]},
         "routerPriority": {"type": "integer", "minimum": 0, "maximum": 255},
-        "cost": {"type": "integer", "minimum": 1, "maximum": 65535}
+        "cost": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "helloIntervalSeconds": {"type": "integer", "minimum": 1, "maximum": 32767},
+        "deadIntervalSeconds": {"type": "integer", "minimum": 1, "maximum": 32767}
       },
       "roles": {}
     },

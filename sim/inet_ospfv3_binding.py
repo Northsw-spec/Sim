@@ -143,15 +143,25 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
         data = fact.get("data", {})
         area = _ipv4(data.get("areaId"), "area ID")
         priority, cost = data.get("routerPriority"), data.get("cost")
+        hello_interval = data.get("helloIntervalSeconds")
+        dead_interval = data.get("deadIntervalSeconds")
         if (data.get("networkType") != "broadcast" or type(priority) is not int
-                or not 0 <= priority <= 255 or type(cost) is not int or not 1 <= cost <= 65535):
-            raise DocumentError("INVALID_FACT_VALUE", "OSPFv3 @1 requires broadcast type, priority 0..255 and cost 1..65535")
+                or not 0 <= priority <= 255 or type(cost) is not int or not 1 <= cost <= 65535
+                or type(hello_interval) is not int or not 1 <= hello_interval <= 32767
+                or type(dead_interval) is not int or not hello_interval < dead_interval <= 32767):
+            raise DocumentError(
+                "INVALID_FACT_VALUE",
+                "OSPFv3 @1 requires broadcast type, priority 0..255, cost 1..65535, "
+                "HelloInterval 1..32767 seconds, and a larger DeadInterval up to 32767 seconds",
+            )
         node_id = ports[port_id]["parentId"]
         binding = ports[port_id]["properties"]["binding"]
         resolve_port(ROUTER, binding["gate"], "network.ethernet", inventory)
         interface_policy[port_id] = {
             "router": node_id, "name": "eth" + str(binding["index"]),
             "area": area, "priority": priority, "cost": cost,
+            "helloIntervalSeconds": hello_interval,
+            "deadIntervalSeconds": dead_interval,
         }
     expected_router_ports = {port_id for port_id, port in ports.items()
                              if port["parentId"] in routers}
@@ -223,6 +233,14 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             or {pair[0] for pair in host_pairs} != routers
             or len({pair[2] for pair in host_pairs}) != 2):
         raise DocumentError("UNSUPPORTED_OSPFV3_TOPOLOGY", "OSPFv3 @1 requires two routers joined directly and one host on each end")
+    for left_router, left_port, right_router, right_port in router_pairs:
+        left_policy, right_policy = interface_policy[left_port], interface_policy[right_port]
+        timer_names = ("helloIntervalSeconds", "deadIntervalSeconds")
+        if any(left_policy[name] != right_policy[name] for name in timer_names):
+            raise DocumentError(
+                "INVALID_OSPFV3_TOPOLOGY",
+                "adjacent OSPFv3 interfaces must use matching HelloInterval and DeadInterval values",
+            )
 
     for route in route_facts:
         host = route["ownerId"]
@@ -273,6 +291,8 @@ def _settings(rows: list[dict[str, Any]]) -> tuple[EngineSetting, ...]:
             ET.SubElement(instance, "Area").text = str(item["area"])
             ET.SubElement(instance, "RouterPriority").text = str(item["priority"])
             ET.SubElement(instance, "InterfaceCost").text = str(item["cost"])
+            ET.SubElement(instance, "HelloInterval").text = str(item["helloIntervalSeconds"])
+            ET.SubElement(instance, "DeadInterval").text = str(item["deadIntervalSeconds"])
 
         result.extend((
             EngineSetting("module", ROUTING_CONFIG,

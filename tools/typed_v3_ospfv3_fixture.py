@@ -77,7 +77,8 @@ def ospfv3_document(*, area_mismatch: bool = False) -> dict:
                 "kind": "network.routing.ospfv3.interface", "kindVersion": 1,
                 "ownerId": port_ids[router, index], "references": [],
                 "data": {"areaId": area, "networkType": "broadcast",
-                         "routerPriority": 1 + index, "cost": 1},
+                         "routerPriority": 1 + index, "cost": 1,
+                         "helloIntervalSeconds": 1, "deadIntervalSeconds": 4},
             })
 
     for host, router, router_port in (

@@ -45,6 +45,8 @@ class OspfV3CaptureTests(unittest.TestCase):
         self.assertEqual(event["type"], 1)
         self.assertEqual(event["routerId"], "10.0.0.1")
         self.assertEqual(event["areaId"], "0.0.0.0")
+        self.assertEqual(event["helloIntervalSeconds"], 10)
+        self.assertEqual(event["deadIntervalSeconds"], 40)
         self.assertEqual(event["neighbors"], ["10.0.0.2"])
 
     def test_accepts_valid_lsu_and_checks_odd_length_checksum_padding(self):

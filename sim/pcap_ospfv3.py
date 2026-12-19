@@ -94,7 +94,13 @@ def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
             neighbor_bytes = payload[36:packet_size]
             if len(neighbor_bytes) % 4:
                 raise ValueError("misaligned OSPFv3 Hello neighbor list")
+            hello_interval = int.from_bytes(payload[24:26], "big")
+            dead_interval = int.from_bytes(payload[26:28], "big")
+            if hello_interval < 1 or dead_interval <= hello_interval:
+                raise ValueError("invalid OSPFv3 Hello and Dead Interval values")
             event["routerPriority"] = payload[20]
+            event["helloIntervalSeconds"] = hello_interval
+            event["deadIntervalSeconds"] = dead_interval
             event["neighbors"] = [str(ipaddress.IPv4Address(neighbor_bytes[i:i + 4]))
                                   for i in range(0, len(neighbor_bytes), 4)]
         events.append(event)
@@ -182,6 +188,11 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
             if not hellos or any(router_ids[peer] in event["neighbors"] for event in hellos):
                 raise ValueError("area-mismatch control unexpectedly formed an OSPFv3 neighbor")
             hello = hellos[0]
+        expected_policy = interface_facts[transit_ports[router]]
+        if (hello["helloIntervalSeconds"] != expected_policy["helloIntervalSeconds"]
+                or hello["deadIntervalSeconds"] != expected_policy["deadIntervalSeconds"]
+                or hello["routerPriority"] != expected_policy["routerPriority"]):
+            raise ValueError("native OSPFv3 Hello does not match the typed interface facts")
         hello_by_router[router] = hello
 
     source_address = address_facts[source_port]["address"]
