@@ -622,6 +622,82 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }));
   }
 
+  function bfdEditor(box,host){
+    const kind="network.protocol.bfd";
+    const sessions=state.document.facts.filter(f=>f.kind===kind&&f.kindVersion===1);
+    const current=sessions.find(f=>f.ownerId===host.id);
+    const other=current?.references.find(r=>r.role==="peer")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="BFD · UDP 3784";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    const peer=field("Direktansluten granne",document.createElement("select"));
+    const ports=new Map(state.document.elements.filter(e=>e.kind==="network.interface")
+      .map(e=>[e.id,e.parentId]));
+    const neighbors=new Set();
+    for(const link of state.document.relations.filter(r=>r.kind==="network.physical-link")){
+      const a=ports.get(link.sourceId),b=ports.get(link.targetId);
+      if(a===host.id)neighbors.add(b);
+      if(b===host.id)neighbors.add(a);
+    }
+    for(const e of state.document.elements){
+      if(e.id!==host.id&&neighbors.has(e.id)&&e.properties?.binding?.nedType==="inet.node.inet.StandardHost"
+          &&!sessions.some(f=>f.ownerId===e.id&&e.id!==other))peer.add(new Option(e.id,e.id));
+    }
+    if(current){
+      peer.value=other;peer.disabled=true;
+      action(panel,"Ta bort BFD på båda värdarna",()=>changeSource(d=>{
+        d.facts=d.facts.filter(f=>!(f.kind===kind&&f.kindVersion===1&&
+          (f.id===current.id||(f.ownerId===other&&f.references.some(r=>r.targetId===host.id)))));
+      }));
+    }
+    if(!peer.value){paragraph(panel,"Anslut en ledig StandardHost direkt för BFD.");return;}
+    function settings(label,data,id){
+      paragraph(panel,label);
+      function number(text,min,max,value){
+        const input=field(text,document.createElement("input"));
+        Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+        return input;
+      }
+      const fields={
+        discriminator:number("Lokalt sessions-ID",1,2147483647,data?.discriminator??id),
+        intervalMs:number("Intervall vid Up (ms)",50,1000,data?.intervalMs??300),
+        multiplier:number("Detektionsmultiplikator",2,255,data?.multiplier??3),
+        pauseSecond:number("Pausa sändning vid sekund (0 för ingen paus)",0,86400,data?.pauseSecond??0),
+        resumeSecond:number("Återuppta vid sekund",0,86400,data?.resumeSecond??0)
+      };
+      return ()=>{
+        const result={};
+        for(const [key,input] of Object.entries(fields)){
+          if(!input.reportValidity())return null;
+          result[key]=input.valueAsNumber;
+        }
+        if((result.pauseSecond||result.resumeSecond)&&
+            (!result.pauseSecond||result.resumeSecond<=result.pauseSecond))
+          throw Error("Ange 0 i båda fälten eller en sluttid efter pausens början.");
+        return result;
+      };
+    }
+    const local=settings("Denna värd",current?.data,101);
+    const remote=settings("Grannen",sessions.find(f=>f.ownerId===other)?.data,202);
+    action(panel,current?"Uppdatera BFD":"Skapa BFD på båda värdarna",()=>{
+      const a=local(),b=remote();
+      if(!a||!b)return;
+      return changeSource(d=>{
+        for(const [ownerId,targetId,data] of [[host.id,peer.value,a],[peer.value,host.id,b]]){
+          const existing=d.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===ownerId);
+          if(existing)existing.data=data;
+          else d.facts.push({id:"bfd-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+            ownerId,data,references:[{role:"peer",targetId}]});
+        }
+      });
+    });
+  }
+
   function tftpEditor(box,host){
     const server="network.service.tftp-server",client="network.traffic.tftp-read";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1135,7 +1211,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

@@ -11664,6 +11664,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimTftp",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimBfd.cc",
+      "cppSourceSha256": "e582a5a597869e0a96001c8776f2b79481abc7c613f4b595af96c3d8f9445a45",
+      "extension": "SimBfd",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimBfd.ned",
+      "nedSourceSha256": "64d135fe69886fd656ee9d1b5a09da8213244e38dad77925167fb0f7723586c0",
+      "scope": "Single-hop asynchronous BFD v1 over IPv4 UDP 3784 between two StandardHosts. No echo, authentication, demand mode or routing integration.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimBfd",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,
