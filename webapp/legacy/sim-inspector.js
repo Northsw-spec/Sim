@@ -932,6 +932,72 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function mqttEditor(box,host){
+    const server="network.service.mqtt-broker",client="network.traffic.mqtt-publish";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="MQTT 3.1.1 · TCP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"mqtt-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort brokern.");
+      else action(panel,"Ta bort MQTT",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    if(current?.kind!==client){
+      const listen=port("Brokerport",current?.data.localPort??1883);
+      action(panel,current?"Uppdatera MQTT-broker":"Skapa MQTT-broker",()=>{
+        if(listen.reportValidity())return save(server,{localPort:listen.valueAsNumber},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en MQTT-broker på en annan värd för att publicera data.");return;}
+    const peer=field("MQTT-broker",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · TCP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Anslutningstidpunkt",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    function textField(label,value,limit){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{value,required:true,maxLength:limit});
+      return input;
+    }
+    const id=textField("Klient-ID",current?.data.clientId??"Sensor01",23);
+    const topic=textField("Publiceringsämne (QoS 1)",current?.data.topic??"office/temp",128);
+    const sub=textField("Prenumeration (QoS 0)",current?.data.subscription??"office/temp",128);
+    const payload=textField("Meddelande (ASCII)",current?.data.payload??"21.5",2048);
+    paragraph(panel,"Brokern kvitterar publiceringen och skickar tillbaka meddelandet vid exakt ämnesmatchning.");
+    action(panel,current?"Uppdatera MQTT-klient":"Skapa MQTT-klient",()=>{
+      if(![local,id,topic,sub,payload].every(el=>el.reportValidity()))return;
+      if(!peer.value||!start.value.trim())throw Error("Välj broker och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,clientId:id.value,topic:topic.value,
+        subscription:sub.value,payload:payload.value,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function httpEditor(box,host){
     const server="network.service.http-server",client="network.traffic.http-get";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1566,7 +1632,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

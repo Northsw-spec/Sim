@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimMqtt.cc",
+      "cppSourceSha256": "633ccad6d3f9ad0e316dbe2bccb74542d4d7922940cb37e6c8c91557f716ed13",
+      "extension": "SimMqtt",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimMqtt.ned",
+      "nedSourceSha256": "881d582988da76ce1ca827abc9dd8bbc639cff8c6d05e1b068232c748823f387",
+      "scope": "MQTT 3.1.1 over IPv4 TCP. One clean session per broker, exact QoS 0 subscription, one QoS 1 publish. No TLS, retained messages or persistence.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimMqtt",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimSmtp.cc",
       "cppSourceSha256": "b80ce11bdb6721d240e1c1e0477bcbf4d8fbe70cc050b7d768a80ef825f642c4",
       "extension": "SimSmtp",
