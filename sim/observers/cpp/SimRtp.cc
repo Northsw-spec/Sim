@@ -45,6 +45,91 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
     uint32_t randomWord() {
         return (uint32_t(intuniform(0, 65535)) << 16) | uint32_t(intuniform(0, 65535));
     }
+    UdpSocket control;
+    cMessage *report = nullptr;
+    L3Address controlPeer;
+    uint32_t reporter = 0, lastSr = 0, initialStamp = 0;
+    simtime_t srArrival, mediaStart;
+    int reportsSent = 0, reportsReceived = 0, priorExpected = 0, priorReceived = 0;
+    cOutVector remoteJitter{"rtcpRemoteJitterMs"}, loss{"rtcpLossPercent"}, rtt{"rtcpRttMs"};
+
+    // Relative NTP time, using the simulation clock at both endpoints.
+    uint64_t ntpNow() const {
+        return uint64_t(simTime().dbl() * 4294967296.0);
+    }
+    void sendReport() {
+        const uint32_t id = receiver ? reporter : ssrc;
+        Bytes data(receiver ? 32 : 28, 0);
+        data[0] = receiver ? 0x81 : 0x80;
+        data[1] = receiver ? 201 : 200;
+        data[3] = data.size()/4 - 1;
+        put32(data, 4, id);
+        if (receiver) {
+            put32(data, 8, ssrc);
+            const int expected = highest + 1;
+            const int received = int(seen.size()) + duplicates;
+            const int interval = expected - priorExpected;
+            const int missing = interval - (received - priorReceived);
+            put32(data, 12, uint32_t(expected - received) & 0xffffff);
+            if (interval > 0 && missing > 0)
+                data[12] = uint8_t(std::min(255, missing * 256 / interval));
+            priorExpected = expected;
+            priorReceived = received;
+            put32(data, 16, uint32_t(anchor) + highest);
+            put32(data, 20, uint32_t(jitter));
+            put32(data, 24, lastSr);
+            if (lastSr) put32(data, 28, uint32_t((simTime()-srArrival).dbl()*65536.0));
+        }
+        else {
+            auto now = ntpNow();
+            put32(data, 8, uint32_t(now >> 32));
+            put32(data, 12, uint32_t(now));
+            put32(data, 16, initialStamp + uint32_t((simTime()-mediaStart).dbl()*8000));
+            put32(data, 20, sent);
+            put32(data, 24, sent * 160);
+        }
+        // Compound packet with one SDES CNAME chunk.
+        const std::string name = par("localAddress").stringValue();
+        const size_t base = data.size();
+        data.insert(data.end(), {0x81,202,0,0,0,0,0,0,1,uint8_t(name.size())});
+        put32(data, base + 4, id);
+        data.insert(data.end(), name.begin(), name.end());
+        data.push_back(0);
+        while (data.size() % 4) data.push_back(0);
+        data[base+3] = (data.size()-base)/4 - 1;
+        auto packet = new Packet(receiver ? "RTCP RR + SDES" : "RTCP SR + SDES");
+        packet->insertAtBack(makeShared<BytesChunk>(data));
+        control.sendTo(packet, controlPeer, par("peerControlPort").intValue());
+        ++reportsSent;
+    }
+    void receiveReport(const Bytes& data) {
+        const size_t base = receiver ? 28 : 32;
+        if (data.size() < base+12 || data.size()%4 || data[0] != (receiver ? 0x80 : 0x81) ||
+            data[1] != (receiver ? 200 : 201) || data[2] || data[3]+1 != int(base/4) ||
+            data[base] != 0x81 || data[base+1] != 202 || data[base+2] ||
+            (data[base+3]+1)*4 != int(data.size()-base) || get32(data,base+4) != get32(data,4) ||
+            data[base+8] != 1 || !data[base+9] || base+10+data[base+9] >= data.size() ||
+            data[base+10+data[base+9]] != 0) return;
+        if (receiver) {
+            if (seen.empty() || get32(data,4) != ssrc) return;
+            lastSr = get32(data,10);
+            srArrival = simTime();
+            reportedSenderPackets = get32(data,20);
+        }
+        else {
+            if (!sent || get32(data,8) != ssrc) return;
+            loss.record(data[12]*100.0/256);
+            remoteJitter.record(get32(data,20)/8.0);
+            const auto lsr = get32(data,24);
+            if (lsr) {
+                uint32_t delay = uint32_t(ntpNow() >> 16) - lsr - get32(data,28);
+                if (delay < 0x80000000u) rtt.record(delay*1000.0/65536);
+            }
+        }
+        ++reportsReceived;
+    }
+    uint32_t reportedSenderPackets = 0;
+
   protected:
     int numInitStages() const override { return NUM_INIT_STAGES; }
     void initialize(int stage) override {
@@ -52,6 +137,11 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         if (stage == INITSTAGE_LOCAL) {
             timer = new cMessage("rtp-frame");
             receiver = par("receiver").boolValue();
+            if (par("controlPort").intValue()) {
+                report = new cMessage("rtcp-report");
+                controlPeer = L3Address(Ipv4Address(par("controlPeer").stringValue()));
+                if (receiver) reporter = randomWord();
+            }
             if (!receiver) {
                 sequence = uint16_t(intuniform(0, 65535));
                 timestamp = randomWord();
@@ -64,11 +154,27 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         socket.setOutputGate(gate("socketOut"));
         socket.setCallback(this);
         socket.bind(L3Address(Ipv4Address(par("localAddress").stringValue())), par("localPort").intValue());
+        if (report) {
+            control.setOutputGate(gate("socketOut"));
+            control.setCallback(this);
+            control.bind(L3Address(Ipv4Address(par("localAddress").stringValue())), par("controlPort").intValue());
+        }
         if (!receiver && sent < par("packetCount").intValue())
             scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
     }
     void handleMessageWhenUp(cMessage *msg) override {
-        if (msg != timer) { socket.processMessage(msg); return; }
+        if (report && msg == report) {
+            sendReport();
+            scheduleAfter(par("reportSeconds").intValue(), report);
+            return;
+        }
+        if (msg != timer) {
+            if (report && control.belongsToSocket(msg)) control.processMessage(msg);
+            else socket.processMessage(msg);
+            return;
+        }
+        if (!sent) { initialStamp = timestamp; mediaStart = simTime(); }
+        if (report && !report->isScheduled()) scheduleAfter(par("reportSeconds").intValue(), report);
         Bytes data(172, 0xff); // 160 samples of mu-law silence
         data[0] = 0x80;
         data[1] = sent == 0 ? 0x80 : 0;
@@ -82,7 +188,18 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         socket.sendTo(packet, destination, par("receiverPort").intValue());
         if (++sent < par("packetCount").intValue()) scheduleAfter(SimTime(20, SIMTIME_MS), timer);
     }
-    void socketDataArrived(UdpSocket *, Packet *packet) override {
+    void socketDataArrived(UdpSocket *which, Packet *packet) override {
+        if (report && (packet->getTag<L3AddressInd>()->getSrcAddress() != controlPeer ||
+            packet->getTag<L4PortInd>()->getSrcPort() != par(which == &control ? "peerControlPort" : "mediaPeerPort").intValue())) {
+            delete packet;
+            return;
+        }
+        if (which == &control) {
+            if (packet->getDataLength() >= B(40) && packet->getDataLength() <= B(64))
+                receiveReport(packet->peekDataAsBytes()->getBytes());
+            delete packet;
+            return;
+        }
         if (!receiver || packet->getDataLength() != B(172)) {
             ++rejected;
             delete packet;
@@ -97,6 +214,7 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         const uint16_t seq = (data[2] << 8) | data[3];
         const uint32_t stamp = get32(data, 4);
         if (seen.empty()) {
+            if (report) scheduleAfter(par("reportSeconds").intValue(), report);
             anchor = seq;
             ssrc = get32(data, 8);
         }
@@ -121,11 +239,16 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
     void socketClosed(UdpSocket *) override {}
     void handleStopOperation(LifecycleOperation *) override {
         cancelEvent(timer);
+        if (report) { cancelEvent(report); control.close(); }
         socket.close();
         delayActiveOperationFinish(par("stopOperationTimeout"));
     }
     void handleCrashOperation(LifecycleOperation *operation) override {
         cancelEvent(timer);
+        if (report) {
+            cancelEvent(report);
+            if (operation->getRootModule() != getContainingNode(this)) control.destroy();
+        }
         if (operation->getRootModule() != getContainingNode(this)) socket.destroy();
     }
     void finish() override {
@@ -138,10 +261,15 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             if (seen.size() > 1) recordScalar("rtpJitterMsFinal", jitter / 8);
         }
         else recordScalar("rtpSent", sent);
+        if (report) {
+            recordScalar("rtcpReportsSent", reportsSent);
+            recordScalar("rtcpReportsReceived", reportsReceived);
+            if (receiver && reportsReceived) recordScalar("rtcpSenderPackets", reportedSenderPackets);
+        }
         ApplicationBase::finish();
     }
   public:
-    ~SimRtp() override { if (timer) cancelAndDelete(timer); }
+    ~SimRtp() override { if (report) cancelAndDelete(report); if (timer) cancelAndDelete(timer); }
 };
 
 Define_Module(SimRtp);

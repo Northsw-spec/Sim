@@ -11,7 +11,8 @@ from .host_app_contracts import assert_no_raw_application_ownership, ipv4_endpoi
 BINDING_ID = "inet-4.7.0-rtp-pcmu-v1"
 RECEIVER = "network.service.rtp-receiver@1"
 SENDER = "network.traffic.rtp-pcmu@1"
-KINDS = frozenset({RECEIVER, SENDER})
+RTCP = "network.traffic.rtp-rtcp-pcmu@1"
+KINDS = frozenset({RECEIVER, SENDER, RTCP})
 APP = "sim.observers.SimRtp"
 
 
@@ -19,17 +20,27 @@ def source_apps(document):
     endpoints, addresses = ipv4_endpoints(document, KINDS, "RTP")
     apps = {}
     assigned = set()
+    controls = {}
     for owner, (kind, fact) in endpoints.items():
         data = fact["data"]
         app = {"typename": APP, "receiver": kind == RECEIVER, "localAddress": addresses[owner],
                "localPort": data["localPort"]}
-        if kind == SENDER:
+        if kind in (SENDER, RTCP):
             target = next((r["targetId"] for r in fact["references"] if r["role"] == "destination"), None)
             if target not in endpoints or endpoints[target][0] != RECEIVER or addresses[target] == addresses[owner]:
                 raise DocumentError("INVALID_FACT_REFERENCE", "Select an RTP receiver with a distinct IPv4 address")
             if target in assigned:
                 raise DocumentError("INVALID_RTP_PROFILE", "Use a separate RTP receiver for each stream")
             assigned.add(target)
+            if kind == RTCP:
+                src, dst = data["senderControlPort"], data["receiverControlPort"]
+                media_port = endpoints[target][1]["data"]["localPort"]
+                if src == data["localPort"] or dst == media_port:
+                    raise DocumentError("INVALID_RTCP_PROFILE", "Use distinct RTP and RTCP ports on each host")
+                controls[owner] = dict(controlPort=src, peerControlPort=dst, controlPeer=addresses[target],
+                                       mediaPeerPort=media_port, reportSeconds=data["reportSeconds"])
+                controls[target] = dict(controlPort=dst, peerControlPort=src, controlPeer=addresses[owner],
+                                        mediaPeerPort=data["localPort"], reportSeconds=data["reportSeconds"])
             app["packetCount"] = data["packetCount"]
             start = duration_seconds(data["startTime"])
             last = start + Decimal("0.020") * (data["packetCount"] - 1)
@@ -38,6 +49,8 @@ def source_apps(document):
             app.update(receiverAddress=addresses[target], receiverPort=endpoints[target][1]["data"]["localPort"],
                        startTime={"type": "duration", "value": data["startTime"]})
         apps[owner] = [app]
+    for host, settings in controls.items():
+        apps[host][0].update(settings)
     return apps
 
 

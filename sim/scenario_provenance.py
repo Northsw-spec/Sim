@@ -183,6 +183,7 @@ EVIDENCE_SOURCE_FILES = (
     "examples/mqtt-publish.json",
     "examples/smtp-send.json",
     "examples/sip-options.json",
+    "examples/rtcp-feedback.json",
     "examples/rtp-pcmu.json",
     "examples/mdns-lookup.json",
     "examples/bfd-session.json",

@@ -11751,12 +11751,12 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimRtp.cc",
-      "cppSourceSha256": "497d0ab48e09e2449189007ffd10ba06b3caa43e384095897260f07ae838fb56",
+      "cppSourceSha256": "71352da0a5ecd8c0f45532777ebac6fecdc30781ec1cea422eb34d157f5c1efd",
       "extension": "SimRtp",
       "kind": "simple",
       "nedSource": "sim/observers/SimRtp.ned",
-      "nedSourceSha256": "2d63721db23e081655e7ef76c48948d2ca131ec51d6df2d4f11aa5a3c5ff6c6c",
-      "scope": "Unidirectional RTP v2 PCMU over UDP/IPv4, 20 ms frames, single SSRC. Interarrival jitter and observed sequence gaps. No RTCP or SIP.",
+      "nedSourceSha256": "968ba5cbba26f425344a068fbd268f3db76520069a576adfdda8e4dc20186ad0",
+      "scope": "RTP PCMU over UDP/IPv4, one stream. Optional fixed-interval compound RTCP SR/RR with SDES CNAME, loss, jitter and RTT. No BYE or adaptive scheduling.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimRtp",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
