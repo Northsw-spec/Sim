@@ -6,12 +6,16 @@ name, raw value, and source line without assigning network meaning.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import math
 import re
 import shlex
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+
+from .evidence_io import read_bounded_regular_bytes
 
 
 # The scalar parser processes real engine output, not trusted application data.
@@ -56,6 +60,14 @@ def parse_scalars(path: Path) -> list[dict[str, Any]]:
         raise ValueError("scalar evidence exceeds the configured file-size limit")
     with path.open("r", encoding="utf-8", errors="strict") as stream:
         return _parse_scalar_stream(stream, str(path))
+
+
+def parse_archived_scalars(path: Path, expected_digest: str) -> list[dict[str, Any]]:
+    """Parse exactly the scalar snapshot accounted for in the result archive."""
+    raw = read_bounded_regular_bytes(path, MAX_SCA_BYTES)
+    if hashlib.sha256(raw).hexdigest() != expected_digest:
+        raise ValueError("scalar result changed after the archive was recorded")
+    return parse_scalars_bytes(raw)
 
 
 def parse_scalars_bytes(raw: bytes) -> list[dict[str, Any]]:
@@ -172,11 +184,11 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                     block_bytes = int(fields[2])
                     first_event = int(fields[3])
                     last_event = int(fields[4])
-                    first_time = float(fields[5])
-                    last_time = float(fields[6])
+                    first_time = Decimal(fields[5])
+                    last_time = Decimal(fields[6])
                     indexed_samples = int(fields[7])
                     aggregates = [float(value) for value in fields[8:12]]
-                except ValueError as error:
+                except (InvalidOperation, ValueError) as error:
                     raise ValueError(f"nonnumeric vector index record at {index_path}:{line_number}") from error
                 if (
                     vector_id not in index_declarations
@@ -185,12 +197,13 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                     or offset + block_bytes > vector_size
                     or first_event < 0
                     or last_event < first_event
-                    or not math.isfinite(first_time)
-                    or not math.isfinite(last_time)
+                    or not first_time.is_finite()
+                    or not last_time.is_finite()
                     or first_time < 0
                     or last_time < first_time
                     or indexed_samples < 1
                     or not all(math.isfinite(value) for value in aggregates)
+                    or aggregates[0] > aggregates[1]
                     or aggregates[3] < 0
                 ):
                     raise ValueError(f"invalid vector index record at {index_path}:{line_number}")
@@ -246,7 +259,8 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                     raise ValueError(f"malformed vector declaration at {vector_path}:{line_number}")
                 vector_id = int(fields[1])
                 columns = fields[4]
-                if vector_id in declarations or not columns or any(column not in "ETV" for column in columns) or "V" not in columns:
+                if (vector_id in declarations or len(set(columns)) != len(columns)
+                        or any(column not in "ETV" for column in columns) or "V" not in columns):
                     raise ValueError(f"invalid or duplicate vector declaration at {vector_path}:{line_number}")
                 declarations[vector_id] = (fields[2], fields[3], columns)
                 if len(declarations) > MAX_VECTOR_RECORDS:
@@ -265,15 +279,21 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                     raise ValueError(f"vector sample has the wrong column count at {vector_path}:{line_number}")
                 values: dict[str, Any] = {}
                 for column, raw_value in zip(columns, fields[1:]):
+                    # Event numbers are integers, including beyond the 53-bit
+                    # mantissa of a float. Keep simulator time in decimal too.
+                    if column == "E":
+                        if not raw_value.isascii() or not raw_value.isdecimal() or len(raw_value) > 20:
+                            raise ValueError(f"vector event number is not an integer at {vector_path}:{line_number}")
+                        values[column] = int(raw_value)
+                        continue
                     try:
-                        value = float(raw_value)
-                    except ValueError as error:
+                        value = Decimal(raw_value) if column == "T" else float(raw_value)
+                    except (ValueError, InvalidOperation) as error:
                         raise ValueError(f"vector sample is not numeric at {vector_path}:{line_number}") from error
-                    if not math.isfinite(value):
+                    finite = value.is_finite() if column == "T" else math.isfinite(value)
+                    if not finite:
                         raise ValueError(f"vector sample is not finite at {vector_path}:{line_number}")
-                    if column == "E" and not value.is_integer():
-                        raise ValueError(f"vector event number is not an integer at {vector_path}:{line_number}")
-                    values[column] = int(value) if column == "E" else value
+                    values[column] = value
                 if "E" in values and values["E"] < 0:
                     raise ValueError(f"vector event number is negative at {vector_path}:{line_number}")
                 if "T" in values and values["T"] < 0:
@@ -289,12 +309,14 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
                 aggregate["count"] += 1
                 event = values.get("E")
                 if event is not None:
-                    aggregate["firstEvent"] = event if aggregate["firstEvent"] is None else min(aggregate["firstEvent"], event)
-                    aggregate["lastEvent"] = event if aggregate["lastEvent"] is None else max(aggregate["lastEvent"], event)
+                    if event < aggregate["lastEvent"]:
+                        raise ValueError(f"vector event moved backwards at {vector_path}:{line_number}")
+                    aggregate["lastEvent"] = event
                 sim_time = values.get("T")
                 if sim_time is not None:
-                    aggregate["minTime"] = sim_time if aggregate["minTime"] is None else min(aggregate["minTime"], sim_time)
-                    aggregate["maxTime"] = sim_time if aggregate["maxTime"] is None else max(aggregate["maxTime"], sim_time)
+                    if sim_time < aggregate["maxTime"]:
+                        raise ValueError(f"vector time moved backwards at {vector_path}:{line_number}")
+                    aggregate["maxTime"] = sim_time
                 aggregate["minValue"] = min(aggregate["minValue"], values["V"])
                 aggregate["maxValue"] = max(aggregate["maxValue"], values["V"])
                 aggregate["sum"] += values["V"]
@@ -318,6 +340,10 @@ def inspect_vector_results(vector_path: Path, index_path: Path) -> dict[str, Any
         for field in ("minValue", "maxValue", "sum", "sumSquares", "minTime", "maxTime"):
             actual_value = actual[field]
             indexed_value = indexed[field]
+            if field in {"minTime", "maxTime"}:
+                if actual_value is not None and actual_value != indexed_value:
+                    raise ValueError(f"vector index {field} does not match the vector file")
+                continue
             if actual_value is not None and not math.isclose(actual_value, indexed_value, rel_tol=1e-9, abs_tol=1e-12):
                 raise ValueError(f"vector index {field} does not match the vector file")
         if actual["firstEvent"] is not None and actual["firstEvent"] != indexed["firstEvent"]:
@@ -366,6 +392,20 @@ def expectations_require_packet_activity(expectations: dict[str, Any]) -> bool:
         ):
             continue
         value = assertion.get("value")
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        # A nonnegative counter needs activity only if zero cannot
+        # satisfy the requested bound. Upper bounds permit an idle link.
+        operator = assertion.get("operator", "=")
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, str) and operator in {"=", "!="}:
+            continue  # equality against text compares the raw spelling
+        try:
+            threshold = Decimal(str(value))
+        except InvalidOperation:
+            continue
+        if threshold.is_finite() and (
+                (operator == ">" and threshold >= 0)
+                or (operator in {"=", ">="} and threshold > 0)
+                or (operator == "!=" and threshold == 0)):
             return True
     return False
