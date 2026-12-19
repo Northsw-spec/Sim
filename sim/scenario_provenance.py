@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from pathlib import Path
 from typing import Any
+
+from .evidence_io import read_bounded_regular_bytes
+from .json_contract import loads_strict
 
 
 EVIDENCE_SOURCE_FILES = (
@@ -22,6 +24,18 @@ EVIDENCE_SOURCE_FILES = (
     "sim/capture_planner.py",
     "sim/channel_parameter_contracts.py",
     "sim/domain.py",
+    "sim/gate_size_authority.py",
+    "sim/ned_channel_source_contracts.py",
+    "sim/ned_effective_gate_contracts.py",
+    "sim/ned_gate_contracts.py",
+    "sim/ned_gate_vector_size_contracts.py",
+    "sim/ned_source_classification.py",
+    "sim/reviewed_ned_gate_shapes.py",
+    "sim/dhcp_capture_analysis.py",
+    "sim/pcap_dhcp.py",
+    "sim/observers/StpResultRecorder.ned",
+    "sim/observers/cpp/StpResultRecorder.cc",
+    "sim/observers/cpp/ForwardingGraph.h",
     "sim/dhcp_source_contracts.py",
     "sim/evidence_io.py",
     "sim/storage_quota.py",
@@ -212,13 +226,14 @@ def _catalog_file(root: Path, relative: Any) -> tuple[str, Path] | None:
     if not isinstance(relative, str) or not relative:
         return None
     path = Path(relative)
-    if path.is_absolute() or ".." in path.parts:
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != relative:
         return None
     try:
         resolved_root = root.resolve(strict=True)
-        resolved_path = (root / path).resolve(strict=True)
-        resolved_path.relative_to(resolved_root)
-    except (OSError, ValueError):
+        resolved_path = resolved_root / path
+        if resolved_path.resolve(strict=True) != resolved_path:
+            return None
+    except (OSError, ValueError, RuntimeError):
         return None
     if not resolved_path.is_file():
         return None
@@ -248,19 +263,29 @@ def bind_scenario_sources(
     ):
         return None
 
-    catalog_path = root / "capabilities" / "scenarios.json"
+    entry = _catalog_file(root, "capabilities/scenarios.json")
+    if entry is None:
+        return None
+
+    def snapshot(path: Path) -> bytes:
+        return read_bounded_regular_bytes(path, 256 * 1024 * 1024)
+
     try:
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        catalog = loads_strict(snapshot(entry[1]).decode("utf-8"))
+    except (OSError, ValueError):
         return None
     scenarios = catalog.get("scenarios") if isinstance(catalog, dict) else None
     if not isinstance(scenarios, list):
         return None
+    ids = set()
+    for row in scenarios:
+        if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                or not row["id"] or row["id"] in ids):
+            return None
+        ids.add(row["id"])
 
     matches: list[dict[str, str]] = []
     for scenario in scenarios:
-        if not isinstance(scenario, dict) or not isinstance(scenario.get("id"), str):
-            continue
         document_file = _catalog_file(root, scenario.get("document"))
         expectation_file = _catalog_file(root, scenario.get("expectations"))
         if document_file is None or expectation_file is None:
@@ -268,16 +293,19 @@ def bind_scenario_sources(
         document_name, document_path = document_file
         expectation_name, expectation_path = expectation_file
         try:
-            baseline = json.loads(document_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+            baseline_bytes = snapshot(document_path)
+            baseline = loads_strict(baseline_bytes.decode("utf-8"))
+        except (OSError, ValueError):
+            return None
         if not isinstance(baseline, dict) or baseline.get("id") != document_id:
             continue
 
-        if (
-            source_document_sha256 == sha256_file(document_path)
-            and source_expectations_sha256 == sha256_file(expectation_path)
-        ):
+        try:
+            expected_digest = hashlib.sha256(snapshot(expectation_path)).hexdigest()
+        except (OSError, ValueError):
+            return None
+        if (source_document_sha256 == hashlib.sha256(baseline_bytes).hexdigest()
+                and source_expectations_sha256 == expected_digest):
             matches.append({
                 "catalogId": scenario["id"],
                 "document": document_name,
@@ -289,7 +317,11 @@ def bind_scenario_sources(
         repair_file = _catalog_file(root, scenario.get("repairExpectations"))
         if repair_file is not None:
             repair_name, repair_path = repair_file
-            if source_expectations_sha256 == sha256_file(repair_path):
+            try:
+                repair_digest = hashlib.sha256(snapshot(repair_path)).hexdigest()
+            except (OSError, ValueError):
+                return None
+            if source_expectations_sha256 == repair_digest:
                 matches.append({
                     "catalogId": scenario["id"],
                     "document": document_name,
