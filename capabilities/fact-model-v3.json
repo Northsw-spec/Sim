@@ -595,6 +595,25 @@
       },
       "roles": {"destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
     },
+    "network.service.coap-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["localPort", "path", "resourceText"],
+      "fields": {
+        "path": {"type": "string"},
+        "resourceText": {"type": "string"},
+        "localPort": {"type": "integer", "minimum": 1, "maximum": 65535}},
+      "roles": {}
+    },
+    "network.traffic.coap-get@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["localPort", "path", "startTime"],
+      "fields": {
+        "localPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "path": {"type": "string"},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {"destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.http-server@1": {
       "ownerKinds": ["network.device"],
       "required": ["localPort", "path", "bodyBytes"],

@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimCoap.cc",
+      "cppSourceSha256": "7b5af53d4a772df82e61bb1780f736aa2b4e79db77c00125f94461d0c529755f",
+      "extension": "SimCoap",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimCoap.ned",
+      "nedSourceSha256": "9170a69eb7deb394ac2a7b7218477a6bc46a098fa19c36a3f71736560a813214",
+      "scope": "CoAP over IPv4 UDP. Confirmable GET with Uri-Path, piggybacked 2.05 text/plain or 4.04, exponential retries. No DTLS, Observe or block transfers.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimCoap",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimModbus.cc",
       "cppSourceSha256": "2104351e04672d6ad09ab4e5df5f6ac7d85d341f3e23f1d8b92306fbed903304",
       "extension": "SimModbus",

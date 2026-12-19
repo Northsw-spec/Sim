@@ -1067,6 +1067,72 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function coapEditor(box,host){
+    const server="network.service.coap-server",client="network.traffic.coap-get";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="CoAP · GET · UDP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"coap-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort CoAP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    const path=field("Sökväg",document.createElement("input"));
+    path.value=current?.data.path??"/sensors/temp";
+    path.required=true;path.maxLength=256;
+    function validPath(){
+      if(!/^[/](?:[a-zA-Z0-9._~-]+(?:[/][a-zA-Z0-9._~-]+)*)?$/.test(path.value))throw Error("Ange en sökväg som /sensors/temp");
+      return path.value;
+    }
+    if(current?.kind!==client){
+      const text=field("Resursvärde (ASCII)",document.createElement("input"));
+      text.value=current?.data.resourceText??"21.5";
+      text.required=true;text.maxLength=1024;text.pattern="[ -~]{1,1024}";
+      const listen=port("Serverport",current?.data.localPort??5683);
+      action(panel,current?"Uppdatera CoAP-server":"Skapa CoAP-server",()=>{
+        if(listen.reportValidity()&&text.reportValidity())return save(server,
+          {localPort:listen.valueAsNumber,path:validPath(),resourceText:text.value},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en CoAP-server på en annan värd för att hämta en resurs.");return;}
+    const peer=field("CoAP-server",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · UDP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Första GET",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    paragraph(panel,"Okänd sökväg ger 4.04. Vid uteblivet svar tar det 62–93 simulerade sekunder innan klienten ger upp.");
+    action(panel,current?"Uppdatera CoAP-klient":"Skapa CoAP-klient",()=>{
+      if(!local.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,path:validPath(),startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function httpEditor(box,host){
     const server="network.service.http-server",client="network.traffic.http-get";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1701,7 +1767,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
