@@ -150,6 +150,25 @@ class BgpV4BindingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "raw manifest"):
                 verify_bgp_route_transitions(scenario, {"rawFilesSha256": {}}, document)
 
+    def test_route_replay_requires_reinstallation_before_post_restore_probe(self):
+        document = bgp_direct_pair_document()
+        rows = (
+            "+R #1 0.4s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
+            "-R #2 16s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
+            "+R #3 41.5s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as temporary:
+            scenario = Path(temporary)
+            results = scenario / "results"
+            results.mkdir()
+            route_log = results / "native.rt"
+            route_log.write_bytes(rows)
+            manifest = {"rawFilesSha256": {
+                "results/native.rt": hashlib.sha256(rows).hexdigest(),
+            }}
+            with self.assertRaisesRegex(ValueError, "outage windows"):
+                verify_bgp_route_transitions(scenario, manifest, document)
+
 
 if __name__ == "__main__":
     unittest.main()

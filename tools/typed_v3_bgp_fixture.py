@@ -77,7 +77,7 @@ def bgp_direct_pair_document() -> dict:
     for identity, start, stop in (
         ("01-before-link-loss", "8s", "12s"),
         ("02-during-link-loss", "20s", "23s"),
-        ("03-after-link-restore", "38s", "42s"),
+        ("03-after-link-restore", "41s", "44s"),
     ):
         document["facts"].append({
             "id": "bgp-ping-" + identity,

@@ -78,7 +78,7 @@ def verify_bgp_route_transitions(
         raise ValueError("INET route log did not show one install, withdrawal and reinstall")
     times = [Decimal(item["atSeconds"]) for item in operational]
     if not (times[0] < Decimal(12) < times[1] < Decimal(20)
-            and Decimal(30) < times[2] <= Decimal(38)):
+            and Decimal(30) < times[2] < Decimal(41)):
         raise ValueError("INET route changes did not straddle the source-owned link outage windows")
 
     def present(at: Decimal) -> bool:
