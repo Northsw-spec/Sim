@@ -4,7 +4,7 @@ import struct
 import unittest
 import zlib
 
-from sim.pcap_ospfv3 import _find_echo_path, inspect_ospfv3_capture
+from sim.pcap_ospfv3 import _find_echo_path, _select_ospfv3_hello, inspect_ospfv3_capture
 
 
 def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1,
@@ -40,6 +40,42 @@ def _capture(frame):
 
 
 class OspfV3CaptureTests(unittest.TestCase):
+    def test_selects_neighbor_from_repeated_consistent_hellos(self):
+        policy = {"helloIntervalSeconds": 1, "deadIntervalSeconds": 4,
+                  "routerPriority": 1}
+        events = [
+            {"type": 1, "routerId": "10.0.0.1", "areaId": "0.0.0.0",
+             "neighbors": [], **policy},
+            {"type": 1, "routerId": "10.0.0.1", "areaId": "0.0.0.0",
+             "neighbors": ["10.0.0.2"], **policy},
+            {"type": 1, "routerId": "10.0.0.1", "areaId": "0.0.0.0",
+             "neighbors": ["10.0.0.2"], **policy},
+        ]
+        selected = _select_ospfv3_hello(
+            events, "10.0.0.1", "10.0.0.2", "0.0.0.0", policy, True,
+        )
+        self.assertIs(selected, events[1])
+
+        conflicting = {**events[2], "deadIntervalSeconds": 40}
+        with self.assertRaisesRegex(ValueError, "typed interface facts"):
+            _select_ospfv3_hello(
+                events[:2] + [conflicting], "10.0.0.1", "10.0.0.2",
+                "0.0.0.0", policy, True,
+            )
+
+    def test_rejects_repeated_neighborless_hellos_in_negative_control(self):
+        policy = {"helloIntervalSeconds": 1, "deadIntervalSeconds": 4,
+                  "routerPriority": 1}
+        events = [
+            {"type": 1, "routerId": "10.0.0.1", "areaId": "0.0.0.0",
+             "neighbors": [], **policy},
+            {"type": 1, "routerId": "10.0.0.1", "areaId": "0.0.0.0",
+             "neighbors": [], **policy},
+        ]
+        selected = _select_ospfv3_hello(
+            events, "10.0.0.1", "10.0.0.2", "0.0.0.0", policy, False,
+        )
+        self.assertIs(selected, events[0])
     def test_echo_replay_requires_packet_path_timestamps_in_forward_order(self):
         identity = {"identifier": 7, "sequence": 3, "payloadSha256": "a" * 64}
 

@@ -174,6 +174,25 @@ def _find_echo_path(request: Mapping[str, Any], source_replies: list[dict[str, A
     return None
 
 
+def _select_ospfv3_hello(events: list[dict[str, Any]], router_id: str, peer_id: str,
+                           area_id: str, expected_policy: Mapping[str, Any],
+                           reachable: bool) -> dict[str, Any]:
+    hellos = [event for event in events if event["type"] == 1
+              and event["routerId"] == router_id and event["areaId"] == area_id]
+    adjacent = [event for event in hellos if peer_id in event["neighbors"]]
+    if reachable:
+        if not adjacent:
+            raise ValueError("no native OSPFv3 Hello established the expected neighbor")
+    elif not hellos or adjacent:
+        raise ValueError("area-mismatch control unexpectedly formed an OSPFv3 neighbor")
+    for hello in hellos:
+        if (hello["helloIntervalSeconds"] != expected_policy["helloIntervalSeconds"]
+                or hello["deadIntervalSeconds"] != expected_policy["deadIntervalSeconds"]
+                or hello["routerPriority"] != expected_policy["routerPriority"]):
+            raise ValueError("native OSPFv3 Hello does not match the typed interface facts")
+    return (adjacent if reachable else hellos)[0]
+
+
 def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
                                document: Mapping[str, Any], reachable: bool) -> dict[str, Any]:
     """Verify native neighbor hellos and the authored IPv6 routed path."""
@@ -246,21 +265,11 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
     for router, events in control.items():
         peer = next(identity for identity in instances if identity != router)
         expected_area = interface_facts[transit_ports[router]]["areaId"]
-        hellos = [event for event in events if event["type"] == 1
-                  and event["routerId"] == router_ids[router]
-                  and event["areaId"] == expected_area]
-        if reachable:
-            hello, = (event for event in hellos if router_ids[peer] in event["neighbors"])
-        else:
-            if not hellos or any(router_ids[peer] in event["neighbors"] for event in hellos):
-                raise ValueError("area-mismatch control unexpectedly formed an OSPFv3 neighbor")
-            hello = hellos[0]
         expected_policy = interface_facts[transit_ports[router]]
-        if (hello["helloIntervalSeconds"] != expected_policy["helloIntervalSeconds"]
-                or hello["deadIntervalSeconds"] != expected_policy["deadIntervalSeconds"]
-                or hello["routerPriority"] != expected_policy["routerPriority"]):
-            raise ValueError("native OSPFv3 Hello does not match the typed interface facts")
-        hello_by_router[router] = hello
+        hello_by_router[router] = _select_ospfv3_hello(
+            events, router_ids[router], router_ids[peer], expected_area,
+            expected_policy, reachable,
+        )
 
     source_address = address_facts[source_port]["address"]
     target_address = probe["data"]["destinationAddress"]
