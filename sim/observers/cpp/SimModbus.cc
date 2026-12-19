@@ -92,6 +92,11 @@ class SimModbus final : public ApplicationBase, public TcpSocket::ICallback {
         }
     }
     void handleStartOperation(LifecycleOperation *) override {
+        // A stopped/crashed session cannot reuse its INET connection ID.
+        if (socket.getState() != TcpSocket::NOT_BOUND) socket.renewSocket();
+        connected = complete = failed = false;
+        input.clear();
+        exception = 0;
         socket.setOutputGate(gate("socketOut"));
         socket.setCallback(this);
         socket.bind(L3Address(Ipv4Address(par("localAddress").stringValue())), par("localPort").intValue());
@@ -99,7 +104,11 @@ class SimModbus final : public ApplicationBase, public TcpSocket::ICallback {
         else scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
     }
     void handleMessageWhenUp(cMessage *msg) override {
-        if (msg != timer) { socket.processMessage(msg); return; }
+        if (msg != timer) {
+            if (socket.belongsToSocket(msg)) socket.processMessage(msg);
+            else delete msg; // Late indication for a previous connection.
+            return;
+        }
         started = simTime();
         socket.connect(L3Address(Ipv4Address(par("serverAddress").stringValue())), par("serverPort").intValue());
     }

@@ -94,7 +94,7 @@ class SimFtp final : public ApplicationBase, public TcpSocket::ICallback {
         else reject();
     }
     void checkEof() {
-        if (phase == Transfer && finalReply && eof) {
+        if (!failed && phase == Transfer && finalReply && eof) {
             recordScalar("ftpDownloadSeconds", (simTime()-started).dbl());
             sendText("QUIT\r\n");
             phase = Quit;
@@ -154,6 +154,14 @@ class SimFtp final : public ApplicationBase, public TcpSocket::ICallback {
         }
     }
     void handleStartOperation(LifecycleOperation *) override {
+        // A stopped/crashed session cannot reuse its INET connection ID.
+        if (socket.getState() != TcpSocket::NOT_BOUND) socket.renewSocket();
+        connected = complete = failed = false;
+        input.clear();
+        status = received = 0;
+        phase = Greeting;
+        dataConnected = eof = finalReply = false;
+        if (dataSocket.getState() != TcpSocket::NOT_BOUND) dataSocket.renewSocket();
         socket.setOutputGate(gate("socketOut"));
         socket.setCallback(this);
         socket.bind(L3Address(Ipv4Address(par("localAddress").stringValue())), par("localPort").intValue());
@@ -163,7 +171,8 @@ class SimFtp final : public ApplicationBase, public TcpSocket::ICallback {
     void handleMessageWhenUp(cMessage *msg) override {
         if (msg != timer) {
             if (socket.belongsToSocket(msg)) socket.processMessage(msg);
-            else dataSocket.processMessage(msg);
+            else if (dataSocket.belongsToSocket(msg)) dataSocket.processMessage(msg);
+            else delete msg;
             return;
         }
         started = simTime();
@@ -171,6 +180,11 @@ class SimFtp final : public ApplicationBase, public TcpSocket::ICallback {
     }
     void socketEstablished(TcpSocket *s) override {
         if (s == &dataSocket) {
+            if (failed || !connected || s->getRemoteAddress() != socket.getRemoteAddress()) {
+                s->abort();
+                if (!failed && socket.getState() == TcpSocket::CONNECTED) reject();
+                return;
+            }
             dataConnected = true;
             if (server) {
                 if (status == 550) dataSocket.close();
