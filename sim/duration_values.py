@@ -1,7 +1,7 @@
 """Protocol-neutral conversion for validated typed duration values."""
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import re
 
 from .domain import DocumentError
@@ -29,4 +29,8 @@ def duration_seconds(value: str) -> Decimal:
     match = _DURATION.fullmatch(value)
     if match is None:
         raise DocumentError("INVALID_DURATION", "invalid typed duration")
-    return Decimal(match.group(1)) * _UNITS[match.group(2)]
+    amount = Decimal(match.group(1))
+    with localcontext() as context:
+        # The largest multiplier (3600) adds at most four significant digits.
+        context.prec = max(context.prec, len(match.group(1)) + 4)
+        return amount * _UNITS[match.group(2)]
