@@ -998,6 +998,75 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function modbusEditor(box,host){
+    const server="network.service.modbus-server",client="network.traffic.modbus-read";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="Modbus TCP · FC03";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"modbus-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort Modbus",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    const address=port("Startadress (nollbaserad)",current?.data.registerAddress??100);
+    address.min=0;
+    if(current?.kind!==client){
+      const values=field("Registervärden i adressordning",document.createElement("input"));
+      values.value=current?.data.registerValues??"215,480,1050,1";
+      const listen=port("Serverport",current?.data.localPort??502);
+      action(panel,current?"Uppdatera Modbus-server":"Skapa Modbus-server",()=>{
+        if(!listen.reportValidity()||!address.reportValidity())return;
+        const registers=values.value.split(",").map(v=>v.trim());
+        if(registers.length>125||registers.some(v=>!/^\d{1,5}$/.test(v)||Number(v)>65535)
+            ||address.valueAsNumber+registers.length>65536)
+          throw Error("Ange 1–125 kommaseparerade heltal inom 0–65535 och kontrollera startadressen.");
+        return save(server,{localPort:listen.valueAsNumber,registerAddress:address.valueAsNumber,
+          registerValues:registers.join(",")},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en Modbus-server på en annan värd för att läsa register.");return;}
+    const peer=field("Modbus-server",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · TCP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Anslutningstidpunkt",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    const quantity=port("Antal register",current?.data.quantity??2);
+    quantity.max=125;
+    paragraph(panel,"En läsning utanför serverns registerområde ger undantagskod 02.");
+    action(panel,current?"Uppdatera Modbus-klient":"Skapa Modbus-klient",()=>{
+      if(![local,address,quantity].every(el=>el.reportValidity()))return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,registerAddress:address.valueAsNumber,
+        quantity:quantity.valueAsNumber,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function httpEditor(box,host){
     const server="network.service.http-server",client="network.traffic.http-get";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1632,7 +1701,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

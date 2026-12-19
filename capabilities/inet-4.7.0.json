@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimModbus.cc",
+      "cppSourceSha256": "2104351e04672d6ad09ab4e5df5f6ac7d85d341f3e23f1d8b92306fbed903304",
+      "extension": "SimModbus",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimModbus.ned",
+      "nedSourceSha256": "0a15dc815ed6d23f0ce6adb903c70f97aba2088a90d0adfcf3c220095821d782",
+      "scope": "Modbus TCP over IPv4. One read of 1\u2013125 holding registers (FC03), direct unit 255. No writes or serial gateways.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimModbus",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimMqtt.cc",
       "cppSourceSha256": "633ccad6d3f9ad0e316dbe2bccb74542d4d7922940cb37e6c8c91557f716ed13",
       "extension": "SimMqtt",
