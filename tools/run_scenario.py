@@ -56,7 +56,7 @@ from sim.verified_isolated_probe import (  # noqa: E402
 )
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
-from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
+from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_archived_scalars  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 
@@ -545,15 +545,19 @@ def main() -> int:
         raw_artifact_error = str(error)
 
     sca_files = sorted(result_dir.glob("*.sca")) if raw_artifact_error is None else []
-    scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
+    scalars = []
     vector_observation = None
     result_set_error = None
     try:
         if raw_artifact_error is not None:
             raise ValueError("unsafe native raw evidence: " + raw_artifact_error)
         scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(result_dir)
-        if scalar_path != sca_files[0]:
+        if len(sca_files) != 1 or scalar_path != sca_files[0]:
             raise ValueError("scalar result path does not match the validated result set")
+        scalar_name = scalar_path.relative_to(run_root).as_posix()
+        scalars = parse_archived_scalars(scalar_path, raw_hashes.get(scalar_name, ""))
+        if not scalars:
+            raise ValueError("scalar result contains no observations")
         if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
             raise ValueError("scenario rubric requires traffic but vector output has no packet activity")
     except (OSError, ValueError, UnicodeError) as error:
