@@ -107,6 +107,73 @@ def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
     return events
 
 
+def _event_timestamp(event: Mapping[str, Any]) -> tuple[int, int]:
+    return event["seconds"], event["fraction"]
+
+
+def _echo_packet_matches(event: Mapping[str, Any], packet_type: int,
+                         source: str, destination: str,
+                         identity: Mapping[str, Any], keys: tuple[str, ...]) -> bool:
+    return (event.get("type") == packet_type and event.get("source") == source
+            and event.get("destination") == destination
+            and all(event.get(key) == identity.get(key) for key in keys))
+
+
+def _find_echo_path(request: Mapping[str, Any], source_replies: list[dict[str, Any]],
+                    source_transit_events: list[dict[str, Any]],
+                    target_access_events: list[dict[str, Any]],
+                    target_host_events: list[dict[str, Any]],
+                    target_transit_events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Match one echo request and reply in causal timestamp order across interfaces."""
+    keys = ("identifier", "sequence", "payloadSha256")
+    source, destination = request["source"], request["destination"]
+    for router_a_forward in source_transit_events:
+        if (not _echo_packet_matches(router_a_forward, 128, source, destination, request, keys)
+                or router_a_forward["hopLimit"] != request["hopLimit"] - 1
+                or _event_timestamp(router_a_forward) < _event_timestamp(request)):
+            continue
+        for router_b_forward in target_access_events:
+            if (not _echo_packet_matches(router_b_forward, 128, source, destination, request, keys)
+                    or router_b_forward["hopLimit"] != router_a_forward["hopLimit"] - 1
+                    or _event_timestamp(router_b_forward) < _event_timestamp(router_a_forward)):
+                continue
+            for target_delivery in target_host_events:
+                if (not _echo_packet_matches(target_delivery, 128, source, destination, request, keys)
+                        or target_delivery["hopLimit"] != router_b_forward["hopLimit"]
+                        or _event_timestamp(target_delivery) < _event_timestamp(router_b_forward)):
+                    continue
+                for target_reply in target_host_events:
+                    if (not _echo_packet_matches(target_reply, 129, destination, source, request, keys)
+                            or _event_timestamp(target_reply) < _event_timestamp(target_delivery)):
+                        continue
+                    for router_b_return in target_transit_events:
+                        if (not _echo_packet_matches(router_b_return, 129, destination, source, request, keys)
+                                or router_b_return["hopLimit"] != target_reply["hopLimit"] - 1
+                                or _event_timestamp(router_b_return) < _event_timestamp(target_reply)):
+                            continue
+                        for router_a_return in source_transit_events:
+                            if (not _echo_packet_matches(router_a_return, 129, destination, source, request, keys)
+                                    or router_a_return["hopLimit"] != router_b_return["hopLimit"]
+                                    or _event_timestamp(router_a_return) < _event_timestamp(router_b_return)):
+                                continue
+                            for source_reply in source_replies:
+                                if (not _echo_packet_matches(source_reply, 129, destination, source, request, keys)
+                                        or source_reply["hopLimit"] != router_a_return["hopLimit"] - 1
+                                        or _event_timestamp(source_reply) < _event_timestamp(router_a_return)):
+                                    continue
+                                return {
+                                    "sourceRequest": request,
+                                    "routerAForward": router_a_forward,
+                                    "routerBForward": router_b_forward,
+                                    "targetDelivery": target_delivery,
+                                    "targetReply": target_reply,
+                                    "routerBReturn": router_b_return,
+                                    "routerAReturn": router_a_return,
+                                    "sourceReply": source_reply,
+                                }
+    return None
+
+
 def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
                                document: Mapping[str, Any], reachable: bool) -> dict[str, Any]:
     """Verify native neighbor hellos and the authored IPv6 routed path."""
@@ -227,63 +294,12 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
                    and event["areaId"] == expected_area for event in control[router]):
             raise ValueError("missing native OSPFv3 Link State Update from " + router)
 
-    def timestamp(event: Mapping[str, Any]) -> tuple[int, int]:
-        return event["seconds"], event["fraction"]
-
     for request in requests:
-        forwarded_from_a = [event for event in source_transit_events
-                            if event["type"] == 128 and event["source"] == source_address
-                            and event["destination"] == target_address
-                            and all(event[key] == request[key] for key in keys)
-                            and event["hopLimit"] == request["hopLimit"] - 1]
-        for first in forwarded_from_a:
-            forwarded_from_b = [event for event in target_access_events
-                                if event["type"] == 128 and event["source"] == source_address
-                                and event["destination"] == target_address
-                                and all(event[key] == request[key] for key in keys)
-                                and event["hopLimit"] == first["hopLimit"] - 1]
-            delivered = [event for event in target_host_events
-                         if event["type"] == 128 and event["source"] == source_address
-                         and event["destination"] == target_address
-                         and all(event[key] == request[key] for key in keys)
-                         and event["hopLimit"] == first["hopLimit"] - 1]
-            matching_reply = [event for event in replies
-                              if timestamp(event) >= timestamp(request)
-                              and all(event[key] == request[key] for key in keys)]
-            for delivery in delivered:
-                for reply in matching_reply:
-                    reply_origins = [event for event in target_host_events
-                                     if event["type"] == 129
-                                     and event["source"] == target_address
-                                     and event["destination"] == source_address
-                                     and all(event[key] == request[key] for key in keys)
-                                     and timestamp(event) >= timestamp(delivery)]
-                    for reply_origin in reply_origins:
-                        # Prove the echo response crossed both routers in the
-                        # reverse direction and reached the original source.
-                        reply_on_b_transit = [event for event in target_transit_events
-                                              if event["type"] == 129
-                                              and event["source"] == target_address
-                                              and event["destination"] == source_address
-                                              and all(event[key] == request[key] for key in keys)
-                                              and event["hopLimit"] == reply_origin["hopLimit"] - 1
-                                              and timestamp(event) >= timestamp(reply_origin)]
-                        reply_on_a_transit = [event for event in source_transit_events
-                                              if event["type"] == 129
-                                              and event["source"] == target_address
-                                              and event["destination"] == source_address
-                                              and all(event[key] == request[key] for key in keys)
-                                              and timestamp(event) >= timestamp(reply_origin)]
-                        for reply_b in reply_on_b_transit:
-                            for reply_a in reply_on_a_transit:
-                                if (reply_a["hopLimit"] == reply_b["hopLimit"]
-                                        and timestamp(reply_a) >= timestamp(reply_b)
-                                        and timestamp(reply) >= timestamp(reply_a)
-                                        and reply["hopLimit"] == reply_a["hopLimit"] - 1):
-                                    return {"reachable": True, "helloByRouter": hello_by_router,
-                                            "linkStateUpdateObserved": True, "sourceRequest": request,
-                                            "routerAForward": first, "routerBForward": forwarded_from_b[0],
-                                            "targetDelivery": delivery, "targetReply": reply_origin,
-                                            "routerBReturn": reply_b, "routerAReturn": reply_a,
-                                            "sourceReply": reply, "captureSha256": digests}
+        path = _find_echo_path(
+            request, replies, source_transit_events, target_access_events,
+            target_host_events, target_transit_events,
+        )
+        if path is not None:
+            return {"reachable": True, "helloByRouter": hello_by_router,
+                    "linkStateUpdateObserved": True, **path, "captureSha256": digests}
     raise ValueError("no single ICMPv6 request traversed both OSPFv3 routers with a matching reply")

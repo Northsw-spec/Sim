@@ -23,7 +23,7 @@ På exakt HEAD `08ec30b094c13fb0b5a7227557c399a3e12856ef` passerade [Linuxpakete
 
 Den första native-körningen startade motorn men misslyckades med 0 ping-svar och 100 % förlust i det positiva fallet. Hashbundna rå-PCAP-filer visar att pinned INET sände Hello med 10 sekunders Hello Interval och 40 sekunders Dead Interval. Broadcast-DR-valet väntar dead interval, medan profilen avslutades efter 24 sekunder och skickade prober mellan 14 och 20 sekunder. Detta var ett verkligt nativebeteendefel i provets tidsmodell.
 
-Den aktuella ändringen gör Hello- och Dead Interval till explicita interfacefakta, kräver matchande värden på transitlänkens båda routrar, använder 1/4 sekunder i det avgränsade native-fixturet och verifierar annonserade timers mot fångade Hello-paket. Exact-head-verifiering av korrigeringen återstår. Ingen merge av PR #7 eller fasövergång är godkänd.
+Den aktuella ändringen gör Hello- och Dead Interval till explicita interfacefakta, kräver matchande värden på transitlänkens båda routrar, använder 1/4 sekunder i det avgränsade native-fixturet och verifierar annonserade timers mot fångade Hello-paket. Fortsatt replaygranskning fann även att paketidentitet och hopgränser inte räckte för att binda framåtvägens observationer i tidsordning. Replayen kräver nu en sammanhängande, tidsordnad begäran och svar över båda routrarna. 58 berörda källtester passerar lokalt. Exact-head-verifiering återstår, och tidigare kontroller på timerrevisionen får inte räknas som verifiering av den nya replayrättningen. Ingen merge av PR #7 eller fasövergång är godkänd.
 
 ## Historisk status före PR #6-merge 2026-12-19
 

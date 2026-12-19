@@ -4,7 +4,7 @@ import struct
 import unittest
 import zlib
 
-from sim.pcap_ospfv3 import inspect_ospfv3_capture
+from sim.pcap_ospfv3 import _find_echo_path, inspect_ospfv3_capture
 
 
 def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1,
@@ -40,6 +40,39 @@ def _capture(frame):
 
 
 class OspfV3CaptureTests(unittest.TestCase):
+    def test_echo_replay_requires_packet_path_timestamps_in_forward_order(self):
+        identity = {"identifier": 7, "sequence": 3, "payloadSha256": "a" * 64}
+
+        def packet(packet_type, second, hop_limit, reverse=False):
+            source, destination = "2001:db8:1::1", "2001:db8:2::1"
+            if reverse:
+                source, destination = destination, source
+            return {"type": packet_type, "seconds": second, "fraction": 0,
+                    "hopLimit": hop_limit, "source": source,
+                    "destination": destination, **identity}
+
+        request = packet(128, 1, 64)
+        forward_a = packet(128, 2, 63)
+        forward_b = packet(128, 3, 62)
+        delivery = packet(128, 4, 62)
+        reply_origin = packet(129, 5, 64, reverse=True)
+        return_b = packet(129, 6, 63, reverse=True)
+        return_a = packet(129, 7, 63, reverse=True)
+        source_reply = packet(129, 8, 62, reverse=True)
+
+        path = _find_echo_path(
+            request, [source_reply], [forward_a, return_a], [forward_b],
+            [delivery, reply_origin], [return_b],
+        )
+        self.assertIsNotNone(path)
+        self.assertIs(path["routerBForward"], forward_b)
+
+        impossible_forward = {**forward_b, "seconds": 1}
+        self.assertIsNone(_find_echo_path(
+            request, [source_reply], [forward_a, return_a], [impossible_forward],
+            [delivery, reply_origin], [return_b],
+        ))
+
     def test_decodes_version_area_router_and_hello_neighbors(self):
         event, = inspect_ospfv3_capture(_capture(_frame(neighbors=("10.0.0.2",))))
         self.assertEqual(event["type"], 1)
