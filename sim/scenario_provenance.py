@@ -106,6 +106,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/inet_ipv4_acl_binding.py",
     "sim/inet_stp_binding.py",
     "sim/inet_udp_echo_binding.py",
+    "sim/inet_sctp_binding.py",
+    "examples/sctp-echo.json",
     "sim/inet_tcp_echo_binding.py",
     "sim/inet_link_failure_binding.py",
     "sim/inet_vlan_binding.py",

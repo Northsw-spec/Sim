@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real typed TCP session/echo across explicit INET VLAN policy and negative tag.
+"""Real typed TCP and SCTP session/echo across explicit INET VLAN policy and negative tag.
 
 No TCP transport is implemented here. Requires actual pinned OMNeT++/INET
 scalars and independent replay of source+engine hashes for each run.
@@ -7,6 +7,7 @@ scalars and independent replay of source+engine hashes for each run.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import sys
 from pathlib import Path
@@ -51,6 +52,39 @@ def main() -> int:
         reports.append(report)
         print(json.dumps({"id":label,"status":report["status"],
                           "commitSha":report["commitSha"]},sort_keys=True),flush=True)
+    # Reuse the same physical topology and tagged return path, replacing
+    # only the transport applications with the editable SCTP example.
+    sample = json.loads((ROOT / "examples/sctp-echo.json").read_text(encoding="utf-8"))
+    for bad_tag in (False, True):
+        label = "sctp-vlan-bad-tag" if bad_tag else "sctp-vlan-positive"
+        doc = typed_tcp_vlan_document(bad_tag=bad_tag)
+        doc["id"] = "typed-v3-" + label
+        doc["simulation"]["simTimeLimit"] = sample["simulation"]["simTimeLimit"]
+        doc["facts"] = [f for f in doc["facts"] if f["kind"] not in
+                        {"network.traffic.tcp-session", "network.service.tcp-echo"}]
+        for fact in sample["facts"]:
+            if fact["kind"] in {"network.traffic.sctp-association", "network.service.sctp-echo"}:
+                doc["facts"].append(deepcopy(fact))
+        client = next(f for f in doc["facts"] if f["kind"] == "network.traffic.sctp-association")
+        client["data"]["destinationAddress"] = "10.42.0.2"
+        doc = validate_document(doc, inventory)
+        # Native application counters, not configured message totals, must
+        # show the round trip or its absence on the mismatched VLAN.
+        expected = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": signal,
+             "operator": "=", "value": 0 if bad_tag else 12}
+            for signal in ("packetSent:count", "packetReceived:count")
+        ]}
+        if not bad_tag:
+            expected["assertions"].append({
+                "moduleId": "host-b", "moduleSuffix": "app[0]", "scalar": "bytes rcvd",
+                "operator": "=", "value": 6144,
+            })
+        report = _verified_case(label, doc, expected, output=output, engine_root=engine_root,
+                                inventory_path=inventory_path, timeout=args.timeout)
+        reports.append(report)
+        print(json.dumps({"id": label, "status": report["status"],
+                          "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
     if len({r["commitSha"] for r in reports})!=1 or len({r["seed"] for r in reports})!=1:
         raise RuntimeError("TCP positive/negative controls changed commit or seed")
     if not all(r["workingTreeClean"] for r in reports):
@@ -59,7 +93,7 @@ def main() -> int:
         "schemaVersion":1,"suite":"v3-native-inet-tcp-vlan",
         "status":"PASS","cases":len(reports),
         "commitSha":reports[0]["commitSha"],
-        "scope":"TCP source+echo listener and explicit VLAN policy, positive and bad 802.1Q tag",
+        "scope":"TCP and SCTP source+echo listeners and explicit VLAN policy, positive and bad 802.1Q tag",
         "results":reports,
     }
     (output/"suite-report.json").write_text(json.dumps(suite,indent=2,sort_keys=True)+"\n",

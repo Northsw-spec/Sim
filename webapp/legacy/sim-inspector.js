@@ -160,6 +160,103 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function sctpEditor(box,host){
+    const doc=state.document;
+    const clientKind="network.traffic.sctp-association", serverKind="network.service.sctp-echo";
+    const endpoints=new Map(), addresses=new Map();
+    const ports=new Map(doc.elements.filter(e=>e.kind==="network.interface"&&
+      e.properties?.adminState==="up").map(e=>[e.id,e.parentId]));
+    for(const fact of doc.facts){
+      if(fact.kindVersion!==1)continue;
+      if(fact.kind===clientKind||fact.kind===serverKind)endpoints.set(fact.ownerId,fact);
+      if(fact.kind==="network.ipv4.address"&&ports.has(fact.ownerId)){
+        const owner=ports.get(fact.ownerId);
+        addresses.set(owner,addresses.has(owner)?null:fact.data.address);
+      }
+    }
+    const current=endpoints.get(host.id);
+    const targetOf=f=>f.references.find(ref=>ref.role==="destination")?.targetId;
+    const clientsFor=id=>[...endpoints.values()].filter(f=>f.kind===clientKind&&targetOf(f)===id);
+    const panel=document.createElement("fieldset");panel.className="panel-section";
+    const title=document.createElement("legend");title.textContent="SCTP över IPv4";
+    panel.append(title);box.append(panel);
+    if(current?.kind===serverKind){
+      paragraph(panel,"Ekoserver · port "+current.data.listenPort+" · "+current.data.streams+" strömmar");
+      for(const client of clientsFor(host.id)){
+        action(panel,"Redigera klient "+client.ownerId,()=>select({type:"node",id:client.ownerId}));
+      }
+      return;
+    }
+    const oldTarget=current&&targetOf(current);
+    function removePair(d){
+      const ids=new Set([current.id]);
+      if(clientsFor(oldTarget).length===1&&endpoints.get(oldTarget)?.kind===serverKind)
+        ids.add(endpoints.get(oldTarget).id);
+      d.facts=d.facts.filter(f=>!ids.has(f.id));
+    }
+    if(current)action(panel,"Ta bort SCTP-anslutning",()=>changeSource(removePair));
+    const peers=doc.elements.filter(e=>e.id!==host.id&&e.kind==="network.device"&&
+      e.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&addresses.get(e.id)&&
+      (!endpoints.has(e.id)||endpoints.get(e.id).kind===serverKind));
+    if(!addresses.get(host.id)||!peers.length){
+      paragraph(panel,"Välj två StandardHost med varsin aktiv IPv4-adress.");return;
+    }
+    const data=current?.data||{};
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    const peer=field("Ekoserver",document.createElement("select"));
+    for(const e of peers)peer.add(new Option((e.properties.label||e.id)+" · "+addresses.get(e.id),e.id));
+    if(current)peer.value=oldTarget;
+    function integer(label,value,max){
+      const input=field(label,document.createElement("input"));
+      input.type="number";input.min="1";input.max=String(max);input.required=true;
+      input.value=String(value);return input;
+    }
+    const port=integer("Port",data.destinationPort??5000,65535);
+    const streams=integer("Strömmar",data.streams??4,16);
+    const count=integer("Antal meddelanden",data.messageCount??12,64);
+    const size=integer("Byte per meddelande",data.messageBytes??512,1200);
+    const start=field("Starttid",document.createElement("input"));
+    start.value=data.startTime??"0.2s";
+    const ordered=document.createElement("input");ordered.type="checkbox";
+    ordered.checked=data.ordered??true;
+    field("Ordnad leverans per ström ",ordered).className="";
+    function sync(){
+      const server=endpoints.get(peer.value);
+      const shared=server&&clientsFor(peer.value).some(f=>f.id!==current?.id);
+      port.disabled=streams.disabled=!!shared;
+      port.value=server?.data.listenPort??data.destinationPort??5000;
+      streams.value=server?.data.streams??data.streams??4;
+    }
+    sync();peer.addEventListener("change",sync);
+    action(panel,current?"Uppdatera SCTP":"Skapa SCTP-anslutning",()=>{
+      if(!peer.value||!start.value.trim())throw Error("Välj ekoserver och ange starttid.");
+      for(const input of [port,streams,count,size])if(!input.reportValidity())return;
+      return changeSource(d=>{
+        const target=peer.value;
+        if(current&&target!==oldTarget)removePair(d);
+        const makeId=()=>"sctp-"+crypto.randomUUID().replaceAll("-","");
+        let server=d.facts.find(f=>f.ownerId===target&&f.kind===serverKind&&f.kindVersion===1);
+        if(!server){
+          server={id:makeId(),kind:serverKind,kindVersion:1,ownerId:target,references:[]};
+          d.facts.push(server);
+        }
+        server.data={listenPort:Number(port.value),streams:Number(streams.value)};
+        let client=current&&d.facts.find(f=>f.id===current.id);
+        if(!client){
+          client={id:current?.id||makeId(),kind:clientKind,kindVersion:1,ownerId:host.id};
+          d.facts.push(client);
+        }
+        client.references=[{role:"destination",targetId:target}];
+        client.data={destinationAddress:addresses.get(target),destinationPort:server.data.listenPort,
+          streams:server.data.streams,messageCount:Number(count.value),messageBytes:Number(size.value),
+          ordered:ordered.checked,startTime:start.value.trim()};
+      });
+    });
+  }
+
   function editorForNode(box,node){
     const source=state.document.elements.find(e=>e.id===node.id);
     if(!source||source.kind==="network.group")return;
@@ -169,6 +266,8 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
+    if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
+      sctpEditor(box,source);
     const related=state.document.elements.filter(e=>e.parentId===node.id);
     for(const port of related.filter(e=>e.kind==="network.interface")){
       const section=document.createElement("fieldset");section.className="panel-section";

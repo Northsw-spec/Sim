@@ -34,11 +34,13 @@
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-na-server@2",
     "network.service.dns-server@2",
+    "network.service.sctp-echo@1",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
+    "network.traffic.sctp-association@1",
     "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1",
     "network.wlan.infrastructure@1"
@@ -1128,13 +1130,20 @@
       "id": "v3-tcp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "tcp-vlan-positive",
+        "sctp-vlan-positive"
+      ],
       "requiredNegativeIds": [
-        "tcp-vlan-bad-tag"
+        "tcp-vlan-bad-tag",
+        "sctp-vlan-bad-tag"
       ],
       "allCaseIds": [
         "tcp-vlan-positive",
-        "tcp-vlan-bad-tag"
+        "tcp-vlan-bad-tag",
+        "sctp-vlan-positive",
+        "sctp-vlan-bad-tag"
       ]
     },
     {
