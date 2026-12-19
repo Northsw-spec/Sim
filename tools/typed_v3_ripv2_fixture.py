@@ -60,6 +60,7 @@ def ripv2_direct_pair_document(*, disable_router_a_peer: bool = False) -> dict:
 
 
 def ripv2_expectations(*, expect_delivery: bool) -> dict:
+    """Assert observable PingApp counters; route state is replayed separately."""
     assertions = [
         {"moduleId": "host-a", "moduleSuffix": "app[0]",
          "scalar": "Pings sent", "operator": ">=", "value": 1},
@@ -67,9 +68,4 @@ def ripv2_expectations(*, expect_delivery: bool) -> dict:
          "scalar": "pingRxSeq:count",
          "operator": ">" if expect_delivery else "=", "value": 0},
     ]
-    if expect_delivery:
-        for router in ("router-a", "router-b"):
-            for scalar in ("sentUpdate", "rcvdResponse"):
-                assertions.append({"moduleId": router, "moduleSuffix": "rip",
-                                  "scalar": scalar, "operator": ">", "value": 0})
     return {"schemaVersion": 1, "assertions": assertions}

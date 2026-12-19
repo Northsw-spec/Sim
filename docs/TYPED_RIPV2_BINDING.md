@@ -42,10 +42,14 @@ inte av den här profilen.
 De riktade källproven finns i
 `tests/test_inet_ripv2_binding.py`. Native-provet i
 `tools/run_v3_ripv2_integration.py` kör en positiv trafikprofil och en kausal
-negativ profil. Negativfallet behåller topologi, adresser, timers och trafik,
-men sätter routerns peer-port till `NoRIP`. Oberoende replay jämför den verkliga
-INET-routingtabellens `.rt`-fil mot den hashbundna råmanifestet och kräver den
-förväntade installerade rutten respektive dess frånvaro.
+negativ profil. PingApp-skalärerna verifierar att prober skickas och tas emot i
+det positiva fallet och att inga svar tas emot i det negativa. Den pinnade
+körningen exponerade inte de tidigare antagna RIP-skalärerna
+`sentUpdate`/`rcvdResponse`, så de används inte som bevis. Negativfallet
+behåller topologi, adresser, timers och trafik, men sätter routerns peer-port
+till `NoRIP`. Oberoende replay jämför den verkliga INET-routingtabellens
+`.rt`-fil mot det hashbundna råmanifestet och kräver den förväntade
+installerade rutten vid pingstart respektive dess frånvaro.
 
 Adapterregistrering och genererad INI är inte bevis för protokollbeteende.
 Exakt-head-resultat och eventuella kvarstående begränsningar redovisas i

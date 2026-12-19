@@ -69,6 +69,22 @@ class RipV2BindingTests(unittest.TestCase):
         self.assertIn('mode=\\"NoRIP\\"', self.compile(negative).ini_source)
         self.assertEqual(ripv2_expectations(expect_delivery=False)["assertions"][1]["value"], 0)
 
+    def test_native_rubric_uses_observed_ping_counters_only(self):
+        positive = ripv2_expectations(expect_delivery=True)
+        negative = ripv2_expectations(expect_delivery=False)
+        self.assertEqual(
+            [item["scalar"] for item in positive["assertions"]],
+            ["Pings sent", "pingRxSeq:count"],
+        )
+        self.assertEqual(
+            [item["scalar"] for item in negative["assertions"]],
+            ["Pings sent", "pingRxSeq:count"],
+        )
+        self.assertEqual(positive["assertions"][1]["operator"], ">")
+        self.assertEqual(negative["assertions"][1]["operator"], "=")
+        self.assertTrue(all(item["moduleId"] == "host-a"
+                            for item in positive["assertions"]))
+
     def test_rejects_missing_interface_ownership_duplicate_effects_and_bad_timer(self):
         source = ripv2_direct_pair_document()
         source["facts"] = [fact for fact in source["facts"]
