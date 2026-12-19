@@ -622,6 +622,60 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }));
   }
 
+  function ntpEditor(box,host){
+    const server="network.service.ntp-server",client="network.traffic.ntp-query";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===2)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="NTPv4 · UDP 123";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+      return input;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"ntp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:kind===server?2:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort NTP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    if(current?.kind!==client){
+      const offset=number("Serverns tidsavvikelse (ms)",-60000,60000,current?.data.offsetMs??0);
+      action(panel,current?"Uppdatera tidsserver":"Skapa tidsserver",()=>{
+        if(offset.reportValidity())return save(server,{offsetMs:offset.valueAsNumber},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en tidsserver på en annan värd för att mäta tidsskillnaden.");return;}
+    const peer=field("Tidsserver",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
+    if(current)peer.value=target(current);
+    const samples=number("Antal mätningar med 16 s mellanrum",1,16,current?.data.samples??1);
+    const start=field("Första mätning",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    action(panel,current?"Uppdatera NTP-klient":"Skapa NTP-klient",()=>{
+      if(!samples.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{samples:samples.valueAsNumber,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function sctpEditor(box,host){
     const doc=state.document;
     const clientKind="network.traffic.sctp-association", serverKind="network.service.sctp-echo";
@@ -895,7 +949,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      sctpEditor(box,source);
+      {sctpEditor(box,source);ntpEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

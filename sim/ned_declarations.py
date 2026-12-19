@@ -395,5 +395,11 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
     ),
+    NedTypeContract(
+        "sim.observers.SimNtp",
+        "0f2e1c6d46cabd270abdafb2207b0ac8bad8f4aba5a03810c146c57475f76432",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
 )
 EFFECTIVE_NED_CONTRACTS = NED_CONTRACTS + PRODUCT_NED_CONTRACTS

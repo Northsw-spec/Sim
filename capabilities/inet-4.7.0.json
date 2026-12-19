@@ -11616,6 +11616,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimDns",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimNtp.cc",
+      "cppSourceSha256": "0032010e8130379cb8f609c66cc52a3283a41a6a25cda3975366df6d8bc66c75",
+      "extension": "SimNtp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimNtp.ned",
+      "nedSourceSha256": "0f2e1c6d46cabd270abdafb2207b0ac8bad8f4aba5a03810c146c57475f76432",
+      "scope": "SNTP unicast with NTPv4 timestamps over UDP/IPv4, simulated stratum-one reference, offset and round-trip sampling without clock discipline.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimNtp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,
