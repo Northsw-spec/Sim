@@ -49,6 +49,7 @@
     "docs/native-inet-network-root.md",
     "docs/verification.md",
     "examples/sctp-echo.json",
+    "examples/stp-ring.json",
     "sim/__init__.py",
     "sim/adapter_effects.py",
     "sim/adapter_stage.py",

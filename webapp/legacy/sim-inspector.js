@@ -160,6 +160,60 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function spanningTreeEditor(box,source){
+    const kind="network.layer2.stp.instance";
+    const isInstance=f=>f.kind===kind&&f.kindVersion===1;
+    const instances=state.document.facts.filter(isInstance);
+    const current=instances.find(f=>f.ownerId===source.id);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="Spanning Tree";
+    panel.append(title);
+    box.append(panel);
+    const info=document.createElement("p");
+    panel.append(info);
+    const params=source.properties.binding.parameters||{};
+    if("hasStp" in params||"spanningTreeProtocol" in params){
+      info.textContent="Switchens protokoll styrs direkt av NED-parametrarna.";
+      return;
+    }
+    info.textContent="Klassisk STP använder två fördröjningar på normalt 15 s innan en port kan vidarebefordra trafik. Anpassa mättid och simuleringstid vid behov.";
+    const choice=document.createElement("select");
+    choice.setAttribute("aria-label","Spanning Tree-protokoll");
+    choice.add(new Option("STP (IEEE 802.1D)","stp"));
+    choice.add(new Option("RSTP (IEEE 802.1w)","rstp"));
+    choice.value=current?.data.protocol??"stp";
+    panel.append(choice);
+    action(panel,current?"Ändra på vald switch":"Aktivera på vald switch",()=>changeSource(d=>{
+      const fact=d.facts.find(f=>isInstance(f)&&f.ownerId===source.id);
+      if(fact){
+        fact.data.protocol=choice.value;
+        return;
+      }
+      const configType="inet.linklayer.configurator.common.L2NetworkConfigurator";
+      const configs=d.elements.filter(e=>e.properties?.binding?.nedType===configType);
+      if(configs.length>1||configs.some(e=>e.properties.binding.nedName!=="l2NetworkConfigurator"))
+        throw Error("Kontrollera att det finns en enda L2-konfigurator med namnet l2NetworkConfigurator.");
+      d.inetOverrides??={status:"NOT_SEMANTICALLY_BOUND",settings:[]};
+      const settings=d.inetOverrides.settings??=[];
+      const llc=settings.filter(s=>s.path.toLowerCase()==="llc.typename");
+      if(llc.length>1||llc.some(s=>s.scope!=="pattern"||s.pattern!=="**"||s.value!=="Ieee8022Llc"))
+        throw Error("STP kräver Ieee8022Llc i hela nätet. Befintliga LLC-val har behållits.");
+      if(!configs.length)d.elements.push({
+        id:"l2-"+crypto.randomUUID().replaceAll("-",""),kind:"network.device",
+        properties:{binding:{engine:"inet",nedType:configType,nedName:"l2NetworkConfigurator",
+          gateSizes:{},parameters:{}}}
+      });
+      if(!llc.length)settings.push({scope:"pattern",pattern:"**",path:"llc.typename",value:"Ieee8022Llc"});
+      d.facts.push({id:"stp-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+        ownerId:source.id,data:{protocol:choice.value},references:[]});
+    }));
+    if(current&&instances.length>1)
+      action(panel,"Byt protokoll på alla "+instances.length+" STP/RSTP-switchar",()=>changeSource(d=>{
+        for(const fact of d.facts.filter(isInstance))fact.data.protocol=choice.value;
+      }));
+  }
+
   function sctpEditor(box,host){
     const doc=state.document;
     const clientKind="network.traffic.sctp-association", serverKind="network.service.sctp-echo";
@@ -266,6 +320,8 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
+    if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch")
+      spanningTreeEditor(box,source);
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
       sctpEditor(box,source);
     const related=state.document.elements.filter(e=>e.parentId===node.id);

@@ -607,7 +607,8 @@
         "protocol": {
           "type": "string",
           "enum": [
-            "rstp"
+            "rstp",
+            "stp"
           ]
         }
       },
