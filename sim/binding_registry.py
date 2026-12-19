@@ -93,6 +93,7 @@ from .inet_dhcp_binding import (
     source_dhcp_app_contract,
 )
 from . import inet_ntp_binding as ntp
+from . import inet_snmp_binding as snmp
 from . import inet_syslog_binding as syslog
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
@@ -280,6 +281,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=ntp.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({ntp.APP}),
+    ),
+    GraphBindingContract(
+        id=snmp.BINDING_ID, inet_version=INET_VERSION, kinds=snmp.KINDS,
+        renderer=snmp.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=snmp.source_apps,
+        setting_source_contract=snmp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({snmp.APP}),
     ),
     GraphBindingContract(
         id=syslog.BINDING_ID, inet_version=INET_VERSION, kinds=syslog.KINDS,

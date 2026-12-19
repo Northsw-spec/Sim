@@ -690,7 +690,66 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
-  function ntpEditor(box,host){
+  function snmpEditor(box,host){
+    const server="network.service.snmp-agent",client="network.traffic.snmp-get";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="SNMPv2c · UDP 161";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+      return input;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"snmp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna övervakare innan du tar bort agenten.");
+      else action(panel,"Ta bort SNMP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    if(current?.kind!==client){
+      const name=field("Agentens systemnamn",document.createElement("input"));
+      name.maxLength=48;name.value=current?.data.systemName??host.id.slice(0,48);
+      action(panel,current?"Uppdatera agent":"Skapa SNMP-agent",()=>{
+        if(!/^[A-Za-z0-9._-]{1,48}$/.test(name.value))
+          throw Error("Använd 1–48 tecken av typen A–Z, a–z, siffror, punkt, bindestreck eller understreck.");
+        return save(server,{systemName:name.value},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en SNMP-agent på en annan värd för att läsa sysName och sysUpTime.");return;}
+    paragraph(panel,"GET läser sysName.0 och sysUpTime.0 med community public.");
+    const peer=field("SNMP-agent",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
+    if(current)peer.value=target(current);
+    const interval=number("Intervall (sekunder)",1,3600,current?.data.intervalSeconds??2);
+    const samples=number("Antal frågor",1,100,current?.data.samples??1);
+    const start=field("Första mätning",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    action(panel,current?"Uppdatera SNMP-klient":"Skapa SNMP-klient",()=>{
+      if(!samples.reportValidity()||!interval.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj agent och ange starttid.");
+      return save(client,{samples:samples.valueAsNumber,intervalSeconds:interval.valueAsNumber,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
+function ntpEditor(box,host){
     const server="network.service.ntp-server",client="network.traffic.ntp-query";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===2)||
       (f.kind===client&&f.kindVersion===1));
@@ -1017,7 +1076,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);syslogEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
