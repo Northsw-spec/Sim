@@ -177,6 +177,13 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     ),
 
     NedTypeContract(
+        "inet.routing.aodv.Aodv",
+        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "inet.applications.sctpapp.SctpClient",
         "0851ecb8eea9d0e11b03d036450772699728368f9e8acf8de92a1650c2655b83",
         parent="inet.common.SimpleModule",

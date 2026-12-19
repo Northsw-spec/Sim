@@ -30,6 +30,7 @@ from .inet_ipv4_nat_binding import (
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
+from . import inet_aodv_binding as aodv
 from . import inet_arp_binding as arp
 from . import inet_eigrp_binding as eigrp
 from . import inet_igmp_binding as igmp
@@ -411,6 +412,17 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_link_transition_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
+    ),
+    GraphBindingContract(
+        id=aodv.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({aodv.KIND + "@1"}),
+        renderer=aodv.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps", aodv.CONNECTED}),
+        setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=aodv.source_apps,
+        setting_source_contract=aodv.source_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({aodv.ADHOC_HOST}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=SCTP_ID, inet_version=INET_VERSION, kinds=SCTP_KINDS,

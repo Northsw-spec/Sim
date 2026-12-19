@@ -719,6 +719,56 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function aodvEditor(box,source){
+    const matches=f=>f.kind==="network.routing.aodv"&&f.kindVersion===1&&f.ownerId===source.id;
+    const doc=state.document;
+    const current=doc.facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="AODV · trådlös routing";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Stäng av AODV",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    const radio=doc.elements.find(e=>e.kind==="network.interface"&&e.parentId===source.id&&
+      e.properties.mediaKind==="network.wlan"&&e.properties.adminState==="up"&&
+      e.properties.binding?.wlanIndex===0);
+    if(!radio||!doc.facts.some(f=>f.kind==="network.ipv4.address"&&f.ownerId===radio.id)){
+      paragraph(panel,"Ange en IPv4-adress på en aktiv wlan0-port först.");
+      return;
+    }
+    paragraph(panel,"Noden söker vägar vid behov. Aktivera AODV även på mottagare och mellanliggande noder.");
+    const controls=[];
+    for(const [key,text,initial,min,max] of [
+      ["hello","Skicka HELLO-meddelanden",false],
+      ["destinationOnly","Endast målnoden får svara på vägförfrågan",false],
+      ["retries","Nya sökförsök",2,1,10],
+      ["lifetimeSeconds","Aktiv rutts livslängd (s)",3,3,300]
+    ]){
+      const label=document.createElement("label");
+      const input=document.createElement("input");
+      const value=current?.data[key]??initial;
+      if(typeof initial==="boolean"){
+        input.type="checkbox";input.checked=value;label.append(input," "+text);
+      }else{
+        input.type="number";input.required=true;input.min=String(min);input.max=String(max);
+        input.value=String(value);input.className="control";label.append(text,input);
+      }
+      panel.append(label,document.createElement("br"));controls.push([key,input]);
+    }
+    action(panel,current?"Uppdatera AODV":"Aktivera AODV",()=>{
+      if(!controls.every(([,input])=>input.reportValidity()))return;
+      const data=Object.fromEntries(controls.map(([key,input])=>
+        [key,input.type==="checkbox"?input.checked:input.valueAsNumber]));
+      return changeSource(d=>{
+        const fact=d.facts.find(matches);
+        if(fact)fact.data=data;
+        else d.facts.push({id:"aodv-"+crypto.randomUUID().replaceAll("-",""),
+          kind:"network.routing.aodv",kindVersion:1,ownerId:source.id,data,references:[]});
+      });
+    });
+  }
+
   function editorForNode(box,node){
     const source=state.document.elements.find(e=>e.id===node.id);
     if(!source||source.kind==="network.group")return;
@@ -728,6 +778,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
+    if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")aodvEditor(box,source);
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
       spanningTreeEditor(box,source);
       mrpEditor(box,source);
