@@ -7,6 +7,7 @@ Escalate based on group lifetime, and reap the leader separately.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import resource
 import shlex
@@ -26,11 +27,13 @@ def _group_exists(pgid: int) -> bool:
     return True
 
 
-def terminate_group_id(pgid: int, grace: float = 2.0) -> None:
+def terminate_group_id(pgid: int, grace: float = 2.0, *,
+                       leader: subprocess.Popen[Any] | None = None) -> None:
     """Stop the entire dedicated session, including surviving grandchildren."""
-    if type(pgid) is not int or pgid <= 1:
+    if (type(pgid) is not int or not 1 < pgid <= 2**31 - 1 or pgid == os.getpgrp()
+            or (leader is not None and leader.pid != pgid)):
         raise ValueError("invalid process-group identifier")
-    if grace < 0:
+    if not math.isfinite(grace) or grace < 0:
         raise ValueError("grace period must be nonnegative")
     try:
         os.killpg(pgid, signal.SIGTERM)
@@ -38,6 +41,10 @@ def terminate_group_id(pgid: int, grace: float = 2.0) -> None:
         return
     deadline = time.monotonic() + grace
     while time.monotonic() < deadline:
+        # Reap an exited leader promptly. A zombie alone otherwise keeps
+        # killpg(..., 0) successful throughout the entire grace period.
+        if leader is not None:
+            leader.poll()
         if not _group_exists(pgid):
             return
         time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
@@ -51,7 +58,7 @@ def terminate_group_id(pgid: int, grace: float = 2.0) -> None:
 
 def terminate_process_group(process: subprocess.Popen[Any], grace: float = 2.0) -> None:
     """Terminate a process started with start_new_session=True and reap it."""
-    terminate_group_id(process.pid, grace=grace)
+    terminate_group_id(process.pid, grace=grace, leader=process)
     try:
         process.wait(timeout=max(0.1, grace))
     except subprocess.TimeoutExpired:
