@@ -508,6 +508,8 @@ jobs:
         with:
           artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}
           path: ${{ runner.temp }}/dist
+          # v4.3.0 extracts ID-selected artifacts into a named subdirectory by default.
+          merge-multiple: true
       - name: Verify the two archive digests before signing
         shell: bash
         env:

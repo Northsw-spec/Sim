@@ -5,11 +5,25 @@
 
 ## P1 – integrerad acceptans
 
-Basen är `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Skyddet dokumenteras i [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914).
+## Aktuell status 2026-12-19
 
-Vid statuskontrollen 2026-12-19 var P1 IN_PROGRESS och Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` enda aktiva utvecklingsspåret. Läs MASTERPROMPT.md och STYRDOKUMENT.md samt kontrollera aktuella brancher, öppna PR:er, skyddsregler och [checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) innan nytt arbete. Merge får endast ske efter ägarens uttryckliga godkännande och enligt repo-reglerna.
+Basen är `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`. PR #6 squash-mergades till `main` med denna SHA efter godkända exact-head-kontroller. Funktionsgrenen raderades. Vid live-kontrollen efter raderingen, före uppföljningen, fanns endast den skyddade `main`-branchen och inga öppna PR:er. P1 är fortfarande `IN_PROGRESS`, P3 är `NOT_STARTED`, och ruleset 29378914 är oförändrat.
 
-## Verifierad versionsbunden RIPv2-adapter och exact-head-status 2026-12-19
+Post-merge-kontroller på exakt `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`:
+
+- [Static CI 50487470858](https://github.com/Northsw-spec/Sim/actions/runs/50487470858) — **PASS**.
+- [Pinned OMNeT++/INET 50487470813](https://github.com/Northsw-spec/Sim/actions/runs/50487470813) — **PASS**.
+- [Linuxpaketering 50487470819](https://github.com/Northsw-spec/Sim/actions/runs/50487470819) — arbetsflödet **FAIL**. Appbygget och paketeringsjobbet `155782551899` **PASS**. Main-only-jobbet `155783922794` **FAIL** i digest-verifieringen; Sigstore-attesteringen kördes inte.
+
+Rotorsaken är kataloglayouten vid nedladdning. Den pinnade `actions/download-artifact` v4.3.0 använder ett artefaktnamngivet underkatalogläge när ett artefakt väljs via ID, medan verifieringen läser filerna direkt från `$RUNNER_TEMP/dist`. Sätt `merge-multiple: true` så att de tre förväntade filerna läggs direkt i den katalogen och behåll befintliga fil-, antal- och SHA-256-kontroller. Den här korrigeringen ändrar inte appbeteende, fasstatus eller main-skydd. Se även [actions/download-artifact v5 release notes](https://github.com/actions/download-artifact/releases/tag/v5.0.0), som beskriver ändringen av sökvägsbeteende och den tidigare v4-layouten.
+
+Uppföljningsarbetet är avgränsat till en kortlivad branch och en Draft-PR från exakt denna `main` enligt den permanenta Git-policyn. Läs branch, PR-länk och exakta kontroller live från GitHub. Attesteringsjobbet ingår inte i rulesetets fyra obligatoriska statuskontexter, men releasearkiven är fortfarande utan attestering tills felet är åtgärdat. Ingen merge av uppföljningen eller fasövergång är godkänd. Kontrollera alltid MASTERPROMPT.md, STYRDOKUMENT.md, branchlistan, öppna PR:er, ruleset och relevanta exact-head-checkar före fortsatt arbete.
+
+## Historisk status före PR #6-merge 2026-12-19
+
+Vid statuskontrollen före merge var P1 IN_PROGRESS och Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` enda aktiva utvecklingsspåret. Merge genomfördes senare efter ägarens villkorade beslut och godkända exact-head-kontroller.
+
+## Historisk exact-head-verifiering av RIPv2 före PR #6-merge 2026-12-19
 
 PR #6 stod öppen som Draft på produktkod-HEAD `ccc49c0fba1770cef26ddc0035c91cc169865e3a`. På exakt den SHA passerade de tre obligatoriska PR-workflowfamiljerna: [Static CI 50481787675](https://github.com/Northsw-spec/Sim/actions/runs/50481787675), [Linuxpaketering 50481787628](https://github.com/Northsw-spec/Sim/actions/runs/50481787628) och [pinned OMNeT++/INET 50481787623](https://github.com/Northsw-spec/Sim/actions/runs/50481787623). Main-only-attesteringen var korrekt `SKIPPED` på PR-eventet och räknas inte som PASS.
 
@@ -19,15 +33,15 @@ Coverage-manifestet anger nu 35 exekverbara faktatyper, 22 källägda sviter och
 
 Soak- och långvariga viloprofiler är avvecklade. De riktade proven styrker inte långvarig minnes- eller resursstabilitet och visar inte frånvaro av minnesläckor. PR #6 omfattar 340 filer, 277 commits, 32 955 tillägg och 16 121 borttagningar vid denna granskning. En granskningskarta har lagts till i PR-beskrivningen för att underlätta navigering; den ersätter inte rad-för-rad-granskning.
 
-## P2 – avgränsat ägarbeslut 2026-12-18
+## P2 – avgränsat ägarbeslut 2026-12-18, genomfört inom PR #6
 
-Arbeta vidare i PR #6 med IPv6/NDP, RA/SLAAC och DHCPv6. Den statiska profilen omfattar direkta Ethernet-/64-länkar, explicita statiska unicast-rutter och ICMPv6 Echo. RA/SLAAC-profilen omfattar en direkt Ethernet-länk mellan Router och StandardHost med ett annonserat /64-prefix. Värden får sin globala adress via INET. Native-grinden kräver observerad RA, global DAD och matchande ekotrafik samt ett negativt prov med avstängd autonom flagga. DHCPv6-profilen omfattar link-local Information-request/Reply med DNS-option och negativ kontroll utan DNS-förfrågan. Den separata IA_NA-profilen omfattar direkt Solicit/Advertise/Request/Reply och INET DAD före T1, med ett negativt prov utan erbjudande. En separat version av IA_NA-profilen omfattar T1-förnyelse, T2-rebind och adressutgång under en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Vid beslutet 2026-12-18 var P1 fortsatt IN_PROGRESS och ingen merge godkänd.
+Detta beslut avgränsade IPv6/NDP, RA/SLAAC och DHCPv6-arbetet som genomfördes inom PR #6. Den statiska profilen omfattar direkta Ethernet-/64-länkar, explicita statiska unicast-rutter och ICMPv6 Echo. RA/SLAAC-profilen omfattar en direkt Ethernet-länk mellan Router och StandardHost med ett annonserat /64-prefix. Värden får sin globala adress via INET. Native-grinden kräver observerad RA, global DAD och matchande ekotrafik samt ett negativt prov med avstängd autonom flagga. DHCPv6-profilen omfattar link-local Information-request/Reply med DNS-option och negativ kontroll utan DNS-förfrågan. Den separata IA_NA-profilen omfattar direkt Solicit/Advertise/Request/Reply och INET DAD före T1, med ett negativt prov utan erbjudande. En separat version av IA_NA-profilen omfattar T1-förnyelse, T2-rebind och adressutgång under en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Vid beslutet 2026-12-18 var P1 IN_PROGRESS och merge ännu inte godkänd; ägarens senare villkorade beslut och merge redovisas i aktuell status ovan.
 
 ## Arkitektur och verifiering
 
 NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsbundna adaptrar äger protokollsemantik och native-root-applikationernas källkopplingar. Compile-manifestet identifierar varje faktiskt konfigurerad applikationsplats och avvisar saknade eller dubbla ägare. OMNeT++/INET är enda simuleringsmotorn. Kompilerad konfiguration är inget bevis för observerat paketbeteende.
 
-På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. På exact HEAD `ccc49c0` passerade de aktuella Static-, Linux- och native-grindarna. §6.1 förblir PARTIAL för de egenskaper som inte styrks av dessa avgränsade kontroller, däribland långvarig minnes- och resursstabilitet. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
+På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. Historiskt passerade Static-, Linux- och native-grindarna på exact HEAD `ccc49c0`; dessa resultat gäller den SHA:n och ersätts för main-status av kontrollerna ovan. §6.1 förblir PARTIAL för de egenskaper som inte styrks av dessa avgränsade kontroller, däribland långvarig minnes- och resursstabilitet. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
 
 ## Baslinje vid granskningens start 2026-12-18
 
@@ -75,7 +89,7 @@ P3-statusen anger formell fasordning, inte frånvaro av adapterkod. Protokollada
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
-**Tillämpning i P1:** PR #5 är mergad och dess tillfälliga branch är borttagen. Draft PR #6 är det enda aktiva utvecklingsspåret. Policyn gäller även vid kommande fasbeslut.
+**Tillämpning i P1:** PR #5 och PR #6 är mergade och deras tillfälliga brancher är borttagna. Efter PR #6-merge verifierades endast `main` och inga öppna PR:er. Den aktuella uppföljningen av attestfelet följer samma en-branch-policy.
 
 ## P0 – avslutad CI-reparation och leveransstyrning (DONE)
 
@@ -100,4 +114,4 @@ Antalet obligatoriska godkännande-reviews är **0** (ägaren kan använda samma
 
 **Evidensgräns:** Historisk PR #3 native-acceptans omfattade 97 fall: 90 beteendeassertade och 7 `ENGINE_TESTED` konstruktion-only. Den nya EthernetHub-utökningen har två ytterligare native-beteendefall men bevisar inte allmän medie- eller vendor-fidelitet. En grön post-merge-matris betyder inte att ej testade protokoll eller leverantörsbeteenden fungerar. Produkten är fortfarande inte fullständig; säkerhets- och omfattningsgrindar består. **Kommersiellt bruk är uttryckligen utanför produktens mål.**
 
-**Övergång till P1.** PR #5 är mergad, dess tillfälliga branch är borttagen och PR #6 är det enda aktiva utvecklingsspåret. Protokollutbyggnad väntar på P1:s arkitekturgrind.
+**Historisk övergång till P1.** PR #5 mergades och dess tillfälliga branch raderades. PR #6 var därefter P1:s utvecklingsspår och är nu mergad. P1 förblir IN_PROGRESS; den aktuella uppgiften och fasgrindarna finns ovan.
