@@ -11810,6 +11810,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimSsdp.cc",
+      "cppSourceSha256": "0af0bcfe6493bedb032f75f8df70d5549bbe32cc50638838812685ec5fc62459",
+      "extension": "SimSsdp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSsdp.ned",
+      "nedSourceSha256": "5a0e4866c6f12083525a1653c4ef3ac0145ecd67fe2121c20448763e27f7bfd9",
+      "scope": "SSDP IPv4 UDP discovery. Root-device or UUID M-SEARCH, MX-delayed unicast responses and unique device counts. No NOTIFY or XML retrieval.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSsdp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimBfd.cc",
       "cppSourceSha256": "e582a5a597869e0a96001c8776f2b79481abc7c613f4b595af96c3d8f9445a45",
       "extension": "SimBfd",

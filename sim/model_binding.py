@@ -34,6 +34,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimRtp": ("SimRtp",),
     "SimMdns": ("SimMdns",),
     "SimLlmnr": ("SimLlmnr",),
+    "SimSsdp": ("SimSsdp",),
     "SimBfd": ("SimBfd",),
 }
 

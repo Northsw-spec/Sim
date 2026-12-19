@@ -698,6 +698,65 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function ssdpEditor(box,host){
+    const responder="network.service.ssdp-responder",lookup="network.traffic.ssdp-search";
+    const current=state.document.facts.find(f=>f.ownerId===host.id&&f.kindVersion===1&&
+      [responder,lookup].includes(f.kind));
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="SSDP · 239.255.255.250 · UDP 1900";
+    panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");
+      row.textContent=label;control.className="control";
+      row.append(control);panel.append(row);return control;
+    }
+    const role=field("Roll",document.createElement("select"));
+    role.add(new Option("UPnP-enhet",responder));
+    role.add(new Option("Sök efter enheter",lookup));
+    role.value=current?.kind??responder;
+    const name=field("Enhets-ID eller sökmål",document.createElement("input"));
+    name.required=true;
+    const start=field("Sökstart",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    const mx=field("Svarsfönster MX (s)",document.createElement("input"));
+    Object.assign(mx,{type:"number",required:true,min:1,max:5,value:current?.data.mxSeconds??2});
+    const port=field("Annonserad HTTP-port",document.createElement("input"));
+    Object.assign(port,{type:"number",required:true,min:1,max:65535,value:current?.data.descriptionPort??80});
+    function updateRole(){
+      const search=role.value===lookup;
+      start.parentElement.hidden=mx.parentElement.hidden=!search;
+      port.parentElement.hidden=search;
+      name.value=current?.kind===role.value?current.data.target:
+        (search?"upnp:rootdevice":"uuid:"+crypto.randomUUID());
+    }
+    role.addEventListener("change",updateRole);updateRole();
+    paragraph(panel,"Sök med upnp:rootdevice eller kopiera enhetens UUID inklusive prefixet uuid:.");
+    action(panel,current?"Uppdatera SSDP":"Lägg till SSDP",()=>{
+      if(!name.reportValidity())return;
+      const data={target:name.value.trim().toLowerCase()};
+      if(role.value===lookup){
+        if(!mx.reportValidity())return;
+        if(!start.value.trim())throw Error("Ange sökstart.");
+        data.startTime=start.value.trim();
+        data.mxSeconds=mx.valueAsNumber;
+      }else{
+        if(!port.reportValidity())return;
+        data.descriptionPort=port.valueAsNumber;
+      }
+      return changeSource(d=>{
+        const fact={id:current?.id??"ssdp-"+crypto.randomUUID().replaceAll("-",""),
+          kind:role.value,kindVersion:1,ownerId:host.id,data,references:[]};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    });
+    if(current)action(panel,"Ta bort SSDP",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+  }
+
   function llmnrEditor(box,host){
     const responder="network.service.llmnr-responder",lookup="network.traffic.llmnr-lookup";
     const current=state.document.facts.find(f=>f.ownerId===host.id&&f.kindVersion===1&&
@@ -1965,7 +2024,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);ssdpEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

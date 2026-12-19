@@ -108,6 +108,7 @@ from . import inet_sip_binding as sip
 from . import inet_rtp_binding as rtp
 from . import inet_mdns_binding as mdns
 from . import inet_llmnr_binding as llmnr
+from . import inet_ssdp_binding as ssdp
 from . import inet_bfd_binding as bfd
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
@@ -430,6 +431,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=llmnr.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({llmnr.APP}),
+    ),
+    GraphBindingContract(
+        id=ssdp.BINDING_ID, inet_version=INET_VERSION, kinds=ssdp.KINDS,
+        renderer=ssdp.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=ssdp.source_apps,
+        setting_source_contract=ssdp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({ssdp.APP}),
     ),
     GraphBindingContract(
         id=bfd.BINDING_ID, inet_version=INET_VERSION, kinds=bfd.KINDS,
