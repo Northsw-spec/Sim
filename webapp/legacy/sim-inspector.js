@@ -622,6 +622,65 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }));
   }
 
+  function tftpEditor(box,host){
+    const server="network.service.tftp-server",client="network.traffic.tftp-read";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="TFTP · UDP 69 · läsning";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"tftp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort TFTP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    const name=field("Filnamn",document.createElement("input"));
+    name.maxLength=127;
+    name.value=current?.data.fileName??"router.cfg";
+    function fileName(){
+      if(!name.value.trim()||!/^[ -~]{1,127}$/.test(name.value))
+        throw Error("Ange ett filnamn med 1–127 skrivbara ASCII-tecken.");
+      return name.value;
+    }
+    if(current?.kind!==client){
+      const text=field("Simulerat filinnehåll (ASCII, max 8192 byte)",document.createElement("textarea"));
+      text.maxLength=8192;
+      text.value=current?.data.fileText??"hostname branch-01";
+      action(panel,current?"Uppdatera TFTP-server":"Skapa TFTP-server",()=>{
+        if(!/^[ -~\n]{1,8192}$/.test(text.value))throw Error("Ange ASCII-text med högst 8192 byte.");
+        return save(server,{fileName:fileName(),fileText:text.value},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    const available=servers.filter(f=>!facts.some(c=>c.id!==current?.id&&target(c)===f.ownerId));
+    if(!available.length){paragraph(panel,"För hämtning behövs en ledig TFTP-server på en annan värd.");return;}
+    const peer=field("TFTP-server",document.createElement("select"));
+    for(const f of available)peer.add(new Option(f.ownerId+" · "+f.data.fileName,f.ownerId));
+    if(current)peer.value=target(current);
+    const start=field("Starttid",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    action(panel,current?"Uppdatera hämtning":"Hämta med TFTP",()=>{
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{fileName:fileName(),startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function syslogEditor(box,host){
     const server="network.service.syslog-collector",client="network.traffic.syslog-send";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1076,7 +1135,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

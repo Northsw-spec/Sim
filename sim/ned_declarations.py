@@ -409,6 +409,7 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     ),
     NedTypeContract(
         "sim.observers.SimSyslog",
+        "sim.observers.SimTftp",
         "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459",
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,

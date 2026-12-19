@@ -11652,6 +11652,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimSyslog",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimTftp.cc",
+      "cppSourceSha256": "914e2197f4fc1c0a703323a0c1bd2b7096281f5b2be6ec405761b8d85296183d",
+      "extension": "SimTftp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimTftp.ned",
+      "nedSourceSha256": "9f17f113201b4c338afc40a1cc2aadfd7560ea5f9fa352e5a7d95e60c1d14d5b",
+      "scope": "TFTP IPv4 UDP RRQ, octet, one client per server, 512-byte blocks, simulated ASCII file only.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimTftp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,
