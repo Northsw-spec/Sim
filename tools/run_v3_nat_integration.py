@@ -61,7 +61,7 @@ def main() -> int:
         if has_nat_config is not enabled:
             raise RuntimeError(label + ": typed source and native NAT configuration disagree")
         if enabled and any(marker not in compiled.ini_source for marker in (
-                "type=\"prerouting\"", "type=\"postrouting\"",
+                'type=\\"prerouting\\"', 'type=\\"postrouting\\"',
                 "has(udp)", "203.0.113.1", "10.40.0.2")):
             raise RuntimeError(label + ": bounded UDP address translation XML is incomplete")
 
