@@ -6,6 +6,7 @@
     "network.fault.link-down@2",
     "network.fault.link-up@1",
     "network.ipv4.address@1",
+    "network.ipv4.arp@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
     "network.ipv6.link-local@1",

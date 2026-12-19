@@ -160,6 +160,56 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function arpEditor(box,source){
+    const router=source.properties.binding.nedType==="inet.node.inet.Router";
+    const matches=f=>f.kind==="network.ipv4.arp"&&f.kindVersion===1&&f.ownerId===source.id;
+    const current=state.document.facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="ARP över Ethernet";
+    panel.append(title);
+    box.append(panel);
+    if(current)action(panel,"Återställ INET:s ARP-standard",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    const interfaces=new Set(state.document.elements.filter(e=>e.kind==="network.interface"&&
+      e.parentId===source.id&&e.properties.mediaKind==="network.ethernet"&&
+      e.properties.adminState==="up").map(e=>e.id));
+    if(!state.document.facts.some(f=>f.kind==="network.ipv4.address"&&interfaces.has(f.ownerId))){
+      panel.append("Ange en IPv4-adress på ett aktivt Ethernet-gränssnitt för att konfigurera ARP.");
+      return;
+    }
+    function number(label,key,fallback,max){
+      const row=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="number";input.required=true;input.min="1";input.max=String(max);
+      input.value=String(current?.data[key]??fallback);
+      row.append(label,input);panel.append(row);
+      return input;
+    }
+    const count=number("Antal försök","retryCount",3,32);
+    const interval=number("Tid per försök (s)","retrySeconds",1,60);
+    const cache=number("Cachetid (s)","cacheSeconds",120,86400);
+    const proxy=document.createElement("input");
+    if(router){
+      const row=document.createElement("label");
+      proxy.type="checkbox";proxy.checked=current?.data.proxyArp??true;
+      row.append(proxy," Proxy ARP på alla gränssnitt");
+      panel.append(row);
+    }
+    action(panel,"Spara ARP",()=>{
+      if(![count,interval,cache].every(input=>input.reportValidity()))return;
+      return changeSource(d=>{
+        const data={retryCount:count.valueAsNumber,retrySeconds:interval.valueAsNumber,
+          cacheSeconds:cache.valueAsNumber,proxyArp:router&&proxy.checked};
+        const fact=d.facts.find(matches);
+        if(fact)fact.data=data;
+        else d.facts.push({id:"arp-"+crypto.randomUUID().replaceAll("-",""),
+          kind:"network.ipv4.arp",kindVersion:1,ownerId:source.id,data,references:[]});
+      });
+    });
+  }
+
   function spanningTreeEditor(box,source){
     const kind="network.layer2.stp.instance";
     const isInstance=f=>f.kind===kind&&f.kindVersion===1;
@@ -324,6 +374,8 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       spanningTreeEditor(box,source);
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
       sctpEditor(box,source);
+    if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
+        .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     const related=state.document.elements.filter(e=>e.parentId===node.id);
     for(const port of related.filter(e=>e.kind==="network.interface")){
       const section=document.createElement("fieldset");section.className="panel-section";

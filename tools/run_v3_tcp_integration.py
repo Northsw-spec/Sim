@@ -67,6 +67,11 @@ def main() -> int:
                 doc["facts"].append(deepcopy(fact))
         client = next(f for f in doc["facts"] if f["kind"] == "network.traffic.sctp-association")
         client["data"]["destinationAddress"] = "10.42.0.2"
+        doc["facts"].append({
+            "id": "arp-host-a", "kind": "network.ipv4.arp", "kindVersion": 1,
+            "ownerId": "host-a", "references": [],
+            "data": {"retryCount": 3, "retrySeconds": 1, "cacheSeconds": 120, "proxyArp": False},
+        })
         doc = validate_document(doc, inventory)
         # Native application counters, not configured message totals, must
         # show the round trip or its absence on the mismatched VLAN.

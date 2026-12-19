@@ -144,6 +144,17 @@
         "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}
       }
     },
+    "network.ipv4.arp@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["retryCount", "retrySeconds", "cacheSeconds", "proxyArp"],
+      "fields": {
+        "retryCount": {"type": "integer", "minimum": 1, "maximum": 32},
+        "retrySeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "cacheSeconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "proxyArp": {"type": "boolean"}
+      },
+      "roles": {}
+    },
     "network.ipv4.address@1": {
       "ownerKinds": [
         "network.interface"

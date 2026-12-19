@@ -30,6 +30,7 @@ from .inet_ipv4_nat_binding import (
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
+from . import inet_arp_binding as arp
 from .inet_ipv4_acl_binding import (
     BINDING_ID as IPV4_ACL_ID, KIND as IPV4_ACL_KIND, ROUTER as IPV4_ACL_ROUTER,
     ENABLE as IPV4_ACL_ENABLE, CONFIG as IPV4_ACL_CONFIG,
@@ -149,6 +150,16 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ipv4_ini_contract,
         activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=arp.BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({arp.KIND + "@1"}), renderer=arp.project_v3_arp,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_prefixes=frozenset({arp.PREFIX}),
+        setting_source_contract=arp.source_arp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=arp.SUPPORTED,
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=IPV4_ACL_ID, inet_version=INET_VERSION,
