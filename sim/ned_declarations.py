@@ -176,6 +176,21 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         },
     ),
 
+    NedTypeContract(
+        "inet.applications.sctpapp.SctpClient",
+        "0851ecb8eea9d0e11b03d036450772699728368f9e8acf8de92a1650c2655b83",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.sctpapp.SctpServer",
+        "58f31759796bee633424978cdf2761adda04c76cabdf3754474c6b56c71b4b4a",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+
     # The following five application types are used by the existing native
     # pinned-engine ICMP, UDP, TCP and mixed traffic integration suites.
     # Their NED extends/like declarations have been independently reviewed.

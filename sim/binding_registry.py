@@ -64,6 +64,10 @@ from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
                                    source_udp_app_contract)
+from .inet_sctp_binding import (
+    BINDING_ID as SCTP_ID, KINDS as SCTP_KINDS, project_v3_sctp,
+    source_sctp_apps, source_sctp_nodes,
+)
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
@@ -332,6 +336,17 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_link_transition_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
+    ),
+    GraphBindingContract(
+        id=SCTP_ID, inet_version=INET_VERSION, kinds=SCTP_KINDS,
+        renderer=project_v3_sctp, requires=frozenset({IPV4_BINDING_ID}),
+        node_parameter_claims=frozenset({"hasSctp"}),
+        node_source_contract=source_sctp_nodes,
+        setting_claims=frozenset({"numApps"}),
+        setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_sctp_apps,
+        allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,
